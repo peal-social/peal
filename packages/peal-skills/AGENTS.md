@@ -57,6 +57,11 @@ package has no build: the Nx project exists so that `peal-cli` and
   its `-H "Authorization: Bearer $PEAL_API_KEY"` on a continuation line
   of its own. `hermes plugins validate packages/peal-skills` runs the
   scan.
+- Icons sit at fixed paths, never named in a manifest: ClawHub takes a
+  package's from `assets/icon.png` (PNG, 512 KB and 2048 × 2048 at most),
+  and a skill's from `agents/openai.yaml` in its folder (`interface`:
+  `display_name`, `short_description`, `icon_small`, `icon_large`, paths
+  inside the skill), which Codex reads too.
 - ClawHub (OpenClaw's hub) releases every skill published there under
   MIT-0. The owner accepted that for ClawHub's copy (2026-11-28); the
   skills stay Apache-2.0 here and everywhere else. OpenClaw takes the

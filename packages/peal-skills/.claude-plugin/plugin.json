@@ -1,7 +1,7 @@
 {
   "name": "peal",
   "displayName": "Peal",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Unified AI infrastructure for marketing teams and agents. With Peal's MCP server and skill, your agent drafts, schedules and publishes posts to your connected accounts, answers comments and messages, runs automations, boosts posts as ads and reads your analytics, in the Peal workspace you sign in to.",
   "author": {
     "name": "Peal",
