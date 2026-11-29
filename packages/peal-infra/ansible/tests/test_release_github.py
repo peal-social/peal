@@ -32,6 +32,10 @@ LABELS = "Read the pull requests labelled no-changelog"
 NAME = "Name the app's release"
 READ = "Read the app's release"
 NAMED = "Stop unless the app's release has a name"
+DAY_READ = "Read the day an earlier run named this commit's release after"
+DAYS = "Create the folder of the days releases are named after"
+DAY_WRITE = "Record the day this commit's release is named after"
+BEHIND = "Report a commit the newest release holds"
 HISTORY = "Write the releases the site's changelog shows"
 VIEW = "Read whether GitHub has the app's release"
 PUBLISH = "Publish the app's release on GitHub"
@@ -40,7 +44,10 @@ DECIDE = "Decide whether Peal's accounts get the release's entries"
 UNSET = "Report why Peal's accounts are not given the release's entries"
 POST = "Publish the release's entries on Peal's accounts"
 REFUSED = "Report the entries Peal did not publish"
-TASKS = [CHECK, STOP, FETCH, LABELS, NAME, READ, NAMED, HISTORY, VIEW, PUBLISH, REPORT, DECIDE, UNSET, POST, REFUSED]
+TASKS = [
+    CHECK, STOP, FETCH, LABELS, DAY_READ, NAME, READ, NAMED, DAYS, DAY_WRITE, BEHIND, HISTORY,
+    VIEW, PUBLISH, DECIDE, REPORT, UNSET, POST, REFUSED,
+]
 
 SITE = INFRA.parent.parent / "peal-site"
 BUN = shutil.which("bun")
@@ -90,25 +97,26 @@ else:
 
 class FakePeal:
     """Peal's API as the release calls it: POST /api/v1/posts, answered
-    with `status`, each request kept."""
+    with `status`, or a channel's own in `refusing`, each request kept."""
 
     def __init__(self) -> None:
         self.requests: list[dict[str, Any]] = []
         self.status = 201
+        self.refusing: dict[str, int] = {}
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self) -> None:
                 length = int(self.headers.get("Content-Length", "0"))
-                fake.requests.append(
-                    {
-                        "path": self.path,
-                        "headers": {name.lower(): value for name, value in self.headers.items()},
-                        "body": json.loads(self.rfile.read(length) or b"{}"),
-                    }
-                )
+                request = {
+                    "path": self.path,
+                    "headers": {name.lower(): value for name, value in self.headers.items()},
+                    "body": json.loads(self.rfile.read(length) or b"{}"),
+                }
+                fake.requests.append(request)
+                [channel] = request["body"]["channelIds"]
                 body = json.dumps({"id": "post_synthetic"}).encode()
-                self.send_response(fake.status)
+                self.send_response(fake.refusing.get(channel, fake.status))
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
@@ -174,7 +182,7 @@ class Release:
             if post is not None and locale == "en":
                 lines.append(f"post: {post}")
             (folder / f"{name}.md").write_text("\n".join([*lines, "---", "", "The body.", ""]))
-        _git(self.checkout, "add", "--all")
+        _git(self.checkout, "add", ENTRIES)
         _git(self.checkout, "commit", "--quiet", "--message", subject)
         _git(self.checkout, "push", "--quiet", "origin", "main")
         return _git(self.checkout, "rev-parse", "HEAD")
@@ -238,7 +246,8 @@ def _ok(ran: subprocess.CompletedProcess[str]) -> dict[str, int]:
     return recap_of(ran)
 
 
-FIRST_RELEASE = (SITE / "src" / "changelog" / "first-release.md").read_text().strip()
+# The first release's summary, as first-release.ts writes it between backquotes.
+FIRST_RELEASE = (SITE / "src" / "changelog" / "first-release.ts").read_text().split("`")[1]
 
 
 def test_the_first_release_publishes_the_summary_written_by_hand_and_its_discussion(release: Release) -> None:
@@ -283,7 +292,7 @@ def test_a_release_opens_on_its_entries_and_posts_each_on_peal_once(release: Rel
     [request] = release.peal.requests
     assert request["path"] == "/api/v1/posts"
     assert request["headers"]["authorization"] == f"Bearer {API_KEY}"
-    assert request["headers"]["idempotency-key"] == "changelog-public-roadmap"
+    assert request["headers"]["idempotency-key"] == "changelog-public-roadmap-channel_synthetic_x"
     assert request["body"] == {
         "channelIds": ["channel_synthetic_x"],
         "content": {
@@ -314,7 +323,10 @@ def test_a_post_peal_refuses_warns_and_the_release_goes_on(release: Release) -> 
 
     recap = _ok(ran)
     assert recap["failed"] == 0
-    assert "Peal did not publish the entry refused on its accounts (HTTP 500)" in ran.stdout
+    said = " ".join(ran.stdout.split())
+    assert "Peal did not confirm the entry refused on channel channel_synthetic_x (HTTP 500)" in said
+    assert "look at the workspace's posts" in said
+    assert "changelog-refused-channel_synthetic_x" in said
     assert API_KEY not in ran.stdout + ran.stderr
     assert len(release.created()) == 2
 
@@ -327,14 +339,16 @@ def test_peal_out_of_reach_warns_and_the_release_goes_on(release: Release) -> No
     ran = release.run(commit)
 
     _ok(ran)
-    assert "Peal did not publish the entry unreachable on its accounts" in ran.stdout
+    said = " ".join(ran.stdout.split())
+    assert "Peal did not confirm the entry unreachable on channel channel_synthetic_x (HTTP -1)" in said
+    assert "It may have been made" in said
 
 
 @pytest.mark.parametrize(
     ("key", "targets", "says"),
     [
         ("", ["channel_synthetic_x"], "the vault has no peal_release_changelog_api_key"),
-        (API_KEY, [], "peal_release_changelog_targets names no account"),
+        (API_KEY, [], "peal_release_changelog_targets names no channel"),
     ],
     ids=["no-key", "no-targets"],
 )
@@ -410,8 +424,108 @@ def test_check_mode_publishes_posts_and_writes_nothing(release: Release) -> None
     assert len(release.created()) == 1
     assert release.peal.requests == []
     assert "The release publishes v2026.11.16.2 on GitHub" in ran.stdout
-    assert "gives Peal's accounts 1 of its entries" in " ".join(ran.stdout.split())
+    assert "posts 1 of its entries on 1 of Peal's channels" in " ".join(ran.stdout.split())
     assert not (release.checkout / "packages" / "peal-site" / "changelog.json").exists()
+
+
+def test_check_mode_says_when_the_key_would_keep_the_posts_back(release: Release) -> None:
+    _ok(release.run(release.commit("feat: a feature (#1)")))
+    commit = release.entry("2026-11-16-entry", "An entry", "A post.", "docs: an entry (#2)")
+
+    ran = release.run(commit, check=True, key="")
+
+    _ok(ran)
+    said = " ".join(ran.stdout.split())
+    assert "posts none of its 1 entries on Peal's accounts: the vault has no peal_release_changelog_api_key" in said
+
+
+def test_a_channel_that_refuses_keeps_none_of_the_others_from_the_post(release: Release) -> None:
+    _ok(release.run(release.commit("feat: a feature (#1)")))
+    commit = release.entry("2026-11-16-entry", "An entry", "A post.", "docs: an entry (#2)")
+    release.peal.refusing["channel_synthetic_instagram"] = 422
+
+    ran = release.run(commit, targets=["channel_synthetic_x", "channel_synthetic_instagram", "channel_synthetic_bluesky"])
+
+    recap = _ok(ran)
+    keys = [request["headers"]["idempotency-key"] for request in release.peal.requests]
+    assert keys == [
+        "changelog-entry-channel_synthetic_x",
+        "changelog-entry-channel_synthetic_instagram",
+        "changelog-entry-channel_synthetic_bluesky",
+    ]
+    assert [request["body"]["channelIds"] for request in release.peal.requests] == [
+        ["channel_synthetic_x"],
+        ["channel_synthetic_instagram"],
+        ["channel_synthetic_bluesky"],
+    ]
+    said = " ".join(ran.stdout.split())
+    assert "Peal did not confirm the entry entry on channel channel_synthetic_instagram (HTTP 422). Peal refused it: post it by hand." in said
+    assert "channel_synthetic_x (HTTP" not in said
+    # The GitHub release and the posts, a task each.
+    assert recap["changed"] == 2
+
+
+def test_a_roll_back_publishes_and_posts_nothing_and_the_next_release_repeats_nothing(release: Release) -> None:
+    _ok(release.run(release.commit("feat: a feature (#1)")))
+    before = release.commit("fix: a fix (#2)")
+    shipped = release.entry("2026-11-16-big", "Big", "Big news.", "feat: big (#3)")
+    _ok(release.run(shipped))
+    assert len(release.peal.requests) == 1
+
+    ran = release.run(before, day="2026-11-17")
+
+    recap = _ok(ran)
+    assert recap["changed"] == 0
+    assert len(release.created()) == 2
+    assert len(release.peal.requests) == 1
+    said = " ".join(ran.stdout.split())
+    assert f"{before} comes before the newest release, v2026.11.16.2" in said
+    assert [found["tag"] for found in release.shipped()["releases"]] == ["v2026.11.16.2", "v2026.11.16"]
+
+    _ok(release.run(release.commit("fix: forward (#4)"), day="2026-11-18"))
+
+    third = release.created()[2]
+    assert third["args"][2] == "v2026.11.18"
+    assert third["stdin"] == "## Fixes\n\n- Forward ([#4](https://github.com/peal-social/peal/pull/4))\n\n"
+    assert len(release.peal.requests) == 1
+
+
+def test_a_hotfix_from_an_older_release_lists_its_own_changes_alone(release: Release) -> None:
+    first = release.commit("feat: a feature (#1)")
+    _ok(release.run(first))
+    _ok(release.run(release.entry("2026-11-16-big", "Big", "Big news.", "feat: big (#2)")))
+    _git(release.checkout, "checkout", "--quiet", "-b", "hotfix", first)
+    _git(release.checkout, "commit", "--quiet", "--allow-empty", "--message", "fix: hot (#3)")
+    _git(release.checkout, "push", "--quiet", "origin", "hotfix")
+    hotfix = _git(release.checkout, "rev-parse", "HEAD")
+
+    _ok(release.run(hotfix, day="2026-11-17"))
+
+    third = release.created()[2]
+    assert third["args"][2] == "v2026.11.17"
+    assert third["stdin"] == "## Fixes\n\n- Hot ([#3](https://github.com/peal-social/peal/pull/3))\n\n"
+    assert len(release.peal.requests) == 1
+
+
+def test_a_run_on_a_later_day_keeps_the_name_an_earlier_run_gave_the_images(release: Release) -> None:
+    commit = release.commit("feat: a feature (#1)")
+    days = release.local / "days"
+    days.mkdir()
+    (days / commit).write_text("2026-11-15\n")
+
+    _ok(release.run(commit, day="2026-11-17"))
+
+    [created] = release.created()
+    assert created["args"][2] == "v2026.11.15"
+
+
+def test_a_run_records_the_day_it_named_the_release_after(release: Release) -> None:
+    commit = release.commit("feat: a feature (#1)")
+    (release.state / "fail").write_text("")
+
+    assert release.run(commit).returncode != 0
+
+    assert (release.local / "days" / commit).read_text() == f"{DAY}\n"
 
 
 def test_check_mode_reports_a_commit_it_has_not_fetched(release: Release) -> None:
@@ -464,7 +578,8 @@ def test_github_answering_an_error_stops_the_release(release: Release) -> None:
 def test_production_alone_publishes_and_names_no_account_in_the_repository() -> None:
     production = settings("production")
     assert production["peal_release_github"] is True
-    assert production["peal_release_changelog_targets"] == []
+    # The channels are off Git, in host_vars/peal-production/local.yml.
+    assert "peal_release_changelog_targets" not in production
     assert "peal_release_changelog_api_key" not in production
     for group in ("sandbox", "all"):
         assert "peal_release_github" not in settings(group)
@@ -486,6 +601,7 @@ def test_the_release_is_named_before_the_build_and_published_once_it_runs() -> N
     names = [found["name"] for found in yaml.safe_load((INFRA / "roles" / "peal_release" / "tasks" / "main.yml").read_text())]
 
     assert names.index(CHECK) < names.index(LABELS) < names.index(NAME) < names.index("Build and upload the images")
+    assert names.index(DAY_READ) < names.index(NAME) < names.index(DAY_WRITE) < names.index("Build and upload the images")
     assert names.index(HISTORY) < names.index("Build and upload the images")
     assert names.index(CHECK) < names.index("Create the release folder")
     assert names.index("Check the app through the tunnel") < names.index(VIEW) < names.index(PUBLISH)

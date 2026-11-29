@@ -254,20 +254,38 @@
   check_mode: false
   when: peal_release_github | bool
 
+# The day an earlier run named this commit's release after, when one did:
+# the images it built carry that name, and are not built again, so a run on
+# a later day (after a failed deploy) keeps it while a release that day
+# still sorts after every app tag.
+- name: Read the day an earlier run named this commit's release after
+  ansible.builtin.slurp:
+    src: "{{ peal_release_local_dir }}/days/{{ peal_release_checkout.after }}"
+  delegate_to: localhost
+  become: false
+  register: peal_release_named_day
+  failed_when: false
+  check_mode: false
+  when: peal_release_github | bool
+
 # The release's name and notes, by the generator the site's changelog is
 # built with (packages/peal-site/src/changelog): its highlights, the
-# changelog entries added since the last app tag, then the pull requests
-# since that tag, but those labelled no-changelog (the first release has
-# the summary written by hand in their place); and the file the site's
+# changelog entries no earlier release shipped, then the pull requests no
+# earlier release holds, but those labelled no-changelog (the first release
+# has the summary written by hand in their place); and the file the site's
 # changelog reads, this release in it, in the commit the images build the
-# site from. Check mode writes nothing, and names nothing for a commit it
-# has not fetched.
+# site from. A commit the newest release holds (a roll-back) takes no
+# release. Check mode writes nothing, and names nothing for a commit it has
+# not fetched.
 - name: Name the app's release
   ansible.builtin.command:
     argv: >-
       {{ [peal_release_bun, peal_release_changelog_script, 'release',
           '--repo', peal_release_local_dir ~ '/checkout',
           '--commit', peal_release_checkout.after, '--date', peal_release_date,
+          '--prefer-date',
+          (peal_release_named_day.content | default('') | b64decode | trim)
+            if peal_release_named_day.content is defined else '',
           '--site', peal_release_site_origin,
           '--exclude', peal_release_unlisted.stdout_lines | join(' ')]
          + ([] if ansible_check_mode
@@ -286,12 +304,44 @@
 
 - name: Stop unless the app's release has a name
   ansible.builtin.assert:
-    that: "'tag' in peal_release_app"
+    that: peal_release_app.kind != 'unknown'
     fail_msg: >-
       The checkout lacks {{ peal_release_checkout.after }}, so the app's
       release cannot be named. Nothing has changed.
     quiet: true
   when: peal_release_github | bool and not ansible_check_mode
+
+# Bookkeeping in the working folder of the machine running Ansible, which
+# changes nothing of the server: reported as no change.
+- name: Create the folder of the days releases are named after
+  ansible.builtin.file:
+    path: "{{ peal_release_local_dir }}/days"
+    state: directory
+    mode: "0700"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  when: peal_release_github | bool and peal_release_app.kind | default('') == 'new'
+
+- name: Record the day this commit's release is named after
+  ansible.builtin.copy:
+    content: "{{ peal_release_app.date }}\n"
+    dest: "{{ peal_release_local_dir }}/days/{{ peal_release_checkout.after }}"
+    mode: "0600"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  when: peal_release_github | bool and peal_release_app.kind | default('') == 'new'
+
+# A roll-back to a commit the newest release holds brings nothing new:
+# GitHub gets no release, no discussion opens, and nothing is posted.
+- name: Report a commit the newest release holds
+  ansible.builtin.debug:
+    msg: >-
+      {{ peal_release_checkout.after }} comes before the newest release,
+      {{ peal_release_app.newest }}: it is deployed with no GitHub release,
+      no discussion and no post on Peal's accounts.
+  when: peal_release_github | bool and peal_release_app.kind | default('') == 'behind'
 
 # Elsewhere the site's changelog links its entries to the releases tagged
 # so far: the file is rewritten, so one from another environment's release
@@ -1034,8 +1084,9 @@
 
 # The release runs: GitHub gets the app's release, once. A commit released
 # before keeps its tag, and a release GitHub has already is left as it is,
-# so running release.yml again changes nothing there. Read-only, so it runs
-# in check mode too; any answer but the release or its absence stops here.
+# so running release.yml again changes nothing there; a commit the newest
+# release holds gets none. Read-only, so it runs in check mode too; any
+# answer but the release or its absence stops here.
 - name: Read whether GitHub has the app's release
   ansible.builtin.command:
     argv:
@@ -1055,7 +1106,7 @@
     peal_release_github_release.rc != 0
     and 'release not found' not in peal_release_github_release.stderr
   check_mode: false
-  when: peal_release_github | bool and 'tag' in peal_release_app
+  when: peal_release_github | bool and peal_release_app.kind in ['new', 'tagged']
 
 # The tag GitHub makes on the commit that runs, named after the day, and
 # the release's discussion in the repository's Announcements category,
@@ -1085,43 +1136,51 @@
   changed_when: true
   when: peal_release_github_release is not skipped and peal_release_github_release.rc != 0
 
-- name: Report the app's release check mode leaves out
-  ansible.builtin.debug:
-    msg: >-
-      {% if 'tag' not in peal_release_app %}Check mode has not fetched {{ peal_release_checkout.after }},
-      so the app's release is named when the release runs.{% else %}The release publishes
-      {{ peal_release_app.tag }} on GitHub, at {{ peal_release_app.commit }}, and gives
-      Peal's accounts {{ peal_release_app.highlights | selectattr('text', 'defined') | list | length }}
-      of its entries.{% endif %}
-  when: >-
-    ansible_check_mode and peal_release_github | bool
-    and ('tag' not in peal_release_app or peal_release_github_release.rc != 0)
-
-# Each entry the release ships goes to Peal's own accounts, through Peal's
-# API, with the key in the vault, once: only when GitHub gets the release
-# in this run, so a release run again posts nothing, and under an
-# Idempotency-Key named after the entry, so a request sent twice makes one
-# post. The post goes out at once: it needs no approval.
+# Each entry the release ships goes to each of Peal's own accounts, through
+# Peal's API, with the key in the vault, once: only when GitHub gets the
+# release in this run, so a release run again posts nothing, and under an
+# Idempotency-Key named after the entry and the channel, so a request sent
+# twice within 24 hours makes one post. One request per channel, so a
+# channel that refuses the post (its text, its rules) keeps none of the
+# others from getting it. The post goes out at once: it needs no approval.
 - name: Decide whether Peal's accounts get the release's entries
   ansible.builtin.set_fact:
     peal_release_changelog_posts: >-
-      {{ (peal_release_app.highlights | default([]) | selectattr('text', 'defined') | list)
-         if peal_release_github_created is changed else [] }}
+      {{ peal_release_app.highlights | default([]) | selectattr('text', 'defined') | list }}
     peal_release_changelog_ready: >-
       {{ (peal_release_changelog_api_key | default('') | length > 0)
          and (peal_release_changelog_targets | default([]) | length > 0) }}
-  when: peal_release_github | bool and not ansible_check_mode
+    # Names only: whether the vault holds the key, and whether accounts are named.
+    peal_release_changelog_missing: >-
+      {{ 'the vault has no peal_release_changelog_api_key'
+         if peal_release_changelog_api_key | default('') | length == 0
+         else 'peal_release_changelog_targets names no channel' }}
+  when: peal_release_github | bool and peal_release_app.kind in ['new', 'tagged']
 
-# Names only: whether the vault holds the key, and how many accounts.
+- name: Report the app's release check mode leaves out
+  ansible.builtin.debug:
+    msg: >-
+      {% if peal_release_app.kind == 'unknown' %}Check mode has not fetched {{ peal_release_checkout.after }},
+      so the app's release is named when the release runs.{% else %}The release publishes
+      {{ peal_release_app.tag }} on GitHub, at {{ peal_release_app.commit }}, and
+      {% if peal_release_changelog_posts | length == 0 %}has no entry to post on Peal's
+      accounts{% elif peal_release_changelog_ready | bool %}posts {{ peal_release_changelog_posts | length }}
+      of its entries on {{ peal_release_changelog_targets | length }} of Peal's channels{% else %}posts
+      none of its {{ peal_release_changelog_posts | length }} entries on Peal's accounts:
+      {{ peal_release_changelog_missing }}{% endif %}.{% endif %}
+  when: >-
+    ansible_check_mode and peal_release_github | bool
+    and (peal_release_app.kind == 'unknown'
+         or (peal_release_app.kind in ['new', 'tagged'] and peal_release_github_release.rc != 0))
+
 - name: Report why Peal's accounts are not given the release's entries
   ansible.builtin.debug:
     msg: >-
       Peal's accounts are not given the release's {{ peal_release_changelog_posts | length }}
-      entries: {% if peal_release_changelog_api_key | default('') | length == 0 %}the vault has no
-      peal_release_changelog_api_key{% else %}peal_release_changelog_targets names no account{% endif %}.
-      Post them by hand.
+      entries: {{ peal_release_changelog_missing }}. Post them by hand.
   when: >-
-    peal_release_changelog_posts is defined and peal_release_changelog_posts | length > 0
+    peal_release_github_created is defined and peal_release_github_created is changed
+    and peal_release_changelog_posts | length > 0
     and not peal_release_changelog_ready | bool
 
 - name: Publish the release's entries on Peal's accounts
@@ -1130,21 +1189,22 @@
     method: POST
     headers:
       Authorization: Bearer {{ peal_release_changelog_api_key }}
-      Idempotency-Key: changelog-{{ item.slug }}
+      Idempotency-Key: changelog-{{ item.0.slug }}-{{ item.1 }}
     body_format: json
     body:
-      channelIds: "{{ peal_release_changelog_targets }}"
+      channelIds:
+        - "{{ item.1 }}"
       content:
-        text: "{{ item.text }}"
+        text: "{{ item.0.text }}"
         media: []
         overrides: []
       when:
         _tag: now
     status_code: [201]
     timeout: 30
-  loop: "{{ peal_release_changelog_posts }}"
+  loop: "{{ peal_release_changelog_posts | product(peal_release_changelog_targets) | list }}"
   loop_control:
-    label: "{{ item.slug }}"
+    label: "{{ item.0.slug }}"
   delegate_to: localhost
   become: false
   register: peal_release_changelog_sent
@@ -1152,21 +1212,29 @@
   failed_when: false
   no_log: true
   when: >-
-    peal_release_changelog_posts is defined and peal_release_changelog_posts | length > 0
+    peal_release_github_created is defined and peal_release_github_created is changed
     and peal_release_changelog_ready | bool
 
 # A post Peal refused, or no answer, never fails the release, which has run:
-# the entry's name and the answer's status alone.
+# the entry, the channel and the answer's status alone. Without an answer
+# (-1) or with a server error (5xx), Peal may have made the post: look at
+# the workspace's posts first; within 24 hours, the same request with the
+# same Idempotency-Key makes no second one.
 - name: Report the entries Peal did not publish
   ansible.builtin.debug:
     msg: >-
-      Peal did not publish the entry {{ item.item.slug }} on its accounts
-      (HTTP {{ item.status | default(-1) }}): post it by hand. The release itself has run.
+      Peal did not confirm the entry {{ item.item.0.slug }} on channel {{ item.item.1 }}
+      (HTTP {{ item.status | default(-1) }}).
+      {% if item.status | default(-1) < 0 or item.status | default(-1) >= 500 %}It may
+      have been made: look at the workspace's posts before posting it again, or send the
+      same request within 24 hours with the Idempotency-Key
+      changelog-{{ item.item.0.slug }}-{{ item.item.1 }}, which makes no second post.
+      {% else %}Peal refused it: post it by hand.{% endif %} The release itself has run.
   loop: >-
     {{ peal_release_changelog_sent.results | default([])
        | rejectattr('skipped', 'defined') | rejectattr('status', 'equalto', 201) | list }}
   loop_control:
-    label: "{{ item.item.slug }}"
+    label: "{{ item.item.0.slug }}"
   when: peal_release_changelog_sent is defined and peal_release_changelog_sent is not skipped
 
 - name: List the releases

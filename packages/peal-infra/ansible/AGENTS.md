@@ -76,21 +76,26 @@ approval are in the root [`AGENTS.md`](../../../AGENTS.md), under Infrastructure
   tag. Its notes come from the site's generator,
   `packages/peal-site/src/changelog` (run as
   `packages/peal-site/scripts/changelog.ts`), which `release.yml` runs
-  before the images build: the changelog entries the commit adds since the
-  last app tag as highlights, then the pull requests, without those
-  labelled `no-changelog` (read with `gh`); it writes the checkout's
-  `packages/peal-site/changelog.json`, from which the site links each
-  entry to its release. `gh`'s right to push is checked before anything
-  changes; tags are fetched first, a tagged commit keeps its tag and an
-  existing release is left alone, so a second run publishes nothing, and
-  check mode reports instead. The run that publishes the release then
-  posts each entry's `post` and link through Peal's API, at once, with
-  `peal_release_changelog_api_key` (the vault's, `no_log`, never a
-  server credential) on `peal_release_changelog_targets` (channel ids,
-  empty in the repository: never commit one), under an `Idempotency-Key`
-  of the entry's slug; a key or targets unset skip with a message, and a
-  failed post warns and never fails the release
-  (`tests/test_release_github.py`, with stand-ins for `gh` and Peal).
+  before the images build: as highlights the changelog entries the commit
+  holds that no earlier release shipped (by slug), then the pull requests
+  no earlier release's commit holds, without those labelled `no-changelog`
+  (read with `gh`), so a release after a roll-back or a hotfix repeats
+  nothing; it writes the checkout's `packages/peal-site/changelog.json`,
+  from which the site links each entry to its release. A commit the newest
+  release holds (a roll-back) gets no release, discussion or post, and the
+  run says so. `gh`'s right to push is checked before anything changes;
+  tags are fetched first, a tagged commit keeps its tag and an existing
+  release is left alone, so a second run publishes nothing, and check mode
+  reports instead. The run that publishes the release then posts each
+  entry's `post` and link through Peal's API, at once, one request per
+  channel, with `peal_release_changelog_api_key` (the vault's, `no_log`,
+  never a server credential) on `peal_release_changelog_targets` (channel
+  ids on platforms that take text alone, in the Git-ignored
+  `host_vars/peal-production/local.yml`: never commit one), under an
+  `Idempotency-Key` of the entry's slug and the channel; a key or targets
+  unset skip with a message, and a failed post warns and never fails the
+  release (`tests/test_release_github.py`, with stand-ins for `gh` and
+  Peal).
 - `peal_preflight` checks the `PEAL_POSTGRES_*` memory settings in
   `peal_settings` (a whole number with `kB`, `MB`, `GB` or `TB`; a number
   for the page cost) before `release.yml` stops anything: Postgres stops at

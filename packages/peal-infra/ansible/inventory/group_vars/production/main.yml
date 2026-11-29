@@ -11,10 +11,10 @@ peal_environment: production
 # the operator's gh login, and gives Peal's own accounts the changelog
 # entries it ships (roles/peal_release/defaults, README.md "The changelog").
 peal_release_github: true
-# The ids of the channels of Peal's own workspace that each entry is posted
-# to, the X account first: left empty, nothing is posted. The key is the
-# vault's peal_release_changelog_api_key.
-peal_release_changelog_targets: []
+# The channels each entry is posted to, Peal's own accounts on platforms
+# that take text alone (X first), are peal_release_changelog_targets, kept
+# off Git in host_vars/peal-production/local.yml: unset, nothing is posted.
+# The key is the vault's peal_release_changelog_api_key.
 
 # Where the server is hosted: the provider, a European company, in lowercase
 # as its own site writes it, and the city of its data centre, in lowercase

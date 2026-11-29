@@ -130,11 +130,13 @@ What a release brings to the people who use Peal goes in a changelog
 entry, written by hand in a pull request before the release: one Markdown
 file per language, `packages/peal-site/src/content/changelog/en/<YYYY-MM-DD>-<slug>.md`
 and the same name under `fr/`, with a `title`, a `date`, a one-sentence
-`summary` and, in English only, a `post` that Peal's own accounts publish
-when the release ships, followed by the entry's link
+`summary`, an optional `image` (a path under `public/`, such as
+`/changelog/inbox.png`) and, in English only, a `post` that Peal's own
+accounts publish when the release ships, followed by the entry's link
 (`https://peal.social/changelog#<slug>`). `nx run peal-site:test` refuses an
-entry without its other language, and a post too long for X with its link.
-The entries a release adds open its notes, and the site lists every entry
+entry without its other language, an image the site does not serve, and a
+post that any platform taking text alone (X, Bluesky…) would find too long
+with its link. The entries a release ships open its notes, and the site lists every entry
 at [peal.social/changelog](https://peal.social/changelog), with an RSS feed.
 `bun packages/peal-site/scripts/changelog.ts merged` lists the pull
 requests merged since the last release, to write an entry from.

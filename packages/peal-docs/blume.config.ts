@@ -113,6 +113,9 @@ export default defineConfig({
   navigation: {
     // The changelog is the site's page, which every copy of the docs links
     // to: what Peal's releases bring is the same for a self-hosted Peal.
+    // A header link has one address for every language (Blume localises
+    // its label alone), so French readers land on the English page, which
+    // links to its French version.
     actions: [
       {
         href: "https://peal.social/changelog",

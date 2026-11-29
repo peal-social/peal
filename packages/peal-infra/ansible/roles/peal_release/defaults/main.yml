@@ -53,10 +53,12 @@ peal_release_gh: gh
 
 # Once GitHub has the release, each changelog entry it ships is published
 # at once on Peal's own accounts through Peal's API: its post, then its
-# link. The key is a Peal API key of the workspace that holds the accounts,
-# with post:schedule and channel:read, in the environment's Git-ignored
-# vault (vault.example.yml); the targets are the ids of its channels, in
-# group_vars. Either one unset, nothing is posted, and the release says so.
+# link, one request per channel. The key is a Peal API key of the workspace
+# that holds the accounts, with post:schedule and channel:read, in the
+# environment's Git-ignored vault (vault.example.yml); the targets are the
+# ids of its channels on platforms that take text alone, in the Git-ignored
+# host_vars/<host>/local.yml. Either one unset, nothing is posted, and the
+# release says so.
 peal_release_changelog_api_url: https://{{ peal_hostnames.app }}/api/v1
 peal_release_changelog_api_key: ""
 peal_release_changelog_targets: []

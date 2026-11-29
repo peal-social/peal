@@ -134,7 +134,7 @@ peal_credentials:
 # Production only, and optional: a Peal API key of Peal's own workspace,
 # with post:schedule and channel:read, that release.yml publishes each
 # changelog entry with, on the channels peal_release_changelog_targets names
-# (group_vars/production). It stays on the machine running Ansible: it is
+# (host_vars/peal-production/local.yml, off Git). It stays on the machine running Ansible: it is
 # no credential of the server, and never goes in peal_credentials. Left
 # out, the release posts nothing and says so (README.md, "The changelog").
 # peal_release_changelog_api_key: REPLACE

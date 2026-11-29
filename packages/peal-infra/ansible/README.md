@@ -873,7 +873,9 @@ service carries its hash as a label, so Compose recreates the services
 whose files changed, and those alone. A second release of the same commit
 changes nothing, and a roll-back brings the older files back.
 
-Release the sandbox first. To roll back, release the previous commit; on
+Release the sandbox first. To roll back, release the previous commit (in
+production, a commit the newest app release holds gets no GitHub release,
+discussion or post: [The changelog](#the-changelog)); on
 a server that bills, after a release whose catalogue moved a lookup key,
 then give Stripe the previous release's catalogue too
 ([Stripe catalogue](#stripe-catalogue)). Never roll back past
@@ -917,17 +919,19 @@ checks before it changes anything.
   own tags (`sdk-<language>-v…`, `packages/peal-sdk/go/v…`), which the
   pattern never matches.
 - The notes open on the release's highlights: the changelog entries
-  (`packages/peal-site/src/content/changelog/en/`) its commit adds since the
-  last app tag, each its title, linking to its place on
+  (`packages/peal-site/src/content/changelog/en/`) its commit holds that no
+  earlier release shipped, by slug, each its title, linking to its place on
   `https://peal.social/changelog#<slug>`, and its summary. Under them come
-  the pull requests merged on `main` since that tag, by their titles
-  (`feat`, `fix`, `perf`, and `security` or a `security` scope), each
-  linked to its pull request, without the work-package code that may end a
-  title (`(U4)`) and without the pull requests labelled `no-changelog`,
-  which `release.yml` reads with `gh`. The first release, with no tag
-  before it, has every entry as its highlights and, in place of the pull
-  requests, the summary written by hand in
-  `packages/peal-site/src/changelog/first-release.md`. The generator is
+  the pull requests on the commit's first-parent line that no earlier
+  release holds, by their titles (`feat`, `fix`, `perf`, and `security` or
+  a `security` scope), each linked to its pull request, without the
+  work-package code that may end a title (`(U4)`) and without the pull
+  requests labelled `no-changelog`, which `release.yml` reads with `gh`. A
+  release after a roll-back, or a hotfix branched from an older release,
+  so lists only what is new. The first release, with no tag before it, has
+  every entry as its highlights and, in place of the pull requests, the
+  summary written by hand in
+  `packages/peal-site/src/changelog/first-release.ts`. The generator is
   the site's (`packages/peal-site/src/changelog`, run as
   `packages/peal-site/scripts/changelog.ts`). From the repository root,
   after `git fetch --tags`, `bun packages/peal-site/scripts/changelog.ts
@@ -938,28 +942,46 @@ checks before it changes anything.
   in them, into the checkout (`packages/peal-site/changelog.json`), from
   which the site's changelog links each entry to the release that shipped
   it. The sandbox's site gets the releases tagged so far.
+- The release is named when the run starts, and its images carry that
+  name. The run records the day it named the release after
+  (`.ansible/release/days/<commit>`), so a run of the same commit on a
+  later day, after a deploy that failed, keeps the name its images have,
+  as long as a release on that day still sorts after every app tag.
 - Once GitHub has the release, each entry with a `post` goes out at once
   on Peal's accounts through Peal's API
   (`peal_release_changelog_api_url`, production's by default): its post, a
-  space and its link, on the channels `peal_release_changelog_targets`
-  lists (in `group_vars/production`, empty until the owner names them), with
-  the API key `peal_release_changelog_api_key` from production's vault. The
-  key belongs to Peal's own workspace, with `post:schedule` and
-  `channel:read`; it stays on the machine running Ansible, is never printed,
-  and is no credential of the server. The workspace must not ask for
-  approvals, or the posts wait for one. Without the key or the targets,
-  nothing is posted, and the release says so. A post Peal refuses, or no
-  answer, is reported with the entry's name and the answer's status, and
-  never fails the release: post it by hand.
+  space and its link, one request per channel `peal_release_changelog_targets`
+  names, so a channel that refuses it keeps none of the others from getting
+  it. The targets are channel ids of Peal's own workspace, on platforms
+  that take text alone (X, Bluesky, Mastodon, Threads, LinkedIn; never one
+  that needs media, as Instagram or YouTube do); keep them off Git, in
+  `host_vars/peal-production/local.yml`. `nx run peal-site:test` checks each
+  entry's post against every such platform's length. The API key is
+  `peal_release_changelog_api_key` in production's vault: a key of Peal's
+  own workspace, with `post:schedule` and `channel:read`. It stays on the
+  machine running Ansible, is never printed, and is no credential of the
+  server. The workspace must not ask for approvals, or the posts wait for
+  one. Without the key or the targets, nothing is posted, and the release
+  says so. A post Peal does not confirm is reported with the entry, the
+  channel and the answer's status, and never fails the release. Peal
+  refused it when the status is 4xx: post it by hand. With no answer (-1)
+  or a server error (5xx), Peal may have made it: look at the workspace's
+  posts first, or send the same request within 24 hours with the
+  `Idempotency-Key` the message names, which makes no second post.
 - Once only. The release fetches the app's tags first. A commit an app tag
   names keeps that tag, a release GitHub has already is left alone, and the
-  entries are posted only by the run that publishes the release, each with
-  an `Idempotency-Key` named after the entry (`changelog-<slug>`), so
-  running `release.yml` again publishes and posts nothing; a run that
-  stopped after the deploy publishes the release and posts the entries when
-  it is run again. Check mode publishes and posts nothing, and says what it
-  would. A release of a commit older than the last one, as a roll-back to
-  one never released, gets a release of its own with nothing listed.
+  entries are posted only by the run that publishes the release, each
+  request with an `Idempotency-Key` named after the entry and the channel
+  (`changelog-<slug>-<channel>`), so running `release.yml` again publishes
+  and posts nothing. A run that stopped after the deploy but before GitHub
+  had the release publishes it and posts the entries when it is run again.
+  A run that stopped between the two (GitHub has the release, the posts
+  were not sent) never posts them: send each with its `Idempotency-Key`, as
+  above. Check mode publishes and posts nothing, and says what it would,
+  the key and the targets included. A commit the newest release holds,
+  such as a roll-back to one never released, is deployed with no GitHub
+  release, no discussion and no post, and the run says so; the next
+  release after it lists what is new since the newest one.
 
 Discord's #changelog gets each release from the repository's own webhook:
 nothing here sends it.
