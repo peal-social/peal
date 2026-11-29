@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -26,7 +27,7 @@ import social.peal.core.ObjectMappers;
 public final class FeedItem {
     private final String digest;
 
-    private final Optional<String> itemAt;
+    private final Optional<OffsetDateTime> itemAt;
 
     private final FeedItemOutcome outcome;
 
@@ -36,18 +37,18 @@ public final class FeedItem {
 
     private final Optional<FeedItemReason> reason;
 
-    private final String seenAt;
+    private final OffsetDateTime seenAt;
 
     private final Map<String, Object> additionalProperties;
 
     private FeedItem(
             String digest,
-            Optional<String> itemAt,
+            Optional<OffsetDateTime> itemAt,
             FeedItemOutcome outcome,
             Optional<FeedPictureSkip> pictureSkipped,
             Optional<String> postId,
             Optional<FeedItemReason> reason,
-            String seenAt,
+            OffsetDateTime seenAt,
             Map<String, Object> additionalProperties) {
         this.digest = digest;
         this.itemAt = itemAt;
@@ -59,24 +60,36 @@ public final class FeedItem {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The SHA-256 of the item's identity, in lowercase hex, which tells it apart from the feed's other items.
+     */
     @JsonProperty("digest")
     public String getDigest() {
         return digest;
     }
 
+    /**
+     * @return The date the item gave, in UTC (ISO 8601); null when it gave none.
+     */
     @JsonIgnore
-    public Optional<String> getItemAt() {
+    public Optional<OffsetDateTime> getItemAt() {
         if (itemAt == null) {
             return Optional.empty();
         }
         return itemAt;
     }
 
+    /**
+     * @return What became of the item.
+     */
     @JsonProperty("outcome")
     public FeedItemOutcome getOutcome() {
         return outcome;
     }
 
+    /**
+     * @return Why its picture was not attached, for a feed that attaches pictures; null otherwise.
+     */
     @JsonIgnore
     public Optional<FeedPictureSkip> getPictureSkipped() {
         if (pictureSkipped == null) {
@@ -85,6 +98,9 @@ public final class FeedItem {
         return pictureSkipped;
     }
 
+    /**
+     * @return The id of the draft or post made from it; null when none was made.
+     */
     @JsonIgnore
     public Optional<String> getPostId() {
         if (postId == null) {
@@ -93,6 +109,9 @@ public final class FeedItem {
         return postId;
     }
 
+    /**
+     * @return Why it was skipped or held back; null for the other outcomes.
+     */
     @JsonIgnore
     public Optional<FeedItemReason> getReason() {
         if (reason == null) {
@@ -101,14 +120,17 @@ public final class FeedItem {
         return reason;
     }
 
+    /**
+     * @return When Peal first read the item, in UTC (ISO 8601).
+     */
     @JsonProperty("seenAt")
-    public String getSeenAt() {
+    public OffsetDateTime getSeenAt() {
         return seenAt;
     }
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("itemAt")
-    private Optional<String> _getItemAt() {
+    private Optional<OffsetDateTime> _getItemAt() {
         return itemAt;
     }
 
@@ -167,17 +189,26 @@ public final class FeedItem {
     }
 
     public interface DigestStage {
+        /**
+         * <p>The SHA-256 of the item's identity, in lowercase hex, which tells it apart from the feed's other items.</p>
+         */
         OutcomeStage digest(@NotNull String digest);
 
         Builder from(FeedItem other);
     }
 
     public interface OutcomeStage {
+        /**
+         * <p>What became of the item.</p>
+         */
         SeenAtStage outcome(@NotNull FeedItemOutcome outcome);
     }
 
     public interface SeenAtStage {
-        _FinalStage seenAt(@NotNull String seenAt);
+        /**
+         * <p>When Peal first read the item, in UTC (ISO 8601).</p>
+         */
+        _FinalStage seenAt(@NotNull OffsetDateTime seenAt);
     }
 
     public interface _FinalStage {
@@ -187,24 +218,36 @@ public final class FeedItem {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
-        _FinalStage itemAt(Optional<String> itemAt);
+        /**
+         * <p>The date the item gave, in UTC (ISO 8601); null when it gave none.</p>
+         */
+        _FinalStage itemAt(Optional<OffsetDateTime> itemAt);
 
-        _FinalStage itemAt(String itemAt);
+        _FinalStage itemAt(OffsetDateTime itemAt);
 
-        _FinalStage itemAt(Nullable<String> itemAt);
+        _FinalStage itemAt(Nullable<OffsetDateTime> itemAt);
 
+        /**
+         * <p>Why its picture was not attached, for a feed that attaches pictures; null otherwise.</p>
+         */
         _FinalStage pictureSkipped(Optional<FeedPictureSkip> pictureSkipped);
 
         _FinalStage pictureSkipped(FeedPictureSkip pictureSkipped);
 
         _FinalStage pictureSkipped(Nullable<FeedPictureSkip> pictureSkipped);
 
+        /**
+         * <p>The id of the draft or post made from it; null when none was made.</p>
+         */
         _FinalStage postId(Optional<String> postId);
 
         _FinalStage postId(String postId);
 
         _FinalStage postId(Nullable<String> postId);
 
+        /**
+         * <p>Why it was skipped or held back; null for the other outcomes.</p>
+         */
         _FinalStage reason(Optional<FeedItemReason> reason);
 
         _FinalStage reason(FeedItemReason reason);
@@ -218,7 +261,7 @@ public final class FeedItem {
 
         private FeedItemOutcome outcome;
 
-        private String seenAt;
+        private OffsetDateTime seenAt;
 
         private Optional<FeedItemReason> reason = Optional.empty();
 
@@ -226,7 +269,7 @@ public final class FeedItem {
 
         private Optional<FeedPictureSkip> pictureSkipped = Optional.empty();
 
-        private Optional<String> itemAt = Optional.empty();
+        private Optional<OffsetDateTime> itemAt = Optional.empty();
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -244,6 +287,10 @@ public final class FeedItem {
             return this;
         }
 
+        /**
+         * <p>The SHA-256 of the item's identity, in lowercase hex, which tells it apart from the feed's other items.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("digest")
         public OutcomeStage digest(@NotNull String digest) {
@@ -251,6 +298,10 @@ public final class FeedItem {
             return this;
         }
 
+        /**
+         * <p>What became of the item.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("outcome")
         public SeenAtStage outcome(@NotNull FeedItemOutcome outcome) {
@@ -258,13 +309,21 @@ public final class FeedItem {
             return this;
         }
 
+        /**
+         * <p>When Peal first read the item, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("seenAt")
-        public _FinalStage seenAt(@NotNull String seenAt) {
+        public _FinalStage seenAt(@NotNull OffsetDateTime seenAt) {
             this.seenAt = Objects.requireNonNull(seenAt, "seenAt must not be null");
             return this;
         }
 
+        /**
+         * <p>Why it was skipped or held back; null for the other outcomes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reason(Nullable<FeedItemReason> reason) {
             if (reason.isNull()) {
@@ -277,12 +336,19 @@ public final class FeedItem {
             return this;
         }
 
+        /**
+         * <p>Why it was skipped or held back; null for the other outcomes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reason(FeedItemReason reason) {
             this.reason = Optional.ofNullable(reason);
             return this;
         }
 
+        /**
+         * <p>Why it was skipped or held back; null for the other outcomes.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "reason", nulls = Nulls.SKIP)
         public _FinalStage reason(Optional<FeedItemReason> reason) {
@@ -290,6 +356,10 @@ public final class FeedItem {
             return this;
         }
 
+        /**
+         * <p>The id of the draft or post made from it; null when none was made.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage postId(Nullable<String> postId) {
             if (postId.isNull()) {
@@ -302,12 +372,19 @@ public final class FeedItem {
             return this;
         }
 
+        /**
+         * <p>The id of the draft or post made from it; null when none was made.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage postId(String postId) {
             this.postId = Optional.ofNullable(postId);
             return this;
         }
 
+        /**
+         * <p>The id of the draft or post made from it; null when none was made.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "postId", nulls = Nulls.SKIP)
         public _FinalStage postId(Optional<String> postId) {
@@ -315,6 +392,10 @@ public final class FeedItem {
             return this;
         }
 
+        /**
+         * <p>Why its picture was not attached, for a feed that attaches pictures; null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage pictureSkipped(Nullable<FeedPictureSkip> pictureSkipped) {
             if (pictureSkipped.isNull()) {
@@ -327,12 +408,19 @@ public final class FeedItem {
             return this;
         }
 
+        /**
+         * <p>Why its picture was not attached, for a feed that attaches pictures; null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage pictureSkipped(FeedPictureSkip pictureSkipped) {
             this.pictureSkipped = Optional.ofNullable(pictureSkipped);
             return this;
         }
 
+        /**
+         * <p>Why its picture was not attached, for a feed that attaches pictures; null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "pictureSkipped", nulls = Nulls.SKIP)
         public _FinalStage pictureSkipped(Optional<FeedPictureSkip> pictureSkipped) {
@@ -340,8 +428,12 @@ public final class FeedItem {
             return this;
         }
 
+        /**
+         * <p>The date the item gave, in UTC (ISO 8601); null when it gave none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage itemAt(Nullable<String> itemAt) {
+        public _FinalStage itemAt(Nullable<OffsetDateTime> itemAt) {
             if (itemAt.isNull()) {
                 this.itemAt = null;
             } else if (itemAt.isEmpty()) {
@@ -352,15 +444,22 @@ public final class FeedItem {
             return this;
         }
 
+        /**
+         * <p>The date the item gave, in UTC (ISO 8601); null when it gave none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage itemAt(String itemAt) {
+        public _FinalStage itemAt(OffsetDateTime itemAt) {
             this.itemAt = Optional.ofNullable(itemAt);
             return this;
         }
 
+        /**
+         * <p>The date the item gave, in UTC (ISO 8601); null when it gave none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "itemAt", nulls = Nulls.SKIP)
-        public _FinalStage itemAt(Optional<String> itemAt) {
+        public _FinalStage itemAt(Optional<OffsetDateTime> itemAt) {
             this.itemAt = itemAt;
             return this;
         }

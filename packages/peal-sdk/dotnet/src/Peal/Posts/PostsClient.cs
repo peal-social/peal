@@ -4240,7 +4240,13 @@ public partial class PostsClient : IPostsClient
     /// Lists the posts scheduled from `from` (included) to `to` (excluded), at most 62 days apart, by scheduled instant, with their channels and how each went. Drafts have no time and are not listed; cancelled posts are, with the time they had. Needs post:read.
     /// </summary>
     /// <example><code>
-    /// await client.Posts.CalendarAsync(new CalendarPostsRequest { From = "from", To = "to" });
+    /// await client.Posts.CalendarAsync(
+    ///     new CalendarPostsRequest
+    ///     {
+    ///         From = new DateTime(2024, 01, 15, 09, 30, 00, 000),
+    ///         To = new DateTime(2024, 01, 15, 09, 30, 00, 000),
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<IEnumerable<Post>> CalendarAsync(
         CalendarPostsRequest request,
@@ -4277,20 +4283,53 @@ public partial class PostsClient : IPostsClient
     /// await client.Posts.CreateAsync(
     ///     new NewPost
     ///     {
-    ///         ChannelIds = new List&lt;string&gt;() { "channelIds" },
+    ///         ChannelIds = new List&lt;string&gt;()
+    ///         {
+    ///             "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+    ///             "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+    ///         },
     ///         Content = new PostContent
     ///         {
+    ///             FollowUps = new List&lt;PostPart&gt;()
+    ///             {
+    ///                 new PostPart
+    ///                 {
+    ///                     DelaySeconds = 1,
+    ///                     Media = new List&lt;MediaAttachment&gt;()
+    ///                     {
+    ///                         new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+    ///                     },
+    ///                     Overrides = new List&lt;TextOverride&gt;()
+    ///                     {
+    ///                         new TextOverride { ChannelId = "channelId", Text = "text" },
+    ///                     },
+    ///                     Text = "text",
+    ///                 },
+    ///             },
     ///             Media = new List&lt;MediaAttachment&gt;()
     ///             {
-    ///                 new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+    ///                 new MediaAttachment
+    ///                 {
+    ///                     AltText = "A cup of coffee on a wooden counter",
+    ///                     MediaId = "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+    ///                 },
     ///             },
     ///             Overrides = new List&lt;TextOverride&gt;()
     ///             {
     ///                 new TextOverride { ChannelId = "channelId", Text = "text" },
     ///             },
-    ///             Text = "text",
+    ///             Text = "Our winter blend is back on Friday. Come early for a free tasting! #coffee",
     ///         },
-    ///         When = new PostTiming(new PostTiming.Now(new PostTimingNow())),
+    ///         TagIds = new List&lt;string&gt;() { "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03" },
+    ///         When = new PostTiming(
+    ///             new PostTiming.At(
+    ///                 new PostTimingAt
+    ///                 {
+    ///                     At = new DateTime(2024, 01, 15, 09, 30, 00, 000),
+    ///                     TimeZone = "timeZone",
+    ///                 }
+    ///             )
+    ///         ),
     ///     }
     /// );
     /// </code></example>
@@ -4314,20 +4353,107 @@ public partial class PostsClient : IPostsClient
     ///         {
     ///             new BulkPost
     ///             {
-    ///                 ChannelIds = new List&lt;string&gt;() { "channelIds" },
+    ///                 ChannelIds = new List&lt;string&gt;()
+    ///                 {
+    ///                     "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+    ///                     "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+    ///                 },
     ///                 Content = new PostContent
     ///                 {
+    ///                     FollowUps = new List&lt;PostPart&gt;()
+    ///                     {
+    ///                         new PostPart
+    ///                         {
+    ///                             DelaySeconds = 1,
+    ///                             Media = new List&lt;MediaAttachment&gt;()
+    ///                             {
+    ///                                 new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+    ///                             },
+    ///                             Overrides = new List&lt;TextOverride&gt;()
+    ///                             {
+    ///                                 new TextOverride { ChannelId = "channelId", Text = "text" },
+    ///                             },
+    ///                             Text = "text",
+    ///                         },
+    ///                     },
     ///                     Media = new List&lt;MediaAttachment&gt;()
     ///                     {
-    ///                         new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+    ///                         new MediaAttachment
+    ///                         {
+    ///                             AltText = "A cup of coffee on a wooden counter",
+    ///                             MediaId = "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+    ///                         },
     ///                     },
     ///                     Overrides = new List&lt;TextOverride&gt;()
     ///                     {
     ///                         new TextOverride { ChannelId = "channelId", Text = "text" },
     ///                     },
-    ///                     Text = "text",
+    ///                     Text =
+    ///                         "Our winter blend is back on Friday. Come early for a free tasting! #coffee",
     ///                 },
-    ///                 When = new PostTiming(new PostTiming.Now(new PostTimingNow())),
+    ///                 TagIds = new List&lt;string&gt;() { "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03" },
+    ///                 When = new PostTiming(
+    ///                     new PostTiming.At(
+    ///                         new PostTimingAt
+    ///                         {
+    ///                             At = new DateTime(2024, 01, 15, 09, 30, 00, 000),
+    ///                             TimeZone = "timeZone",
+    ///                         }
+    ///                     )
+    ///                 ),
+    ///                 IdempotencyKey = "winter-blend-friday",
+    ///             },
+    ///             new BulkPost
+    ///             {
+    ///                 ChannelIds = new List&lt;string&gt;()
+    ///                 {
+    ///                     "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+    ///                     "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+    ///                 },
+    ///                 Content = new PostContent
+    ///                 {
+    ///                     FollowUps = new List&lt;PostPart&gt;()
+    ///                     {
+    ///                         new PostPart
+    ///                         {
+    ///                             DelaySeconds = 1,
+    ///                             Media = new List&lt;MediaAttachment&gt;()
+    ///                             {
+    ///                                 new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+    ///                             },
+    ///                             Overrides = new List&lt;TextOverride&gt;()
+    ///                             {
+    ///                                 new TextOverride { ChannelId = "channelId", Text = "text" },
+    ///                             },
+    ///                             Text = "text",
+    ///                         },
+    ///                     },
+    ///                     Media = new List&lt;MediaAttachment&gt;()
+    ///                     {
+    ///                         new MediaAttachment
+    ///                         {
+    ///                             AltText = "A cup of coffee on a wooden counter",
+    ///                             MediaId = "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+    ///                         },
+    ///                     },
+    ///                     Overrides = new List&lt;TextOverride&gt;()
+    ///                     {
+    ///                         new TextOverride { ChannelId = "channelId", Text = "text" },
+    ///                     },
+    ///                     Text =
+    ///                         "Our winter blend is back on Friday. Come early for a free tasting! #coffee",
+    ///                 },
+    ///                 TagIds = new List&lt;string&gt;() { "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03" },
+    ///                 When = new PostTiming(
+    ///                     new PostTiming.At(
+    ///                         new PostTimingAt
+    ///                         {
+    ///                             At = new DateTime(2024, 01, 15, 09, 30, 00, 000),
+    ///                             TimeZone = "timeZone",
+    ///                         }
+    ///                     )
+    ///                 ),
+    ///                 IdempotencyKey = "winter-blend-saturday",
     ///             },
     ///         },
     ///     }
@@ -4348,7 +4474,14 @@ public partial class PostsClient : IPostsClient
     /// Creates and sends the posts a CSV file lists, one per row, at most 100 rows under its first line, which names the columns, in any order: `text` and `channels` (channel ids separated by spaces, commas or semicolons) are required columns, `at` too (`now`, an instant with its offset such as 2026-11-20T09:00:00Z, or a local time without one such as 2026-11-20 10:00, read in the row's `time_zone`, an IANA zone, UTC if left out); `media` (ids of ready media of the workspace), `allow_duplicate` (`true` or `false`) and `idempotency_key` are optional. Cells follow RFC 4180, strictly: a cell with a comma, a quote or a line break is written between double quotes, a quote inside it doubled; a quote anywhere else is ImportUnreadable (`strayQuote`). Blank lines are no rows. The file is checked first, every row, as `validate` checks a post and as the file it is (a row an earlier row leaves no room for in its month, one that repeats an earlier row's content near its time, and one that carries an earlier row's key with another post are refused; a row with more or fewer cells than the first line names is unreadable, never guessed); unless every row is valid, nothing is made, and `rows` says which are `valid`, `refused` (with what `create` would have answered) or `unreadable` (with the cells at fault). `dryRun` stops there even when every row is valid. Otherwise the rows are then made in order as `bulk` makes its items, each `created` or, when something changed since the check or a row repeats an earlier one, `refused`. The answer is 200 once the file was read; a file that cannot be read at all is ImportUnreadable. An `Idempotency-Key` header works as on `bulk`, by row. A file has no column for short links: each post takes the workspace's default (`links.status`'s `byDefault`). Needs post:schedule, post:read and channel:read, and media:read for rows with media; an OAuth client needs the scope workspace:publish.
     /// </summary>
     /// <example><code>
-    /// await client.Posts.ImportAsync(new PostImport { Csv = "csv" });
+    /// await client.Posts.ImportAsync(
+    ///     new PostImport
+    ///     {
+    ///         Csv =
+    ///             "text,channels,at,time_zone\n\"Winter blend is back, come early!\",019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34,2026-11-20 09:00,Europe/London\n",
+    ///         DryRun = true,
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<ImportResult> ImportAsync(
         PostImport request,
@@ -4368,19 +4501,52 @@ public partial class PostsClient : IPostsClient
     /// await client.Posts.ValidateAsync(
     ///     new PostToValidate
     ///     {
-    ///         ChannelIds = new List&lt;string&gt;() { "channelIds" },
+    ///         ChannelIds = new List&lt;string&gt;()
+    ///         {
+    ///             "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+    ///             "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+    ///         },
     ///         Content = new PostContent
     ///         {
+    ///             FollowUps = new List&lt;PostPart&gt;()
+    ///             {
+    ///                 new PostPart
+    ///                 {
+    ///                     DelaySeconds = 1,
+    ///                     Media = new List&lt;MediaAttachment&gt;()
+    ///                     {
+    ///                         new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+    ///                     },
+    ///                     Overrides = new List&lt;TextOverride&gt;()
+    ///                     {
+    ///                         new TextOverride { ChannelId = "channelId", Text = "text" },
+    ///                     },
+    ///                     Text = "text",
+    ///                 },
+    ///             },
     ///             Media = new List&lt;MediaAttachment&gt;()
     ///             {
-    ///                 new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+    ///                 new MediaAttachment
+    ///                 {
+    ///                     AltText = "A cup of coffee on a wooden counter",
+    ///                     MediaId = "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+    ///                 },
     ///             },
     ///             Overrides = new List&lt;TextOverride&gt;()
     ///             {
     ///                 new TextOverride { ChannelId = "channelId", Text = "text" },
     ///             },
-    ///             Text = "text",
+    ///             Text = "Our winter blend is back on Friday. Come early for a free tasting! #coffee",
     ///         },
+    ///         When = new PostTiming(
+    ///             new PostTiming.At(
+    ///                 new PostTimingAt
+    ///                 {
+    ///                     At = new DateTime(2024, 01, 15, 09, 30, 00, 000),
+    ///                     TimeZone = "timeZone",
+    ///                 }
+    ///             )
+    ///         ),
     ///     }
     /// );
     /// </code></example>
@@ -4420,9 +4586,25 @@ public partial class PostsClient : IPostsClient
     ///         PostId = "postId",
     ///         Body = new PostDraft
     ///         {
-    ///             ChannelIds = new List&lt;string&gt;() { "channelIds" },
+    ///             ChannelIds = new List&lt;string&gt;() { "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34" },
     ///             Content = new PostContent
     ///             {
+    ///                 FollowUps = new List&lt;PostPart&gt;()
+    ///                 {
+    ///                     new PostPart
+    ///                     {
+    ///                         DelaySeconds = 1,
+    ///                         Media = new List&lt;MediaAttachment&gt;()
+    ///                         {
+    ///                             new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+    ///                         },
+    ///                         Overrides = new List&lt;TextOverride&gt;()
+    ///                         {
+    ///                             new TextOverride { ChannelId = "channelId", Text = "text" },
+    ///                         },
+    ///                         Text = "text",
+    ///                     },
+    ///                 },
     ///                 Media = new List&lt;MediaAttachment&gt;()
     ///                 {
     ///                     new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
@@ -4431,7 +4613,7 @@ public partial class PostsClient : IPostsClient
     ///                 {
     ///                     new TextOverride { ChannelId = "channelId", Text = "text" },
     ///                 },
-    ///                 Text = "text",
+    ///                 Text = "Draft: our opening hours over the holidays.",
     ///             },
     ///         },
     ///     }
@@ -4486,7 +4668,7 @@ public partial class PostsClient : IPostsClient
     ///     new PostTags
     ///     {
     ///         PostId = "postId",
-    ///         TagIds = new List&lt;string&gt;() { "tagIds" },
+    ///         TagIds = new List&lt;string&gt;() { "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03" },
     ///     }
     /// );
     /// </code></example>
@@ -4524,9 +4706,13 @@ public partial class PostsClient : IPostsClient
     ///     new SchedulePost
     ///     {
     ///         PostId = "postId",
-    ///         At = "at",
-    ///         ChannelIds = new List&lt;string&gt;() { "channelIds" },
-    ///         TimeZone = "timeZone",
+    ///         At = new DateTime(2026, 11, 20, 09, 00, 00, 000),
+    ///         ChannelIds = new List&lt;string&gt;()
+    ///         {
+    ///             "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+    ///             "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+    ///         },
+    ///         TimeZone = "Europe/London",
     ///     }
     /// );
     /// </code></example>
@@ -4549,7 +4735,11 @@ public partial class PostsClient : IPostsClient
     ///     new ReschedulePostsRequest
     ///     {
     ///         PostId = "postId",
-    ///         Body = new PostSchedule { At = "at", TimeZone = "timeZone" },
+    ///         Body = new PostSchedule
+    ///         {
+    ///             At = new DateTime(2026, 11, 20, 09, 00, 00, 000),
+    ///             TimeZone = "Europe/London",
+    ///         },
     ///     }
     /// );
     /// </code></example>
@@ -4568,7 +4758,9 @@ public partial class PostsClient : IPostsClient
     /// Puts a post on the next free slot of a queue (`queueId`, or the workspace's default queue), decided when the request is received so that posts added together never take the same slot. A draft is scheduled there as `schedule` schedules it, on `channelIds` when given, on the channels it has otherwise, or, when it has none, where the same content sent with `when: queue` would go: the queue's connected channels and its channel set's, with the options the set keeps and the channels' default options; a channel of either that is no longer connected is left out and told in `warnings` (`queueChannelsDropped`, `channelsDropped`), and none left is UnknownChannels; a scheduled post, or one awaiting approval, is moved there as `reschedule` moves it, on the channels it has. Every rule of scheduling applies at that time, the approval gate and the plan's room in the slot's month included (PlanLimitReached, never a later month). A queue without a free slot within 366 days is QueueHasNoRoom, and nothing is changed. Needs post:schedule and channel:read.
     /// </summary>
     /// <example><code>
-    /// await client.Posts.EnqueueAsync(new QueuePost { PostId = "postId" });
+    /// await client.Posts.EnqueueAsync(
+    ///     new QueuePost { PostId = "postId", QueueId = "019a5a12-3b4c-7d5e-8f60-7a8b9c0d1e2f" }
+    /// );
     /// </code></example>
     public WithRawResponseTask<Post> EnqueueAsync(
         QueuePost request,
@@ -4701,7 +4893,8 @@ public partial class PostsClient : IPostsClient
     ///     {
     ///         PostId = "postId",
     ///         TargetId = "targetId",
-    ///         Text = "text",
+    ///         Part = 0,
+    ///         Text = "Our winter blend is back on Friday. Free tasting from 8am! #coffee",
     ///     }
     /// );
     /// </code></example>

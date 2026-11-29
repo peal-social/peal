@@ -10,8 +10,23 @@ from .webhook_redelivery_skip import WebhookRedeliverySkip
 
 
 class WebhookRedeliverySkipped(UniversalBaseModel):
-    delivery_id: typing_extensions.Annotated[str, FieldMetadata(alias="deliveryId"), pydantic.Field(alias="deliveryId")]
-    reason: WebhookRedeliverySkip
+    """
+    A delivery a call did not send again, and why.
+    """
+
+    delivery_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="deliveryId"),
+        pydantic.Field(alias="deliveryId", description="The id of the delivery that was not sent again."),
+    ]
+    """
+    The id of the delivery that was not sent again.
+    """
+
+    reason: WebhookRedeliverySkip = pydantic.Field()
+    """
+    Why it was not sent again.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -41,7 +41,7 @@ func NewClient(options *core.RequestOptions) *Client {
 //
 //	request := &media.ImageRequest{
 //	    Aspect: peal.ImageAspectSquare,
-//	    Prompt: "prompt",
+//	    Prompt: "A cup of coffee on a wooden counter, morning light.",
 //	}
 //	_, err := client.Media.Images.Create(
 //	    context.TODO(),

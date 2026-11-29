@@ -11,12 +11,21 @@ public record OptionConstraintOnlyWith : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The option the rule is about.
+    /// </summary>
     [JsonPropertyName("field")]
     public required string Field { get; set; }
 
+    /// <summary>
+    /// The option whose value decides.
+    /// </summary>
     [JsonPropertyName("other")]
     public required string Other { get; set; }
 
+    /// <summary>
+    /// The only values of `other` with which `field` is taken. An `other` left out counts as its `ifLeftOut`.
+    /// </summary>
     [JsonPropertyName("values")]
     public IEnumerable<string> Values { get; set; } = new List<string>();
 

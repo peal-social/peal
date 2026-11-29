@@ -120,7 +120,7 @@ func (c *Client) GetAbilities(
 //
 //	request := &inbox.NewInboxReply{
 //	    CommentID: "commentId",
-//	    Text: "text",
+//	    Text: "Yes, from Thursday morning.",
 //	}
 //	_, err := client.Inbox.Comments.Reply(
 //	    context.TODO(),

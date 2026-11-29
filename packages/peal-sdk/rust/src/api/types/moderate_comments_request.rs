@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct ModerateCommentsRequest {
+    /// What to ask of the channel's account.
     pub action: InboxModerationAction,
 }
 

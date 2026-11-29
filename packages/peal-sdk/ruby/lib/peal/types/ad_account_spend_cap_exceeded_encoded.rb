@@ -4,6 +4,9 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The ad account's own spend cap, set at its network, leaves `room` once what its boosts already commit is taken
+    # off, and the boost would commit `requested`, in minor units of `currency`. Nothing was reserved or sent. The cap
+    # is raised at the network, never by Peal.
     class AdAccountSpendCapExceededEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

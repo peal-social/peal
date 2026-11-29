@@ -10,6 +10,8 @@ import * as Peal from "../../../../../../index.js";
  *     }
  */
 export interface ModerateCommentsRequest {
+    /** The id of the comment, as a thread's `comments` lists it. */
     commentId: string;
+    /** What to ask of the channel's account. */
     action: Peal.InboxModerationAction;
 }

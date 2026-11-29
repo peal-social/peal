@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Whether a channel has an ability. `available`: it has. `reconnect`: its platform has it, and the account must be connected again to allow it. `unsupported`: its platform does not offer it to the account, or Peal does not do it there yet.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum InboxAbilityStanding {

@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace has no tag with this id.
     class TagNotFoundEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

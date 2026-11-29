@@ -2,17 +2,22 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** A feed's template Peal cannot write posts from. */
 export class FeedTemplateInvalid extends Schema.TaggedError<FeedTemplateInvalid>()(
   "FeedTemplateInvalid",
   {
     ...errorEnvelope,
-    // The placeholder it does not know, for `unknownPlaceholder`.
-    placeholder: Schema.optionalKey(Schema.String),
-    // It names a placeholder other than {title}, {link} and {summary}
-    // (`unknownPlaceholder`), is longer than allowed or could write a post
-    // longer than one holds (`tooLong`), or says nothing (`empty`).
-    reason: Schema.Literals(["empty", "tooLong", "unknownPlaceholder"]),
+    placeholder: Schema.optionalKey(Schema.String).annotateKey({
+      description:
+        "The placeholder the template names that Peal does not know; present only for `unknownPlaceholder`.",
+    }),
+    reason: Schema.Literals([
+      "empty",
+      "tooLong",
+      "unknownPlaceholder",
+    ]).annotateKey({
+      description:
+        "`empty`: the template says nothing. `tooLong`: it is longer than allowed, or could write a post longer than one holds. `unknownPlaceholder`: it names a placeholder other than `{title}`, `{link}` and `{summary}`.",
+    }),
   },
   {
     description:

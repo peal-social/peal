@@ -39,9 +39,10 @@ public class StatusTest : BaseMockServerTest
     {
         const string mockResponse = """
             {
-              "mode": "off",
+              "mode": "spend",
               "networks": [
-                "meta"
+                "meta",
+                "google"
               ]
             }
             """;

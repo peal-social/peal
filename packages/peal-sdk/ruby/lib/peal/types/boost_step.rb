@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A request Peal sent the ad network for a boost, from the boost's journal.
     class BoostStep < Internal::Types::Model
       field :finished_at, -> { String }, optional: false, nullable: true, api_name: "finishedAt"
 

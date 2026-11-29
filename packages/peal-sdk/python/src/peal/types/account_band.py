@@ -9,10 +9,26 @@ from ..core.serialization import FieldMetadata
 
 
 class AccountBand(UniversalBaseModel):
-    monthly: int
+    """
+    A band of the account ladder: the accounts up to `upTo`, each at `monthly`.
+    """
+
+    monthly: int = pydantic.Field()
+    """
+    What each account of the band costs a month, in cents excluding tax.
+    """
+
     up_to: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="upTo"), pydantic.Field(alias="upTo")
+        typing.Optional[int],
+        FieldMetadata(alias="upTo"),
+        pydantic.Field(
+            alias="upTo",
+            description="The last account the band holds, counted from a billing account's first. Null for no end.",
+        ),
     ] = None
+    """
+    The last account the band holds, counted from a billing account's first. Null for no end.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

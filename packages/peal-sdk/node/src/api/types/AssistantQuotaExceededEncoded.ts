@@ -2,13 +2,24 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The workspace used every assistant request it has today. Try again after `resetsAt`, or, on a server that bills, move to `planWithRoom`, which allows more, on the billing page (`billingUrl`).
+ */
 export interface AssistantQuotaExceededEncoded {
+    /** The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract. */
     code?: string | undefined;
+    /** One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it. */
     message?: string | undefined;
+    /** The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help. */
     requestId?: string | undefined;
+    /** The workspace's billing page in the web app; null on a server that does not bill, where the operator sets the allowance. */
     billingUrl: string | null;
+    /** How many assistant requests the workspace may send each day. */
     dailyLimit: number;
+    /** The plan the workspace is on; null on a server that does not bill. */
     plan: Peal.Plan | null;
+    /** The smallest larger plan that allows more requests a day; null on the largest plan and on a server that does not bill. */
     planWithRoom: Peal.PaidPlan | null;
+    /** When the workspace's requests count from zero again, at midnight UTC (ISO 8601). */
     resetsAt: string;
 }

@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # This server cannot keep a workspace's image or text provider key: its operator has not set the keys that encrypt
+    # them (`PEAL_TOKEN_KEYS`). Nothing was saved.
     class AssistantSecretsNotConfiguredEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::AssistantSecretsNotConfiguredEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

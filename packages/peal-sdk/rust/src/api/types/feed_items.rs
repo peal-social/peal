@@ -1,7 +1,9 @@
 pub use crate::prelude::*;
 
+/// A feed's newest items, newest first.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct FeedItems {
+    /// The feed's 50 newest items at most, newest first.
     #[serde(default)]
     pub items: Vec<FeedItem>,
 }

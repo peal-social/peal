@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -22,7 +23,7 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = UploadTargetMultipart.Builder.class)
 public final class UploadTargetMultipart {
-    private final String expiresAt;
+    private final OffsetDateTime expiresAt;
 
     private final int partSize;
 
@@ -31,23 +32,32 @@ public final class UploadTargetMultipart {
     private final Map<String, Object> additionalProperties;
 
     private UploadTargetMultipart(
-            String expiresAt, int partSize, List<UploadPart> parts, Map<String, Object> additionalProperties) {
+            OffsetDateTime expiresAt, int partSize, List<UploadPart> parts, Map<String, Object> additionalProperties) {
         this.expiresAt = expiresAt;
         this.partSize = partSize;
         this.parts = parts;
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Until when the parts' requests can start, in UTC (ISO 8601): six hours after the upload was created.
+     */
     @JsonProperty("expiresAt")
-    public String getExpiresAt() {
+    public OffsetDateTime getExpiresAt() {
         return expiresAt;
     }
 
+    /**
+     * @return The size of each part but the last, in bytes. The last part holds what is left.
+     */
     @JsonProperty("partSize")
     public int getPartSize() {
         return partSize;
     }
 
+    /**
+     * @return Every part of the file, in order, each with its request.
+     */
     @JsonProperty("parts")
     public List<UploadPart> getParts() {
         return parts;
@@ -83,12 +93,18 @@ public final class UploadTargetMultipart {
     }
 
     public interface ExpiresAtStage {
-        PartSizeStage expiresAt(@NotNull String expiresAt);
+        /**
+         * <p>Until when the parts' requests can start, in UTC (ISO 8601): six hours after the upload was created.</p>
+         */
+        PartSizeStage expiresAt(@NotNull OffsetDateTime expiresAt);
 
         Builder from(UploadTargetMultipart other);
     }
 
     public interface PartSizeStage {
+        /**
+         * <p>The size of each part but the last, in bytes. The last part holds what is left.</p>
+         */
         _FinalStage partSize(int partSize);
     }
 
@@ -99,6 +115,9 @@ public final class UploadTargetMultipart {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Every part of the file, in order, each with its request.</p>
+         */
         _FinalStage parts(List<UploadPart> parts);
 
         _FinalStage addParts(UploadPart parts);
@@ -108,7 +127,7 @@ public final class UploadTargetMultipart {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements ExpiresAtStage, PartSizeStage, _FinalStage {
-        private String expiresAt;
+        private OffsetDateTime expiresAt;
 
         private int partSize;
 
@@ -126,13 +145,21 @@ public final class UploadTargetMultipart {
             return this;
         }
 
+        /**
+         * <p>Until when the parts' requests can start, in UTC (ISO 8601): six hours after the upload was created.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("expiresAt")
-        public PartSizeStage expiresAt(@NotNull String expiresAt) {
+        public PartSizeStage expiresAt(@NotNull OffsetDateTime expiresAt) {
             this.expiresAt = Objects.requireNonNull(expiresAt, "expiresAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The size of each part but the last, in bytes. The last part holds what is left.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("partSize")
         public _FinalStage partSize(int partSize) {
@@ -140,6 +167,10 @@ public final class UploadTargetMultipart {
             return this;
         }
 
+        /**
+         * <p>Every part of the file, in order, each with its request.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllParts(List<UploadPart> parts) {
             if (parts != null) {
@@ -148,12 +179,19 @@ public final class UploadTargetMultipart {
             return this;
         }
 
+        /**
+         * <p>Every part of the file, in order, each with its request.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addParts(UploadPart parts) {
             this.parts.add(parts);
             return this;
         }
 
+        /**
+         * <p>Every part of the file, in order, each with its request.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "parts", nulls = Nulls.SKIP)
         public _FinalStage parts(List<UploadPart> parts) {

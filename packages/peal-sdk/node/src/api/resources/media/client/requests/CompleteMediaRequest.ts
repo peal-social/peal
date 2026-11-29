@@ -7,5 +7,6 @@
  *     }
  */
 export interface CompleteMediaRequest {
+    /** The media's id, as `media.list` answers it. */
     mediaId: string;
 }

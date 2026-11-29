@@ -11,15 +11,45 @@ from .post_content_invalid_encoded_tag import PostContentInvalidEncodedTag
 
 
 class PostContentInvalidEncoded(UniversalBaseModel):
+    """
+    The post's content breaks the rules of its channels' platforms: `violations` says how, channel by channel, for its images and videos, media by media, and for its options on a channel, option by option (`field`).
+    """
+
     tag: typing_extensions.Annotated[
-        PostContentInvalidEncodedTag, FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
+        PostContentInvalidEncodedTag,
+        FieldMetadata(alias="_tag"),
+        pydantic.Field(alias="_tag", description="The kind of object, always `PostContentInvalid`."),
     ]
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The kind of object, always `PostContentInvalid`.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    violations: typing.List[ContentViolation]
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    violations: typing.List[ContentViolation] = pydantic.Field()
+    """
+    Every violation found, all at once.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

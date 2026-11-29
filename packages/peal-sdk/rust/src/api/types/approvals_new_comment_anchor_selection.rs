@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// Some words of the post's text on the channel. Leave it out for a thread about the post on that channel as a whole.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct NewCommentAnchorSelection {
+    /// The words the thread is about, as the post's text on the channel holds them: 1 to 500 characters.
     #[serde(default)]
     pub quote: String,
+    /// Where the words start in the post's text on the channel, in UTF-16 code units from 0. The text must hold `quote` there.
     #[serde(default)]
     pub start: i64,
 }

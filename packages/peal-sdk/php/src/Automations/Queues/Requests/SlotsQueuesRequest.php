@@ -7,7 +7,7 @@ use Peal\Core\Json\JsonSerializableType;
 class SlotsQueuesRequest extends JsonSerializableType
 {
     /**
-     * @var ?string $count
+     * @var ?string $count How many slots to list, from 1 to 50. 10 when left out.
      */
     public ?string $count;
 

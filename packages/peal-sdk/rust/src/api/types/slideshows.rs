@@ -1,7 +1,9 @@
 pub use crate::prelude::*;
 
+/// The slide video jobs the workspace asked for.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct Slideshows {
+    /// The jobs, newest first, 50 at most.
     #[serde(default)]
     pub slideshows: Vec<Slideshow>,
 }

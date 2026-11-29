@@ -7,5 +7,6 @@
  *     }
  */
 export interface DeleteSignaturesRequest {
+    /** The signature's id, as `posts.signatures.list` answers it. */
     signatureId: string;
 }

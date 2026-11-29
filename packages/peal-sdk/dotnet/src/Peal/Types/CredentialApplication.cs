@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// The OAuth client a token was issued to, with what the person allowed it.
+/// </summary>
 [Serializable]
 public record CredentialApplication : IJsonOnDeserialized
 {
@@ -11,12 +14,21 @@ public record CredentialApplication : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// Which workspace the token acts in.
+    /// </summary>
     [JsonPropertyName("binding")]
     public required CredentialBinding Binding { get; set; }
 
+    /// <summary>
+    /// The OAuth client's `client_id`.
+    /// </summary>
     [JsonPropertyName("clientId")]
     public required string ClientId { get; set; }
 
+    /// <summary>
+    /// The scopes the person allowed the client.
+    /// </summary>
     [JsonPropertyName("scopes")]
     public IEnumerable<string> Scopes { get; set; } = new List<string>();
 

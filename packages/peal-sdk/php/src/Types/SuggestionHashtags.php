@@ -9,7 +9,7 @@ use Peal\Core\Types\ArrayType;
 class SuggestionHashtags extends JsonSerializableType
 {
     /**
-     * @var array<string> $hashtags
+     * @var array<string> $hashtags The hashtags to add to the post, each with its #.
      */
     #[JsonProperty('hashtags'), ArrayType(['string'])]
     public array $hashtags;

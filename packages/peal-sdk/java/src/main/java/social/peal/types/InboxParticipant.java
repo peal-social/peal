@@ -40,6 +40,9 @@ public final class InboxParticipant {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The name the account shows. Null when it shows none.
+     */
     @JsonIgnore
     public Optional<String> getDisplayName() {
         if (displayName == null) {
@@ -48,11 +51,17 @@ public final class InboxParticipant {
         return displayName;
     }
 
+    /**
+     * @return The account's handle on the platform.
+     */
     @JsonProperty("handle")
     public String getHandle() {
         return handle;
     }
 
+    /**
+     * @return The account's id on the platform.
+     */
     @JsonProperty("platformId")
     public String getPlatformId() {
         return platformId;
@@ -96,12 +105,18 @@ public final class InboxParticipant {
     }
 
     public interface HandleStage {
+        /**
+         * <p>The account's handle on the platform.</p>
+         */
         PlatformIdStage handle(@NotNull String handle);
 
         Builder from(InboxParticipant other);
     }
 
     public interface PlatformIdStage {
+        /**
+         * <p>The account's id on the platform.</p>
+         */
         _FinalStage platformId(@NotNull String platformId);
     }
 
@@ -112,6 +127,9 @@ public final class InboxParticipant {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The name the account shows. Null when it shows none.</p>
+         */
         _FinalStage displayName(Optional<String> displayName);
 
         _FinalStage displayName(String displayName);
@@ -139,6 +157,10 @@ public final class InboxParticipant {
             return this;
         }
 
+        /**
+         * <p>The account's handle on the platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("handle")
         public PlatformIdStage handle(@NotNull String handle) {
@@ -146,6 +168,10 @@ public final class InboxParticipant {
             return this;
         }
 
+        /**
+         * <p>The account's id on the platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platformId")
         public _FinalStage platformId(@NotNull String platformId) {
@@ -153,6 +179,10 @@ public final class InboxParticipant {
             return this;
         }
 
+        /**
+         * <p>The name the account shows. Null when it shows none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage displayName(Nullable<String> displayName) {
             if (displayName.isNull()) {
@@ -165,12 +195,19 @@ public final class InboxParticipant {
             return this;
         }
 
+        /**
+         * <p>The name the account shows. Null when it shows none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage displayName(String displayName) {
             this.displayName = Optional.ofNullable(displayName);
             return this;
         }
 
+        /**
+         * <p>The name the account shows. Null when it shows none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "displayName", nulls = Nulls.SKIP)
         public _FinalStage displayName(Optional<String> displayName) {

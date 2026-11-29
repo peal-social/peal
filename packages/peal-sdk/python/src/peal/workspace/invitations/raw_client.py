@@ -132,8 +132,10 @@ class RawInvitationsClient:
         Parameters
         ----------
         email : str
+            The address to invite, 254 characters at most. Peal emails the invitation's link there.
 
         role : Role
+            The role the invitee gets on joining. Only owners invite owners.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -141,7 +143,7 @@ class RawInvitationsClient:
         Returns
         -------
         HttpResponse[Invitation]
-            Invitation
+            An invitation to join the workspace, still waiting for an answer.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -264,6 +266,7 @@ class RawInvitationsClient:
         Parameters
         ----------
         invitation_id : str
+            The invitation's id, as `workspace.invitations.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -453,8 +456,10 @@ class AsyncRawInvitationsClient:
         Parameters
         ----------
         email : str
+            The address to invite, 254 characters at most. Peal emails the invitation's link there.
 
         role : Role
+            The role the invitee gets on joining. Only owners invite owners.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -462,7 +467,7 @@ class AsyncRawInvitationsClient:
         Returns
         -------
         AsyncHttpResponse[Invitation]
-            Invitation
+            An invitation to join the workspace, still waiting for an answer.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -585,6 +590,7 @@ class AsyncRawInvitationsClient:
         Parameters
         ----------
         invitation_id : str
+            The invitation's id, as `workspace.invitations.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.

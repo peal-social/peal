@@ -1,9 +1,13 @@
 pub use crate::prelude::*;
 
+/// What a follow-up rule can carry on a platform, on this server, kind by kind. A channel there may still need to be connected again (a Bluesky repost), or take a shorter comment.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct PlatformFollowUps {
+    /// Whether a rule's comment can go out on the platform, or why not.
     pub comment: PlatformFollowUpComment,
+    /// The platform.
     pub platform: Platform,
+    /// Whether a rule's repost can go out on the platform, or why not.
     pub repost: PlatformFollowUpRepost,
 }
 

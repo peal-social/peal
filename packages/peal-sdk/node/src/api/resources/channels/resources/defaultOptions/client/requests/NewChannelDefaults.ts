@@ -12,6 +12,8 @@ import * as Peal from "../../../../../../index.js";
  *     }
  */
 export interface NewChannelDefaults {
+    /** The channel's id, as `channels.list` answers it. */
     channelId: string;
+    /** The options to keep, of the channel's own platform. They may be unfinished, as a draft's may be. */
     options: Peal.TargetOptions;
 }

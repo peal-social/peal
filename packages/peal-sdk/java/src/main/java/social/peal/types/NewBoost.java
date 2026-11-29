@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -33,7 +34,7 @@ public final class NewBoost {
 
     private final String currency;
 
-    private final String endsAt;
+    private final OffsetDateTime endsAt;
 
     private final Optional<String> payer;
 
@@ -41,7 +42,7 @@ public final class NewBoost {
 
     private final SpecialAdCategory specialAdCategory;
 
-    private final Optional<String> startsAt;
+    private final Optional<OffsetDateTime> startsAt;
 
     private final Map<String, Object> additionalProperties;
 
@@ -52,11 +53,11 @@ public final class NewBoost {
             BoostBudget budget,
             String channelId,
             String currency,
-            String endsAt,
+            OffsetDateTime endsAt,
             Optional<String> payer,
             String postId,
             SpecialAdCategory specialAdCategory,
-            Optional<String> startsAt,
+            Optional<OffsetDateTime> startsAt,
             Map<String, Object> additionalProperties) {
         this.accountId = accountId;
         this.audience = audience;
@@ -72,61 +73,91 @@ public final class NewBoost {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the ad account to spend from, as <code>listAccounts</code> answers it. An owner must have allowed it to spend.
+     */
     @JsonProperty("accountId")
     public String getAccountId() {
         return accountId;
     }
 
+    /**
+     * @return Who the boost is shown to.
+     */
     @JsonProperty("audience")
     public BoostAudience getAudience() {
         return audience;
     }
 
+    /**
+     * @return Who benefits from the ad, 1 to 512 characters. Required when the audience is in the European Union.
+     */
     @JsonProperty("beneficiary")
     public Optional<String> getBeneficiary() {
         return beneficiary;
     }
 
+    /**
+     * @return The boost's budget.
+     */
     @JsonProperty("budget")
     public BoostBudget getBudget() {
         return budget;
     }
 
+    /**
+     * @return The id of the channel the post is boosted on, one it was published on: a Facebook Page, or an Instagram account connected through its Page.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
     /**
-     * @return An ISO 4217 currency code, in capitals: <code>EUR</code>, <code>USD</code>.
+     * @return The budget's currency, an ISO 4217 code in capitals, which must be the ad account's.
      */
     @JsonProperty("currency")
     public String getCurrency() {
         return currency;
     }
 
+    /**
+     * @return When the run ends, in UTC (ISO 8601). Required: a boost never runs without an end, and runs 90 days at most.
+     */
     @JsonProperty("endsAt")
-    public String getEndsAt() {
+    public OffsetDateTime getEndsAt() {
         return endsAt;
     }
 
+    /**
+     * @return Who pays for the ad, 1 to 512 characters. Required when the audience is in the European Union.
+     */
     @JsonProperty("payer")
     public Optional<String> getPayer() {
         return payer;
     }
 
+    /**
+     * @return The id of the published post to boost.
+     */
     @JsonProperty("postId")
     public String getPostId() {
         return postId;
     }
 
+    /**
+     * @return What the ad is about. Only <code>none</code> is taken.
+     */
     @JsonProperty("specialAdCategory")
     public SpecialAdCategory getSpecialAdCategory() {
         return specialAdCategory;
     }
 
+    /**
+     * @return When the run starts, in UTC (ISO 8601), at most 30 days ahead; now when left out.
+     */
     @JsonProperty("startsAt")
-    public Optional<String> getStartsAt() {
+    public Optional<OffsetDateTime> getStartsAt() {
         return startsAt;
     }
 
@@ -181,39 +212,60 @@ public final class NewBoost {
     }
 
     public interface AccountIdStage {
+        /**
+         * <p>The id of the ad account to spend from, as <code>listAccounts</code> answers it. An owner must have allowed it to spend.</p>
+         */
         AudienceStage accountId(@NotNull String accountId);
 
         Builder from(NewBoost other);
     }
 
     public interface AudienceStage {
+        /**
+         * <p>Who the boost is shown to.</p>
+         */
         BudgetStage audience(@NotNull BoostAudience audience);
     }
 
     public interface BudgetStage {
+        /**
+         * <p>The boost's budget.</p>
+         */
         ChannelIdStage budget(@NotNull BoostBudget budget);
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the channel the post is boosted on, one it was published on: a Facebook Page, or an Instagram account connected through its Page.</p>
+         */
         CurrencyStage channelId(@NotNull String channelId);
     }
 
     public interface CurrencyStage {
         /**
-         * <p>An ISO 4217 currency code, in capitals: <code>EUR</code>, <code>USD</code>.</p>
+         * <p>The budget's currency, an ISO 4217 code in capitals, which must be the ad account's.</p>
          */
         EndsAtStage currency(@NotNull String currency);
     }
 
     public interface EndsAtStage {
-        PostIdStage endsAt(@NotNull String endsAt);
+        /**
+         * <p>When the run ends, in UTC (ISO 8601). Required: a boost never runs without an end, and runs 90 days at most.</p>
+         */
+        PostIdStage endsAt(@NotNull OffsetDateTime endsAt);
     }
 
     public interface PostIdStage {
+        /**
+         * <p>The id of the published post to boost.</p>
+         */
         SpecialAdCategoryStage postId(@NotNull String postId);
     }
 
     public interface SpecialAdCategoryStage {
+        /**
+         * <p>What the ad is about. Only <code>none</code> is taken.</p>
+         */
         _FinalStage specialAdCategory(@NotNull SpecialAdCategory specialAdCategory);
     }
 
@@ -224,17 +276,26 @@ public final class NewBoost {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Who benefits from the ad, 1 to 512 characters. Required when the audience is in the European Union.</p>
+         */
         _FinalStage beneficiary(Optional<String> beneficiary);
 
         _FinalStage beneficiary(String beneficiary);
 
+        /**
+         * <p>Who pays for the ad, 1 to 512 characters. Required when the audience is in the European Union.</p>
+         */
         _FinalStage payer(Optional<String> payer);
 
         _FinalStage payer(String payer);
 
-        _FinalStage startsAt(Optional<String> startsAt);
+        /**
+         * <p>When the run starts, in UTC (ISO 8601), at most 30 days ahead; now when left out.</p>
+         */
+        _FinalStage startsAt(Optional<OffsetDateTime> startsAt);
 
-        _FinalStage startsAt(String startsAt);
+        _FinalStage startsAt(OffsetDateTime startsAt);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -258,13 +319,13 @@ public final class NewBoost {
 
         private String currency;
 
-        private String endsAt;
+        private OffsetDateTime endsAt;
 
         private String postId;
 
         private SpecialAdCategory specialAdCategory;
 
-        private Optional<String> startsAt = Optional.empty();
+        private Optional<OffsetDateTime> startsAt = Optional.empty();
 
         private Optional<String> payer = Optional.empty();
 
@@ -290,6 +351,10 @@ public final class NewBoost {
             return this;
         }
 
+        /**
+         * <p>The id of the ad account to spend from, as <code>listAccounts</code> answers it. An owner must have allowed it to spend.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("accountId")
         public AudienceStage accountId(@NotNull String accountId) {
@@ -297,6 +362,10 @@ public final class NewBoost {
             return this;
         }
 
+        /**
+         * <p>Who the boost is shown to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("audience")
         public BudgetStage audience(@NotNull BoostAudience audience) {
@@ -304,6 +373,10 @@ public final class NewBoost {
             return this;
         }
 
+        /**
+         * <p>The boost's budget.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("budget")
         public ChannelIdStage budget(@NotNull BoostBudget budget) {
@@ -311,6 +384,10 @@ public final class NewBoost {
             return this;
         }
 
+        /**
+         * <p>The id of the channel the post is boosted on, one it was published on: a Facebook Page, or an Instagram account connected through its Page.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public CurrencyStage channelId(@NotNull String channelId) {
@@ -319,7 +396,7 @@ public final class NewBoost {
         }
 
         /**
-         * <p>An ISO 4217 currency code, in capitals: <code>EUR</code>, <code>USD</code>.</p>
+         * <p>The budget's currency, an ISO 4217 code in capitals, which must be the ad account's.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -329,13 +406,21 @@ public final class NewBoost {
             return this;
         }
 
+        /**
+         * <p>When the run ends, in UTC (ISO 8601). Required: a boost never runs without an end, and runs 90 days at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("endsAt")
-        public PostIdStage endsAt(@NotNull String endsAt) {
+        public PostIdStage endsAt(@NotNull OffsetDateTime endsAt) {
             this.endsAt = Objects.requireNonNull(endsAt, "endsAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The id of the published post to boost.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("postId")
         public SpecialAdCategoryStage postId(@NotNull String postId) {
@@ -343,6 +428,10 @@ public final class NewBoost {
             return this;
         }
 
+        /**
+         * <p>What the ad is about. Only <code>none</code> is taken.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("specialAdCategory")
         public _FinalStage specialAdCategory(@NotNull SpecialAdCategory specialAdCategory) {
@@ -350,25 +439,39 @@ public final class NewBoost {
             return this;
         }
 
+        /**
+         * <p>When the run starts, in UTC (ISO 8601), at most 30 days ahead; now when left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage startsAt(String startsAt) {
+        public _FinalStage startsAt(OffsetDateTime startsAt) {
             this.startsAt = Optional.ofNullable(startsAt);
             return this;
         }
 
+        /**
+         * <p>When the run starts, in UTC (ISO 8601), at most 30 days ahead; now when left out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "startsAt", nulls = Nulls.SKIP)
-        public _FinalStage startsAt(Optional<String> startsAt) {
+        public _FinalStage startsAt(Optional<OffsetDateTime> startsAt) {
             this.startsAt = startsAt;
             return this;
         }
 
+        /**
+         * <p>Who pays for the ad, 1 to 512 characters. Required when the audience is in the European Union.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage payer(String payer) {
             this.payer = Optional.ofNullable(payer);
             return this;
         }
 
+        /**
+         * <p>Who pays for the ad, 1 to 512 characters. Required when the audience is in the European Union.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "payer", nulls = Nulls.SKIP)
         public _FinalStage payer(Optional<String> payer) {
@@ -376,12 +479,19 @@ public final class NewBoost {
             return this;
         }
 
+        /**
+         * <p>Who benefits from the ad, 1 to 512 characters. Required when the audience is in the European Union.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage beneficiary(String beneficiary) {
             this.beneficiary = Optional.ofNullable(beneficiary);
             return this;
         }
 
+        /**
+         * <p>Who benefits from the ad, 1 to 512 characters. Required when the audience is in the European Union.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "beneficiary", nulls = Nulls.SKIP)
         public _FinalStage beneficiary(Optional<String> beneficiary) {

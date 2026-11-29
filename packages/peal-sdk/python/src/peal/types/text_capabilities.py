@@ -10,24 +10,71 @@ from .text_limit import TextLimit
 
 
 class TextCapabilities(UniversalBaseModel):
+    """
+    What a platform takes of a post's text. A count that is null is one Peal does not check, and the platform may still refuse the post.
+    """
+
     forbidden_characters: typing_extensions.Annotated[
-        typing.List[str], FieldMetadata(alias="forbiddenCharacters"), pydantic.Field(alias="forbiddenCharacters")
+        typing.List[str],
+        FieldMetadata(alias="forbiddenCharacters"),
+        pydantic.Field(
+            alias="forbiddenCharacters", description="Characters the platform refuses anywhere in the text."
+        ),
     ]
-    limits: typing.List[TextLimit]
+    """
+    Characters the platform refuses anywhere in the text.
+    """
+
+    limits: typing.List[TextLimit] = pydantic.Field()
+    """
+    The limits on the text. Every one applies, the last one being Peal's own.
+    """
+
     limits_with_media: typing_extensions.Annotated[
         typing.Optional[typing.List[TextLimit]],
         FieldMetadata(alias="limitsWithMedia"),
-        pydantic.Field(alias="limitsWithMedia"),
+        pydantic.Field(
+            alias="limitsWithMedia",
+            description="The limits on a part's text when the part shows media (a caption), in place of `limits`, the last one being Peal's own. Left out where `limits` apply with media too.",
+        ),
     ] = None
+    """
+    The limits on a part's text when the part shows media (a caption), in place of `limits`, the last one being Peal's own. Left out where `limits` apply with media too.
+    """
+
     max_hashtags: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="maxHashtags"), pydantic.Field(alias="maxHashtags")
+        typing.Optional[int],
+        FieldMetadata(alias="maxHashtags"),
+        pydantic.Field(
+            alias="maxHashtags", description="The most hashtags the text may hold. Null when Peal does not check it."
+        ),
     ] = None
+    """
+    The most hashtags the text may hold. Null when Peal does not check it.
+    """
+
     max_links: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="maxLinks"), pydantic.Field(alias="maxLinks")
+        typing.Optional[int],
+        FieldMetadata(alias="maxLinks"),
+        pydantic.Field(
+            alias="maxLinks",
+            description="The most different links the text may hold: the same link twice counts once. Null when Peal does not check it.",
+        ),
     ] = None
+    """
+    The most different links the text may hold: the same link twice counts once. Null when Peal does not check it.
+    """
+
     max_mentions: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="maxMentions"), pydantic.Field(alias="maxMentions")
+        typing.Optional[int],
+        FieldMetadata(alias="maxMentions"),
+        pydantic.Field(
+            alias="maxMentions", description="The most mentions the text may hold. Null when Peal does not check it."
+        ),
     ] = None
+    """
+    The most mentions the text may hold. Null when Peal does not check it.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -2,11 +2,20 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The limit of the workspace's plan a post would pass, as PlanLimitReached tells it.
+ */
 export interface PlanShortfall {
+    /** How many of `limit` the plan allows, across every workspace of its billing account. */
     allowed: number;
+    /** The workspace's billing page in the web app, where an owner or an admin orders a plan. */
     billingUrl: string;
+    /** The limit the post would pass. */
     limit: Peal.PlanLimit;
+    /** The workspace's plan. */
     plan: Peal.Plan;
+    /** The plan with room for the post: `payAsYouGo` when a payment method gives room. Null when no plan holds that much. */
     planWithRoom: Peal.PaidPlan | null;
+    /** How many the workspace holds now, counted as the limit counts them. */
     used: number;
 }

@@ -57,36 +57,57 @@ public final class PartPreview {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many hashtags it holds.
+     */
     @JsonProperty("hashtags")
     public LimitedCount getHashtags() {
         return hashtags;
     }
 
+    /**
+     * @return How many different links it holds.
+     */
     @JsonProperty("links")
     public LimitedCount getLinks() {
         return links;
     }
 
+    /**
+     * @return How many images and videos the channel receives with it.
+     */
     @JsonProperty("media")
     public LimitedCount getMedia() {
         return media;
     }
 
+    /**
+     * @return How many mentions it holds.
+     */
     @JsonProperty("mentions")
     public LimitedCount getMentions() {
         return mentions;
     }
 
+    /**
+     * @return The part's place, from 1: the place a violation of this part names.
+     */
     @JsonProperty("part")
     public int getPart() {
         return part;
     }
 
+    /**
+     * @return The text the channel receives for the part.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
     }
 
+    /**
+     * @return Its length against each of the platform's limits, one per limit: Bluesky counts graphemes and bytes. None where the format the options choose sends no text.
+     */
     @JsonProperty("textCounts")
     public List<TextCount> getTextCounts() {
         return textCounts;
@@ -129,28 +150,46 @@ public final class PartPreview {
     }
 
     public interface HashtagsStage {
+        /**
+         * <p>How many hashtags it holds.</p>
+         */
         LinksStage hashtags(@NotNull LimitedCount hashtags);
 
         Builder from(PartPreview other);
     }
 
     public interface LinksStage {
+        /**
+         * <p>How many different links it holds.</p>
+         */
         MediaStage links(@NotNull LimitedCount links);
     }
 
     public interface MediaStage {
+        /**
+         * <p>How many images and videos the channel receives with it.</p>
+         */
         MentionsStage media(@NotNull LimitedCount media);
     }
 
     public interface MentionsStage {
+        /**
+         * <p>How many mentions it holds.</p>
+         */
         PartStage mentions(@NotNull LimitedCount mentions);
     }
 
     public interface PartStage {
+        /**
+         * <p>The part's place, from 1: the place a violation of this part names.</p>
+         */
         TextStage part(int part);
     }
 
     public interface TextStage {
+        /**
+         * <p>The text the channel receives for the part.</p>
+         */
         _FinalStage text(@NotNull String text);
     }
 
@@ -161,6 +200,9 @@ public final class PartPreview {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Its length against each of the platform's limits, one per limit: Bluesky counts graphemes and bytes. None where the format the options choose sends no text.</p>
+         */
         _FinalStage textCounts(List<TextCount> textCounts);
 
         _FinalStage addTextCounts(TextCount textCounts);
@@ -201,6 +243,10 @@ public final class PartPreview {
             return this;
         }
 
+        /**
+         * <p>How many hashtags it holds.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("hashtags")
         public LinksStage hashtags(@NotNull LimitedCount hashtags) {
@@ -208,6 +254,10 @@ public final class PartPreview {
             return this;
         }
 
+        /**
+         * <p>How many different links it holds.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("links")
         public MediaStage links(@NotNull LimitedCount links) {
@@ -215,6 +265,10 @@ public final class PartPreview {
             return this;
         }
 
+        /**
+         * <p>How many images and videos the channel receives with it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("media")
         public MentionsStage media(@NotNull LimitedCount media) {
@@ -222,6 +276,10 @@ public final class PartPreview {
             return this;
         }
 
+        /**
+         * <p>How many mentions it holds.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("mentions")
         public PartStage mentions(@NotNull LimitedCount mentions) {
@@ -229,6 +287,10 @@ public final class PartPreview {
             return this;
         }
 
+        /**
+         * <p>The part's place, from 1: the place a violation of this part names.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("part")
         public TextStage part(int part) {
@@ -236,6 +298,10 @@ public final class PartPreview {
             return this;
         }
 
+        /**
+         * <p>The text the channel receives for the part.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -243,6 +309,10 @@ public final class PartPreview {
             return this;
         }
 
+        /**
+         * <p>Its length against each of the platform's limits, one per limit: Bluesky counts graphemes and bytes. None where the format the options choose sends no text.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllTextCounts(List<TextCount> textCounts) {
             if (textCounts != null) {
@@ -251,12 +321,19 @@ public final class PartPreview {
             return this;
         }
 
+        /**
+         * <p>Its length against each of the platform's limits, one per limit: Bluesky counts graphemes and bytes. None where the format the options choose sends no text.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addTextCounts(TextCount textCounts) {
             this.textCounts.add(textCounts);
             return this;
         }
 
+        /**
+         * <p>Its length against each of the platform's limits, one per limit: Bluesky counts graphemes and bytes. None where the format the options choose sends no text.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "textCounts", nulls = Nulls.SKIP)
         public _FinalStage textCounts(List<TextCount> textCounts) {

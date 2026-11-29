@@ -2,15 +2,24 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * An ad account a sign-in reaches at its network, before the workspace connects it.
+ */
 export interface ReachableAdAccount {
+    /** Whether the workspace already connects the account. */
     connected: boolean;
-    /** An ISO 4217 currency code, in capitals: `EUR`, `USD`. */
+    /** The account's currency, an ISO 4217 code in capitals. */
     currency: string;
+    /** The account's id at its network, which `connectAccounts` takes in `externalIds`. */
     externalId: string;
+    /** The account's name at its network. */
     name: string;
-    /** An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it. */
+    /** The account's own spending cap at its network, in its currency's minor units; null when it has none. */
     spendCap: number | null;
+    /** Where the account stands at its network. */
     status: Peal.AdAccountStatus;
+    /** The account's time zone, an IANA name such as Europe/Paris; null when the network gave one Peal does not know. */
     timeZone: string | null;
+    /** Why Peal cannot connect the account; null when it can. */
     unsupported: Peal.AdAccountUnsupported | null;
 }

@@ -10,9 +10,21 @@ from .approval_policy import ApprovalPolicy
 
 
 class ReviewSettings(UniversalBaseModel):
+    """
+    A workspace's review settings.
+    """
+
     approval_policy: typing_extensions.Annotated[
-        ApprovalPolicy, FieldMetadata(alias="approvalPolicy"), pydantic.Field(alias="approvalPolicy")
+        ApprovalPolicy,
+        FieldMetadata(alias="approvalPolicy"),
+        pydantic.Field(
+            alias="approvalPolicy",
+            description="Which of the workspace's posts wait for an approval before they are scheduled.",
+        ),
     ]
+    """
+    Which of the workspace's posts wait for an approval before they are scheduled.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

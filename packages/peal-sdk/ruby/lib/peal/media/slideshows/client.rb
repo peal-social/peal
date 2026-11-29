@@ -82,10 +82,19 @@ module Peal
         #
         # @example
         #   client.media.slideshows.create(
-        #     aspect: "square",
+        #     aspect: "portrait",
+        #     seconds_per_slide: 4,
         #     slides: [{
-        #       mediaId: "mediaId"
-        #     }]
+        #       caption: "Winter blend",
+        #       mediaId: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+        #       motion: "zoomIn"
+        #     }, {
+        #       caption: "Back on Friday",
+        #       mediaId: "019a6c91-2b3c-7d4e-9f50-6b7c8d9e0f12",
+        #       motion: "slide"
+        #     }],
+        #     transition: "fade",
+        #     voiceover_media_id: "019a6c92-3c4d-7e5f-a061-7c8d9e0f1a23"
         #   )
         #
         # @return [Peal::Types::Slideshow]
@@ -147,7 +156,22 @@ module Peal
         #
         # @example
         #   client.media.slideshows.create_from_edit(edit: {
-        #     key: "value"
+        #     output: {
+        #       format: "mp4",
+        #       resolution: "hd"
+        #     },
+        #     timeline: {
+        #       tracks: [{
+        #         clips: [{
+        #           asset: {
+        #             src: "peal:media/019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+        #             type: "image"
+        #           },
+        #           length: 5,
+        #           start: 0
+        #         }]
+        #       }]
+        #     }
         #   })
         #
         # @return [Peal::Types::Slideshow]

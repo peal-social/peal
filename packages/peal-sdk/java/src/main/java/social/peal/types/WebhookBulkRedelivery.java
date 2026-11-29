@@ -40,16 +40,25 @@ public final class WebhookBulkRedelivery {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The new deliveries, still pending: one per delivery sent again.
+     */
     @JsonProperty("redelivered")
     public List<WebhookDelivery> getRedelivered() {
         return redelivered;
     }
 
+    /**
+     * @return How many more failed deliveries the selection holds: call again for them. 0 for a call by ids.
+     */
     @JsonProperty("remaining")
     public int getRemaining() {
         return remaining;
     }
 
+    /**
+     * @return The deliveries asked for that were not sent again.
+     */
     @JsonProperty("skipped")
     public List<WebhookRedeliverySkipped> getSkipped() {
         return skipped;
@@ -85,6 +94,9 @@ public final class WebhookBulkRedelivery {
     }
 
     public interface RemainingStage {
+        /**
+         * <p>How many more failed deliveries the selection holds: call again for them. 0 for a call by ids.</p>
+         */
         _FinalStage remaining(int remaining);
 
         Builder from(WebhookBulkRedelivery other);
@@ -97,12 +109,18 @@ public final class WebhookBulkRedelivery {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The new deliveries, still pending: one per delivery sent again.</p>
+         */
         _FinalStage redelivered(List<WebhookDelivery> redelivered);
 
         _FinalStage addRedelivered(WebhookDelivery redelivered);
 
         _FinalStage addAllRedelivered(List<WebhookDelivery> redelivered);
 
+        /**
+         * <p>The deliveries asked for that were not sent again.</p>
+         */
         _FinalStage skipped(List<WebhookRedeliverySkipped> skipped);
 
         _FinalStage addSkipped(WebhookRedeliverySkipped skipped);
@@ -130,6 +148,10 @@ public final class WebhookBulkRedelivery {
             return this;
         }
 
+        /**
+         * <p>How many more failed deliveries the selection holds: call again for them. 0 for a call by ids.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("remaining")
         public _FinalStage remaining(int remaining) {
@@ -137,6 +159,10 @@ public final class WebhookBulkRedelivery {
             return this;
         }
 
+        /**
+         * <p>The deliveries asked for that were not sent again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllSkipped(List<WebhookRedeliverySkipped> skipped) {
             if (skipped != null) {
@@ -145,12 +171,19 @@ public final class WebhookBulkRedelivery {
             return this;
         }
 
+        /**
+         * <p>The deliveries asked for that were not sent again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addSkipped(WebhookRedeliverySkipped skipped) {
             this.skipped.add(skipped);
             return this;
         }
 
+        /**
+         * <p>The deliveries asked for that were not sent again.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "skipped", nulls = Nulls.SKIP)
         public _FinalStage skipped(List<WebhookRedeliverySkipped> skipped) {
@@ -161,6 +194,10 @@ public final class WebhookBulkRedelivery {
             return this;
         }
 
+        /**
+         * <p>The new deliveries, still pending: one per delivery sent again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllRedelivered(List<WebhookDelivery> redelivered) {
             if (redelivered != null) {
@@ -169,12 +206,19 @@ public final class WebhookBulkRedelivery {
             return this;
         }
 
+        /**
+         * <p>The new deliveries, still pending: one per delivery sent again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addRedelivered(WebhookDelivery redelivered) {
             this.redelivered.add(redelivered);
             return this;
         }
 
+        /**
+         * <p>The new deliveries, still pending: one per delivery sent again.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "redelivered", nulls = Nulls.SKIP)
         public _FinalStage redelivered(List<WebhookDelivery> redelivered) {

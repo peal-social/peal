@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A band of the account ladder: the accounts up to `upTo`, each at `monthly`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AccountBand {
+    /// What each account of the band costs a month, in cents excluding tax.
     #[serde(default)]
     pub monthly: i64,
+    /// The last account the band holds, counted from a billing account's first. Null for no end.
     #[serde(rename = "upTo")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub up_to: Option<i64>,

@@ -119,7 +119,7 @@ class AccountClient
      * ```php
      * $client->partner->account->open(
      *     new OpenPartner([
-     *         'name' => 'name',
+     *         'name' => 'Brightloop',
      *     ]),
      * );
      * ```
@@ -222,7 +222,12 @@ class AccountClient
      * Example:
      * ```php
      * $client->partner->account->update(
-     *     new PartnerChange([]),
+     *     new PartnerChange([
+     *         'accentColor' => '#1D4ED8',
+     *         'returnOrigins' => [
+     *             'https://app.example.com',
+     *         ],
+     *     ]),
      * );
      * ```
      *
@@ -332,12 +337,16 @@ class AccountClient
      * ```php
      * $client->partner->account->createKey(
      *     new NewPartnerKey([
-     *         'name' => 'name',
+     *         'expiresInDays' => 365,
+     *         'name' => 'Production backend',
      *         'permissions' => [
-     *             Permission::ActivityRead->value,
+     *             Permission::ChannelRead->value,
+     *             Permission::PostCreate->value,
+     *             Permission::PostSchedule->value,
      *         ],
      *         'scopes' => [
      *             PartnerScope::WorkspacesRead->value,
+     *             PartnerScope::WorkspacesWrite->value,
      *         ],
      *     ]),
      * );
@@ -400,7 +409,7 @@ class AccountClient
      * );
      * ```
      *
-     * @param string $partnerKeyId
+     * @param string $partnerKeyId The key's id, as `partner.account.listKeys` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

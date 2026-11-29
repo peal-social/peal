@@ -17,6 +17,8 @@ impl UsageClient {
     ///
     /// # Arguments
     ///
+    /// * `from` - The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
+    /// * `to` - The last day of the period, in UTC. The period holds 92 days at most, both ends included.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -40,6 +42,12 @@ impl UsageClient {
     ///         .usage
     ///         .get(
     ///             &WorkspaceUsageGetQueryRequest {
+    ///                 from: Some(CalendarDay(
+    ///                     NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+    ///                 )),
+    ///                 to: Some(CalendarDay(
+    ///                     NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+    ///                 )),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -77,6 +85,10 @@ impl UsageClient {
     ///
     /// # Arguments
     ///
+    /// * `before` - The `next` of the page before, as it was answered, for the next page. The first page when left out.
+    /// * `from` - The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
+    /// * `limit` - How many workspaces to answer, from 1 to 100. 50 when left out.
+    /// * `to` - The last day of the period, in UTC. The period holds 92 days at most, both ends included.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -100,6 +112,12 @@ impl UsageClient {
     ///         .usage
     ///         .partner(
     ///             &PartnerQueryRequest {
+    ///                 from: Some(CalendarDay(
+    ///                     NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+    ///                 )),
+    ///                 to: Some(CalendarDay(
+    ///                     NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+    ///                 )),
     ///                 ..Default::default()
     ///             },
     ///             None,

@@ -11,6 +11,9 @@ public record ChannelStatusDisabled : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// Whether the channel's token stopped working while it was off. When true, turning the channel back on asks to reconnect it.
+    /// </summary>
     [JsonPropertyName("refreshNeeded")]
     public required bool RefreshNeeded { get; set; }
 

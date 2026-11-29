@@ -9,11 +9,28 @@ from ..core.serialization import FieldMetadata
 
 
 class OverviewChannels(UniversalBaseModel):
-    connected: int
-    off: int
+    """
+    A workspace's channels, those to reconnect, and those turned off, counted.
+    """
+
+    connected: int = pydantic.Field()
+    """
+    How many channels the workspace has connected.
+    """
+
+    off: int = pydantic.Field()
+    """
+    How many of them are turned off.
+    """
+
     to_reconnect: typing_extensions.Annotated[
-        int, FieldMetadata(alias="toReconnect"), pydantic.Field(alias="toReconnect")
+        int,
+        FieldMetadata(alias="toReconnect"),
+        pydantic.Field(alias="toReconnect", description="How many of them must be reconnected."),
     ]
+    """
+    How many of them must be reconnected.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -19,7 +19,7 @@ public class PostTest : BaseMockServerTest
                 {
                   "channelId": "channelId",
                   "collecting": true,
-                  "lastCollectedAt": "lastCollectedAt",
+                  "lastCollectedAt": "2024-01-15T09:30:00.000Z",
                   "latest": {
                     "clicks": 1,
                     "impressions": 1,
@@ -31,10 +31,10 @@ public class PostTest : BaseMockServerTest
                     "saves": 1
                   },
                   "permalink": "permalink",
-                  "publishedAt": "publishedAt",
+                  "publishedAt": "2024-01-15T09:30:00.000Z",
                   "snapshots": [
                     {
-                      "collectedAt": "collectedAt",
+                      "collectedAt": "2024-01-15T09:30:00.000Z",
                       "metrics": {
                         "clicks": 1,
                         "impressions": 1,
@@ -47,7 +47,7 @@ public class PostTest : BaseMockServerTest
                       }
                     },
                     {
-                      "collectedAt": "collectedAt",
+                      "collectedAt": "2024-01-15T09:30:00.000Z",
                       "metrics": {
                         "clicks": 1,
                         "impressions": 1,
@@ -65,7 +65,7 @@ public class PostTest : BaseMockServerTest
                 {
                   "channelId": "channelId",
                   "collecting": true,
-                  "lastCollectedAt": "lastCollectedAt",
+                  "lastCollectedAt": "2024-01-15T09:30:00.000Z",
                   "latest": {
                     "clicks": 1,
                     "impressions": 1,
@@ -77,10 +77,10 @@ public class PostTest : BaseMockServerTest
                     "saves": 1
                   },
                   "permalink": "permalink",
-                  "publishedAt": "publishedAt",
+                  "publishedAt": "2024-01-15T09:30:00.000Z",
                   "snapshots": [
                     {
-                      "collectedAt": "collectedAt",
+                      "collectedAt": "2024-01-15T09:30:00.000Z",
                       "metrics": {
                         "clicks": 1,
                         "impressions": 1,
@@ -93,7 +93,7 @@ public class PostTest : BaseMockServerTest
                       }
                     },
                     {
-                      "collectedAt": "collectedAt",
+                      "collectedAt": "2024-01-15T09:30:00.000Z",
                       "metrics": {
                         "clicks": 1,
                         "impressions": 1,
@@ -137,30 +137,50 @@ public class PostTest : BaseMockServerTest
     {
         const string mockResponse = """
             {
-              "postId": "postId",
+              "postId": "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
               "targets": [
                 {
-                  "channelId": "channelId",
+                  "channelId": "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
                   "collecting": true,
-                  "lastCollectedAt": "lastCollectedAt",
+                  "lastCollectedAt": "2026-11-29T06:00:00.000Z",
                   "latest": {
-                    "likes": 1,
-                    "replies": 1,
-                    "reposts": 1
+                    "clicks": 38,
+                    "impressions": 5120,
+                    "likes": 214,
+                    "reach": 3960,
+                    "replies": 27,
+                    "reposts": 19,
+                    "saves": 11
                   },
-                  "permalink": "permalink",
-                  "publishedAt": "publishedAt",
+                  "permalink": "https://example.com/harbourcoffee/posts/1029",
+                  "publishedAt": "2026-11-12T08:30:00.000Z",
                   "snapshots": [
                     {
-                      "collectedAt": "collectedAt",
+                      "collectedAt": "2026-11-12T09:30:00.000Z",
                       "metrics": {
-                        "likes": 1,
-                        "replies": 1,
-                        "reposts": 1
+                        "clicks": 4,
+                        "impressions": 610,
+                        "likes": 31,
+                        "reach": 520,
+                        "replies": 3,
+                        "reposts": 2,
+                        "saves": 1
+                      }
+                    },
+                    {
+                      "collectedAt": "2026-11-29T06:00:00.000Z",
+                      "metrics": {
+                        "clicks": 38,
+                        "impressions": 5120,
+                        "likes": 214,
+                        "reach": 3960,
+                        "replies": 27,
+                        "reposts": 19,
+                        "saves": 11
                       }
                     }
                   ],
-                  "targetId": "targetId"
+                  "targetId": "019a5c34-9fa0-7b21-83d4-e5f6a7b8c9d0"
                 }
               ]
             }

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why the last read of a feed gave nothing. `timeout`: no answer in time. `rateLimited`: its host asked Peal to wait. `serverError`: its host failed. `notFound`: the address is not found. `gone`: the address is gone. `notAFeed`: what it gave is not a feed. `tooLarge`: what it gave is too large. `refused`: its host is not public. `unreachable`: nothing else could be read of it.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FeedFailure {

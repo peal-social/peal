@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The options a post is given on one of its channels.
+ */
 export interface ChannelOptions {
+    /** The channel's id, as `channels.list` answers it. */
     channelId: string;
+    /** The options, of the channel's own platform. */
     options: Peal.TargetOptions;
 }

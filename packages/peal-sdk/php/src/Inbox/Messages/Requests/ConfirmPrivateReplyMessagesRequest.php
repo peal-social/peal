@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class ConfirmPrivateReplyMessagesRequest extends JsonSerializableType
 {
     /**
-     * @var bool $went
+     * @var bool $went `true` when the private reply reached the person; `false` when it did not.
      */
     #[JsonProperty('went')]
     public bool $went;

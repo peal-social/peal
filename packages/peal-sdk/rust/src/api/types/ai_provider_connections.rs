@@ -1,7 +1,9 @@
 pub use crate::prelude::*;
 
+/// The providers the workspace connected, in the catalogue's order.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AiProviderConnections {
+    /// The connected providers, in the catalogue's order.
     #[serde(default)]
     pub providers: Vec<AiProviderConnection>,
 }

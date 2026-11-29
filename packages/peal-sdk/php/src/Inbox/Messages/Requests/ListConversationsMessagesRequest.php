@@ -8,22 +8,22 @@ use Peal\Inbox\Messages\Types\ListConversationsMessagesRequestUnread;
 class ListConversationsMessagesRequest extends JsonSerializableType
 {
     /**
-     * @var ?string $channelId
+     * @var ?string $channelId Lists only the conversations of this channel.
      */
     public ?string $channelId;
 
     /**
-     * @var ?string $cursor
+     * @var ?string $cursor The `nextCursor` of the previous page, for the next one. Left out, the first page.
      */
     public ?string $cursor;
 
     /**
-     * @var ?string $limit
+     * @var ?string $limit How many conversations to answer, from 1 to 100. 30 when left out.
      */
     public ?string $limit;
 
     /**
-     * @var ?value-of<ListConversationsMessagesRequestUnread> $unread
+     * @var ?value-of<ListConversationsMessagesRequestUnread> $unread `true` lists only the conversations someone wrote in since a member last read them.
      */
     public ?string $unread;
 

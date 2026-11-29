@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # One attempt at publishing a post on one of its channels.
     class PublicationAttempt < Internal::Types::Model
       field :attempt, -> { Integer }, optional: false, nullable: false
 

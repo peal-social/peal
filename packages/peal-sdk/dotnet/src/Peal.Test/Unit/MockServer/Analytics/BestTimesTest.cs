@@ -46,14 +46,14 @@ public class BestTimesTest : BaseMockServerTest
               "counted": true,
               "days": 1,
               "enough": true,
-              "from": "from",
+              "from": "2023-01-15",
               "minimumPosts": 1,
               "minimumPostsPerHour": 1,
               "platform": "x",
               "posts": 1,
               "recent": 1,
               "timeZone": "timeZone",
-              "to": "to"
+              "to": "2023-01-15"
             }
             """;
 
@@ -86,32 +86,37 @@ public class BestTimesTest : BaseMockServerTest
             {
               "best": [
                 {
-                  "hour": 1,
-                  "median": "Infinity",
-                  "posts": 1,
-                  "weekday": "monday"
+                  "hour": 8,
+                  "median": 42,
+                  "posts": 6,
+                  "weekday": "tuesday"
                 }
               ],
               "buckets": [
                 {
-                  "hour": 1,
-                  "median": "Infinity",
-                  "posts": 1,
-                  "weekday": "monday"
+                  "hour": 8,
+                  "median": 42,
+                  "posts": 6,
+                  "weekday": "tuesday"
+                },
+                {
+                  "hour": 18,
+                  "posts": 2,
+                  "weekday": "thursday"
                 }
               ],
-              "channelId": "channelId",
+              "channelId": "019a2e45-3a4b-7c50-9d6e-7f8a9b0c1d2e",
               "counted": true,
-              "days": 1,
+              "days": 90,
               "enough": true,
-              "from": "from",
-              "minimumPosts": 1,
-              "minimumPostsPerHour": 1,
-              "platform": "x",
-              "posts": 1,
-              "recent": 1,
-              "timeZone": "timeZone",
-              "to": "to"
+              "from": "2026-09-01",
+              "minimumPosts": 20,
+              "minimumPostsPerHour": 3,
+              "platform": "mastodon",
+              "posts": 41,
+              "recent": 2,
+              "timeZone": "Europe/Paris",
+              "to": "2026-11-29"
             }
             """;
 

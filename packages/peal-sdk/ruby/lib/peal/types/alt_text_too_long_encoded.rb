@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The media's description (its alt text) is longer than Peal keeps: `maxLength` says how long it may be. Nothing was
+    # saved.
     class AltTextTooLongEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::AltTextTooLongEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

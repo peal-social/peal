@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// The UTC days clicks were counted over, both included.
+/// </summary>
 [Serializable]
 public record ShortLinkPeriod : IJsonOnDeserialized
 {
@@ -11,11 +14,17 @@ public record ShortLinkPeriod : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The first UTC day clicks were counted on.
+    /// </summary>
     [JsonPropertyName("from")]
-    public required string From { get; set; }
+    public required DateOnly From { get; set; }
 
+    /// <summary>
+    /// The last UTC day clicks were counted on, included.
+    /// </summary>
     [JsonPropertyName("to")]
-    public required string To { get; set; }
+    public required DateOnly To { get; set; }
 
     [JsonIgnore]
     public ReadOnlyAdditionalProperties AdditionalProperties { get; private set; } = new();

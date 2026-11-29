@@ -28,6 +28,9 @@ public final class ReviewSettings {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Which of the workspace's posts wait for an approval before they are scheduled.
+     */
     @JsonProperty("approvalPolicy")
     public ApprovalPolicy getApprovalPolicy() {
         return approvalPolicy;
@@ -63,6 +66,9 @@ public final class ReviewSettings {
     }
 
     public interface ApprovalPolicyStage {
+        /**
+         * <p>Which of the workspace's posts wait for an approval before they are scheduled.</p>
+         */
         _FinalStage approvalPolicy(@NotNull ApprovalPolicy approvalPolicy);
 
         Builder from(ReviewSettings other);
@@ -90,6 +96,10 @@ public final class ReviewSettings {
             return this;
         }
 
+        /**
+         * <p>Which of the workspace's posts wait for an approval before they are scheduled.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("approvalPolicy")
         public _FinalStage approvalPolicy(@NotNull ApprovalPolicy approvalPolicy) {

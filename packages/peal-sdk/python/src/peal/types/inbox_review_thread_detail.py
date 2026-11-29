@@ -12,11 +12,34 @@ from .platform import Platform
 
 
 class InboxReviewThreadDetail(UniversalBaseModel):
-    abilities: InboxReviewAbilities
-    platform: typing.Optional[Platform] = None
-    replies: typing.List[InboxReviewReply]
-    reviews: typing.List[InboxReview]
-    thread: InboxReviewThread
+    """
+    A location's reviews whole: the reviews, the replies sent from Peal, and what its channel can do.
+    """
+
+    abilities: InboxReviewAbilities = pydantic.Field()
+    """
+    What the location's channel can do about its reviews.
+    """
+
+    platform: typing.Optional[Platform] = pydantic.Field(default=None)
+    """
+    The channel's platform. Null once the channel was disconnected.
+    """
+
+    replies: typing.List[InboxReviewReply] = pydantic.Field()
+    """
+    The replies sent from Peal, oldest first.
+    """
+
+    reviews: typing.List[InboxReview] = pydantic.Field()
+    """
+    The location's reviews, the latest written or changed first.
+    """
+
+    thread: InboxReviewThread = pydantic.Field()
+    """
+    The location's thread.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

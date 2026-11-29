@@ -55,31 +55,49 @@ public final class NewRecyclingRule {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many posts it makes in all, the source counted: from 2 to 100. Left out, the rule ends on <code>until</code>, or after 100 posts.
+     */
     @JsonProperty("count")
     public Optional<Integer> getCount() {
         return count;
     }
 
+    /**
+     * @return How long it waits from one post to the next.
+     */
     @JsonProperty("every")
     public RecyclingInterval getEvery() {
         return every;
     }
 
+    /**
+     * @return The id of the post to repeat: scheduled, publishing or already out.
+     */
     @JsonProperty("postId")
     public String getPostId() {
         return postId;
     }
 
+    /**
+     * @return The id of the queue it places its posts on, at its first free slot from each due time. Left out, each post goes out at its due time.
+     */
     @JsonProperty("queueId")
     public Optional<String> getQueueId() {
         return queueId;
     }
 
+    /**
+     * @return The last day it makes a post on, as YYYY-MM-DD in the source's time zone.
+     */
     @JsonProperty("until")
     public Optional<String> getUntil() {
         return until;
     }
 
+    /**
+     * @return The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. None when left out.
+     */
     @JsonProperty("variants")
     public Optional<List<RecyclingVariant>> getVariants() {
         return variants;
@@ -120,12 +138,18 @@ public final class NewRecyclingRule {
     }
 
     public interface EveryStage {
+        /**
+         * <p>How long it waits from one post to the next.</p>
+         */
         PostIdStage every(@NotNull RecyclingInterval every);
 
         Builder from(NewRecyclingRule other);
     }
 
     public interface PostIdStage {
+        /**
+         * <p>The id of the post to repeat: scheduled, publishing or already out.</p>
+         */
         _FinalStage postId(@NotNull String postId);
     }
 
@@ -136,18 +160,30 @@ public final class NewRecyclingRule {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>How many posts it makes in all, the source counted: from 2 to 100. Left out, the rule ends on <code>until</code>, or after 100 posts.</p>
+         */
         _FinalStage count(Optional<Integer> count);
 
         _FinalStage count(Integer count);
 
+        /**
+         * <p>The id of the queue it places its posts on, at its first free slot from each due time. Left out, each post goes out at its due time.</p>
+         */
         _FinalStage queueId(Optional<String> queueId);
 
         _FinalStage queueId(String queueId);
 
+        /**
+         * <p>The last day it makes a post on, as YYYY-MM-DD in the source's time zone.</p>
+         */
         _FinalStage until(Optional<String> until);
 
         _FinalStage until(String until);
 
+        /**
+         * <p>The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. None when left out.</p>
+         */
         _FinalStage variants(Optional<List<RecyclingVariant>> variants);
 
         _FinalStage variants(List<RecyclingVariant> variants);
@@ -182,6 +218,10 @@ public final class NewRecyclingRule {
             return this;
         }
 
+        /**
+         * <p>How long it waits from one post to the next.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("every")
         public PostIdStage every(@NotNull RecyclingInterval every) {
@@ -189,6 +229,10 @@ public final class NewRecyclingRule {
             return this;
         }
 
+        /**
+         * <p>The id of the post to repeat: scheduled, publishing or already out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("postId")
         public _FinalStage postId(@NotNull String postId) {
@@ -196,12 +240,19 @@ public final class NewRecyclingRule {
             return this;
         }
 
+        /**
+         * <p>The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. None when left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage variants(List<RecyclingVariant> variants) {
             this.variants = Optional.ofNullable(variants);
             return this;
         }
 
+        /**
+         * <p>The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. None when left out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "variants", nulls = Nulls.SKIP)
         public _FinalStage variants(Optional<List<RecyclingVariant>> variants) {
@@ -209,12 +260,19 @@ public final class NewRecyclingRule {
             return this;
         }
 
+        /**
+         * <p>The last day it makes a post on, as YYYY-MM-DD in the source's time zone.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage until(String until) {
             this.until = Optional.ofNullable(until);
             return this;
         }
 
+        /**
+         * <p>The last day it makes a post on, as YYYY-MM-DD in the source's time zone.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "until", nulls = Nulls.SKIP)
         public _FinalStage until(Optional<String> until) {
@@ -222,12 +280,19 @@ public final class NewRecyclingRule {
             return this;
         }
 
+        /**
+         * <p>The id of the queue it places its posts on, at its first free slot from each due time. Left out, each post goes out at its due time.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage queueId(String queueId) {
             this.queueId = Optional.ofNullable(queueId);
             return this;
         }
 
+        /**
+         * <p>The id of the queue it places its posts on, at its first free slot from each due time. Left out, each post goes out at its due time.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "queueId", nulls = Nulls.SKIP)
         public _FinalStage queueId(Optional<String> queueId) {
@@ -235,12 +300,19 @@ public final class NewRecyclingRule {
             return this;
         }
 
+        /**
+         * <p>How many posts it makes in all, the source counted: from 2 to 100. Left out, the rule ends on <code>until</code>, or after 100 posts.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage count(Integer count) {
             this.count = Optional.ofNullable(count);
             return this;
         }
 
+        /**
+         * <p>How many posts it makes in all, the source counted: from 2 to 100. Left out, the rule ends on <code>until</code>, or after 100 posts.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "count", nulls = Nulls.SKIP)
         public _FinalStage count(Optional<Integer> count) {

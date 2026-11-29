@@ -100,7 +100,7 @@ export class ApprovalsClient {
      *
      * @example
      *     await client.approvals.updateSettings({
-     *         approvalPolicy: "never"
+     *         approvalPolicy: "contributorsAndApplications"
      *     })
      */
     public updateSettings(request: Peal.ReviewSettings, requestOptions?: ApprovalsClient.RequestOptions): core.HttpResponsePromise<Peal.ReviewSettings> {
@@ -280,7 +280,14 @@ export class ApprovalsClient {
      * @example
      *     await client.approvals.comment({
      *         postId: "postId",
-     *         text: "text"
+     *         anchor: {
+     *             channelId: "019a4c20-3d1e-7a42-8b6f-2c9d4e7a1b05",
+     *             selection: {
+     *                 quote: "winter blend",
+     *                 start: 8
+     *             }
+     *         },
+     *         text: "Can we say which days it is on sale?"
      *     })
      */
     public comment(request: Peal.NewComment, requestOptions?: ApprovalsClient.RequestOptions): core.HttpResponsePromise<Peal.ReviewComment> {
@@ -414,8 +421,8 @@ export class ApprovalsClient {
      * @example
      *     await client.approvals.approve({
      *         postId: "postId",
-     *         approvalId: "approvalId",
-     *         subjectHash: "subjectHash"
+     *         approvalId: "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+     *         subjectHash: "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e"
      *     })
      */
     public approve(request: Peal.ApprovalDecision, requestOptions?: ApprovalsClient.RequestOptions): core.HttpResponsePromise<Peal.ApprovalOutcome> {
@@ -483,9 +490,9 @@ export class ApprovalsClient {
      * @example
      *     await client.approvals.requestChanges({
      *         postId: "postId",
-     *         approvalId: "approvalId",
-     *         subjectHash: "subjectHash",
-     *         comment: "comment"
+     *         approvalId: "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+     *         subjectHash: "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e",
+     *         comment: "Please add the opening hours to the last line."
      *     })
      */
     public requestChanges(request: Peal.ChangesRequest, requestOptions?: ApprovalsClient.RequestOptions): core.HttpResponsePromise<Peal.ChangesOutcome> {
@@ -612,7 +619,8 @@ export class ApprovalsClient {
      * @example
      *     await client.approvals.createLink({
      *         postId: "postId",
-     *         access: "view"
+     *         access: "comment",
+     *         expiresInHours: 336
      *     })
      */
     public createLink(request: Peal.NewReviewLink, requestOptions?: ApprovalsClient.RequestOptions): core.HttpResponsePromise<Peal.CreatedReviewLink> {

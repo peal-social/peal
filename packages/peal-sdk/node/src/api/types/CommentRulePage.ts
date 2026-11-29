@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A page of the workspace's comment rules.
+ */
 export interface CommentRulePage {
+    /** The comment rules on this page. */
     items: Peal.CommentRule[];
+    /** Pass it as `cursor` for the next page. Null on the last one. */
     nextCursor: string | null;
 }

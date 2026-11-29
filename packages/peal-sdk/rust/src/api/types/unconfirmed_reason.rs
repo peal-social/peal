@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why Peal cannot tell whether an unconfirmed post went out. `noResponse`: no answer came. `unreadableResponse`: the answer could not be read. `interrupted`: the server stopped during the call. `adapterFailure`: Peal's own code failed during it. `stillProcessing`: the platform took the post and was still processing it when Peal stopped checking. `searchRefused`: the site refused Peal's search for a post an earlier call may have made (an article). `severalOnSite`: the site holds more than one post the call may have made, which no one can tell apart.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum UnconfirmedReason {

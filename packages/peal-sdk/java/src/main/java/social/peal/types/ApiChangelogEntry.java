@@ -53,31 +53,49 @@ public final class ApiChangelogEntry {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many additions the release made in all: operations, fields, values and errors.
+     */
     @JsonProperty("additions")
     public int getAdditions() {
         return additions;
     }
 
+    /**
+     * @return The changes that could break a client. Empty in almost every release: the API only grows.
+     */
     @JsonProperty("breaking")
     public List<BreakingChange> getBreaking() {
         return breaking;
     }
 
+    /**
+     * @return The day of the release, in UTC (ISO 8601, as <code>2026-11-09</code>), which is the API's version.
+     */
     @JsonProperty("date")
     public String getDate() {
         return date;
     }
 
+    /**
+     * @return The operations the release deprecated, by operation id (<code>posts.list</code>).
+     */
     @JsonProperty("deprecations")
     public List<String> getDeprecations() {
         return deprecations;
     }
 
+    /**
+     * @return The operations the release added, by operation id.
+     */
     @JsonProperty("operations")
     public List<String> getOperations() {
         return operations;
     }
 
+    /**
+     * @return The release's title.
+     */
     @JsonProperty("title")
     public String getTitle() {
         return title;
@@ -118,16 +136,25 @@ public final class ApiChangelogEntry {
     }
 
     public interface AdditionsStage {
+        /**
+         * <p>How many additions the release made in all: operations, fields, values and errors.</p>
+         */
         DateStage additions(int additions);
 
         Builder from(ApiChangelogEntry other);
     }
 
     public interface DateStage {
+        /**
+         * <p>The day of the release, in UTC (ISO 8601, as <code>2026-11-09</code>), which is the API's version.</p>
+         */
         TitleStage date(@NotNull String date);
     }
 
     public interface TitleStage {
+        /**
+         * <p>The release's title.</p>
+         */
         _FinalStage title(@NotNull String title);
     }
 
@@ -138,18 +165,27 @@ public final class ApiChangelogEntry {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The changes that could break a client. Empty in almost every release: the API only grows.</p>
+         */
         _FinalStage breaking(List<BreakingChange> breaking);
 
         _FinalStage addBreaking(BreakingChange breaking);
 
         _FinalStage addAllBreaking(List<BreakingChange> breaking);
 
+        /**
+         * <p>The operations the release deprecated, by operation id (<code>posts.list</code>).</p>
+         */
         _FinalStage deprecations(List<String> deprecations);
 
         _FinalStage addDeprecations(String deprecations);
 
         _FinalStage addAllDeprecations(List<String> deprecations);
 
+        /**
+         * <p>The operations the release added, by operation id.</p>
+         */
         _FinalStage operations(List<String> operations);
 
         _FinalStage addOperations(String operations);
@@ -186,6 +222,10 @@ public final class ApiChangelogEntry {
             return this;
         }
 
+        /**
+         * <p>How many additions the release made in all: operations, fields, values and errors.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("additions")
         public DateStage additions(int additions) {
@@ -193,6 +233,10 @@ public final class ApiChangelogEntry {
             return this;
         }
 
+        /**
+         * <p>The day of the release, in UTC (ISO 8601, as <code>2026-11-09</code>), which is the API's version.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("date")
         public TitleStage date(@NotNull String date) {
@@ -200,6 +244,10 @@ public final class ApiChangelogEntry {
             return this;
         }
 
+        /**
+         * <p>The release's title.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("title")
         public _FinalStage title(@NotNull String title) {
@@ -207,6 +255,10 @@ public final class ApiChangelogEntry {
             return this;
         }
 
+        /**
+         * <p>The operations the release added, by operation id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllOperations(List<String> operations) {
             if (operations != null) {
@@ -215,12 +267,19 @@ public final class ApiChangelogEntry {
             return this;
         }
 
+        /**
+         * <p>The operations the release added, by operation id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addOperations(String operations) {
             this.operations.add(operations);
             return this;
         }
 
+        /**
+         * <p>The operations the release added, by operation id.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "operations", nulls = Nulls.SKIP)
         public _FinalStage operations(List<String> operations) {
@@ -231,6 +290,10 @@ public final class ApiChangelogEntry {
             return this;
         }
 
+        /**
+         * <p>The operations the release deprecated, by operation id (<code>posts.list</code>).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllDeprecations(List<String> deprecations) {
             if (deprecations != null) {
@@ -239,12 +302,19 @@ public final class ApiChangelogEntry {
             return this;
         }
 
+        /**
+         * <p>The operations the release deprecated, by operation id (<code>posts.list</code>).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addDeprecations(String deprecations) {
             this.deprecations.add(deprecations);
             return this;
         }
 
+        /**
+         * <p>The operations the release deprecated, by operation id (<code>posts.list</code>).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "deprecations", nulls = Nulls.SKIP)
         public _FinalStage deprecations(List<String> deprecations) {
@@ -255,6 +325,10 @@ public final class ApiChangelogEntry {
             return this;
         }
 
+        /**
+         * <p>The changes that could break a client. Empty in almost every release: the API only grows.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllBreaking(List<BreakingChange> breaking) {
             if (breaking != null) {
@@ -263,12 +337,19 @@ public final class ApiChangelogEntry {
             return this;
         }
 
+        /**
+         * <p>The changes that could break a client. Empty in almost every release: the API only grows.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addBreaking(BreakingChange breaking) {
             this.breaking.add(breaking);
             return this;
         }
 
+        /**
+         * <p>The changes that could break a client. Empty in almost every release: the API only grows.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "breaking", nulls = Nulls.SKIP)
         public _FinalStage breaking(List<BreakingChange> breaking) {

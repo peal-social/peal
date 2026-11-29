@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A dashboard's numbers for the channels of one platform.
     class PlatformDashboard < Internal::Types::Model
       field :followers, -> { Peal::Types::FollowerChange }, optional: false, nullable: false
 

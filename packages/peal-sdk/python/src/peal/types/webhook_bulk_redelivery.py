@@ -9,9 +9,24 @@ from .webhook_redelivery_skipped import WebhookRedeliverySkipped
 
 
 class WebhookBulkRedelivery(UniversalBaseModel):
-    redelivered: typing.List[WebhookDelivery]
-    remaining: int
-    skipped: typing.List[WebhookRedeliverySkipped]
+    """
+    What a call to send many deliveries again did.
+    """
+
+    redelivered: typing.List[WebhookDelivery] = pydantic.Field()
+    """
+    The new deliveries, still pending: one per delivery sent again.
+    """
+
+    remaining: int = pydantic.Field()
+    """
+    How many more failed deliveries the selection holds: call again for them. 0 for a call by ids.
+    """
+
+    skipped: typing.List[WebhookRedeliverySkipped] = pydantic.Field()
+    """
+    The deliveries asked for that were not sent again.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

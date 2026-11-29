@@ -84,8 +84,8 @@ impl InvitationsClient {
     ///         .invitations
     ///         .create(
     ///             &NewInvitation {
-    ///                 email: "email".to_string(),
-    ///                 role: Role::Owner,
+    ///                 email: "sam@example.com".to_string(),
+    ///                 role: Role::Editor,
     ///             },
     ///             None,
     ///         )
@@ -120,6 +120,7 @@ impl InvitationsClient {
     ///
     /// # Arguments
     ///
+    /// * `invitation_id` - The invitation's id, as `workspace.invitations.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

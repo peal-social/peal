@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A sign-in to an ad network, completed, and the ad accounts it reaches.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct AdSignInResult {
+    /// The ad accounts the sign-in reaches. None is connected yet.
     #[serde(default)]
     pub accounts: Vec<ReachableAdAccount>,
+    /// The sign-in.
     pub connection: AdConnection,
 }
 

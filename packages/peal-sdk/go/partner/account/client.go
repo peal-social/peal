@@ -61,7 +61,7 @@ func (c *Client) Get(
 // Example:
 //
 //	request := &partner.OpenPartner{
-//	    Name: "name",
+//	    Name: "Brightloop",
 //	}
 //	_, err := client.Partner.Account.Open(
 //	    context.TODO(),
@@ -108,7 +108,14 @@ func (c *Client) Close(
 //
 // Example:
 //
-//	request := &partner.PartnerChange{}
+//	request := &partner.PartnerChange{
+//	    AccentColor: peal.String(
+//	        "#1D4ED8",
+//	    ),
+//	    ReturnOrigins: []string{
+//	        "https://app.example.com",
+//	    },
+//	}
 //	_, err := client.Partner.Account.Update(
 //	    context.TODO(),
 //	    request,
@@ -155,12 +162,18 @@ func (c *Client) ListKeys(
 // Example:
 //
 //	request := &partner.NewPartnerKey{
-//	    Name: "name",
+//	    ExpiresInDays: peal.Int(
+//	        365,
+//	    ),
+//	    Name: "Production backend",
 //	    Permissions: []peal.Permission{
-//	        peal.PermissionActivityRead,
+//	        peal.PermissionChannelRead,
+//	        peal.PermissionPostCreate,
+//	        peal.PermissionPostSchedule,
 //	    },
 //	    Scopes: []peal.PartnerScope{
 //	        peal.PartnerScopeWorkspacesRead,
+//	        peal.PartnerScopeWorkspacesWrite,
 //	    },
 //	}
 //	_, err := client.Partner.Account.CreateKey(

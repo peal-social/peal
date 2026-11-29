@@ -2,17 +2,23 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * The account owns, alone, workspaces that other members still use: it can
- * be deleted once another member owns each of them, or they are deleted.
- */
 export class LastOwner extends Schema.TaggedError<LastOwner>()(
   "LastOwner",
   {
     ...errorEnvelope,
     workspaces: Schema.Array(
-      Schema.Struct({ id: Schema.String, name: Schema.String })
-    ),
+      Schema.Struct({
+        id: Schema.String.annotate({ format: "uuid" }).annotateKey({
+          description: "The workspace's id.",
+        }),
+        name: Schema.String.annotateKey({
+          description: "The workspace's name.",
+        }),
+      })
+    ).annotateKey({
+      description:
+        "The workspaces the account owns alone that other members still use.",
+    }),
   },
   {
     description:

@@ -8,14 +8,39 @@ import * as Peal from "../../../../index.js";
  *         articleId: "articleId",
  *         body: {
  *             body: {
- *                 content: [],
+ *                 content: [{
+ *                         "content": [
+ *                             {
+ *                                 "text": "Our winter menu",
+ *                                 "type": "text"
+ *                             }
+ *                         ],
+ *                         "type": "heading",
+ *                         "attrs": {
+ *                             "level": 2
+ *                         }
+ *                     }, {
+ *                         "content": [
+ *                             {
+ *                                 "text": "Three new drinks arrive at Harbour Coffee this week.",
+ *                                 "type": "text"
+ *                             }
+ *                         ],
+ *                         "type": "paragraph"
+ *                     }],
  *                 type: "doc"
  *             },
- *             title: "title"
+ *             categories: ["News"],
+ *             coverMediaId: "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+ *             excerpt: "Three new drinks for the cold months.",
+ *             siteStatus: "publish",
+ *             tags: ["winter", "menu"],
+ *             title: "Our winter menu is here"
  *         }
  *     }
  */
 export interface UpdateOnSiteArticlesRequest {
+    /** The article's id, as `articles.list` answers it. */
     articleId: string;
     body: Peal.ArticleInput;
 }

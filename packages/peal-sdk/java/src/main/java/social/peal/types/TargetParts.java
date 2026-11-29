@@ -33,11 +33,17 @@ public final class TargetParts {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many parts the post has on the channel: 1 for a post alone.
+     */
     @JsonProperty("count")
     public int getCount() {
         return count;
     }
 
+    /**
+     * @return The parts that are live on the channel, in order. On a target that is not published, the part that stopped is the one after the last live.
+     */
     @JsonProperty("live")
     public List<LivePart> getLive() {
         return live;
@@ -73,6 +79,9 @@ public final class TargetParts {
     }
 
     public interface CountStage {
+        /**
+         * <p>How many parts the post has on the channel: 1 for a post alone.</p>
+         */
         _FinalStage count(int count);
 
         Builder from(TargetParts other);
@@ -85,6 +94,9 @@ public final class TargetParts {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The parts that are live on the channel, in order. On a target that is not published, the part that stopped is the one after the last live.</p>
+         */
         _FinalStage live(List<LivePart> live);
 
         _FinalStage addLive(LivePart live);
@@ -109,6 +121,10 @@ public final class TargetParts {
             return this;
         }
 
+        /**
+         * <p>How many parts the post has on the channel: 1 for a post alone.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("count")
         public _FinalStage count(int count) {
@@ -116,6 +132,10 @@ public final class TargetParts {
             return this;
         }
 
+        /**
+         * <p>The parts that are live on the channel, in order. On a target that is not published, the part that stopped is the one after the last live.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllLive(List<LivePart> live) {
             if (live != null) {
@@ -124,12 +144,19 @@ public final class TargetParts {
             return this;
         }
 
+        /**
+         * <p>The parts that are live on the channel, in order. On a target that is not published, the part that stopped is the one after the last live.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addLive(LivePart live) {
             this.live.add(live);
             return this;
         }
 
+        /**
+         * <p>The parts that are live on the channel, in order. On a target that is not published, the part that stopped is the one after the last live.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "live", nulls = Nulls.SKIP)
         public _FinalStage live(List<LivePart> live) {

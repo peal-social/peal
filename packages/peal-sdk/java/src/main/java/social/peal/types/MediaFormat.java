@@ -83,16 +83,25 @@ public final class MediaFormat {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The file type these limits are for.
+     */
     @JsonProperty("contentType")
     public MediaContentType getContentType() {
         return contentType;
     }
 
+    /**
+     * @return What kind of file the type is.
+     */
     @JsonProperty("kind")
     public MediaKind getKind() {
         return kind;
     }
 
+    /**
+     * @return The widest the file may be: its width divided by its height, the bound included. Null when Peal checks no such limit.
+     */
     @JsonIgnore
     public Optional<Double> getMaxAspectRatio() {
         if (maxAspectRatio == null) {
@@ -101,6 +110,9 @@ public final class MediaFormat {
         return maxAspectRatio;
     }
 
+    /**
+     * @return The largest the file may be, in bytes. Null when Peal checks no such limit.
+     */
     @JsonIgnore
     public Optional<Long> getMaxByteSize() {
         if (maxByteSize == null) {
@@ -109,6 +121,9 @@ public final class MediaFormat {
         return maxByteSize;
     }
 
+    /**
+     * @return The longest the file may play, in milliseconds. Null when Peal checks no such limit.
+     */
     @JsonIgnore
     public Optional<Integer> getMaxDurationMs() {
         if (maxDurationMs == null) {
@@ -117,6 +132,9 @@ public final class MediaFormat {
         return maxDurationMs;
     }
 
+    /**
+     * @return The most files a post holding a file of this type may show. Null when Peal checks no such limit.
+     */
     @JsonIgnore
     public Optional<Integer> getMaxMediaWith() {
         if (maxMediaWith == null) {
@@ -125,6 +143,9 @@ public final class MediaFormat {
         return maxMediaWith;
     }
 
+    /**
+     * @return The most pixels the file may have: its width times its height. Null when Peal checks no such limit.
+     */
     @JsonIgnore
     public Optional<Integer> getMaxPixels() {
         if (maxPixels == null) {
@@ -133,6 +154,9 @@ public final class MediaFormat {
         return maxPixels;
     }
 
+    /**
+     * @return The most pixels each of the width and the height may have. Null when Peal checks no such limit.
+     */
     @JsonIgnore
     public Optional<Integer> getMaxSide() {
         if (maxSide == null) {
@@ -141,11 +165,17 @@ public final class MediaFormat {
         return maxSide;
     }
 
+    /**
+     * @return The most pixels the width and the height may have together. Left out where the platform has no such limit.
+     */
     @JsonProperty("maxSideSum")
     public Optional<Integer> getMaxSideSum() {
         return maxSideSum;
     }
 
+    /**
+     * @return The tallest the file may be: its width divided by its height, the bound included. Null when Peal checks no such limit.
+     */
     @JsonIgnore
     public Optional<Double> getMinAspectRatio() {
         if (minAspectRatio == null) {
@@ -154,6 +184,9 @@ public final class MediaFormat {
         return minAspectRatio;
     }
 
+    /**
+     * @return The smallest the file may be, in bytes. Null when Peal checks no such limit.
+     */
     @JsonIgnore
     public Optional<Long> getMinByteSize() {
         if (minByteSize == null) {
@@ -162,6 +195,9 @@ public final class MediaFormat {
         return minByteSize;
     }
 
+    /**
+     * @return The shortest the file may play, in milliseconds. Null when Peal checks no such limit.
+     */
     @JsonIgnore
     public Optional<Integer> getMinDurationMs() {
         if (minDurationMs == null) {
@@ -170,6 +206,9 @@ public final class MediaFormat {
         return minDurationMs;
     }
 
+    /**
+     * @return The fewest pixels each of the width and the height may have. Null when Peal checks no such limit.
+     */
     @JsonIgnore
     public Optional<Integer> getMinSide() {
         if (minSide == null) {
@@ -293,12 +332,18 @@ public final class MediaFormat {
     }
 
     public interface ContentTypeStage {
+        /**
+         * <p>The file type these limits are for.</p>
+         */
         KindStage contentType(@NotNull MediaContentType contentType);
 
         Builder from(MediaFormat other);
     }
 
     public interface KindStage {
+        /**
+         * <p>What kind of file the type is.</p>
+         */
         _FinalStage kind(@NotNull MediaKind kind);
     }
 
@@ -309,64 +354,97 @@ public final class MediaFormat {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The widest the file may be: its width divided by its height, the bound included. Null when Peal checks no such limit.</p>
+         */
         _FinalStage maxAspectRatio(Optional<Double> maxAspectRatio);
 
         _FinalStage maxAspectRatio(Double maxAspectRatio);
 
         _FinalStage maxAspectRatio(Nullable<Double> maxAspectRatio);
 
+        /**
+         * <p>The largest the file may be, in bytes. Null when Peal checks no such limit.</p>
+         */
         _FinalStage maxByteSize(Optional<Long> maxByteSize);
 
         _FinalStage maxByteSize(Long maxByteSize);
 
         _FinalStage maxByteSize(Nullable<Long> maxByteSize);
 
+        /**
+         * <p>The longest the file may play, in milliseconds. Null when Peal checks no such limit.</p>
+         */
         _FinalStage maxDurationMs(Optional<Integer> maxDurationMs);
 
         _FinalStage maxDurationMs(Integer maxDurationMs);
 
         _FinalStage maxDurationMs(Nullable<Integer> maxDurationMs);
 
+        /**
+         * <p>The most files a post holding a file of this type may show. Null when Peal checks no such limit.</p>
+         */
         _FinalStage maxMediaWith(Optional<Integer> maxMediaWith);
 
         _FinalStage maxMediaWith(Integer maxMediaWith);
 
         _FinalStage maxMediaWith(Nullable<Integer> maxMediaWith);
 
+        /**
+         * <p>The most pixels the file may have: its width times its height. Null when Peal checks no such limit.</p>
+         */
         _FinalStage maxPixels(Optional<Integer> maxPixels);
 
         _FinalStage maxPixels(Integer maxPixels);
 
         _FinalStage maxPixels(Nullable<Integer> maxPixels);
 
+        /**
+         * <p>The most pixels each of the width and the height may have. Null when Peal checks no such limit.</p>
+         */
         _FinalStage maxSide(Optional<Integer> maxSide);
 
         _FinalStage maxSide(Integer maxSide);
 
         _FinalStage maxSide(Nullable<Integer> maxSide);
 
+        /**
+         * <p>The most pixels the width and the height may have together. Left out where the platform has no such limit.</p>
+         */
         _FinalStage maxSideSum(Optional<Integer> maxSideSum);
 
         _FinalStage maxSideSum(Integer maxSideSum);
 
+        /**
+         * <p>The tallest the file may be: its width divided by its height, the bound included. Null when Peal checks no such limit.</p>
+         */
         _FinalStage minAspectRatio(Optional<Double> minAspectRatio);
 
         _FinalStage minAspectRatio(Double minAspectRatio);
 
         _FinalStage minAspectRatio(Nullable<Double> minAspectRatio);
 
+        /**
+         * <p>The smallest the file may be, in bytes. Null when Peal checks no such limit.</p>
+         */
         _FinalStage minByteSize(Optional<Long> minByteSize);
 
         _FinalStage minByteSize(Long minByteSize);
 
         _FinalStage minByteSize(Nullable<Long> minByteSize);
 
+        /**
+         * <p>The shortest the file may play, in milliseconds. Null when Peal checks no such limit.</p>
+         */
         _FinalStage minDurationMs(Optional<Integer> minDurationMs);
 
         _FinalStage minDurationMs(Integer minDurationMs);
 
         _FinalStage minDurationMs(Nullable<Integer> minDurationMs);
 
+        /**
+         * <p>The fewest pixels each of the width and the height may have. Null when Peal checks no such limit.</p>
+         */
         _FinalStage minSide(Optional<Integer> minSide);
 
         _FinalStage minSide(Integer minSide);
@@ -424,6 +502,10 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The file type these limits are for.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("contentType")
         public KindStage contentType(@NotNull MediaContentType contentType) {
@@ -431,6 +513,10 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>What kind of file the type is.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("kind")
         public _FinalStage kind(@NotNull MediaKind kind) {
@@ -438,6 +524,10 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The fewest pixels each of the width and the height may have. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage minSide(Nullable<Integer> minSide) {
             if (minSide.isNull()) {
@@ -450,12 +540,19 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The fewest pixels each of the width and the height may have. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage minSide(Integer minSide) {
             this.minSide = Optional.ofNullable(minSide);
             return this;
         }
 
+        /**
+         * <p>The fewest pixels each of the width and the height may have. Null when Peal checks no such limit.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "minSide", nulls = Nulls.SKIP)
         public _FinalStage minSide(Optional<Integer> minSide) {
@@ -463,6 +560,10 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The shortest the file may play, in milliseconds. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage minDurationMs(Nullable<Integer> minDurationMs) {
             if (minDurationMs.isNull()) {
@@ -475,12 +576,19 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The shortest the file may play, in milliseconds. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage minDurationMs(Integer minDurationMs) {
             this.minDurationMs = Optional.ofNullable(minDurationMs);
             return this;
         }
 
+        /**
+         * <p>The shortest the file may play, in milliseconds. Null when Peal checks no such limit.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "minDurationMs", nulls = Nulls.SKIP)
         public _FinalStage minDurationMs(Optional<Integer> minDurationMs) {
@@ -488,6 +596,10 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The smallest the file may be, in bytes. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage minByteSize(Nullable<Long> minByteSize) {
             if (minByteSize.isNull()) {
@@ -500,12 +612,19 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The smallest the file may be, in bytes. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage minByteSize(Long minByteSize) {
             this.minByteSize = Optional.ofNullable(minByteSize);
             return this;
         }
 
+        /**
+         * <p>The smallest the file may be, in bytes. Null when Peal checks no such limit.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "minByteSize", nulls = Nulls.SKIP)
         public _FinalStage minByteSize(Optional<Long> minByteSize) {
@@ -513,6 +632,10 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The tallest the file may be: its width divided by its height, the bound included. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage minAspectRatio(Nullable<Double> minAspectRatio) {
             if (minAspectRatio.isNull()) {
@@ -525,12 +648,19 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The tallest the file may be: its width divided by its height, the bound included. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage minAspectRatio(Double minAspectRatio) {
             this.minAspectRatio = Optional.ofNullable(minAspectRatio);
             return this;
         }
 
+        /**
+         * <p>The tallest the file may be: its width divided by its height, the bound included. Null when Peal checks no such limit.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "minAspectRatio", nulls = Nulls.SKIP)
         public _FinalStage minAspectRatio(Optional<Double> minAspectRatio) {
@@ -538,12 +668,19 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The most pixels the width and the height may have together. Left out where the platform has no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxSideSum(Integer maxSideSum) {
             this.maxSideSum = Optional.ofNullable(maxSideSum);
             return this;
         }
 
+        /**
+         * <p>The most pixels the width and the height may have together. Left out where the platform has no such limit.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "maxSideSum", nulls = Nulls.SKIP)
         public _FinalStage maxSideSum(Optional<Integer> maxSideSum) {
@@ -551,6 +688,10 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The most pixels each of the width and the height may have. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxSide(Nullable<Integer> maxSide) {
             if (maxSide.isNull()) {
@@ -563,12 +704,19 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The most pixels each of the width and the height may have. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxSide(Integer maxSide) {
             this.maxSide = Optional.ofNullable(maxSide);
             return this;
         }
 
+        /**
+         * <p>The most pixels each of the width and the height may have. Null when Peal checks no such limit.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "maxSide", nulls = Nulls.SKIP)
         public _FinalStage maxSide(Optional<Integer> maxSide) {
@@ -576,6 +724,10 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The most pixels the file may have: its width times its height. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxPixels(Nullable<Integer> maxPixels) {
             if (maxPixels.isNull()) {
@@ -588,12 +740,19 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The most pixels the file may have: its width times its height. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxPixels(Integer maxPixels) {
             this.maxPixels = Optional.ofNullable(maxPixels);
             return this;
         }
 
+        /**
+         * <p>The most pixels the file may have: its width times its height. Null when Peal checks no such limit.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "maxPixels", nulls = Nulls.SKIP)
         public _FinalStage maxPixels(Optional<Integer> maxPixels) {
@@ -601,6 +760,10 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The most files a post holding a file of this type may show. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxMediaWith(Nullable<Integer> maxMediaWith) {
             if (maxMediaWith.isNull()) {
@@ -613,12 +776,19 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The most files a post holding a file of this type may show. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxMediaWith(Integer maxMediaWith) {
             this.maxMediaWith = Optional.ofNullable(maxMediaWith);
             return this;
         }
 
+        /**
+         * <p>The most files a post holding a file of this type may show. Null when Peal checks no such limit.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "maxMediaWith", nulls = Nulls.SKIP)
         public _FinalStage maxMediaWith(Optional<Integer> maxMediaWith) {
@@ -626,6 +796,10 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The longest the file may play, in milliseconds. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxDurationMs(Nullable<Integer> maxDurationMs) {
             if (maxDurationMs.isNull()) {
@@ -638,12 +812,19 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The longest the file may play, in milliseconds. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxDurationMs(Integer maxDurationMs) {
             this.maxDurationMs = Optional.ofNullable(maxDurationMs);
             return this;
         }
 
+        /**
+         * <p>The longest the file may play, in milliseconds. Null when Peal checks no such limit.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "maxDurationMs", nulls = Nulls.SKIP)
         public _FinalStage maxDurationMs(Optional<Integer> maxDurationMs) {
@@ -651,6 +832,10 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The largest the file may be, in bytes. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxByteSize(Nullable<Long> maxByteSize) {
             if (maxByteSize.isNull()) {
@@ -663,12 +848,19 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The largest the file may be, in bytes. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxByteSize(Long maxByteSize) {
             this.maxByteSize = Optional.ofNullable(maxByteSize);
             return this;
         }
 
+        /**
+         * <p>The largest the file may be, in bytes. Null when Peal checks no such limit.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "maxByteSize", nulls = Nulls.SKIP)
         public _FinalStage maxByteSize(Optional<Long> maxByteSize) {
@@ -676,6 +868,10 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The widest the file may be: its width divided by its height, the bound included. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxAspectRatio(Nullable<Double> maxAspectRatio) {
             if (maxAspectRatio.isNull()) {
@@ -688,12 +884,19 @@ public final class MediaFormat {
             return this;
         }
 
+        /**
+         * <p>The widest the file may be: its width divided by its height, the bound included. Null when Peal checks no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxAspectRatio(Double maxAspectRatio) {
             this.maxAspectRatio = Optional.ofNullable(maxAspectRatio);
             return this;
         }
 
+        /**
+         * <p>The widest the file may be: its width divided by its height, the bound included. Null when Peal checks no such limit.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "maxAspectRatio", nulls = Nulls.SKIP)
         public _FinalStage maxAspectRatio(Optional<Double> maxAspectRatio) {

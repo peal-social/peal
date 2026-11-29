@@ -48,7 +48,7 @@ class RawAccountClient:
         Returns
         -------
         HttpResponse[PartnerStanding]
-            PartnerStanding
+            What a workspace's people read of its partner account: the account and what it holds, if it has one, and whether they may open one themselves.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/partner/account",
@@ -136,6 +136,7 @@ class RawAccountClient:
         Parameters
         ----------
         name : str
+            The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -143,7 +144,7 @@ class RawAccountClient:
         Returns
         -------
         HttpResponse[Partner]
-            Partner
+            A partner account, as its people and its keys read it.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -356,12 +357,16 @@ class RawAccountClient:
         Parameters
         ----------
         accent_color : typing.Optional[str]
+            The accent colour, as `#RRGGBB`, with at least 3:1 contrast against white and against `#FAFAF9`. Null removes it.
 
         logo_url : typing.Optional[str]
+            The logo's HTTPS address, 2048 characters at most, shown from there on the hosted pages. Null removes it.
 
         name : typing.Optional[str]
+            The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
 
         return_origins : typing.Optional[typing.Sequence[str]]
+            The origins a hosted page may send a customer back to, 20 at most, in place of the whole list. Each is an origin as browsers write it (`https://app.example.com`).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -369,7 +374,7 @@ class RawAccountClient:
         Returns
         -------
         HttpResponse[Partner]
-            Partner
+            A partner account, as its people and its keys read it.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -584,12 +589,16 @@ class RawAccountClient:
         Parameters
         ----------
         name : str
+            The key's name, from 1 to 80 characters.
 
         permissions : typing.Sequence[Permission]
+            What the key may do in each workspace the partner owns. Members, invitations, API keys and billing changes are refused (422).
 
         scopes : typing.Sequence[PartnerScope]
+            What the key may do with those workspaces themselves.
 
         expires_in_days : typing.Optional[int]
+            How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -597,7 +606,7 @@ class RawAccountClient:
         Returns
         -------
         HttpResponse[CreatedPartnerKey]
-            CreatedPartnerKey
+            A new partner key, with its secret, which is shown this once.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -711,6 +720,7 @@ class RawAccountClient:
         Parameters
         ----------
         partner_key_id : str
+            The key's id, as `partner.account.listKeys` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -804,8 +814,10 @@ class RawAccountClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -813,7 +825,7 @@ class RawAccountClient:
         Returns
         -------
         HttpResponse[PartnerHealth]
-            PartnerHealth
+            A page of a partner's customers, each with what needs attention.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/partner/account/overview",
@@ -913,12 +925,16 @@ class RawAccountClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         external_id : typing.Optional[str]
+            Only the workspace with this external id, exactly.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         name : typing.Optional[str]
+            Only the workspaces whose name holds this text, whatever its case.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -926,7 +942,7 @@ class RawAccountClient:
         Returns
         -------
         HttpResponse[CustomerWorkspacePage]
-            CustomerWorkspacePage
+            A page of the workspaces a partner owns, newest first.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/partner/account/workspaces",
@@ -1032,7 +1048,7 @@ class AsyncRawAccountClient:
         Returns
         -------
         AsyncHttpResponse[PartnerStanding]
-            PartnerStanding
+            What a workspace's people read of its partner account: the account and what it holds, if it has one, and whether they may open one themselves.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/partner/account",
@@ -1122,6 +1138,7 @@ class AsyncRawAccountClient:
         Parameters
         ----------
         name : str
+            The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1129,7 +1146,7 @@ class AsyncRawAccountClient:
         Returns
         -------
         AsyncHttpResponse[Partner]
-            Partner
+            A partner account, as its people and its keys read it.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1342,12 +1359,16 @@ class AsyncRawAccountClient:
         Parameters
         ----------
         accent_color : typing.Optional[str]
+            The accent colour, as `#RRGGBB`, with at least 3:1 contrast against white and against `#FAFAF9`. Null removes it.
 
         logo_url : typing.Optional[str]
+            The logo's HTTPS address, 2048 characters at most, shown from there on the hosted pages. Null removes it.
 
         name : typing.Optional[str]
+            The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
 
         return_origins : typing.Optional[typing.Sequence[str]]
+            The origins a hosted page may send a customer back to, 20 at most, in place of the whole list. Each is an origin as browsers write it (`https://app.example.com`).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1355,7 +1376,7 @@ class AsyncRawAccountClient:
         Returns
         -------
         AsyncHttpResponse[Partner]
-            Partner
+            A partner account, as its people and its keys read it.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1570,12 +1591,16 @@ class AsyncRawAccountClient:
         Parameters
         ----------
         name : str
+            The key's name, from 1 to 80 characters.
 
         permissions : typing.Sequence[Permission]
+            What the key may do in each workspace the partner owns. Members, invitations, API keys and billing changes are refused (422).
 
         scopes : typing.Sequence[PartnerScope]
+            What the key may do with those workspaces themselves.
 
         expires_in_days : typing.Optional[int]
+            How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1583,7 +1608,7 @@ class AsyncRawAccountClient:
         Returns
         -------
         AsyncHttpResponse[CreatedPartnerKey]
-            CreatedPartnerKey
+            A new partner key, with its secret, which is shown this once.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1697,6 +1722,7 @@ class AsyncRawAccountClient:
         Parameters
         ----------
         partner_key_id : str
+            The key's id, as `partner.account.listKeys` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1790,8 +1816,10 @@ class AsyncRawAccountClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1799,7 +1827,7 @@ class AsyncRawAccountClient:
         Returns
         -------
         AsyncHttpResponse[PartnerHealth]
-            PartnerHealth
+            A page of a partner's customers, each with what needs attention.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/partner/account/overview",
@@ -1899,12 +1927,16 @@ class AsyncRawAccountClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         external_id : typing.Optional[str]
+            Only the workspace with this external id, exactly.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         name : typing.Optional[str]
+            Only the workspaces whose name holds this text, whatever its case.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1912,7 +1944,7 @@ class AsyncRawAccountClient:
         Returns
         -------
         AsyncHttpResponse[CustomerWorkspacePage]
-            CustomerWorkspacePage
+            A page of the workspaces a partner owns, newest first.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/partner/account/workspaces",

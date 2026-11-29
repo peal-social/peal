@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A page of the ads audit trail.
     class AdAuditPage < Internal::Types::Model
       field :entries, -> { Internal::Types::Array[Peal::Types::AdAuditEntry] }, optional: false, nullable: false
 

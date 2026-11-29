@@ -2,16 +2,14 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * The deletion cancelled subscriptions at Stripe, then failed: nothing was
- * deleted, and the cancellations stand.
- */
 export class DeletionIncomplete extends Schema.TaggedError<DeletionIncomplete>()(
   "DeletionIncomplete",
   {
     ...errorEnvelope,
-    // How many subscriptions were cancelled at Stripe before it failed.
-    subscriptionsCancelled: Schema.Int,
+    subscriptionsCancelled: Schema.Int.annotateKey({
+      description:
+        "How many subscriptions were cancelled at Stripe before the deletion failed.",
+    }),
   },
   {
     description:

@@ -5,52 +5,55 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * A post's counts on its platform. A count the platform does not tell is null: unknown, never zero.
+ */
 class PostMetrics extends JsonSerializableType
 {
     /**
-     * @var ?int $clicks
+     * @var ?int $clicks Clicks on the post; null where the platform does not tell it, which is not zero.
      */
     #[JsonProperty('clicks')]
     public ?int $clicks;
 
     /**
-     * @var ?int $impressions
+     * @var ?int $impressions How many times the post was shown. Neither Mastodon nor Bluesky tells it; null where the platform does not tell it, which is not zero.
      */
     #[JsonProperty('impressions')]
     public ?int $impressions;
 
     /**
-     * @var int $likes
+     * @var int $likes Likes: Mastodon's favourites, Pinterest's reactions.
      */
     #[JsonProperty('likes')]
     public int $likes;
 
     /**
-     * @var ?int $quotes
+     * @var ?int $quotes How many posts quote the post. Mastodon counts them from version 4.5; null where the platform does not tell it, which is not zero.
      */
     #[JsonProperty('quotes')]
     public ?int $quotes;
 
     /**
-     * @var ?int $reach
+     * @var ?int $reach How many accounts saw the post; null where the platform does not tell it, which is not zero.
      */
     #[JsonProperty('reach')]
     public ?int $reach;
 
     /**
-     * @var int $replies
+     * @var int $replies Replies to the post.
      */
     #[JsonProperty('replies')]
     public int $replies;
 
     /**
-     * @var int $reposts
+     * @var int $reposts Reposts: Mastodon's boosts, Pinterest's saves.
      */
     #[JsonProperty('reposts')]
     public int $reposts;
 
     /**
-     * @var ?int $saves
+     * @var ?int $saves Saves (bookmarks); null where the platform does not tell it, which is not zero.
      */
     #[JsonProperty('saves')]
     public ?int $saves;

@@ -2,12 +2,14 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** Another workspace of the partner has this external id. */
 export class ExternalIdTaken extends Schema.TaggedError<ExternalIdTaken>()(
   "ExternalIdTaken",
   {
     ...errorEnvelope,
-    workspaceId: Schema.String,
+    workspaceId: Schema.String.annotate({ format: "uuid" }).annotateKey({
+      description:
+        "The id of the partner's workspace that has this external id.",
+    }),
   },
   {
     description:

@@ -14,12 +14,21 @@ public record BoostAudience : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The oldest age the boost is shown to, from 18 to 65; 65 means "65 and over".
+    /// </summary>
     [JsonPropertyName("ageMax")]
     public required int AgeMax { get; set; }
 
+    /// <summary>
+    /// The youngest age the boost is shown to, from 18 to 65.
+    /// </summary>
     [JsonPropertyName("ageMin")]
     public required int AgeMin { get; set; }
 
+    /// <summary>
+    /// The countries the boost is shown in, as ISO 3166-1 alpha-2 codes in capitals (`FR`): 1 to 25, each once.
+    /// </summary>
     [JsonPropertyName("countries")]
     public IEnumerable<string> Countries { get; set; } = new List<string>();
 

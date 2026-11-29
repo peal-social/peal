@@ -1,23 +1,32 @@
 pub use crate::prelude::*;
 
+/// A partner account, as its people and its keys read it.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct Partner {
+    /// The colour drawn as a line beside the logo on the hosted pages, as `#RRGGBB`. Null for Peal's own look.
     #[serde(rename = "accentColor")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accent_color: Option<String>,
+    /// When the partner account was created, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// The partner account's id.
     #[serde(default)]
     pub id: String,
+    /// The address of the logo shown on the hosted pages, loaded from there. Null when there is none.
     #[serde(rename = "logoUrl")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub logo_url: Option<String>,
+    /// The partner's name, which its customers read on the hosted pages.
     #[serde(default)]
     pub name: String,
+    /// The origins a hosted page may send a customer back to, 20 at most.
     #[serde(rename = "returnOrigins")]
     #[serde(default)]
     pub return_origins: Vec<String>,
+    /// The id of the partner's home workspace, whose plan its workspaces share.
     #[serde(rename = "workspaceId")]
     #[serde(default)]
     pub workspace_id: String,
@@ -33,7 +42,7 @@ impl Partner {
 #[non_exhaustive]
 pub struct PartnerBuilder {
     accent_color: Option<String>,
-    created_at: Option<String>,
+    created_at: Option<DateTime<FixedOffset>>,
     id: Option<String>,
     logo_url: Option<String>,
     name: Option<String>,
@@ -47,8 +56,8 @@ impl PartnerBuilder {
         self
     }
 
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 

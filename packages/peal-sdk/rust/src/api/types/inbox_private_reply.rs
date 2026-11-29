@@ -1,27 +1,40 @@
 pub use crate::prelude::*;
 
+/// The one private message the channel's account sent the author of a comment, on Instagram or a Facebook Page, in answer to that comment. Private correspondence: shown only to whoever may read the workspace's direct messages.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct InboxPrivateReply {
+    /// The user id of the member who wrote it. Null for an API key, and once their account is closed.
     #[serde(rename = "authorId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub author_id: Option<String>,
+    /// The id of the comment whose author it went to.
     #[serde(rename = "commentId")]
     #[serde(default)]
     pub comment_id: String,
+    /// When the private reply was written, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// The private reply's id.
     #[serde(default)]
     pub id: String,
+    /// Why it failed or is unconfirmed. Null otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<InboxPrivateReplyReason>,
+    /// The id of the comment rule that sent it. Null for a member's own.
     #[serde(rename = "ruleId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rule_id: Option<String>,
+    /// When it was sent, failed or left unconfirmed, in UTC (ISO 8601). Null while it is on its way.
     #[serde(rename = "settledAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub settled_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub settled_at: Option<DateTime<FixedOffset>>,
+    /// Where the private reply stands.
     pub status: InboxPrivateReplyStatus,
+    /// The message, in plain text.
     #[serde(default)]
     pub text: String,
 }
@@ -37,11 +50,11 @@ impl InboxPrivateReply {
 pub struct InboxPrivateReplyBuilder {
     author_id: Option<String>,
     comment_id: Option<String>,
-    created_at: Option<String>,
+    created_at: Option<DateTime<FixedOffset>>,
     id: Option<String>,
     reason: Option<InboxPrivateReplyReason>,
     rule_id: Option<String>,
-    settled_at: Option<String>,
+    settled_at: Option<DateTime<FixedOffset>>,
     status: Option<InboxPrivateReplyStatus>,
     text: Option<String>,
 }
@@ -57,8 +70,8 @@ impl InboxPrivateReplyBuilder {
         self
     }
 
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 
@@ -77,8 +90,8 @@ impl InboxPrivateReplyBuilder {
         self
     }
 
-    pub fn settled_at(mut self, value: impl Into<String>) -> Self {
-        self.settled_at = Some(value.into());
+    pub fn settled_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.settled_at = Some(value);
         self
     }
 

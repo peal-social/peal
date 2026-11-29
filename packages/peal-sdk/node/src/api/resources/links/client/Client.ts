@@ -161,7 +161,10 @@ export class LinksClient {
      * @throws {@link errors.PealTimeoutError}
      *
      * @example
-     *     await client.links.list()
+     *     await client.links.list({
+     *         from: "2026-11-29",
+     *         to: "2026-11-29"
+     *     })
      */
     public list(request: Peal.ListLinksRequest = {}, requestOptions?: LinksClient.RequestOptions): core.HttpResponsePromise<Peal.ShortLinkPage> {
         return core.HttpResponsePromise.fromPromise(this.__list(request, requestOptions));
@@ -172,10 +175,10 @@ export class LinksClient {
         const _queryParams: Record<string, unknown> = {
             channelId,
             cursor,
-            from: from_,
+            from: from_ != null ? from_ : undefined,
             limit,
             postId,
-            to
+            to: to != null ? to : undefined
         };
         const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
         let _headers: core.Fetcher.Args["headers"] = mergeHeaders(_authRequest.headers, this._options?.headers, mergeOnlyDefinedHeaders({ "Peal-Version": requestOptions?.pealVersion ?? "2026-11-09", "Peal-Workspace": requestOptions?.workspace ?? this._options?.workspace }), requestOptions?.headers);
@@ -228,7 +231,9 @@ export class LinksClient {
      *
      * @example
      *     await client.links.get({
-     *         linkId: "linkId"
+     *         linkId: "linkId",
+     *         from: "2026-11-29",
+     *         to: "2026-11-29"
      *     })
      */
     public get(request: Peal.GetLinksRequest, requestOptions?: LinksClient.RequestOptions): core.HttpResponsePromise<Peal.ShortLinkReport> {
@@ -238,8 +243,8 @@ export class LinksClient {
     private async __get(request: Peal.GetLinksRequest, requestOptions?: LinksClient.RequestOptions): Promise<core.WithRawResponse<Peal.ShortLinkReport>> {
         const { linkId, "from": from_, to } = request;
         const _queryParams: Record<string, unknown> = {
-            from: from_,
-            to
+            from: from_ != null ? from_ : undefined,
+            to: to != null ? to : undefined
         };
         const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
         let _headers: core.Fetcher.Args["headers"] = mergeHeaders(_authRequest.headers, this._options?.headers, mergeOnlyDefinedHeaders({ "Peal-Version": requestOptions?.pealVersion ?? "2026-11-09", "Peal-Workspace": requestOptions?.workspace ?? this._options?.workspace }), requestOptions?.headers);

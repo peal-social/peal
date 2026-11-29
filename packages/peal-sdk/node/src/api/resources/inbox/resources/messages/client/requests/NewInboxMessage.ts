@@ -4,11 +4,14 @@
  * @example
  *     {
  *         conversationId: "conversationId",
- *         text: "text"
+ *         text: "Hi Alex, the order ships tomorrow."
  *     }
  */
 export interface NewInboxMessage {
+    /** The id of the conversation, as `inbox.messages.listConversations` answers it. */
     conversationId: string;
+    /** Any text of your choosing, 1 to 255 characters, new for each message. Sent again within 24 hours with the same conversation and text, it answers what the first request made and makes nothing more. */
     "idempotency-key"?: string;
+    /** The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes. */
     text: string;
 }

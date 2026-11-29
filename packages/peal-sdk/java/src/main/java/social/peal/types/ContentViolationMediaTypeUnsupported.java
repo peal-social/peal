@@ -48,26 +48,41 @@ public final class ContentViolationMediaTypeUnsupported {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel it is about.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+     */
     @JsonProperty("part")
     public Optional<Integer> getPart() {
         return part;
     }
 
+    /**
+     * @return The channel's platform.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return The id of the image or video it is about.
+     */
     @JsonProperty("mediaId")
     public String getMediaId() {
         return mediaId;
     }
 
+    /**
+     * @return The file's type.
+     */
     @JsonProperty("contentType")
     public MediaContentType getContentType() {
         return contentType;
@@ -108,20 +123,32 @@ public final class ContentViolationMediaTypeUnsupported {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the channel it is about.</p>
+         */
         PlatformStage channelId(@NotNull String channelId);
 
         Builder from(ContentViolationMediaTypeUnsupported other);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The channel's platform.</p>
+         */
         MediaIdStage platform(@NotNull Platform platform);
     }
 
     public interface MediaIdStage {
+        /**
+         * <p>The id of the image or video it is about.</p>
+         */
         ContentTypeStage mediaId(@NotNull String mediaId);
     }
 
     public interface ContentTypeStage {
+        /**
+         * <p>The file's type.</p>
+         */
         _FinalStage contentType(@NotNull MediaContentType contentType);
     }
 
@@ -132,6 +159,9 @@ public final class ContentViolationMediaTypeUnsupported {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         */
         _FinalStage part(Optional<Integer> part);
 
         _FinalStage part(Integer part);
@@ -164,6 +194,10 @@ public final class ContentViolationMediaTypeUnsupported {
             return this;
         }
 
+        /**
+         * <p>The id of the channel it is about.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public PlatformStage channelId(@NotNull String channelId) {
@@ -171,6 +205,10 @@ public final class ContentViolationMediaTypeUnsupported {
             return this;
         }
 
+        /**
+         * <p>The channel's platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public MediaIdStage platform(@NotNull Platform platform) {
@@ -178,6 +216,10 @@ public final class ContentViolationMediaTypeUnsupported {
             return this;
         }
 
+        /**
+         * <p>The id of the image or video it is about.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("mediaId")
         public ContentTypeStage mediaId(@NotNull String mediaId) {
@@ -185,6 +227,10 @@ public final class ContentViolationMediaTypeUnsupported {
             return this;
         }
 
+        /**
+         * <p>The file's type.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("contentType")
         public _FinalStage contentType(@NotNull MediaContentType contentType) {
@@ -192,12 +238,19 @@ public final class ContentViolationMediaTypeUnsupported {
             return this;
         }
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage part(Integer part) {
             this.part = Optional.ofNullable(part);
             return this;
         }
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "part", nulls = Nulls.SKIP)
         public _FinalStage part(Optional<Integer> part) {

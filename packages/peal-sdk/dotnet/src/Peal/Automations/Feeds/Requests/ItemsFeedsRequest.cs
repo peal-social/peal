@@ -6,6 +6,9 @@ namespace Peal.Automations;
 [Serializable]
 public record ItemsFeedsRequest
 {
+    /// <summary>
+    /// The feed's id, as `automations.feeds.list` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string FeedId { get; set; }
 

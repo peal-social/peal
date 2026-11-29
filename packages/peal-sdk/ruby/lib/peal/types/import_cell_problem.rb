@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A cell of a CSV row that cannot be read, and why.
     class ImportCellProblem < Internal::Types::Model
       field :column, -> { Peal::Types::ImportColumn }, optional: false, nullable: false
 

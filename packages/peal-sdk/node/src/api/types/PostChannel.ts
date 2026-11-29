@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A channel a page's posts go to, and its platform.
+ */
 export interface PostChannel {
+    /** The channel's id, as `channels.list` answers it. */
     channelId: string;
+    /** The channel's platform. */
     platform: Peal.Platform;
 }

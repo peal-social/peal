@@ -31,11 +31,17 @@ public final class Prices {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The graduated ladder of connected accounts, from a billing account's first.
+     */
     @JsonProperty("accounts")
     public PricesAccounts getAccounts() {
         return accounts;
     }
 
+    /**
+     * @return The price of each unit past a meter's allowance.
+     */
     @JsonProperty("meters")
     public PricesMeters getMeters() {
         return meters;
@@ -71,12 +77,18 @@ public final class Prices {
     }
 
     public interface AccountsStage {
+        /**
+         * <p>The graduated ladder of connected accounts, from a billing account's first.</p>
+         */
         MetersStage accounts(@NotNull PricesAccounts accounts);
 
         Builder from(Prices other);
     }
 
     public interface MetersStage {
+        /**
+         * <p>The price of each unit past a meter's allowance.</p>
+         */
         _FinalStage meters(@NotNull PricesMeters meters);
     }
 
@@ -105,6 +117,10 @@ public final class Prices {
             return this;
         }
 
+        /**
+         * <p>The graduated ladder of connected accounts, from a billing account's first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("accounts")
         public MetersStage accounts(@NotNull PricesAccounts accounts) {
@@ -112,6 +128,10 @@ public final class Prices {
             return this;
         }
 
+        /**
+         * <p>The price of each unit past a meter's allowance.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("meters")
         public _FinalStage meters(@NotNull PricesMeters meters) {

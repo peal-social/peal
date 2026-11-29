@@ -9,6 +9,7 @@ import {
 import { Authentication } from "./authentication.ts";
 import { ConnectedAppNotFound } from "./connected-app-not-found.ts";
 import { Forbidden } from "./forbidden.ts";
+import { InstantSchema } from "./instant.ts";
 
 /**
  * An application the user let act for them through OAuth, such as the
@@ -16,10 +17,10 @@ import { Forbidden } from "./forbidden.ts";
  */
 export const ConnectedAppSchema = Schema.Struct({
   // When the user first let it in.
-  authorizedAt: Schema.DateTimeUtc,
+  authorizedAt: InstantSchema,
   clientId: Schema.String,
   // When it last signed in or renewed its access; null if it never did.
-  lastUsedAt: Schema.NullOr(Schema.DateTimeUtc),
+  lastUsedAt: Schema.NullOr(InstantSchema),
   // The name the application registered with, if any.
   name: Schema.NullOr(Schema.String),
   // The scopes the user agreed to, such as `workspace:read`.

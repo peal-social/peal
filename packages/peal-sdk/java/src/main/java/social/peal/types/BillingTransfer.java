@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -19,9 +20,9 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = BillingTransfer.Builder.class)
 public final class BillingTransfer {
-    private final String expiresAt;
+    private final OffsetDateTime expiresAt;
 
-    private final String offeredAt;
+    private final OffsetDateTime offeredAt;
 
     private final String offeredBy;
 
@@ -30,8 +31,8 @@ public final class BillingTransfer {
     private final Map<String, Object> additionalProperties;
 
     private BillingTransfer(
-            String expiresAt,
-            String offeredAt,
+            OffsetDateTime expiresAt,
+            OffsetDateTime offeredAt,
             String offeredBy,
             String toUserId,
             Map<String, Object> additionalProperties) {
@@ -42,21 +43,33 @@ public final class BillingTransfer {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When the offer lapses, 7 days after it was made, in UTC (ISO 8601).
+     */
     @JsonProperty("expiresAt")
-    public String getExpiresAt() {
+    public OffsetDateTime getExpiresAt() {
         return expiresAt;
     }
 
+    /**
+     * @return When the offer was made, in UTC (ISO 8601).
+     */
     @JsonProperty("offeredAt")
-    public String getOfferedAt() {
+    public OffsetDateTime getOfferedAt() {
         return offeredAt;
     }
 
+    /**
+     * @return The user id of the payer who made the offer.
+     */
     @JsonProperty("offeredBy")
     public String getOfferedBy() {
         return offeredBy;
     }
 
+    /**
+     * @return The user id of the other owner of the workspace, who becomes its payer by accepting.
+     */
     @JsonProperty("toUserId")
     public String getToUserId() {
         return toUserId;
@@ -95,20 +108,32 @@ public final class BillingTransfer {
     }
 
     public interface ExpiresAtStage {
-        OfferedAtStage expiresAt(@NotNull String expiresAt);
+        /**
+         * <p>When the offer lapses, 7 days after it was made, in UTC (ISO 8601).</p>
+         */
+        OfferedAtStage expiresAt(@NotNull OffsetDateTime expiresAt);
 
         Builder from(BillingTransfer other);
     }
 
     public interface OfferedAtStage {
-        OfferedByStage offeredAt(@NotNull String offeredAt);
+        /**
+         * <p>When the offer was made, in UTC (ISO 8601).</p>
+         */
+        OfferedByStage offeredAt(@NotNull OffsetDateTime offeredAt);
     }
 
     public interface OfferedByStage {
+        /**
+         * <p>The user id of the payer who made the offer.</p>
+         */
         ToUserIdStage offeredBy(@NotNull String offeredBy);
     }
 
     public interface ToUserIdStage {
+        /**
+         * <p>The user id of the other owner of the workspace, who becomes its payer by accepting.</p>
+         */
         _FinalStage toUserId(@NotNull String toUserId);
     }
 
@@ -123,9 +148,9 @@ public final class BillingTransfer {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder
             implements ExpiresAtStage, OfferedAtStage, OfferedByStage, ToUserIdStage, _FinalStage {
-        private String expiresAt;
+        private OffsetDateTime expiresAt;
 
-        private String offeredAt;
+        private OffsetDateTime offeredAt;
 
         private String offeredBy;
 
@@ -144,20 +169,32 @@ public final class BillingTransfer {
             return this;
         }
 
+        /**
+         * <p>When the offer lapses, 7 days after it was made, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("expiresAt")
-        public OfferedAtStage expiresAt(@NotNull String expiresAt) {
+        public OfferedAtStage expiresAt(@NotNull OffsetDateTime expiresAt) {
             this.expiresAt = Objects.requireNonNull(expiresAt, "expiresAt must not be null");
             return this;
         }
 
+        /**
+         * <p>When the offer was made, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("offeredAt")
-        public OfferedByStage offeredAt(@NotNull String offeredAt) {
+        public OfferedByStage offeredAt(@NotNull OffsetDateTime offeredAt) {
             this.offeredAt = Objects.requireNonNull(offeredAt, "offeredAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The user id of the payer who made the offer.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("offeredBy")
         public ToUserIdStage offeredBy(@NotNull String offeredBy) {
@@ -165,6 +202,10 @@ public final class BillingTransfer {
             return this;
         }
 
+        /**
+         * <p>The user id of the other owner of the workspace, who becomes its payer by accepting.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("toUserId")
         public _FinalStage toUserId(@NotNull String toUserId) {

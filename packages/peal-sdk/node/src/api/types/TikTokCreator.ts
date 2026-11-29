@@ -2,13 +2,24 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A TikTok creator's posting settings, fresh from TikTok, which a client shows before a post as TikTok's content sharing guidelines ask.
+ */
 export interface TikTokCreator {
+    /** The address of the creator's avatar on TikTok. Null when TikTok gives none. */
     avatarUrl: string | null;
+    /** Whether comments are off in the creator's settings: show the box off, greyed. */
     commentDisabled: boolean;
+    /** Whether Duets are off, as on every private account. Photo posts have none. */
     duetDisabled: boolean;
+    /** The longest video the creator may post, in milliseconds. Null when TikTok does not say. */
     maxVideoDurationMs: number | null;
+    /** The creator's nickname, which the post goes out as. */
     nickname: string;
+    /** The audiences the account offers. There is no default: the creator picks one. */
     privacyLevels: Peal.TikTokPrivacyLevel[];
+    /** Whether Stitches are off, as on every private account. Photo posts have none. */
     stitchDisabled: boolean;
+    /** The creator's username on TikTok. */
     username: string;
 }

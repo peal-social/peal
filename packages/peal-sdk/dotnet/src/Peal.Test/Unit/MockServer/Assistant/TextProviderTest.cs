@@ -20,7 +20,7 @@ public class TextProviderTest : BaseMockServerTest
                 "kind": "anthropic",
                 "model": "model",
                 "provider": "anthropic",
-                "updatedAt": "updatedAt"
+                "updatedAt": "2024-01-15T09:30:00.000Z"
               }
             }
             """;
@@ -49,13 +49,13 @@ public class TextProviderTest : BaseMockServerTest
         const string mockResponse = """
             {
               "provider": {
-                "baseUrl": "baseUrl",
+                "baseUrl": "https://text.example.com/v1",
                 "keySet": true,
-                "keyUnreadable": true,
-                "kind": "anthropic",
-                "model": "model",
-                "provider": "anthropic",
-                "updatedAt": "updatedAt"
+                "keyUnreadable": false,
+                "kind": "openai-compatible",
+                "model": "example-text-model",
+                "provider": "openai-compatible",
+                "updatedAt": "2026-11-02T16:45:00.000Z"
               }
             }
             """;

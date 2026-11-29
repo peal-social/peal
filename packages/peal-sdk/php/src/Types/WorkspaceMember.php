@@ -4,47 +4,52 @@ namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
+use DateTime;
+use Peal\Core\Types\Date;
 
+/**
+ * Someone who belongs to the workspace, with their role there.
+ */
 class WorkspaceMember extends JsonSerializableType
 {
     /**
-     * @var ?ApiKeysAtStake $apiKeysAtStake
+     * @var ?ApiKeysAtStake $apiKeysAtStake What removing the member or changing their role would revoke of the API keys they made. Only a reader who may manage members (member:update) gets it.
      */
     #[JsonProperty('apiKeysAtStake')]
     public ?ApiKeysAtStake $apiKeysAtStake;
 
     /**
-     * @var string $email
+     * @var string $email The member's email address.
      */
     #[JsonProperty('email')]
     public string $email;
 
     /**
-     * @var string $joinedAt
+     * @var DateTime $joinedAt When the member joined the workspace, in UTC (ISO 8601).
      */
-    #[JsonProperty('joinedAt')]
-    public string $joinedAt;
+    #[JsonProperty('joinedAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $joinedAt;
 
     /**
-     * @var string $name
+     * @var string $name The member's name.
      */
     #[JsonProperty('name')]
     public string $name;
 
     /**
-     * @var string $role
+     * @var string $role The member's role in the workspace: `owner`, `admin`, `editor`, `contributor` or `viewer`.
      */
     #[JsonProperty('role')]
     public string $role;
 
     /**
-     * @var ?bool $twoStepEnabled
+     * @var ?bool $twoStepEnabled Whether the member's account has two-step verification on. Only a reader who may manage members (member:update) gets it.
      */
     #[JsonProperty('twoStepEnabled')]
     public ?bool $twoStepEnabled;
 
     /**
-     * @var string $userId
+     * @var string $userId The id of the member's user account.
      */
     #[JsonProperty('userId')]
     public string $userId;
@@ -52,7 +57,7 @@ class WorkspaceMember extends JsonSerializableType
     /**
      * @param array{
      *   email: string,
-     *   joinedAt: string,
+     *   joinedAt: DateTime,
      *   name: string,
      *   role: string,
      *   userId: string,

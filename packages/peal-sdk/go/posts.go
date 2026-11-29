@@ -7,6 +7,7 @@ import (
 	fmt "fmt"
 	internal "github.com/peal-social/peal/packages/peal-sdk/go/internal"
 	big "math/big"
+	time "time"
 )
 
 var (
@@ -14,6 +15,7 @@ var (
 )
 
 type AttemptsPostsRequest struct {
+	// The post's id, as `posts.list` answers it.
 	PostID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -42,8 +44,10 @@ var (
 )
 
 type BulkPosts struct {
-	IdempotencyKey *string     `json:"-" url:"-"`
-	Posts          []*BulkPost `json:"posts" url:"-"`
+	// Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.
+	IdempotencyKey *string `json:"-" url:"-"`
+	// The posts to create, 1 to 50, taken in order.
+	Posts []*BulkPost `json:"posts" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -99,8 +103,10 @@ var (
 )
 
 type CalendarPostsRequest struct {
-	From string `json:"-" url:"from"`
-	To   string `json:"-" url:"to"`
+	// The start of the range, included, in UTC (ISO 8601). At most 62 days before `to`.
+	From time.Time `json:"-" url:"from"`
+	// The end of the range, excluded, in UTC (ISO 8601). After `from`, 62 days at most.
+	To time.Time `json:"-" url:"to"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -117,14 +123,14 @@ func (c *CalendarPostsRequest) require(field *big.Int) {
 
 // SetFrom sets the From field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (c *CalendarPostsRequest) SetFrom(from string) {
+func (c *CalendarPostsRequest) SetFrom(from time.Time) {
 	c.From = from
 	c.require(calendarPostsRequestFieldFrom)
 }
 
 // SetTo sets the To field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (c *CalendarPostsRequest) SetTo(to string) {
+func (c *CalendarPostsRequest) SetTo(to time.Time) {
 	c.To = to
 	c.require(calendarPostsRequestFieldTo)
 }
@@ -134,6 +140,7 @@ var (
 )
 
 type CancelPostsRequest struct {
+	// The post's id, as `posts.list` answers it.
 	PostID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -161,6 +168,7 @@ var (
 )
 
 type ChangesPostsRequest struct {
+	// The post's id, as `posts.list` answers it.
 	PostID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -189,7 +197,9 @@ var (
 )
 
 type ConfirmPostsRequest struct {
-	PostID   string              `json:"-" url:"-"`
+	// The post's id, as `posts.list` answers it.
+	PostID string `json:"-" url:"-"`
+	// The id of the post's target on one channel, from the post's `targets`.
 	TargetID string              `json:"-" url:"-"`
 	Body     *TargetConfirmation `json:"-" url:"-"`
 
@@ -249,18 +259,30 @@ var (
 )
 
 type NewPost struct {
-	IdempotencyKey    *string           `json:"-" url:"-"`
-	Wait              *string           `json:"-" url:"wait,omitempty"`
-	AllowDuplicate    *bool             `json:"allowDuplicate,omitempty" url:"-"`
-	ChannelIDs        []string          `json:"channelIds" url:"-"`
-	ChannelSets       []string          `json:"channelSets,omitempty" url:"-"`
-	Content           *PostContent      `json:"content" url:"-"`
-	DefaultSignatures *bool             `json:"defaultSignatures,omitempty" url:"-"`
-	Options           []*ChannelOptions `json:"options,omitempty" url:"-"`
-	ShortenLinks      *bool             `json:"shortenLinks,omitempty" url:"-"`
-	SignatureID       *string           `json:"signatureId,omitempty" url:"-"`
-	TagIDs            []string          `json:"tagIds,omitempty" url:"-"`
-	When              *PostTiming       `json:"when" url:"-"`
+	// Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.
+	IdempotencyKey *string `json:"-" url:"-"`
+	// How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
+	Wait *string `json:"-" url:"wait,omitempty"`
+	// True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).
+	AllowDuplicate *bool `json:"allowDuplicate,omitempty" url:"-"`
+	// The ids of the channels it goes to, as `channels.list` answers them. One at least, unless `channelSets` names some, or `when` adds it to a queue, whose channels it then goes to.
+	ChannelIDs []string `json:"channelIds" url:"-"`
+	// The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
+	ChannelSets []string `json:"channelSets,omitempty" url:"-"`
+	// What it says.
+	Content *PostContent `json:"content" url:"-"`
+	// True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
+	DefaultSignatures *bool `json:"defaultSignatures,omitempty" url:"-"`
+	// The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.
+	Options []*ChannelOptions `json:"options,omitempty" url:"-"`
+	// True to send its links shortened, where the server has short links (`links.status`): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, the post takes the workspace's default (`byDefault`) when it is made, and keeps it.
+	ShortenLinks *bool `json:"shortenLinks,omitempty" url:"-"`
+	// The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
+	SignatureID *string `json:"signatureId,omitempty" url:"-"`
+	// The ids of the workspace's tags to file it under, 10 at most, each once. Left out, none.
+	TagIDs []string `json:"tagIds,omitempty" url:"-"`
+	// When it goes out.
+	When *PostTiming `json:"when" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -385,6 +407,7 @@ var (
 )
 
 type DuplicatePostsRequest struct {
+	// The post's id, as `posts.list` answers it.
 	PostID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -416,11 +439,16 @@ var (
 )
 
 type LivePostEdit struct {
-	PostID   string  `json:"-" url:"-"`
-	TargetID string  `json:"-" url:"-"`
-	Wait     *string `json:"-" url:"wait,omitempty"`
-	Part     *int    `json:"part,omitempty" url:"-"`
-	Text     string  `json:"text" url:"-"`
+	// The post's id, as `posts.list` answers it.
+	PostID string `json:"-" url:"-"`
+	// The id of the post's target on one channel, from the post's `targets`.
+	TargetID string `json:"-" url:"-"`
+	// How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
+	Wait *string `json:"-" url:"wait,omitempty"`
+	// The place of the part to edit, from 0 (the post itself). Left out, 0.
+	Part *int `json:"part,omitempty" url:"-"`
+	// The part's new text on that channel, never empty, 65536 characters at most. It is checked as the channel's text is when a post is scheduled.
+	Text string `json:"text" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -498,9 +526,12 @@ var (
 )
 
 type QueuePost struct {
-	PostID     string   `json:"-" url:"-"`
+	// The post's id, as `posts.list` answers it.
+	PostID string `json:"-" url:"-"`
+	// The ids of the channels a draft goes to, one at least. Left out, the draft's own channels or, when it has none, the queue's and its channel set's. A scheduled post keeps its channels.
 	ChannelIDs []string `json:"channelIds,omitempty" url:"-"`
-	QueueID    *string  `json:"queueId,omitempty" url:"-"`
+	// The id of the queue, as `automations.queues.list` answers it. Left out, the workspace's default queue.
+	QueueID *string `json:"queueId,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -562,6 +593,7 @@ var (
 )
 
 type GetPostsRequest struct {
+	// The post's id, as `posts.list` answers it.
 	PostID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -591,9 +623,12 @@ var (
 )
 
 type PostImport struct {
+	// Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.
 	IdempotencyKey *string `json:"-" url:"-"`
-	Csv            string  `json:"csv" url:"-"`
-	DryRun         *bool   `json:"dryRun,omitempty" url:"-"`
+	// The CSV file, as text, 1000000 characters at most and 100 rows under its first line, which names the columns.
+	Csv string `json:"csv" url:"-"`
+	// True to check the file and make nothing. Left out, false.
+	DryRun *bool `json:"dryRun,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -656,7 +691,9 @@ var (
 )
 
 type LeaveOutRestPostsRequest struct {
-	PostID   string `json:"-" url:"-"`
+	// The post's id, as `posts.list` answers it.
+	PostID string `json:"-" url:"-"`
+	// The id of the post's target on one channel, from the post's `targets`.
 	TargetID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -705,21 +742,36 @@ var (
 )
 
 type ListPostsRequest struct {
-	AuthorID    *string                  `json:"-" url:"authorId,omitempty"`
-	ChannelID   *string                  `json:"-" url:"channelId,omitempty"`
-	CreatedVia  *PostOriginVia           `json:"-" url:"createdVia,omitempty"`
-	Cursor      *string                  `json:"-" url:"cursor,omitempty"`
-	From        *string                  `json:"-" url:"from,omitempty"`
-	Limit       *string                  `json:"-" url:"limit,omitempty"`
-	Outcome     *PostOutcome             `json:"-" url:"outcome,omitempty"`
-	Platform    *Platform                `json:"-" url:"platform,omitempty"`
-	QueueID     *string                  `json:"-" url:"queueId,omitempty"`
-	RecyclingID *string                  `json:"-" url:"recyclingId,omitempty"`
-	Removed     *ListPostsRequestRemoved `json:"-" url:"removed,omitempty"`
-	Sort        *PostSort                `json:"-" url:"sort,omitempty"`
-	Status      *PostStatus              `json:"-" url:"status,omitempty"`
-	TagID       *string                  `json:"-" url:"tagId,omitempty"`
-	To          *string                  `json:"-" url:"to,omitempty"`
+	// Only the posts this user created, by the user's id.
+	AuthorID *string `json:"-" url:"authorId,omitempty"`
+	// Only the posts with a target on this channel. The channel's id, as `channels.list` answers it.
+	ChannelID *string `json:"-" url:"channelId,omitempty"`
+	// Only the posts created this way: `web`, `apiKey` or `application`.
+	CreatedVia *PostOriginVia `json:"-" url:"createdVia,omitempty"`
+	// Where the page starts: the `nextCursor` of the page before, sent with the same filters and sort. Left out, the first page.
+	Cursor *string `json:"-" url:"cursor,omitempty"`
+	// Only the posts scheduled at or after this instant, in UTC (ISO 8601). Leaves out posts without a time.
+	From *time.Time `json:"-" url:"from,omitempty"`
+	// How many posts to answer, from 1 to 100. 20 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
+	// Only the finished posts that ended this way.
+	Outcome *PostOutcome `json:"-" url:"outcome,omitempty"`
+	// Only the posts with a target on a connected channel of this platform.
+	Platform *Platform `json:"-" url:"platform,omitempty"`
+	// Only the posts this queue placed, by the queue's id.
+	QueueID *string `json:"-" url:"queueId,omitempty"`
+	// Only the posts this recycling rule made, by the rule's id.
+	RecyclingID *string `json:"-" url:"recyclingId,omitempty"`
+	// `true`: only the posts Peal deleted from at least one channel's platform. `false`: only the posts deleted from none.
+	Removed *ListPostsRequestRemoved `json:"-" url:"removed,omitempty"`
+	// How the posts are ordered. `createdDesc` when left out.
+	Sort *PostSort `json:"-" url:"sort,omitempty"`
+	// Only the posts in this status.
+	Status *PostStatus `json:"-" url:"status,omitempty"`
+	// Only the posts filed under this tag, by the tag's id, as `posts.tags.list` answers it.
+	TagID *string `json:"-" url:"tagId,omitempty"`
+	// Only the posts scheduled before this instant, excluded, in UTC (ISO 8601). Leaves out posts without a time.
+	To *time.Time `json:"-" url:"to,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -764,7 +816,7 @@ func (l *ListPostsRequest) SetCursor(cursor *string) {
 
 // SetFrom sets the From field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (l *ListPostsRequest) SetFrom(from *string) {
+func (l *ListPostsRequest) SetFrom(from *time.Time) {
 	l.From = from
 	l.require(listPostsRequestFieldFrom)
 }
@@ -834,7 +886,7 @@ func (l *ListPostsRequest) SetTagID(tagID *string) {
 
 // SetTo sets the To field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (l *ListPostsRequest) SetTo(to *string) {
+func (l *ListPostsRequest) SetTo(to *time.Time) {
 	l.To = to
 	l.require(listPostsRequestFieldTo)
 }
@@ -845,8 +897,10 @@ var (
 )
 
 type OutcomePostsRequest struct {
-	PostID string  `json:"-" url:"-"`
-	Wait   *string `json:"-" url:"wait,omitempty"`
+	// The post's id, as `posts.list` answers it.
+	PostID string `json:"-" url:"-"`
+	// How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
+	Wait *string `json:"-" url:"wait,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -881,7 +935,9 @@ var (
 )
 
 type RemoveTargetPostsRequest struct {
-	PostID   string `json:"-" url:"-"`
+	// The post's id, as `posts.list` answers it.
+	PostID string `json:"-" url:"-"`
+	// The id of the post's target on one channel, from the post's `targets`.
 	TargetID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -917,7 +973,9 @@ var (
 )
 
 type RepostPostsRequest struct {
-	PostID   string `json:"-" url:"-"`
+	// The post's id, as `posts.list` answers it.
+	PostID string `json:"-" url:"-"`
+	// The id of the post's target on one channel, from the post's `targets`.
 	TargetID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -952,6 +1010,7 @@ var (
 )
 
 type ReschedulePostsRequest struct {
+	// The post's id, as `posts.list` answers it.
 	PostID string        `json:"-" url:"-"`
 	Body   *PostSchedule `json:"-" url:"-"`
 
@@ -996,10 +1055,14 @@ var (
 )
 
 type SchedulePost struct {
-	PostID     string   `json:"-" url:"-"`
-	At         string   `json:"at" url:"-"`
+	// The post's id, as `posts.list` answers it.
+	PostID string `json:"-" url:"-"`
+	// When the post goes out, in UTC (ISO 8601). A time less than a minute ago publishes now.
+	At time.Time `json:"at" url:"-"`
+	// The ids of the channels it goes to, one at least, as `channels.list` answers them.
 	ChannelIDs []string `json:"channelIds" url:"-"`
-	TimeZone   string   `json:"timeZone" url:"-"`
+	// The IANA time zone the time was chosen in, such as `Europe/Paris`, which calendars show the post in. An offset such as `+01:00` is refused.
+	TimeZone string `json:"timeZone" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1023,7 +1086,7 @@ func (s *SchedulePost) SetPostID(postID string) {
 
 // SetAt sets the At field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (s *SchedulePost) SetAt(at string) {
+func (s *SchedulePost) SetAt(at time.Time) {
 	s.At = at
 	s.require(schedulePostFieldAt)
 }
@@ -1043,12 +1106,18 @@ func (s *SchedulePost) SetTimeZone(timeZone string) {
 }
 
 func (s *SchedulePost) UnmarshalJSON(data []byte) error {
-	type unmarshaler SchedulePost
-	var body unmarshaler
+	type embed SchedulePost
+	var body = struct {
+		embed
+		At *internal.DateTime `json:"at"`
+	}{
+		embed: embed(*s),
+	}
 	if err := json.Unmarshal(data, &body); err != nil {
 		return err
 	}
-	*s = SchedulePost(body)
+	*s = SchedulePost(body.embed)
+	s.At = body.At.Time()
 	return nil
 }
 
@@ -1056,8 +1125,10 @@ func (s *SchedulePost) MarshalJSON() ([]byte, error) {
 	type embed SchedulePost
 	var marshaler = struct {
 		embed
+		At *internal.DateTime `json:"at"`
 	}{
 		embed: embed(*s),
+		At:    internal.NewDateTime(s.At),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, s.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -1069,7 +1140,9 @@ var (
 )
 
 type PostTags struct {
-	PostID string   `json:"-" url:"-"`
+	// The post's id, as `posts.list` answers it.
+	PostID string `json:"-" url:"-"`
+	// The ids of the workspace's tags to file it under, 10 at most, each once. An empty list takes them all off.
 	TagIDs []string `json:"tagIds" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -1120,6 +1193,7 @@ func (p *PostTags) MarshalJSON() ([]byte, error) {
 	return json.Marshal(explicitMarshaler)
 }
 
+// How one attempt at publishing on a channel ended: `published`; `unconfirmed`, when Peal could not tell; or why it did not go out, as `FailureReason` says. A `rateLimited` or `unavailable` attempt is followed by another unless Peal gave up.
 type AttemptResult string
 
 const (
@@ -1222,18 +1296,30 @@ var (
 	bulkPostFieldIdempotencyKey    = big.NewInt(1 << 10)
 )
 
+// One post of a bulk request: what `posts.create` takes, and an idempotency key of its own, if it has one.
 type BulkPost struct {
-	AllowDuplicate    *bool             `json:"allowDuplicate,omitempty" url:"allowDuplicate,omitempty"`
-	ChannelIDs        []string          `json:"channelIds" url:"channelIds"`
-	ChannelSets       []string          `json:"channelSets,omitempty" url:"channelSets,omitempty"`
-	Content           *PostContent      `json:"content" url:"content"`
-	DefaultSignatures *bool             `json:"defaultSignatures,omitempty" url:"defaultSignatures,omitempty"`
-	Options           []*ChannelOptions `json:"options,omitempty" url:"options,omitempty"`
-	ShortenLinks      *bool             `json:"shortenLinks,omitempty" url:"shortenLinks,omitempty"`
-	SignatureID       *string           `json:"signatureId,omitempty" url:"signatureId,omitempty"`
-	TagIDs            []string          `json:"tagIds,omitempty" url:"tagIds,omitempty"`
-	When              *PostTiming       `json:"when" url:"when"`
-	IdempotencyKey    *string           `json:"idempotencyKey,omitempty" url:"idempotencyKey,omitempty"`
+	// True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).
+	AllowDuplicate *bool `json:"allowDuplicate,omitempty" url:"allowDuplicate,omitempty"`
+	// The ids of the channels it goes to, as `channels.list` answers them. One at least, unless `channelSets` names some, or `when` adds it to a queue, whose channels it then goes to.
+	ChannelIDs []string `json:"channelIds" url:"channelIds"`
+	// The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
+	ChannelSets []string `json:"channelSets,omitempty" url:"channelSets,omitempty"`
+	// What it says.
+	Content *PostContent `json:"content" url:"content"`
+	// True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
+	DefaultSignatures *bool `json:"defaultSignatures,omitempty" url:"defaultSignatures,omitempty"`
+	// The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.
+	Options []*ChannelOptions `json:"options,omitempty" url:"options,omitempty"`
+	// True to send its links shortened, where the server has short links (`links.status`): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, the post takes the workspace's default (`byDefault`) when it is made, and keeps it.
+	ShortenLinks *bool `json:"shortenLinks,omitempty" url:"shortenLinks,omitempty"`
+	// The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
+	SignatureID *string `json:"signatureId,omitempty" url:"signatureId,omitempty"`
+	// The ids of the workspace's tags to file it under, 10 at most, each once. Left out, none.
+	TagIDs []string `json:"tagIds,omitempty" url:"tagIds,omitempty"`
+	// When it goes out.
+	When *PostTiming `json:"when" url:"when"`
+	// An idempotency key for this item alone, 1 to 255 characters, used instead of the request's `Idempotency-Key` header for it.
+	IdempotencyKey *string `json:"idempotencyKey,omitempty" url:"idempotencyKey,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1454,6 +1540,7 @@ func (b *BulkPost) String() string {
 	return fmt.Sprintf("%#v", b)
 }
 
+// What became of one post of a bulk request: `created`, with the post, or `refused`, with why.
 type BulkPostResult struct {
 	Type    string
 	Created *BulkPostResultCreated
@@ -1587,9 +1674,12 @@ var (
 )
 
 type BulkPostResultCreated struct {
-	Index    int   `json:"index" url:"index"`
-	Post     *Post `json:"post" url:"post"`
-	Replayed bool  `json:"replayed" url:"replayed"`
+	// The post's place in the request, from 0.
+	Index int `json:"index" url:"index"`
+	// The post made.
+	Post *Post `json:"post" url:"post"`
+	// True when its idempotency key answered a post an earlier request made, as that post now stands.
+	Replayed bool `json:"replayed" url:"replayed"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1704,7 +1794,9 @@ var (
 )
 
 type BulkPostResultRefused struct {
-	Index   int          `json:"index" url:"index"`
+	// The post's place in the request, from 0.
+	Index int `json:"index" url:"index"`
+	// What `posts.create` would have answered for it alone.
 	Refusal *PostRefusal `json:"refusal" url:"refusal"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -1806,10 +1898,14 @@ var (
 	bulkResultFieldRefused = big.NewInt(1 << 2)
 )
 
+// What a bulk request came to.
 type BulkResult struct {
-	Created int               `json:"created" url:"created"`
-	Items   []*BulkPostResult `json:"items" url:"items"`
-	Refused int               `json:"refused" url:"refused"`
+	// How many posts it made, or answered again from an earlier request.
+	Created int `json:"created" url:"created"`
+	// One result per post, in the order sent.
+	Items []*BulkPostResult `json:"items" url:"items"`
+	// How many posts it refused.
+	Refused int `json:"refused" url:"refused"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1932,18 +2028,30 @@ var (
 	channelPreviewFieldViolations  = big.NewInt(1 << 10)
 )
 
+// What a post would be on one of its channels: its first part as the channel receives it, counted as the platform counts it, the parts after it, and what the platform or the account would refuse.
 type ChannelPreview struct {
-	ChannelID   string              `json:"channelId" url:"channelId"`
-	Hashtags    *LimitedCount       `json:"hashtags" url:"hashtags"`
-	Links       *LimitedCount       `json:"links" url:"links"`
-	Media       *LimitedCount       `json:"media" url:"media"`
-	Mentions    *LimitedCount       `json:"mentions" url:"mentions"`
-	Parts       []*PartPreview      `json:"parts" url:"parts"`
-	Platform    Platform            `json:"platform" url:"platform"`
-	Text        string              `json:"text" url:"text"`
-	TextCounts  []*TextCount        `json:"textCounts" url:"textCounts"`
-	TextNotSent *bool               `json:"textNotSent,omitempty" url:"textNotSent,omitempty"`
-	Violations  []*ContentViolation `json:"violations" url:"violations"`
+	// The channel's id, as `channels.list` answers it.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// How many hashtags it holds.
+	Hashtags *LimitedCount `json:"hashtags" url:"hashtags"`
+	// How many different links it holds.
+	Links *LimitedCount `json:"links" url:"links"`
+	// How many images and videos the channel receives with it.
+	Media *LimitedCount `json:"media" url:"media"`
+	// How many mentions it holds.
+	Mentions *LimitedCount `json:"mentions" url:"mentions"`
+	// The parts after the first, in order; none for a post alone. They are previewed whether or not the platform takes parts: where it takes none, `violations` holds `tooManyParts`.
+	Parts []*PartPreview `json:"parts" url:"parts"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The text the channel receives for the first part: its override there, or the post's own, signatures included.
+	Text string `json:"text" url:"text"`
+	// Its length against each of the platform's limits, one per limit: Bluesky counts graphemes and bytes. None where the format the options choose sends no text.
+	TextCounts []*TextCount `json:"textCounts" url:"textCounts"`
+	// True when the post has text for the channel and its format (a story) goes out without it: a note, not a violation. Left out otherwise.
+	TextNotSent *bool `json:"textNotSent,omitempty" url:"textNotSent,omitempty"`
+	// Everything the platform, or the account, would refuse on this channel; a violation of a later part names it by `part`.
+	Violations []*ContentViolation `json:"violations" url:"violations"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2170,9 +2278,13 @@ var (
 	channelSetNotFoundEncodedFieldRequestID = big.NewInt(1 << 2)
 )
 
+// The workspace has no channel set with this id, or of this name where a request names one.
 type ChannelSetNotFoundEncoded struct {
-	Code      *string `json:"code,omitempty" url:"code,omitempty"`
-	Message   *string `json:"message,omitempty" url:"message,omitempty"`
+	// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+	Code *string `json:"code,omitempty" url:"code,omitempty"`
+	// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+	Message *string `json:"message,omitempty" url:"message,omitempty"`
+	// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
 	RequestID *string `json:"requestId,omitempty" url:"requestId,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -2282,6 +2394,7 @@ func (c *ChannelSetNotFoundEncoded) String() string {
 	return fmt.Sprintf("%#v", c)
 }
 
+// Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
 type ContentViolation struct {
 	Type                    string
 	NoChannels              *ContentViolationNoChannels
@@ -3282,12 +3395,18 @@ var (
 )
 
 type ContentViolationAltTextTooLong struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	MediaID   string   `json:"mediaId" url:"mediaId"`
-	Length    int      `json:"length" url:"length"`
-	Maximum   int      `json:"maximum" url:"maximum"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The id of the image or video it is about.
+	MediaID string `json:"mediaId" url:"mediaId"`
+	// Its length, in code points.
+	Length int `json:"length" url:"length"`
+	// The most the platform takes, in code points.
+	Maximum int `json:"maximum" url:"maximum"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -3450,14 +3569,22 @@ var (
 )
 
 type ContentViolationAspectRatioUnsupported struct {
-	ChannelID string                                         `json:"channelId" url:"channelId"`
-	Part      *int                                           `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform                                       `json:"platform" url:"platform"`
-	MediaID   string                                         `json:"mediaId" url:"mediaId"`
-	Height    int                                            `json:"height" url:"height"`
-	Width     int                                            `json:"width" url:"width"`
-	Maximum   *ContentViolationAspectRatioUnsupportedMaximum `json:"maximum" url:"maximum"`
-	Minimum   *ContentViolationAspectRatioUnsupportedMinimum `json:"minimum" url:"minimum"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The id of the image or video it is about.
+	MediaID string `json:"mediaId" url:"mediaId"`
+	// The file's height, in pixels.
+	Height int `json:"height" url:"height"`
+	// The file's width, in pixels.
+	Width int `json:"width" url:"width"`
+	// The widest the platform takes, as width over height.
+	Maximum *ContentViolationAspectRatioUnsupportedMaximum `json:"maximum" url:"maximum"`
+	// The narrowest the platform takes, as width over height.
+	Minimum *ContentViolationAspectRatioUnsupportedMinimum `json:"minimum" url:"minimum"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -3636,6 +3763,7 @@ func (c *ContentViolationAspectRatioUnsupported) String() string {
 	return fmt.Sprintf("%#v", c)
 }
 
+// The widest the platform takes, as width over height.
 type ContentViolationAspectRatioUnsupportedMaximum struct {
 	Double          float64
 	NonFiniteNumber NonFiniteNumber
@@ -3698,6 +3826,7 @@ func (c *ContentViolationAspectRatioUnsupportedMaximum) Accept(visitor ContentVi
 	return fmt.Errorf("type %T does not include a non-empty union type", c)
 }
 
+// The narrowest the platform takes, as width over height.
 type ContentViolationAspectRatioUnsupportedMinimum struct {
 	Double          float64
 	NonFiniteNumber NonFiniteNumber
@@ -3768,10 +3897,14 @@ var (
 )
 
 type ContentViolationCommentsTurnedOff struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	Field     string   `json:"field" url:"field"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The option's name, as its platform's options name it.
+	Field string `json:"field" url:"field"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -3901,9 +4034,12 @@ var (
 )
 
 type ContentViolationEmpty struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -4020,9 +4156,13 @@ var (
 )
 
 type ContentViolationForbiddenCharacters struct {
-	ChannelID  string   `json:"channelId" url:"channelId"`
-	Part       *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform   Platform `json:"platform" url:"platform"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The characters the platform refuses that the text holds, each once.
 	Characters []string `json:"characters" url:"characters"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -4153,9 +4293,12 @@ var (
 )
 
 type ContentViolationMediaRequired struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -4274,12 +4417,18 @@ var (
 )
 
 type ContentViolationMediaTooLarge struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	MediaID   string   `json:"mediaId" url:"mediaId"`
-	ByteSize  int64    `json:"byteSize" url:"byteSize"`
-	Maximum   int64    `json:"maximum" url:"maximum"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The id of the image or video it is about.
+	MediaID string `json:"mediaId" url:"mediaId"`
+	// The file's size, in bytes.
+	ByteSize int64 `json:"byteSize" url:"byteSize"`
+	// The largest the platform takes, in bytes.
+	Maximum int64 `json:"maximum" url:"maximum"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -4440,12 +4589,18 @@ var (
 )
 
 type ContentViolationMediaTooSmall struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	MediaID   string   `json:"mediaId" url:"mediaId"`
-	ByteSize  int64    `json:"byteSize" url:"byteSize"`
-	Minimum   int64    `json:"minimum" url:"minimum"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The id of the image or video it is about.
+	MediaID string `json:"mediaId" url:"mediaId"`
+	// The file's size, in bytes.
+	ByteSize int64 `json:"byteSize" url:"byteSize"`
+	// The smallest the platform takes, in bytes.
+	Minimum int64 `json:"minimum" url:"minimum"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -4605,11 +4760,16 @@ var (
 )
 
 type ContentViolationMediaTotalTooLarge struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	Maximum   int64    `json:"maximum" url:"maximum"`
-	Total     int64    `json:"total" url:"total"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The most the platform takes for the part's files together, in bytes.
+	Maximum int64 `json:"maximum" url:"maximum"`
+	// The part's files together, in bytes.
+	Total int64 `json:"total" url:"total"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -4755,10 +4915,15 @@ var (
 )
 
 type ContentViolationMediaTypeUnsupported struct {
-	ChannelID   string           `json:"channelId" url:"channelId"`
-	Part        *int             `json:"part,omitempty" url:"part,omitempty"`
-	Platform    Platform         `json:"platform" url:"platform"`
-	MediaID     string           `json:"mediaId" url:"mediaId"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The id of the image or video it is about.
+	MediaID string `json:"mediaId" url:"mediaId"`
+	// The file's type.
 	ContentType MediaContentType `json:"contentType" url:"contentType"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -4903,9 +5068,12 @@ var (
 )
 
 type ContentViolationMixedMedia struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -5089,10 +5257,14 @@ var (
 )
 
 type ContentViolationOptionInvalid struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	Field     string   `json:"field" url:"field"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The option's name, as its platform's options name it.
+	Field string `json:"field" url:"field"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -5223,10 +5395,14 @@ var (
 )
 
 type ContentViolationOptionMissing struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	Field     string   `json:"field" url:"field"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The option's name, as its platform's options name it.
+	Field string `json:"field" url:"field"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -5359,12 +5535,18 @@ var (
 )
 
 type ContentViolationOptionTooLong struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	Field     string   `json:"field" url:"field"`
-	Length    int      `json:"length" url:"length"`
-	Maximum   int      `json:"maximum" url:"maximum"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The option's name, as its platform's options name it.
+	Field string `json:"field" url:"field"`
+	// Its length, in code points.
+	Length int `json:"length" url:"length"`
+	// The most the platform takes, in code points.
+	Maximum int `json:"maximum" url:"maximum"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -5523,9 +5705,13 @@ var (
 )
 
 type ContentViolationOptionsForOtherPlatform struct {
-	ChannelID       string   `json:"channelId" url:"channelId"`
-	Part            *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform        Platform `json:"platform" url:"platform"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The platform the options are for.
 	OptionsPlatform Platform `json:"optionsPlatform" url:"optionsPlatform"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -5654,6 +5840,7 @@ var (
 )
 
 type ContentViolationOptionsWithoutChannel struct {
+	// The id of the channel, which the post is not for.
 	ChannelID string `json:"channelId" url:"channelId"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -5740,6 +5927,7 @@ var (
 )
 
 type ContentViolationOverrideWithoutChannel struct {
+	// The id of the channel, which the post is not for.
 	ChannelID string `json:"channelId" url:"channelId"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -5828,9 +6016,12 @@ var (
 )
 
 type ContentViolationPartsNeedReconnect struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -5949,12 +6140,18 @@ var (
 )
 
 type ContentViolationPollChoiceCount struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	Count     int      `json:"count" url:"count"`
-	Maximum   int      `json:"maximum" url:"maximum"`
-	Minimum   int      `json:"minimum" url:"minimum"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// How many choices the poll has.
+	Count int `json:"count" url:"count"`
+	// The most choices the platform takes.
+	Maximum int `json:"maximum" url:"maximum"`
+	// The fewest choices the platform takes.
+	Minimum int `json:"minimum" url:"minimum"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -6116,13 +6313,20 @@ var (
 )
 
 type ContentViolationPollChoiceLength struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	Choice    int      `json:"choice" url:"choice"`
-	Length    int      `json:"length" url:"length"`
-	Maximum   int      `json:"maximum" url:"maximum"`
-	Unit      TextUnit `json:"unit" url:"unit"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The choice's place, from 1.
+	Choice int `json:"choice" url:"choice"`
+	// Its length, counted in `unit`.
+	Length int `json:"length" url:"length"`
+	// The most the platform takes, counted in `unit`.
+	Maximum int `json:"maximum" url:"maximum"`
+	// What is counted.
+	Unit TextUnit `json:"unit" url:"unit"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -6295,10 +6499,14 @@ var (
 )
 
 type ContentViolationPollChoiceRepeated struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	Choice    int      `json:"choice" url:"choice"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The choice's place, from 1.
+	Choice int `json:"choice" url:"choice"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -6431,12 +6639,18 @@ var (
 )
 
 type ContentViolationPollDurationOutOfRange struct {
-	ChannelID       string   `json:"channelId" url:"channelId"`
-	Part            *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform        Platform `json:"platform" url:"platform"`
-	DurationMinutes int      `json:"durationMinutes" url:"durationMinutes"`
-	MaximumMinutes  int      `json:"maximumMinutes" url:"maximumMinutes"`
-	MinimumMinutes  int      `json:"minimumMinutes" url:"minimumMinutes"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// How many minutes the poll stays open.
+	DurationMinutes int `json:"durationMinutes" url:"durationMinutes"`
+	// The longest the platform takes, in minutes.
+	MaximumMinutes int `json:"maximumMinutes" url:"maximumMinutes"`
+	// The shortest the platform takes, in minutes.
+	MinimumMinutes int `json:"minimumMinutes" url:"minimumMinutes"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -6594,9 +6808,12 @@ var (
 )
 
 type ContentViolationPollMultipleChoice struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -6712,9 +6929,12 @@ var (
 )
 
 type ContentViolationPollNotSupported struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -6830,9 +7050,12 @@ var (
 )
 
 type ContentViolationPollWithMedia struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -6953,14 +7176,22 @@ var (
 )
 
 type ContentViolationSideOutOfRange struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	MediaID   string   `json:"mediaId" url:"mediaId"`
-	Height    int      `json:"height" url:"height"`
-	Width     int      `json:"width" url:"width"`
-	Maximum   int      `json:"maximum" url:"maximum"`
-	Minimum   int      `json:"minimum" url:"minimum"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The id of the image or video it is about.
+	MediaID string `json:"mediaId" url:"mediaId"`
+	// The file's height, in pixels.
+	Height int `json:"height" url:"height"`
+	// The file's width, in pixels.
+	Width int `json:"width" url:"width"`
+	// The longest side the platform takes, in pixels.
+	Maximum int `json:"maximum" url:"maximum"`
+	// The shortest side the platform takes, in pixels.
+	Minimum int `json:"minimum" url:"minimum"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -7150,13 +7381,20 @@ var (
 )
 
 type ContentViolationSideSumTooLarge struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	MediaID   string   `json:"mediaId" url:"mediaId"`
-	Height    int      `json:"height" url:"height"`
-	Width     int      `json:"width" url:"width"`
-	Maximum   int      `json:"maximum" url:"maximum"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The id of the image or video it is about.
+	MediaID string `json:"mediaId" url:"mediaId"`
+	// The file's height, in pixels.
+	Height int `json:"height" url:"height"`
+	// The file's width, in pixels.
+	Width int `json:"width" url:"width"`
+	// The most the platform takes for width plus height, in pixels.
+	Maximum int `json:"maximum" url:"maximum"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -7331,12 +7569,18 @@ var (
 )
 
 type ContentViolationTextTooLong struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	Length    int      `json:"length" url:"length"`
-	Maximum   int      `json:"maximum" url:"maximum"`
-	Unit      TextUnit `json:"unit" url:"unit"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// Its length, counted in `unit`.
+	Length int `json:"length" url:"length"`
+	// The most the platform takes, counted in `unit`.
+	Maximum int `json:"maximum" url:"maximum"`
+	// What is counted.
+	Unit TextUnit `json:"unit" url:"unit"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -7496,11 +7740,16 @@ var (
 )
 
 type ContentViolationTooManyHashtags struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	Count     int      `json:"count" url:"count"`
-	Maximum   int      `json:"maximum" url:"maximum"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// How many there are.
+	Count int `json:"count" url:"count"`
+	// The most the platform takes.
+	Maximum int `json:"maximum" url:"maximum"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -7646,11 +7895,16 @@ var (
 )
 
 type ContentViolationTooManyLinks struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	Count     int      `json:"count" url:"count"`
-	Maximum   int      `json:"maximum" url:"maximum"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// How many there are.
+	Count int `json:"count" url:"count"`
+	// The most the platform takes.
+	Maximum int `json:"maximum" url:"maximum"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -7796,11 +8050,16 @@ var (
 )
 
 type ContentViolationTooManyMedia struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	Count     int      `json:"count" url:"count"`
-	Maximum   int      `json:"maximum" url:"maximum"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// How many there are.
+	Count int `json:"count" url:"count"`
+	// The most the platform takes.
+	Maximum int `json:"maximum" url:"maximum"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -7946,11 +8205,16 @@ var (
 )
 
 type ContentViolationTooManyMentions struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	Count     int      `json:"count" url:"count"`
-	Maximum   int      `json:"maximum" url:"maximum"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// How many there are.
+	Count int `json:"count" url:"count"`
+	// The most the platform takes.
+	Maximum int `json:"maximum" url:"maximum"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -8096,11 +8360,16 @@ var (
 )
 
 type ContentViolationTooManyParts struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	Count     int      `json:"count" url:"count"`
-	Maximum   int      `json:"maximum" url:"maximum"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// How many there are.
+	Count int `json:"count" url:"count"`
+	// The most the platform takes.
+	Maximum int `json:"maximum" url:"maximum"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -8248,13 +8517,20 @@ var (
 )
 
 type ContentViolationTooManyPixels struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	MediaID   string   `json:"mediaId" url:"mediaId"`
-	Height    int      `json:"height" url:"height"`
-	Width     int      `json:"width" url:"width"`
-	Maximum   int      `json:"maximum" url:"maximum"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The id of the image or video it is about.
+	MediaID string `json:"mediaId" url:"mediaId"`
+	// The file's height, in pixels.
+	Height int `json:"height" url:"height"`
+	// The file's width, in pixels.
+	Width int `json:"width" url:"width"`
+	// The most pixels the platform takes, width times height.
+	Maximum int `json:"maximum" url:"maximum"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -8428,11 +8704,16 @@ var (
 )
 
 type ContentViolationTooManyVideos struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Part      *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform  Platform `json:"platform" url:"platform"`
-	Count     int      `json:"count" url:"count"`
-	Maximum   int      `json:"maximum" url:"maximum"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// How many there are.
+	Count int `json:"count" url:"count"`
+	// The most the platform takes.
+	Maximum int `json:"maximum" url:"maximum"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -8579,12 +8860,18 @@ var (
 )
 
 type ContentViolationVideoTooLong struct {
-	ChannelID  string   `json:"channelId" url:"channelId"`
-	Part       *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform   Platform `json:"platform" url:"platform"`
-	MediaID    string   `json:"mediaId" url:"mediaId"`
-	DurationMs int      `json:"durationMs" url:"durationMs"`
-	MaximumMs  int      `json:"maximumMs" url:"maximumMs"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The id of the image or video it is about.
+	MediaID string `json:"mediaId" url:"mediaId"`
+	// How long the video lasts, in milliseconds.
+	DurationMs int `json:"durationMs" url:"durationMs"`
+	// The longest the platform takes, in milliseconds.
+	MaximumMs int `json:"maximumMs" url:"maximumMs"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -8745,12 +9032,18 @@ var (
 )
 
 type ContentViolationVideoTooShort struct {
-	ChannelID  string   `json:"channelId" url:"channelId"`
-	Part       *int     `json:"part,omitempty" url:"part,omitempty"`
-	Platform   Platform `json:"platform" url:"platform"`
-	MediaID    string   `json:"mediaId" url:"mediaId"`
-	DurationMs int      `json:"durationMs" url:"durationMs"`
-	MinimumMs  int      `json:"minimumMs" url:"minimumMs"`
+	// The id of the channel it is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+	Part *int `json:"part,omitempty" url:"part,omitempty"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// The id of the image or video it is about.
+	MediaID string `json:"mediaId" url:"mediaId"`
+	// How long the video lasts, in milliseconds.
+	DurationMs int `json:"durationMs" url:"durationMs"`
+	// The shortest the platform takes, in milliseconds.
+	MinimumMs int `json:"minimumMs" url:"minimumMs"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -8906,9 +9199,12 @@ var (
 	duplicateOnChannelFieldPostID    = big.NewInt(1 << 1)
 )
 
+// A channel that already has the content, and the post that sends it.
 type DuplicateOnChannel struct {
+	// The id of the channel that already has the content.
 	ChannelID string `json:"channelId" url:"channelId"`
-	PostID    string `json:"postId" url:"postId"`
+	// The id of the earliest post that sends the content to that channel within the window.
+	PostID string `json:"postId" url:"postId"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -9010,10 +9306,15 @@ var (
 	duplicatePostEncodedFieldDuplicates = big.NewInt(1 << 3)
 )
 
+// Another post of the workspace sends the same content (the text the channel receives and the same media, in the same order) to some of the same channels, less than 23 hours from this one's time: nothing was made. `duplicates` names each such channel and that post. Only posts that go out or went out count, those that wait for an approval among them: not drafts, cancelled posts, nor a channel where the post failed. When it is meant, send the request again with `allowDuplicate: true`.
 type DuplicatePostEncoded struct {
-	Code       *string               `json:"code,omitempty" url:"code,omitempty"`
-	Message    *string               `json:"message,omitempty" url:"message,omitempty"`
-	RequestID  *string               `json:"requestId,omitempty" url:"requestId,omitempty"`
+	// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+	Code *string `json:"code,omitempty" url:"code,omitempty"`
+	// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+	Message *string `json:"message,omitempty" url:"message,omitempty"`
+	// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+	RequestID *string `json:"requestId,omitempty" url:"requestId,omitempty"`
+	// One entry per channel that has the content, with the earliest post that sends it there in that time. Empty when another row of the same imported file has it, which is no post yet: `message` names the row.
 	Duplicates []*DuplicateOnChannel `json:"duplicates" url:"duplicates"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -9147,14 +9448,22 @@ var (
 	forbiddenEncodedFieldScope      = big.NewInt(1 << 6)
 )
 
+// The credentials are valid but do not allow this request. `reason` says why: the OAuth client was not given the scope the request takes (`missingScope`, with `scope` and `permission`: the user connects the client again and allows it), the member's role or the API key lacks a permission (`missingPermission`, with `permission`: an owner or an admin changes the role, or creates a key with it), only a person in their own session may do it (`personRequired`), the key or token belongs to another workspace (`wrongWorkspace`), the account is suspended (`suspended`), a browser sent the cookie from another site (`untrustedOrigin`), or the workspace requires two-step verification and the member's account does not have it on (`twoStepRequired`: they turn it on in the web app's account settings, and their sessions, applications and command line work again at once; API keys are never refused for it).
 type ForbiddenEncoded struct {
-	Tag        ForbiddenEncodedTag `json:"_tag" url:"_tag"`
-	Code       *string             `json:"code,omitempty" url:"code,omitempty"`
-	Message    *string             `json:"message,omitempty" url:"message,omitempty"`
-	RequestID  *string             `json:"requestId,omitempty" url:"requestId,omitempty"`
-	Permission *Permission         `json:"permission,omitempty" url:"permission,omitempty"`
-	Reason     *ForbiddenReason    `json:"reason,omitempty" url:"reason,omitempty"`
-	Scope      *string             `json:"scope,omitempty" url:"scope,omitempty"`
+	// The kind of object, always `Forbidden`.
+	Tag ForbiddenEncodedTag `json:"_tag" url:"_tag"`
+	// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+	Code *string `json:"code,omitempty" url:"code,omitempty"`
+	// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+	Message *string `json:"message,omitempty" url:"message,omitempty"`
+	// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+	RequestID *string `json:"requestId,omitempty" url:"requestId,omitempty"`
+	// The permission the request takes, when one is missing (`missingScope`, `missingPermission`).
+	Permission *Permission `json:"permission,omitempty" url:"permission,omitempty"`
+	// Why the credentials were refused.
+	Reason *ForbiddenReason `json:"reason,omitempty" url:"reason,omitempty"`
+	// The OAuth scope that carries `permission`, when the client lacks it (`missingScope`).
+	Scope *string `json:"scope,omitempty" url:"scope,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -9319,6 +9628,7 @@ func (f *ForbiddenEncoded) String() string {
 	return fmt.Sprintf("%#v", f)
 }
 
+// The kind of object, always `Forbidden`.
 type ForbiddenEncodedTag string
 
 const (
@@ -9338,6 +9648,7 @@ func (f ForbiddenEncodedTag) Ptr() *ForbiddenEncodedTag {
 	return &f
 }
 
+// Why valid credentials were refused. `missingScope`: the member may do this, but did not let this OAuth client; `scope` is the scope to ask them for. `missingPermission`: the member's role, or the API key, lacks `permission`. `personRequired`: only a person in their own session does this, never an API key, an OAuth client or staff acting as them. `wrongWorkspace`: the key or token belongs to another workspace. `suspended`: the account is suspended. `untrustedOrigin`: a browser sent the session's cookie from another site. `twoStepRequired`: the workspace requires two-step verification and the member's account does not have it on, or, for the staff console, the operator requires it of staff.
 type ForbiddenReason string
 
 const (
@@ -9381,9 +9692,13 @@ var (
 	idempotencyKeyReusedEncodedFieldRequestID = big.NewInt(1 << 2)
 )
 
+// The `Idempotency-Key` was sent before, within the last 24 hours, with another request: nothing was made. Send a new request under a new key.
 type IdempotencyKeyReusedEncoded struct {
-	Code      *string `json:"code,omitempty" url:"code,omitempty"`
-	Message   *string `json:"message,omitempty" url:"message,omitempty"`
+	// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+	Code *string `json:"code,omitempty" url:"code,omitempty"`
+	// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+	Message *string `json:"message,omitempty" url:"message,omitempty"`
+	// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
 	RequestID *string `json:"requestId,omitempty" url:"requestId,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -9498,8 +9813,11 @@ var (
 	importCellProblemFieldProblem = big.NewInt(1 << 1)
 )
 
+// A cell of a CSV row that cannot be read, and why.
 type ImportCellProblem struct {
-	Column  ImportColumn             `json:"column" url:"column"`
+	// The cell's column.
+	Column ImportColumn `json:"column" url:"column"`
+	// `missing`: the row needs the cell, and it is empty. `invalid`: what it holds is not valid for its column.
 	Problem ImportCellProblemProblem `json:"problem" url:"problem"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -9595,6 +9913,7 @@ func (i *ImportCellProblem) String() string {
 	return fmt.Sprintf("%#v", i)
 }
 
+// `missing`: the row needs the cell, and it is empty. `invalid`: what it holds is not valid for its column.
 type ImportCellProblemProblem string
 
 const (
@@ -9617,6 +9936,7 @@ func (i ImportCellProblemProblem) Ptr() *ImportCellProblemProblem {
 	return &i
 }
 
+// A column of a CSV import, as its first line names it.
 type ImportColumn string
 
 const (
@@ -9660,10 +9980,14 @@ var (
 	importResultFieldRows    = big.NewInt(1 << 2)
 )
 
+// What a CSV import came to.
 type ImportResult struct {
-	Created int                `json:"created" url:"created"`
-	DryRun  bool               `json:"dryRun" url:"dryRun"`
-	Rows    []*ImportRowResult `json:"rows" url:"rows"`
+	// How many posts it made, or answered again from an earlier request.
+	Created int `json:"created" url:"created"`
+	// Whether it only checked the file.
+	DryRun bool `json:"dryRun" url:"dryRun"`
+	// One result per row, in the file's order.
+	Rows []*ImportRowResult `json:"rows" url:"rows"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -9772,6 +10096,7 @@ func (i *ImportResult) String() string {
 	return fmt.Sprintf("%#v", i)
 }
 
+// What became of one row of a CSV import. `created`: its post was made. `valid`: it was checked and not made (a dry run, or another row kept the file from being imported). `refused`: with what `posts.create` would have answered for it. `unreadable`: with the cells that could not be read.
 type ImportRowResult struct {
 	Type       string
 	Created    *ImportRowResultCreated
@@ -9953,9 +10278,12 @@ var (
 )
 
 type ImportRowResultCreated struct {
-	Post     *Post `json:"post" url:"post"`
-	Replayed bool  `json:"replayed" url:"replayed"`
-	Row      int   `json:"row" url:"row"`
+	// The post made.
+	Post *Post `json:"post" url:"post"`
+	// True when its idempotency key answered a post an earlier request made, as that post now stands.
+	Replayed bool `json:"replayed" url:"replayed"`
+	// The row's place under the file's first line, from 1. Blank lines are not counted.
+	Row int `json:"row" url:"row"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -10070,8 +10398,10 @@ var (
 )
 
 type ImportRowResultRefused struct {
+	// What `posts.create` would have answered for it.
 	Refusal *PostRefusal `json:"refusal" url:"refusal"`
-	Row     int          `json:"row" url:"row"`
+	// The row's place under the file's first line, from 1. Blank lines are not counted.
+	Row int `json:"row" url:"row"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -10173,9 +10503,12 @@ var (
 )
 
 type ImportRowResultUnreadable struct {
-	Cells    *ImportRowResultUnreadableCells `json:"cells,omitempty" url:"cells,omitempty"`
-	Problems []*ImportCellProblem            `json:"problems" url:"problems"`
-	Row      int                             `json:"row" url:"row"`
+	// Set when the row has more or fewer cells than the first line names, as a comma its text did not quote makes it. Such a row is not read at all, and `problems` is empty.
+	Cells *ImportRowResultUnreadableCells `json:"cells,omitempty" url:"cells,omitempty"`
+	// The cells that could not be read.
+	Problems []*ImportCellProblem `json:"problems" url:"problems"`
+	// The row's place under the file's first line, from 1. Blank lines are not counted.
+	Row int `json:"row" url:"row"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -10289,9 +10622,12 @@ var (
 	importRowResultUnreadableCellsFieldFound    = big.NewInt(1 << 1)
 )
 
+// Set when the row has more or fewer cells than the first line names, as a comma its text did not quote makes it. Such a row is not read at all, and `problems` is empty.
 type ImportRowResultUnreadableCells struct {
+	// How many cells the first line names.
 	Expected int `json:"expected" url:"expected"`
-	Found    int `json:"found" url:"found"`
+	// How many cells the row has.
+	Found int `json:"found" url:"found"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -10391,6 +10727,7 @@ var (
 )
 
 type ImportRowResultValid struct {
+	// The row's place under the file's first line, from 1. Blank lines are not counted.
 	Row int `json:"row" url:"row"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -10480,12 +10817,18 @@ var (
 	invalidTimeZoneEncodedFieldTimeZone  = big.NewInt(1 << 4)
 )
 
+// The time zone is not an IANA time zone such as Europe/Paris. Offsets such as +01:00 are refused.
 type InvalidTimeZoneEncoded struct {
-	Tag       InvalidTimeZoneEncodedTag `json:"_tag" url:"_tag"`
-	Code      *string                   `json:"code,omitempty" url:"code,omitempty"`
-	Message   *string                   `json:"message,omitempty" url:"message,omitempty"`
-	RequestID *string                   `json:"requestId,omitempty" url:"requestId,omitempty"`
-	TimeZone  string                    `json:"timeZone" url:"timeZone"`
+	// The kind of object, always `InvalidTimeZone`.
+	Tag InvalidTimeZoneEncodedTag `json:"_tag" url:"_tag"`
+	// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+	Code *string `json:"code,omitempty" url:"code,omitempty"`
+	// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+	Message *string `json:"message,omitempty" url:"message,omitempty"`
+	// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+	RequestID *string `json:"requestId,omitempty" url:"requestId,omitempty"`
+	// The time zone the request gave, as it gave it.
+	TimeZone string `json:"timeZone" url:"timeZone"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -10622,6 +10965,7 @@ func (i *InvalidTimeZoneEncoded) String() string {
 	return fmt.Sprintf("%#v", i)
 }
 
+// The kind of object, always `InvalidTimeZone`.
 type InvalidTimeZoneEncodedTag string
 
 const (
@@ -10651,8 +10995,11 @@ var limitedCountNullableFields = map[string]*big.Int{
 	"maximum": limitedCountFieldMaximum,
 }
 
+// How many of something a post holds, and the most its platform takes.
 type LimitedCount struct {
-	Count   int  `json:"count" url:"count"`
+	// How many the post holds.
+	Count int `json:"count" url:"count"`
+	// The most the platform takes. Null when Peal knows no limit for the platform.
 	Maximum *int `json:"maximum,omitempty" url:"maximum,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -10774,17 +11121,28 @@ var livePostChangeNullableFields = map[string]*big.Int{
 	"finishedAt": livePostChangeFieldFinishedAt,
 }
 
+// A change asked of a post that is live on one channel: `unpublish` deletes every part of it from the platform, the last part of a thread first; `edit` replaces the text of one part. It never holds an edit's text.
 type LivePostChange struct {
-	AlreadyGone *bool                `json:"alreadyGone,omitempty" url:"alreadyGone,omitempty"`
-	Code        *string              `json:"code,omitempty" url:"code,omitempty"`
-	FinishedAt  *string              `json:"finishedAt,omitempty" url:"finishedAt,omitempty"`
-	ID          string               `json:"id" url:"id"`
-	Kind        LivePostChangeKind   `json:"kind" url:"kind"`
-	PartsLeft   int                  `json:"partsLeft" url:"partsLeft"`
-	PostID      string               `json:"postId" url:"postId"`
-	RequestedAt string               `json:"requestedAt" url:"requestedAt"`
-	Status      LivePostChangeStatus `json:"status" url:"status"`
-	TargetID    string               `json:"targetId" url:"targetId"`
+	// True when the platform no longer had a part, as when it was deleted there before. Left out until a part was found so.
+	AlreadyGone *bool `json:"alreadyGone,omitempty" url:"alreadyGone,omitempty"`
+	// Why it failed: `unavailable`, `rateLimited`, `channelUnavailable`, or the platform's own code, such as `postGone` when the platform no longer has the post. Null unless its status is `failed`.
+	Code *string `json:"code,omitempty" url:"code,omitempty"`
+	// When it ended, done or failed, in UTC (ISO 8601). Null while it is pending.
+	FinishedAt *time.Time `json:"finishedAt,omitempty" url:"finishedAt,omitempty"`
+	// The change's id.
+	ID string `json:"id" url:"id"`
+	// What the change does.
+	Kind LivePostChangeKind `json:"kind" url:"kind"`
+	// How many parts are still to delete, or to edit: 0 once done. An edit has 1 until it is done.
+	PartsLeft int `json:"partsLeft" url:"partsLeft"`
+	// The post's id.
+	PostID string `json:"postId" url:"postId"`
+	// When the change was asked for, in UTC (ISO 8601).
+	RequestedAt time.Time `json:"requestedAt" url:"requestedAt"`
+	// Where the change stands.
+	Status LivePostChangeStatus `json:"status" url:"status"`
+	// The id of the post's target on the channel it changes.
+	TargetID string `json:"targetId" url:"targetId"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -10807,7 +11165,7 @@ func (l *LivePostChange) GetCode() *string {
 	return l.Code
 }
 
-func (l *LivePostChange) GetFinishedAt() *string {
+func (l *LivePostChange) GetFinishedAt() *time.Time {
 	if l == nil {
 		return nil
 	}
@@ -10842,9 +11200,9 @@ func (l *LivePostChange) GetPostID() string {
 	return l.PostID
 }
 
-func (l *LivePostChange) GetRequestedAt() string {
+func (l *LivePostChange) GetRequestedAt() time.Time {
 	if l == nil {
-		return ""
+		return time.Time{}
 	}
 	return l.RequestedAt
 }
@@ -10895,7 +11253,7 @@ func (l *LivePostChange) SetCode(code *string) {
 
 // SetFinishedAt sets the FinishedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (l *LivePostChange) SetFinishedAt(finishedAt *string) {
+func (l *LivePostChange) SetFinishedAt(finishedAt *time.Time) {
 	l.FinishedAt = finishedAt
 	l.require(livePostChangeFieldFinishedAt)
 }
@@ -10930,7 +11288,7 @@ func (l *LivePostChange) SetPostID(postID string) {
 
 // SetRequestedAt sets the RequestedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (l *LivePostChange) SetRequestedAt(requestedAt string) {
+func (l *LivePostChange) SetRequestedAt(requestedAt time.Time) {
 	l.RequestedAt = requestedAt
 	l.require(livePostChangeFieldRequestedAt)
 }
@@ -10950,12 +11308,20 @@ func (l *LivePostChange) SetTargetID(targetID string) {
 }
 
 func (l *LivePostChange) UnmarshalJSON(data []byte) error {
-	type unmarshaler LivePostChange
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed LivePostChange
+	var unmarshaler = struct {
+		embed
+		FinishedAt  *internal.DateTime `json:"finishedAt,omitempty"`
+		RequestedAt *internal.DateTime `json:"requestedAt"`
+	}{
+		embed: embed(*l),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*l = LivePostChange(value)
+	*l = LivePostChange(unmarshaler.embed)
+	l.FinishedAt = unmarshaler.FinishedAt.TimePtr()
+	l.RequestedAt = unmarshaler.RequestedAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *l)
 	if err != nil {
 		return err
@@ -10976,8 +11342,12 @@ func (l *LivePostChange) MarshalJSON() ([]byte, error) {
 	type embed LivePostChange
 	var marshaler = struct {
 		embed
+		FinishedAt  *internal.DateTime `json:"finishedAt,omitempty"`
+		RequestedAt *internal.DateTime `json:"requestedAt"`
 	}{
-		embed: embed(*l),
+		embed:       embed(*l),
+		FinishedAt:  internal.NewOptionalDateTime(l.FinishedAt),
+		RequestedAt: internal.NewDateTime(l.RequestedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, l.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -10998,6 +11368,7 @@ func (l *LivePostChange) String() string {
 	return fmt.Sprintf("%#v", l)
 }
 
+// What a change of a live post does. `unpublish`: deletes it from the platform. `edit`: replaces the text of one of its parts. More kinds may be added.
 type LivePostChangeKind string
 
 const (
@@ -11020,6 +11391,7 @@ func (l LivePostChangeKind) Ptr() *LivePostChangeKind {
 	return &l
 }
 
+// Where a change of a live post stands. `pending`: Peal is deleting or editing the parts left. `done`: none is left. `failed`: Peal gave up, and `code` says why; asking again takes it up.
 type LivePostChangeStatus string
 
 const (
@@ -11049,7 +11421,9 @@ var (
 	livePostChangesFieldItems = big.NewInt(1 << 0)
 )
 
+// The changes asked of a post once it was live, newest first.
 type LivePostChanges struct {
+	// The changes, newest first.
 	Items []*LivePostChange `json:"items" url:"items"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -11131,6 +11505,7 @@ func (l *LivePostChanges) String() string {
 	return fmt.Sprintf("%#v", l)
 }
 
+// Why a post cannot be changed on a channel now. `notPublished`: it is not live there (still sending, failed, waiting to be checked, cancelled). `alreadyRemoved`: Peal deleted it from the platform already. `noPlatformId`: Peal has no id for it or one of its parts, as for a post a member confirmed by hand, or an edit names a part that is not live there. `notSupported`: the platform has no call for it, or Peal lacks the permission (the platform's capabilities say which, `livePost`). `changeInProgress`: another change of the post on that channel is pending. `channelUnavailable`: the channel is disconnected, turned off, or must be reconnected. `boostRunning`: a boost that is not over shows the post; stop it first. `approvalRequired`: your posts need an approval, and an edit would put text nobody approved out at once; an approver makes it. `deletionWindowPassed`: the platform deletes a post only for a time after it went out (Telegram: 48 hours), and that time has passed; delete it in the platform's app.
 type LivePostRefusal string
 
 const (
@@ -11179,9 +11554,12 @@ var (
 	livePostRefusedTargetFieldTargetID = big.NewInt(1 << 1)
 )
 
+// A channel of the post that could not be unpublished, and why.
 type LivePostRefusedTarget struct {
-	Reason   LivePostRefusal `json:"reason" url:"reason"`
-	TargetID string          `json:"targetId" url:"targetId"`
+	// Why it could not be unpublished there.
+	Reason LivePostRefusal `json:"reason" url:"reason"`
+	// The id of the post's target on that channel.
+	TargetID string `json:"targetId" url:"targetId"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -11286,14 +11664,22 @@ var (
 	partPreviewFieldTextCounts = big.NewInt(1 << 6)
 )
 
+// What a part of a post after its first would be on a channel, counted as the platform counts it.
 type PartPreview struct {
-	Hashtags   *LimitedCount `json:"hashtags" url:"hashtags"`
-	Links      *LimitedCount `json:"links" url:"links"`
-	Media      *LimitedCount `json:"media" url:"media"`
-	Mentions   *LimitedCount `json:"mentions" url:"mentions"`
-	Part       int           `json:"part" url:"part"`
-	Text       string        `json:"text" url:"text"`
-	TextCounts []*TextCount  `json:"textCounts" url:"textCounts"`
+	// How many hashtags it holds.
+	Hashtags *LimitedCount `json:"hashtags" url:"hashtags"`
+	// How many different links it holds.
+	Links *LimitedCount `json:"links" url:"links"`
+	// How many images and videos the channel receives with it.
+	Media *LimitedCount `json:"media" url:"media"`
+	// How many mentions it holds.
+	Mentions *LimitedCount `json:"mentions" url:"mentions"`
+	// The part's place, from 1: the place a violation of this part names.
+	Part int `json:"part" url:"part"`
+	// The text the channel receives for the part.
+	Text string `json:"text" url:"text"`
+	// Its length against each of the platform's limits, one per limit: Bluesky counts graphemes and bytes. None where the format the options choose sends no text.
+	TextCounts []*TextCount `json:"textCounts" url:"textCounts"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -11458,6 +11844,7 @@ func (p *PartPreview) String() string {
 	return fmt.Sprintf("%#v", p)
 }
 
+// What a plan limits. `channels`: channels connected; `members`: members, pending invitations counted when inviting; `scheduledPosts`: posts going out in a calendar month (UTC); `assistantRequests`: writing assistant requests in a day (UTC); `mediaStorage`: the bytes of media stored, uploads in progress included.
 type PlanLimit string
 
 const (
@@ -11507,17 +11894,28 @@ var planLimitReachedEncodedNullableFields = map[string]*big.Int{
 	"planWithRoom": planLimitReachedEncodedFieldPlanWithRoom,
 }
 
+// The workspace's plan (`plan`) allows `allowed` of `limit`, across every workspace of its billing account, and holds `used`: nothing was changed. `planWithRoom` is `payAsYouGo` when a payment method gives room (as for a third connected account on the free tier), which an owner or an admin adds by ordering on the billing page (`billingUrl`); it is null when no plan holds that much. Removing some makes room too. A workspace holding more than its plan allows, as after a subscription ended, adds nothing until it is back within it.
 type PlanLimitReachedEncoded struct {
-	Tag          PlanLimitReachedEncodedTag `json:"_tag" url:"_tag"`
-	Code         *string                    `json:"code,omitempty" url:"code,omitempty"`
-	Message      *string                    `json:"message,omitempty" url:"message,omitempty"`
-	RequestID    *string                    `json:"requestId,omitempty" url:"requestId,omitempty"`
-	Allowed      int64                      `json:"allowed" url:"allowed"`
-	BillingURL   string                     `json:"billingUrl" url:"billingUrl"`
-	Limit        PlanLimit                  `json:"limit" url:"limit"`
-	Plan         Plan                       `json:"plan" url:"plan"`
-	PlanWithRoom *PaidPlan                  `json:"planWithRoom,omitempty" url:"planWithRoom,omitempty"`
-	Used         int64                      `json:"used" url:"used"`
+	// The kind of object, always `PlanLimitReached`.
+	Tag PlanLimitReachedEncodedTag `json:"_tag" url:"_tag"`
+	// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+	Code *string `json:"code,omitempty" url:"code,omitempty"`
+	// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+	Message *string `json:"message,omitempty" url:"message,omitempty"`
+	// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+	RequestID *string `json:"requestId,omitempty" url:"requestId,omitempty"`
+	// How many of `limit` the plan allows; a count of bytes for `mediaStorage`.
+	Allowed int64 `json:"allowed" url:"allowed"`
+	// The workspace's billing page in the web app, where an owner or an admin orders a plan.
+	BillingURL string `json:"billingUrl" url:"billingUrl"`
+	// What the plan allows no more of.
+	Limit PlanLimit `json:"limit" url:"limit"`
+	// The plan the workspace is on.
+	Plan Plan `json:"plan" url:"plan"`
+	// The plan with room for what was refused: `payAsYouGo` when a payment method gives room; null when no plan holds that much.
+	PlanWithRoom *PaidPlan `json:"planWithRoom,omitempty" url:"planWithRoom,omitempty"`
+	// How many the workspace holds now, counted as the limit counts them: more than `allowed` after a move to a smaller plan.
+	Used int64 `json:"used" url:"used"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -11731,6 +12129,7 @@ func (p *PlanLimitReachedEncoded) String() string {
 	return fmt.Sprintf("%#v", p)
 }
 
+// The kind of object, always `PlanLimitReached`.
 type PlanLimitReachedEncodedTag string
 
 const (
@@ -11764,13 +12163,20 @@ var planShortfallNullableFields = map[string]*big.Int{
 	"planWithRoom": planShortfallFieldPlanWithRoom,
 }
 
+// The limit of the workspace's plan a post would pass, as PlanLimitReached tells it.
 type PlanShortfall struct {
-	Allowed      int64     `json:"allowed" url:"allowed"`
-	BillingURL   string    `json:"billingUrl" url:"billingUrl"`
-	Limit        PlanLimit `json:"limit" url:"limit"`
-	Plan         Plan      `json:"plan" url:"plan"`
+	// How many of `limit` the plan allows, across every workspace of its billing account.
+	Allowed int64 `json:"allowed" url:"allowed"`
+	// The workspace's billing page in the web app, where an owner or an admin orders a plan.
+	BillingURL string `json:"billingUrl" url:"billingUrl"`
+	// The limit the post would pass.
+	Limit PlanLimit `json:"limit" url:"limit"`
+	// The workspace's plan.
+	Plan Plan `json:"plan" url:"plan"`
+	// The plan with room for the post: `payAsYouGo` when a payment method gives room. Null when no plan holds that much.
 	PlanWithRoom *PaidPlan `json:"planWithRoom,omitempty" url:"planWithRoom,omitempty"`
-	Used         int64     `json:"used" url:"used"`
+	// How many the workspace holds now, counted as the limit counts them.
+	Used int64 `json:"used" url:"used"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -11933,9 +12339,12 @@ var (
 	postChannelFieldPlatform  = big.NewInt(1 << 1)
 )
 
+// A channel a page's posts go to, and its platform.
 type PostChannel struct {
-	ChannelID string   `json:"channelId" url:"channelId"`
-	Platform  Platform `json:"platform" url:"platform"`
+	// The channel's id, as `channels.list` answers it.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -12038,12 +12447,18 @@ var (
 	postContentInvalidEncodedFieldViolations = big.NewInt(1 << 4)
 )
 
+// The post's content breaks the rules of its channels' platforms: `violations` says how, channel by channel, for its images and videos, media by media, and for its options on a channel, option by option (`field`).
 type PostContentInvalidEncoded struct {
-	Tag        PostContentInvalidEncodedTag `json:"_tag" url:"_tag"`
-	Code       *string                      `json:"code,omitempty" url:"code,omitempty"`
-	Message    *string                      `json:"message,omitempty" url:"message,omitempty"`
-	RequestID  *string                      `json:"requestId,omitempty" url:"requestId,omitempty"`
-	Violations []*ContentViolation          `json:"violations" url:"violations"`
+	// The kind of object, always `PostContentInvalid`.
+	Tag PostContentInvalidEncodedTag `json:"_tag" url:"_tag"`
+	// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+	Code *string `json:"code,omitempty" url:"code,omitempty"`
+	// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+	Message *string `json:"message,omitempty" url:"message,omitempty"`
+	// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+	RequestID *string `json:"requestId,omitempty" url:"requestId,omitempty"`
+	// Every violation found, all at once.
+	Violations []*ContentViolation `json:"violations" url:"violations"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -12180,6 +12595,7 @@ func (p *PostContentInvalidEncoded) String() string {
 	return fmt.Sprintf("%#v", p)
 }
 
+// The kind of object, always `PostContentInvalid`.
 type PostContentInvalidEncodedTag string
 
 const (
@@ -12205,9 +12621,13 @@ var (
 	postNotFoundEncodedFieldRequestID = big.NewInt(1 << 2)
 )
 
+// The workspace has no post with this id.
 type PostNotFoundEncoded struct {
-	Code      *string `json:"code,omitempty" url:"code,omitempty"`
-	Message   *string `json:"message,omitempty" url:"message,omitempty"`
+	// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+	Code *string `json:"code,omitempty" url:"code,omitempty"`
+	// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+	Message *string `json:"message,omitempty" url:"message,omitempty"`
+	// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
 	RequestID *string `json:"requestId,omitempty" url:"requestId,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -12328,10 +12748,14 @@ var postPageNullableFields = map[string]*big.Int{
 	"nextCursor": postPageFieldNextCursor,
 }
 
+// A page of posts, in the order asked.
 type PostPage struct {
-	Channels   []*PostChannel `json:"channels" url:"channels"`
-	Items      []*Post        `json:"items" url:"items"`
-	NextCursor *string        `json:"nextCursor,omitempty" url:"nextCursor,omitempty"`
+	// The channels the page's posts go to that are still connected, with their platforms, so a client names each target without another call.
+	Channels []*PostChannel `json:"channels" url:"channels"`
+	// The posts of the page, in the order asked.
+	Items []*Post `json:"items" url:"items"`
+	// The cursor of the next page, to send as `cursor`. Null on the last page.
+	NextCursor *string `json:"nextCursor,omitempty" url:"nextCursor,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -12447,6 +12871,7 @@ func (p *PostPage) String() string {
 	return fmt.Sprintf("%#v", p)
 }
 
+// Why one post of several was not made: the error `posts.create` would have answered for it alone, with the same fields. `Forbidden` is a post that needs a permission the others do not, such as media:read for one that shows media.
 type PostRefusal struct {
 	Type                 string
 	PostContentInvalid   *PostContentInvalidEncoded
@@ -12885,6 +13310,7 @@ func (p *PostRefusal) validate() error {
 	return nil
 }
 
+// How a list of posts is ordered: by creation (`created…`) or by scheduled instant (`scheduled…`), newest first (`…Desc`) or oldest first (`…Asc`). A scheduled order lists only posts with a time.
 type PostSort string
 
 const (
@@ -12913,6 +13339,7 @@ func (p PostSort) Ptr() *PostSort {
 	return &p
 }
 
+// When a new post goes out: `now`, `at` an instant, or on the next free slot of a `queue`. It keeps the IANA time zone it was chosen in: for `queue`, the queue's own.
 type PostTiming struct {
 	Type  string
 	Now   *PostTimingNow
@@ -13069,7 +13496,9 @@ var (
 )
 
 type PostTimingAt struct {
-	At       string `json:"at" url:"at"`
+	// When the post goes out, in UTC (ISO 8601). A time less than a minute ago publishes now.
+	At time.Time `json:"at" url:"at"`
+	// The IANA time zone the time was chosen in, such as `Europe/Paris`, which calendars show the post in. An offset such as `+01:00` is refused.
 	TimeZone string `json:"timeZone" url:"timeZone"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -13079,9 +13508,9 @@ type PostTimingAt struct {
 	rawJSON         json.RawMessage
 }
 
-func (p *PostTimingAt) GetAt() string {
+func (p *PostTimingAt) GetAt() time.Time {
 	if p == nil {
-		return ""
+		return time.Time{}
 	}
 	return p.At
 }
@@ -13111,7 +13540,7 @@ func (p *PostTimingAt) require(field *big.Int) {
 
 // SetAt sets the At field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (p *PostTimingAt) SetAt(at string) {
+func (p *PostTimingAt) SetAt(at time.Time) {
 	p.At = at
 	p.require(postTimingAtFieldAt)
 }
@@ -13124,12 +13553,18 @@ func (p *PostTimingAt) SetTimeZone(timeZone string) {
 }
 
 func (p *PostTimingAt) UnmarshalJSON(data []byte) error {
-	type unmarshaler PostTimingAt
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed PostTimingAt
+	var unmarshaler = struct {
+		embed
+		At *internal.DateTime `json:"at"`
+	}{
+		embed: embed(*p),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*p = PostTimingAt(value)
+	*p = PostTimingAt(unmarshaler.embed)
+	p.At = unmarshaler.At.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *p)
 	if err != nil {
 		return err
@@ -13143,8 +13578,10 @@ func (p *PostTimingAt) MarshalJSON() ([]byte, error) {
 	type embed PostTimingAt
 	var marshaler = struct {
 		embed
+		At *internal.DateTime `json:"at"`
 	}{
 		embed: embed(*p),
+		At:    internal.NewDateTime(p.At),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, p.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -13170,6 +13607,7 @@ var (
 )
 
 type PostTimingNow struct {
+	// The IANA time zone the time was chosen in, such as `Europe/Paris`, which calendars show the post in. An offset such as `+01:00` is refused. Left out, UTC.
 	TimeZone *string `json:"timeZone,omitempty" url:"timeZone,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -13256,6 +13694,7 @@ var (
 )
 
 type PostTimingQueue struct {
+	// The id of the queue, as `automations.queues.list` answers it. Left out, the workspace's default queue.
 	QueueID *string `json:"queueId,omitempty" url:"queueId,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -13342,8 +13781,11 @@ var (
 	postUnpublishFieldRefused = big.NewInt(1 << 1)
 )
 
+// What asking to unpublish a whole post made: a change on each channel where it can be, and why not on the others.
 type PostUnpublish struct {
-	Changes []*LivePostChange        `json:"changes" url:"changes"`
+	// The change made on each channel where it can be unpublished.
+	Changes []*LivePostChange `json:"changes" url:"changes"`
+	// The channels where it cannot be, each with why.
 	Refused []*LivePostRefusedTarget `json:"refused" url:"refused"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -13460,19 +13902,32 @@ var postValidationNullableFields = map[string]*big.Int{
 	"schedule":  postValidationFieldSchedule,
 }
 
+// What sending a post would come to, with nothing made: `valid`, and everything that would refuse it, all at once.
 type PostValidation struct {
-	AwaitsApproval  bool                  `json:"awaitsApproval" url:"awaitsApproval"`
-	Channels        []*ChannelPreview     `json:"channels" url:"channels"`
-	Duplicates      []*DuplicateOnChannel `json:"duplicates" url:"duplicates"`
-	PlanLimit       *PlanShortfall        `json:"planLimit,omitempty" url:"planLimit,omitempty"`
-	QueueNoRoom     *QueueNoRoom          `json:"queueNoRoom,omitempty" url:"queueNoRoom,omitempty"`
-	QueueSlot       *string               `json:"queueSlot,omitempty" url:"queueSlot,omitempty"`
-	Schedule        *ScheduleCheck        `json:"schedule,omitempty" url:"schedule,omitempty"`
-	UnknownChannels []string              `json:"unknownChannels" url:"unknownChannels"`
-	UnknownMedia    []string              `json:"unknownMedia" url:"unknownMedia"`
-	Valid           bool                  `json:"valid" url:"valid"`
-	Violations      []*ContentViolation   `json:"violations" url:"violations"`
-	Warnings        []*PostWarning        `json:"warnings,omitempty" url:"warnings,omitempty"`
+	// Whether the post, sent as it is, would wait for an approval, as the workspace asks of this caller: it would be made with the status `awaitingApproval`, and go out only once approved. False when the request gave no time.
+	AwaitsApproval bool `json:"awaitsApproval" url:"awaitsApproval"`
+	// One preview per channel of the workspace the post names, in the order given.
+	Channels []*ChannelPreview `json:"channels" url:"channels"`
+	// The channels that already have the same content from another post near its time, which `posts.create` refuses unless told `allowDuplicate`. Empty when the request gave no time, or allowed them.
+	Duplicates []*DuplicateOnChannel `json:"duplicates" url:"duplicates"`
+	// The limit of the plan the post would pass. Null when the plan has room, on a server that does not bill, or when the request gave no time.
+	PlanLimit *PlanShortfall `json:"planLimit,omitempty" url:"planLimit,omitempty"`
+	// Why the queue the request adds it to has no slot for it. Left out when it has one, or the request adds it to no queue.
+	QueueNoRoom *QueueNoRoom `json:"queueNoRoom,omitempty" url:"queueNoRoom,omitempty"`
+	// The slot of the queue it would take if sent now, in UTC (ISO 8601), at which everything else was checked. Left out when the request adds it to no queue, or the queue has no free slot.
+	QueueSlot *time.Time `json:"queueSlot,omitempty" url:"queueSlot,omitempty"`
+	// Whether its time can be kept. Null when the request gave no time.
+	Schedule *ScheduleCheck `json:"schedule,omitempty" url:"schedule,omitempty"`
+	// The ids of the channels it names that are not the workspace's.
+	UnknownChannels []string `json:"unknownChannels" url:"unknownChannels"`
+	// The ids of the media it shows that are not the workspace's, or not ready.
+	UnknownMedia []string `json:"unknownMedia" url:"unknownMedia"`
+	// True when nothing in this answer refuses the post. It can still be refused later, if a channel is disconnected or the plan's month fills meanwhile.
+	Valid bool `json:"valid" url:"valid"`
+	// What is wrong with the post whatever the channel: no channel at all, or a text or options for a channel it does not go to.
+	Violations []*ContentViolation `json:"violations" url:"violations"`
+	// What the post would be made without or meet, such as channels of the sets it names that are no longer connected. Left out when there is nothing to say.
+	Warnings []*PostWarning `json:"warnings,omitempty" url:"warnings,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -13516,7 +13971,7 @@ func (p *PostValidation) GetQueueNoRoom() *QueueNoRoom {
 	return p.QueueNoRoom
 }
 
-func (p *PostValidation) GetQueueSlot() *string {
+func (p *PostValidation) GetQueueSlot() *time.Time {
 	if p == nil {
 		return nil
 	}
@@ -13618,7 +14073,7 @@ func (p *PostValidation) SetQueueNoRoom(queueNoRoom *QueueNoRoom) {
 
 // SetQueueSlot sets the QueueSlot field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (p *PostValidation) SetQueueSlot(queueSlot *string) {
+func (p *PostValidation) SetQueueSlot(queueSlot *time.Time) {
 	p.QueueSlot = queueSlot
 	p.require(postValidationFieldQueueSlot)
 }
@@ -13666,12 +14121,18 @@ func (p *PostValidation) SetWarnings(warnings []*PostWarning) {
 }
 
 func (p *PostValidation) UnmarshalJSON(data []byte) error {
-	type unmarshaler PostValidation
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed PostValidation
+	var unmarshaler = struct {
+		embed
+		QueueSlot *internal.DateTime `json:"queueSlot,omitempty"`
+	}{
+		embed: embed(*p),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*p = PostValidation(value)
+	*p = PostValidation(unmarshaler.embed)
+	p.QueueSlot = unmarshaler.QueueSlot.TimePtr()
 	extraProperties, err := internal.ExtractExtraProperties(data, *p)
 	if err != nil {
 		return err
@@ -13692,8 +14153,10 @@ func (p *PostValidation) MarshalJSON() ([]byte, error) {
 	type embed PostValidation
 	var marshaler = struct {
 		embed
+		QueueSlot *internal.DateTime `json:"queueSlot,omitempty"`
 	}{
-		embed: embed(*p),
+		embed:     embed(*p),
+		QueueSlot: internal.NewOptionalDateTime(p.QueueSlot),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, p.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -13732,16 +14195,26 @@ var publicationAttemptNullableFields = map[string]*big.Int{
 	"retryAt":     publicationAttemptFieldRetryAt,
 }
 
+// One attempt at publishing a post on one of its channels.
 type PublicationAttempt struct {
-	Attempt     int           `json:"attempt" url:"attempt"`
-	FinishedAt  string        `json:"finishedAt" url:"finishedAt"`
-	Part        int           `json:"part" url:"part"`
-	RefusalCode *string       `json:"refusalCode,omitempty" url:"refusalCode,omitempty"`
-	Result      AttemptResult `json:"result" url:"result"`
-	RetryAt     *string       `json:"retryAt,omitempty" url:"retryAt,omitempty"`
-	Round       int           `json:"round" url:"round"`
-	StartedAt   string        `json:"startedAt" url:"startedAt"`
-	TargetID    string        `json:"targetId" url:"targetId"`
+	// The attempt's number in its round, from 1.
+	Attempt int `json:"attempt" url:"attempt"`
+	// When the attempt ended, in UTC (ISO 8601).
+	FinishedAt time.Time `json:"finishedAt" url:"finishedAt"`
+	// The place of the part it sent, from 0 (the first part).
+	Part int `json:"part" url:"part"`
+	// The code behind a refusal, for support and for programs that tell refusals apart more finely than `result`: the platform's own error code as it gave it (`duplicate`, `190`, `quotaExceeded`), or Peal's when Peal refused before calling the platform. Null when the attempt was not refused, or the refusal has no code. Codes are the platforms', and change with them.
+	RefusalCode *string `json:"refusalCode,omitempty" url:"refusalCode,omitempty"`
+	// How it ended.
+	Result AttemptResult `json:"result" url:"result"`
+	// When Peal tried again, in UTC (ISO 8601). Null when it did not.
+	RetryAt *time.Time `json:"retryAt,omitempty" url:"retryAt,omitempty"`
+	// The round it belongs to: 1, and one more for each repost.
+	Round int `json:"round" url:"round"`
+	// When the attempt started, in UTC (ISO 8601).
+	StartedAt time.Time `json:"startedAt" url:"startedAt"`
+	// The id of the target, the post on one channel, it was for.
+	TargetID string `json:"targetId" url:"targetId"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -13757,9 +14230,9 @@ func (p *PublicationAttempt) GetAttempt() int {
 	return p.Attempt
 }
 
-func (p *PublicationAttempt) GetFinishedAt() string {
+func (p *PublicationAttempt) GetFinishedAt() time.Time {
 	if p == nil {
-		return ""
+		return time.Time{}
 	}
 	return p.FinishedAt
 }
@@ -13785,7 +14258,7 @@ func (p *PublicationAttempt) GetResult() AttemptResult {
 	return p.Result
 }
 
-func (p *PublicationAttempt) GetRetryAt() *string {
+func (p *PublicationAttempt) GetRetryAt() *time.Time {
 	if p == nil {
 		return nil
 	}
@@ -13799,9 +14272,9 @@ func (p *PublicationAttempt) GetRound() int {
 	return p.Round
 }
 
-func (p *PublicationAttempt) GetStartedAt() string {
+func (p *PublicationAttempt) GetStartedAt() time.Time {
 	if p == nil {
-		return ""
+		return time.Time{}
 	}
 	return p.StartedAt
 }
@@ -13838,7 +14311,7 @@ func (p *PublicationAttempt) SetAttempt(attempt int) {
 
 // SetFinishedAt sets the FinishedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (p *PublicationAttempt) SetFinishedAt(finishedAt string) {
+func (p *PublicationAttempt) SetFinishedAt(finishedAt time.Time) {
 	p.FinishedAt = finishedAt
 	p.require(publicationAttemptFieldFinishedAt)
 }
@@ -13866,7 +14339,7 @@ func (p *PublicationAttempt) SetResult(result AttemptResult) {
 
 // SetRetryAt sets the RetryAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (p *PublicationAttempt) SetRetryAt(retryAt *string) {
+func (p *PublicationAttempt) SetRetryAt(retryAt *time.Time) {
 	p.RetryAt = retryAt
 	p.require(publicationAttemptFieldRetryAt)
 }
@@ -13880,7 +14353,7 @@ func (p *PublicationAttempt) SetRound(round int) {
 
 // SetStartedAt sets the StartedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (p *PublicationAttempt) SetStartedAt(startedAt string) {
+func (p *PublicationAttempt) SetStartedAt(startedAt time.Time) {
 	p.StartedAt = startedAt
 	p.require(publicationAttemptFieldStartedAt)
 }
@@ -13893,12 +14366,22 @@ func (p *PublicationAttempt) SetTargetID(targetID string) {
 }
 
 func (p *PublicationAttempt) UnmarshalJSON(data []byte) error {
-	type unmarshaler PublicationAttempt
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed PublicationAttempt
+	var unmarshaler = struct {
+		embed
+		FinishedAt *internal.DateTime `json:"finishedAt"`
+		RetryAt    *internal.DateTime `json:"retryAt,omitempty"`
+		StartedAt  *internal.DateTime `json:"startedAt"`
+	}{
+		embed: embed(*p),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*p = PublicationAttempt(value)
+	*p = PublicationAttempt(unmarshaler.embed)
+	p.FinishedAt = unmarshaler.FinishedAt.Time()
+	p.RetryAt = unmarshaler.RetryAt.TimePtr()
+	p.StartedAt = unmarshaler.StartedAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *p)
 	if err != nil {
 		return err
@@ -13919,8 +14402,14 @@ func (p *PublicationAttempt) MarshalJSON() ([]byte, error) {
 	type embed PublicationAttempt
 	var marshaler = struct {
 		embed
+		FinishedAt *internal.DateTime `json:"finishedAt"`
+		RetryAt    *internal.DateTime `json:"retryAt,omitempty"`
+		StartedAt  *internal.DateTime `json:"startedAt"`
 	}{
-		embed: embed(*p),
+		embed:      embed(*p),
+		FinishedAt: internal.NewDateTime(p.FinishedAt),
+		RetryAt:    internal.NewOptionalDateTime(p.RetryAt),
+		StartedAt:  internal.NewDateTime(p.StartedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, p.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -13950,13 +14439,20 @@ var (
 	queueHasNoRoomEncodedFieldReason    = big.NewInt(1 << 5)
 )
 
+// The queue `queueId` has no slot for the post: it has no slot at all (`noSlots`), or every slot of the year to come is taken (`full`). Add slots to the queue, or choose a time. Nothing was made or moved.
 type QueueHasNoRoomEncoded struct {
-	Tag       QueueHasNoRoomEncodedTag `json:"_tag" url:"_tag"`
-	Code      *string                  `json:"code,omitempty" url:"code,omitempty"`
-	Message   *string                  `json:"message,omitempty" url:"message,omitempty"`
-	RequestID *string                  `json:"requestId,omitempty" url:"requestId,omitempty"`
-	QueueID   string                   `json:"queueId" url:"queueId"`
-	Reason    QueueNoRoom              `json:"reason" url:"reason"`
+	// The kind of object, always `QueueHasNoRoom`.
+	Tag QueueHasNoRoomEncodedTag `json:"_tag" url:"_tag"`
+	// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+	Code *string `json:"code,omitempty" url:"code,omitempty"`
+	// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+	Message *string `json:"message,omitempty" url:"message,omitempty"`
+	// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+	RequestID *string `json:"requestId,omitempty" url:"requestId,omitempty"`
+	// The id of the queue with no free slot.
+	QueueID string `json:"queueId" url:"queueId"`
+	// Why the queue has no slot to give.
+	Reason QueueNoRoom `json:"reason" url:"reason"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -14107,6 +14603,7 @@ func (q *QueueHasNoRoomEncoded) String() string {
 	return fmt.Sprintf("%#v", q)
 }
 
+// The kind of object, always `QueueHasNoRoom`.
 type QueueHasNoRoomEncodedTag string
 
 const (
@@ -14132,9 +14629,13 @@ var (
 	queueNotFoundEncodedFieldRequestID = big.NewInt(1 << 2)
 )
 
+// The workspace has no queue with this id, or of this name where a request names one; or, where a post is added to its default queue, the workspace has no default queue.
 type QueueNotFoundEncoded struct {
-	Code      *string `json:"code,omitempty" url:"code,omitempty"`
-	Message   *string `json:"message,omitempty" url:"message,omitempty"`
+	// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+	Code *string `json:"code,omitempty" url:"code,omitempty"`
+	// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+	Message *string `json:"message,omitempty" url:"message,omitempty"`
+	// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
 	RequestID *string `json:"requestId,omitempty" url:"requestId,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -14244,6 +14745,7 @@ func (q *QueueNotFoundEncoded) String() string {
 	return fmt.Sprintf("%#v", q)
 }
 
+// Whether a post's time can be kept. `ok`: it can. `inPast`: it is more than a minute ago. `invalidTimeZone`: its zone is no IANA time zone.
 type ScheduleCheck string
 
 const (
@@ -14275,9 +14777,13 @@ var (
 	scheduleInPastEncodedFieldRequestID = big.NewInt(1 << 2)
 )
 
+// The time asked for has passed. A time up to a minute ago publishes now.
 type ScheduleInPastEncoded struct {
-	Code      *string `json:"code,omitempty" url:"code,omitempty"`
-	Message   *string `json:"message,omitempty" url:"message,omitempty"`
+	// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+	Code *string `json:"code,omitempty" url:"code,omitempty"`
+	// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+	Message *string `json:"message,omitempty" url:"message,omitempty"`
+	// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
 	RequestID *string `json:"requestId,omitempty" url:"requestId,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -14393,9 +14899,13 @@ var (
 	signatureNotFoundEncodedFieldRequestID = big.NewInt(1 << 2)
 )
 
+// The workspace has no signature with this id.
 type SignatureNotFoundEncoded struct {
-	Code      *string `json:"code,omitempty" url:"code,omitempty"`
-	Message   *string `json:"message,omitempty" url:"message,omitempty"`
+	// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+	Code *string `json:"code,omitempty" url:"code,omitempty"`
+	// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+	Message *string `json:"message,omitempty" url:"message,omitempty"`
+	// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
 	RequestID *string `json:"requestId,omitempty" url:"requestId,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -14505,6 +15015,7 @@ func (s *SignatureNotFoundEncoded) String() string {
 	return fmt.Sprintf("%#v", s)
 }
 
+// What a member found on the platform for an unconfirmed post: `published`, live there, or `notPublished`, not there.
 type TargetConfirmation struct {
 	Type         string
 	Published    *TargetConfirmationPublished
@@ -14708,6 +15219,7 @@ var targetConfirmationPublishedNullableFields = map[string]*big.Int{
 }
 
 type TargetConfirmationPublished struct {
+	// The post's address on the platform, an http or https URL of 2048 characters at most. Null when you do not have it.
 	Permalink *string `json:"permalink,omitempty" url:"permalink,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -14802,10 +15314,14 @@ var (
 	textCountFieldUnit    = big.NewInt(1 << 2)
 )
 
+// A text's length in one of the units a platform counts in, and its limit.
 type TextCount struct {
-	Length  int      `json:"length" url:"length"`
-	Maximum int      `json:"maximum" url:"maximum"`
-	Unit    TextUnit `json:"unit" url:"unit"`
+	// The text's length, counted in `unit`.
+	Length int `json:"length" url:"length"`
+	// The most the platform takes, in the same unit.
+	Maximum int `json:"maximum" url:"maximum"`
+	// What is counted.
+	Unit TextUnit `json:"unit" url:"unit"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -14922,12 +15438,18 @@ var (
 	unknownChannelsEncodedFieldChannelIDs = big.NewInt(1 << 4)
 )
 
+// Some channels asked for are not connected to the workspace: `channelIds` lists them.
 type UnknownChannelsEncoded struct {
-	Tag        UnknownChannelsEncodedTag `json:"_tag" url:"_tag"`
-	Code       *string                   `json:"code,omitempty" url:"code,omitempty"`
-	Message    *string                   `json:"message,omitempty" url:"message,omitempty"`
-	RequestID  *string                   `json:"requestId,omitempty" url:"requestId,omitempty"`
-	ChannelIDs []string                  `json:"channelIds" url:"channelIds"`
+	// The kind of object, always `UnknownChannels`.
+	Tag UnknownChannelsEncodedTag `json:"_tag" url:"_tag"`
+	// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+	Code *string `json:"code,omitempty" url:"code,omitempty"`
+	// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+	Message *string `json:"message,omitempty" url:"message,omitempty"`
+	// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+	RequestID *string `json:"requestId,omitempty" url:"requestId,omitempty"`
+	// The channel ids the request named that are not connected to the workspace, as it wrote them.
+	ChannelIDs []string `json:"channelIds" url:"channelIds"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -15064,6 +15586,7 @@ func (u *UnknownChannelsEncoded) String() string {
 	return fmt.Sprintf("%#v", u)
 }
 
+// The kind of object, always `UnknownChannels`.
 type UnknownChannelsEncodedTag string
 
 const (
@@ -15090,11 +15613,16 @@ var (
 	unknownMediaEncodedFieldMediaIDs  = big.NewInt(1 << 3)
 )
 
+// Some media attached are not the workspace's, or not ready to show: `mediaIds` lists them.
 type UnknownMediaEncoded struct {
-	Code      *string  `json:"code,omitempty" url:"code,omitempty"`
-	Message   *string  `json:"message,omitempty" url:"message,omitempty"`
-	RequestID *string  `json:"requestId,omitempty" url:"requestId,omitempty"`
-	MediaIDs  []string `json:"mediaIds" url:"mediaIds"`
+	// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+	Code *string `json:"code,omitempty" url:"code,omitempty"`
+	// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+	Message *string `json:"message,omitempty" url:"message,omitempty"`
+	// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+	RequestID *string `json:"requestId,omitempty" url:"requestId,omitempty"`
+	// The media ids the request named that are not the workspace's or not ready, as it wrote them.
+	MediaIDs []string `json:"mediaIds" url:"mediaIds"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -15225,12 +15753,18 @@ var (
 	unknownTagsEncodedFieldTagIDs    = big.NewInt(1 << 4)
 )
 
+// Some tags asked for are not the workspace's: `tagIds` lists them.
 type UnknownTagsEncoded struct {
-	Tag       UnknownTagsEncodedTag `json:"_tag" url:"_tag"`
-	Code      *string               `json:"code,omitempty" url:"code,omitempty"`
-	Message   *string               `json:"message,omitempty" url:"message,omitempty"`
-	RequestID *string               `json:"requestId,omitempty" url:"requestId,omitempty"`
-	TagIDs    []string              `json:"tagIds" url:"tagIds"`
+	// The kind of object, always `UnknownTags`.
+	Tag UnknownTagsEncodedTag `json:"_tag" url:"_tag"`
+	// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+	Code *string `json:"code,omitempty" url:"code,omitempty"`
+	// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+	Message *string `json:"message,omitempty" url:"message,omitempty"`
+	// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+	RequestID *string `json:"requestId,omitempty" url:"requestId,omitempty"`
+	// The tag ids the request named that are not the workspace's, as it wrote them.
+	TagIDs []string `json:"tagIds" url:"tagIds"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -15367,6 +15901,7 @@ func (u *UnknownTagsEncoded) String() string {
 	return fmt.Sprintf("%#v", u)
 }
 
+// The kind of object, always `UnknownTags`.
 type UnknownTagsEncodedTag string
 
 const (
@@ -15413,6 +15948,7 @@ var (
 )
 
 type UnpublishPostsRequest struct {
+	// The post's id, as `posts.list` answers it.
 	PostID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -15442,9 +15978,12 @@ var (
 )
 
 type UnpublishTargetPostsRequest struct {
-	PostID   string  `json:"-" url:"-"`
-	TargetID string  `json:"-" url:"-"`
-	Wait     *string `json:"-" url:"wait,omitempty"`
+	// The post's id, as `posts.list` answers it.
+	PostID string `json:"-" url:"-"`
+	// The id of the post's target on one channel, from the post's `targets`.
+	TargetID string `json:"-" url:"-"`
+	// How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
+	Wait *string `json:"-" url:"wait,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -15485,6 +16024,7 @@ var (
 )
 
 type UnschedulePostsRequest struct {
+	// The post's id, as `posts.list` answers it.
 	PostID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -15512,6 +16052,7 @@ var (
 )
 
 type UpdatePostsRequest struct {
+	// The post's id, as `posts.list` answers it.
 	PostID string     `json:"-" url:"-"`
 	Body   *PostDraft `json:"-" url:"-"`
 
@@ -15561,15 +16102,24 @@ var (
 )
 
 type PostToValidate struct {
-	AllowDuplicate    *bool             `json:"allowDuplicate,omitempty" url:"-"`
-	ChannelIDs        []string          `json:"channelIds" url:"-"`
-	ChannelSets       []string          `json:"channelSets,omitempty" url:"-"`
-	Content           *PostContent      `json:"content" url:"-"`
-	DefaultSignatures *bool             `json:"defaultSignatures,omitempty" url:"-"`
-	Options           []*ChannelOptions `json:"options,omitempty" url:"-"`
-	ShortenLinks      *bool             `json:"shortenLinks,omitempty" url:"-"`
-	SignatureID       *string           `json:"signatureId,omitempty" url:"-"`
-	When              *PostTiming       `json:"when,omitempty" url:"-"`
+	// True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).
+	AllowDuplicate *bool `json:"allowDuplicate,omitempty" url:"-"`
+	// The ids of the channels it goes to, as `channels.list` answers them.
+	ChannelIDs []string `json:"channelIds" url:"-"`
+	// The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
+	ChannelSets []string `json:"channelSets,omitempty" url:"-"`
+	// What it says.
+	Content *PostContent `json:"content" url:"-"`
+	// True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
+	DefaultSignatures *bool `json:"defaultSignatures,omitempty" url:"-"`
+	// The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.
+	Options []*ChannelOptions `json:"options,omitempty" url:"-"`
+	// As `posts.create` takes it. The check counts the text as written, which a short address never makes longer.
+	ShortenLinks *bool `json:"shortenLinks,omitempty" url:"-"`
+	// The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
+	SignatureID *string `json:"signatureId,omitempty" url:"-"`
+	// When it would go out. Left out, as for a draft, neither the time nor the plan's room is checked.
+	When *PostTiming `json:"when,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`

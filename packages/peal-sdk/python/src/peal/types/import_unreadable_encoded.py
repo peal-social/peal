@@ -11,16 +11,50 @@ from .import_unreadable_encoded_tag import ImportUnreadableEncodedTag
 
 
 class ImportUnreadableEncoded(UniversalBaseModel):
+    """
+    The CSV file cannot be read as posts, and nothing was made: `problem` says why, and `column` which column when it is about one.
+    """
+
     tag: typing_extensions.Annotated[
-        ImportUnreadableEncodedTag, FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
+        ImportUnreadableEncodedTag,
+        FieldMetadata(alias="_tag"),
+        pydantic.Field(alias="_tag", description="The kind of object, always `ImportUnreadable`."),
     ]
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The kind of object, always `ImportUnreadable`.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    column: typing.Optional[str] = None
-    problem: ImportProblem
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    column: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The column the problem is about, as the file names it; null when it is about no column.
+    """
+
+    problem: ImportProblem = pydantic.Field()
+    """
+    Why the file cannot be read.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

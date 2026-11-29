@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// How a feed's items become posts. `draft`: each new item becomes a draft. `queue`: each becomes a post on the next free slot of a queue.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FeedMode {

@@ -136,10 +136,13 @@ class RawApiKeysClient:
         Parameters
         ----------
         name : str
+            The key's name, from 1 to 32 characters.
 
         permissions : typing.Sequence[Permission]
+            What the key may do: one permission at least, and at most what the member creating it may do.
 
         expires_in_days : typing.Optional[int]
+            How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -147,7 +150,7 @@ class RawApiKeysClient:
         Returns
         -------
         HttpResponse[CreatedApiKey]
-            CreatedApiKey
+            A new API key, with its secret, which is shown this once.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -247,6 +250,7 @@ class RawApiKeysClient:
         Parameters
         ----------
         api_key_id : str
+            The key's id, as `workspace.apiKeys.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -441,10 +445,13 @@ class AsyncRawApiKeysClient:
         Parameters
         ----------
         name : str
+            The key's name, from 1 to 32 characters.
 
         permissions : typing.Sequence[Permission]
+            What the key may do: one permission at least, and at most what the member creating it may do.
 
         expires_in_days : typing.Optional[int]
+            How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -452,7 +459,7 @@ class AsyncRawApiKeysClient:
         Returns
         -------
         AsyncHttpResponse[CreatedApiKey]
-            CreatedApiKey
+            A new API key, with its secret, which is shown this once.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -554,6 +561,7 @@ class AsyncRawApiKeysClient:
         Parameters
         ----------
         api_key_id : str
+            The key's id, as `workspace.apiKeys.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.

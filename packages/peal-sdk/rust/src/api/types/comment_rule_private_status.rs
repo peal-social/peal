@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where a private reply a rule made stands, as the inbox's private replies say it: `sending`, `sent`, `failed` or `unconfirmed`.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CommentRulePrivateStatus {

@@ -65,41 +65,65 @@ public final class NewWebhookEndpoint {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ids of the channels the endpoint hears about, 50 at most. Every channel when left out or empty. An event about no channel (a file, a boost) reaches it whatever it lists.
+     */
     @JsonProperty("channelIds")
     public Optional<List<String>> getChannelIds() {
         return channelIds;
     }
 
+    /**
+     * @return What the endpoint is for, 200 characters at most. Empty when left out.
+     */
     @JsonProperty("description")
     public Optional<String> getDescription() {
         return description;
     }
 
+    /**
+     * @return Whether the endpoint is on. On when left out.
+     */
     @JsonProperty("enabled")
     public Optional<Boolean> getEnabled() {
         return enabled;
     }
 
+    /**
+     * @return The events the endpoint subscribes to: one at least.
+     */
     @JsonProperty("eventTypes")
     public List<SubscribableWebhookEventType> getEventTypes() {
         return eventTypes;
     }
 
+    /**
+     * @return Headers every delivery carries beside Peal's own, 5 at most, each name once whatever its case. None when left out.
+     */
     @JsonProperty("headers")
     public Optional<List<WebhookHeader>> getHeaders() {
         return headers;
     }
 
+    /**
+     * @return What the endpoint hears. <code>workspace</code> when left out; <code>partner</code> only in a partner account's home workspace.
+     */
     @JsonProperty("scope")
     public Optional<WebhookEndpointScope> getScope() {
         return scope;
     }
 
+    /**
+     * @return The HTTPS address Peal sends the events to, 2048 characters at most: on the default port, on a public host, without credentials. Peal follows no redirect from it.
+     */
     @JsonProperty("url")
     public String getUrl() {
         return url;
     }
 
+    /**
+     * @return The ids of the workspaces a <code>partner</code> endpoint hears, 200 at most, its home workspace only if listed. Every one when left out or empty. Refused on any other scope.
+     */
     @JsonProperty("workspaceIds")
     public Optional<List<String>> getWorkspaceIds() {
         return workspaceIds;
@@ -150,6 +174,9 @@ public final class NewWebhookEndpoint {
     }
 
     public interface UrlStage {
+        /**
+         * <p>The HTTPS address Peal sends the events to, 2048 characters at most: on the default port, on a public host, without credentials. Peal follows no redirect from it.</p>
+         */
         _FinalStage url(@NotNull String url);
 
         Builder from(NewWebhookEndpoint other);
@@ -162,32 +189,53 @@ public final class NewWebhookEndpoint {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The ids of the channels the endpoint hears about, 50 at most. Every channel when left out or empty. An event about no channel (a file, a boost) reaches it whatever it lists.</p>
+         */
         _FinalStage channelIds(Optional<List<String>> channelIds);
 
         _FinalStage channelIds(List<String> channelIds);
 
+        /**
+         * <p>What the endpoint is for, 200 characters at most. Empty when left out.</p>
+         */
         _FinalStage description(Optional<String> description);
 
         _FinalStage description(String description);
 
+        /**
+         * <p>Whether the endpoint is on. On when left out.</p>
+         */
         _FinalStage enabled(Optional<Boolean> enabled);
 
         _FinalStage enabled(Boolean enabled);
 
+        /**
+         * <p>The events the endpoint subscribes to: one at least.</p>
+         */
         _FinalStage eventTypes(List<SubscribableWebhookEventType> eventTypes);
 
         _FinalStage addEventTypes(SubscribableWebhookEventType eventTypes);
 
         _FinalStage addAllEventTypes(List<SubscribableWebhookEventType> eventTypes);
 
+        /**
+         * <p>Headers every delivery carries beside Peal's own, 5 at most, each name once whatever its case. None when left out.</p>
+         */
         _FinalStage headers(Optional<List<WebhookHeader>> headers);
 
         _FinalStage headers(List<WebhookHeader> headers);
 
+        /**
+         * <p>What the endpoint hears. <code>workspace</code> when left out; <code>partner</code> only in a partner account's home workspace.</p>
+         */
         _FinalStage scope(Optional<WebhookEndpointScope> scope);
 
         _FinalStage scope(WebhookEndpointScope scope);
 
+        /**
+         * <p>The ids of the workspaces a <code>partner</code> endpoint hears, 200 at most, its home workspace only if listed. Every one when left out or empty. Refused on any other scope.</p>
+         */
         _FinalStage workspaceIds(Optional<List<String>> workspaceIds);
 
         _FinalStage workspaceIds(List<String> workspaceIds);
@@ -228,6 +276,10 @@ public final class NewWebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>The HTTPS address Peal sends the events to, 2048 characters at most: on the default port, on a public host, without credentials. Peal follows no redirect from it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("url")
         public _FinalStage url(@NotNull String url) {
@@ -235,12 +287,19 @@ public final class NewWebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>The ids of the workspaces a <code>partner</code> endpoint hears, 200 at most, its home workspace only if listed. Every one when left out or empty. Refused on any other scope.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage workspaceIds(List<String> workspaceIds) {
             this.workspaceIds = Optional.ofNullable(workspaceIds);
             return this;
         }
 
+        /**
+         * <p>The ids of the workspaces a <code>partner</code> endpoint hears, 200 at most, its home workspace only if listed. Every one when left out or empty. Refused on any other scope.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "workspaceIds", nulls = Nulls.SKIP)
         public _FinalStage workspaceIds(Optional<List<String>> workspaceIds) {
@@ -248,12 +307,19 @@ public final class NewWebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>What the endpoint hears. <code>workspace</code> when left out; <code>partner</code> only in a partner account's home workspace.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage scope(WebhookEndpointScope scope) {
             this.scope = Optional.ofNullable(scope);
             return this;
         }
 
+        /**
+         * <p>What the endpoint hears. <code>workspace</code> when left out; <code>partner</code> only in a partner account's home workspace.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "scope", nulls = Nulls.SKIP)
         public _FinalStage scope(Optional<WebhookEndpointScope> scope) {
@@ -261,12 +327,19 @@ public final class NewWebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>Headers every delivery carries beside Peal's own, 5 at most, each name once whatever its case. None when left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage headers(List<WebhookHeader> headers) {
             this.headers = Optional.ofNullable(headers);
             return this;
         }
 
+        /**
+         * <p>Headers every delivery carries beside Peal's own, 5 at most, each name once whatever its case. None when left out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "headers", nulls = Nulls.SKIP)
         public _FinalStage headers(Optional<List<WebhookHeader>> headers) {
@@ -274,6 +347,10 @@ public final class NewWebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>The events the endpoint subscribes to: one at least.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllEventTypes(List<SubscribableWebhookEventType> eventTypes) {
             if (eventTypes != null) {
@@ -282,12 +359,19 @@ public final class NewWebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>The events the endpoint subscribes to: one at least.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addEventTypes(SubscribableWebhookEventType eventTypes) {
             this.eventTypes.add(eventTypes);
             return this;
         }
 
+        /**
+         * <p>The events the endpoint subscribes to: one at least.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "eventTypes", nulls = Nulls.SKIP)
         public _FinalStage eventTypes(List<SubscribableWebhookEventType> eventTypes) {
@@ -298,12 +382,19 @@ public final class NewWebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>Whether the endpoint is on. On when left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage enabled(Boolean enabled) {
             this.enabled = Optional.ofNullable(enabled);
             return this;
         }
 
+        /**
+         * <p>Whether the endpoint is on. On when left out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "enabled", nulls = Nulls.SKIP)
         public _FinalStage enabled(Optional<Boolean> enabled) {
@@ -311,12 +402,19 @@ public final class NewWebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>What the endpoint is for, 200 characters at most. Empty when left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage description(String description) {
             this.description = Optional.ofNullable(description);
             return this;
         }
 
+        /**
+         * <p>What the endpoint is for, 200 characters at most. Empty when left out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "description", nulls = Nulls.SKIP)
         public _FinalStage description(Optional<String> description) {
@@ -324,12 +422,19 @@ public final class NewWebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels the endpoint hears about, 50 at most. Every channel when left out or empty. An event about no channel (a file, a boost) reaches it whatever it lists.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelIds(List<String> channelIds) {
             this.channelIds = Optional.ofNullable(channelIds);
             return this;
         }
 
+        /**
+         * <p>The ids of the channels the endpoint hears about, 50 at most. Every channel when left out or empty. An event about no channel (a file, a boost) reaches it whatever it lists.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelIds", nulls = Nulls.SKIP)
         public _FinalStage channelIds(Optional<List<String>> channelIds) {

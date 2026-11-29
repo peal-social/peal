@@ -119,8 +119,10 @@ class VideosClient
      * ```php
      * $client->media->videos->create(
      *     new VideoGenerationRequest([
-     *         'aspect' => ImageAspect::Square->value,
-     *         'prompt' => 'prompt',
+     *         'aspect' => ImageAspect::Portrait->value,
+     *         'durationSeconds' => 8,
+     *         'imageMediaId' => '019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52',
+     *         'prompt' => 'Steam rising slowly from a cup of coffee on a wooden counter.',
      *     ]),
      * );
      * ```
@@ -182,7 +184,7 @@ class VideosClient
      * );
      * ```
      *
-     * @param string $generationId
+     * @param string $generationId The video job's id, as creating it or `media.videos.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

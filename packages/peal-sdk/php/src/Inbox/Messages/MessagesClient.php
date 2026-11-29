@@ -143,7 +143,7 @@ class MessagesClient
      * );
      * ```
      *
-     * @param string $conversationId
+     * @param string $conversationId The id of the conversation, as `inbox.messages.listConversations` answers it.
      * @param GetConversationMessagesRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -205,12 +205,12 @@ class MessagesClient
      * $client->inbox->messages->send(
      *     'conversationId',
      *     new NewInboxMessage([
-     *         'text' => 'text',
+     *         'text' => 'Hi Alex, the order ships tomorrow.',
      *     ]),
      * );
      * ```
      *
-     * @param string $conversationId
+     * @param string $conversationId The id of the conversation, as `inbox.messages.listConversations` answers it.
      * @param NewInboxMessage $request
      * @param ?array{
      *   baseUrl?: string,
@@ -270,8 +270,8 @@ class MessagesClient
      * ```php
      * $client->inbox->messages->sendPrivateReply(
      *     new NewInboxPrivateReply([
-     *         'commentId' => 'commentId',
-     *         'text' => 'text',
+     *         'commentId' => '019a4c30-4e5f-7a57-9b6c-0d5e7f2a8b4c',
+     *         'text' => 'Thanks for asking. Here is the link: https://example.com/tasting',
      *     ]),
      * );
      * ```
@@ -338,7 +338,7 @@ class MessagesClient
      * );
      * ```
      *
-     * @param string $privateReplyId
+     * @param string $privateReplyId The id of the private reply.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -396,7 +396,7 @@ class MessagesClient
      * );
      * ```
      *
-     * @param string $privateReplyId
+     * @param string $privateReplyId The id of the private reply.
      * @param ConfirmPrivateReplyMessagesRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -457,7 +457,7 @@ class MessagesClient
      * );
      * ```
      *
-     * @param string $conversationId
+     * @param string $conversationId The id of the conversation, as `inbox.messages.listConversations` answers it.
      * @param SetConversationReadMessagesRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -570,7 +570,7 @@ class MessagesClient
      * );
      * ```
      *
-     * @param string $channelId
+     * @param string $channelId The id of the channel.
      * @param SetChannelMessagesRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -625,7 +625,7 @@ class MessagesClient
      * $client->inbox->messages->setApplication(
      *     new SetApplicationMessagesRequest([
      *         'allowed' => true,
-     *         'clientId' => 'clientId',
+     *         'clientId' => 'example-assistant',
      *     ]),
      * );
      * ```
@@ -689,7 +689,7 @@ class MessagesClient
      * );
      * ```
      *
-     * @param string $messageId
+     * @param string $messageId The id of the message sent from Peal, as a conversation's `sent` lists it.
      * @param ConfirmMessagesRequest $request
      * @param ?array{
      *   baseUrl?: string,

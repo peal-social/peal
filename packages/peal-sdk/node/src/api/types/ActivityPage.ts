@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A page of the workspace's activity log, newest first.
+ */
 export interface ActivityPage {
+    /** The page's events, newest first. */
     items: Peal.ActivityEvent[];
+    /** Pass it as `cursor` for the next page. Null on the last page. */
     nextCursor: string | null;
 }

@@ -2,24 +2,33 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct NewArticle {
+    /// The article's body.
     pub body: ArticleBody,
+    /// The categories' names, as the site shows them: 20 at most, of 200 characters each. The site finds each whatever its case, or makes it (a category, when the account may manage them).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub categories: Option<Vec<String>>,
+    /// The id of an image of the workspace's library, the post's featured image on the site. Null or left out, none.
     #[serde(rename = "coverMediaId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cover_media_id: Option<String>,
+    /// A short summary the site shows with the post, as plain text, 1000 characters at most. Null or left out, none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub excerpt: Option<String>,
+    /// What the site makes of the article when Peal sends it. `publish` when left out.
     #[serde(rename = "siteStatus")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub site_status: Option<ArticleSiteStatus>,
+    /// The tags' names, as the site shows them: 20 at most, of 200 characters each, within what the site takes. The site finds each whatever its case, or makes it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
+    /// The article's title, as plain text, 500 characters at most, or fewer when the site takes fewer. It may be blank while a draft.
     #[serde(default)]
     pub title: String,
+    /// The id of the website's channel, as `channels.list` answers it: a channel connected with `connectSite`.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// When to send it: given, the article is scheduled at once; left out, it is a draft.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub schedule: Option<ArticleTime>,
 }

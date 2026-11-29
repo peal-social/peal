@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # One part of a file uploaded in parts, with its exact size.
     class UploadPart < Internal::Types::Model
       field :byte_size, -> { Integer }, optional: false, nullable: false, api_name: "byteSize"
 

@@ -36,6 +36,9 @@ public final class MediaImport {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.
+     */
     @JsonIgnore
     public Optional<String> getAltText() {
         if (altText == null) {
@@ -44,6 +47,9 @@ public final class MediaImport {
         return altText;
     }
 
+    /**
+     * @return The file's address: an HTTPS URL anyone can fetch, without credentials, 2048 characters at most.
+     */
     @JsonProperty("url")
     public String getUrl() {
         return url;
@@ -85,6 +91,9 @@ public final class MediaImport {
     }
 
     public interface UrlStage {
+        /**
+         * <p>The file's address: an HTTPS URL anyone can fetch, without credentials, 2048 characters at most.</p>
+         */
         _FinalStage url(@NotNull String url);
 
         Builder from(MediaImport other);
@@ -97,6 +106,9 @@ public final class MediaImport {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.</p>
+         */
         _FinalStage altText(Optional<String> altText);
 
         _FinalStage altText(String altText);
@@ -121,6 +133,10 @@ public final class MediaImport {
             return this;
         }
 
+        /**
+         * <p>The file's address: an HTTPS URL anyone can fetch, without credentials, 2048 characters at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("url")
         public _FinalStage url(@NotNull String url) {
@@ -128,6 +144,10 @@ public final class MediaImport {
             return this;
         }
 
+        /**
+         * <p>What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage altText(Nullable<String> altText) {
             if (altText.isNull()) {
@@ -140,12 +160,19 @@ public final class MediaImport {
             return this;
         }
 
+        /**
+         * <p>What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage altText(String altText) {
             this.altText = Optional.ofNullable(altText);
             return this;
         }
 
+        /**
+         * <p>What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "altText", nulls = Nulls.SKIP)
         public _FinalStage altText(Optional<String> altText) {

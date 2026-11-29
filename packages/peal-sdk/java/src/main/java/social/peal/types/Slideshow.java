@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -28,11 +29,11 @@ import social.peal.core.ObjectMappers;
 public final class Slideshow {
     private final ImageAspect aspect;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final SlideshowDurationSeconds durationSeconds;
 
-    private final Optional<String> finishedAt;
+    private final Optional<OffsetDateTime> finishedAt;
 
     private final String id;
 
@@ -44,7 +45,7 @@ public final class Slideshow {
 
     private final boolean sandbox;
 
-    private final Optional<String> startedAt;
+    private final Optional<OffsetDateTime> startedAt;
 
     private final SlideshowStatus status;
 
@@ -54,15 +55,15 @@ public final class Slideshow {
 
     private Slideshow(
             ImageAspect aspect,
-            String createdAt,
+            OffsetDateTime createdAt,
             SlideshowDurationSeconds durationSeconds,
-            Optional<String> finishedAt,
+            Optional<OffsetDateTime> finishedAt,
             String id,
             List<String> imageMediaIds,
             Optional<String> mediaId,
             Optional<SlideshowFailureReason> reason,
             boolean sandbox,
-            Optional<String> startedAt,
+            Optional<OffsetDateTime> startedAt,
             SlideshowStatus status,
             Optional<String> voiceoverMediaId,
             Map<String, Object> additionalProperties) {
@@ -81,39 +82,60 @@ public final class Slideshow {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The video's aspect.
+     */
     @JsonProperty("aspect")
     public ImageAspect getAspect() {
         return aspect;
     }
 
+    /**
+     * @return When the job was created, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return How long the video lasts, in seconds: the slides' length in all, or, for an edit, the latest end of its clips.
+     */
     @JsonProperty("durationSeconds")
     public SlideshowDurationSeconds getDurationSeconds() {
         return durationSeconds;
     }
 
+    /**
+     * @return When it ended, in UTC (ISO 8601). Null until it <code>succeeded</code> or <code>failed</code>.
+     */
     @JsonIgnore
-    public Optional<String> getFinishedAt() {
+    public Optional<OffsetDateTime> getFinishedAt() {
         if (finishedAt == null) {
             return Optional.empty();
         }
         return finishedAt;
     }
 
+    /**
+     * @return The job's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The ids of the slides' images, in the order they show. For an edit, every library file it names, images or not.
+     */
     @JsonProperty("imageMediaIds")
     public List<String> getImageMediaIds() {
         return imageMediaIds;
     }
 
+    /**
+     * @return The id of the video in the media library. Null until it <code>succeeded</code>.
+     */
     @JsonIgnore
     public Optional<String> getMediaId() {
         if (mediaId == null) {
@@ -122,6 +144,9 @@ public final class Slideshow {
         return mediaId;
     }
 
+    /**
+     * @return Why it failed. Null unless it <code>failed</code>.
+     */
     @JsonIgnore
     public Optional<SlideshowFailureReason> getReason() {
         if (reason == null) {
@@ -130,24 +155,36 @@ public final class Slideshow {
         return reason;
     }
 
+    /**
+     * @return Whether the service's sandbox composed it, which watermarks every video.
+     */
     @JsonProperty("sandbox")
     public boolean getSandbox() {
         return sandbox;
     }
 
+    /**
+     * @return When the service was asked, in UTC (ISO 8601). Null while it is <code>queued</code>.
+     */
     @JsonIgnore
-    public Optional<String> getStartedAt() {
+    public Optional<OffsetDateTime> getStartedAt() {
         if (startedAt == null) {
             return Optional.empty();
         }
         return startedAt;
     }
 
+    /**
+     * @return Where the job stands.
+     */
     @JsonProperty("status")
     public SlideshowStatus getStatus() {
         return status;
     }
 
+    /**
+     * @return The id of the voice-over it plays. Null when it has none.
+     */
     @JsonIgnore
     public Optional<String> getVoiceoverMediaId() {
         if (voiceoverMediaId == null) {
@@ -158,7 +195,7 @@ public final class Slideshow {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("finishedAt")
-    private Optional<String> _getFinishedAt() {
+    private Optional<OffsetDateTime> _getFinishedAt() {
         return finishedAt;
     }
 
@@ -176,7 +213,7 @@ public final class Slideshow {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("startedAt")
-    private Optional<String> _getStartedAt() {
+    private Optional<OffsetDateTime> _getStartedAt() {
         return startedAt;
     }
 
@@ -239,28 +276,46 @@ public final class Slideshow {
     }
 
     public interface AspectStage {
+        /**
+         * <p>The video's aspect.</p>
+         */
         CreatedAtStage aspect(@NotNull ImageAspect aspect);
 
         Builder from(Slideshow other);
     }
 
     public interface CreatedAtStage {
-        DurationSecondsStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the job was created, in UTC (ISO 8601).</p>
+         */
+        DurationSecondsStage createdAt(@NotNull OffsetDateTime createdAt);
     }
 
     public interface DurationSecondsStage {
+        /**
+         * <p>How long the video lasts, in seconds: the slides' length in all, or, for an edit, the latest end of its clips.</p>
+         */
         IdStage durationSeconds(@NotNull SlideshowDurationSeconds durationSeconds);
     }
 
     public interface IdStage {
+        /**
+         * <p>The job's id.</p>
+         */
         SandboxStage id(@NotNull String id);
     }
 
     public interface SandboxStage {
+        /**
+         * <p>Whether the service's sandbox composed it, which watermarks every video.</p>
+         */
         StatusStage sandbox(boolean sandbox);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Where the job stands.</p>
+         */
         _FinalStage status(@NotNull SlideshowStatus status);
     }
 
@@ -271,36 +326,54 @@ public final class Slideshow {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
-        _FinalStage finishedAt(Optional<String> finishedAt);
+        /**
+         * <p>When it ended, in UTC (ISO 8601). Null until it <code>succeeded</code> or <code>failed</code>.</p>
+         */
+        _FinalStage finishedAt(Optional<OffsetDateTime> finishedAt);
 
-        _FinalStage finishedAt(String finishedAt);
+        _FinalStage finishedAt(OffsetDateTime finishedAt);
 
-        _FinalStage finishedAt(Nullable<String> finishedAt);
+        _FinalStage finishedAt(Nullable<OffsetDateTime> finishedAt);
 
+        /**
+         * <p>The ids of the slides' images, in the order they show. For an edit, every library file it names, images or not.</p>
+         */
         _FinalStage imageMediaIds(List<String> imageMediaIds);
 
         _FinalStage addImageMediaIds(String imageMediaIds);
 
         _FinalStage addAllImageMediaIds(List<String> imageMediaIds);
 
+        /**
+         * <p>The id of the video in the media library. Null until it <code>succeeded</code>.</p>
+         */
         _FinalStage mediaId(Optional<String> mediaId);
 
         _FinalStage mediaId(String mediaId);
 
         _FinalStage mediaId(Nullable<String> mediaId);
 
+        /**
+         * <p>Why it failed. Null unless it <code>failed</code>.</p>
+         */
         _FinalStage reason(Optional<SlideshowFailureReason> reason);
 
         _FinalStage reason(SlideshowFailureReason reason);
 
         _FinalStage reason(Nullable<SlideshowFailureReason> reason);
 
-        _FinalStage startedAt(Optional<String> startedAt);
+        /**
+         * <p>When the service was asked, in UTC (ISO 8601). Null while it is <code>queued</code>.</p>
+         */
+        _FinalStage startedAt(Optional<OffsetDateTime> startedAt);
 
-        _FinalStage startedAt(String startedAt);
+        _FinalStage startedAt(OffsetDateTime startedAt);
 
-        _FinalStage startedAt(Nullable<String> startedAt);
+        _FinalStage startedAt(Nullable<OffsetDateTime> startedAt);
 
+        /**
+         * <p>The id of the voice-over it plays. Null when it has none.</p>
+         */
         _FinalStage voiceoverMediaId(Optional<String> voiceoverMediaId);
 
         _FinalStage voiceoverMediaId(String voiceoverMediaId);
@@ -319,7 +392,7 @@ public final class Slideshow {
                     _FinalStage {
         private ImageAspect aspect;
 
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private SlideshowDurationSeconds durationSeconds;
 
@@ -331,7 +404,7 @@ public final class Slideshow {
 
         private Optional<String> voiceoverMediaId = Optional.empty();
 
-        private Optional<String> startedAt = Optional.empty();
+        private Optional<OffsetDateTime> startedAt = Optional.empty();
 
         private Optional<SlideshowFailureReason> reason = Optional.empty();
 
@@ -339,7 +412,7 @@ public final class Slideshow {
 
         private List<String> imageMediaIds = new ArrayList<>();
 
-        private Optional<String> finishedAt = Optional.empty();
+        private Optional<OffsetDateTime> finishedAt = Optional.empty();
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -362,6 +435,10 @@ public final class Slideshow {
             return this;
         }
 
+        /**
+         * <p>The video's aspect.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("aspect")
         public CreatedAtStage aspect(@NotNull ImageAspect aspect) {
@@ -369,13 +446,21 @@ public final class Slideshow {
             return this;
         }
 
+        /**
+         * <p>When the job was created, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public DurationSecondsStage createdAt(@NotNull String createdAt) {
+        public DurationSecondsStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>How long the video lasts, in seconds: the slides' length in all, or, for an edit, the latest end of its clips.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("durationSeconds")
         public IdStage durationSeconds(@NotNull SlideshowDurationSeconds durationSeconds) {
@@ -383,6 +468,10 @@ public final class Slideshow {
             return this;
         }
 
+        /**
+         * <p>The job's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public SandboxStage id(@NotNull String id) {
@@ -390,6 +479,10 @@ public final class Slideshow {
             return this;
         }
 
+        /**
+         * <p>Whether the service's sandbox composed it, which watermarks every video.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("sandbox")
         public StatusStage sandbox(boolean sandbox) {
@@ -397,6 +490,10 @@ public final class Slideshow {
             return this;
         }
 
+        /**
+         * <p>Where the job stands.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public _FinalStage status(@NotNull SlideshowStatus status) {
@@ -404,6 +501,10 @@ public final class Slideshow {
             return this;
         }
 
+        /**
+         * <p>The id of the voice-over it plays. Null when it has none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage voiceoverMediaId(Nullable<String> voiceoverMediaId) {
             if (voiceoverMediaId.isNull()) {
@@ -416,12 +517,19 @@ public final class Slideshow {
             return this;
         }
 
+        /**
+         * <p>The id of the voice-over it plays. Null when it has none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage voiceoverMediaId(String voiceoverMediaId) {
             this.voiceoverMediaId = Optional.ofNullable(voiceoverMediaId);
             return this;
         }
 
+        /**
+         * <p>The id of the voice-over it plays. Null when it has none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "voiceoverMediaId", nulls = Nulls.SKIP)
         public _FinalStage voiceoverMediaId(Optional<String> voiceoverMediaId) {
@@ -429,8 +537,12 @@ public final class Slideshow {
             return this;
         }
 
+        /**
+         * <p>When the service was asked, in UTC (ISO 8601). Null while it is <code>queued</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage startedAt(Nullable<String> startedAt) {
+        public _FinalStage startedAt(Nullable<OffsetDateTime> startedAt) {
             if (startedAt.isNull()) {
                 this.startedAt = null;
             } else if (startedAt.isEmpty()) {
@@ -441,19 +553,30 @@ public final class Slideshow {
             return this;
         }
 
+        /**
+         * <p>When the service was asked, in UTC (ISO 8601). Null while it is <code>queued</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage startedAt(String startedAt) {
+        public _FinalStage startedAt(OffsetDateTime startedAt) {
             this.startedAt = Optional.ofNullable(startedAt);
             return this;
         }
 
+        /**
+         * <p>When the service was asked, in UTC (ISO 8601). Null while it is <code>queued</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "startedAt", nulls = Nulls.SKIP)
-        public _FinalStage startedAt(Optional<String> startedAt) {
+        public _FinalStage startedAt(Optional<OffsetDateTime> startedAt) {
             this.startedAt = startedAt;
             return this;
         }
 
+        /**
+         * <p>Why it failed. Null unless it <code>failed</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reason(Nullable<SlideshowFailureReason> reason) {
             if (reason.isNull()) {
@@ -466,12 +589,19 @@ public final class Slideshow {
             return this;
         }
 
+        /**
+         * <p>Why it failed. Null unless it <code>failed</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reason(SlideshowFailureReason reason) {
             this.reason = Optional.ofNullable(reason);
             return this;
         }
 
+        /**
+         * <p>Why it failed. Null unless it <code>failed</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "reason", nulls = Nulls.SKIP)
         public _FinalStage reason(Optional<SlideshowFailureReason> reason) {
@@ -479,6 +609,10 @@ public final class Slideshow {
             return this;
         }
 
+        /**
+         * <p>The id of the video in the media library. Null until it <code>succeeded</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage mediaId(Nullable<String> mediaId) {
             if (mediaId.isNull()) {
@@ -491,12 +625,19 @@ public final class Slideshow {
             return this;
         }
 
+        /**
+         * <p>The id of the video in the media library. Null until it <code>succeeded</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage mediaId(String mediaId) {
             this.mediaId = Optional.ofNullable(mediaId);
             return this;
         }
 
+        /**
+         * <p>The id of the video in the media library. Null until it <code>succeeded</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "mediaId", nulls = Nulls.SKIP)
         public _FinalStage mediaId(Optional<String> mediaId) {
@@ -504,6 +645,10 @@ public final class Slideshow {
             return this;
         }
 
+        /**
+         * <p>The ids of the slides' images, in the order they show. For an edit, every library file it names, images or not.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllImageMediaIds(List<String> imageMediaIds) {
             if (imageMediaIds != null) {
@@ -512,12 +657,19 @@ public final class Slideshow {
             return this;
         }
 
+        /**
+         * <p>The ids of the slides' images, in the order they show. For an edit, every library file it names, images or not.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addImageMediaIds(String imageMediaIds) {
             this.imageMediaIds.add(imageMediaIds);
             return this;
         }
 
+        /**
+         * <p>The ids of the slides' images, in the order they show. For an edit, every library file it names, images or not.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "imageMediaIds", nulls = Nulls.SKIP)
         public _FinalStage imageMediaIds(List<String> imageMediaIds) {
@@ -528,8 +680,12 @@ public final class Slideshow {
             return this;
         }
 
+        /**
+         * <p>When it ended, in UTC (ISO 8601). Null until it <code>succeeded</code> or <code>failed</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage finishedAt(Nullable<String> finishedAt) {
+        public _FinalStage finishedAt(Nullable<OffsetDateTime> finishedAt) {
             if (finishedAt.isNull()) {
                 this.finishedAt = null;
             } else if (finishedAt.isEmpty()) {
@@ -540,15 +696,22 @@ public final class Slideshow {
             return this;
         }
 
+        /**
+         * <p>When it ended, in UTC (ISO 8601). Null until it <code>succeeded</code> or <code>failed</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage finishedAt(String finishedAt) {
+        public _FinalStage finishedAt(OffsetDateTime finishedAt) {
             this.finishedAt = Optional.ofNullable(finishedAt);
             return this;
         }
 
+        /**
+         * <p>When it ended, in UTC (ISO 8601). Null until it <code>succeeded</code> or <code>failed</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "finishedAt", nulls = Nulls.SKIP)
-        public _FinalStage finishedAt(Optional<String> finishedAt) {
+        public _FinalStage finishedAt(Optional<OffsetDateTime> finishedAt) {
             this.finishedAt = finishedAt;
             return this;
         }

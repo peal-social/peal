@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A page of the workspace's short links, with their clicks.
+ */
 export interface ShortLinkPage {
+    /** The page's short links, newest first. */
     items: Peal.ShortLink[];
+    /** Pass it as `cursor` for the next page; null on the last one. */
     nextCursor: string | null;
+    /** The days the clicks were counted over. */
     period: Peal.ShortLinkPeriod;
 }

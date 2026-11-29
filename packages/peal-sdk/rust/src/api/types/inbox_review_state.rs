@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where a review stands. `new`: the location has not replied, and no member said it needs no answer. `answered`: otherwise.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum InboxReviewState {

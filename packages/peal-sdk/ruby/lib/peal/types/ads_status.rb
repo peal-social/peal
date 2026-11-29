@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What this server offers of ads, and on which networks.
     class AdsStatus < Internal::Types::Model
       field :mode, -> { Peal::Types::AdsMode }, optional: false, nullable: false
 

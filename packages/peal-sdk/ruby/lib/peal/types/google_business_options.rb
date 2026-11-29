@@ -4,8 +4,9 @@ require_relative "../../peal"
 
 module Peal
   module Types
-    # How a post goes out on a Google Business Profile location. An `event` or an `offer` needs `title`, `startsAt` and
-    # `endsAt`, on the location's own clock; only an `offer` takes `couponCode`, `redeemUrl` and `terms`.
+    # How a post goes out on a Google Business Profile location: its description is the post's text. An `event` or an
+    # `offer` needs `title`, `startsAt` and `endsAt`, on the location's own clock; only an `offer` takes `couponCode`,
+    # `redeemUrl` and `terms`.
     class GoogleBusinessOptions < Internal::Types::Model
       field :call_to_action, -> { Peal::Types::GoogleBusinessCallToAction }, optional: true, nullable: false, api_name: "callToAction"
 

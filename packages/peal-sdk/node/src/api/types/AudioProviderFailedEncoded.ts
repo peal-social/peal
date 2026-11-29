@@ -2,20 +2,31 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The provider the workspace chose for voice-overs (`capability` `speech`) or transcripts (`transcription`) gave none, for `reason`. The request still counts toward the day's allowance, as the provider may have billed it. Nothing was kept.
+ */
 export interface AudioProviderFailedEncoded {
+    /** The kind of object, always `AudioProviderFailed`. */
     _tag: AudioProviderFailedEncoded.Tag;
+    /** The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract. */
     code?: string | undefined;
+    /** One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it. */
     message?: string | undefined;
+    /** The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help. */
     requestId?: string | undefined;
+    /** `speech` for voice-overs, `transcription` for transcripts. */
     capability: AudioProviderFailedEncoded.Capability;
+    /** Why the provider gave nothing. */
     reason: Peal.AudioFailureReason;
 }
 
 export namespace AudioProviderFailedEncoded {
+    /** The kind of object, always `AudioProviderFailed`. */
     export const Tag = {
             AudioProviderFailed: "AudioProviderFailed"
         } as const;
     export type Tag = typeof Tag[keyof typeof Tag];
+    /** `speech` for voice-overs, `transcription` for transcripts. */
     export const Capability = {
             Speech: "speech",
             Transcription: "transcription"

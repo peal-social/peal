@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The site refused to change the article's post, or the website must be connected again. Nothing changed.
     class ArticleChangeRefusedEncoded < Internal::Types::Model
       field :code, -> { String }, optional: false, nullable: false
 

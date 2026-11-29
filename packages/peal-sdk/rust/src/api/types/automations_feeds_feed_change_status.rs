@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// `paused` pauses the feed. `active` sets a paused or stopped feed going again: Peal reads it at once, and the items it holds then never become posts.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FeedChangeStatus {

@@ -8,8 +8,19 @@ from .tag_colour import TagColour
 
 
 class TagDetails(UniversalBaseModel):
-    colour: TagColour
-    name: str
+    """
+    A tag's name and colour, as a member writes them.
+    """
+
+    colour: TagColour = pydantic.Field()
+    """
+    The tag's colour.
+    """
+
+    name: str = pydantic.Field()
+    """
+    The tag's name: 40 characters at most, on one line, with no spaces at either end. No other tag of the workspace may have it, whatever its case.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

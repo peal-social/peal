@@ -1,15 +1,21 @@
 pub use crate::prelude::*;
 
+/// The file could not be fetched from its address: `reason` says why (`unknownHost`, `noAnswer`, `badStatus` with the host's `status`, `tooManyRedirects`, or `tooSlow` when it did not arrive within 90 seconds). Nothing was stored. A file too slow to import can be uploaded instead.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct MediaSourceUnreachableEncoded {
+    /// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
     #[serde(rename = "requestId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// Why the file could not be fetched.
     pub reason: MediaSourceFailure,
+    /// The HTTP status the host answered, for `badStatus`; null otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<i64>,
 }

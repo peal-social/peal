@@ -17,7 +17,8 @@ pub enum ConnectOutcome {
         connection: Option<ChannelConnection>,
         #[serde(rename = "expiresAt")]
         #[serde(default)]
-        expires_at: String,
+        #[serde(with = "crate::core::flexible_datetime::offset")]
+        expires_at: DateTime<FixedOffset>,
         #[serde(default)]
         selection: String,
     },
@@ -34,7 +35,11 @@ impl ConnectOutcome {
         Self::Connected { channel }
     }
 
-    pub fn choose(accounts: Vec<ChoosableAccount>, expires_at: String, selection: String) -> Self {
+    pub fn choose(
+        accounts: Vec<ChoosableAccount>,
+        expires_at: DateTime<FixedOffset>,
+        selection: String,
+    ) -> Self {
         Self::Choose {
             accounts,
             connection: None,
@@ -46,7 +51,7 @@ impl ConnectOutcome {
     pub fn choose_with_connection(
         accounts: Vec<ChoosableAccount>,
         connection: ChannelConnection,
-        expires_at: String,
+        expires_at: DateTime<FixedOffset>,
         selection: String,
     ) -> Self {
         Self::Choose {

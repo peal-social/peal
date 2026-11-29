@@ -57,36 +57,57 @@ public final class AnalyticsSummary {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The latest counts of the range's posts, by channel.
+     */
     @JsonProperty("channels")
     public List<ChannelMetrics> getChannels() {
         return channels;
     }
 
+    /**
+     * @return Every day of the range, in order.
+     */
     @JsonProperty("days")
     public List<EngagementDay> getDays() {
         return days;
     }
 
+    /**
+     * @return The range's first day.
+     */
     @JsonProperty("from")
     public String getFrom() {
         return from;
     }
 
+    /**
+     * @return The IANA time zone the days run in, such as Europe/Paris.
+     */
     @JsonProperty("timeZone")
     public String getTimeZone() {
         return timeZone;
     }
 
+    /**
+     * @return The range's last day, included.
+     */
     @JsonProperty("to")
     public String getTo() {
         return to;
     }
 
+    /**
+     * @return The five posts of the range with the most engagement.
+     */
     @JsonProperty("topPosts")
     public List<TopPost> getTopPosts() {
         return topPosts;
     }
 
+    /**
+     * @return The latest counts of all the range's posts, added up.
+     */
     @JsonProperty("totals")
     public MetricTotals getTotals() {
         return totals;
@@ -128,20 +149,32 @@ public final class AnalyticsSummary {
     }
 
     public interface FromStage {
+        /**
+         * <p>The range's first day.</p>
+         */
         TimeZoneStage from(@NotNull String from);
 
         Builder from(AnalyticsSummary other);
     }
 
     public interface TimeZoneStage {
+        /**
+         * <p>The IANA time zone the days run in, such as Europe/Paris.</p>
+         */
         ToStage timeZone(@NotNull String timeZone);
     }
 
     public interface ToStage {
+        /**
+         * <p>The range's last day, included.</p>
+         */
         TotalsStage to(@NotNull String to);
     }
 
     public interface TotalsStage {
+        /**
+         * <p>The latest counts of all the range's posts, added up.</p>
+         */
         _FinalStage totals(@NotNull MetricTotals totals);
     }
 
@@ -152,18 +185,27 @@ public final class AnalyticsSummary {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The latest counts of the range's posts, by channel.</p>
+         */
         _FinalStage channels(List<ChannelMetrics> channels);
 
         _FinalStage addChannels(ChannelMetrics channels);
 
         _FinalStage addAllChannels(List<ChannelMetrics> channels);
 
+        /**
+         * <p>Every day of the range, in order.</p>
+         */
         _FinalStage days(List<EngagementDay> days);
 
         _FinalStage addDays(EngagementDay days);
 
         _FinalStage addAllDays(List<EngagementDay> days);
 
+        /**
+         * <p>The five posts of the range with the most engagement.</p>
+         */
         _FinalStage topPosts(List<TopPost> topPosts);
 
         _FinalStage addTopPosts(TopPost topPosts);
@@ -203,6 +245,10 @@ public final class AnalyticsSummary {
             return this;
         }
 
+        /**
+         * <p>The range's first day.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("from")
         public TimeZoneStage from(@NotNull String from) {
@@ -210,6 +256,10 @@ public final class AnalyticsSummary {
             return this;
         }
 
+        /**
+         * <p>The IANA time zone the days run in, such as Europe/Paris.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("timeZone")
         public ToStage timeZone(@NotNull String timeZone) {
@@ -217,6 +267,10 @@ public final class AnalyticsSummary {
             return this;
         }
 
+        /**
+         * <p>The range's last day, included.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("to")
         public TotalsStage to(@NotNull String to) {
@@ -224,6 +278,10 @@ public final class AnalyticsSummary {
             return this;
         }
 
+        /**
+         * <p>The latest counts of all the range's posts, added up.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("totals")
         public _FinalStage totals(@NotNull MetricTotals totals) {
@@ -231,6 +289,10 @@ public final class AnalyticsSummary {
             return this;
         }
 
+        /**
+         * <p>The five posts of the range with the most engagement.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllTopPosts(List<TopPost> topPosts) {
             if (topPosts != null) {
@@ -239,12 +301,19 @@ public final class AnalyticsSummary {
             return this;
         }
 
+        /**
+         * <p>The five posts of the range with the most engagement.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addTopPosts(TopPost topPosts) {
             this.topPosts.add(topPosts);
             return this;
         }
 
+        /**
+         * <p>The five posts of the range with the most engagement.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "topPosts", nulls = Nulls.SKIP)
         public _FinalStage topPosts(List<TopPost> topPosts) {
@@ -255,6 +324,10 @@ public final class AnalyticsSummary {
             return this;
         }
 
+        /**
+         * <p>Every day of the range, in order.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllDays(List<EngagementDay> days) {
             if (days != null) {
@@ -263,12 +336,19 @@ public final class AnalyticsSummary {
             return this;
         }
 
+        /**
+         * <p>Every day of the range, in order.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addDays(EngagementDay days) {
             this.days.add(days);
             return this;
         }
 
+        /**
+         * <p>Every day of the range, in order.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "days", nulls = Nulls.SKIP)
         public _FinalStage days(List<EngagementDay> days) {
@@ -279,6 +359,10 @@ public final class AnalyticsSummary {
             return this;
         }
 
+        /**
+         * <p>The latest counts of the range's posts, by channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllChannels(List<ChannelMetrics> channels) {
             if (channels != null) {
@@ -287,12 +371,19 @@ public final class AnalyticsSummary {
             return this;
         }
 
+        /**
+         * <p>The latest counts of the range's posts, by channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addChannels(ChannelMetrics channels) {
             this.channels.add(channels);
             return this;
         }
 
+        /**
+         * <p>The latest counts of the range's posts, by channel.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channels", nulls = Nulls.SKIP)
         public _FinalStage channels(List<ChannelMetrics> channels) {

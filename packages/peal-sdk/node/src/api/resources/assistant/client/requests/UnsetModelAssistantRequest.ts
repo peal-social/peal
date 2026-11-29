@@ -9,5 +9,6 @@ import * as Peal from "../../../../index.js";
  *     }
  */
 export interface UnsetModelAssistantRequest {
+    /** The use to choose a provider and a model for. */
     capability: Peal.AiCapability;
 }

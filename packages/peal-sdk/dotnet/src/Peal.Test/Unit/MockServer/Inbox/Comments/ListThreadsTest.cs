@@ -20,11 +20,11 @@ public class ListThreadsTest : BaseMockServerTest
                   "collectionEnded": "window",
                   "comments": 1,
                   "id": "id",
-                  "lastCollectedAt": "lastCollectedAt",
-                  "lastCommentAt": "lastCommentAt",
+                  "lastCollectedAt": "2024-01-15T09:30:00.000Z",
+                  "lastCommentAt": "2024-01-15T09:30:00.000Z",
                   "permalink": "permalink",
                   "postId": "postId",
-                  "publishedAt": "publishedAt",
+                  "publishedAt": "2024-01-15T09:30:00.000Z",
                   "targetId": "targetId",
                   "unanswered": 1
                 },
@@ -33,11 +33,11 @@ public class ListThreadsTest : BaseMockServerTest
                   "collectionEnded": "window",
                   "comments": 1,
                   "id": "id",
-                  "lastCollectedAt": "lastCollectedAt",
-                  "lastCommentAt": "lastCommentAt",
+                  "lastCollectedAt": "2024-01-15T09:30:00.000Z",
+                  "lastCommentAt": "2024-01-15T09:30:00.000Z",
                   "permalink": "permalink",
                   "postId": "postId",
-                  "publishedAt": "publishedAt",
+                  "publishedAt": "2024-01-15T09:30:00.000Z",
                   "targetId": "targetId",
                   "unanswered": 1
                 }
@@ -73,20 +73,18 @@ public class ListThreadsTest : BaseMockServerTest
             {
               "items": [
                 {
-                  "channelId": "channelId",
-                  "collectionEnded": "window",
-                  "comments": 1,
-                  "id": "id",
-                  "lastCollectedAt": "lastCollectedAt",
-                  "lastCommentAt": "lastCommentAt",
-                  "permalink": "permalink",
-                  "postId": "postId",
-                  "publishedAt": "publishedAt",
-                  "targetId": "targetId",
+                  "channelId": "019a4c20-3d1e-7a42-8b6f-2c9d4e7a1b05",
+                  "comments": 3,
+                  "id": "019a4c30-1c2d-7e46-8f5a-9b4c6d1e7f3a",
+                  "lastCollectedAt": "2026-11-03T10:12:00.000Z",
+                  "lastCommentAt": "2026-11-03T09:48:00.000Z",
+                  "permalink": "https://social.example.com/@harbourcoffee/113456789012345678",
+                  "postId": "019a4c21-5e8f-7b13-9a2c-6d1e3f8b4c07",
+                  "publishedAt": "2026-11-02T09:15:00.000Z",
+                  "targetId": "019a4c21-6a0b-7c24-8d3e-7f2a4b9c5d18",
                   "unanswered": 1
                 }
-              ],
-              "nextCursor": "nextCursor"
+              ]
             }
             """;
 

@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct StartSiteSignIn {
+    /// The id of the channel to reconnect, as `channels.list` answers it. The sign-in must reach that channel's site again. Left out, the sign-in connects a new site.
     #[serde(rename = "channelId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,

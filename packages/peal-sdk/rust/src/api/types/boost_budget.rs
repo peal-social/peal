@@ -3,9 +3,10 @@ pub use crate::prelude::*;
 /// A boost's budget in the ad account's minor units: `total` for its whole run, or `daily` for each day of it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct BoostBudget {
-    /// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+    /// The budget, in the ad account's currency's minor units: more than 0.
     #[serde(default)]
     pub amount: i64,
+    /// `total` for the whole run, `daily` for each day of it.
     pub kind: BoostBudgetKind,
 }
 

@@ -10,10 +10,25 @@ from .media import Media
 
 
 class MediaPage(UniversalBaseModel):
-    items: typing.List[Media]
+    """
+    A page of the workspace's media, newest first.
+    """
+
+    items: typing.List[Media] = pydantic.Field()
+    """
+    The page's media, newest first.
+    """
+
     next_cursor: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="nextCursor"), pydantic.Field(alias="nextCursor")
+        typing.Optional[str],
+        FieldMetadata(alias="nextCursor"),
+        pydantic.Field(
+            alias="nextCursor", description="The cursor of the next page, to pass as `cursor`. Null on the last page."
+        ),
     ] = None
+    """
+    The cursor of the next page, to pass as `cursor`. Null on the last page.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

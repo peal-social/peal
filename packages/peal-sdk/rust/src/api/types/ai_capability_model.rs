@@ -1,18 +1,26 @@
 pub use crate::prelude::*;
 
+/// What the workspace uses for one use: the provider it connected and the model asked, or null for both when it chose none, and its requests then go to the server's model, when `serverModel` says there is one, or to nobody.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct AiCapabilityModel {
+    /// The use.
     pub capability: AiCapability,
+    /// The model asked for this use, or null when none is chosen.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// The connected provider chosen for this use, or null when none is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider: Option<AiProvider>,
+    /// Whether the server's operator set up a model of their own for this use, which works for the workspace while it chooses none.
     #[serde(rename = "serverModel")]
     #[serde(default)]
     pub server_model: bool,
+    /// When the choice was saved, in UTC (ISO 8601), or null while there is none.
     #[serde(rename = "updatedAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub updated_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub updated_at: Option<DateTime<FixedOffset>>,
 }
 
 impl AiCapabilityModel {
@@ -28,7 +36,7 @@ pub struct AiCapabilityModelBuilder {
     model: Option<String>,
     provider: Option<AiProvider>,
     server_model: Option<bool>,
-    updated_at: Option<String>,
+    updated_at: Option<DateTime<FixedOffset>>,
 }
 
 impl AiCapabilityModelBuilder {
@@ -52,8 +60,8 @@ impl AiCapabilityModelBuilder {
         self
     }
 
-    pub fn updated_at(mut self, value: impl Into<String>) -> Self {
-        self.updated_at = Some(value.into());
+    pub fn updated_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.updated_at = Some(value);
         self
     }
 

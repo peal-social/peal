@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where a comment rule stands. `active`: it answers. `paused`: it looks at nothing until it is set going again. `ended`: it answers nothing more and changes no more, and `endedReason` says why.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CommentRuleStatus {

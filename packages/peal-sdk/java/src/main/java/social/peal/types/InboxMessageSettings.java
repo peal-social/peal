@@ -36,11 +36,17 @@ public final class InboxMessageSettings {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The applications the owner let read and answer the workspace's direct messages.
+     */
     @JsonProperty("applications")
     public List<InboxMessageApplication> getApplications() {
         return applications;
     }
 
+    /**
+     * @return The channels whose direct messages are on.
+     */
     @JsonProperty("channels")
     public List<InboxMessageChannel> getChannels() {
         return channels;
@@ -91,6 +97,9 @@ public final class InboxMessageSettings {
             return this;
         }
 
+        /**
+         * <p>The applications the owner let read and answer the workspace's direct messages.</p>
+         */
         @JsonSetter(value = "applications", nulls = Nulls.SKIP)
         public Builder applications(List<InboxMessageApplication> applications) {
             this.applications.clear();
@@ -112,6 +121,9 @@ public final class InboxMessageSettings {
             return this;
         }
 
+        /**
+         * <p>The channels whose direct messages are on.</p>
+         */
         @JsonSetter(value = "channels", nulls = Nulls.SKIP)
         public Builder channels(List<InboxMessageChannel> channels) {
             this.channels.clear();

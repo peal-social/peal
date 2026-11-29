@@ -43,21 +43,33 @@ public final class ListActivityRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Only what one member (their user id) or one API key (its id) asked for.
+     */
     @JsonProperty("actor")
     public Optional<String> getActor() {
         return actor;
     }
 
+    /**
+     * @return The <code>nextCursor</code> of the page before, for the next page. The first page when left out.
+     */
     @JsonProperty("cursor")
     public Optional<String> getCursor() {
         return cursor;
     }
 
+    /**
+     * @return How many events to answer, from 1 to 100. 30 when left out.
+     */
     @JsonProperty("limit")
     public Optional<String> getLimit() {
         return limit;
     }
 
+    /**
+     * @return Only the events of this operation, as <code>operation</code> names it (<code>posts.schedule</code>).
+     */
     @JsonProperty("operation")
     public Optional<String> getOperation() {
         return operation;
@@ -117,6 +129,9 @@ public final class ListActivityRequest {
             return this;
         }
 
+        /**
+         * <p>Only what one member (their user id) or one API key (its id) asked for.</p>
+         */
         @JsonSetter(value = "actor", nulls = Nulls.SKIP)
         public Builder actor(Optional<String> actor) {
             this.actor = actor;
@@ -128,6 +143,9 @@ public final class ListActivityRequest {
             return this;
         }
 
+        /**
+         * <p>The <code>nextCursor</code> of the page before, for the next page. The first page when left out.</p>
+         */
         @JsonSetter(value = "cursor", nulls = Nulls.SKIP)
         public Builder cursor(Optional<String> cursor) {
             this.cursor = cursor;
@@ -139,6 +157,9 @@ public final class ListActivityRequest {
             return this;
         }
 
+        /**
+         * <p>How many events to answer, from 1 to 100. 30 when left out.</p>
+         */
         @JsonSetter(value = "limit", nulls = Nulls.SKIP)
         public Builder limit(Optional<String> limit) {
             this.limit = limit;
@@ -150,6 +171,9 @@ public final class ListActivityRequest {
             return this;
         }
 
+        /**
+         * <p>Only the events of this operation, as <code>operation</code> names it (<code>posts.schedule</code>).</p>
+         */
         @JsonSetter(value = "operation", nulls = Nulls.SKIP)
         public Builder operation(Optional<String> operation) {
             this.operation = operation;

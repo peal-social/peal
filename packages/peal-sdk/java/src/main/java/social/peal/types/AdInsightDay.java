@@ -31,11 +31,17 @@ public final class AdInsightDay {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The day, on the account's calendar.
+     */
     @JsonProperty("day")
     public String getDay() {
         return day;
     }
 
+    /**
+     * @return What the account's ads, or its campaigns on Google Ads, did that day.
+     */
     @JsonProperty("totals")
     public PaidTotals getTotals() {
         return totals;
@@ -71,12 +77,18 @@ public final class AdInsightDay {
     }
 
     public interface DayStage {
+        /**
+         * <p>The day, on the account's calendar.</p>
+         */
         TotalsStage day(@NotNull String day);
 
         Builder from(AdInsightDay other);
     }
 
     public interface TotalsStage {
+        /**
+         * <p>What the account's ads, or its campaigns on Google Ads, did that day.</p>
+         */
         _FinalStage totals(@NotNull PaidTotals totals);
     }
 
@@ -105,6 +117,10 @@ public final class AdInsightDay {
             return this;
         }
 
+        /**
+         * <p>The day, on the account's calendar.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("day")
         public TotalsStage day(@NotNull String day) {
@@ -112,6 +128,10 @@ public final class AdInsightDay {
             return this;
         }
 
+        /**
+         * <p>What the account's ads, or its campaigns on Google Ads, did that day.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("totals")
         public _FinalStage totals(@NotNull PaidTotals totals) {

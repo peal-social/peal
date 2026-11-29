@@ -8,7 +8,10 @@ from .probe_state import ProbeState
 
 
 class MediaStatusUploaded(UniversalBaseModel):
-    probe: ProbeState
+    probe: ProbeState = pydantic.Field()
+    """
+    Why the file is not ready yet.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

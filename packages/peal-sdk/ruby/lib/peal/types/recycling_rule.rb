@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A rule that makes a post repeat: a new post from a source post at an interval, until a count or a day, with text
+    # variants taken in turn.
     class RecyclingRule < Internal::Types::Model
       field :anchor_at, -> { String }, optional: false, nullable: false, api_name: "anchorAt"
 

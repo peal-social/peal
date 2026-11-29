@@ -2,9 +2,11 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ChooseAccounts {
+    /// The `accountId` of each account to connect, from 1 to 100 of those the sign-in listed.
     #[serde(rename = "accountIds")]
     #[serde(default)]
     pub account_ids: Vec<String>,
+    /// The `selection` the completed sign-in answered.
     #[serde(default)]
     pub selection: String,
 }

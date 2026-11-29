@@ -13,6 +13,7 @@ var (
 )
 
 type DeleteSignaturesRequest struct {
+	// The signature's id, as `posts.signatures.list` answers it.
 	SignatureID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -40,6 +41,7 @@ var (
 )
 
 type UpdateSignaturesRequest struct {
+	// The signature's id, as `posts.signatures.list` answers it.
 	SignatureID string                      `json:"-" url:"-"`
 	Body        *pealsdkgo.SignatureDetails `json:"-" url:"-"`
 

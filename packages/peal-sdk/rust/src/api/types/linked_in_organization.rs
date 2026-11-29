@@ -1,11 +1,15 @@
 pub use crate::prelude::*;
 
+/// A LinkedIn page a post can name: a mention takes its `name`, as it is, and its `urn`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct LinkedInOrganization {
+    /// The page's full name. A mention takes it exactly as it is.
     #[serde(default)]
     pub name: String,
+    /// The page's URN, `urn:li:organization:<id>`, which a mention takes.
     #[serde(default)]
     pub urn: String,
+    /// The name in the page's address. Null when LinkedIn gives none.
     #[serde(rename = "vanityName")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vanity_name: Option<String>,

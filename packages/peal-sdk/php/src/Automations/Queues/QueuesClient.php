@@ -114,14 +114,27 @@ class QueuesClient
      * ```php
      * $client->automations->queues->create(
      *     new QueueDetails([
-     *         'name' => 'name',
+     *         'channelIds' => [
+     *             '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+     *             '019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45',
+     *         ],
+     *         'isDefault' => true,
+     *         'name' => 'Weekday mornings',
      *         'slots' => [
      *             new QueueSlot([
      *                 'day' => Weekday::Monday->value,
-     *                 'time' => 'time',
+     *                 'time' => '09:30',
+     *             ]),
+     *             new QueueSlot([
+     *                 'day' => Weekday::Wednesday->value,
+     *                 'time' => '09:30',
+     *             ]),
+     *             new QueueSlot([
+     *                 'day' => Weekday::Friday->value,
+     *                 'time' => '11:00',
      *             ]),
      *         ],
-     *         'timeZone' => 'timeZone',
+     *         'timeZone' => 'Europe/London',
      *     ]),
      * );
      * ```
@@ -183,7 +196,7 @@ class QueuesClient
      * );
      * ```
      *
-     * @param string $queueId
+     * @param string $queueId The queue's id, as `automations.queues.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -237,20 +250,33 @@ class QueuesClient
      *     'queueId',
      *     new UpdateQueuesRequest([
      *         'body' => new QueueDetails([
-     *             'name' => 'name',
+     *             'channelIds' => [
+     *                 '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+     *                 '019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45',
+     *             ],
+     *             'isDefault' => true,
+     *             'name' => 'Weekday mornings',
      *             'slots' => [
      *                 new QueueSlot([
      *                     'day' => Weekday::Monday->value,
-     *                     'time' => 'time',
+     *                     'time' => '09:30',
+     *                 ]),
+     *                 new QueueSlot([
+     *                     'day' => Weekday::Wednesday->value,
+     *                     'time' => '09:30',
+     *                 ]),
+     *                 new QueueSlot([
+     *                     'day' => Weekday::Friday->value,
+     *                     'time' => '11:00',
      *                 ]),
      *             ],
-     *             'timeZone' => 'timeZone',
+     *             'timeZone' => 'Europe/London',
      *         ]),
      *     ]),
      * );
      * ```
      *
-     * @param string $queueId
+     * @param string $queueId The queue's id, as `automations.queues.list` answers it.
      * @param UpdateQueuesRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -307,7 +333,7 @@ class QueuesClient
      * );
      * ```
      *
-     * @param string $queueId
+     * @param string $queueId The queue's id, as `automations.queues.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -356,7 +382,7 @@ class QueuesClient
      * );
      * ```
      *
-     * @param string $queueId
+     * @param string $queueId The queue's id, as `automations.queues.list` answers it.
      * @param SlotsQueuesRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -417,7 +443,7 @@ class QueuesClient
      * );
      * ```
      *
-     * @param string $queueId
+     * @param string $queueId The queue's id, as `automations.queues.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

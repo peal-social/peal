@@ -22,11 +22,11 @@ public class ConfirmTest : BaseMockServerTest
             {
               "authorId": "authorId",
               "conversationId": "conversationId",
-              "createdAt": "createdAt",
+              "createdAt": "2024-01-15T09:30:00.000Z",
               "id": "id",
               "platformMessageId": "platformMessageId",
               "reason": "channelUnavailable",
-              "settledAt": "settledAt",
+              "settledAt": "2024-01-15T09:30:00.000Z",
               "status": "sending",
               "text": "text"
             }
@@ -65,15 +65,12 @@ public class ConfirmTest : BaseMockServerTest
 
         const string mockResponse = """
             {
-              "authorId": "authorId",
-              "conversationId": "conversationId",
-              "createdAt": "createdAt",
-              "id": "id",
-              "platformMessageId": "platformMessageId",
-              "reason": "channelUnavailable",
-              "settledAt": "settledAt",
+              "authorId": "019a4c1f-2b7c-7d35-9e4f-8a3b5c0d6e29",
+              "conversationId": "019a4c40-2d3e-7b68-8c7d-1e6f8a3b9c5d",
+              "createdAt": "2026-11-05T09:02:00.000Z",
+              "id": "019a4c41-4e5f-7e9b-9f0a-4b9c2d6e3f8a",
               "status": "sending",
-              "text": "text"
+              "text": "Hi Alex, the order ships tomorrow. We'll send the tracking link."
             }
             """;
 

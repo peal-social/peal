@@ -8,6 +8,7 @@ import {
 
 import { AccountsNotMerged } from "./accounts-not-merged.ts";
 import { BillingAccountNotFound } from "./billing-account-not-found.ts";
+import { InstantSchema } from "./instant.ts";
 import { ChannelPlatformSchema } from "./platform.ts";
 import { StaffAccess } from "./staff-access.ts";
 import { StaffReasonSchema } from "./staff.ts";
@@ -72,12 +73,12 @@ export const StaffCreditProblemSchema = Schema.Struct({
   code: Schema.NullOr(Schema.String),
   currency: Schema.String,
   kind: Schema.Literals(["creditRefused", "refundFailed"]),
-  occurredAt: Schema.DateTimeUtc,
+  occurredAt: InstantSchema,
   // Why it was owed: movedToRateCard, retirement…
   reason: Schema.NullOr(Schema.String),
   refundId: Schema.NullOr(Schema.String),
   // When staff marked it settled by hand; null while it is owed.
-  settledAt: Schema.NullOr(Schema.DateTimeUtc),
+  settledAt: Schema.NullOr(InstantSchema),
   stripeSubscriptionId: Schema.NullOr(Schema.String),
   workspaceId: Schema.NullOr(Schema.String),
   // What names it, for marking it settled.

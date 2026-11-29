@@ -17,6 +17,10 @@ impl ReviewsClient {
     ///
     /// # Arguments
     ///
+    /// * `channel_id` - Lists only the location of this channel.
+    /// * `cursor` - The `nextCursor` of the previous page, for the next one. Left out, the first page.
+    /// * `limit` - How many locations to answer, from 1 to 100. 30 when left out.
+    /// * `unanswered` - `true` lists only the locations with a review waiting for an answer.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -79,6 +83,7 @@ impl ReviewsClient {
     ///
     /// # Arguments
     ///
+    /// * `thread_id` - The id of the location's thread, as `inbox.reviews.listThreads` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -131,6 +136,7 @@ impl ReviewsClient {
     ///
     /// # Arguments
     ///
+    /// * `review_id` - The id of the review, as a thread's `reviews` lists it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -155,7 +161,7 @@ impl ReviewsClient {
     ///         .reply(
     ///             &"reviewId".to_string(),
     ///             &NewInboxReviewReply {
-    ///                 text: "text".to_string(),
+    ///                 text: "Thank you, Jordan. See you soon!".to_string(),
     ///             },
     ///             None,
     ///         )
@@ -190,6 +196,7 @@ impl ReviewsClient {
     ///
     /// # Arguments
     ///
+    /// * `review_id` - The id of the review, as a thread's `reviews` lists it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -242,6 +249,7 @@ impl ReviewsClient {
     ///
     /// # Arguments
     ///
+    /// * `review_id` - The id of the review, as a thread's `reviews` lists it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

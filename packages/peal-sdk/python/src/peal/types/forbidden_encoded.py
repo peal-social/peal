@@ -12,15 +12,55 @@ from .permission import Permission
 
 
 class ForbiddenEncoded(UniversalBaseModel):
-    tag: typing_extensions.Annotated[ForbiddenEncodedTag, FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")]
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The credentials are valid but do not allow this request. `reason` says why: the OAuth client was not given the scope the request takes (`missingScope`, with `scope` and `permission`: the user connects the client again and allows it), the member's role or the API key lacks a permission (`missingPermission`, with `permission`: an owner or an admin changes the role, or creates a key with it), only a person in their own session may do it (`personRequired`), the key or token belongs to another workspace (`wrongWorkspace`), the account is suspended (`suspended`), a browser sent the cookie from another site (`untrustedOrigin`), or the workspace requires two-step verification and the member's account does not have it on (`twoStepRequired`: they turn it on in the web app's account settings, and their sessions, applications and command line work again at once; API keys are never refused for it).
+    """
+
+    tag: typing_extensions.Annotated[
+        ForbiddenEncodedTag,
+        FieldMetadata(alias="_tag"),
+        pydantic.Field(alias="_tag", description="The kind of object, always `Forbidden`."),
+    ]
+    """
+    The kind of object, always `Forbidden`.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    permission: typing.Optional[Permission] = None
-    reason: typing.Optional[ForbiddenReason] = None
-    scope: typing.Optional[str] = None
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    permission: typing.Optional[Permission] = pydantic.Field(default=None)
+    """
+    The permission the request takes, when one is missing (`missingScope`, `missingPermission`).
+    """
+
+    reason: typing.Optional[ForbiddenReason] = pydantic.Field(default=None)
+    """
+    Why the credentials were refused.
+    """
+
+    scope: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The OAuth scope that carries `permission`, when the client lacks it (`missingScope`).
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What a platform takes of a post's images and videos.
     class MediaCapabilities < Internal::Types::Model
       field :alt_text, -> { Peal::Types::MediaCapabilitiesAltText }, optional: false, nullable: false, api_name: "altText"
 

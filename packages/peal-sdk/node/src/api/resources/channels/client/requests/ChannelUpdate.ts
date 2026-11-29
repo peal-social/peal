@@ -8,6 +8,8 @@
  *     }
  */
 export interface ChannelUpdate {
+    /** The channel's id, as `channels.list` answers it. */
     channelId: string;
+    /** The name the workspace calls the channel by: 60 characters at most, on one line, with no spaces at either end. Null takes the name away. */
     label: string | null;
 }

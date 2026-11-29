@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A delivery a call did not send again, and why.
+ */
 export interface WebhookRedeliverySkipped {
+    /** The id of the delivery that was not sent again. */
     deliveryId: string;
+    /** Why it was not sent again. */
     reason: Peal.WebhookRedeliverySkip;
 }

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// How an export is written: `csv`, RFC 4180 with a header line first; `json`, one JSON object a line (`application/x-ndjson`).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AnalyticsExportFormat {

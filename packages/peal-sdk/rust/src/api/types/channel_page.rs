@@ -1,11 +1,15 @@
 pub use crate::prelude::*;
 
+/// A page of the workspace's channels, oldest first.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct ChannelPage {
+    /// How many channels match the `platform` and `q` asked for, by status, whatever `status` asked for.
     #[serde(default)]
     pub counts: ChannelPageCounts,
+    /// The channels of this page, oldest first.
     #[serde(default)]
     pub items: Vec<Channel>,
+    /// Pass it as `cursor`, with the same filters, for the next page. Null on the last page.
     #[serde(rename = "nextCursor")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,

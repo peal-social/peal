@@ -35,16 +35,25 @@ public final class OptionConstraintNotWith {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The yes-or-no option the rule is about.
+     */
     @JsonProperty("field")
     public String getField() {
         return field;
     }
 
+    /**
+     * @return The option that must not have <code>value</code> while <code>field</code> is true.
+     */
     @JsonProperty("other")
     public String getOther() {
         return other;
     }
 
+    /**
+     * @return The value <code>other</code> must not have.
+     */
     @JsonProperty("value")
     public String getValue() {
         return value;
@@ -80,16 +89,25 @@ public final class OptionConstraintNotWith {
     }
 
     public interface FieldStage {
+        /**
+         * <p>The yes-or-no option the rule is about.</p>
+         */
         OtherStage field(@NotNull String field);
 
         Builder from(OptionConstraintNotWith other);
     }
 
     public interface OtherStage {
+        /**
+         * <p>The option that must not have <code>value</code> while <code>field</code> is true.</p>
+         */
         ValueStage other(@NotNull String other);
     }
 
     public interface ValueStage {
+        /**
+         * <p>The value <code>other</code> must not have.</p>
+         */
         _FinalStage value(@NotNull String value);
     }
 
@@ -121,6 +139,10 @@ public final class OptionConstraintNotWith {
             return this;
         }
 
+        /**
+         * <p>The yes-or-no option the rule is about.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("field")
         public OtherStage field(@NotNull String field) {
@@ -128,6 +150,10 @@ public final class OptionConstraintNotWith {
             return this;
         }
 
+        /**
+         * <p>The option that must not have <code>value</code> while <code>field</code> is true.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("other")
         public ValueStage other(@NotNull String other) {
@@ -135,6 +161,10 @@ public final class OptionConstraintNotWith {
             return this;
         }
 
+        /**
+         * <p>The value <code>other</code> must not have.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("value")
         public _FinalStage value(@NotNull String value) {

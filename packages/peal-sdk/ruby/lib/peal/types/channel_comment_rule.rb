@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What a channel can carry of a comment rule.
     class ChannelCommentRule < Internal::Types::Model
       field :channel_id, -> { String }, optional: false, nullable: false, api_name: "channelId"
 

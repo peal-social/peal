@@ -29,7 +29,10 @@ module Peal
         # @option params [String] :media_id
         #
         # @example
-        #   client.media.transcriptions.create(media_id: "mediaId")
+        #   client.media.transcriptions.create(
+        #     media_id: "mediaId",
+        #     save_as_description: true
+        #   )
         #
         # @return [Peal::Types::Transcript]
         def create(request_options: {}, **params)

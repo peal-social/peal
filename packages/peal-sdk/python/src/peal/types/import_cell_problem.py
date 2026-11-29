@@ -9,8 +9,19 @@ from .import_column import ImportColumn
 
 
 class ImportCellProblem(UniversalBaseModel):
-    column: ImportColumn
-    problem: ImportCellProblemProblem
+    """
+    A cell of a CSV row that cannot be read, and why.
+    """
+
+    column: ImportColumn = pydantic.Field()
+    """
+    The cell's column.
+    """
+
+    problem: ImportCellProblemProblem = pydantic.Field()
+    """
+    `missing`: the row needs the cell, and it is empty. `invalid`: what it holds is not valid for its column.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

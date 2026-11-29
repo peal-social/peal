@@ -44,6 +44,9 @@ public final class CustomerWorkspacePage {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What to pass as <code>before</code> for the next page. Null on the last page.
+     */
     @JsonIgnore
     public Optional<String> getNext() {
         if (next == null) {
@@ -52,11 +55,17 @@ public final class CustomerWorkspacePage {
         return next;
     }
 
+    /**
+     * @return How many workspaces the filters find in all.
+     */
     @JsonProperty("total")
     public int getTotal() {
         return total;
     }
 
+    /**
+     * @return The page's workspaces, newest first.
+     */
     @JsonProperty("workspaces")
     public List<CustomerWorkspace> getWorkspaces() {
         return workspaces;
@@ -98,6 +107,9 @@ public final class CustomerWorkspacePage {
     }
 
     public interface TotalStage {
+        /**
+         * <p>How many workspaces the filters find in all.</p>
+         */
         _FinalStage total(int total);
 
         Builder from(CustomerWorkspacePage other);
@@ -110,12 +122,18 @@ public final class CustomerWorkspacePage {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>What to pass as <code>before</code> for the next page. Null on the last page.</p>
+         */
         _FinalStage next(Optional<String> next);
 
         _FinalStage next(String next);
 
         _FinalStage next(Nullable<String> next);
 
+        /**
+         * <p>The page's workspaces, newest first.</p>
+         */
         _FinalStage workspaces(List<CustomerWorkspace> workspaces);
 
         _FinalStage addWorkspaces(CustomerWorkspace workspaces);
@@ -143,6 +161,10 @@ public final class CustomerWorkspacePage {
             return this;
         }
 
+        /**
+         * <p>How many workspaces the filters find in all.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("total")
         public _FinalStage total(int total) {
@@ -150,6 +172,10 @@ public final class CustomerWorkspacePage {
             return this;
         }
 
+        /**
+         * <p>The page's workspaces, newest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllWorkspaces(List<CustomerWorkspace> workspaces) {
             if (workspaces != null) {
@@ -158,12 +184,19 @@ public final class CustomerWorkspacePage {
             return this;
         }
 
+        /**
+         * <p>The page's workspaces, newest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addWorkspaces(CustomerWorkspace workspaces) {
             this.workspaces.add(workspaces);
             return this;
         }
 
+        /**
+         * <p>The page's workspaces, newest first.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "workspaces", nulls = Nulls.SKIP)
         public _FinalStage workspaces(List<CustomerWorkspace> workspaces) {
@@ -174,6 +207,10 @@ public final class CustomerWorkspacePage {
             return this;
         }
 
+        /**
+         * <p>What to pass as <code>before</code> for the next page. Null on the last page.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage next(Nullable<String> next) {
             if (next.isNull()) {
@@ -186,12 +223,19 @@ public final class CustomerWorkspacePage {
             return this;
         }
 
+        /**
+         * <p>What to pass as <code>before</code> for the next page. Null on the last page.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage next(String next) {
             this.next = Optional.ofNullable(next);
             return this;
         }
 
+        /**
+         * <p>What to pass as <code>before</code> for the next page. Null on the last page.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "next", nulls = Nulls.SKIP)
         public _FinalStage next(Optional<String> next) {

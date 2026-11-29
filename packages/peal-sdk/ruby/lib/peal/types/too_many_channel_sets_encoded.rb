@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace keeps `allowed` channel sets, the most it may: delete one before adding another. Nothing was
+    # created.
     class TooManyChannelSetsEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

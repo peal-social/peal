@@ -41,16 +41,25 @@ public final class ImportRowResultUnreadable {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Set when the row has more or fewer cells than the first line names, as a comma its text did not quote makes it. Such a row is not read at all, and <code>problems</code> is empty.
+     */
     @JsonProperty("cells")
     public Optional<ImportRowResultUnreadableCells> getCells() {
         return cells;
     }
 
+    /**
+     * @return The cells that could not be read.
+     */
     @JsonProperty("problems")
     public List<ImportCellProblem> getProblems() {
         return problems;
     }
 
+    /**
+     * @return The row's place under the file's first line, from 1. Blank lines are not counted.
+     */
     @JsonProperty("row")
     public int getRow() {
         return row;
@@ -86,6 +95,9 @@ public final class ImportRowResultUnreadable {
     }
 
     public interface RowStage {
+        /**
+         * <p>The row's place under the file's first line, from 1. Blank lines are not counted.</p>
+         */
         _FinalStage row(int row);
 
         Builder from(ImportRowResultUnreadable other);
@@ -98,10 +110,16 @@ public final class ImportRowResultUnreadable {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Set when the row has more or fewer cells than the first line names, as a comma its text did not quote makes it. Such a row is not read at all, and <code>problems</code> is empty.</p>
+         */
         _FinalStage cells(Optional<ImportRowResultUnreadableCells> cells);
 
         _FinalStage cells(ImportRowResultUnreadableCells cells);
 
+        /**
+         * <p>The cells that could not be read.</p>
+         */
         _FinalStage problems(List<ImportCellProblem> problems);
 
         _FinalStage addProblems(ImportCellProblem problems);
@@ -129,6 +147,10 @@ public final class ImportRowResultUnreadable {
             return this;
         }
 
+        /**
+         * <p>The row's place under the file's first line, from 1. Blank lines are not counted.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("row")
         public _FinalStage row(int row) {
@@ -136,6 +158,10 @@ public final class ImportRowResultUnreadable {
             return this;
         }
 
+        /**
+         * <p>The cells that could not be read.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllProblems(List<ImportCellProblem> problems) {
             if (problems != null) {
@@ -144,12 +170,19 @@ public final class ImportRowResultUnreadable {
             return this;
         }
 
+        /**
+         * <p>The cells that could not be read.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addProblems(ImportCellProblem problems) {
             this.problems.add(problems);
             return this;
         }
 
+        /**
+         * <p>The cells that could not be read.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "problems", nulls = Nulls.SKIP)
         public _FinalStage problems(List<ImportCellProblem> problems) {
@@ -160,12 +193,19 @@ public final class ImportRowResultUnreadable {
             return this;
         }
 
+        /**
+         * <p>Set when the row has more or fewer cells than the first line names, as a comma its text did not quote makes it. Such a row is not read at all, and <code>problems</code> is empty.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage cells(ImportRowResultUnreadableCells cells) {
             this.cells = Optional.ofNullable(cells);
             return this;
         }
 
+        /**
+         * <p>Set when the row has more or fewer cells than the first line names, as a comma its text did not quote makes it. Such a row is not read at all, and <code>problems</code> is empty.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "cells", nulls = Nulls.SKIP)
         public _FinalStage cells(Optional<ImportRowResultUnreadableCells> cells) {

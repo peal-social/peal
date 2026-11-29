@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What the writing assistant does for the workspace, who does it, and how many requests are left.
     class AssistantStatus < Internal::Types::Model
       field :available, -> { Internal::Types::Boolean }, optional: false, nullable: false
 

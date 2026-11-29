@@ -7,8 +7,19 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class CredentialWorkspace(UniversalBaseModel):
-    id: str
-    name: str
+    """
+    A workspace a credential names: its id and its name, nothing of it.
+    """
+
+    id: str = pydantic.Field()
+    """
+    The workspace's id.
+    """
+
+    name: str = pydantic.Field()
+    """
+    The workspace's name.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

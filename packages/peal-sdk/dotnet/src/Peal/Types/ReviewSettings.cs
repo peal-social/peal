@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A workspace's review settings.
+/// </summary>
 [Serializable]
 public record ReviewSettings : IJsonOnDeserialized
 {
@@ -11,6 +14,9 @@ public record ReviewSettings : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// Which of the workspace's posts wait for an approval before they are scheduled.
+    /// </summary>
     [JsonPropertyName("approvalPolicy")]
     public required ApprovalPolicy ApprovalPolicy { get; set; }
 

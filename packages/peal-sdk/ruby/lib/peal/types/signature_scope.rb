@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What a signature is meant for: every channel of the workspace (`workspace`), those of one `platform`, or one
+    # `channel`.
     class SignatureScope < Internal::Types::Model
       extend Peal::Internal::Types::Union
 

@@ -31,11 +31,17 @@ public final class RecyclingInterval {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many units the interval lasts: from 1 to 365 days, 52 weeks or 12 months.
+     */
     @JsonProperty("count")
     public int getCount() {
         return count;
     }
 
+    /**
+     * @return What the interval counts in.
+     */
     @JsonProperty("unit")
     public RecyclingUnit getUnit() {
         return unit;
@@ -71,12 +77,18 @@ public final class RecyclingInterval {
     }
 
     public interface CountStage {
+        /**
+         * <p>How many units the interval lasts: from 1 to 365 days, 52 weeks or 12 months.</p>
+         */
         UnitStage count(int count);
 
         Builder from(RecyclingInterval other);
     }
 
     public interface UnitStage {
+        /**
+         * <p>What the interval counts in.</p>
+         */
         _FinalStage unit(@NotNull RecyclingUnit unit);
     }
 
@@ -105,6 +117,10 @@ public final class RecyclingInterval {
             return this;
         }
 
+        /**
+         * <p>How many units the interval lasts: from 1 to 365 days, 52 weeks or 12 months.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("count")
         public UnitStage count(int count) {
@@ -112,6 +128,10 @@ public final class RecyclingInterval {
             return this;
         }
 
+        /**
+         * <p>What the interval counts in.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("unit")
         public _FinalStage unit(@NotNull RecyclingUnit unit) {

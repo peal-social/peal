@@ -1,17 +1,23 @@
 pub use crate::prelude::*;
 
+/// What a plan allows a workspace, limit by limit.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PlanAllowances {
+    /// How many requests the writing assistant takes a day (UTC). Null for no limit.
     #[serde(rename = "assistantRequests")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub assistant_requests: Option<i64>,
+    /// How many channels may be connected. Null for no limit.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channels: Option<i64>,
+    /// How many bytes of media may be stored, uploads in progress included. Null for no limit.
     #[serde(rename = "mediaStorage")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub media_storage: Option<i64>,
+    /// How many members the workspace may have, pending invitations counted when inviting. Null for no limit.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub members: Option<i64>,
+    /// How many posts may go out in a calendar month (UTC). Null for no limit.
     #[serde(rename = "scheduledPosts")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scheduled_posts: Option<i64>,

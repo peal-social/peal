@@ -1,11 +1,15 @@
 pub use crate::prelude::*;
 
+/// A text's length in one of the units a platform counts in, and its limit.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct TextCount {
+    /// The text's length, counted in `unit`.
     #[serde(default)]
     pub length: i64,
+    /// The most the platform takes, in the same unit.
     #[serde(default)]
     pub maximum: i64,
+    /// What is counted.
     pub unit: TextUnit,
 }
 

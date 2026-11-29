@@ -2,12 +2,18 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** The ad account cannot take a boost now. */
 export class AdAccountUnusable extends Schema.TaggedError<AdAccountUnusable>()(
   "AdAccountUnusable",
   {
     ...errorEnvelope,
-    reason: Schema.Literals(["status", "reconnectNeeded", "permission"]),
+    reason: Schema.Literals([
+      "status",
+      "reconnectNeeded",
+      "permission",
+    ]).annotateKey({
+      description:
+        "Why the account cannot take a boost. `status`: its network does not let it run ads. `reconnectNeeded`: the person who connected it signs in again. `permission`: its sign-in did not allow making and running ads.",
+    }),
   },
   {
     description:

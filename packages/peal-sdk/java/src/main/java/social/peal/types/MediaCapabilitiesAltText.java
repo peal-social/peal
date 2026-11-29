@@ -35,11 +35,17 @@ public final class MediaCapabilitiesAltText {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The longest alt text of one image or video, in code points.
+     */
     @JsonProperty("maxLength")
     public int getMaxLength() {
         return maxLength;
     }
 
+    /**
+     * @return Whether the platform shows the alt text. Null when Peal does not know.
+     */
     @JsonIgnore
     public Optional<Boolean> getShown() {
         if (shown == null) {
@@ -84,6 +90,9 @@ public final class MediaCapabilitiesAltText {
     }
 
     public interface MaxLengthStage {
+        /**
+         * <p>The longest alt text of one image or video, in code points.</p>
+         */
         _FinalStage maxLength(int maxLength);
 
         Builder from(MediaCapabilitiesAltText other);
@@ -96,6 +105,9 @@ public final class MediaCapabilitiesAltText {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Whether the platform shows the alt text. Null when Peal does not know.</p>
+         */
         _FinalStage shown(Optional<Boolean> shown);
 
         _FinalStage shown(Boolean shown);
@@ -120,6 +132,10 @@ public final class MediaCapabilitiesAltText {
             return this;
         }
 
+        /**
+         * <p>The longest alt text of one image or video, in code points.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maxLength")
         public _FinalStage maxLength(int maxLength) {
@@ -127,6 +143,10 @@ public final class MediaCapabilitiesAltText {
             return this;
         }
 
+        /**
+         * <p>Whether the platform shows the alt text. Null when Peal does not know.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage shown(Nullable<Boolean> shown) {
             if (shown.isNull()) {
@@ -139,12 +159,19 @@ public final class MediaCapabilitiesAltText {
             return this;
         }
 
+        /**
+         * <p>Whether the platform shows the alt text. Null when Peal does not know.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage shown(Boolean shown) {
             this.shown = Optional.ofNullable(shown);
             return this;
         }
 
+        /**
+         * <p>Whether the platform shows the alt text. Null when Peal does not know.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "shown", nulls = Nulls.SKIP)
         public _FinalStage shown(Optional<Boolean> shown) {

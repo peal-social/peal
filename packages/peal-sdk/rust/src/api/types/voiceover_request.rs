@@ -2,8 +2,10 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct VoiceoverRequest {
+    /// What is said, as plain text, sent to the provider as it is: 1 to 4000 characters (AssistantInputRejected otherwise).
     #[serde(default)]
     pub text: String,
+    /// The voice that speaks, as the provider names it: one its `speech` offer suggests, or another it knows. One line, 200 characters at most. Left out, the provider's default voice.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub voice: Option<String>,
 }

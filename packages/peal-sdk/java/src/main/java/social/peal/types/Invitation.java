@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -19,11 +20,11 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = Invitation.Builder.class)
 public final class Invitation {
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final String email;
 
-    private final String expiresAt;
+    private final OffsetDateTime expiresAt;
 
     private final String id;
 
@@ -34,9 +35,9 @@ public final class Invitation {
     private final Map<String, Object> additionalProperties;
 
     private Invitation(
-            String createdAt,
+            OffsetDateTime createdAt,
             String email,
-            String expiresAt,
+            OffsetDateTime expiresAt,
             String id,
             String inviterId,
             String role,
@@ -50,31 +51,49 @@ public final class Invitation {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When the invitation was sent, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return The address the invitation was sent to.
+     */
     @JsonProperty("email")
     public String getEmail() {
         return email;
     }
 
+    /**
+     * @return When the invitation's link stops working, in UTC (ISO 8601). An invitation past it stays pending until it is sent again or revoked.
+     */
     @JsonProperty("expiresAt")
-    public String getExpiresAt() {
+    public OffsetDateTime getExpiresAt() {
         return expiresAt;
     }
 
+    /**
+     * @return The invitation's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The user id of the member who sent the invitation.
+     */
     @JsonProperty("inviterId")
     public String getInviterId() {
         return inviterId;
     }
 
+    /**
+     * @return The role the invitee gets on joining: <code>owner</code>, <code>admin</code>, <code>editor</code>, <code>contributor</code> or <code>viewer</code>.
+     */
     @JsonProperty("role")
     public String getRole() {
         return role;
@@ -115,28 +134,46 @@ public final class Invitation {
     }
 
     public interface CreatedAtStage {
-        EmailStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the invitation was sent, in UTC (ISO 8601).</p>
+         */
+        EmailStage createdAt(@NotNull OffsetDateTime createdAt);
 
         Builder from(Invitation other);
     }
 
     public interface EmailStage {
+        /**
+         * <p>The address the invitation was sent to.</p>
+         */
         ExpiresAtStage email(@NotNull String email);
     }
 
     public interface ExpiresAtStage {
-        IdStage expiresAt(@NotNull String expiresAt);
+        /**
+         * <p>When the invitation's link stops working, in UTC (ISO 8601). An invitation past it stays pending until it is sent again or revoked.</p>
+         */
+        IdStage expiresAt(@NotNull OffsetDateTime expiresAt);
     }
 
     public interface IdStage {
+        /**
+         * <p>The invitation's id.</p>
+         */
         InviterIdStage id(@NotNull String id);
     }
 
     public interface InviterIdStage {
+        /**
+         * <p>The user id of the member who sent the invitation.</p>
+         */
         RoleStage inviterId(@NotNull String inviterId);
     }
 
     public interface RoleStage {
+        /**
+         * <p>The role the invitee gets on joining: <code>owner</code>, <code>admin</code>, <code>editor</code>, <code>contributor</code> or <code>viewer</code>.</p>
+         */
         _FinalStage role(@NotNull String role);
     }
 
@@ -151,11 +188,11 @@ public final class Invitation {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder
             implements CreatedAtStage, EmailStage, ExpiresAtStage, IdStage, InviterIdStage, RoleStage, _FinalStage {
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String email;
 
-        private String expiresAt;
+        private OffsetDateTime expiresAt;
 
         private String id;
 
@@ -178,13 +215,21 @@ public final class Invitation {
             return this;
         }
 
+        /**
+         * <p>When the invitation was sent, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public EmailStage createdAt(@NotNull String createdAt) {
+        public EmailStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The address the invitation was sent to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("email")
         public ExpiresAtStage email(@NotNull String email) {
@@ -192,13 +237,21 @@ public final class Invitation {
             return this;
         }
 
+        /**
+         * <p>When the invitation's link stops working, in UTC (ISO 8601). An invitation past it stays pending until it is sent again or revoked.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("expiresAt")
-        public IdStage expiresAt(@NotNull String expiresAt) {
+        public IdStage expiresAt(@NotNull OffsetDateTime expiresAt) {
             this.expiresAt = Objects.requireNonNull(expiresAt, "expiresAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The invitation's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public InviterIdStage id(@NotNull String id) {
@@ -206,6 +259,10 @@ public final class Invitation {
             return this;
         }
 
+        /**
+         * <p>The user id of the member who sent the invitation.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("inviterId")
         public RoleStage inviterId(@NotNull String inviterId) {
@@ -213,6 +270,10 @@ public final class Invitation {
             return this;
         }
 
+        /**
+         * <p>The role the invitee gets on joining: <code>owner</code>, <code>admin</code>, <code>editor</code>, <code>contributor</code> or <code>viewer</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("role")
         public _FinalStage role(@NotNull String role) {

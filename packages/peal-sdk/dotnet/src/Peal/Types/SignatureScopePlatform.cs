@@ -11,6 +11,9 @@ public record SignatureScopePlatform : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The platform whose channels it is meant for.
+    /// </summary>
     [JsonPropertyName("platform")]
     public required Platform Platform { get; set; }
 

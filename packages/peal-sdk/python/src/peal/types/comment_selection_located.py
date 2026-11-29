@@ -7,8 +7,15 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class CommentSelectionLocated(UniversalBaseModel):
-    end: int
-    start: int
+    end: int = pydantic.Field()
+    """
+    Where the words end now, just past their last character.
+    """
+
+    start: int = pydantic.Field()
+    """
+    Where the words start now.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

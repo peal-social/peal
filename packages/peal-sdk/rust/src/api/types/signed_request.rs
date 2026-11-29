@@ -1,10 +1,14 @@
 pub use crate::prelude::*;
 
+/// A request the client sends straight to the media store, with the file's bytes as its body. Send the headers exactly as given: the store checks them.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SignedRequest {
+    /// The headers to send, by name. Send them exactly as given: the store checks them.
     #[serde(default)]
     pub headers: HashMap<String, String>,
+    /// The HTTP method, always `PUT`.
     pub method: SignedRequestMethod,
+    /// The signed address to send the bytes to. Keep it out of logs: anyone who holds it can upload.
     #[serde(default)]
     pub url: String,
 }

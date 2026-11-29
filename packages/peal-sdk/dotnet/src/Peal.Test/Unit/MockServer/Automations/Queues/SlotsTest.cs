@@ -14,15 +14,15 @@ public class SlotsTest : BaseMockServerTest
     {
         const string mockResponse = """
             {
-              "nextFree": "nextFree",
+              "nextFree": "2024-01-15T09:30:00.000Z",
               "noRoom": "noSlots",
               "slots": [
                 {
-                  "at": "at",
+                  "at": "2024-01-15T09:30:00.000Z",
                   "postId": "postId"
                 },
                 {
-                  "at": "at",
+                  "at": "2024-01-15T09:30:00.000Z",
                   "postId": "postId"
                 }
               ]
@@ -54,12 +54,14 @@ public class SlotsTest : BaseMockServerTest
     {
         const string mockResponse = """
             {
-              "nextFree": "nextFree",
-              "noRoom": "noSlots",
+              "nextFree": "2026-11-25T09:30:00.000Z",
               "slots": [
                 {
-                  "at": "at",
-                  "postId": "postId"
+                  "at": "2026-11-23T09:30:00.000Z",
+                  "postId": "019a6d2e-4c1b-7a3f-8e2d-1b9c4f7a2e10"
+                },
+                {
+                  "at": "2026-11-25T09:30:00.000Z"
                 }
               ]
             }

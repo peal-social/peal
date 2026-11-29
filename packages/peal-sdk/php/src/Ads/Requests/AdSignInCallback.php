@@ -8,19 +8,19 @@ use Peal\Core\Json\JsonProperty;
 class AdSignInCallback extends JsonSerializableType
 {
     /**
-     * @var ?string $code
+     * @var ?string $code The `code` the network's page sent back, when the person allowed Peal.
      */
     #[JsonProperty('code')]
     public ?string $code;
 
     /**
-     * @var ?string $error
+     * @var ?string $error The `error` the network's page sent back, when the person refused or the sign-in failed.
      */
     #[JsonProperty('error')]
     public ?string $error;
 
     /**
-     * @var string $state
+     * @var string $state The `state` the network's page sent back.
      */
     #[JsonProperty('state')]
     public string $state;

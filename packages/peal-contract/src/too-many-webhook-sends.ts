@@ -2,20 +2,18 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * The workspace's members sent as many test events and deliveries again
- * as it may in an hour.
- */
 export class TooManyWebhookSends extends Schema.TaggedError<TooManyWebhookSends>()(
   "TooManyWebhookSends",
   {
     ...errorEnvelope,
-    // How many a workspace may send by hand in an hour, of the kind asked
-    // for: test events and single deliveries sent again, or deliveries sent
-    // again by the many.
-    allowed: Schema.Int,
-    // Seconds until the hour ends, as the `Retry-After` header says.
-    retryAfterSeconds: Schema.Int,
+    allowed: Schema.Int.annotateKey({
+      description:
+        "How many a workspace may send by hand in an hour, of the kind asked for: test events and single deliveries sent again, or deliveries sent again many at a time.",
+    }),
+    retryAfterSeconds: Schema.Int.annotateKey({
+      description:
+        "How many seconds until the hour ends, as the `Retry-After` header says.",
+    }),
   },
   {
     description:

@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The chat was not connected; `reason` says why. Nothing was saved.
     class ChatNotConnectedEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

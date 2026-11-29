@@ -11,15 +11,47 @@ from .platform_posts import PlatformPosts
 
 
 class PartnerUsageReportDay(UniversalBaseModel):
+    """
+    A day (UTC) of a partner's usage, across the workspaces it holds.
+    """
+
     by_platform: typing_extensions.Annotated[
-        typing.List[PlatformPosts], FieldMetadata(alias="byPlatform"), pydantic.Field(alias="byPlatform")
+        typing.List[PlatformPosts],
+        FieldMetadata(alias="byPlatform"),
+        pydantic.Field(
+            alias="byPlatform", description="The day's posts by platform, in the workspaces that still exist."
+        ),
     ]
-    channels: typing.Optional[int] = None
-    day: CalendarDay
+    """
+    The day's posts by platform, in the workspaces that still exist.
+    """
+
+    channels: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    The channels connected across the partner's home workspace and every workspace it owned at the end of the day. Null for a day the server kept no count of.
+    """
+
+    day: CalendarDay = pydantic.Field()
+    """
+    The day, in UTC.
+    """
+
     published_posts: typing_extensions.Annotated[
-        int, FieldMetadata(alias="publishedPosts"), pydantic.Field(alias="publishedPosts")
+        int,
+        FieldMetadata(alias="publishedPosts"),
+        pydantic.Field(
+            alias="publishedPosts",
+            description="The posts that went out that day, one per channel, in the workspaces that still exist.",
+        ),
     ]
-    workspaces: typing.Optional[int] = None
+    """
+    The posts that went out that day, one per channel, in the workspaces that still exist.
+    """
+
+    workspaces: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    The workspaces the partner owned at the end of the day, those offboarded since included. Null for a day without a count.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

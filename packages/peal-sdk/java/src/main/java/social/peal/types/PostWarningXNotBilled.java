@@ -35,11 +35,17 @@ public final class PostWarningXNotBilled {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ids of its channels on X that the billing account cannot pay for now.
+     */
     @JsonProperty("channelIds")
     public List<String> getChannelIds() {
         return channelIds;
     }
 
+    /**
+     * @return Why, as UsageAllowanceReached says it.
+     */
     @JsonProperty("reason")
     public AllowanceReason getReason() {
         return reason;
@@ -75,6 +81,9 @@ public final class PostWarningXNotBilled {
     }
 
     public interface ReasonStage {
+        /**
+         * <p>Why, as UsageAllowanceReached says it.</p>
+         */
         _FinalStage reason(@NotNull AllowanceReason reason);
 
         Builder from(PostWarningXNotBilled other);
@@ -87,6 +96,9 @@ public final class PostWarningXNotBilled {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The ids of its channels on X that the billing account cannot pay for now.</p>
+         */
         _FinalStage channelIds(List<String> channelIds);
 
         _FinalStage addChannelIds(String channelIds);
@@ -111,6 +123,10 @@ public final class PostWarningXNotBilled {
             return this;
         }
 
+        /**
+         * <p>Why, as UsageAllowanceReached says it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reason")
         public _FinalStage reason(@NotNull AllowanceReason reason) {
@@ -118,6 +134,10 @@ public final class PostWarningXNotBilled {
             return this;
         }
 
+        /**
+         * <p>The ids of its channels on X that the billing account cannot pay for now.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllChannelIds(List<String> channelIds) {
             if (channelIds != null) {
@@ -126,12 +146,19 @@ public final class PostWarningXNotBilled {
             return this;
         }
 
+        /**
+         * <p>The ids of its channels on X that the billing account cannot pay for now.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addChannelIds(String channelIds) {
             this.channelIds.add(channelIds);
             return this;
         }
 
+        /**
+         * <p>The ids of its channels on X that the billing account cannot pay for now.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelIds", nulls = Nulls.SKIP)
         public _FinalStage channelIds(List<String> channelIds) {

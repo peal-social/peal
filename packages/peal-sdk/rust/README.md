@@ -58,11 +58,29 @@ async fn main() {
         .posts
         .create(
             &NewPost {
-                channel_ids: vec!["channelIds".to_string()],
+                channel_ids: vec![
+                    "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(),
+                    "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45".to_string(),
+                ],
                 content: PostContent {
+                    follow_ups: Some(vec![PostPart {
+                        delay_seconds: 1,
+                        media: vec![MediaAttachment {
+                            alt_text: "altText".to_string(),
+                            media_id: "mediaId".to_string(),
+                            ..Default::default()
+                        }],
+                        overrides: vec![TextOverride {
+                            channel_id: "channelId".to_string(),
+                            text: "text".to_string(),
+                            ..Default::default()
+                        }],
+                        text: "text".to_string(),
+                        ..Default::default()
+                    }]),
                     media: vec![MediaAttachment {
-                        alt_text: "altText".to_string(),
-                        media_id: "mediaId".to_string(),
+                        alt_text: "A cup of coffee on a wooden counter".to_string(),
+                        media_id: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01".to_string(),
                         ..Default::default()
                     }],
                     overrides: vec![TextOverride {
@@ -70,11 +88,16 @@ async fn main() {
                         text: "text".to_string(),
                         ..Default::default()
                     }],
-                    text: "text".to_string(),
+                    text:
+                        "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
+                            .to_string(),
                     ..Default::default()
                 },
-                when: PostTiming::Now {
-                    data: PostTimingNow {
+                tag_ids: Some(vec!["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03".to_string()]),
+                when: PostTiming::At {
+                    data: PostTimingAt {
+                        at: DateTime::parse_from_rfc3339("2024-01-15T09:30:00Z").unwrap(),
+                        time_zone: "timeZone".to_string(),
                         ..Default::default()
                     },
                 },
@@ -85,7 +108,6 @@ async fn main() {
                 options: None,
                 shorten_links: None,
                 signature_id: None,
-                tag_ids: None,
             },
             None,
         )

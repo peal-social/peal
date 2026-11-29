@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A video the workspace asked its video provider for, and where it stands: a durable job, which ends with a file of
+    # the media library or a reason.
     class VideoGeneration < Internal::Types::Model
       field :aspect, -> { Peal::Types::ImageAspect }, optional: false, nullable: false
 

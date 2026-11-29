@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ShortLinkSettings {
+    /// Whether new posts ask for short links unless they say not (`shortenLinks`).
     #[serde(rename = "byDefault")]
     #[serde(default)]
     pub by_default: bool,

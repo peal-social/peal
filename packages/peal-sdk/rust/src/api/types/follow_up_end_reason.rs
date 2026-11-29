@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a follow-up rule ended. `stopped`: a member stopped it. `completed`: every follow-up it armed on its post ended. `starterGone`: whoever started it can no longer publish. `channelGone`: its channel was disconnected.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FollowUpEndReason {

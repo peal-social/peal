@@ -68,10 +68,13 @@ class SetsClient:
         Parameters
         ----------
         channel_ids : typing.Sequence[str]
+            The ids of the set's channels, in order, 1 to 50, each once, as `channels.list` answers them. Each must be connected now.
 
         name : str
+            The set's name: 60 characters at most, on one line, with no spaces at either end. No other set of the workspace may have it, whatever its case.
 
         options : typing.Optional[typing.Sequence[ChannelOptions]]
+            The options posts made with the set take on some of its channels, once per channel. Unfinished options are kept, and checked when a post that takes them is scheduled. Left out, none.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -79,19 +82,28 @@ class SetsClient:
         Returns
         -------
         ChannelSet
-            ChannelSet
+            A selection of the workspace's channels kept under a name, with the options posts take on some of them. A post names it in `channelSets` instead of listing its channels.
 
         Examples
         --------
-        from peal import Peal
+        from peal import ChannelOptions, Peal, TargetOptions_Mastodon
 
         client = Peal(
             workspace="YOUR_WORKSPACE",
             token="YOUR_TOKEN",
         )
         client.channels.sets.create(
-            channel_ids=["channelIds"],
-            name="name",
+            channel_ids=[
+                "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+            ],
+            name="Social",
+            options=[
+                ChannelOptions(
+                    channel_id="019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                    options=TargetOptions_Mastodon(),
+                )
+            ],
         )
         """
         _response = self._raw_client.create(
@@ -114,12 +126,16 @@ class SetsClient:
         Parameters
         ----------
         channel_set_id : str
+            The channel set's id, as `channels.sets.list` answers it.
 
         channel_ids : typing.Sequence[str]
+            The ids of the set's channels, in order, 1 to 50, each once, as `channels.list` answers them. Each must be connected now.
 
         name : str
+            The set's name: 60 characters at most, on one line, with no spaces at either end. No other set of the workspace may have it, whatever its case.
 
         options : typing.Optional[typing.Sequence[ChannelOptions]]
+            The options posts made with the set take on some of its channels, once per channel. Unfinished options are kept, and checked when a post that takes them is scheduled. Left out, none.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -127,11 +143,11 @@ class SetsClient:
         Returns
         -------
         ChannelSet
-            ChannelSet
+            A selection of the workspace's channels kept under a name, with the options posts take on some of them. A post names it in `channelSets` instead of listing its channels.
 
         Examples
         --------
-        from peal import Peal
+        from peal import ChannelOptions, Peal, TargetOptions_Mastodon
 
         client = Peal(
             workspace="YOUR_WORKSPACE",
@@ -139,8 +155,17 @@ class SetsClient:
         )
         client.channels.sets.update(
             channel_set_id="channelSetId",
-            channel_ids=["channelIds"],
-            name="name",
+            channel_ids=[
+                "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+            ],
+            name="Social",
+            options=[
+                ChannelOptions(
+                    channel_id="019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                    options=TargetOptions_Mastodon(),
+                )
+            ],
         )
         """
         _response = self._raw_client.update(
@@ -155,6 +180,7 @@ class SetsClient:
         Parameters
         ----------
         channel_set_id : str
+            The channel set's id, as `channels.sets.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -243,10 +269,13 @@ class AsyncSetsClient:
         Parameters
         ----------
         channel_ids : typing.Sequence[str]
+            The ids of the set's channels, in order, 1 to 50, each once, as `channels.list` answers them. Each must be connected now.
 
         name : str
+            The set's name: 60 characters at most, on one line, with no spaces at either end. No other set of the workspace may have it, whatever its case.
 
         options : typing.Optional[typing.Sequence[ChannelOptions]]
+            The options posts made with the set take on some of its channels, once per channel. Unfinished options are kept, and checked when a post that takes them is scheduled. Left out, none.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -254,13 +283,13 @@ class AsyncSetsClient:
         Returns
         -------
         ChannelSet
-            ChannelSet
+            A selection of the workspace's channels kept under a name, with the options posts take on some of them. A post names it in `channelSets` instead of listing its channels.
 
         Examples
         --------
         import asyncio
 
-        from peal import AsyncPeal
+        from peal import AsyncPeal, ChannelOptions, TargetOptions_Mastodon
 
         client = AsyncPeal(
             workspace="YOUR_WORKSPACE",
@@ -270,8 +299,17 @@ class AsyncSetsClient:
 
         async def main() -> None:
             await client.channels.sets.create(
-                channel_ids=["channelIds"],
-                name="name",
+                channel_ids=[
+                    "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                    "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+                ],
+                name="Social",
+                options=[
+                    ChannelOptions(
+                        channel_id="019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                        options=TargetOptions_Mastodon(),
+                    )
+                ],
             )
 
 
@@ -297,12 +335,16 @@ class AsyncSetsClient:
         Parameters
         ----------
         channel_set_id : str
+            The channel set's id, as `channels.sets.list` answers it.
 
         channel_ids : typing.Sequence[str]
+            The ids of the set's channels, in order, 1 to 50, each once, as `channels.list` answers them. Each must be connected now.
 
         name : str
+            The set's name: 60 characters at most, on one line, with no spaces at either end. No other set of the workspace may have it, whatever its case.
 
         options : typing.Optional[typing.Sequence[ChannelOptions]]
+            The options posts made with the set take on some of its channels, once per channel. Unfinished options are kept, and checked when a post that takes them is scheduled. Left out, none.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -310,13 +352,13 @@ class AsyncSetsClient:
         Returns
         -------
         ChannelSet
-            ChannelSet
+            A selection of the workspace's channels kept under a name, with the options posts take on some of them. A post names it in `channelSets` instead of listing its channels.
 
         Examples
         --------
         import asyncio
 
-        from peal import AsyncPeal
+        from peal import AsyncPeal, ChannelOptions, TargetOptions_Mastodon
 
         client = AsyncPeal(
             workspace="YOUR_WORKSPACE",
@@ -327,8 +369,17 @@ class AsyncSetsClient:
         async def main() -> None:
             await client.channels.sets.update(
                 channel_set_id="channelSetId",
-                channel_ids=["channelIds"],
-                name="name",
+                channel_ids=[
+                    "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                    "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+                ],
+                name="Social",
+                options=[
+                    ChannelOptions(
+                        channel_id="019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                        options=TargetOptions_Mastodon(),
+                    )
+                ],
             )
 
 
@@ -346,6 +397,7 @@ class AsyncSetsClient:
         Parameters
         ----------
         channel_set_id : str
+            The channel set's id, as `channels.sets.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.

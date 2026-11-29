@@ -11,24 +11,66 @@ from .x_reply_settings import XReplySettings
 
 class XOptions(UniversalBaseModel):
     """
-    How a post goes out on an X account. Scheduling needs none of them; `shareWithFollowers` needs `communityId`.
+    How a post goes out on an X account. Who may reply, the community and the sharing go with a thread's first post. Scheduling needs none of them; `shareWithFollowers` needs `communityId`.
     """
 
     community_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="communityId"), pydantic.Field(alias="communityId")
+        typing.Optional[str],
+        FieldMetadata(alias="communityId"),
+        pydantic.Field(
+            alias="communityId", description="The id of the community the post goes to, as X gives it: digits."
+        ),
     ] = None
+    """
+    The id of the community the post goes to, as X gives it: digits.
+    """
+
     made_with_ai: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="madeWithAi"), pydantic.Field(alias="madeWithAi")
+        typing.Optional[bool],
+        FieldMetadata(alias="madeWithAi"),
+        pydantic.Field(
+            alias="madeWithAi",
+            description="Discloses AI-generated media, on each part with media. False when left out.",
+        ),
     ] = None
+    """
+    Discloses AI-generated media, on each part with media. False when left out.
+    """
+
     paid_partnership: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="paidPartnership"), pydantic.Field(alias="paidPartnership")
+        typing.Optional[bool],
+        FieldMetadata(alias="paidPartnership"),
+        pydantic.Field(
+            alias="paidPartnership",
+            description="Labels every part of the post as a paid promotion. False when left out.",
+        ),
     ] = None
+    """
+    Labels every part of the post as a paid promotion. False when left out.
+    """
+
     reply_settings: typing_extensions.Annotated[
-        typing.Optional[XReplySettings], FieldMetadata(alias="replySettings"), pydantic.Field(alias="replySettings")
+        typing.Optional[XReplySettings],
+        FieldMetadata(alias="replySettings"),
+        pydantic.Field(
+            alias="replySettings", description="Who may reply to the post besides its author. Everyone when left out."
+        ),
     ] = None
+    """
+    Who may reply to the post besides its author. Everyone when left out.
+    """
+
     share_with_followers: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="shareWithFollowers"), pydantic.Field(alias="shareWithFollowers")
+        typing.Optional[bool],
+        FieldMetadata(alias="shareWithFollowers"),
+        pydantic.Field(
+            alias="shareWithFollowers",
+            description="Shows a community post on the followers' timelines too. Needs `communityId`. False when left out.",
+        ),
     ] = None
+    """
+    Shows a community post on the followers' timelines too. Needs `communityId`. False when left out.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

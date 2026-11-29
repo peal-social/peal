@@ -7,8 +7,20 @@ import * as Peal from "../../../../index.js";
  *     {
  *         postId: "postId",
  *         body: {
- *             channelIds: ["channelIds"],
+ *             channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34"],
  *             content: {
+ *                 followUps: [{
+ *                         delaySeconds: 1,
+ *                         media: [{
+ *                                 altText: "altText",
+ *                                 mediaId: "mediaId"
+ *                             }],
+ *                         overrides: [{
+ *                                 channelId: "channelId",
+ *                                 text: "text"
+ *                             }],
+ *                         text: "text"
+ *                     }],
  *                 media: [{
  *                         altText: "altText",
  *                         mediaId: "mediaId"
@@ -17,12 +29,13 @@ import * as Peal from "../../../../index.js";
  *                         channelId: "channelId",
  *                         text: "text"
  *                     }],
- *                 text: "text"
+ *                 text: "Draft: our opening hours over the holidays."
  *             }
  *         }
  *     }
  */
 export interface UpdatePostsRequest {
+    /** The post's id, as `posts.list` answers it. */
     postId: string;
     body: Peal.PostDraft;
 }

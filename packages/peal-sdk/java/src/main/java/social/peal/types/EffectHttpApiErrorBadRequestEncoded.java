@@ -29,6 +29,9 @@ public final class EffectHttpApiErrorBadRequestEncoded {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The kind of object, always <code>BadRequest</code>.
+     */
     @JsonProperty("_tag")
     public EffectHttpApiErrorBadRequestEncodedTag getTag() {
         return tag;
@@ -65,6 +68,9 @@ public final class EffectHttpApiErrorBadRequestEncoded {
     }
 
     public interface TagStage {
+        /**
+         * <p>The kind of object, always <code>BadRequest</code>.</p>
+         */
         _FinalStage tag(@NotNull EffectHttpApiErrorBadRequestEncodedTag tag);
 
         Builder from(EffectHttpApiErrorBadRequestEncoded other);
@@ -92,6 +98,10 @@ public final class EffectHttpApiErrorBadRequestEncoded {
             return this;
         }
 
+        /**
+         * <p>The kind of object, always <code>BadRequest</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("_tag")
         public _FinalStage tag(@NotNull EffectHttpApiErrorBadRequestEncodedTag tag) {

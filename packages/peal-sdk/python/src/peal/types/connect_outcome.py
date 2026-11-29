@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import typing
 
 import pydantic
@@ -14,6 +15,10 @@ from .choosable_account import ChoosableAccount
 
 
 class ConnectOutcome_Connected(UniversalBaseModel):
+    """
+    How completing a connection ended: the account became a channel (`connected`), or the sign-in reached several accounts (`choose`), among which the member picks before `expiresAt` with `channels.chooseAccounts`.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["connected"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "connected"
@@ -30,12 +35,18 @@ class ConnectOutcome_Connected(UniversalBaseModel):
 
 
 class ConnectOutcome_Choose(UniversalBaseModel):
+    """
+    How completing a connection ended: the account became a channel (`connected`), or the sign-in reached several accounts (`choose`), among which the member picks before `expiresAt` with `channels.chooseAccounts`.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["choose"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "choose"
     accounts: typing.List[ChoosableAccount]
     connection: typing.Optional[ChannelConnection] = None
-    expires_at: typing_extensions.Annotated[str, FieldMetadata(alias="expiresAt"), pydantic.Field(alias="expiresAt")]
+    expires_at: typing_extensions.Annotated[
+        dt.datetime, FieldMetadata(alias="expiresAt"), pydantic.Field(alias="expiresAt")
+    ]
     selection: str
 
     if IS_PYDANTIC_V2:

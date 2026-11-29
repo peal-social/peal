@@ -14,6 +14,7 @@ import { ConnectedAppSchema } from "./connected-apps.ts";
 import { DeletionIncomplete } from "./deletion-incomplete.ts";
 import { Forbidden } from "./forbidden.ts";
 import { IncorrectPassword } from "./incorrect-password.ts";
+import { InstantSchema } from "./instant.ts";
 import { Int64Schema, ByteCountSchema } from "./int64.ts";
 import { LastOwner } from "./last-owner.ts";
 import { MediaStoreUnavailable } from "./media-store-unavailable.ts";
@@ -26,7 +27,7 @@ import { TooManyPasswordAttempts } from "./too-many-password-attempts.ts";
 import { WorkspaceBusy } from "./workspace-busy.ts";
 import { WorkspaceSubscribed } from "./workspace-subscribed.ts";
 
-const instant = Schema.DateTimeUtc;
+const instant = InstantSchema;
 
 const nullable = Schema.NullOr;
 

@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * How many posts went out on one platform.
+ */
 export interface PlatformPosts {
+    /** The platform. */
     platform: Peal.Platform;
+    /** How many posts went out on it. */
     posts: number;
 }

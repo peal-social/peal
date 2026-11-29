@@ -28,9 +28,9 @@ module Peal
       #
       # @example
       #   client.analytics.summary(
-      #     from: "from",
+      #     from: "2026-11-29",
       #     time_zone: "timeZone",
-      #     to: "to"
+      #     to: "2026-11-29"
       #   )
       #
       # @return [Peal::Types::AnalyticsSummary]
@@ -88,7 +88,11 @@ module Peal
       # @option params [String, nil] :top_posts
       #
       # @example
-      #   client.analytics.dashboard(time_zone: "timeZone")
+      #   client.analytics.dashboard(
+      #     from: "2026-11-29",
+      #     time_zone: "timeZone",
+      #     to: "2026-11-29"
+      #   )
       #
       # @return [Peal::Types::AnalyticsDashboard]
       def dashboard(request_options: {}, **params)
@@ -147,7 +151,9 @@ module Peal
       # @example
       #   client.analytics.channel(
       #     channel_id: "channelId",
-      #     time_zone: "timeZone"
+      #     from: "2026-11-29",
+      #     time_zone: "timeZone",
+      #     to: "2026-11-29"
       #   )
       #
       # @return [Peal::Types::ChannelSeries]

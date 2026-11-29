@@ -41,6 +41,7 @@ class VideosClient:
         Parameters
         ----------
         status : typing.Optional[VideoGenerationStatus]
+            Only the videos in this status. Left out, all of them.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -48,7 +49,7 @@ class VideosClient:
         Returns
         -------
         VideoGenerations
-            VideoGenerations
+            The videos the workspace asked for, newest first.
 
         Examples
         --------
@@ -78,12 +79,16 @@ class VideosClient:
         Parameters
         ----------
         aspect : ImageAspect
+            The video's shape, among those the chosen provider makes (the `aspects` of its `video` offer).
 
         prompt : str
+            What the video should show, as plain text, sent to the provider as it is: 1 to 1000 characters (AssistantInputRejected otherwise).
 
         duration_seconds : typing.Optional[int]
+            How long the video lasts, in whole seconds, from 1 to 60 and within what the chosen provider takes (the `durations` of its `video` offer). Left out, the provider picks.
 
         image_media_id : typing.Optional[str]
+            The id of a ready image of the media library to start the video from, for a provider that takes one (`imageInput` in its `video` offer).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -91,7 +96,7 @@ class VideosClient:
         Returns
         -------
         VideoGeneration
-            VideoGeneration
+            A video the workspace asked its video provider for, and where it stands: a durable job, which ends with a file of the media library or a reason.
 
         Examples
         --------
@@ -102,8 +107,10 @@ class VideosClient:
             token="YOUR_TOKEN",
         )
         client.media.videos.create(
-            aspect="square",
-            prompt="prompt",
+            aspect="portrait",
+            duration_seconds=8,
+            image_media_id="019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+            prompt="Steam rising slowly from a cup of coffee on a wooden counter.",
         )
         """
         _response = self._raw_client.create(
@@ -122,6 +129,7 @@ class VideosClient:
         Parameters
         ----------
         generation_id : str
+            The video job's id, as creating it or `media.videos.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -129,7 +137,7 @@ class VideosClient:
         Returns
         -------
         VideoGeneration
-            VideoGeneration
+            A video the workspace asked its video provider for, and where it stands: a durable job, which ends with a file of the media library or a reason.
 
         Examples
         --------
@@ -174,6 +182,7 @@ class AsyncVideosClient:
         Parameters
         ----------
         status : typing.Optional[VideoGenerationStatus]
+            Only the videos in this status. Left out, all of them.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -181,7 +190,7 @@ class AsyncVideosClient:
         Returns
         -------
         VideoGenerations
-            VideoGenerations
+            The videos the workspace asked for, newest first.
 
         Examples
         --------
@@ -219,12 +228,16 @@ class AsyncVideosClient:
         Parameters
         ----------
         aspect : ImageAspect
+            The video's shape, among those the chosen provider makes (the `aspects` of its `video` offer).
 
         prompt : str
+            What the video should show, as plain text, sent to the provider as it is: 1 to 1000 characters (AssistantInputRejected otherwise).
 
         duration_seconds : typing.Optional[int]
+            How long the video lasts, in whole seconds, from 1 to 60 and within what the chosen provider takes (the `durations` of its `video` offer). Left out, the provider picks.
 
         image_media_id : typing.Optional[str]
+            The id of a ready image of the media library to start the video from, for a provider that takes one (`imageInput` in its `video` offer).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -232,7 +245,7 @@ class AsyncVideosClient:
         Returns
         -------
         VideoGeneration
-            VideoGeneration
+            A video the workspace asked its video provider for, and where it stands: a durable job, which ends with a file of the media library or a reason.
 
         Examples
         --------
@@ -248,8 +261,10 @@ class AsyncVideosClient:
 
         async def main() -> None:
             await client.media.videos.create(
-                aspect="square",
-                prompt="prompt",
+                aspect="portrait",
+                duration_seconds=8,
+                image_media_id="019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+                prompt="Steam rising slowly from a cup of coffee on a wooden counter.",
             )
 
 
@@ -273,6 +288,7 @@ class AsyncVideosClient:
         Parameters
         ----------
         generation_id : str
+            The video job's id, as creating it or `media.videos.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -280,7 +296,7 @@ class AsyncVideosClient:
         Returns
         -------
         VideoGeneration
-            VideoGeneration
+            A video the workspace asked its video provider for, and where it stands: a durable job, which ends with a file of the media library or a reason.
 
         Examples
         --------

@@ -15,43 +15,145 @@ class TikTokOptions(UniversalBaseModel):
     """
 
     ai_generated: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="aiGenerated"), pydantic.Field(alias="aiGenerated")
+        typing.Optional[bool],
+        FieldMetadata(alias="aiGenerated"),
+        pydantic.Field(
+            alias="aiGenerated", description="Labels the post as AI-generated content. False when left out."
+        ),
     ] = None
+    """
+    Labels the post as AI-generated content. False when left out.
+    """
+
     auto_add_music: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="autoAddMusic"), pydantic.Field(alias="autoAddMusic")
+        typing.Optional[bool],
+        FieldMetadata(alias="autoAddMusic"),
+        pydantic.Field(
+            alias="autoAddMusic", description="For a photo post: adds the music TikTok recommends. False when left out."
+        ),
     ] = None
+    """
+    For a photo post: adds the music TikTok recommends. False when left out.
+    """
+
     brand_content: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="brandContent"), pydantic.Field(alias="brandContent")
+        typing.Optional[bool],
+        FieldMetadata(alias="brandContent"),
+        pydantic.Field(
+            alias="brandContent",
+            description='A paid partnership with a third party, labelled "Paid partnership". Never with `privacyLevel` `SELF_ONLY`.',
+        ),
     ] = None
+    """
+    A paid partnership with a third party, labelled "Paid partnership". Never with `privacyLevel` `SELF_ONLY`.
+    """
+
     brand_organic: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="brandOrganic"), pydantic.Field(alias="brandOrganic")
+        typing.Optional[bool],
+        FieldMetadata(alias="brandOrganic"),
+        pydantic.Field(
+            alias="brandOrganic", description='Promotes the creator\'s own business, labelled "Promotional content".'
+        ),
     ] = None
+    """
+    Promotes the creator's own business, labelled "Promotional content".
+    """
+
     commercial_content: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="commercialContent"), pydantic.Field(alias="commercialContent")
+        typing.Optional[bool],
+        FieldMetadata(alias="commercialContent"),
+        pydantic.Field(
+            alias="commercialContent",
+            description="The creator says the post promotes a brand, a product or a service: `brandOrganic`, `brandContent` or both then say whose.",
+        ),
     ] = None
+    """
+    The creator says the post promotes a brand, a product or a service: `brandOrganic`, `brandContent` or both then say whose.
+    """
+
     disable_comment: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="disableComment"), pydantic.Field(alias="disableComment")
+        typing.Optional[bool],
+        FieldMetadata(alias="disableComment"),
+        pydantic.Field(
+            alias="disableComment",
+            description="Turns comments off. Comments are off when left out, until the creator turns them on.",
+        ),
     ] = None
+    """
+    Turns comments off. Comments are off when left out, until the creator turns them on.
+    """
+
     disable_duet: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="disableDuet"), pydantic.Field(alias="disableDuet")
+        typing.Optional[bool],
+        FieldMetadata(alias="disableDuet"),
+        pydantic.Field(
+            alias="disableDuet",
+            description="Turns Duets off. Duets are off when left out, until the creator turns them on.",
+        ),
     ] = None
+    """
+    Turns Duets off. Duets are off when left out, until the creator turns them on.
+    """
+
     disable_stitch: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="disableStitch"), pydantic.Field(alias="disableStitch")
+        typing.Optional[bool],
+        FieldMetadata(alias="disableStitch"),
+        pydantic.Field(
+            alias="disableStitch",
+            description="Turns Stitches off. Stitches are off when left out, until the creator turns them on.",
+        ),
     ] = None
+    """
+    Turns Stitches off. Stitches are off when left out, until the creator turns them on.
+    """
+
     photo_cover_index: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="photoCoverIndex"), pydantic.Field(alias="photoCoverIndex")
+        typing.Optional[int],
+        FieldMetadata(alias="photoCoverIndex"),
+        pydantic.Field(
+            alias="photoCoverIndex",
+            description="For a photo post: the place of its cover among its photos, from 0. The first when left out.",
+        ),
     ] = None
+    """
+    For a photo post: the place of its cover among its photos, from 0. The first when left out.
+    """
+
     photo_title: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="photoTitle"), pydantic.Field(alias="photoTitle")
+        typing.Optional[str],
+        FieldMetadata(alias="photoTitle"),
+        pydantic.Field(
+            alias="photoTitle",
+            description="For a photo post: its title, 90 UTF-16 units at most. None when left out; the post's text is its description.",
+        ),
     ] = None
+    """
+    For a photo post: its title, 90 UTF-16 units at most. None when left out; the post's text is its description.
+    """
+
     privacy_level: typing_extensions.Annotated[
-        typing.Optional[TikTokPrivacyLevel], FieldMetadata(alias="privacyLevel"), pydantic.Field(alias="privacyLevel")
+        typing.Optional[TikTokPrivacyLevel],
+        FieldMetadata(alias="privacyLevel"),
+        pydantic.Field(
+            alias="privacyLevel",
+            description="Who can see the post. Needed to schedule, with no default: the creator chooses.",
+        ),
     ] = None
+    """
+    Who can see the post. Needed to schedule, with no default: the creator chooses.
+    """
+
     video_cover_timestamp_ms: typing_extensions.Annotated[
         typing.Optional[int],
         FieldMetadata(alias="videoCoverTimestampMs"),
-        pydantic.Field(alias="videoCoverTimestampMs"),
+        pydantic.Field(
+            alias="videoCoverTimestampMs",
+            description="For a video: the frame used as its cover, in milliseconds from its start, within the video. The first frame when left out.",
+        ),
     ] = None
+    """
+    For a video: the frame used as its cover, in milliseconds from its start, within the video. The first frame when left out.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

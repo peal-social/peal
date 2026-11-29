@@ -11,6 +11,9 @@ public record TikTokAccountPostingReady : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The creator's posting settings.
+    /// </summary>
     [JsonPropertyName("creator")]
     public required TikTokCreator Creator { get; set; }
 

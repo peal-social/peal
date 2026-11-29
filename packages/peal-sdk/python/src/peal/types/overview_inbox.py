@@ -7,7 +7,14 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class OverviewInbox(UniversalBaseModel):
-    unanswered: int
+    """
+    A workspace's inbox threads that wait for an answer, counted.
+    """
+
+    unanswered: int = pydantic.Field()
+    """
+    How many threads of the inbox have a comment waiting for an answer.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

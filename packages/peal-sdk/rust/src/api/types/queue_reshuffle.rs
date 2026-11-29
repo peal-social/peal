@@ -1,14 +1,19 @@
 pub use crate::prelude::*;
 
+/// What a reshuffle of a queue did.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct QueueReshuffle {
+    /// How many posts it moved onto their slots.
     #[serde(default)]
     pub moved: i64,
+    /// How many posts it had not placed when it stopped.
     #[serde(default)]
     pub remaining: i64,
+    /// Why it stopped before placing every post. Null when it went through.
     #[serde(rename = "stoppedBy")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stopped_by: Option<ReshuffleStop>,
+    /// How many posts it left where they were: already on their slots, not the caller's to move, or changed by someone else while it ran.
     #[serde(default)]
     pub unchanged: i64,
 }

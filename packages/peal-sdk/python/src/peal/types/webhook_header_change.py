@@ -7,8 +7,19 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class WebhookHeaderChange(UniversalBaseModel):
-    name: str
-    value: typing.Optional[str] = None
+    """
+    A header in a change of an endpoint's list. Without `value`, it keeps the value the endpoint has under that name.
+    """
+
+    name: str = pydantic.Field()
+    """
+    The header's name: an HTTP token of 64 characters at most, neither one Peal sets nor one that changes how the request is delivered.
+    """
+
+    value: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The header's value: visible ASCII on one line, 1024 characters at most, spaces inside it but at neither end. Write-only: sent with each delivery, never shown again. Left out, the header keeps the value the endpoint has under that name, whatever its case.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

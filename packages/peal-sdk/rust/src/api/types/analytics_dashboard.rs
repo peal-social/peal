@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A workspace's analytics over a range of days, in one answer: the range and the one before it, the totals and followers of each with what changed, the same by channel and by platform, each day, and the posts people did the most with.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AnalyticsDashboard {
+    /// Followers at the end of the range, and their change over it.
     #[serde(default)]
     pub followers: FollowerChange,
+    /// Followers at the end of the range before, and their change over it.
     #[serde(rename = "previousFollowers")]
     #[serde(default)]
     pub previous_followers: FollowerChange,
@@ -11,26 +14,36 @@ pub struct AnalyticsDashboard {
     #[serde(rename = "previousKept")]
     #[serde(default)]
     pub previous_kept: bool,
+    /// The totals of the posts published over the range before, of the same length.
     #[serde(rename = "previousTotals")]
     #[serde(default)]
     pub previous_totals: DashboardTotals,
+    /// The totals of the posts published over the range.
     #[serde(default)]
     pub totals: DashboardTotals,
+    /// The same numbers, by channel.
     #[serde(default)]
     pub channels: Vec<ChannelDashboard>,
+    /// Every day of the range, in order.
     #[serde(default)]
     pub days: Vec<DashboardDay>,
+    /// The range's first day.
     #[serde(default)]
     pub from: CalendarDay,
+    /// The same numbers, by platform.
     #[serde(default)]
     pub platforms: Vec<PlatformDashboard>,
+    /// The range before, of the same length, which the trend compares with.
     #[serde(default)]
     pub previous: AnalyticsDashboardPrevious,
+    /// The IANA time zone the days run in, such as Europe/Paris.
     #[serde(rename = "timeZone")]
     #[serde(default)]
     pub time_zone: String,
+    /// The range's last day, included.
     #[serde(default)]
     pub to: CalendarDay,
+    /// The posts with the most engagement, as many as `topPosts` asked: 5 unless said, 25 at most.
     #[serde(rename = "topPosts")]
     #[serde(default)]
     pub top_posts: Vec<TopPost>,

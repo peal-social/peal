@@ -38,21 +38,33 @@ public final class MeteredPosts {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The month, as its first day (UTC).
+     */
     @JsonProperty("month")
     public String getMonth() {
         return month;
     }
 
+    /**
+     * @return The platform.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return How many posts went out on it that month.
+     */
     @JsonProperty("posts")
     public int getPosts() {
         return posts;
     }
 
+    /**
+     * @return How many of them held a link.
+     */
     @JsonProperty("postsWithLinks")
     public int getPostsWithLinks() {
         return postsWithLinks;
@@ -91,20 +103,32 @@ public final class MeteredPosts {
     }
 
     public interface MonthStage {
+        /**
+         * <p>The month, as its first day (UTC).</p>
+         */
         PlatformStage month(@NotNull String month);
 
         Builder from(MeteredPosts other);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The platform.</p>
+         */
         PostsStage platform(@NotNull Platform platform);
     }
 
     public interface PostsStage {
+        /**
+         * <p>How many posts went out on it that month.</p>
+         */
         PostsWithLinksStage posts(int posts);
     }
 
     public interface PostsWithLinksStage {
+        /**
+         * <p>How many of them held a link.</p>
+         */
         _FinalStage postsWithLinks(int postsWithLinks);
     }
 
@@ -140,6 +164,10 @@ public final class MeteredPosts {
             return this;
         }
 
+        /**
+         * <p>The month, as its first day (UTC).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("month")
         public PlatformStage month(@NotNull String month) {
@@ -147,6 +175,10 @@ public final class MeteredPosts {
             return this;
         }
 
+        /**
+         * <p>The platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public PostsStage platform(@NotNull Platform platform) {
@@ -154,6 +186,10 @@ public final class MeteredPosts {
             return this;
         }
 
+        /**
+         * <p>How many posts went out on it that month.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("posts")
         public PostsWithLinksStage posts(int posts) {
@@ -161,6 +197,10 @@ public final class MeteredPosts {
             return this;
         }
 
+        /**
+         * <p>How many of them held a link.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("postsWithLinks")
         public _FinalStage postsWithLinks(int postsWithLinks) {

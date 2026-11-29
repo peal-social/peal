@@ -10,12 +10,39 @@ from .platform import Platform
 
 
 class ContentViolationOptionTooLong(UniversalBaseModel):
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
-    part: typing.Optional[int] = None
-    platform: Platform
-    field: str
-    length: int
-    maximum: int
+    channel_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="channelId"),
+        pydantic.Field(alias="channelId", description="The id of the channel it is about."),
+    ]
+    """
+    The id of the channel it is about.
+    """
+
+    part: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+    """
+
+    platform: Platform = pydantic.Field()
+    """
+    The channel's platform.
+    """
+
+    field: str = pydantic.Field()
+    """
+    The option's name, as its platform's options name it.
+    """
+
+    length: int = pydantic.Field()
+    """
+    Its length, in code points.
+    """
+
+    maximum: int = pydantic.Field()
+    """
+    The most the platform takes, in code points.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

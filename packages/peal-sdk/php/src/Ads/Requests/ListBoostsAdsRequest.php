@@ -7,12 +7,12 @@ use Peal\Core\Json\JsonSerializableType;
 class ListBoostsAdsRequest extends JsonSerializableType
 {
     /**
-     * @var ?string $cursor
+     * @var ?string $cursor The `nextCursor` of the page before, for the next page.
      */
     public ?string $cursor;
 
     /**
-     * @var ?string $postId
+     * @var ?string $postId Only the boosts of this post: its id.
      */
     public ?string $postId;
 

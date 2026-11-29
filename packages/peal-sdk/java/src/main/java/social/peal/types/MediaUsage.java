@@ -44,21 +44,33 @@ public final class MediaUsage {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ids of the drafts that show it, which lose it when it is deleted.
+     */
     @JsonProperty("drafts")
     public List<String> getDrafts() {
         return drafts;
     }
 
+    /**
+     * @return The ids of the posts scheduled or publishing that show it, which keep it from being deleted.
+     */
     @JsonProperty("scheduled")
     public List<String> getScheduled() {
         return scheduled;
     }
 
+    /**
+     * @return The ids of the articles not yet on their site nor on their way (drafts, failed ones and those to check) that show it, which lose it when it is deleted.
+     */
     @JsonProperty("draftArticles")
     public List<String> getDraftArticles() {
         return draftArticles;
     }
 
+    /**
+     * @return The ids of the articles scheduled or publishing that show it, which keep it from being deleted.
+     */
     @JsonProperty("scheduledArticles")
     public List<String> getScheduledArticles() {
         return scheduledArticles;
@@ -118,6 +130,9 @@ public final class MediaUsage {
             return this;
         }
 
+        /**
+         * <p>The ids of the drafts that show it, which lose it when it is deleted.</p>
+         */
         @JsonSetter(value = "drafts", nulls = Nulls.SKIP)
         public Builder drafts(List<String> drafts) {
             this.drafts.clear();
@@ -139,6 +154,9 @@ public final class MediaUsage {
             return this;
         }
 
+        /**
+         * <p>The ids of the posts scheduled or publishing that show it, which keep it from being deleted.</p>
+         */
         @JsonSetter(value = "scheduled", nulls = Nulls.SKIP)
         public Builder scheduled(List<String> scheduled) {
             this.scheduled.clear();
@@ -160,6 +178,9 @@ public final class MediaUsage {
             return this;
         }
 
+        /**
+         * <p>The ids of the articles not yet on their site nor on their way (drafts, failed ones and those to check) that show it, which lose it when it is deleted.</p>
+         */
         @JsonSetter(value = "draftArticles", nulls = Nulls.SKIP)
         public Builder draftArticles(List<String> draftArticles) {
             this.draftArticles.clear();
@@ -181,6 +202,9 @@ public final class MediaUsage {
             return this;
         }
 
+        /**
+         * <p>The ids of the articles scheduled or publishing that show it, which keep it from being deleted.</p>
+         */
         @JsonSetter(value = "scheduledArticles", nulls = Nulls.SKIP)
         public Builder scheduledArticles(List<String> scheduledArticles) {
             this.scheduledArticles.clear();

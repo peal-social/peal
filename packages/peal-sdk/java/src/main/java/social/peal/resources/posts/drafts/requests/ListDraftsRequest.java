@@ -33,11 +33,17 @@ public final class ListDraftsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Where the page starts: the <code>nextCursor</code> of the page before. Left out, the first page.
+     */
     @JsonProperty("cursor")
     public Optional<String> getCursor() {
         return cursor;
     }
 
+    /**
+     * @return How many drafts to answer, from 1 to 50. 20 when left out.
+     */
     @JsonProperty("limit")
     public Optional<String> getLimit() {
         return limit;
@@ -88,6 +94,9 @@ public final class ListDraftsRequest {
             return this;
         }
 
+        /**
+         * <p>Where the page starts: the <code>nextCursor</code> of the page before. Left out, the first page.</p>
+         */
         @JsonSetter(value = "cursor", nulls = Nulls.SKIP)
         public Builder cursor(Optional<String> cursor) {
             this.cursor = cursor;
@@ -99,6 +108,9 @@ public final class ListDraftsRequest {
             return this;
         }
 
+        /**
+         * <p>How many drafts to answer, from 1 to 50. 20 when left out.</p>
+         */
         @JsonSetter(value = "limit", nulls = Nulls.SKIP)
         public Builder limit(Optional<String> limit) {
             this.limit = limit;

@@ -9,13 +9,13 @@ use Peal\Core\Types\ArrayType;
 class AccountStandingRead extends JsonSerializableType
 {
     /**
-     * @var ?value-of<TikTokBlock> $blocked
+     * @var ?value-of<TikTokBlock> $blocked Why the account cannot post now. Null when it can.
      */
     #[JsonProperty('blocked')]
     public ?string $blocked;
 
     /**
-     * @var array<AccountRestriction> $restrictions
+     * @var array<AccountRestriction> $restrictions What the account narrows in its platform's rules.
      */
     #[JsonProperty('restrictions'), ArrayType([AccountRestriction::class])]
     public array $restrictions;

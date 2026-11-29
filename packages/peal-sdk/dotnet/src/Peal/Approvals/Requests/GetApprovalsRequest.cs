@@ -6,6 +6,9 @@ namespace Peal;
 [Serializable]
 public record GetApprovalsRequest
 {
+    /// <summary>
+    /// The id of the post.
+    /// </summary>
     [JsonIgnore]
     public required string PostId { get; set; }
 

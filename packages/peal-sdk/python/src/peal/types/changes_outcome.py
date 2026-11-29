@@ -9,8 +9,19 @@ from .review_comment import ReviewComment
 
 
 class ChangesOutcome(UniversalBaseModel):
-    approval: ApprovalRequest
-    comment: ReviewComment
+    """
+    What asking for changes did: the post is a draft again, with the comment.
+    """
+
+    approval: ApprovalRequest = pydantic.Field()
+    """
+    The approval request, now `changesRequested`.
+    """
+
+    comment: ReviewComment = pydantic.Field()
+    """
+    The comment that says what to change.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

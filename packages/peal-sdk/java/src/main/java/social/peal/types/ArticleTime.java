@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -21,23 +22,29 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = ArticleTime.Builder.class)
 public final class ArticleTime {
-    private final Optional<String> at;
+    private final Optional<OffsetDateTime> at;
 
     private final String timeZone;
 
     private final Map<String, Object> additionalProperties;
 
-    private ArticleTime(Optional<String> at, String timeZone, Map<String, Object> additionalProperties) {
+    private ArticleTime(Optional<OffsetDateTime> at, String timeZone, Map<String, Object> additionalProperties) {
         this.at = at;
         this.timeZone = timeZone;
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When Peal sends the article, in UTC (ISO 8601); it must not have passed. Left out, now.
+     */
     @JsonProperty("at")
-    public Optional<String> getAt() {
+    public Optional<OffsetDateTime> getAt() {
         return at;
     }
 
+    /**
+     * @return The IANA time zone the article is scheduled in, such as <code>Europe/Paris</code> (InvalidTimeZone otherwise).
+     */
     @JsonProperty("timeZone")
     public String getTimeZone() {
         return timeZone;
@@ -73,6 +80,9 @@ public final class ArticleTime {
     }
 
     public interface TimeZoneStage {
+        /**
+         * <p>The IANA time zone the article is scheduled in, such as <code>Europe/Paris</code> (InvalidTimeZone otherwise).</p>
+         */
         _FinalStage timeZone(@NotNull String timeZone);
 
         Builder from(ArticleTime other);
@@ -85,16 +95,19 @@ public final class ArticleTime {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
-        _FinalStage at(Optional<String> at);
+        /**
+         * <p>When Peal sends the article, in UTC (ISO 8601); it must not have passed. Left out, now.</p>
+         */
+        _FinalStage at(Optional<OffsetDateTime> at);
 
-        _FinalStage at(String at);
+        _FinalStage at(OffsetDateTime at);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements TimeZoneStage, _FinalStage {
         private String timeZone;
 
-        private Optional<String> at = Optional.empty();
+        private Optional<OffsetDateTime> at = Optional.empty();
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -107,6 +120,10 @@ public final class ArticleTime {
             return this;
         }
 
+        /**
+         * <p>The IANA time zone the article is scheduled in, such as <code>Europe/Paris</code> (InvalidTimeZone otherwise).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("timeZone")
         public _FinalStage timeZone(@NotNull String timeZone) {
@@ -114,15 +131,22 @@ public final class ArticleTime {
             return this;
         }
 
+        /**
+         * <p>When Peal sends the article, in UTC (ISO 8601); it must not have passed. Left out, now.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage at(String at) {
+        public _FinalStage at(OffsetDateTime at) {
             this.at = Optional.ofNullable(at);
             return this;
         }
 
+        /**
+         * <p>When Peal sends the article, in UTC (ISO 8601); it must not have passed. Left out, now.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "at", nulls = Nulls.SKIP)
-        public _FinalStage at(Optional<String> at) {
+        public _FinalStage at(Optional<OffsetDateTime> at) {
             this.at = at;
             return this;
         }

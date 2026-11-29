@@ -10,6 +10,7 @@ import (
 	os "os"
 	testing "testing"
 
+	peal "github.com/peal-social/peal/packages/peal-sdk/go"
 	channels "github.com/peal-social/peal/packages/peal-sdk/go/channels"
 	client "github.com/peal-social/peal/packages/peal-sdk/go/client"
 	option "github.com/peal-social/peal/packages/peal-sdk/go/option"
@@ -110,7 +111,19 @@ func TestChannelsConnectLinksCreateWithWireMock(
 		option.WithBaseURL(WireMockBaseURL),
 		option.WithToken("test-token"),
 	)
-	request := &channels.NewConnectLink{}
+	request := &channels.NewConnectLink{
+		ExpiresInHours: peal.Int(
+			72,
+		),
+		Locale: peal.ConnectLinkLocaleEn.Ptr(),
+		Platforms: []peal.Platform{
+			peal.PlatformInstagram,
+			peal.PlatformFacebook,
+		},
+		ReturnURL: peal.String(
+			"https://app.example.com/settings/social",
+		),
+	}
 	_, invocationErr := client.Channels.ConnectLinks.Create(
 		context.TODO(),
 		request,

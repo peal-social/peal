@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A private message sent from Peal to a conversation, as the channel's account.
     class InboxOutgoingMessage < Internal::Types::Model
       field :author_id, -> { String }, optional: false, nullable: true, api_name: "authorId"
 

@@ -36,7 +36,7 @@ class BillingClient:
         Returns
         -------
         Billing
-            Billing
+            A workspace's billing. On a server that bills, a workspace is on the free tier (`free`, no payment method) or on per-account pricing (`payAsYouGo`: each account past the free ones and each use past its allowance billed monthly at the rate card's prices); a subscription to a plan priced by tiers of channels keeps its plan until it ends. A workspace whose billing account another of its workspaces bills shares that account's plan and reads its pool and limits, but none of its money or contract. `account.billingWorkspaceId` names the workspace that bills.
 
         Examples
         --------
@@ -63,7 +63,7 @@ class BillingClient:
         Returns
         -------
         Standing
-            Standing
+            Where a workspace stands against its plan. A plan that shrinks under a workspace (its trial ends, its subscription is cancelled or left unpaid) deletes nothing, so the workspace can hold more than the plan allows.
 
         Examples
         --------
@@ -106,7 +106,7 @@ class AsyncBillingClient:
         Returns
         -------
         Billing
-            Billing
+            A workspace's billing. On a server that bills, a workspace is on the free tier (`free`, no payment method) or on per-account pricing (`payAsYouGo`: each account past the free ones and each use past its allowance billed monthly at the rate card's prices); a subscription to a plan priced by tiers of channels keeps its plan until it ends. A workspace whose billing account another of its workspaces bills shares that account's plan and reads its pool and limits, but none of its money or contract. `account.billingWorkspaceId` names the workspace that bills.
 
         Examples
         --------
@@ -141,7 +141,7 @@ class AsyncBillingClient:
         Returns
         -------
         Standing
-            Standing
+            Where a workspace stands against its plan. A plan that shrinks under a workspace (its trial ends, its subscription is cancelled or left unpaid) deletes nothing, so the workspace can hold more than the plan allows.
 
         Examples
         --------

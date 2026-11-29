@@ -3,12 +3,15 @@ pub use crate::prelude::*;
 /// Who a boost is shown to: people in some countries (ISO 3166-1 alpha-2 codes in capitals, 25 at most), between two ages (18 to 65, 65 meaning "65 and over"). Nothing finer.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct BoostAudience {
+    /// The oldest age the boost is shown to, from 18 to 65; 65 means "65 and over".
     #[serde(rename = "ageMax")]
     #[serde(default)]
     pub age_max: i64,
+    /// The youngest age the boost is shown to, from 18 to 65.
     #[serde(rename = "ageMin")]
     #[serde(default)]
     pub age_min: i64,
+    /// The countries the boost is shown in, as ISO 3166-1 alpha-2 codes in capitals (`FR`): 1 to 25, each once.
     #[serde(default)]
     pub countries: Vec<String>,
 }

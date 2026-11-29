@@ -1,15 +1,21 @@
 pub use crate::prelude::*;
 
+/// What a range's posts gained on one of its days: likes, reposts, replies and quotes. A count can go down, when people take a like back.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct EngagementDay {
+    /// The day, on the range's calendar.
     #[serde(default)]
     pub date: CalendarDay,
+    /// The likes the range's posts gained that day; negative when more were taken back.
     #[serde(default)]
     pub likes: i64,
+    /// The quotes the range's posts gained that day; negative when more were taken back.
     #[serde(default)]
     pub quotes: i64,
+    /// The replies the range's posts gained that day; negative when more were taken back.
     #[serde(default)]
     pub replies: i64,
+    /// The reposts the range's posts gained that day; negative when more were taken back.
     #[serde(default)]
     pub reposts: i64,
 }

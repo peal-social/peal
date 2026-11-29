@@ -2,6 +2,10 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The default options of a channel, which a workspace's new posts take there when they give none.
+ */
 export interface ChannelDefaults {
+    /** The options new posts take on the channel when they give none there. Null when the channel has none. */
     options: Peal.TargetOptions | null;
 }

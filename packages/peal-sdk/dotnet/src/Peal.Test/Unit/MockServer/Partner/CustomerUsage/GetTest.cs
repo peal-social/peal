@@ -38,7 +38,7 @@ public class GetTest : BaseMockServerTest
                     }
                   ],
                   "channels": 1,
-                  "day": "day",
+                  "day": "2023-01-15",
                   "publishedPosts": 1,
                   "workspaces": 1
                 },
@@ -54,14 +54,14 @@ public class GetTest : BaseMockServerTest
                     }
                   ],
                   "channels": 1,
-                  "day": "day",
+                  "day": "2023-01-15",
                   "publishedPosts": 1,
                   "workspaces": 1
                 }
               ],
               "period": {
-                "from": "from",
-                "to": "to"
+                "from": "2023-01-15",
+                "to": "2023-01-15"
               },
               "plan": "free",
               "totals": {
@@ -82,13 +82,13 @@ public class GetTest : BaseMockServerTest
                 "managedAds": 1,
                 "meteredPosts": [
                   {
-                    "month": "month",
+                    "month": "2023-01-15",
                     "platform": "x",
                     "posts": 1,
                     "postsWithLinks": 1
                   },
                   {
-                    "month": "month",
+                    "month": "2023-01-15",
                     "platform": "x",
                     "posts": 1,
                     "postsWithLinks": 1
@@ -123,13 +123,13 @@ public class GetTest : BaseMockServerTest
                     "mediaStorage": 1000000,
                     "meteredPosts": [
                       {
-                        "month": "month",
+                        "month": "2023-01-15",
                         "platform": "x",
                         "posts": 1,
                         "postsWithLinks": 1
                       },
                       {
-                        "month": "month",
+                        "month": "2023-01-15",
                         "platform": "x",
                         "posts": 1,
                         "postsWithLinks": 1
@@ -162,13 +162,13 @@ public class GetTest : BaseMockServerTest
                     "mediaStorage": 1000000,
                     "meteredPosts": [
                       {
-                        "month": "month",
+                        "month": "2023-01-15",
                         "platform": "x",
                         "posts": 1,
                         "postsWithLinks": 1
                       },
                       {
-                        "month": "month",
+                        "month": "2023-01-15",
                         "platform": "x",
                         "posts": 1,
                         "postsWithLinks": 1
@@ -208,88 +208,85 @@ public class GetTest : BaseMockServerTest
         const string mockResponse = """
             {
               "allowances": {
-                "assistantRequests": 1000000,
-                "channels": 1000000,
-                "mediaStorage": 1000000,
-                "members": 1000000,
-                "scheduledPosts": 1000000
+                "mediaStorage": 20000000000
               },
               "current": {
-                "channels": 1,
-                "workspaces": 1
+                "channels": 14,
+                "workspaces": 6
               },
               "days": [
                 {
                   "byPlatform": [
                     {
-                      "platform": "x",
-                      "posts": 1
+                      "platform": "mastodon",
+                      "posts": 3
                     }
                   ],
-                  "channels": 1,
-                  "day": "day",
-                  "publishedPosts": 1,
-                  "workspaces": 1
+                  "channels": 14,
+                  "day": "2026-11-23",
+                  "publishedPosts": 3,
+                  "workspaces": 6
                 }
               ],
               "period": {
-                "from": "from",
-                "to": "to"
+                "from": "2026-11-23",
+                "to": "2026-11-23"
               },
-              "plan": "free",
+              "plan": "payAsYouGo",
               "totals": {
-                "assistantImages": 1,
-                "billableAccountDays": 1000000,
+                "assistantImages": 0,
+                "billableAccountDays": 96,
                 "byPlatform": [
                   {
-                    "platform": "x",
-                    "posts": 1
+                    "platform": "mastodon",
+                    "posts": 3
                   }
                 ],
-                "channelDays": 1000000,
+                "channelDays": 4,
                 "daysCounted": 1,
-                "managedAds": 1,
+                "managedAds": 0,
                 "meteredPosts": [
                   {
-                    "month": "month",
+                    "month": "2026-11-29",
                     "platform": "x",
                     "posts": 1,
                     "postsWithLinks": 1
                   }
                 ],
-                "outboundMessages": 1,
-                "publishedPosts": 1
+                "outboundMessages": 12,
+                "publishedPosts": 3
               },
               "workspaces": {
-                "next": "next",
-                "total": 1,
+                "total": 6,
                 "workspaces": [
                   {
-                    "assistantImages": 1,
-                    "assistantRequests": 1,
+                    "assistantImages": 0,
+                    "assistantRequests": 6,
                     "byPlatform": [
                       {
-                        "platform": "x",
-                        "posts": 1
+                        "platform": "mastodon",
+                        "posts": 3
                       }
                     ],
-                    "channelDays": 1000000,
-                    "channels": 1,
+                    "channelDays": 3,
+                    "channels": 3,
                     "daysCounted": 1,
-                    "managedAds": 1,
-                    "home": true,
+                    "managedAds": 0,
+                    "externalId": "cust_4821",
+                    "home": false,
+                    "mediaStorage": 52428800,
                     "meteredPosts": [
                       {
-                        "month": "month",
+                        "month": "2026-11-29",
                         "platform": "x",
                         "posts": 1,
                         "postsWithLinks": 1
                       }
                     ],
-                    "name": "name",
-                    "outboundMessages": 1,
-                    "publishedPosts": 1,
-                    "workspaceId": "workspaceId"
+                    "name": "Harbour Coffee",
+                    "outboundMessages": 12,
+                    "publishedPosts": 3,
+                    "workspaceId": "8a3c5e7f-9b1d-4f2a-a4c6-e8f0a2b4c6d8"
                   }
                 ]
               }
@@ -301,6 +298,8 @@ public class GetTest : BaseMockServerTest
                 WireMock
                     .RequestBuilders.Request.Create()
                     .WithPath("/api/v1/partner/customer-usage")
+                    .WithParam("from", "2026-11-29")
+                    .WithParam("to", "2026-11-29")
                     .UsingGet()
             )
             .RespondWith(
@@ -310,7 +309,13 @@ public class GetTest : BaseMockServerTest
                     .WithBody(mockResponse)
             );
 
-        var response = await Client.Partner.CustomerUsage.GetAsync(new GetCustomerUsageRequest());
+        var response = await Client.Partner.CustomerUsage.GetAsync(
+            new GetCustomerUsageRequest
+            {
+                From = new DateOnly(2026, 11, 29),
+                To = new DateOnly(2026, 11, 29),
+            }
+        );
         JsonAssert.AreEqual(response, mockResponse);
     }
 }

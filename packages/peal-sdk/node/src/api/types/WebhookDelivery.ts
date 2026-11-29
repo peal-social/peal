@@ -2,23 +2,44 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * One event on its way to an endpoint, as the endpoint's log keeps it.
+ */
 export interface WebhookDelivery {
+    /** How many attempts were made so far, out of 8. */
     attempts: number;
+    /** When the delivery succeeded or failed for good, in UTC (ISO 8601). Null while it is pending. */
     completedAt: string | null;
+    /** When the delivery was created, in UTC (ISO 8601). */
     createdAt: string;
+    /** How long the last attempt took, in milliseconds. Null before the first attempt. */
     durationMs: number | null;
+    /** The id of the endpoint the delivery goes to. */
     endpointId: string;
+    /** Why the last attempt got no answer, when it got none. Null otherwise. */
     error: Peal.WebhookAttemptError | null;
+    /** The event's id, which the receiver gets as `webhook-id`. */
     eventId: string;
+    /** The event's type. */
     eventType: Peal.WebhookEventType;
+    /** Why the delivery failed for good, once it has. Null otherwise. */
     failureReason: Peal.WebhookDeliveryFailure | null;
+    /** The delivery's id. */
     id: string;
+    /** When the last attempt was made, in UTC (ISO 8601). Null before the first. */
     lastAttemptAt: string | null;
+    /** When the next attempt is made, in UTC (ISO 8601), while one is left. Null otherwise. */
     nextAttemptAt: string | null;
+    /** The id of the delivery this one sends again. Null for an event's first delivery. */
     redeliveryOf: string | null;
+    /** The start of what the receiver answered the last attempt with, when that was not a success: one line, 256 characters at most. Null otherwise. */
     responseExcerpt: string | null;
+    /** The HTTP status the receiver answered the last attempt with. Null before the first attempt, and when the last one got no answer. */
     responseStatus: number | null;
+    /** Where the delivery is. */
     status: Peal.WebhookDeliveryStatus;
+    /** For a partner endpoint, the partner's own id for the workspace the event happened in. Null when the partner gave none, and for any other workspace. */
     workspaceExternalId: string | null;
+    /** The id of the workspace the event happened in: for a partner endpoint, one of the partner's workspaces. */
     workspaceId: string;
 }

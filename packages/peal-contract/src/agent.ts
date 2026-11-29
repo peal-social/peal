@@ -21,6 +21,7 @@ import { AssistantUnavailable } from "./assistant-unavailable.ts";
 import { Authentication } from "./authentication.ts";
 import { Forbidden } from "./forbidden.ts";
 import { InboxModerationActionSchema } from "./inbox.ts";
+import { InstantSchema } from "./instant.ts";
 import { MediaKindSchema } from "./media.ts";
 import { OwnTextLimitReached } from "./own-text-limit-reached.ts";
 import { TextProviderBusy } from "./text-provider-busy.ts";
@@ -80,12 +81,12 @@ export type AgentStatus = typeof AgentStatusSchema.Type;
 
 /** A chat with the agent: one person's, in one workspace. */
 export const AgentChatSchema = Schema.Struct({
-  createdAt: Schema.DateTimeUtc,
+  createdAt: InstantSchema,
   id: Schema.String,
   starred: Schema.Boolean,
   // Null until the agent names it, after its first answer.
   title: Schema.NullOr(Schema.String),
-  updatedAt: Schema.DateTimeUtc,
+  updatedAt: InstantSchema,
 }).annotate({ identifier: "AgentChat" });
 
 export type AgentChat = typeof AgentChatSchema.Type;
@@ -155,7 +156,7 @@ export const AgentCardSchema = Schema.Union([
     excerpt: Schema.String,
     postId: Schema.String,
     // When the post goes out, once scheduled.
-    scheduledAt: Schema.NullOr(Schema.DateTimeUtc),
+    scheduledAt: Schema.NullOr(InstantSchema),
   }),
   Schema.TaggedStruct("thread", {
     action: AgentCardActionSchema,
@@ -268,7 +269,7 @@ export const AgentApprovalSchema = Schema.Struct({
   answered: Schema.NullOr(Schema.Boolean),
   // When the change happens: a post's time, or null for now (or a queue's
   // next free slot, `queue`).
-  at: Schema.NullOr(Schema.DateTimeUtc),
+  at: Schema.NullOr(InstantSchema),
   callId: Schema.String,
   // The channels the change goes out on or acts on.
   channelIds: Schema.Array(Schema.String),
@@ -294,7 +295,7 @@ export const AgentApprovalSchema = Schema.Struct({
   // That queue's next free slot when the change was asked: an indication,
   // as the slot is taken when the change runs and may have moved by then.
   // Null for any other change, or a queue with no room.
-  queueAt: Schema.NullOr(Schema.DateTimeUtc),
+  queueAt: Schema.NullOr(InstantSchema),
   state: AgentApprovalStateSchema,
   // The tags the change makes, or files the post under, by name and colour.
   tags: Schema.Array(
@@ -350,7 +351,7 @@ export type AgentOutcome = typeof AgentOutcomeSchema.Type;
 export const AgentMessageSchema = Schema.Struct({
   approvals: Schema.Array(AgentApprovalSchema),
   cards: Schema.Array(AgentCardSchema),
-  createdAt: Schema.DateTimeUtc,
+  createdAt: InstantSchema,
   // How long the agent worked on it; null for the person's.
   durationMs: Schema.NullOr(Schema.Int),
   id: Schema.String,

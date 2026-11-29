@@ -34,11 +34,17 @@ public final class AssistantActionShorten {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether the post shows images or videos: the text is then held to the platform's limit for a caption, where it sets one (Telegram: 1,024 characters rather than 4,096). False when left out.
+     */
     @JsonProperty("media")
     public Optional<Boolean> getMedia() {
         return media;
     }
 
+    /**
+     * @return The platform whose limits the post must fit.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
@@ -74,6 +80,9 @@ public final class AssistantActionShorten {
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The platform whose limits the post must fit.</p>
+         */
         _FinalStage platform(@NotNull Platform platform);
 
         Builder from(AssistantActionShorten other);
@@ -86,6 +95,9 @@ public final class AssistantActionShorten {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Whether the post shows images or videos: the text is then held to the platform's limit for a caption, where it sets one (Telegram: 1,024 characters rather than 4,096). False when left out.</p>
+         */
         _FinalStage media(Optional<Boolean> media);
 
         _FinalStage media(Boolean media);
@@ -108,6 +120,10 @@ public final class AssistantActionShorten {
             return this;
         }
 
+        /**
+         * <p>The platform whose limits the post must fit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public _FinalStage platform(@NotNull Platform platform) {
@@ -115,12 +131,19 @@ public final class AssistantActionShorten {
             return this;
         }
 
+        /**
+         * <p>Whether the post shows images or videos: the text is then held to the platform's limit for a caption, where it sets one (Telegram: 1,024 characters rather than 4,096). False when left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage media(Boolean media) {
             this.media = Optional.ofNullable(media);
             return this;
         }
 
+        /**
+         * <p>Whether the post shows images or videos: the text is then held to the platform's limit for a caption, where it sets one (Telegram: 1,024 characters rather than 4,096). False when left out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "media", nulls = Nulls.SKIP)
         public _FinalStage media(Optional<Boolean> media) {

@@ -9,7 +9,16 @@ from ..core.serialization import FieldMetadata
 
 
 class SignatureScopeChannel(UniversalBaseModel):
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
+    channel_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="channelId"),
+        pydantic.Field(
+            alias="channelId", description="The id of the channel it is meant for, as `channels.list` answers it."
+        ),
+    ]
+    """
+    The id of the channel it is meant for, as `channels.list` answers it.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

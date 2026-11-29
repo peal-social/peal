@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * What the platform takes of each file's alt text.
+ */
 class MediaCapabilitiesAltText extends JsonSerializableType
 {
     /**
-     * @var int $maxLength
+     * @var int $maxLength The longest alt text of one image or video, in code points.
      */
     #[JsonProperty('maxLength')]
     public int $maxLength;
 
     /**
-     * @var ?bool $shown
+     * @var ?bool $shown Whether the platform shows the alt text. Null when Peal does not know.
      */
     #[JsonProperty('shown')]
     public ?bool $shown;

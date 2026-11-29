@@ -31,11 +31,17 @@ public final class ApiKeysAtStake {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many would stop working if the member were removed.
+     */
     @JsonProperty("removal")
     public int getRemoval() {
         return removal;
     }
 
+    /**
+     * @return By role, how many would stop working if the member's role became that one: a key whose permissions the new role does not hold is revoked.
+     */
     @JsonProperty("roles")
     public ApiKeysAtStakeRoles getRoles() {
         return roles;
@@ -71,12 +77,18 @@ public final class ApiKeysAtStake {
     }
 
     public interface RemovalStage {
+        /**
+         * <p>How many would stop working if the member were removed.</p>
+         */
         RolesStage removal(int removal);
 
         Builder from(ApiKeysAtStake other);
     }
 
     public interface RolesStage {
+        /**
+         * <p>By role, how many would stop working if the member's role became that one: a key whose permissions the new role does not hold is revoked.</p>
+         */
         _FinalStage roles(@NotNull ApiKeysAtStakeRoles roles);
     }
 
@@ -105,6 +117,10 @@ public final class ApiKeysAtStake {
             return this;
         }
 
+        /**
+         * <p>How many would stop working if the member were removed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("removal")
         public RolesStage removal(int removal) {
@@ -112,6 +128,10 @@ public final class ApiKeysAtStake {
             return this;
         }
 
+        /**
+         * <p>By role, how many would stop working if the member's role became that one: a key whose permissions the new role does not hold is revoked.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("roles")
         public _FinalStage roles(@NotNull ApiKeysAtStakeRoles roles) {

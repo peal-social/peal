@@ -112,7 +112,7 @@ func TestPartnerAccountOpenWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &partner.OpenPartner{
-		Name: "name",
+		Name: "Brightloop",
 	}
 	_, invocationErr := client.Partner.Account.Open(
 		context.TODO(),
@@ -159,7 +159,14 @@ func TestPartnerAccountUpdateWithWireMock(
 		option.WithBaseURL(WireMockBaseURL),
 		option.WithToken("test-token"),
 	)
-	request := &partner.PartnerChange{}
+	request := &partner.PartnerChange{
+		AccentColor: peal.String(
+			"#1D4ED8",
+		),
+		ReturnOrigins: []string{
+			"https://app.example.com",
+		},
+	}
 	_, invocationErr := client.Partner.Account.Update(
 		context.TODO(),
 		request,
@@ -206,12 +213,18 @@ func TestPartnerAccountCreateKeyWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &partner.NewPartnerKey{
-		Name: "name",
+		ExpiresInDays: peal.Int(
+			365,
+		),
+		Name: "Production backend",
 		Permissions: []peal.Permission{
-			peal.PermissionActivityRead,
+			peal.PermissionChannelRead,
+			peal.PermissionPostCreate,
+			peal.PermissionPostSchedule,
 		},
 		Scopes: []peal.PartnerScope{
 			peal.PartnerScopeWorkspacesRead,
+			peal.PartnerScopeWorkspacesWrite,
 		},
 	}
 	_, invocationErr := client.Partner.Account.CreateKey(

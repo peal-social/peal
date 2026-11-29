@@ -49,26 +49,41 @@ public final class LookupDescription {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The names of the platform's options whose values the lookup answers.
+     */
     @JsonProperty("fills")
     public List<String> getFills() {
         return fills;
     }
 
+    /**
+     * @return The fields the lookup's input takes, each saying whether the lookup needs it.
+     */
     @JsonProperty("input")
     public List<FieldDescription> getInput() {
         return input;
     }
 
+    /**
+     * @return The lookup's name, which <code>channels.lookups.run</code> takes.
+     */
     @JsonProperty("name")
     public LookupName getName() {
         return name;
     }
 
+    /**
+     * @return Whether the answer comes in pages: each names the next page's <code>cursor</code> until the last one.
+     */
     @JsonProperty("paged")
     public boolean getPaged() {
         return paged;
     }
 
+    /**
+     * @return The platform the lookup asks.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
@@ -108,16 +123,25 @@ public final class LookupDescription {
     }
 
     public interface NameStage {
+        /**
+         * <p>The lookup's name, which <code>channels.lookups.run</code> takes.</p>
+         */
         PagedStage name(@NotNull LookupName name);
 
         Builder from(LookupDescription other);
     }
 
     public interface PagedStage {
+        /**
+         * <p>Whether the answer comes in pages: each names the next page's <code>cursor</code> until the last one.</p>
+         */
         PlatformStage paged(boolean paged);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The platform the lookup asks.</p>
+         */
         _FinalStage platform(@NotNull Platform platform);
     }
 
@@ -128,12 +152,18 @@ public final class LookupDescription {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The names of the platform's options whose values the lookup answers.</p>
+         */
         _FinalStage fills(List<String> fills);
 
         _FinalStage addFills(String fills);
 
         _FinalStage addAllFills(List<String> fills);
 
+        /**
+         * <p>The fields the lookup's input takes, each saying whether the lookup needs it.</p>
+         */
         _FinalStage input(List<FieldDescription> input);
 
         _FinalStage addInput(FieldDescription input);
@@ -167,6 +197,10 @@ public final class LookupDescription {
             return this;
         }
 
+        /**
+         * <p>The lookup's name, which <code>channels.lookups.run</code> takes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public PagedStage name(@NotNull LookupName name) {
@@ -174,6 +208,10 @@ public final class LookupDescription {
             return this;
         }
 
+        /**
+         * <p>Whether the answer comes in pages: each names the next page's <code>cursor</code> until the last one.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("paged")
         public PlatformStage paged(boolean paged) {
@@ -181,6 +219,10 @@ public final class LookupDescription {
             return this;
         }
 
+        /**
+         * <p>The platform the lookup asks.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public _FinalStage platform(@NotNull Platform platform) {
@@ -188,6 +230,10 @@ public final class LookupDescription {
             return this;
         }
 
+        /**
+         * <p>The fields the lookup's input takes, each saying whether the lookup needs it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllInput(List<FieldDescription> input) {
             if (input != null) {
@@ -196,12 +242,19 @@ public final class LookupDescription {
             return this;
         }
 
+        /**
+         * <p>The fields the lookup's input takes, each saying whether the lookup needs it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addInput(FieldDescription input) {
             this.input.add(input);
             return this;
         }
 
+        /**
+         * <p>The fields the lookup's input takes, each saying whether the lookup needs it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "input", nulls = Nulls.SKIP)
         public _FinalStage input(List<FieldDescription> input) {
@@ -212,6 +265,10 @@ public final class LookupDescription {
             return this;
         }
 
+        /**
+         * <p>The names of the platform's options whose values the lookup answers.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllFills(List<String> fills) {
             if (fills != null) {
@@ -220,12 +277,19 @@ public final class LookupDescription {
             return this;
         }
 
+        /**
+         * <p>The names of the platform's options whose values the lookup answers.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addFills(String fills) {
             this.fills.add(fills);
             return this;
         }
 
+        /**
+         * <p>The names of the platform's options whose values the lookup answers.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "fills", nulls = Nulls.SKIP)
         public _FinalStage fills(List<String> fills) {

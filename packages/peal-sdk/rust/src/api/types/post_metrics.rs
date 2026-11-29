@@ -1,21 +1,30 @@
 pub use crate::prelude::*;
 
+/// A post's counts on its platform. A count the platform does not tell is null: unknown, never zero.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PostMetrics {
+    /// Clicks on the post; null where the platform does not tell it, which is not zero.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clicks: Option<i64>,
+    /// How many times the post was shown. Neither Mastodon nor Bluesky tells it; null where the platform does not tell it, which is not zero.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub impressions: Option<i64>,
+    /// Likes: Mastodon's favourites, Pinterest's reactions.
     #[serde(default)]
     pub likes: i64,
+    /// How many posts quote the post. Mastodon counts them from version 4.5; null where the platform does not tell it, which is not zero.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quotes: Option<i64>,
+    /// How many accounts saw the post; null where the platform does not tell it, which is not zero.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reach: Option<i64>,
+    /// Replies to the post.
     #[serde(default)]
     pub replies: i64,
+    /// Reposts: Mastodon's boosts, Pinterest's saves.
     #[serde(default)]
     pub reposts: i64,
+    /// Saves (bookmarks); null where the platform does not tell it, which is not zero.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub saves: Option<i64>,
 }

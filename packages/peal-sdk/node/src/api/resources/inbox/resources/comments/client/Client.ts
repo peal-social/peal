@@ -230,7 +230,7 @@ export class CommentsClient {
      * @example
      *     await client.inbox.comments.reply({
      *         commentId: "commentId",
-     *         text: "text"
+     *         text: "Yes, from Thursday morning."
      *     })
      */
     public reply(request: Peal.inbox.NewInboxReply, requestOptions?: CommentsClient.RequestOptions): core.HttpResponsePromise<Peal.InboxReply> {

@@ -36,11 +36,17 @@ public final class ActivityApplication {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The key's id, or the OAuth client's <code>client_id</code>.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The name the key or the client had then. Null when it had none.
+     */
     @JsonIgnore
     public Optional<String> getName() {
         if (name == null) {
@@ -85,6 +91,9 @@ public final class ActivityApplication {
     }
 
     public interface IdStage {
+        /**
+         * <p>The key's id, or the OAuth client's <code>client_id</code>.</p>
+         */
         _FinalStage id(@NotNull String id);
 
         Builder from(ActivityApplication other);
@@ -97,6 +106,9 @@ public final class ActivityApplication {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The name the key or the client had then. Null when it had none.</p>
+         */
         _FinalStage name(Optional<String> name);
 
         _FinalStage name(String name);
@@ -121,6 +133,10 @@ public final class ActivityApplication {
             return this;
         }
 
+        /**
+         * <p>The key's id, or the OAuth client's <code>client_id</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public _FinalStage id(@NotNull String id) {
@@ -128,6 +144,10 @@ public final class ActivityApplication {
             return this;
         }
 
+        /**
+         * <p>The name the key or the client had then. Null when it had none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage name(Nullable<String> name) {
             if (name.isNull()) {
@@ -140,12 +160,19 @@ public final class ActivityApplication {
             return this;
         }
 
+        /**
+         * <p>The name the key or the client had then. Null when it had none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage name(String name) {
             this.name = Optional.ofNullable(name);
             return this;
         }
 
+        /**
+         * <p>The name the key or the client had then. Null when it had none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "name", nulls = Nulls.SKIP)
         public _FinalStage name(Optional<String> name) {

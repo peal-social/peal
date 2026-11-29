@@ -1,25 +1,35 @@
 pub use crate::prelude::*;
 
+/// A comment a rule matched, and what came of it. For a rule with a private reply, a comment it `replied` to also has `privateReplyId`, the private reply made, or `privateCode`, why none was: `waiting` for the public reply to be out; `stopped` (the rule was stopped, paused or lost its private text first); `publicReplyFailed`, `publicReplyUnconfirmed` or `publicReplyWithdrawn` (no private reply follows a public one that is not out); the channel's private ability (`messagesOff`, `noApi`, `unsupported`, `reconnect`, `textTooLong`); or the inbox's refusal, by its name (`MissingPermission` when whoever started the rule may no longer send private replies, `PrivateReplyPending` when the comment has one already, `PrivateReplyNotPossible` past the 7 days, `AllowanceReached`, and others). `privateReplyId`, `privateCode` and `privateStatus` are null to a reader who may not read private replies (engagement:readMessages and, for an application, the owner's consent).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct CommentRuleMatch {
+    /// The inbox's refusal, by its name, when `outcome` is `refused`. Null otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// The id of the comment the rule matched, as the inbox shows it.
     #[serde(rename = "commentId")]
     #[serde(default)]
     pub comment_id: String,
+    /// When the rule looked at the comment, in UTC (ISO 8601).
     #[serde(rename = "lookedAt")]
     #[serde(default)]
-    pub looked_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub looked_at: DateTime<FixedOffset>,
+    /// What came of the comment.
     pub outcome: CommentRuleOutcome,
+    /// Why the rule made no private reply to a comment it `replied` to. Null otherwise, for a rule without a private reply, and to a reader who may not read private replies.
     #[serde(rename = "privateCode")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub private_code: Option<String>,
+    /// The id of the private reply the rule made to a comment it `replied` to. Null otherwise, for a rule without a private reply, and to a reader who may not read private replies.
     #[serde(rename = "privateReplyId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub private_reply_id: Option<String>,
+    /// Where the private reply stands. Null when none was made, once it is purged, and to a reader who may not read private replies.
     #[serde(rename = "privateStatus")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub private_status: Option<CommentRulePrivateStatus>,
+    /// The id of the public reply, as the inbox shows it, when `outcome` is `replied`. Null otherwise.
     #[serde(rename = "replyId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reply_id: Option<String>,
@@ -36,7 +46,7 @@ impl CommentRuleMatch {
 pub struct CommentRuleMatchBuilder {
     code: Option<String>,
     comment_id: Option<String>,
-    looked_at: Option<String>,
+    looked_at: Option<DateTime<FixedOffset>>,
     outcome: Option<CommentRuleOutcome>,
     private_code: Option<String>,
     private_reply_id: Option<String>,
@@ -55,8 +65,8 @@ impl CommentRuleMatchBuilder {
         self
     }
 
-    pub fn looked_at(mut self, value: impl Into<String>) -> Self {
-        self.looked_at = Some(value.into());
+    pub fn looked_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.looked_at = Some(value);
         self
     }
 

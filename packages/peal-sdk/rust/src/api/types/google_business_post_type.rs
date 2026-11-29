@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What kind of post goes out on a Google Business Profile location: a `standard` update, an `event` or an `offer`.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum GoogleBusinessPostType {

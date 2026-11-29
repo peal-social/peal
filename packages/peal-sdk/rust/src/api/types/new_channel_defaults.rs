@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct NewChannelDefaults {
+    /// The options to keep, of the channel's own platform. They may be unfinished, as a draft's may be.
     pub options: TargetOptions,
 }
 

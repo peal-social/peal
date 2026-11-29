@@ -2,12 +2,22 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * One of a range's posts that people did the most with, on one channel.
+ */
 export interface TopPost {
+    /** The channel's id, as `channels.list` answers it. */
     channelId: string;
+    /** Likes, reposts, replies and quotes together. */
     engagement: number;
+    /** The post's latest counts on the channel. */
     metrics: Peal.PostMetrics;
+    /** The post's address on the platform; null when the platform gave none. */
     permalink: string | null;
+    /** The post's id. */
     postId: string;
+    /** When the post went live on the channel, in UTC (ISO 8601). */
     publishedAt: string;
+    /** The id of the post's target on the channel, as the post lists it in `targets`. */
     targetId: string;
 }

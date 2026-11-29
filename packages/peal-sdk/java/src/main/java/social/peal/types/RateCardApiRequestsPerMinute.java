@@ -31,11 +31,17 @@ public final class RateCardApiRequestsPerMinute {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The rate limit staff may set for a workspace on request.
+     */
     @JsonProperty("onRequest")
     public int getOnRequest() {
         return onRequest;
     }
 
+    /**
+     * @return The rate limit of a billing account without a payment method.
+     */
     @JsonProperty("withoutPaymentMethod")
     public int getWithoutPaymentMethod() {
         return withoutPaymentMethod;
@@ -71,12 +77,18 @@ public final class RateCardApiRequestsPerMinute {
     }
 
     public interface OnRequestStage {
+        /**
+         * <p>The rate limit staff may set for a workspace on request.</p>
+         */
         WithoutPaymentMethodStage onRequest(int onRequest);
 
         Builder from(RateCardApiRequestsPerMinute other);
     }
 
     public interface WithoutPaymentMethodStage {
+        /**
+         * <p>The rate limit of a billing account without a payment method.</p>
+         */
         _FinalStage withoutPaymentMethod(int withoutPaymentMethod);
     }
 
@@ -105,6 +117,10 @@ public final class RateCardApiRequestsPerMinute {
             return this;
         }
 
+        /**
+         * <p>The rate limit staff may set for a workspace on request.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("onRequest")
         public WithoutPaymentMethodStage onRequest(int onRequest) {
@@ -112,6 +128,10 @@ public final class RateCardApiRequestsPerMinute {
             return this;
         }
 
+        /**
+         * <p>The rate limit of a billing account without a payment method.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("withoutPaymentMethod")
         public _FinalStage withoutPaymentMethod(int withoutPaymentMethod) {

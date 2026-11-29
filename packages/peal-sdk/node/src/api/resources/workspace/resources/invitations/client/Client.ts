@@ -99,8 +99,8 @@ export class InvitationsClient {
      *
      * @example
      *     await client.workspace.invitations.create({
-     *         email: "email",
-     *         role: "owner"
+     *         email: "sam@example.com",
+     *         role: "editor"
      *     })
      */
     public create(request: Peal.workspace.NewInvitation, requestOptions?: InvitationsClient.RequestOptions): core.HttpResponsePromise<Peal.Invitation> {

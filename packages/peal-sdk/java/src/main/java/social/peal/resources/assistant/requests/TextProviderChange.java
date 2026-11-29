@@ -50,26 +50,41 @@ public final class TextProviderChange {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and <code>baseUrl</code> stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
+     */
     @JsonProperty("apiKey")
     public Optional<String> getApiKey() {
         return apiKey;
     }
 
+    /**
+     * @return The API's base address, public HTTPS, 2048 characters at most: <code>https://api.anthropic.com</code> for Anthropic, which <code>/v1/messages</code> follows; for an OpenAI-compatible endpoint, the one <code>/chat/completions</code> follows, such as <code>https://text.example.com/v1</code>. Left out, the provider's own address; <code>openai-compatible</code> has none, and needs it.
+     */
     @JsonProperty("baseUrl")
     public Optional<String> getBaseUrl() {
         return baseUrl;
     }
 
+    /**
+     * @return The API it speaks, read only when <code>provider</code> is left out: <code>anthropic</code> names Anthropic, <code>openai-compatible</code> (or nothing) another endpoint.
+     */
     @JsonProperty("kind")
     public Optional<TextProviderKind> getKind() {
         return kind;
     }
 
+    /**
+     * @return The model the provider is asked for, on one line, 200 characters at most.
+     */
     @JsonProperty("model")
     public String getModel() {
         return model;
     }
 
+    /**
+     * @return The provider by name, which sets the API it speaks and its default address. Left out, <code>kind</code> says it.
+     */
     @JsonProperty("provider")
     public Optional<AiProvider> getProvider() {
         return provider;
@@ -109,6 +124,9 @@ public final class TextProviderChange {
     }
 
     public interface ModelStage {
+        /**
+         * <p>The model the provider is asked for, on one line, 200 characters at most.</p>
+         */
         _FinalStage model(@NotNull String model);
 
         Builder from(TextProviderChange other);
@@ -121,18 +139,30 @@ public final class TextProviderChange {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and <code>baseUrl</code> stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.</p>
+         */
         _FinalStage apiKey(Optional<String> apiKey);
 
         _FinalStage apiKey(String apiKey);
 
+        /**
+         * <p>The API's base address, public HTTPS, 2048 characters at most: <code>https://api.anthropic.com</code> for Anthropic, which <code>/v1/messages</code> follows; for an OpenAI-compatible endpoint, the one <code>/chat/completions</code> follows, such as <code>https://text.example.com/v1</code>. Left out, the provider's own address; <code>openai-compatible</code> has none, and needs it.</p>
+         */
         _FinalStage baseUrl(Optional<String> baseUrl);
 
         _FinalStage baseUrl(String baseUrl);
 
+        /**
+         * <p>The API it speaks, read only when <code>provider</code> is left out: <code>anthropic</code> names Anthropic, <code>openai-compatible</code> (or nothing) another endpoint.</p>
+         */
         _FinalStage kind(Optional<TextProviderKind> kind);
 
         _FinalStage kind(TextProviderKind kind);
 
+        /**
+         * <p>The provider by name, which sets the API it speaks and its default address. Left out, <code>kind</code> says it.</p>
+         */
         _FinalStage provider(Optional<AiProvider> provider);
 
         _FinalStage provider(AiProvider provider);
@@ -164,6 +194,10 @@ public final class TextProviderChange {
             return this;
         }
 
+        /**
+         * <p>The model the provider is asked for, on one line, 200 characters at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("model")
         public _FinalStage model(@NotNull String model) {
@@ -171,12 +205,19 @@ public final class TextProviderChange {
             return this;
         }
 
+        /**
+         * <p>The provider by name, which sets the API it speaks and its default address. Left out, <code>kind</code> says it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage provider(AiProvider provider) {
             this.provider = Optional.ofNullable(provider);
             return this;
         }
 
+        /**
+         * <p>The provider by name, which sets the API it speaks and its default address. Left out, <code>kind</code> says it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "provider", nulls = Nulls.SKIP)
         public _FinalStage provider(Optional<AiProvider> provider) {
@@ -184,12 +225,19 @@ public final class TextProviderChange {
             return this;
         }
 
+        /**
+         * <p>The API it speaks, read only when <code>provider</code> is left out: <code>anthropic</code> names Anthropic, <code>openai-compatible</code> (or nothing) another endpoint.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage kind(TextProviderKind kind) {
             this.kind = Optional.ofNullable(kind);
             return this;
         }
 
+        /**
+         * <p>The API it speaks, read only when <code>provider</code> is left out: <code>anthropic</code> names Anthropic, <code>openai-compatible</code> (or nothing) another endpoint.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "kind", nulls = Nulls.SKIP)
         public _FinalStage kind(Optional<TextProviderKind> kind) {
@@ -197,12 +245,19 @@ public final class TextProviderChange {
             return this;
         }
 
+        /**
+         * <p>The API's base address, public HTTPS, 2048 characters at most: <code>https://api.anthropic.com</code> for Anthropic, which <code>/v1/messages</code> follows; for an OpenAI-compatible endpoint, the one <code>/chat/completions</code> follows, such as <code>https://text.example.com/v1</code>. Left out, the provider's own address; <code>openai-compatible</code> has none, and needs it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage baseUrl(String baseUrl) {
             this.baseUrl = Optional.ofNullable(baseUrl);
             return this;
         }
 
+        /**
+         * <p>The API's base address, public HTTPS, 2048 characters at most: <code>https://api.anthropic.com</code> for Anthropic, which <code>/v1/messages</code> follows; for an OpenAI-compatible endpoint, the one <code>/chat/completions</code> follows, such as <code>https://text.example.com/v1</code>. Left out, the provider's own address; <code>openai-compatible</code> has none, and needs it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "baseUrl", nulls = Nulls.SKIP)
         public _FinalStage baseUrl(Optional<String> baseUrl) {
@@ -210,12 +265,19 @@ public final class TextProviderChange {
             return this;
         }
 
+        /**
+         * <p>The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and <code>baseUrl</code> stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage apiKey(String apiKey) {
             this.apiKey = Optional.ofNullable(apiKey);
             return this;
         }
 
+        /**
+         * <p>The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and <code>baseUrl</code> stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "apiKey", nulls = Nulls.SKIP)
         public _FinalStage apiKey(Optional<String> apiKey) {

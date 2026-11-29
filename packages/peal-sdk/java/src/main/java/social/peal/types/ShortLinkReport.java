@@ -38,16 +38,25 @@ public final class ShortLinkReport {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The link's clicks each day of the period, oldest first.
+     */
     @JsonProperty("days")
     public List<ShortLinkDay> getDays() {
         return days;
     }
 
+    /**
+     * @return The short link.
+     */
     @JsonProperty("link")
     public ShortLink getLink() {
         return link;
     }
 
+    /**
+     * @return The days the clicks were counted over.
+     */
     @JsonProperty("period")
     public ShortLinkPeriod getPeriod() {
         return period;
@@ -83,12 +92,18 @@ public final class ShortLinkReport {
     }
 
     public interface LinkStage {
+        /**
+         * <p>The short link.</p>
+         */
         PeriodStage link(@NotNull ShortLink link);
 
         Builder from(ShortLinkReport other);
     }
 
     public interface PeriodStage {
+        /**
+         * <p>The days the clicks were counted over.</p>
+         */
         _FinalStage period(@NotNull ShortLinkPeriod period);
     }
 
@@ -99,6 +114,9 @@ public final class ShortLinkReport {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The link's clicks each day of the period, oldest first.</p>
+         */
         _FinalStage days(List<ShortLinkDay> days);
 
         _FinalStage addDays(ShortLinkDay days);
@@ -126,6 +144,10 @@ public final class ShortLinkReport {
             return this;
         }
 
+        /**
+         * <p>The short link.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("link")
         public PeriodStage link(@NotNull ShortLink link) {
@@ -133,6 +155,10 @@ public final class ShortLinkReport {
             return this;
         }
 
+        /**
+         * <p>The days the clicks were counted over.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("period")
         public _FinalStage period(@NotNull ShortLinkPeriod period) {
@@ -140,6 +166,10 @@ public final class ShortLinkReport {
             return this;
         }
 
+        /**
+         * <p>The link's clicks each day of the period, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllDays(List<ShortLinkDay> days) {
             if (days != null) {
@@ -148,12 +178,19 @@ public final class ShortLinkReport {
             return this;
         }
 
+        /**
+         * <p>The link's clicks each day of the period, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addDays(ShortLinkDay days) {
             this.days.add(days);
             return this;
         }
 
+        /**
+         * <p>The link's clicks each day of the period, oldest first.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "days", nulls = Nulls.SKIP)
         public _FinalStage days(List<ShortLinkDay> days) {

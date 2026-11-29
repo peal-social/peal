@@ -8,6 +8,8 @@
  *     }
  */
 export interface SetConversationReadMessagesRequest {
+    /** The id of the conversation, as `inbox.messages.listConversations` answers it. */
     conversationId: string;
+    /** `true` marks the conversation read; `false` marks it unread again. */
     read: boolean;
 }

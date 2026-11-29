@@ -61,8 +61,10 @@ class TagsClient:
         Parameters
         ----------
         colour : TagColour
+            The tag's colour.
 
         name : str
+            The tag's name: 40 characters at most, on one line, with no spaces at either end. No other tag of the workspace may have it, whatever its case.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -70,7 +72,7 @@ class TagsClient:
         Returns
         -------
         Tag
-            Tag
+            A label a workspace files its posts under. Tags stay inside Peal: nothing of a tag goes out with a post.
 
         Examples
         --------
@@ -81,8 +83,8 @@ class TagsClient:
             token="YOUR_TOKEN",
         )
         client.posts.tags.create(
-            colour="gray",
-            name="name",
+            colour="teal",
+            name="Product launch",
         )
         """
         _response = self._raw_client.create(colour=colour, name=name, request_options=request_options)
@@ -95,6 +97,7 @@ class TagsClient:
         Parameters
         ----------
         tag_id : str
+            The id of the tag.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -127,10 +130,13 @@ class TagsClient:
         Parameters
         ----------
         tag_id : str
+            The id of the tag.
 
         colour : TagColour
+            The tag's colour.
 
         name : str
+            The tag's name: 40 characters at most, on one line, with no spaces at either end. No other tag of the workspace may have it, whatever its case.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -138,7 +144,7 @@ class TagsClient:
         Returns
         -------
         Tag
-            Tag
+            A label a workspace files its posts under. Tags stay inside Peal: nothing of a tag goes out with a post.
 
         Examples
         --------
@@ -150,8 +156,8 @@ class TagsClient:
         )
         client.posts.tags.update(
             tag_id="tagId",
-            colour="gray",
-            name="name",
+            colour="teal",
+            name="Product launch",
         )
         """
         _response = self._raw_client.update(tag_id, colour=colour, name=name, request_options=request_options)
@@ -217,8 +223,10 @@ class AsyncTagsClient:
         Parameters
         ----------
         colour : TagColour
+            The tag's colour.
 
         name : str
+            The tag's name: 40 characters at most, on one line, with no spaces at either end. No other tag of the workspace may have it, whatever its case.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -226,7 +234,7 @@ class AsyncTagsClient:
         Returns
         -------
         Tag
-            Tag
+            A label a workspace files its posts under. Tags stay inside Peal: nothing of a tag goes out with a post.
 
         Examples
         --------
@@ -242,8 +250,8 @@ class AsyncTagsClient:
 
         async def main() -> None:
             await client.posts.tags.create(
-                colour="gray",
-                name="name",
+                colour="teal",
+                name="Product launch",
             )
 
 
@@ -259,6 +267,7 @@ class AsyncTagsClient:
         Parameters
         ----------
         tag_id : str
+            The id of the tag.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -299,10 +308,13 @@ class AsyncTagsClient:
         Parameters
         ----------
         tag_id : str
+            The id of the tag.
 
         colour : TagColour
+            The tag's colour.
 
         name : str
+            The tag's name: 40 characters at most, on one line, with no spaces at either end. No other tag of the workspace may have it, whatever its case.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -310,7 +322,7 @@ class AsyncTagsClient:
         Returns
         -------
         Tag
-            Tag
+            A label a workspace files its posts under. Tags stay inside Peal: nothing of a tag goes out with a post.
 
         Examples
         --------
@@ -327,8 +339,8 @@ class AsyncTagsClient:
         async def main() -> None:
             await client.posts.tags.update(
                 tag_id="tagId",
-                colour="gray",
-                name="name",
+                colour="teal",
+                name="Product launch",
             )
 
 

@@ -1,12 +1,17 @@
 pub use crate::prelude::*;
 
+/// An ad account's campaigns over a range of days of its calendar, with what each did.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AdCampaignReport {
+    /// The ad account the report is about.
     pub account: AdAccount,
+    /// The first day the report covers, on the account's calendar (its time zone).
     #[serde(default)]
     pub from: CalendarDay,
+    /// The account's campaigns, a thousand at most, each with what it did over the days.
     #[serde(default)]
     pub rows: Vec<AdCampaign>,
+    /// The last day the report covers, included, on the account's calendar.
     #[serde(default)]
     pub to: CalendarDay,
 }

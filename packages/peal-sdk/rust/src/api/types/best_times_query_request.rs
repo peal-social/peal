@@ -3,11 +3,14 @@ pub use crate::prelude::*;
 /// Query parameters for bestTimes
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct BestTimesQueryRequest {
+    /// The channel's id, as `channels.list` answers it.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// How many days ending today to read: 30, 90 or 180. 90 when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub days: Option<String>,
+    /// The IANA time zone the days run in, such as Europe/Paris.
     #[serde(rename = "timeZone")]
     #[serde(default)]
     pub time_zone: String,

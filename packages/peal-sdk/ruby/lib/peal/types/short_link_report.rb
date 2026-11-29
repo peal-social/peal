@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # One short link, with its clicks each day of the period.
     class ShortLinkReport < Internal::Types::Model
       field :days, -> { Internal::Types::Array[Peal::Types::ShortLinkDay] }, optional: false, nullable: false
 

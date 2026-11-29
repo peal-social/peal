@@ -2,9 +2,16 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A signature's name, text, scope and default, as a member writes them.
+ */
 export interface SignatureDetails {
+    /** True to make it the default of its scope, instead of the one that was. Left out, it is no default. */
     isDefault?: boolean | undefined;
+    /** The signature's name: 60 characters at most, on one line, with no spaces at either end. No other signature of the workspace may have it, whatever its case. */
     name: string;
+    /** What it is meant for. Left out, the whole workspace. */
     scope?: Peal.SignatureScope | undefined;
+    /** The text it adds, 1 to 2000 characters, with no spaces at either end. */
     text: string;
 }

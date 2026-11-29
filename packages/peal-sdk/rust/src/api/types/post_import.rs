@@ -2,8 +2,10 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PostImport {
+    /// The CSV file, as text, 1000000 characters at most and 100 rows under its first line, which names the columns.
     #[serde(default)]
     pub csv: String,
+    /// True to check the file and make nothing. Left out, false.
     #[serde(rename = "dryRun")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dry_run: Option<bool>,

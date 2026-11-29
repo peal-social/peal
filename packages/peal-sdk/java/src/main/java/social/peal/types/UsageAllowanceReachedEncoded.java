@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -37,7 +38,7 @@ public final class UsageAllowanceReachedEncoded {
 
     private final AllowanceReason reason;
 
-    private final String resetsAt;
+    private final OffsetDateTime resetsAt;
 
     private final int used;
 
@@ -52,7 +53,7 @@ public final class UsageAllowanceReachedEncoded {
             String billingUrl,
             Meter meter,
             AllowanceReason reason,
-            String resetsAt,
+            OffsetDateTime resetsAt,
             int used,
             Map<String, Object> additionalProperties) {
         this.tag = tag;
@@ -68,51 +69,81 @@ public final class UsageAllowanceReachedEncoded {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The kind of object, always <code>UsageAllowanceReached</code>.
+     */
     @JsonProperty("_tag")
     public UsageAllowanceReachedEncodedTag getTag() {
         return tag;
     }
 
+    /**
+     * @return The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.
+     */
     @JsonProperty("code")
     public Optional<String> getCode() {
         return code;
     }
 
+    /**
+     * @return One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+     */
     @JsonProperty("message")
     public Optional<String> getMessage() {
         return message;
     }
 
+    /**
+     * @return The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.
+     */
     @JsonProperty("requestId")
     public Optional<String> getRequestId() {
         return requestId;
     }
 
+    /**
+     * @return How many units of the meter the account may use this month.
+     */
     @JsonProperty("allowed")
     public int getAllowed() {
         return allowed;
     }
 
+    /**
+     * @return The billing page of the workspace that bills the account, where an owner or an admin adds a payment method or raises a ceiling.
+     */
     @JsonProperty("billingUrl")
     public String getBillingUrl() {
         return billingUrl;
     }
 
+    /**
+     * @return The meter that refused.
+     */
     @JsonProperty("meter")
     public Meter getMeter() {
         return meter;
     }
 
+    /**
+     * @return Why the meter refused, which says the way out.
+     */
     @JsonProperty("reason")
     public AllowanceReason getReason() {
         return reason;
     }
 
+    /**
+     * @return When the meter counts from zero again: the first of next month, at 00:00 UTC (ISO 8601).
+     */
     @JsonProperty("resetsAt")
-    public String getResetsAt() {
+    public OffsetDateTime getResetsAt() {
         return resetsAt;
     }
 
+    /**
+     * @return How many units of the meter the account used this month.
+     */
     @JsonProperty("used")
     public int getUsed() {
         return used;
@@ -167,32 +198,53 @@ public final class UsageAllowanceReachedEncoded {
     }
 
     public interface TagStage {
+        /**
+         * <p>The kind of object, always <code>UsageAllowanceReached</code>.</p>
+         */
         AllowedStage tag(@NotNull UsageAllowanceReachedEncodedTag tag);
 
         Builder from(UsageAllowanceReachedEncoded other);
     }
 
     public interface AllowedStage {
+        /**
+         * <p>How many units of the meter the account may use this month.</p>
+         */
         BillingUrlStage allowed(int allowed);
     }
 
     public interface BillingUrlStage {
+        /**
+         * <p>The billing page of the workspace that bills the account, where an owner or an admin adds a payment method or raises a ceiling.</p>
+         */
         MeterStage billingUrl(@NotNull String billingUrl);
     }
 
     public interface MeterStage {
+        /**
+         * <p>The meter that refused.</p>
+         */
         ReasonStage meter(@NotNull Meter meter);
     }
 
     public interface ReasonStage {
+        /**
+         * <p>Why the meter refused, which says the way out.</p>
+         */
         ResetsAtStage reason(@NotNull AllowanceReason reason);
     }
 
     public interface ResetsAtStage {
-        UsedStage resetsAt(@NotNull String resetsAt);
+        /**
+         * <p>When the meter counts from zero again: the first of next month, at 00:00 UTC (ISO 8601).</p>
+         */
+        UsedStage resetsAt(@NotNull OffsetDateTime resetsAt);
     }
 
     public interface UsedStage {
+        /**
+         * <p>How many units of the meter the account used this month.</p>
+         */
         _FinalStage used(int used);
     }
 
@@ -203,14 +255,23 @@ public final class UsageAllowanceReachedEncoded {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         _FinalStage code(Optional<String> code);
 
         _FinalStage code(String code);
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         _FinalStage message(Optional<String> message);
 
         _FinalStage message(String message);
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         _FinalStage requestId(Optional<String> requestId);
 
         _FinalStage requestId(String requestId);
@@ -236,7 +297,7 @@ public final class UsageAllowanceReachedEncoded {
 
         private AllowanceReason reason;
 
-        private String resetsAt;
+        private OffsetDateTime resetsAt;
 
         private int used;
 
@@ -265,6 +326,10 @@ public final class UsageAllowanceReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>The kind of object, always <code>UsageAllowanceReached</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("_tag")
         public AllowedStage tag(@NotNull UsageAllowanceReachedEncodedTag tag) {
@@ -272,6 +337,10 @@ public final class UsageAllowanceReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>How many units of the meter the account may use this month.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("allowed")
         public BillingUrlStage allowed(int allowed) {
@@ -279,6 +348,10 @@ public final class UsageAllowanceReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>The billing page of the workspace that bills the account, where an owner or an admin adds a payment method or raises a ceiling.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("billingUrl")
         public MeterStage billingUrl(@NotNull String billingUrl) {
@@ -286,6 +359,10 @@ public final class UsageAllowanceReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>The meter that refused.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("meter")
         public ReasonStage meter(@NotNull Meter meter) {
@@ -293,6 +370,10 @@ public final class UsageAllowanceReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>Why the meter refused, which says the way out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reason")
         public ResetsAtStage reason(@NotNull AllowanceReason reason) {
@@ -300,13 +381,21 @@ public final class UsageAllowanceReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>When the meter counts from zero again: the first of next month, at 00:00 UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("resetsAt")
-        public UsedStage resetsAt(@NotNull String resetsAt) {
+        public UsedStage resetsAt(@NotNull OffsetDateTime resetsAt) {
             this.resetsAt = Objects.requireNonNull(resetsAt, "resetsAt must not be null");
             return this;
         }
 
+        /**
+         * <p>How many units of the meter the account used this month.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("used")
         public _FinalStage used(int used) {
@@ -314,12 +403,19 @@ public final class UsageAllowanceReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage requestId(String requestId) {
             this.requestId = Optional.ofNullable(requestId);
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "requestId", nulls = Nulls.SKIP)
         public _FinalStage requestId(Optional<String> requestId) {
@@ -327,12 +423,19 @@ public final class UsageAllowanceReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage message(String message) {
             this.message = Optional.ofNullable(message);
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "message", nulls = Nulls.SKIP)
         public _FinalStage message(Optional<String> message) {
@@ -340,12 +443,19 @@ public final class UsageAllowanceReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(String code) {
             this.code = Optional.ofNullable(code);
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "code", nulls = Nulls.SKIP)
         public _FinalStage code(Optional<String> code) {

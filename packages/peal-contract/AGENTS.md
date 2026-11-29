@@ -63,6 +63,55 @@
   it for the docs and the server serves it at `/api/openapi.json` and
   `/openapi.json`: the server's tests check they are equal and list every
   event type. A new event type needs its summary there.
+- `bun run check` lints the document with vacuum (`nx run
+  peal-contract:openapi-lint`, `scripts/openapi-lint.ts`, which downloads
+  the release it pins and checks its checksum): every rule of vacuum's
+  `oas` and `owasp` sets, but those `openapi-lint.yaml` turns off, each
+  with its reason, and Peal's own `property-description`; any finding
+  fails the check. Fix a finding in the contract (an annotation, a
+  schema), never in the JSON; one the contract decided on goes in
+  `openapi-lint-ignore.yaml`, under its rule, with its reason.
+- `openApiDocument()` finishes what Effect generates (`openapi-finish.ts`)
+  from what the contract says: a field's description (`annotateKey`,
+  which Effect writes as an `allOf`) beside its schema or `$ref`, a
+  parameter's on the parameter, read from the endpoint's own schemas
+  (Effect loses a query number's and a named schema's key description),
+  a request body's from its payload schema's, a class's (an entity, an
+  error) from the answers it is the body of (one part of a joined
+  "A | B" each), each `_tag` as the kind of object, the `RateLimit` headers on
+  every answer to a bearer credential but a 401, `Retry-After` on a 429,
+  and examples: those `componentExamples` lists (`<namespace>-examples.ts`,
+  each written as its type with `example(component, schema, value)`, which
+  encodes it as the API does), then every other one made of its parts'
+  (an enum's first value, a page of its items', an object of its required
+  fields'), never made up.
+- Describe every schema, field, parameter and payload the public API
+  shows, as the reference and the SDKs' comments read them:
+  - A named schema: `.annotate({ description, identifier })`; a class:
+    `description` in its options. A field: `.annotateKey({ description })`,
+    always, even on a named schema (annotating a named schema at a field
+    makes it a second component, which the SDKs name apart). A path,
+    query or header parameter: `.annotate({ description })` on its
+    schema, or `annotateKey` where the schema is named. A struct's
+    description goes before its `.check(...)`, which drops a later one.
+  - One or two plain sentences that say what the value is and what the
+    reader needs to use it: units, format, limits and defaults (read from
+    the schema and the server, never guessed), what null or a missing
+    field means, which endpoint answers an id. A noun phrase is enough for
+    the obvious: "The tag's id." Say the same field the same way
+    everywhere (`createdAt`: "When the tag was created, in UTC (ISO
+    8601)."). No dashes, no "not X but Y", no filler: run the humanizer
+    skill's rules on what you write.
+  - A date is `InstantSchema` (`instant.ts`, `Schema.DateTimeUtc` marked
+    `date-time`); give a string its `format` where it holds one (`uuid`
+    for Peal's own ids, `uri`, `email`), never where it may hold another
+    shape.
+  - Examples are synthetic: made-up names and ids, `example.com`
+    addresses, no real person, brand or product, and every id in the shape
+    its schema takes.
+  - An endpoint or a namespace that has a docs page links it
+    (`externalDocs: docsLink(page, title)`, `docs-link.ts`); peal-docs'
+    tests check each page exists.
 - A group's identifier is its namespace, a dotted path of camelCase
   segments (`inbox.messages`), and an endpoint's is one word without a dot
   (`send`): the operation id is both (`inbox.messages.send`), the SDKs nest

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// The `siteStatus` the site does not take.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ArticleViolationSiteStatusNotTakenStatus {

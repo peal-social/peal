@@ -41,16 +41,25 @@ public final class Poll {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The choices, in order, 4 at most, each 200 characters at most. Each platform's own bounds are checked when the post is scheduled.
+     */
     @JsonProperty("choices")
     public List<String> getChoices() {
         return choices;
     }
 
+    /**
+     * @return How many minutes the poll stays open, from 1 to 43829.
+     */
     @JsonProperty("durationMinutes")
     public int getDurationMinutes() {
         return durationMinutes;
     }
 
+    /**
+     * @return Whether a reader may pick several choices. Left out, false.
+     */
     @JsonProperty("multipleChoice")
     public Optional<Boolean> getMultipleChoice() {
         return multipleChoice;
@@ -88,6 +97,9 @@ public final class Poll {
     }
 
     public interface DurationMinutesStage {
+        /**
+         * <p>How many minutes the poll stays open, from 1 to 43829.</p>
+         */
         _FinalStage durationMinutes(int durationMinutes);
 
         Builder from(Poll other);
@@ -100,12 +112,18 @@ public final class Poll {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The choices, in order, 4 at most, each 200 characters at most. Each platform's own bounds are checked when the post is scheduled.</p>
+         */
         _FinalStage choices(List<String> choices);
 
         _FinalStage addChoices(String choices);
 
         _FinalStage addAllChoices(List<String> choices);
 
+        /**
+         * <p>Whether a reader may pick several choices. Left out, false.</p>
+         */
         _FinalStage multipleChoice(Optional<Boolean> multipleChoice);
 
         _FinalStage multipleChoice(Boolean multipleChoice);
@@ -131,6 +149,10 @@ public final class Poll {
             return this;
         }
 
+        /**
+         * <p>How many minutes the poll stays open, from 1 to 43829.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("durationMinutes")
         public _FinalStage durationMinutes(int durationMinutes) {
@@ -138,12 +160,19 @@ public final class Poll {
             return this;
         }
 
+        /**
+         * <p>Whether a reader may pick several choices. Left out, false.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage multipleChoice(Boolean multipleChoice) {
             this.multipleChoice = Optional.ofNullable(multipleChoice);
             return this;
         }
 
+        /**
+         * <p>Whether a reader may pick several choices. Left out, false.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "multipleChoice", nulls = Nulls.SKIP)
         public _FinalStage multipleChoice(Optional<Boolean> multipleChoice) {
@@ -151,6 +180,10 @@ public final class Poll {
             return this;
         }
 
+        /**
+         * <p>The choices, in order, 4 at most, each 200 characters at most. Each platform's own bounds are checked when the post is scheduled.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllChoices(List<String> choices) {
             if (choices != null) {
@@ -159,12 +192,19 @@ public final class Poll {
             return this;
         }
 
+        /**
+         * <p>The choices, in order, 4 at most, each 200 characters at most. Each platform's own bounds are checked when the post is scheduled.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addChoices(String choices) {
             this.choices.add(choices);
             return this;
         }
 
+        /**
+         * <p>The choices, in order, 4 at most, each 200 characters at most. Each platform's own bounds are checked when the post is scheduled.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "choices", nulls = Nulls.SKIP)
         public _FinalStage choices(List<String> choices) {

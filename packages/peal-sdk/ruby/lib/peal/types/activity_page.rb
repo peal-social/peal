@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A page of the workspace's activity log, newest first.
     class ActivityPage < Internal::Types::Model
       field :items, -> { Internal::Types::Array[Peal::Types::ActivityEvent] }, optional: false, nullable: false
 

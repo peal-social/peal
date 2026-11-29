@@ -13,14 +13,36 @@ class DiscordOptions(UniversalBaseModel):
     How a post goes out on a Discord channel, on every part of a thread. Scheduling needs none of them; a forum channel needs a thread name.
     """
 
-    mentions: typing.Optional[bool] = None
-    silent: typing.Optional[bool] = None
+    mentions: typing.Optional[bool] = pydantic.Field(default=None)
+    """
+    Notifies whoever the text mentions: people, roles and `@everyone`. Left out, the message notifies nobody it mentions.
+    """
+
+    silent: typing.Optional[bool] = pydantic.Field(default=None)
+    """
+    Sends the message without a notification.
+    """
+
     suppress_embeds: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="suppressEmbeds"), pydantic.Field(alias="suppressEmbeds")
+        typing.Optional[bool],
+        FieldMetadata(alias="suppressEmbeds"),
+        pydantic.Field(alias="suppressEmbeds", description="Shows no embed for the text's links."),
     ] = None
+    """
+    Shows no embed for the text's links.
+    """
+
     thread_name: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="threadName"), pydantic.Field(alias="threadName")
+        typing.Optional[str],
+        FieldMetadata(alias="threadName"),
+        pydantic.Field(
+            alias="threadName",
+            description="The title of the forum post the first part opens: one line of 1 to 100 characters. A forum or media channel needs it; any other channel refuses it.",
+        ),
     ] = None
+    """
+    The title of the forum post the first part opens: one line of 1 to 100 characters. A forum or media channel needs it; any other channel refuses it.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

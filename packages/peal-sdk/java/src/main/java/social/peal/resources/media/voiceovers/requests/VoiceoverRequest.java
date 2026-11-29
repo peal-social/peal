@@ -33,11 +33,17 @@ public final class VoiceoverRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What is said, as plain text, sent to the provider as it is: 1 to 4000 characters (AssistantInputRejected otherwise).
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
     }
 
+    /**
+     * @return The voice that speaks, as the provider names it: one its <code>speech</code> offer suggests, or another it knows. One line, 200 characters at most. Left out, the provider's default voice.
+     */
     @JsonProperty("voice")
     public Optional<String> getVoice() {
         return voice;
@@ -73,6 +79,9 @@ public final class VoiceoverRequest {
     }
 
     public interface TextStage {
+        /**
+         * <p>What is said, as plain text, sent to the provider as it is: 1 to 4000 characters (AssistantInputRejected otherwise).</p>
+         */
         _FinalStage text(@NotNull String text);
 
         Builder from(VoiceoverRequest other);
@@ -85,6 +94,9 @@ public final class VoiceoverRequest {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The voice that speaks, as the provider names it: one its <code>speech</code> offer suggests, or another it knows. One line, 200 characters at most. Left out, the provider's default voice.</p>
+         */
         _FinalStage voice(Optional<String> voice);
 
         _FinalStage voice(String voice);
@@ -107,6 +119,10 @@ public final class VoiceoverRequest {
             return this;
         }
 
+        /**
+         * <p>What is said, as plain text, sent to the provider as it is: 1 to 4000 characters (AssistantInputRejected otherwise).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -114,12 +130,19 @@ public final class VoiceoverRequest {
             return this;
         }
 
+        /**
+         * <p>The voice that speaks, as the provider names it: one its <code>speech</code> offer suggests, or another it knows. One line, 200 characters at most. Left out, the provider's default voice.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage voice(String voice) {
             this.voice = Optional.ofNullable(voice);
             return this;
         }
 
+        /**
+         * <p>The voice that speaks, as the provider names it: one its <code>speech</code> offer suggests, or another it knows. One line, 200 characters at most. Left out, the provider's default voice.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "voice", nulls = Nulls.SKIP)
         public _FinalStage voice(Optional<String> voice) {

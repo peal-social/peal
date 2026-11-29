@@ -9,13 +9,13 @@ use Peal\Core\Types\ArrayType;
 class ChooseAccounts extends JsonSerializableType
 {
     /**
-     * @var array<string> $accountIds
+     * @var array<string> $accountIds The `accountId` of each account to connect, from 1 to 100 of those the sign-in listed.
      */
     #[JsonProperty('accountIds'), ArrayType(['string'])]
     public array $accountIds;
 
     /**
-     * @var string $selection
+     * @var string $selection The `selection` the completed sign-in answered.
      */
     #[JsonProperty('selection')]
     public string $selection;

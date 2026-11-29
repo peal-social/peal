@@ -75,7 +75,12 @@ module Peal
         # @option request_options [Integer] :timeout_in_seconds
         #
         # @example
-        #   client.channels.connect_links.create
+        #   client.channels.connect_links.create(
+        #     expires_in_hours: 72,
+        #     locale: "en",
+        #     platforms: %w[instagram facebook],
+        #     return_url: "https://app.example.com/settings/social"
+        #   )
         #
         # @return [Peal::Types::CreatedConnectLink]
         def create(request_options: {}, **params)

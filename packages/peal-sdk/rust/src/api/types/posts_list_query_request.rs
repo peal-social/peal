@@ -3,42 +3,61 @@ pub use crate::prelude::*;
 /// Query parameters for list
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PostsListQueryRequest {
+    /// Only the posts this user created, by the user's id.
     #[serde(rename = "authorId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub author_id: Option<String>,
+    /// Only the posts with a target on this channel. The channel's id, as `channels.list` answers it.
     #[serde(rename = "channelId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,
+    /// Only the posts created this way: `web`, `apiKey` or `application`.
     #[serde(rename = "createdVia")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_via: Option<PostOriginVia>,
+    /// Where the page starts: the `nextCursor` of the page before, sent with the same filters and sort. Left out, the first page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
+    /// Only the posts scheduled at or after this instant, in UTC (ISO 8601). Leaves out posts without a time.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub from: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub from: Option<DateTime<FixedOffset>>,
+    /// How many posts to answer, from 1 to 100. 20 when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<String>,
+    /// Only the finished posts that ended this way.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outcome: Option<PostOutcome>,
+    /// Only the posts with a target on a connected channel of this platform.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platform: Option<Platform>,
+    /// Only the posts this queue placed, by the queue's id.
     #[serde(rename = "queueId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub queue_id: Option<String>,
+    /// Only the posts this recycling rule made, by the rule's id.
     #[serde(rename = "recyclingId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recycling_id: Option<String>,
+    /// `true`: only the posts Peal deleted from at least one channel's platform. `false`: only the posts deleted from none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub removed: Option<ListPostsRequestRemoved>,
+    /// How the posts are ordered. `createdDesc` when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sort: Option<PostSort>,
+    /// Only the posts in this status.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<PostStatus>,
+    /// Only the posts filed under this tag, by the tag's id, as `posts.tags.list` answers it.
     #[serde(rename = "tagId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tag_id: Option<String>,
+    /// Only the posts scheduled before this instant, excluded, in UTC (ISO 8601). Leaves out posts without a time.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub to: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub to: Option<DateTime<FixedOffset>>,
 }
 
 impl PostsListQueryRequest {
@@ -54,7 +73,7 @@ pub struct PostsListQueryRequestBuilder {
     channel_id: Option<String>,
     created_via: Option<PostOriginVia>,
     cursor: Option<String>,
-    from: Option<String>,
+    from: Option<DateTime<FixedOffset>>,
     limit: Option<String>,
     outcome: Option<PostOutcome>,
     platform: Option<Platform>,
@@ -64,7 +83,7 @@ pub struct PostsListQueryRequestBuilder {
     sort: Option<PostSort>,
     status: Option<PostStatus>,
     tag_id: Option<String>,
-    to: Option<String>,
+    to: Option<DateTime<FixedOffset>>,
 }
 
 impl PostsListQueryRequestBuilder {
@@ -88,8 +107,8 @@ impl PostsListQueryRequestBuilder {
         self
     }
 
-    pub fn from(mut self, value: impl Into<String>) -> Self {
-        self.from = Some(value.into());
+    pub fn from(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.from = Some(value);
         self
     }
 
@@ -138,8 +157,8 @@ impl PostsListQueryRequestBuilder {
         self
     }
 
-    pub fn to(mut self, value: impl Into<String>) -> Self {
-        self.to = Some(value.into());
+    pub fn to(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.to = Some(value);
         self
     }
 

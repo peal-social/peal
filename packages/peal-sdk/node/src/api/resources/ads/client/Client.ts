@@ -219,7 +219,8 @@ export class AdsClient {
      * @example
      *     await client.ads.completeConnect({
      *         network: "meta",
-     *         state: "state"
+     *         code: "synthetic-authorization-code",
+     *         state: "synthetic-state"
      *     })
      */
     public completeConnect(request: Peal.AdSignInCallback, requestOptions?: AdsClient.RequestOptions): core.HttpResponsePromise<Peal.AdSignInResult> {
@@ -348,7 +349,7 @@ export class AdsClient {
      * @example
      *     await client.ads.connectAccounts({
      *         connectionId: "connectionId",
-     *         externalIds: ["externalIds"]
+     *         externalIds: ["act_4815162342"]
      *     })
      */
     public connectAccounts(request: Peal.AdAccountsToConnect, requestOptions?: AdsClient.RequestOptions): core.HttpResponsePromise<Peal.AdAccount[]> {
@@ -655,7 +656,11 @@ export class AdsClient {
      * @example
      *     await client.ads.setSpending({
      *         accountId: "accountId",
-     *         enabled: true
+     *         enabled: true,
+     *         monthlyCeiling: {
+     *             amount: 50000,
+     *             currency: "EUR"
+     *         }
      *     })
      */
     public setSpending(request: Peal.AdSpendingDecision, requestOptions?: AdsClient.RequestOptions): core.HttpResponsePromise<Peal.AdSpending> {
@@ -720,7 +725,9 @@ export class AdsClient {
      *
      * @example
      *     await client.ads.listCampaigns({
-     *         accountId: "accountId"
+     *         accountId: "accountId",
+     *         from: "2026-11-29",
+     *         to: "2026-11-29"
      *     })
      */
     public listCampaigns(request: Peal.ListCampaignsAdsRequest, requestOptions?: AdsClient.RequestOptions): core.HttpResponsePromise<Peal.AdCampaignReport> {
@@ -730,8 +737,8 @@ export class AdsClient {
     private async __listCampaigns(request: Peal.ListCampaignsAdsRequest, requestOptions?: AdsClient.RequestOptions): Promise<core.WithRawResponse<Peal.AdCampaignReport>> {
         const { accountId, "from": from_, to } = request;
         const _queryParams: Record<string, unknown> = {
-            from: from_,
-            to
+            from: from_ != null ? from_ : undefined,
+            to: to != null ? to : undefined
         };
         const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
         let _headers: core.Fetcher.Args["headers"] = mergeHeaders(_authRequest.headers, this._options?.headers, mergeOnlyDefinedHeaders({ "Peal-Version": requestOptions?.pealVersion ?? "2026-11-09", "Peal-Workspace": requestOptions?.workspace ?? this._options?.workspace }), requestOptions?.headers);
@@ -784,7 +791,9 @@ export class AdsClient {
      *
      * @example
      *     await client.ads.listAds({
-     *         accountId: "accountId"
+     *         accountId: "accountId",
+     *         from: "2026-11-29",
+     *         to: "2026-11-29"
      *     })
      */
     public listAds(request: Peal.ListAdsAdsRequest, requestOptions?: AdsClient.RequestOptions): core.HttpResponsePromise<Peal.AdReport> {
@@ -794,8 +803,8 @@ export class AdsClient {
     private async __listAds(request: Peal.ListAdsAdsRequest, requestOptions?: AdsClient.RequestOptions): Promise<core.WithRawResponse<Peal.AdReport>> {
         const { accountId, "from": from_, to, campaignId } = request;
         const _queryParams: Record<string, unknown> = {
-            from: from_,
-            to,
+            from: from_ != null ? from_ : undefined,
+            to: to != null ? to : undefined,
             campaignId
         };
         const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
@@ -849,7 +858,9 @@ export class AdsClient {
      *
      * @example
      *     await client.ads.listInsights({
-     *         accountId: "accountId"
+     *         accountId: "accountId",
+     *         from: "2026-11-29",
+     *         to: "2026-11-29"
      *     })
      */
     public listInsights(request: Peal.ListInsightsAdsRequest, requestOptions?: AdsClient.RequestOptions): core.HttpResponsePromise<Peal.AdInsightReport> {
@@ -859,8 +870,8 @@ export class AdsClient {
     private async __listInsights(request: Peal.ListInsightsAdsRequest, requestOptions?: AdsClient.RequestOptions): Promise<core.WithRawResponse<Peal.AdInsightReport>> {
         const { accountId, "from": from_, to } = request;
         const _queryParams: Record<string, unknown> = {
-            from: from_,
-            to
+            from: from_ != null ? from_ : undefined,
+            to: to != null ? to : undefined
         };
         const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
         let _headers: core.Fetcher.Args["headers"] = mergeHeaders(_authRequest.headers, this._options?.headers, mergeOnlyDefinedHeaders({ "Peal-Version": requestOptions?.pealVersion ?? "2026-11-09", "Peal-Workspace": requestOptions?.workspace ?? this._options?.workspace }), requestOptions?.headers);
@@ -975,21 +986,24 @@ export class AdsClient {
      *
      * @example
      *     await client.ads.quoteBoost({
-     *         accountId: "accountId",
+     *         accountId: "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
      *         audience: {
-     *             ageMax: 1,
-     *             ageMin: 1,
-     *             countries: ["countries"]
+     *             ageMax: 45,
+     *             ageMin: 25,
+     *             countries: ["FR", "BE"]
      *         },
+     *         beneficiary: "Harbour Coffee",
      *         budget: {
-     *             amount: 1000000,
+     *             amount: 5000,
      *             kind: "total"
      *         },
-     *         channelId: "channelId",
-     *         currency: "currency",
-     *         endsAt: "endsAt",
-     *         postId: "postId",
-     *         specialAdCategory: "none"
+     *         channelId: "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+     *         currency: "EUR",
+     *         endsAt: "2026-12-06T09:00:00Z",
+     *         payer: "Harbour Coffee",
+     *         postId: "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
+     *         specialAdCategory: "none",
+     *         startsAt: "2026-11-30T09:00:00Z"
      *     })
      */
     public quoteBoost(request: Peal.NewBoost, requestOptions?: AdsClient.RequestOptions): core.HttpResponsePromise<Peal.BoostQuote> {
@@ -1120,21 +1134,24 @@ export class AdsClient {
      *     await client.ads.createBoost({
      *         "idempotency-key": "idempotency-key",
      *         body: {
-     *             accountId: "accountId",
+     *             accountId: "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
      *             audience: {
-     *                 ageMax: 1,
-     *                 ageMin: 1,
-     *                 countries: ["countries"]
+     *                 ageMax: 45,
+     *                 ageMin: 25,
+     *                 countries: ["FR", "BE"]
      *             },
+     *             beneficiary: "Harbour Coffee",
      *             budget: {
-     *                 amount: 1000000,
+     *                 amount: 5000,
      *                 kind: "total"
      *             },
-     *             channelId: "channelId",
-     *             currency: "currency",
-     *             endsAt: "endsAt",
-     *             postId: "postId",
-     *             specialAdCategory: "none"
+     *             channelId: "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+     *             currency: "EUR",
+     *             endsAt: "2026-12-06T09:00:00Z",
+     *             payer: "Harbour Coffee",
+     *             postId: "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
+     *             specialAdCategory: "none",
+     *             startsAt: "2026-11-30T09:00:00Z"
      *         }
      *     })
      */

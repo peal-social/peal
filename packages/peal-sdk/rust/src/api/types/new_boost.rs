@@ -1,34 +1,48 @@
 pub use crate::prelude::*;
 
+/// A boost as asked for: which published post, on which channel and ad account, for whom, with what budget and over which days. `quoteBoost` checks one, `createBoost` makes it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct NewBoost {
+    /// The id of the ad account to spend from, as `listAccounts` answers it. An owner must have allowed it to spend.
     #[serde(rename = "accountId")]
     #[serde(default)]
     pub account_id: String,
+    /// Who the boost is shown to.
     #[serde(default)]
     pub audience: BoostAudience,
+    /// Who benefits from the ad, 1 to 512 characters. Required when the audience is in the European Union.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub beneficiary: Option<String>,
+    /// The boost's budget.
     pub budget: BoostBudget,
+    /// The id of the channel the post is boosted on, one it was published on: a Facebook Page, or an Instagram account connected through its Page.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
-    /// An ISO 4217 currency code, in capitals: `EUR`, `USD`.
+    /// The budget's currency, an ISO 4217 code in capitals, which must be the ad account's.
     #[serde(default)]
     pub currency: String,
+    /// When the run ends, in UTC (ISO 8601). Required: a boost never runs without an end, and runs 90 days at most.
     #[serde(rename = "endsAt")]
     #[serde(default)]
-    pub ends_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub ends_at: DateTime<FixedOffset>,
+    /// Who pays for the ad, 1 to 512 characters. Required when the audience is in the European Union.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payer: Option<String>,
+    /// The id of the published post to boost.
     #[serde(rename = "postId")]
     #[serde(default)]
     pub post_id: String,
+    /// What the ad is about. Only `none` is taken.
     #[serde(rename = "specialAdCategory")]
     pub special_ad_category: SpecialAdCategory,
+    /// When the run starts, in UTC (ISO 8601), at most 30 days ahead; now when left out.
     #[serde(rename = "startsAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub starts_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub starts_at: Option<DateTime<FixedOffset>>,
 }
 
 impl NewBoost {
@@ -46,11 +60,11 @@ pub struct NewBoostBuilder {
     budget: Option<BoostBudget>,
     channel_id: Option<String>,
     currency: Option<String>,
-    ends_at: Option<String>,
+    ends_at: Option<DateTime<FixedOffset>>,
     payer: Option<String>,
     post_id: Option<String>,
     special_ad_category: Option<SpecialAdCategory>,
-    starts_at: Option<String>,
+    starts_at: Option<DateTime<FixedOffset>>,
 }
 
 impl NewBoostBuilder {
@@ -84,8 +98,8 @@ impl NewBoostBuilder {
         self
     }
 
-    pub fn ends_at(mut self, value: impl Into<String>) -> Self {
-        self.ends_at = Some(value.into());
+    pub fn ends_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.ends_at = Some(value);
         self
     }
 
@@ -104,8 +118,8 @@ impl NewBoostBuilder {
         self
     }
 
-    pub fn starts_at(mut self, value: impl Into<String>) -> Self {
-        self.starts_at = Some(value.into());
+    pub fn starts_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.starts_at = Some(value);
         self
     }
 

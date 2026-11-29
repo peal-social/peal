@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * A change that could break a client, which the versioning policy allows only when decided on.
+ */
 class BreakingChange extends JsonSerializableType
 {
     /**
-     * @var string $change
+     * @var string $change What changed.
      */
     #[JsonProperty('change')]
     public string $change;
 
     /**
-     * @var string $reason
+     * @var string $reason Why it changed, and what clients do about it.
      */
     #[JsonProperty('reason')]
     public string $reason;

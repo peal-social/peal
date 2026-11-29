@@ -38,16 +38,25 @@ public final class OptionConstraintNeededWith {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The option the rule is about.
+     */
     @JsonProperty("field")
     public String getField() {
         return field;
     }
 
+    /**
+     * @return The option whose value decides.
+     */
     @JsonProperty("other")
     public String getOther() {
         return other;
     }
 
+    /**
+     * @return The values of <code>other</code> that make <code>field</code> needed. An <code>other</code> left out counts as its <code>ifLeftOut</code>.
+     */
     @JsonProperty("values")
     public List<String> getValues() {
         return values;
@@ -83,12 +92,18 @@ public final class OptionConstraintNeededWith {
     }
 
     public interface FieldStage {
+        /**
+         * <p>The option the rule is about.</p>
+         */
         OtherStage field(@NotNull String field);
 
         Builder from(OptionConstraintNeededWith other);
     }
 
     public interface OtherStage {
+        /**
+         * <p>The option whose value decides.</p>
+         */
         _FinalStage other(@NotNull String other);
     }
 
@@ -99,6 +114,9 @@ public final class OptionConstraintNeededWith {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The values of <code>other</code> that make <code>field</code> needed. An <code>other</code> left out counts as its <code>ifLeftOut</code>.</p>
+         */
         _FinalStage values(List<String> values);
 
         _FinalStage addValues(String values);
@@ -126,6 +144,10 @@ public final class OptionConstraintNeededWith {
             return this;
         }
 
+        /**
+         * <p>The option the rule is about.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("field")
         public OtherStage field(@NotNull String field) {
@@ -133,6 +155,10 @@ public final class OptionConstraintNeededWith {
             return this;
         }
 
+        /**
+         * <p>The option whose value decides.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("other")
         public _FinalStage other(@NotNull String other) {
@@ -140,6 +166,10 @@ public final class OptionConstraintNeededWith {
             return this;
         }
 
+        /**
+         * <p>The values of <code>other</code> that make <code>field</code> needed. An <code>other</code> left out counts as its <code>ifLeftOut</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllValues(List<String> values) {
             if (values != null) {
@@ -148,12 +178,19 @@ public final class OptionConstraintNeededWith {
             return this;
         }
 
+        /**
+         * <p>The values of <code>other</code> that make <code>field</code> needed. An <code>other</code> left out counts as its <code>ifLeftOut</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addValues(String values) {
             this.values.add(values);
             return this;
         }
 
+        /**
+         * <p>The values of <code>other</code> that make <code>field</code> needed. An <code>other</code> left out counts as its <code>ifLeftOut</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "values", nulls = Nulls.SKIP)
         public _FinalStage values(List<String> values) {

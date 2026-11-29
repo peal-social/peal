@@ -1,7 +1,9 @@
 pub use crate::prelude::*;
 
+/// A workspace's inbox threads that wait for an answer, counted.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct OverviewInbox {
+    /// How many threads of the inbox have a comment waiting for an answer.
     #[serde(default)]
     pub unanswered: i64,
 }

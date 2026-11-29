@@ -7,8 +7,12 @@ import * as Peal from "../../../../../../index.js";
  *     {}
  */
 export interface ListConversationsMessagesRequest {
+    /** Lists only the conversations of this channel. */
     channelId?: string;
+    /** The `nextCursor` of the previous page, for the next one. Left out, the first page. */
     cursor?: string;
+    /** How many conversations to answer, from 1 to 100. 30 when left out. */
     limit?: string;
+    /** `true` lists only the conversations someone wrote in since a member last read them. */
     unread?: Peal.inbox.ListConversationsMessagesRequestUnread;
 }

@@ -10,10 +10,25 @@ from .translation_language import TranslationLanguage
 
 
 class AssistantActionWrite(UniversalBaseModel):
-    language: typing.Optional[TranslationLanguage] = None
-    media: typing.Optional[bool] = None
-    platform: typing.Optional[Platform] = None
-    tone: typing.Optional[AssistantTone] = None
+    language: typing.Optional[TranslationLanguage] = pydantic.Field(default=None)
+    """
+    The language to write in. Left out, the subject's own language.
+    """
+
+    media: typing.Optional[bool] = pydantic.Field(default=None)
+    """
+    Whether the post shows images or videos: the text is then held to the platform's limit for a caption, where it sets one (Telegram: 1,024 characters rather than 4,096). False when left out.
+    """
+
+    platform: typing.Optional[Platform] = pydantic.Field(default=None)
+    """
+    The platform whose limits the post must fit. Left out, none.
+    """
+
+    tone: typing.Optional[AssistantTone] = pydantic.Field(default=None)
+    """
+    The tone to write in, when one is wanted.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -220,7 +220,11 @@ public partial class ImagesClient : IImagesClient
     /// </summary>
     /// <example><code>
     /// await client.Media.Images.CreateAsync(
-    ///     new ImageRequest { Aspect = ImageAspect.Square, Prompt = "prompt" }
+    ///     new ImageRequest
+    ///     {
+    ///         Aspect = ImageAspect.Square,
+    ///         Prompt = "A cup of coffee on a wooden counter, morning light.",
+    ///     }
     /// );
     /// </code></example>
     public WithRawResponseTask<Peal.Media> CreateAsync(

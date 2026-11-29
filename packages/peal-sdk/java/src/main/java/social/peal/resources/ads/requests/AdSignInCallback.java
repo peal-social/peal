@@ -37,16 +37,25 @@ public final class AdSignInCallback {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The <code>code</code> the network's page sent back, when the person allowed Peal.
+     */
     @JsonProperty("code")
     public Optional<String> getCode() {
         return code;
     }
 
+    /**
+     * @return The <code>error</code> the network's page sent back, when the person refused or the sign-in failed.
+     */
     @JsonProperty("error")
     public Optional<String> getError() {
         return error;
     }
 
+    /**
+     * @return The <code>state</code> the network's page sent back.
+     */
     @JsonProperty("state")
     public String getState() {
         return state;
@@ -82,6 +91,9 @@ public final class AdSignInCallback {
     }
 
     public interface StateStage {
+        /**
+         * <p>The <code>state</code> the network's page sent back.</p>
+         */
         _FinalStage state(@NotNull String state);
 
         Builder from(AdSignInCallback other);
@@ -94,10 +106,16 @@ public final class AdSignInCallback {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The <code>code</code> the network's page sent back, when the person allowed Peal.</p>
+         */
         _FinalStage code(Optional<String> code);
 
         _FinalStage code(String code);
 
+        /**
+         * <p>The <code>error</code> the network's page sent back, when the person refused or the sign-in failed.</p>
+         */
         _FinalStage error(Optional<String> error);
 
         _FinalStage error(String error);
@@ -123,6 +141,10 @@ public final class AdSignInCallback {
             return this;
         }
 
+        /**
+         * <p>The <code>state</code> the network's page sent back.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("state")
         public _FinalStage state(@NotNull String state) {
@@ -130,12 +152,19 @@ public final class AdSignInCallback {
             return this;
         }
 
+        /**
+         * <p>The <code>error</code> the network's page sent back, when the person refused or the sign-in failed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage error(String error) {
             this.error = Optional.ofNullable(error);
             return this;
         }
 
+        /**
+         * <p>The <code>error</code> the network's page sent back, when the person refused or the sign-in failed.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "error", nulls = Nulls.SKIP)
         public _FinalStage error(Optional<String> error) {
@@ -143,12 +172,19 @@ public final class AdSignInCallback {
             return this;
         }
 
+        /**
+         * <p>The <code>code</code> the network's page sent back, when the person allowed Peal.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(String code) {
             this.code = Optional.ofNullable(code);
             return this;
         }
 
+        /**
+         * <p>The <code>code</code> the network's page sent back, when the person allowed Peal.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "code", nulls = Nulls.SKIP)
         public _FinalStage code(Optional<String> code) {

@@ -51,12 +51,16 @@ class RawMessagesClient:
         Parameters
         ----------
         channel_id : typing.Optional[str]
+            Lists only the conversations of this channel.
 
         cursor : typing.Optional[str]
+            The `nextCursor` of the previous page, for the next one. Left out, the first page.
 
         limit : typing.Optional[str]
+            How many conversations to answer, from 1 to 100. 30 when left out.
 
         unread : typing.Optional[ListConversationsMessagesRequestUnread]
+            `true` lists only the conversations someone wrote in since a member last read them.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -64,7 +68,7 @@ class RawMessagesClient:
         Returns
         -------
         HttpResponse[InboxConversationPage]
-            InboxConversationPage
+            A page of the workspace's conversations.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/inbox/messages/conversations",
@@ -165,10 +169,13 @@ class RawMessagesClient:
         Parameters
         ----------
         conversation_id : str
+            The id of the conversation, as `inbox.messages.listConversations` answers it.
 
         cursor : typing.Optional[str]
+            The `nextCursor` of the previous page, for older messages. Left out, the latest.
 
         limit : typing.Optional[str]
+            How many messages to answer, from 1 to 100. 100 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -176,7 +183,7 @@ class RawMessagesClient:
         Returns
         -------
         HttpResponse[InboxConversationDetail]
-            InboxConversationDetail
+            A conversation whole: a page of its messages, those sent from Peal, what its channel can do, and whether the account may answer.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/inbox/messages/conversations/{encode_path_param(conversation_id)}",
@@ -275,10 +282,13 @@ class RawMessagesClient:
         Parameters
         ----------
         conversation_id : str
+            The id of the conversation, as `inbox.messages.listConversations` answers it.
 
         text : str
+            The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes.
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, 1 to 255 characters, new for each message. Sent again within 24 hours with the same conversation and text, it answers what the first request made and makes nothing more.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -286,7 +296,7 @@ class RawMessagesClient:
         Returns
         -------
         HttpResponse[InboxOutgoingMessage]
-            InboxOutgoingMessage
+            A private message sent from Peal to a conversation, as the channel's account.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -425,10 +435,13 @@ class RawMessagesClient:
         Parameters
         ----------
         comment_id : str
+            The id of the comment whose author gets the message.
 
         text : str
+            The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes (1000 UTF-8 bytes on Instagram, 2000 characters on Messenger).
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, 1 to 255 characters, new for each private reply. Sent again within 24 hours with the same comment and text, it answers what the first request made and makes nothing more.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -436,7 +449,7 @@ class RawMessagesClient:
         Returns
         -------
         HttpResponse[InboxPrivateReply]
-            InboxPrivateReply
+            The one private message the channel's account sent the author of a comment, on Instagram or a Facebook Page, in answer to that comment. Private correspondence: shown only to whoever may read the workspace's direct messages.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -571,6 +584,7 @@ class RawMessagesClient:
         Parameters
         ----------
         private_reply_id : str
+            The id of the private reply.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -578,7 +592,7 @@ class RawMessagesClient:
         Returns
         -------
         HttpResponse[InboxPrivateReply]
-            InboxPrivateReply
+            The one private message the channel's account sent the author of a comment, on Instagram or a Facebook Page, in answer to that comment. Private correspondence: shown only to whoever may read the workspace's direct messages.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/inbox/messages/private-replies/{encode_path_param(private_reply_id)}",
@@ -668,8 +682,10 @@ class RawMessagesClient:
         Parameters
         ----------
         private_reply_id : str
+            The id of the private reply.
 
         went : bool
+            `true` when the private reply reached the person; `false` when it did not.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -677,7 +693,7 @@ class RawMessagesClient:
         Returns
         -------
         HttpResponse[InboxPrivateReply]
-            InboxPrivateReply
+            The one private message the channel's account sent the author of a comment, on Instagram or a Facebook Page, in answer to that comment. Private correspondence: shown only to whoever may read the workspace's direct messages.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -788,8 +804,10 @@ class RawMessagesClient:
         Parameters
         ----------
         conversation_id : str
+            The id of the conversation, as `inbox.messages.listConversations` answers it.
 
         read : bool
+            `true` marks the conversation read; `false` marks it unread again.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -797,7 +815,7 @@ class RawMessagesClient:
         Returns
         -------
         HttpResponse[InboxConversation]
-            InboxConversation
+            A private conversation of a channel's account with other accounts.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -902,7 +920,7 @@ class RawMessagesClient:
         Returns
         -------
         HttpResponse[InboxMessageSettings]
-            InboxMessageSettings
+            What a workspace decided about its direct messages.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/inbox/messages/settings",
@@ -992,8 +1010,10 @@ class RawMessagesClient:
         Parameters
         ----------
         channel_id : str
+            The id of the channel.
 
         enabled : bool
+            `true` turns the channel's direct messages on; `false` turns them off and deletes the conversations Peal kept of the channel.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1001,7 +1021,7 @@ class RawMessagesClient:
         Returns
         -------
         HttpResponse[InboxMessageSettings]
-            InboxMessageSettings
+            What a workspace decided about its direct messages.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/inbox/messages/channels/{encode_path_param(channel_id)}",
@@ -1109,8 +1129,10 @@ class RawMessagesClient:
         Parameters
         ----------
         allowed : bool
+            `true` lets the application read and answer the direct messages; `false` takes that back.
 
         client_id : str
+            The application's OAuth client id, 1 to 255 characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1118,7 +1140,7 @@ class RawMessagesClient:
         Returns
         -------
         HttpResponse[InboxMessageSettings]
-            InboxMessageSettings
+            What a workspace decided about its direct messages.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/inbox/messages/applications",
@@ -1216,8 +1238,10 @@ class RawMessagesClient:
         Parameters
         ----------
         message_id : str
+            The id of the message sent from Peal, as a conversation's `sent` lists it.
 
         sent : bool
+            `true` when the message is on the platform; `false` when it never went out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1225,7 +1249,7 @@ class RawMessagesClient:
         Returns
         -------
         HttpResponse[InboxOutgoingMessage]
-            InboxOutgoingMessage
+            A private message sent from Peal to a conversation, as the channel's account.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1347,12 +1371,16 @@ class AsyncRawMessagesClient:
         Parameters
         ----------
         channel_id : typing.Optional[str]
+            Lists only the conversations of this channel.
 
         cursor : typing.Optional[str]
+            The `nextCursor` of the previous page, for the next one. Left out, the first page.
 
         limit : typing.Optional[str]
+            How many conversations to answer, from 1 to 100. 30 when left out.
 
         unread : typing.Optional[ListConversationsMessagesRequestUnread]
+            `true` lists only the conversations someone wrote in since a member last read them.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1360,7 +1388,7 @@ class AsyncRawMessagesClient:
         Returns
         -------
         AsyncHttpResponse[InboxConversationPage]
-            InboxConversationPage
+            A page of the workspace's conversations.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/inbox/messages/conversations",
@@ -1461,10 +1489,13 @@ class AsyncRawMessagesClient:
         Parameters
         ----------
         conversation_id : str
+            The id of the conversation, as `inbox.messages.listConversations` answers it.
 
         cursor : typing.Optional[str]
+            The `nextCursor` of the previous page, for older messages. Left out, the latest.
 
         limit : typing.Optional[str]
+            How many messages to answer, from 1 to 100. 100 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1472,7 +1503,7 @@ class AsyncRawMessagesClient:
         Returns
         -------
         AsyncHttpResponse[InboxConversationDetail]
-            InboxConversationDetail
+            A conversation whole: a page of its messages, those sent from Peal, what its channel can do, and whether the account may answer.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/inbox/messages/conversations/{encode_path_param(conversation_id)}",
@@ -1571,10 +1602,13 @@ class AsyncRawMessagesClient:
         Parameters
         ----------
         conversation_id : str
+            The id of the conversation, as `inbox.messages.listConversations` answers it.
 
         text : str
+            The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes.
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, 1 to 255 characters, new for each message. Sent again within 24 hours with the same conversation and text, it answers what the first request made and makes nothing more.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1582,7 +1616,7 @@ class AsyncRawMessagesClient:
         Returns
         -------
         AsyncHttpResponse[InboxOutgoingMessage]
-            InboxOutgoingMessage
+            A private message sent from Peal to a conversation, as the channel's account.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1721,10 +1755,13 @@ class AsyncRawMessagesClient:
         Parameters
         ----------
         comment_id : str
+            The id of the comment whose author gets the message.
 
         text : str
+            The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes (1000 UTF-8 bytes on Instagram, 2000 characters on Messenger).
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, 1 to 255 characters, new for each private reply. Sent again within 24 hours with the same comment and text, it answers what the first request made and makes nothing more.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1732,7 +1769,7 @@ class AsyncRawMessagesClient:
         Returns
         -------
         AsyncHttpResponse[InboxPrivateReply]
-            InboxPrivateReply
+            The one private message the channel's account sent the author of a comment, on Instagram or a Facebook Page, in answer to that comment. Private correspondence: shown only to whoever may read the workspace's direct messages.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1867,6 +1904,7 @@ class AsyncRawMessagesClient:
         Parameters
         ----------
         private_reply_id : str
+            The id of the private reply.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1874,7 +1912,7 @@ class AsyncRawMessagesClient:
         Returns
         -------
         AsyncHttpResponse[InboxPrivateReply]
-            InboxPrivateReply
+            The one private message the channel's account sent the author of a comment, on Instagram or a Facebook Page, in answer to that comment. Private correspondence: shown only to whoever may read the workspace's direct messages.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/inbox/messages/private-replies/{encode_path_param(private_reply_id)}",
@@ -1964,8 +2002,10 @@ class AsyncRawMessagesClient:
         Parameters
         ----------
         private_reply_id : str
+            The id of the private reply.
 
         went : bool
+            `true` when the private reply reached the person; `false` when it did not.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1973,7 +2013,7 @@ class AsyncRawMessagesClient:
         Returns
         -------
         AsyncHttpResponse[InboxPrivateReply]
-            InboxPrivateReply
+            The one private message the channel's account sent the author of a comment, on Instagram or a Facebook Page, in answer to that comment. Private correspondence: shown only to whoever may read the workspace's direct messages.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -2084,8 +2124,10 @@ class AsyncRawMessagesClient:
         Parameters
         ----------
         conversation_id : str
+            The id of the conversation, as `inbox.messages.listConversations` answers it.
 
         read : bool
+            `true` marks the conversation read; `false` marks it unread again.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2093,7 +2135,7 @@ class AsyncRawMessagesClient:
         Returns
         -------
         AsyncHttpResponse[InboxConversation]
-            InboxConversation
+            A private conversation of a channel's account with other accounts.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -2198,7 +2240,7 @@ class AsyncRawMessagesClient:
         Returns
         -------
         AsyncHttpResponse[InboxMessageSettings]
-            InboxMessageSettings
+            What a workspace decided about its direct messages.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/inbox/messages/settings",
@@ -2288,8 +2330,10 @@ class AsyncRawMessagesClient:
         Parameters
         ----------
         channel_id : str
+            The id of the channel.
 
         enabled : bool
+            `true` turns the channel's direct messages on; `false` turns them off and deletes the conversations Peal kept of the channel.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2297,7 +2341,7 @@ class AsyncRawMessagesClient:
         Returns
         -------
         AsyncHttpResponse[InboxMessageSettings]
-            InboxMessageSettings
+            What a workspace decided about its direct messages.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/inbox/messages/channels/{encode_path_param(channel_id)}",
@@ -2405,8 +2449,10 @@ class AsyncRawMessagesClient:
         Parameters
         ----------
         allowed : bool
+            `true` lets the application read and answer the direct messages; `false` takes that back.
 
         client_id : str
+            The application's OAuth client id, 1 to 255 characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2414,7 +2460,7 @@ class AsyncRawMessagesClient:
         Returns
         -------
         AsyncHttpResponse[InboxMessageSettings]
-            InboxMessageSettings
+            What a workspace decided about its direct messages.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/inbox/messages/applications",
@@ -2512,8 +2558,10 @@ class AsyncRawMessagesClient:
         Parameters
         ----------
         message_id : str
+            The id of the message sent from Peal, as a conversation's `sent` lists it.
 
         sent : bool
+            `true` when the message is on the platform; `false` when it never went out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2521,7 +2569,7 @@ class AsyncRawMessagesClient:
         Returns
         -------
         AsyncHttpResponse[InboxOutgoingMessage]
-            InboxOutgoingMessage
+            A private message sent from Peal to a conversation, as the channel's account.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}

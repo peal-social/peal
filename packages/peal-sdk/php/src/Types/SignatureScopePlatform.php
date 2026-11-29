@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class SignatureScopePlatform extends JsonSerializableType
 {
     /**
-     * @var value-of<Platform> $platform
+     * @var value-of<Platform> $platform The platform whose channels it is meant for.
      */
     #[JsonProperty('platform')]
     public string $platform;

@@ -5,10 +5,13 @@ import * as Peal from "../../../../index.js";
 /**
  * @example
  *     {
- *         provider: "anthropic"
+ *         provider: "anthropic",
+ *         model: "example-text-model"
  *     }
  */
 export interface AiProviderTest {
+    /** The provider, by its name in Peal's catalogue. */
     provider: Peal.AiProvider;
+    /** The model to ask, on one line, 200 characters at most. Left out, the one the workspace's text is written with when this provider writes it, else the first Peal suggests. */
     model?: string;
 }

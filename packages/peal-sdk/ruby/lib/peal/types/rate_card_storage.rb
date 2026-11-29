@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # Media stored across the billing account, in decimal bytes (fair use).
     class RateCardStorage < Internal::Types::Model
       field :minimum, -> { Integer }, optional: false, nullable: false
 

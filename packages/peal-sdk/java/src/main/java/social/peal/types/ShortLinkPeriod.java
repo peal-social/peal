@@ -31,11 +31,17 @@ public final class ShortLinkPeriod {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The first UTC day clicks were counted on.
+     */
     @JsonProperty("from")
     public String getFrom() {
         return from;
     }
 
+    /**
+     * @return The last UTC day clicks were counted on, included.
+     */
     @JsonProperty("to")
     public String getTo() {
         return to;
@@ -71,12 +77,18 @@ public final class ShortLinkPeriod {
     }
 
     public interface FromStage {
+        /**
+         * <p>The first UTC day clicks were counted on.</p>
+         */
         ToStage from(@NotNull String from);
 
         Builder from(ShortLinkPeriod other);
     }
 
     public interface ToStage {
+        /**
+         * <p>The last UTC day clicks were counted on, included.</p>
+         */
         _FinalStage to(@NotNull String to);
     }
 
@@ -105,6 +117,10 @@ public final class ShortLinkPeriod {
             return this;
         }
 
+        /**
+         * <p>The first UTC day clicks were counted on.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("from")
         public ToStage from(@NotNull String from) {
@@ -112,6 +128,10 @@ public final class ShortLinkPeriod {
             return this;
         }
 
+        /**
+         * <p>The last UTC day clicks were counted on, included.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("to")
         public _FinalStage to(@NotNull String to) {

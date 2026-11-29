@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -29,7 +30,7 @@ public final class ImageProvider {
 
     private final AiImageProvider provider;
 
-    private final String updatedAt;
+    private final OffsetDateTime updatedAt;
 
     private final Map<String, Object> additionalProperties;
 
@@ -39,7 +40,7 @@ public final class ImageProvider {
             boolean keyUnreadable,
             String model,
             AiImageProvider provider,
-            String updatedAt,
+            OffsetDateTime updatedAt,
             Map<String, Object> additionalProperties) {
         this.baseUrl = baseUrl;
         this.keySet = keySet;
@@ -50,33 +51,51 @@ public final class ImageProvider {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Where the provider is reached, a public HTTPS address of 2048 characters at most. The image prompts go there.
+     */
     @JsonProperty("baseUrl")
     public String getBaseUrl() {
         return baseUrl;
     }
 
+    /**
+     * @return Always true: a key is stored. Peal never shows it again.
+     */
     @JsonProperty("keySet")
     public boolean getKeySet() {
         return keySet;
     }
 
+    /**
+     * @return Whether the stored key can no longer be read (the server's keys changed). It must then be typed again.
+     */
     @JsonProperty("keyUnreadable")
     public boolean getKeyUnreadable() {
         return keyUnreadable;
     }
 
+    /**
+     * @return The model the provider is asked for.
+     */
     @JsonProperty("model")
     public String getModel() {
         return model;
     }
 
+    /**
+     * @return The provider by name. One saved before providers had names reads as <code>openai-compatible</code>.
+     */
     @JsonProperty("provider")
     public AiImageProvider getProvider() {
         return provider;
     }
 
+    /**
+     * @return When the settings were last saved, in UTC (ISO 8601).
+     */
     @JsonProperty("updatedAt")
-    public String getUpdatedAt() {
+    public OffsetDateTime getUpdatedAt() {
         return updatedAt;
     }
 
@@ -115,29 +134,47 @@ public final class ImageProvider {
     }
 
     public interface BaseUrlStage {
+        /**
+         * <p>Where the provider is reached, a public HTTPS address of 2048 characters at most. The image prompts go there.</p>
+         */
         KeySetStage baseUrl(@NotNull String baseUrl);
 
         Builder from(ImageProvider other);
     }
 
     public interface KeySetStage {
+        /**
+         * <p>Always true: a key is stored. Peal never shows it again.</p>
+         */
         KeyUnreadableStage keySet(boolean keySet);
     }
 
     public interface KeyUnreadableStage {
+        /**
+         * <p>Whether the stored key can no longer be read (the server's keys changed). It must then be typed again.</p>
+         */
         ModelStage keyUnreadable(boolean keyUnreadable);
     }
 
     public interface ModelStage {
+        /**
+         * <p>The model the provider is asked for.</p>
+         */
         ProviderStage model(@NotNull String model);
     }
 
     public interface ProviderStage {
+        /**
+         * <p>The provider by name. One saved before providers had names reads as <code>openai-compatible</code>.</p>
+         */
         UpdatedAtStage provider(@NotNull AiImageProvider provider);
     }
 
     public interface UpdatedAtStage {
-        _FinalStage updatedAt(@NotNull String updatedAt);
+        /**
+         * <p>When the settings were last saved, in UTC (ISO 8601).</p>
+         */
+        _FinalStage updatedAt(@NotNull OffsetDateTime updatedAt);
     }
 
     public interface _FinalStage {
@@ -167,7 +204,7 @@ public final class ImageProvider {
 
         private AiImageProvider provider;
 
-        private String updatedAt;
+        private OffsetDateTime updatedAt;
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -184,6 +221,10 @@ public final class ImageProvider {
             return this;
         }
 
+        /**
+         * <p>Where the provider is reached, a public HTTPS address of 2048 characters at most. The image prompts go there.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("baseUrl")
         public KeySetStage baseUrl(@NotNull String baseUrl) {
@@ -191,6 +232,10 @@ public final class ImageProvider {
             return this;
         }
 
+        /**
+         * <p>Always true: a key is stored. Peal never shows it again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("keySet")
         public KeyUnreadableStage keySet(boolean keySet) {
@@ -198,6 +243,10 @@ public final class ImageProvider {
             return this;
         }
 
+        /**
+         * <p>Whether the stored key can no longer be read (the server's keys changed). It must then be typed again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("keyUnreadable")
         public ModelStage keyUnreadable(boolean keyUnreadable) {
@@ -205,6 +254,10 @@ public final class ImageProvider {
             return this;
         }
 
+        /**
+         * <p>The model the provider is asked for.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("model")
         public ProviderStage model(@NotNull String model) {
@@ -212,6 +265,10 @@ public final class ImageProvider {
             return this;
         }
 
+        /**
+         * <p>The provider by name. One saved before providers had names reads as <code>openai-compatible</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("provider")
         public UpdatedAtStage provider(@NotNull AiImageProvider provider) {
@@ -219,9 +276,13 @@ public final class ImageProvider {
             return this;
         }
 
+        /**
+         * <p>When the settings were last saved, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("updatedAt")
-        public _FinalStage updatedAt(@NotNull String updatedAt) {
+        public _FinalStage updatedAt(@NotNull OffsetDateTime updatedAt) {
             this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt must not be null");
             return this;
         }

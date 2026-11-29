@@ -27,6 +27,9 @@ public final class ImportRowResultValid {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The row's place under the file's first line, from 1. Blank lines are not counted.
+     */
     @JsonProperty("row")
     public int getRow() {
         return row;
@@ -62,6 +65,9 @@ public final class ImportRowResultValid {
     }
 
     public interface RowStage {
+        /**
+         * <p>The row's place under the file's first line, from 1. Blank lines are not counted.</p>
+         */
         _FinalStage row(int row);
 
         Builder from(ImportRowResultValid other);
@@ -89,6 +95,10 @@ public final class ImportRowResultValid {
             return this;
         }
 
+        /**
+         * <p>The row's place under the file's first line, from 1. Blank lines are not counted.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("row")
         public _FinalStage row(int row) {

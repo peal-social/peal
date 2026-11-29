@@ -7,6 +7,7 @@ import (
 	assert "github.com/stretchr/testify/assert"
 	require "github.com/stretchr/testify/require"
 	testing "testing"
+	time "time"
 )
 
 func TestSettersAttemptsPostsRequest(t *testing.T) {
@@ -141,7 +142,7 @@ func TestSettersMarkExplicitBulkPosts(t *testing.T) {
 func TestSettersCalendarPostsRequest(t *testing.T) {
 	t.Run("SetFrom", func(t *testing.T) {
 		obj := &CalendarPostsRequest{}
-		var fernTestValueFrom string
+		var fernTestValueFrom time.Time
 		obj.SetFrom(fernTestValueFrom)
 		assert.Equal(t, fernTestValueFrom, obj.From)
 		assert.NotNil(t, obj.explicitFields)
@@ -149,7 +150,7 @@ func TestSettersCalendarPostsRequest(t *testing.T) {
 
 	t.Run("SetTo", func(t *testing.T) {
 		obj := &CalendarPostsRequest{}
-		var fernTestValueTo string
+		var fernTestValueTo time.Time
 		obj.SetTo(fernTestValueTo)
 		assert.Equal(t, fernTestValueTo, obj.To)
 		assert.NotNil(t, obj.explicitFields)
@@ -162,7 +163,7 @@ func TestSettersMarkExplicitCalendarPostsRequest(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &CalendarPostsRequest{}
-		var fernTestValueFrom string
+		var fernTestValueFrom time.Time
 
 		// Act
 		obj.SetFrom(fernTestValueFrom)
@@ -193,7 +194,7 @@ func TestSettersMarkExplicitCalendarPostsRequest(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &CalendarPostsRequest{}
-		var fernTestValueTo string
+		var fernTestValueTo time.Time
 
 		// Act
 		obj.SetTo(fernTestValueTo)
@@ -1526,7 +1527,7 @@ func TestSettersListPostsRequest(t *testing.T) {
 
 	t.Run("SetFrom", func(t *testing.T) {
 		obj := &ListPostsRequest{}
-		var fernTestValueFrom *string
+		var fernTestValueFrom *time.Time
 		obj.SetFrom(fernTestValueFrom)
 		assert.Equal(t, fernTestValueFrom, obj.From)
 		assert.NotNil(t, obj.explicitFields)
@@ -1606,7 +1607,7 @@ func TestSettersListPostsRequest(t *testing.T) {
 
 	t.Run("SetTo", func(t *testing.T) {
 		obj := &ListPostsRequest{}
-		var fernTestValueTo *string
+		var fernTestValueTo *time.Time
 		obj.SetTo(fernTestValueTo)
 		assert.Equal(t, fernTestValueTo, obj.To)
 		assert.NotNil(t, obj.explicitFields)
@@ -1743,7 +1744,7 @@ func TestSettersMarkExplicitListPostsRequest(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ListPostsRequest{}
-		var fernTestValueFrom *string
+		var fernTestValueFrom *time.Time
 
 		// Act
 		obj.SetFrom(fernTestValueFrom)
@@ -2053,7 +2054,7 @@ func TestSettersMarkExplicitListPostsRequest(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ListPostsRequest{}
-		var fernTestValueTo *string
+		var fernTestValueTo *time.Time
 
 		// Act
 		obj.SetTo(fernTestValueTo)
@@ -2390,7 +2391,7 @@ func TestSettersSchedulePost(t *testing.T) {
 
 	t.Run("SetAt", func(t *testing.T) {
 		obj := &SchedulePost{}
-		var fernTestValueAt string
+		var fernTestValueAt time.Time
 		obj.SetAt(fernTestValueAt)
 		assert.Equal(t, fernTestValueAt, obj.At)
 		assert.NotNil(t, obj.explicitFields)
@@ -2450,7 +2451,7 @@ func TestSettersMarkExplicitSchedulePost(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &SchedulePost{}
-		var fernTestValueAt string
+		var fernTestValueAt time.Time
 
 		// Act
 		obj.SetAt(fernTestValueAt)
@@ -21126,7 +21127,7 @@ func TestSettersLivePostChange(t *testing.T) {
 
 	t.Run("SetFinishedAt", func(t *testing.T) {
 		obj := &LivePostChange{}
-		var fernTestValueFinishedAt *string
+		var fernTestValueFinishedAt *time.Time
 		obj.SetFinishedAt(fernTestValueFinishedAt)
 		assert.Equal(t, fernTestValueFinishedAt, obj.FinishedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -21166,7 +21167,7 @@ func TestSettersLivePostChange(t *testing.T) {
 
 	t.Run("SetRequestedAt", func(t *testing.T) {
 		obj := &LivePostChange{}
-		var fernTestValueRequestedAt string
+		var fernTestValueRequestedAt time.Time
 		obj.SetRequestedAt(fernTestValueRequestedAt)
 		assert.Equal(t, fernTestValueRequestedAt, obj.RequestedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -21261,7 +21262,7 @@ func TestGettersLivePostChange(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &LivePostChange{}
-		var expected *string
+		var expected *time.Time
 		obj.FinishedAt = expected
 
 		// Act & Assert
@@ -21386,7 +21387,7 @@ func TestGettersLivePostChange(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &LivePostChange{}
-		var expected string
+		var expected time.Time
 		obj.RequestedAt = expected
 
 		// Act & Assert
@@ -21520,7 +21521,7 @@ func TestSettersMarkExplicitLivePostChange(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &LivePostChange{}
-		var fernTestValueFinishedAt *string
+		var fernTestValueFinishedAt *time.Time
 
 		// Act
 		obj.SetFinishedAt(fernTestValueFinishedAt)
@@ -21675,7 +21676,7 @@ func TestSettersMarkExplicitLivePostChange(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &LivePostChange{}
-		var fernTestValueRequestedAt string
+		var fernTestValueRequestedAt time.Time
 
 		// Act
 		obj.SetRequestedAt(fernTestValueRequestedAt)
@@ -25124,7 +25125,7 @@ func TestGettersPostTiming(t *testing.T) {
 func TestSettersPostTimingAt(t *testing.T) {
 	t.Run("SetAt", func(t *testing.T) {
 		obj := &PostTimingAt{}
-		var fernTestValueAt string
+		var fernTestValueAt time.Time
 		obj.SetAt(fernTestValueAt)
 		assert.Equal(t, fernTestValueAt, obj.At)
 		assert.NotNil(t, obj.explicitFields)
@@ -25145,7 +25146,7 @@ func TestGettersPostTimingAt(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &PostTimingAt{}
-		var expected string
+		var expected time.Time
 		obj.At = expected
 
 		// Act & Assert
@@ -25194,7 +25195,7 @@ func TestSettersMarkExplicitPostTimingAt(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &PostTimingAt{}
-		var fernTestValueAt string
+		var fernTestValueAt time.Time
 
 		// Act
 		obj.SetAt(fernTestValueAt)
@@ -25612,7 +25613,7 @@ func TestSettersPostValidation(t *testing.T) {
 
 	t.Run("SetQueueSlot", func(t *testing.T) {
 		obj := &PostValidation{}
-		var fernTestValueQueueSlot *string
+		var fernTestValueQueueSlot *time.Time
 		obj.SetQueueSlot(fernTestValueQueueSlot)
 		assert.Equal(t, fernTestValueQueueSlot, obj.QueueSlot)
 		assert.NotNil(t, obj.explicitFields)
@@ -25828,7 +25829,7 @@ func TestGettersPostValidation(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &PostValidation{}
-		var expected *string
+		var expected *time.Time
 		obj.QueueSlot = expected
 
 		// Act & Assert
@@ -26207,7 +26208,7 @@ func TestSettersMarkExplicitPostValidation(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &PostValidation{}
-		var fernTestValueQueueSlot *string
+		var fernTestValueQueueSlot *time.Time
 
 		// Act
 		obj.SetQueueSlot(fernTestValueQueueSlot)
@@ -26433,7 +26434,7 @@ func TestSettersPublicationAttempt(t *testing.T) {
 
 	t.Run("SetFinishedAt", func(t *testing.T) {
 		obj := &PublicationAttempt{}
-		var fernTestValueFinishedAt string
+		var fernTestValueFinishedAt time.Time
 		obj.SetFinishedAt(fernTestValueFinishedAt)
 		assert.Equal(t, fernTestValueFinishedAt, obj.FinishedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -26465,7 +26466,7 @@ func TestSettersPublicationAttempt(t *testing.T) {
 
 	t.Run("SetRetryAt", func(t *testing.T) {
 		obj := &PublicationAttempt{}
-		var fernTestValueRetryAt *string
+		var fernTestValueRetryAt *time.Time
 		obj.SetRetryAt(fernTestValueRetryAt)
 		assert.Equal(t, fernTestValueRetryAt, obj.RetryAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -26481,7 +26482,7 @@ func TestSettersPublicationAttempt(t *testing.T) {
 
 	t.Run("SetStartedAt", func(t *testing.T) {
 		obj := &PublicationAttempt{}
-		var fernTestValueStartedAt string
+		var fernTestValueStartedAt time.Time
 		obj.SetStartedAt(fernTestValueStartedAt)
 		assert.Equal(t, fernTestValueStartedAt, obj.StartedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -26525,7 +26526,7 @@ func TestGettersPublicationAttempt(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &PublicationAttempt{}
-		var expected string
+		var expected time.Time
 		obj.FinishedAt = expected
 
 		// Act & Assert
@@ -26627,7 +26628,7 @@ func TestGettersPublicationAttempt(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &PublicationAttempt{}
-		var expected *string
+		var expected *time.Time
 		obj.RetryAt = expected
 
 		// Act & Assert
@@ -26683,7 +26684,7 @@ func TestGettersPublicationAttempt(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &PublicationAttempt{}
-		var expected string
+		var expected time.Time
 		obj.StartedAt = expected
 
 		// Act & Assert
@@ -26763,7 +26764,7 @@ func TestSettersMarkExplicitPublicationAttempt(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &PublicationAttempt{}
-		var fernTestValueFinishedAt string
+		var fernTestValueFinishedAt time.Time
 
 		// Act
 		obj.SetFinishedAt(fernTestValueFinishedAt)
@@ -26887,7 +26888,7 @@ func TestSettersMarkExplicitPublicationAttempt(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &PublicationAttempt{}
-		var fernTestValueRetryAt *string
+		var fernTestValueRetryAt *time.Time
 
 		// Act
 		obj.SetRetryAt(fernTestValueRetryAt)
@@ -26949,7 +26950,7 @@ func TestSettersMarkExplicitPublicationAttempt(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &PublicationAttempt{}
-		var fernTestValueStartedAt string
+		var fernTestValueStartedAt time.Time
 
 		// Act
 		obj.SetStartedAt(fernTestValueStartedAt)

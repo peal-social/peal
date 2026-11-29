@@ -52,31 +52,49 @@ public final class MediaTooLargeEncoded {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.
+     */
     @JsonProperty("code")
     public Optional<String> getCode() {
         return code;
     }
 
+    /**
+     * @return One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+     */
     @JsonProperty("message")
     public Optional<String> getMessage() {
         return message;
     }
 
+    /**
+     * @return The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.
+     */
     @JsonProperty("requestId")
     public Optional<String> getRequestId() {
         return requestId;
     }
 
+    /**
+     * @return The size declared for the file, in bytes.
+     */
     @JsonProperty("byteSize")
     public long getByteSize() {
         return byteSize;
     }
 
+    /**
+     * @return The kind of file, as its content type gives it.
+     */
     @JsonProperty("kind")
     public MediaTooLargeEncodedKind getKind() {
         return kind;
     }
 
+    /**
+     * @return The largest file Peal stores for this kind, in bytes.
+     */
     @JsonProperty("maxByteSize")
     public long getMaxByteSize() {
         return maxByteSize;
@@ -117,16 +135,25 @@ public final class MediaTooLargeEncoded {
     }
 
     public interface ByteSizeStage {
+        /**
+         * <p>The size declared for the file, in bytes.</p>
+         */
         KindStage byteSize(long byteSize);
 
         Builder from(MediaTooLargeEncoded other);
     }
 
     public interface KindStage {
+        /**
+         * <p>The kind of file, as its content type gives it.</p>
+         */
         MaxByteSizeStage kind(@NotNull MediaTooLargeEncodedKind kind);
     }
 
     public interface MaxByteSizeStage {
+        /**
+         * <p>The largest file Peal stores for this kind, in bytes.</p>
+         */
         _FinalStage maxByteSize(long maxByteSize);
     }
 
@@ -137,14 +164,23 @@ public final class MediaTooLargeEncoded {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         _FinalStage code(Optional<String> code);
 
         _FinalStage code(String code);
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         _FinalStage message(Optional<String> message);
 
         _FinalStage message(String message);
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         _FinalStage requestId(Optional<String> requestId);
 
         _FinalStage requestId(String requestId);
@@ -179,6 +215,10 @@ public final class MediaTooLargeEncoded {
             return this;
         }
 
+        /**
+         * <p>The size declared for the file, in bytes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("byteSize")
         public KindStage byteSize(long byteSize) {
@@ -186,6 +226,10 @@ public final class MediaTooLargeEncoded {
             return this;
         }
 
+        /**
+         * <p>The kind of file, as its content type gives it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("kind")
         public MaxByteSizeStage kind(@NotNull MediaTooLargeEncodedKind kind) {
@@ -193,6 +237,10 @@ public final class MediaTooLargeEncoded {
             return this;
         }
 
+        /**
+         * <p>The largest file Peal stores for this kind, in bytes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maxByteSize")
         public _FinalStage maxByteSize(long maxByteSize) {
@@ -200,12 +248,19 @@ public final class MediaTooLargeEncoded {
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage requestId(String requestId) {
             this.requestId = Optional.ofNullable(requestId);
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "requestId", nulls = Nulls.SKIP)
         public _FinalStage requestId(Optional<String> requestId) {
@@ -213,12 +268,19 @@ public final class MediaTooLargeEncoded {
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage message(String message) {
             this.message = Optional.ofNullable(message);
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "message", nulls = Nulls.SKIP)
         public _FinalStage message(Optional<String> message) {
@@ -226,12 +288,19 @@ public final class MediaTooLargeEncoded {
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(String code) {
             this.code = Optional.ofNullable(code);
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "code", nulls = Nulls.SKIP)
         public _FinalStage code(Optional<String> code) {

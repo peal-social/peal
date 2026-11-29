@@ -1,49 +1,71 @@
 pub use crate::prelude::*;
 
+/// A workspace's billing. On a server that bills, a workspace is on the free tier (`free`, no payment method) or on per-account pricing (`payAsYouGo`: each account past the free ones and each use past its allowance billed monthly at the rate card's prices); a subscription to a plan priced by tiers of channels keeps its plan until it ends. A workspace whose billing account another of its workspaces bills shares that account's plan and reads its pool and limits, but none of its money or contract. `account.billingWorkspaceId` names the workspace that bills.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct Billing {
+    /// The billing account the workspace is on, on a server that does not bill too. Older servers leave it out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub account: Option<BillingAccount>,
+    /// The billing account's connected accounts this month, and their cost.
     #[serde(default)]
     pub accounts: BillingAccountsUsage,
+    /// What the plan allows the billing account. Every allowance is null on a server that does not bill.
     #[serde(default)]
     pub allowances: PlanAllowances,
+    /// The currency of the prices of the plans priced by tiers of channels. Per-account pricing is in US dollars.
     #[serde(default)]
     pub currency: String,
+    /// Whether the server bills. When false, nothing is limited.
     #[serde(default)]
     pub enabled: bool,
+    /// What the month so far costs, excluding tax, from the server's own counts and the rate card (the connected accounts and the meters). The invoice is the one that counts. Null on a server that does not bill, and for a workspace that does not bill its account.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub estimate: Option<Money>,
+    /// The billing account's meters this month, on a server that bills. Null elsewhere, where nothing is metered.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub meters: Option<Vec<BillingMeter>>,
+    /// Whether the last payment of the billing account's per-account subscription failed: past due while Stripe retries (it still entitles), or unpaid once Stripe gave up (it no longer entitles). The payment method is updated in the customer portal. Told to the workspace that bills the account only, false elsewhere; older servers leave it out.
     #[serde(rename = "paymentFailed")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payment_failed: Option<bool>,
+    /// Whether the billing account pays with a payment method: its per-account subscription is active or past due.
     #[serde(rename = "paymentMethod")]
     #[serde(default)]
     pub payment_method: bool,
+    /// The workspace's plan. Null on a server that does not bill.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan: Option<Plan>,
+    /// The plans a workspace can be on, from the smallest, with what each allows the billing account. Empty on a server that does not bill.
     #[serde(default)]
     pub plans: Vec<PlanOffer>,
+    /// Per-account pricing's rates. Null on a server that does not bill.
     #[serde(rename = "rateCard")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rate_card: Option<RateCard>,
+    /// The subscription that buys the workspace its plan. Null without one, on a server that does not bill, and for a workspace that does not bill its account.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subscription: Option<BillingSubscription>,
+    /// The trial the workspace could start. Null on a server that does not bill.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trial: Option<TrialOffer>,
+    /// What the payment provider's next invoice of the subscription takes, tax included, when it can say. Null otherwise.
     #[serde(rename = "upcomingInvoice")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub upcoming_invoice: Option<Money>,
+    /// How much of each limit the workspace uses now.
     #[serde(default)]
     pub usage: Usage,
+    /// The VAT rate, in percent, that prices are shown with first.
     #[serde(rename = "vatRate")]
     #[serde(default)]
     pub vat_rate: i64,
+    /// Until when a consumer may withdraw from the subscription, in UTC (ISO 8601). Null otherwise.
     #[serde(rename = "withdrawableUntil")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub withdrawable_until: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub withdrawable_until: Option<DateTime<FixedOffset>>,
+    /// The workspace's use of X's API, passed through at X's rates. Null on a server that does not bill, where X's reads are the operator's switch. Older servers leave it out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub x: Option<XUsage>,
 }
@@ -74,7 +96,7 @@ pub struct BillingBuilder {
     upcoming_invoice: Option<Money>,
     usage: Option<Usage>,
     vat_rate: Option<i64>,
-    withdrawable_until: Option<String>,
+    withdrawable_until: Option<DateTime<FixedOffset>>,
     x: Option<XUsage>,
 }
 
@@ -164,8 +186,8 @@ impl BillingBuilder {
         self
     }
 
-    pub fn withdrawable_until(mut self, value: impl Into<String>) -> Self {
-        self.withdrawable_until = Some(value.into());
+    pub fn withdrawable_until(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.withdrawable_until = Some(value);
         self
     }
 

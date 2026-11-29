@@ -11,25 +11,83 @@ from .too_many_requests_encoded_tag import TooManyRequestsEncodedTag
 
 
 class TooManyRequestsEncoded(UniversalBaseModel):
+    """
+    This credential sent more than `limit` requests in `windowSeconds` seconds: nothing was done. Wait `retryAfterSeconds` seconds, as the `Retry-After` header says, then send the request again. Every answer to a key or a token carries the `RateLimit-Policy` and `RateLimit` headers, which say how many requests are left. `policy` says which limit applied: on a server that bills, a billing account without a payment method sends fewer (`free`), and `withPaymentMethod` is what a payment method gives.
+    """
+
     tag: typing_extensions.Annotated[
-        TooManyRequestsEncodedTag, FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
+        TooManyRequestsEncodedTag,
+        FieldMetadata(alias="_tag"),
+        pydantic.Field(alias="_tag", description="The kind of object, always `TooManyRequests`."),
     ]
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The kind of object, always `TooManyRequests`.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    limit: int
-    policy: typing.Optional[TooManyRequestsEncodedPolicy] = None
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    limit: int = pydantic.Field()
+    """
+    How many requests the credential may send in a window.
+    """
+
+    policy: typing.Optional[TooManyRequestsEncodedPolicy] = pydantic.Field(default=None)
+    """
+    The policy that set `limit`, as `RateLimit-Policy` names it: `default`, the server's setting; `free`, a billing account without a payment method, on a server that bills; `override`, a limit Peal set for the workspace on request. Absent from older servers.
+    """
+
     retry_after_seconds: typing_extensions.Annotated[
-        int, FieldMetadata(alias="retryAfterSeconds"), pydantic.Field(alias="retryAfterSeconds")
+        int,
+        FieldMetadata(alias="retryAfterSeconds"),
+        pydantic.Field(
+            alias="retryAfterSeconds",
+            description="How many seconds until the window ends, as the `Retry-After` header says.",
+        ),
     ]
+    """
+    How many seconds until the window ends, as the `Retry-After` header says.
+    """
+
     window_seconds: typing_extensions.Annotated[
-        int, FieldMetadata(alias="windowSeconds"), pydantic.Field(alias="windowSeconds")
+        int,
+        FieldMetadata(alias="windowSeconds"),
+        pydantic.Field(alias="windowSeconds", description="How long a window lasts, in seconds."),
     ]
+    """
+    How long a window lasts, in seconds.
+    """
+
     with_payment_method: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="withPaymentMethod"), pydantic.Field(alias="withPaymentMethod")
+        typing.Optional[int],
+        FieldMetadata(alias="withPaymentMethod"),
+        pydantic.Field(
+            alias="withPaymentMethod",
+            description="On the `free` policy, the limit the credential gets once the billing account has a payment method.",
+        ),
     ] = None
+    """
+    On the `free` policy, the limit the credential gets once the billing account has a payment method.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

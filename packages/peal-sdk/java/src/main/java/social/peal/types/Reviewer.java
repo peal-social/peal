@@ -47,11 +47,17 @@ public final class Reviewer {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What kind of reviewer this is.
+     */
     @JsonProperty("kind")
     public ReviewerKind getKind() {
         return kind;
     }
 
+    /**
+     * @return The id of the review link a visitor came through. Null for other reviewers, and to whoever reads through a review link.
+     */
     @JsonIgnore
     public Optional<String> getLinkId() {
         if (linkId == null) {
@@ -60,6 +66,9 @@ public final class Reviewer {
         return linkId;
     }
 
+    /**
+     * @return A member's name, or the name a visitor gave. Null for an API key, for a member who is gone, and for a visitor's name once Peal no longer keeps it (24 months).
+     */
     @JsonIgnore
     public Optional<String> getName() {
         if (name == null) {
@@ -68,6 +77,9 @@ public final class Reviewer {
         return name;
     }
 
+    /**
+     * @return The member's user id. Null for other reviewers, for a member who is gone, and to whoever reads through a review link.
+     */
     @JsonIgnore
     public Optional<String> getUserId() {
         if (userId == null) {
@@ -127,6 +139,9 @@ public final class Reviewer {
     }
 
     public interface KindStage {
+        /**
+         * <p>What kind of reviewer this is.</p>
+         */
         _FinalStage kind(@NotNull ReviewerKind kind);
 
         Builder from(Reviewer other);
@@ -139,18 +154,27 @@ public final class Reviewer {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The id of the review link a visitor came through. Null for other reviewers, and to whoever reads through a review link.</p>
+         */
         _FinalStage linkId(Optional<String> linkId);
 
         _FinalStage linkId(String linkId);
 
         _FinalStage linkId(Nullable<String> linkId);
 
+        /**
+         * <p>A member's name, or the name a visitor gave. Null for an API key, for a member who is gone, and for a visitor's name once Peal no longer keeps it (24 months).</p>
+         */
         _FinalStage name(Optional<String> name);
 
         _FinalStage name(String name);
 
         _FinalStage name(Nullable<String> name);
 
+        /**
+         * <p>The member's user id. Null for other reviewers, for a member who is gone, and to whoever reads through a review link.</p>
+         */
         _FinalStage userId(Optional<String> userId);
 
         _FinalStage userId(String userId);
@@ -181,6 +205,10 @@ public final class Reviewer {
             return this;
         }
 
+        /**
+         * <p>What kind of reviewer this is.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("kind")
         public _FinalStage kind(@NotNull ReviewerKind kind) {
@@ -188,6 +216,10 @@ public final class Reviewer {
             return this;
         }
 
+        /**
+         * <p>The member's user id. Null for other reviewers, for a member who is gone, and to whoever reads through a review link.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage userId(Nullable<String> userId) {
             if (userId.isNull()) {
@@ -200,12 +232,19 @@ public final class Reviewer {
             return this;
         }
 
+        /**
+         * <p>The member's user id. Null for other reviewers, for a member who is gone, and to whoever reads through a review link.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage userId(String userId) {
             this.userId = Optional.ofNullable(userId);
             return this;
         }
 
+        /**
+         * <p>The member's user id. Null for other reviewers, for a member who is gone, and to whoever reads through a review link.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "userId", nulls = Nulls.SKIP)
         public _FinalStage userId(Optional<String> userId) {
@@ -213,6 +252,10 @@ public final class Reviewer {
             return this;
         }
 
+        /**
+         * <p>A member's name, or the name a visitor gave. Null for an API key, for a member who is gone, and for a visitor's name once Peal no longer keeps it (24 months).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage name(Nullable<String> name) {
             if (name.isNull()) {
@@ -225,12 +268,19 @@ public final class Reviewer {
             return this;
         }
 
+        /**
+         * <p>A member's name, or the name a visitor gave. Null for an API key, for a member who is gone, and for a visitor's name once Peal no longer keeps it (24 months).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage name(String name) {
             this.name = Optional.ofNullable(name);
             return this;
         }
 
+        /**
+         * <p>A member's name, or the name a visitor gave. Null for an API key, for a member who is gone, and for a visitor's name once Peal no longer keeps it (24 months).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "name", nulls = Nulls.SKIP)
         public _FinalStage name(Optional<String> name) {
@@ -238,6 +288,10 @@ public final class Reviewer {
             return this;
         }
 
+        /**
+         * <p>The id of the review link a visitor came through. Null for other reviewers, and to whoever reads through a review link.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage linkId(Nullable<String> linkId) {
             if (linkId.isNull()) {
@@ -250,12 +304,19 @@ public final class Reviewer {
             return this;
         }
 
+        /**
+         * <p>The id of the review link a visitor came through. Null for other reviewers, and to whoever reads through a review link.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage linkId(String linkId) {
             this.linkId = Optional.ofNullable(linkId);
             return this;
         }
 
+        /**
+         * <p>The id of the review link a visitor came through. Null for other reviewers, and to whoever reads through a review link.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "linkId", nulls = Nulls.SKIP)
         public _FinalStage linkId(Optional<String> linkId) {

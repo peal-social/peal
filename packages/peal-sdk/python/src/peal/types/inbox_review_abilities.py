@@ -8,9 +8,24 @@ from .inbox_ability_standing import InboxAbilityStanding
 
 
 class InboxReviewAbilities(UniversalBaseModel):
-    read: InboxAbilityStanding
-    reply: InboxAbilityStanding
-    withdraw: InboxAbilityStanding
+    """
+    What a location's channel can do about its reviews: read them, answer one, delete the location's reply.
+    """
+
+    read: InboxAbilityStanding = pydantic.Field()
+    """
+    Whether Peal can read the location's reviews.
+    """
+
+    reply: InboxAbilityStanding = pydantic.Field()
+    """
+    Whether the location can answer a review from Peal.
+    """
+
+    withdraw: InboxAbilityStanding = pydantic.Field()
+    """
+    Whether the location's reply to a review can be deleted from Peal.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

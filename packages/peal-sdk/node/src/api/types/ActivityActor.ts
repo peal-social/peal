@@ -2,6 +2,9 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * Who asked: a member (`user`), or a key (`apiKey`). A connect link stands for whoever held the link's address, who is never named.
+ */
 export type ActivityActor = 
     | Peal.ActivityActor.User
     | Peal.ActivityActor.ApiKey;

@@ -113,7 +113,7 @@ class CapabilitiesClient
      * );
      * ```
      *
-     * @param string $channelId
+     * @param string $channelId The channel's id, as `channels.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

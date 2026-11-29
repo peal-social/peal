@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// BadRequest
+/// </summary>
 [Serializable]
 public record EffectHttpApiErrorBadRequestEncoded : IJsonOnDeserialized
 {
@@ -11,6 +14,9 @@ public record EffectHttpApiErrorBadRequestEncoded : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The kind of object, always `BadRequest`.
+    /// </summary>
     [JsonPropertyName("_tag")]
     public required EffectHttpApiErrorBadRequestEncodedTag Tag { get; set; }
 

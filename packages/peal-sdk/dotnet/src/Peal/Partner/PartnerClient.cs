@@ -1270,7 +1270,9 @@ public partial class PartnerClient : IPartnerClient
     /// Creates a workspace for one of the partner's customers: it has no members, shares the plan of the partner's home workspace, and the partner's keys act in it. `externalId`, the partner's own id for its customer, is unique among the partner's workspaces: a second workspace with it answers 409 `ExternalIdTaken` with the id of the one that has it, so a creation sent twice never makes two. Send an `Idempotency-Key` header (any text of your choosing, at most 255 characters, such as a UUID) to make a request safe to send again: within 24 hours, the same key with the same body answers the workspace the first request made, as it now stands, and makes no other; the same key with another body is refused (`IdempotencyKeyReused`), and answers `WorkspaceNotFound` once that workspace was deleted. Keys are kept per partner, as digests. Needs the scope workspaces:write. Takes a partner key (`Authorization: Bearer peal_partner_…`): any other credential answers 403.
     /// </summary>
     /// <example><code>
-    /// await client.Partner.CreateWorkspaceAsync(new NewCustomerWorkspace { Name = "name" });
+    /// await client.Partner.CreateWorkspaceAsync(
+    ///     new NewCustomerWorkspace { ExternalId = "cust_4821", Name = "Harbour Coffee" }
+    /// );
     /// </code></example>
     public WithRawResponseTask<CustomerWorkspace> CreateWorkspaceAsync(
         NewCustomerWorkspace request,
@@ -1326,7 +1328,7 @@ public partial class PartnerClient : IPartnerClient
     /// </summary>
     /// <example><code>
     /// await client.Partner.UpdateWorkspaceAsync(
-    ///     new CustomerWorkspaceChange { WorkspaceId = "workspaceId" }
+    ///     new CustomerWorkspaceChange { WorkspaceId = "workspaceId", Name = "Harbour Coffee Roasters" }
     /// );
     /// </code></example>
     public WithRawResponseTask<CustomerWorkspace> UpdateWorkspaceAsync(
@@ -1349,7 +1351,7 @@ public partial class PartnerClient : IPartnerClient
     ///     {
     ///         WorkspaceId = "workspaceId",
     ///         ChannelId = "channelId",
-    ///         ToWorkspaceId = "toWorkspaceId",
+    ///         ToWorkspaceId = "3d6f9b2e-4a7c-4e1d-8f3b-5c7e9a1d3f6b",
     ///     }
     /// );
     /// </code></example>

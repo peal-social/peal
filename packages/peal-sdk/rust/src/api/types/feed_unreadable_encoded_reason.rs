@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// `unreachable`: the address gave no answer Peal could use. `notAFeed`: it gave something other than RSS 2.0, Atom 1.0 or JSON Feed 1.1. `tooLarge`: its body is larger than Peal reads.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FeedUnreadableEncodedReason {

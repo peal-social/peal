@@ -1819,7 +1819,7 @@ public partial class ApprovalsClient : IApprovalsClient
     /// </summary>
     /// <example><code>
     /// await client.Approvals.UpdateSettingsAsync(
-    ///     new ReviewSettings { ApprovalPolicy = ApprovalPolicy.Never }
+    ///     new ReviewSettings { ApprovalPolicy = ApprovalPolicy.ContributorsAndApplications }
     /// );
     /// </code></example>
     public WithRawResponseTask<ReviewSettings> UpdateSettingsAsync(
@@ -1870,7 +1870,18 @@ public partial class ApprovalsClient : IApprovalsClient
     /// Comments on a post, starts a thread about one of its channels or some words of its text there, or answers a thread. The text is kept as plain text, 2000 characters at most, without control characters. Those who follow the post are told. Needs post:create or post:approve, and is refused to staff acting as a member.
     /// </summary>
     /// <example><code>
-    /// await client.Approvals.CommentAsync(new NewComment { PostId = "postId", Text = "text" });
+    /// await client.Approvals.CommentAsync(
+    ///     new NewComment
+    ///     {
+    ///         PostId = "postId",
+    ///         Anchor = new NewCommentAnchor
+    ///         {
+    ///             ChannelId = "019a4c20-3d1e-7a42-8b6f-2c9d4e7a1b05",
+    ///             Selection = new NewCommentAnchorSelection { Quote = "winter blend", Start = 8 },
+    ///         },
+    ///         Text = "Can we say which days it is on sale?",
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<ReviewComment> CommentAsync(
         NewComment request,
@@ -1915,8 +1926,8 @@ public partial class ApprovalsClient : IApprovalsClient
     ///     new ApprovalDecision
     ///     {
     ///         PostId = "postId",
-    ///         ApprovalId = "approvalId",
-    ///         SubjectHash = "subjectHash",
+    ///         ApprovalId = "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+    ///         SubjectHash = "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e",
     ///     }
     /// );
     /// </code></example>
@@ -1939,9 +1950,9 @@ public partial class ApprovalsClient : IApprovalsClient
     ///     new ChangesRequest
     ///     {
     ///         PostId = "postId",
-    ///         ApprovalId = "approvalId",
-    ///         SubjectHash = "subjectHash",
-    ///         Comment = "comment",
+    ///         ApprovalId = "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+    ///         SubjectHash = "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e",
+    ///         Comment = "Please add the opening hours to the last line.",
     ///     }
     /// );
     /// </code></example>
@@ -1978,7 +1989,12 @@ public partial class ApprovalsClient : IApprovalsClient
     /// </summary>
     /// <example><code>
     /// await client.Approvals.CreateLinkAsync(
-    ///     new NewReviewLink { PostId = "postId", Access = ReviewLinkAccess.View }
+    ///     new NewReviewLink
+    ///     {
+    ///         PostId = "postId",
+    ///         Access = ReviewLinkAccess.Comment,
+    ///         ExpiresInHours = 336,
+    ///     }
     /// );
     /// </code></example>
     public WithRawResponseTask<CreatedReviewLink> CreateLinkAsync(

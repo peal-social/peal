@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A text's length in one of the units a platform counts in, and its limit.
+/// </summary>
 [Serializable]
 public record TextCount : IJsonOnDeserialized
 {
@@ -11,12 +14,21 @@ public record TextCount : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The text's length, counted in `unit`.
+    /// </summary>
     [JsonPropertyName("length")]
     public required int Length { get; set; }
 
+    /// <summary>
+    /// The most the platform takes, in the same unit.
+    /// </summary>
     [JsonPropertyName("maximum")]
     public required int Maximum { get; set; }
 
+    /// <summary>
+    /// What is counted.
+    /// </summary>
     [JsonPropertyName("unit")]
     public required TextUnit Unit { get; set; }
 

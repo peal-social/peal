@@ -10,6 +10,7 @@ import (
 	os "os"
 	testing "testing"
 
+	peal "github.com/peal-social/peal/packages/peal-sdk/go"
 	automations "github.com/peal-social/peal/packages/peal-sdk/go/automations"
 	client "github.com/peal-social/peal/packages/peal-sdk/go/client"
 	option "github.com/peal-social/peal/packages/peal-sdk/go/option"
@@ -113,7 +114,16 @@ func TestAutomationsFollowUpsCreateWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &automations.NewFollowUpRule{
-		Likes: 1,
+		Comment: peal.String(
+			"Thank you all for reading! The winter blend is in shops this week.",
+		),
+		Likes: 50,
+		PostID: peal.String(
+			"019a8e47-1b2c-7d53-a4e6-3c9d5b8f0e27",
+		),
+		Repost: peal.Bool(
+			true,
+		),
 	}
 	_, invocationErr := client.Automations.FollowUps.Create(
 		context.TODO(),
@@ -214,6 +224,12 @@ func TestAutomationsFollowUpsUpdateWithWireMock(
 	)
 	request := &automations.FollowUpRuleChange{
 		RuleID: "ruleId",
+		Likes: peal.Int(
+			100,
+		),
+		Paused: peal.Bool(
+			false,
+		),
 	}
 	_, invocationErr := client.Automations.FollowUps.Update(
 		context.TODO(),

@@ -9,19 +9,19 @@ use Peal\Core\Types\ArrayType;
 class PostWarningChannelsDropped extends JsonSerializableType
 {
     /**
-     * @var array<string> $channelIds
+     * @var array<string> $channelIds The ids of the channels left out, which are no longer connected.
      */
     #[JsonProperty('channelIds'), ArrayType(['string'])]
     public array $channelIds;
 
     /**
-     * @var string $channelSetId
+     * @var string $channelSetId The id of the channel set they belong to.
      */
     #[JsonProperty('channelSetId')]
     public string $channelSetId;
 
     /**
-     * @var string $channelSetName
+     * @var string $channelSetName The channel set's name.
      */
     #[JsonProperty('channelSetName')]
     public string $channelSetName;

@@ -3,6 +3,8 @@
 import * as Peal from "../index.js";
 
 export interface AccountStandingRead {
+    /** Why the account cannot post now. Null when it can. */
     blocked: Peal.TikTokBlock | null;
+    /** What the account narrows in its platform's rules. */
     restrictions: Peal.AccountRestriction[];
 }

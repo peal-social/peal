@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// How an Instagram trial reel graduates to the account's followers: by hand (`manual`), or by its performance.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum InstagramTrialReel {

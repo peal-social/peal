@@ -57,7 +57,8 @@ class VoiceoversClient
      * ```php
      * $client->media->voiceovers->create(
      *     new VoiceoverRequest([
-     *         'text' => 'text',
+     *         'text' => 'Our winter menu is here: three new drinks, all week long.',
+     *         'voice' => 'example-voice',
      *     ]),
      * );
      * ```

@@ -1,6 +1,5 @@
 import { Schema } from "effect";
 
-/** The name of an article's state, as its `_tag`. */
 export const ArticleStateNameSchema = Schema.Literals([
   "draft",
   "scheduled",
@@ -8,6 +7,10 @@ export const ArticleStateNameSchema = Schema.Literals([
   "published",
   "failed",
   "unconfirmed",
-]).annotate({ identifier: "ArticleStateName" });
+]).annotate({
+  description:
+    "The name of an article's state, as its `_tag`: `draft`, `scheduled`, `publishing`, `published`, `failed`, or `unconfirmed` (it may be on the site, which a member checks).",
+  identifier: "ArticleStateName",
+});
 
 export type ArticleStateName = typeof ArticleStateNameSchema.Type;

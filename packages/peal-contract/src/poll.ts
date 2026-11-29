@@ -16,24 +16,26 @@ export const maxPollChoiceLength = 200;
  */
 export const maxPollDurationMinutes = 43_829;
 
-/**
- * A poll the post asks its readers with its first part, whose text is the
- * question: its choices, in order; how many minutes it stays open; and
- * whether a reader may pick several (false when left out). It goes where
- * the platform takes one (`poll` in its capabilities: X, Mastodon,
- * Threads); scheduling refuses it anywhere else (`pollNotSupported`), and
- * whatever a platform's bounds refuse (`pollChoiceCount`,
- * `pollChoiceLength`, `pollDurationOutOfRange`, `pollMultipleChoice`,
- * `pollWithMedia`). A draft may hold it unfinished.
- */
 export const PollSchema = Schema.Struct({
   choices: Schema.Array(
     Schema.String.check(Schema.isMaxLength(maxPollChoiceLength))
-  ).check(Schema.isMaxLength(maxPollChoices)),
+  )
+    .check(Schema.isMaxLength(maxPollChoices))
+    .annotateKey({
+      description: `The choices, in order, ${String(maxPollChoices)} at most, each ${String(maxPollChoiceLength)} characters at most. Each platform's own bounds are checked when the post is scheduled.`,
+    }),
   durationMinutes: Schema.Int.check(
     Schema.isBetween({ maximum: maxPollDurationMinutes, minimum: 1 })
-  ),
-  multipleChoice: Schema.optionalKey(Schema.Boolean),
-}).annotate({ identifier: "Poll" });
+  ).annotateKey({
+    description: `How many minutes the poll stays open, from 1 to ${String(maxPollDurationMinutes)}.`,
+  }),
+  multipleChoice: Schema.optionalKey(Schema.Boolean).annotateKey({
+    description: "Whether a reader may pick several choices. Left out, false.",
+  }),
+}).annotate({
+  description:
+    "A poll the post asks its readers with its first part, whose text is the question. It goes where the platform takes one (`poll` in its capabilities: X, Mastodon, Threads); scheduling refuses it anywhere else (`pollNotSupported`), and past each of the platform's bounds. A draft may hold it unfinished.",
+  identifier: "Poll",
+});
 
 export type Poll = typeof PollSchema.Type;

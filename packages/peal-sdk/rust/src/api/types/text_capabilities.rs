@@ -1,21 +1,28 @@
 pub use crate::prelude::*;
 
+/// What a platform takes of a post's text. A count that is null is one Peal does not check, and the platform may still refuse the post.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct TextCapabilities {
+    /// Characters the platform refuses anywhere in the text.
     #[serde(rename = "forbiddenCharacters")]
     #[serde(default)]
     pub forbidden_characters: Vec<String>,
+    /// The limits on the text. Every one applies, the last one being Peal's own.
     #[serde(default)]
     pub limits: Vec<TextLimit>,
+    /// The limits on a part's text when the part shows media (a caption), in place of `limits`, the last one being Peal's own. Left out where `limits` apply with media too.
     #[serde(rename = "limitsWithMedia")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limits_with_media: Option<Vec<TextLimit>>,
+    /// The most hashtags the text may hold. Null when Peal does not check it.
     #[serde(rename = "maxHashtags")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_hashtags: Option<i64>,
+    /// The most different links the text may hold: the same link twice counts once. Null when Peal does not check it.
     #[serde(rename = "maxLinks")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_links: Option<i64>,
+    /// The most mentions the text may hold. Null when Peal does not check it.
     #[serde(rename = "maxMentions")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_mentions: Option<i64>,

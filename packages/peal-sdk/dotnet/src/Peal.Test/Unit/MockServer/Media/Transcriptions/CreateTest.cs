@@ -51,15 +51,17 @@ public class CreateTest : BaseMockServerTest
     public async Task MockServerTest_2()
     {
         const string requestJson = """
-            {}
+            {
+              "saveAsDescription": true
+            }
             """;
 
         const string mockResponse = """
             {
               "descriptionSaved": true,
-              "durationSeconds": "Infinity",
-              "language": "language",
-              "text": "text"
+              "durationSeconds": 42.5,
+              "language": "en",
+              "text": "Welcome to Harbour Coffee. Today we are trying our new winter blend."
             }
             """;
 
@@ -80,7 +82,7 @@ public class CreateTest : BaseMockServerTest
             );
 
         var response = await Client.Media.Transcriptions.CreateAsync(
-            new TranscriptionRequest { MediaId = "mediaId" }
+            new TranscriptionRequest { MediaId = "mediaId", SaveAsDescription = true }
         );
         JsonAssert.AreEqual(response, mockResponse);
     }

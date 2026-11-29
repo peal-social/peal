@@ -5,10 +5,13 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * The prices, by currency: US dollars only.
+ */
 class RateCardPrices extends JsonSerializableType
 {
     /**
-     * @var Prices $usd
+     * @var Prices $usd The prices in US dollars.
      */
     #[JsonProperty('usd')]
     public Prices $usd;

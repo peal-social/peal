@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What a channel can do with its direct messages: read its conversations, and answer one.
+ */
 export interface InboxMessageAbilities {
+    /** Whether Peal can read the channel's conversations. */
     read: Peal.InboxAbilityStanding;
+    /** Whether the account can answer a conversation from Peal. */
     send: Peal.InboxAbilityStanding;
 }

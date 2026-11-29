@@ -4,6 +4,9 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace makes no video: no provider and model are chosen for videos (`notSet`: `PUT
+    # .../assistant/models/video`), or the chosen provider's key can no longer be read (`keyUnreadable`: connect the
+    # provider again with its key). Nothing was asked or counted.
     class VideoUnavailableEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::VideoUnavailableEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

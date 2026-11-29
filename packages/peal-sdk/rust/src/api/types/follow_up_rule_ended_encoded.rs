@@ -1,16 +1,22 @@
 pub use crate::prelude::*;
 
+/// The follow-up rule ended (`reason`) and changes no more: start another one. Nothing was changed.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct FollowUpRuleEndedEncoded {
+    /// The kind of object, always `FollowUpRuleEnded`.
     #[serde(rename = "_tag")]
     pub tag: FollowUpRuleEndedEncodedTag,
+    /// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
     #[serde(rename = "requestId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// Why the follow-up rule ended.
     pub reason: FollowUpEndReason,
 }
 

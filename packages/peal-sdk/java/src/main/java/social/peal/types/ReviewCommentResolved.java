@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -19,23 +20,29 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = ReviewCommentResolved.Builder.class)
 public final class ReviewCommentResolved {
-    private final String at;
+    private final OffsetDateTime at;
 
     private final Reviewer by;
 
     private final Map<String, Object> additionalProperties;
 
-    private ReviewCommentResolved(String at, Reviewer by, Map<String, Object> additionalProperties) {
+    private ReviewCommentResolved(OffsetDateTime at, Reviewer by, Map<String, Object> additionalProperties) {
         this.at = at;
         this.by = by;
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When the thread was resolved, in UTC (ISO 8601).
+     */
     @JsonProperty("at")
-    public String getAt() {
+    public OffsetDateTime getAt() {
         return at;
     }
 
+    /**
+     * @return Who resolved the thread.
+     */
     @JsonProperty("by")
     public Reviewer getBy() {
         return by;
@@ -71,12 +78,18 @@ public final class ReviewCommentResolved {
     }
 
     public interface AtStage {
-        ByStage at(@NotNull String at);
+        /**
+         * <p>When the thread was resolved, in UTC (ISO 8601).</p>
+         */
+        ByStage at(@NotNull OffsetDateTime at);
 
         Builder from(ReviewCommentResolved other);
     }
 
     public interface ByStage {
+        /**
+         * <p>Who resolved the thread.</p>
+         */
         _FinalStage by(@NotNull Reviewer by);
     }
 
@@ -90,7 +103,7 @@ public final class ReviewCommentResolved {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements AtStage, ByStage, _FinalStage {
-        private String at;
+        private OffsetDateTime at;
 
         private Reviewer by;
 
@@ -105,13 +118,21 @@ public final class ReviewCommentResolved {
             return this;
         }
 
+        /**
+         * <p>When the thread was resolved, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("at")
-        public ByStage at(@NotNull String at) {
+        public ByStage at(@NotNull OffsetDateTime at) {
             this.at = Objects.requireNonNull(at, "at must not be null");
             return this;
         }
 
+        /**
+         * <p>Who resolved the thread.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("by")
         public _FinalStage by(@NotNull Reviewer by) {

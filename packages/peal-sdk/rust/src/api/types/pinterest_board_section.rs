@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A section of a Pinterest board: `boardSectionId` takes its `id`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PinterestBoardSection {
+    /// The section's id on Pinterest, which `boardSectionId` takes.
     #[serde(default)]
     pub id: String,
+    /// The section's name.
     #[serde(default)]
     pub name: String,
 }

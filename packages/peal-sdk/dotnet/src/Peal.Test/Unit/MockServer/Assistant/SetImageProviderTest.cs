@@ -25,7 +25,7 @@ public class SetImageProviderTest : BaseMockServerTest
               "keyUnreadable": true,
               "model": "model",
               "provider": "openai",
-              "updatedAt": "updatedAt"
+              "updatedAt": "2024-01-15T09:30:00.000Z"
             }
             """;
 
@@ -62,18 +62,21 @@ public class SetImageProviderTest : BaseMockServerTest
     {
         const string requestJson = """
             {
-              "model": "model"
+              "apiKey": "sk-synthetic-image-key",
+              "baseUrl": "https://images.example.com/v1",
+              "model": "example-image-model",
+              "provider": "openai-compatible"
             }
             """;
 
         const string mockResponse = """
             {
-              "baseUrl": "baseUrl",
+              "baseUrl": "https://images.example.com/v1",
               "keySet": true,
-              "keyUnreadable": true,
-              "model": "model",
-              "provider": "openai",
-              "updatedAt": "updatedAt"
+              "keyUnreadable": false,
+              "model": "example-image-model",
+              "provider": "openai-compatible",
+              "updatedAt": "2026-11-02T16:50:00.000Z"
             }
             """;
 
@@ -94,7 +97,13 @@ public class SetImageProviderTest : BaseMockServerTest
             );
 
         var response = await Client.Assistant.SetImageProviderAsync(
-            new ImageProviderChange { Model = "model" }
+            new ImageProviderChange
+            {
+                ApiKey = "sk-synthetic-image-key",
+                BaseUrl = "https://images.example.com/v1",
+                Model = "example-image-model",
+                Provider = AiImageProvider.OpenaiCompatible,
+            }
         );
         JsonAssert.AreEqual(response, mockResponse);
     }

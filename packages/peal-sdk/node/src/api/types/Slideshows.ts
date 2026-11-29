@@ -2,6 +2,10 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The slide video jobs the workspace asked for.
+ */
 export interface Slideshows {
+    /** The jobs, newest first, 50 at most. */
     slideshows: Peal.Slideshow[];
 }

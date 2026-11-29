@@ -5,92 +5,97 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 use Peal\Core\Types\ArrayType;
+use DateTime;
+use Peal\Core\Types\Date;
 
+/**
+ * When one channel's posts did best over a range, by weekday and hour: a description of its past, never a prediction.
+ */
 class BestTimes extends JsonSerializableType
 {
     /**
-     * @var array<BestTimesHour> $best
+     * @var array<BestTimesHour> $best The best hours, 5 at most, by median then by posts; empty when the range has too few posts.
      */
     #[JsonProperty('best'), ArrayType([BestTimesHour::class])]
     public array $best;
 
     /**
-     * @var array<BestTimesHour> $buckets
+     * @var array<BestTimesHour> $buckets Every weekday and hour with a post, by weekday then hour.
      */
     #[JsonProperty('buckets'), ArrayType([BestTimesHour::class])]
     public array $buckets;
 
     /**
-     * @var string $channelId
+     * @var string $channelId The channel's id, as `channels.list` answers it.
      */
     #[JsonProperty('channelId')]
     public string $channelId;
 
     /**
-     * @var bool $counted
+     * @var bool $counted Whether the platform gives any of likes, reposts, replies and quotes.
      */
     #[JsonProperty('counted')]
     public bool $counted;
 
     /**
-     * @var int $days
+     * @var int $days How many days were read: those asked, or fewer where the platform lets Peal keep less.
      */
     #[JsonProperty('days')]
     public int $days;
 
     /**
-     * @var bool $enough
+     * @var bool $enough Whether the range holds enough posts to rank its hours.
      */
     #[JsonProperty('enough')]
     public bool $enough;
 
     /**
-     * @var string $from
+     * @var DateTime $from The range's first day.
      */
-    #[JsonProperty('from')]
-    public string $from;
+    #[JsonProperty('from'), Date(Date::TYPE_DATE)]
+    public DateTime $from;
 
     /**
-     * @var int $minimumPosts
+     * @var int $minimumPosts The fewest posts the range needs for its hours to be ranked.
      */
     #[JsonProperty('minimumPosts')]
     public int $minimumPosts;
 
     /**
-     * @var int $minimumPostsPerHour
+     * @var int $minimumPostsPerHour The fewest posts an hour needs to have a median.
      */
     #[JsonProperty('minimumPostsPerHour')]
     public int $minimumPostsPerHour;
 
     /**
-     * @var value-of<Platform> $platform
+     * @var value-of<Platform> $platform The channel's platform.
      */
     #[JsonProperty('platform')]
     public string $platform;
 
     /**
-     * @var int $posts
+     * @var int $posts How many posts were weighed.
      */
     #[JsonProperty('posts')]
     public int $posts;
 
     /**
-     * @var int $recent
+     * @var int $recent How many posts were left out because they went live less than 48 hours ago.
      */
     #[JsonProperty('recent')]
     public int $recent;
 
     /**
-     * @var string $timeZone
+     * @var string $timeZone The IANA time zone the days run in, such as Europe/Paris.
      */
     #[JsonProperty('timeZone')]
     public string $timeZone;
 
     /**
-     * @var string $to
+     * @var DateTime $to The range's last day, included.
      */
-    #[JsonProperty('to')]
-    public string $to;
+    #[JsonProperty('to'), Date(Date::TYPE_DATE)]
+    public DateTime $to;
 
     /**
      * @param array{
@@ -100,14 +105,14 @@ class BestTimes extends JsonSerializableType
      *   counted: bool,
      *   days: int,
      *   enough: bool,
-     *   from: string,
+     *   from: DateTime,
      *   minimumPosts: int,
      *   minimumPostsPerHour: int,
      *   platform: value-of<Platform>,
      *   posts: int,
      *   recent: int,
      *   timeZone: string,
-     *   to: string,
+     *   to: DateTime,
      * } $values
      */
     public function __construct(

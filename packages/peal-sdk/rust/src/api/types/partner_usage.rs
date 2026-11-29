@@ -1,11 +1,15 @@
 pub use crate::prelude::*;
 
+/// What a partner account holds now, and what it held each of the last 35 days.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PartnerUsage {
+    /// How many channels are connected across the partner's workspaces and its home workspace, which one plan holds together.
     #[serde(default)]
     pub channels: i64,
+    /// What the partner held at the end of each of the last 35 days.
     #[serde(default)]
     pub days: Vec<PartnerUsageDay>,
+    /// How many workspaces the partner owns.
     #[serde(default)]
     pub workspaces: i64,
 }

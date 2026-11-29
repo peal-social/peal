@@ -1,10 +1,13 @@
 pub use crate::prelude::*;
 
+/// What the new thread is about: the post on one channel, or some words of its text there. Leave it out for a comment on the whole post, and for an answer.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct NewCommentAnchor {
+    /// The id of one of the post's channels, whose version of the post the thread is about.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// Some words of the post's text on the channel. Leave it out for a thread about the post on that channel as a whole.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub selection: Option<NewCommentAnchorSelection>,
 }

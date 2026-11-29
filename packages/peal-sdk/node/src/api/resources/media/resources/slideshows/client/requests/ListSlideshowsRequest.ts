@@ -7,5 +7,6 @@ import * as Peal from "../../../../../../index.js";
  *     {}
  */
 export interface ListSlideshowsRequest {
+    /** Only the jobs in this status. */
     status?: Peal.SlideshowStatus;
 }

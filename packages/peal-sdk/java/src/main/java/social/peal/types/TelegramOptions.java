@@ -33,11 +33,17 @@ public final class TelegramOptions {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return False sends a text alone without its link's preview; a part with media shows none whatever it says. Left out, the preview is shown.
+     */
     @JsonProperty("linkPreview")
     public Optional<Boolean> getLinkPreview() {
         return linkPreview;
     }
 
+    /**
+     * @return Sends the message with a notification that makes no sound.
+     */
     @JsonProperty("silent")
     public Optional<Boolean> getSilent() {
         return silent;
@@ -88,6 +94,9 @@ public final class TelegramOptions {
             return this;
         }
 
+        /**
+         * <p>False sends a text alone without its link's preview; a part with media shows none whatever it says. Left out, the preview is shown.</p>
+         */
         @JsonSetter(value = "linkPreview", nulls = Nulls.SKIP)
         public Builder linkPreview(Optional<Boolean> linkPreview) {
             this.linkPreview = linkPreview;
@@ -99,6 +108,9 @@ public final class TelegramOptions {
             return this;
         }
 
+        /**
+         * <p>Sends the message with a notification that makes no sound.</p>
+         */
         @JsonSetter(value = "silent", nulls = Nulls.SKIP)
         public Builder silent(Optional<Boolean> silent) {
             this.silent = silent;

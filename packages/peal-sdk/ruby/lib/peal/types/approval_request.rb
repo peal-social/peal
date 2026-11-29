@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A request for a post to go out at a time, in a workspace where it needs an approval first, and what was decided:
+    # the record of who approved what, and when.
     class ApprovalRequest < Internal::Types::Model
       field :decision, -> { Peal::Types::ApprovalRequestDecision }, optional: false, nullable: true
 

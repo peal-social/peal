@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A change that could break a client, which the versioning policy allows only when decided on.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct BreakingChange {
+    /// What changed.
     #[serde(default)]
     pub change: String,
+    /// Why it changed, and what clients do about it.
     #[serde(default)]
     pub reason: String,
 }

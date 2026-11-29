@@ -39,7 +39,10 @@ export class UsageClient {
      * @throws {@link errors.PealTimeoutError}
      *
      * @example
-     *     await client.workspace.usage.get()
+     *     await client.workspace.usage.get({
+     *         from: "2026-11-29",
+     *         to: "2026-11-29"
+     *     })
      */
     public get(request: Peal.workspace.GetUsageRequest = {}, requestOptions?: UsageClient.RequestOptions): core.HttpResponsePromise<Peal.WorkspaceUsageReport> {
         return core.HttpResponsePromise.fromPromise(this.__get(request, requestOptions));
@@ -48,8 +51,8 @@ export class UsageClient {
     private async __get(request: Peal.workspace.GetUsageRequest = {}, requestOptions?: UsageClient.RequestOptions): Promise<core.WithRawResponse<Peal.WorkspaceUsageReport>> {
         const { "from": from_, to } = request;
         const _queryParams: Record<string, unknown> = {
-            from: from_,
-            to
+            from: from_ != null ? from_ : undefined,
+            to: to != null ? to : undefined
         };
         const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
         let _headers: core.Fetcher.Args["headers"] = mergeHeaders(_authRequest.headers, this._options?.headers, mergeOnlyDefinedHeaders({ "Peal-Version": requestOptions?.pealVersion ?? "2026-11-09", "Peal-Workspace": requestOptions?.workspace ?? this._options?.workspace }), requestOptions?.headers);
@@ -101,7 +104,10 @@ export class UsageClient {
      * @throws {@link errors.PealTimeoutError}
      *
      * @example
-     *     await client.workspace.usage.partner()
+     *     await client.workspace.usage.partner({
+     *         from: "2026-11-29",
+     *         to: "2026-11-29"
+     *     })
      */
     public partner(request: Peal.workspace.PartnerUsageRequest = {}, requestOptions?: UsageClient.RequestOptions): core.HttpResponsePromise<Peal.PartnerUsageReport> {
         return core.HttpResponsePromise.fromPromise(this.__partner(request, requestOptions));
@@ -111,9 +117,9 @@ export class UsageClient {
         const { before, "from": from_, limit, to } = request;
         const _queryParams: Record<string, unknown> = {
             before,
-            from: from_,
+            from: from_ != null ? from_ : undefined,
             limit,
-            to
+            to: to != null ? to : undefined
         };
         const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
         let _headers: core.Fetcher.Args["headers"] = mergeHeaders(_authRequest.headers, this._options?.headers, mergeOnlyDefinedHeaders({ "Peal-Version": requestOptions?.pealVersion ?? "2026-11-09", "Peal-Workspace": requestOptions?.workspace ?? this._options?.workspace }), requestOptions?.headers);

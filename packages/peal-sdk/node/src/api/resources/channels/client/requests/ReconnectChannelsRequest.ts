@@ -9,7 +9,10 @@ import * as Peal from "../../../../index.js";
  *     }
  */
 export interface ReconnectChannelsRequest {
+    /** The channel's id, as `channels.list` answers it. */
     channelId: string;
+    /** `true` also asks the account for its direct messages, where the platform asks for them apart. `false` when left out. */
     messages?: Peal.ReconnectChannelsRequestMessages;
+    /** `true` also asks to repost the account's own posts, where the platform asks for that apart (Bluesky). `false` when left out. */
     reposts?: Peal.ReconnectChannelsRequestReposts;
 }

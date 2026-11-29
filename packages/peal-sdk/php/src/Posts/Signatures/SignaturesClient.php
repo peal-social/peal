@@ -111,8 +111,10 @@ class SignaturesClient
      * ```php
      * $client->posts->signatures->create(
      *     new SignatureDetails([
-     *         'name' => 'name',
-     *         'text' => 'text',
+     *         'isDefault' => true,
+     *         'name' => 'Shop footer',
+     *         'scope' => SignatureScope::workspace(new SignatureScopeWorkspace([])),
+     *         'text' => 'Harbour Coffee, 12 Quay Street. Open daily from 7am.',
      *     ]),
      * );
      * ```
@@ -173,14 +175,16 @@ class SignaturesClient
      *     'signatureId',
      *     new UpdateSignaturesRequest([
      *         'body' => new SignatureDetails([
-     *             'name' => 'name',
-     *             'text' => 'text',
+     *             'isDefault' => true,
+     *             'name' => 'Shop footer',
+     *             'scope' => SignatureScope::workspace(new SignatureScopeWorkspace([])),
+     *             'text' => 'Harbour Coffee, 12 Quay Street. Open daily from 7am.',
      *         ]),
      *     ]),
      * );
      * ```
      *
-     * @param string $signatureId
+     * @param string $signatureId The signature's id, as `posts.signatures.list` answers it.
      * @param UpdateSignaturesRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -237,7 +241,7 @@ class SignaturesClient
      * );
      * ```
      *
-     * @param string $signatureId
+     * @param string $signatureId The signature's id, as `posts.signatures.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

@@ -11,17 +11,58 @@ from .article_site_status import ArticleSiteStatus
 
 
 class ArticleInput(UniversalBaseModel):
-    body: ArticleBody
-    categories: typing.Optional[typing.List[str]] = None
+    """
+    What an article says, and how it lands on the site.
+    """
+
+    body: ArticleBody = pydantic.Field()
+    """
+    The article's body.
+    """
+
+    categories: typing.Optional[typing.List[str]] = pydantic.Field(default=None)
+    """
+    The categories' names, as the site shows them: 20 at most, of 200 characters each. The site finds each whatever its case, or makes it (a category, when the account may manage them).
+    """
+
     cover_media_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="coverMediaId"), pydantic.Field(alias="coverMediaId")
+        typing.Optional[str],
+        FieldMetadata(alias="coverMediaId"),
+        pydantic.Field(
+            alias="coverMediaId",
+            description="The id of an image of the workspace's library, the post's featured image on the site. Null or left out, none.",
+        ),
     ] = None
-    excerpt: typing.Optional[str] = None
+    """
+    The id of an image of the workspace's library, the post's featured image on the site. Null or left out, none.
+    """
+
+    excerpt: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    A short summary the site shows with the post, as plain text, 1000 characters at most. Null or left out, none.
+    """
+
     site_status: typing_extensions.Annotated[
-        typing.Optional[ArticleSiteStatus], FieldMetadata(alias="siteStatus"), pydantic.Field(alias="siteStatus")
+        typing.Optional[ArticleSiteStatus],
+        FieldMetadata(alias="siteStatus"),
+        pydantic.Field(
+            alias="siteStatus",
+            description="What the site makes of the article when Peal sends it. `publish` when left out.",
+        ),
     ] = None
-    tags: typing.Optional[typing.List[str]] = None
-    title: str
+    """
+    What the site makes of the article when Peal sends it. `publish` when left out.
+    """
+
+    tags: typing.Optional[typing.List[str]] = pydantic.Field(default=None)
+    """
+    The tags' names, as the site shows them: 20 at most, of 200 characters each, within what the site takes. The site finds each whatever its case, or makes it.
+    """
+
+    title: str = pydantic.Field()
+    """
+    The article's title, as plain text, 500 characters at most, or fewer when the site takes fewer. It may be blank while a draft.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

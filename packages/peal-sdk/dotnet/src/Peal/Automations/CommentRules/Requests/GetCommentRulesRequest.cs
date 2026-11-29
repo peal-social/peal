@@ -6,6 +6,9 @@ namespace Peal.Automations;
 [Serializable]
 public record GetCommentRulesRequest
 {
+    /// <summary>
+    /// The id of the comment rule.
+    /// </summary>
     [JsonIgnore]
     public required string RuleId { get; set; }
 

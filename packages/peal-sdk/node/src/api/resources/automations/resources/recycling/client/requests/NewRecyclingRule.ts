@@ -5,18 +5,28 @@ import * as Peal from "../../../../../../index.js";
 /**
  * @example
  *     {
+ *         count: 6,
  *         every: {
- *             count: 1,
- *             unit: "days"
+ *             count: 2,
+ *             unit: "weeks"
  *         },
- *         postId: "postId"
+ *         postId: "019a6c55-0f1a-7d2b-e4f5-0a6b2c7d9e74",
+ *         variants: [{
+ *                 text: "Open all summer, as before."
+ *             }]
  *     }
  */
 export interface NewRecyclingRule {
+    /** How many posts it makes in all, the source counted: from 2 to 100. Left out, the rule ends on `until`, or after 100 posts. */
     count?: number;
+    /** How long it waits from one post to the next. */
     every: Peal.RecyclingInterval;
+    /** The id of the post to repeat: scheduled, publishing or already out. */
     postId: string;
+    /** The id of the queue it places its posts on, at its first free slot from each due time. Left out, each post goes out at its due time. */
     queueId?: string;
+    /** The last day it makes a post on, as YYYY-MM-DD in the source's time zone. */
     until?: Peal.CalendarDay;
+    /** The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. None when left out. */
     variants?: Peal.RecyclingVariant[];
 }

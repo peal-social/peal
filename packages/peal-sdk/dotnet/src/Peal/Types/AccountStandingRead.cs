@@ -11,9 +11,15 @@ public record AccountStandingRead : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// Why the account cannot post now. Null when it can.
+    /// </summary>
     [JsonPropertyName("blocked")]
     public TikTokBlock? Blocked { get; set; }
 
+    /// <summary>
+    /// What the account narrows in its platform's rules.
+    /// </summary>
     [JsonPropertyName("restrictions")]
     public IEnumerable<AccountRestriction> Restrictions { get; set; } =
         new List<AccountRestriction>();

@@ -2,6 +2,10 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The changes asked of a post once it was live, newest first.
+ */
 export interface LivePostChanges {
+    /** The changes, newest first. */
     items: Peal.LivePostChange[];
 }

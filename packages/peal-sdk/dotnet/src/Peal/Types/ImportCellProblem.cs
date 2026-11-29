@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A cell of a CSV row that cannot be read, and why.
+/// </summary>
 [Serializable]
 public record ImportCellProblem : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record ImportCellProblem : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The cell's column.
+    /// </summary>
     [JsonPropertyName("column")]
     public required ImportColumn Column { get; set; }
 
+    /// <summary>
+    /// `missing`: the row needs the cell, and it is empty. `invalid`: what it holds is not valid for its column.
+    /// </summary>
     [JsonPropertyName("problem")]
     public required ImportCellProblemProblem Problem { get; set; }
 

@@ -37,6 +37,10 @@ impl MediaClient {
     ///
     /// # Arguments
     ///
+    /// * `cursor` - The `nextCursor` of the previous page, for the next one. Left out, the first page.
+    /// * `kind` - Only media of this kind. Left out, every kind.
+    /// * `limit` - How many media to answer, from 1 to 100. 30 when left out.
+    /// * `q` - Only media whose file name or description holds this text, whatever its case: 1 to 100 characters. A file added before Peal kept names is found by its description only.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -120,10 +124,10 @@ impl MediaClient {
     ///         .media
     ///         .create(
     ///             &NewUpload {
-    ///                 byte_size: 1000000,
-    ///                 content_type: "contentType".to_string(),
+    ///                 byte_size: 24117248,
+    ///                 content_type: "video/mp4".to_string(),
+    ///                 file_name: Some("opening-day.mp4".to_string()),
     ///                 alt_text: None,
-    ///                 file_name: None,
     ///             },
     ///             None,
     ///         )
@@ -180,8 +184,8 @@ impl MediaClient {
     ///         .media
     ///         .import_from_url(
     ///             &MediaImport {
-    ///                 url: "url".to_string(),
-    ///                 alt_text: None,
+    ///                 alt_text: Some("The shop front of Harbour Coffee at dawn.".to_string()),
+    ///                 url: "https://files.example.com/photos/shop-front.jpg".to_string(),
     ///             },
     ///             None,
     ///         )
@@ -216,6 +220,7 @@ impl MediaClient {
     ///
     /// # Arguments
     ///
+    /// * `media_id` - The media's id, as `media.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -264,6 +269,7 @@ impl MediaClient {
     ///
     /// # Arguments
     ///
+    /// * `media_id` - The media's id, as `media.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -312,6 +318,7 @@ impl MediaClient {
     ///
     /// # Arguments
     ///
+    /// * `media_id` - The media's id, as `media.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -335,6 +342,9 @@ impl MediaClient {
     ///         .describe(
     ///             &"mediaId".to_string(),
     ///             &MediaDescription {
+    ///                 alt_text: Some(
+    ///                     "A barista pouring milk into a flat white on a wooden counter.".to_string(),
+    ///                 ),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -371,6 +381,7 @@ impl MediaClient {
     ///
     /// # Arguments
     ///
+    /// * `media_id` - The media's id, as `media.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -416,10 +427,11 @@ impl MediaClient {
             .await
     }
 
-    /// Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+    /// Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
     ///
     /// # Arguments
     ///
+    /// * `media_id` - The media's id, as `media.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

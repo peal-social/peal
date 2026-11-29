@@ -27,6 +27,9 @@ public final class ChannelStatusDisabled {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether the channel's token stopped working while it was off. When true, turning the channel back on asks to reconnect it.
+     */
     @JsonProperty("refreshNeeded")
     public boolean getRefreshNeeded() {
         return refreshNeeded;
@@ -62,6 +65,9 @@ public final class ChannelStatusDisabled {
     }
 
     public interface RefreshNeededStage {
+        /**
+         * <p>Whether the channel's token stopped working while it was off. When true, turning the channel back on asks to reconnect it.</p>
+         */
         _FinalStage refreshNeeded(boolean refreshNeeded);
 
         Builder from(ChannelStatusDisabled other);
@@ -89,6 +95,10 @@ public final class ChannelStatusDisabled {
             return this;
         }
 
+        /**
+         * <p>Whether the channel's token stopped working while it was off. When true, turning the channel back on asks to reconnect it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("refreshNeeded")
         public _FinalStage refreshNeeded(boolean refreshNeeded) {

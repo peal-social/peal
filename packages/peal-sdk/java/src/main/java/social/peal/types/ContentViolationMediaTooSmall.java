@@ -52,31 +52,49 @@ public final class ContentViolationMediaTooSmall {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel it is about.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+     */
     @JsonProperty("part")
     public Optional<Integer> getPart() {
         return part;
     }
 
+    /**
+     * @return The channel's platform.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return The id of the image or video it is about.
+     */
     @JsonProperty("mediaId")
     public String getMediaId() {
         return mediaId;
     }
 
+    /**
+     * @return The file's size, in bytes.
+     */
     @JsonProperty("byteSize")
     public long getByteSize() {
         return byteSize;
     }
 
+    /**
+     * @return The smallest the platform takes, in bytes.
+     */
     @JsonProperty("minimum")
     public long getMinimum() {
         return minimum;
@@ -117,24 +135,39 @@ public final class ContentViolationMediaTooSmall {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the channel it is about.</p>
+         */
         PlatformStage channelId(@NotNull String channelId);
 
         Builder from(ContentViolationMediaTooSmall other);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The channel's platform.</p>
+         */
         MediaIdStage platform(@NotNull Platform platform);
     }
 
     public interface MediaIdStage {
+        /**
+         * <p>The id of the image or video it is about.</p>
+         */
         ByteSizeStage mediaId(@NotNull String mediaId);
     }
 
     public interface ByteSizeStage {
+        /**
+         * <p>The file's size, in bytes.</p>
+         */
         MinimumStage byteSize(long byteSize);
     }
 
     public interface MinimumStage {
+        /**
+         * <p>The smallest the platform takes, in bytes.</p>
+         */
         _FinalStage minimum(long minimum);
     }
 
@@ -145,6 +178,9 @@ public final class ContentViolationMediaTooSmall {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         */
         _FinalStage part(Optional<Integer> part);
 
         _FinalStage part(Integer part);
@@ -180,6 +216,10 @@ public final class ContentViolationMediaTooSmall {
             return this;
         }
 
+        /**
+         * <p>The id of the channel it is about.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public PlatformStage channelId(@NotNull String channelId) {
@@ -187,6 +227,10 @@ public final class ContentViolationMediaTooSmall {
             return this;
         }
 
+        /**
+         * <p>The channel's platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public MediaIdStage platform(@NotNull Platform platform) {
@@ -194,6 +238,10 @@ public final class ContentViolationMediaTooSmall {
             return this;
         }
 
+        /**
+         * <p>The id of the image or video it is about.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("mediaId")
         public ByteSizeStage mediaId(@NotNull String mediaId) {
@@ -201,6 +249,10 @@ public final class ContentViolationMediaTooSmall {
             return this;
         }
 
+        /**
+         * <p>The file's size, in bytes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("byteSize")
         public MinimumStage byteSize(long byteSize) {
@@ -208,6 +260,10 @@ public final class ContentViolationMediaTooSmall {
             return this;
         }
 
+        /**
+         * <p>The smallest the platform takes, in bytes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("minimum")
         public _FinalStage minimum(long minimum) {
@@ -215,12 +271,19 @@ public final class ContentViolationMediaTooSmall {
             return this;
         }
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage part(Integer part) {
             this.part = Optional.ofNullable(part);
             return this;
         }
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "part", nulls = Nulls.SKIP)
         public _FinalStage part(Optional<Integer> part) {

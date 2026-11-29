@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// A column of a CSV import, as its first line names it.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ImportColumn {

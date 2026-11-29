@@ -1426,7 +1426,7 @@ public partial class CommentsClient : ICommentsClient
     /// </summary>
     /// <example><code>
     /// await client.Inbox.Comments.ReplyAsync(
-    ///     new NewInboxReply { CommentId = "commentId", Text = "text" }
+    ///     new NewInboxReply { CommentId = "commentId", Text = "Yes, from Thursday morning." }
     /// );
     /// </code></example>
     public WithRawResponseTask<InboxReply> ReplyAsync(

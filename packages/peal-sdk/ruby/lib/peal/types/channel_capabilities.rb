@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What a post on one channel may hold: its platform's rules, and what its account narrows in them.
     class ChannelCapabilities < Internal::Types::Model
       field :account, -> { Peal::Types::AccountStanding }, optional: false, nullable: false
 

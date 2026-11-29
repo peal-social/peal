@@ -22,7 +22,9 @@ pub enum Credential {
     ApiKey {
         #[serde(rename = "expiresAt")]
         #[serde(skip_serializing_if = "Option::is_none")]
-        expires_at: Option<String>,
+        #[serde(default)]
+        #[serde(with = "crate::core::flexible_datetime::offset::option")]
+        expires_at: Option<DateTime<FixedOffset>>,
         #[serde(default)]
         id: String,
         #[serde(default)]
@@ -40,7 +42,9 @@ pub enum Credential {
     PartnerKey {
         #[serde(rename = "expiresAt")]
         #[serde(skip_serializing_if = "Option::is_none")]
-        expires_at: Option<String>,
+        #[serde(default)]
+        #[serde(with = "crate::core::flexible_datetime::offset::option")]
+        expires_at: Option<DateTime<FixedOffset>>,
         #[serde(default)]
         id: String,
         #[serde(default)]
@@ -131,7 +135,7 @@ impl Credential {
     }
 
     pub fn api_key_with_expires_at(
-        expires_at: String,
+        expires_at: DateTime<FixedOffset>,
         id: String,
         name: String,
         permissions: Vec<Permission>,
@@ -149,7 +153,7 @@ impl Credential {
     }
 
     pub fn api_key_with_start(
-        expires_at: Option<String>,
+        expires_at: Option<DateTime<FixedOffset>>,
         id: String,
         name: String,
         permissions: Vec<Permission>,
@@ -167,7 +171,7 @@ impl Credential {
     }
 
     pub fn partner_key_with_expires_at(
-        expires_at: String,
+        expires_at: DateTime<FixedOffset>,
         id: String,
         name: String,
         partner: CredentialPartner,

@@ -6,6 +6,9 @@ namespace Peal;
 [Serializable]
 public record DeleteWebhooksRequest
 {
+    /// <summary>
+    /// The endpoint's id, as `webhooks.list` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string EndpointId { get; set; }
 

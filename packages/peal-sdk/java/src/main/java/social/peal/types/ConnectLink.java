@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -32,13 +33,13 @@ public final class ConnectLink {
 
     private final List<Platform> connectedPlatforms;
 
-    private final Optional<String> completedAt;
+    private final Optional<OffsetDateTime> completedAt;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
-    private final String expiresAt;
+    private final OffsetDateTime expiresAt;
 
-    private final Optional<String> failedAt;
+    private final Optional<OffsetDateTime> failedAt;
 
     private final Optional<HostedConnectFailure> failure;
 
@@ -58,10 +59,10 @@ public final class ConnectLink {
             Optional<String> channelId,
             List<String> channelIds,
             List<Platform> connectedPlatforms,
-            Optional<String> completedAt,
-            String createdAt,
-            String expiresAt,
-            Optional<String> failedAt,
+            Optional<OffsetDateTime> completedAt,
+            OffsetDateTime createdAt,
+            OffsetDateTime expiresAt,
+            Optional<OffsetDateTime> failedAt,
             Optional<HostedConnectFailure> failure,
             String id,
             Platform platform,
@@ -85,6 +86,9 @@ public final class ConnectLink {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel the link reconnects. Null when it connects a new account.
+     */
     @JsonIgnore
     public Optional<String> getChannelId() {
         if (channelId == null) {
@@ -93,42 +97,63 @@ public final class ConnectLink {
         return channelId;
     }
 
+    /**
+     * @return The ids of the channels the link connected or reconnected: every one once <code>completed</code>, and, for a link of several platforms, those connected so far.
+     */
     @JsonProperty("channelIds")
     public List<String> getChannelIds() {
         return channelIds;
     }
 
+    /**
+     * @return The platforms of <code>platforms</code> the link connected so far.
+     */
     @JsonProperty("connectedPlatforms")
     public List<Platform> getConnectedPlatforms() {
         return connectedPlatforms;
     }
 
+    /**
+     * @return When the link was used or revoked, in UTC (ISO 8601). Null while it waits, and once it expired.
+     */
     @JsonIgnore
-    public Optional<String> getCompletedAt() {
+    public Optional<OffsetDateTime> getCompletedAt() {
         if (completedAt == null) {
             return Optional.empty();
         }
         return completedAt;
     }
 
+    /**
+     * @return When the link was created, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return When the link stops working, in UTC (ISO 8601).
+     */
     @JsonProperty("expiresAt")
-    public String getExpiresAt() {
+    public OffsetDateTime getExpiresAt() {
         return expiresAt;
     }
 
+    /**
+     * @return When the link's last sign-in failed, in UTC (ISO 8601), if one failed since it last worked. Null otherwise.
+     */
     @JsonIgnore
-    public Optional<String> getFailedAt() {
+    public Optional<OffsetDateTime> getFailedAt() {
         if (failedAt == null) {
             return Optional.empty();
         }
         return failedAt;
     }
 
+    /**
+     * @return How the link's last sign-in failed, if one failed since it last worked. Null otherwise.
+     */
     @JsonIgnore
     public Optional<HostedConnectFailure> getFailure() {
         if (failure == null) {
@@ -137,21 +162,33 @@ public final class ConnectLink {
         return failure;
     }
 
+    /**
+     * @return The connect link's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The first of <code>platforms</code>.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return Every platform the link connects, each once, in the order its page offers them.
+     */
     @JsonProperty("platforms")
     public List<Platform> getPlatforms() {
         return platforms;
     }
 
+    /**
+     * @return Where the hosted page sends people once done. Null when the link has none.
+     */
     @JsonIgnore
     public Optional<String> getReturnUrl() {
         if (returnUrl == null) {
@@ -160,6 +197,9 @@ public final class ConnectLink {
         return returnUrl;
     }
 
+    /**
+     * @return Where the link stands.
+     */
     @JsonProperty("status")
     public ConnectLinkStatus getStatus() {
         return status;
@@ -173,13 +213,13 @@ public final class ConnectLink {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("completedAt")
-    private Optional<String> _getCompletedAt() {
+    private Optional<OffsetDateTime> _getCompletedAt() {
         return completedAt;
     }
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("failedAt")
-    private Optional<String> _getFailedAt() {
+    private Optional<OffsetDateTime> _getFailedAt() {
         return failedAt;
     }
 
@@ -250,24 +290,39 @@ public final class ConnectLink {
     }
 
     public interface CreatedAtStage {
-        ExpiresAtStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the link was created, in UTC (ISO 8601).</p>
+         */
+        ExpiresAtStage createdAt(@NotNull OffsetDateTime createdAt);
 
         Builder from(ConnectLink other);
     }
 
     public interface ExpiresAtStage {
-        IdStage expiresAt(@NotNull String expiresAt);
+        /**
+         * <p>When the link stops working, in UTC (ISO 8601).</p>
+         */
+        IdStage expiresAt(@NotNull OffsetDateTime expiresAt);
     }
 
     public interface IdStage {
+        /**
+         * <p>The connect link's id.</p>
+         */
         PlatformStage id(@NotNull String id);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The first of <code>platforms</code>.</p>
+         */
         StatusStage platform(@NotNull Platform platform);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Where the link stands.</p>
+         */
         _FinalStage status(@NotNull ConnectLinkStatus status);
     }
 
@@ -278,48 +333,72 @@ public final class ConnectLink {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The id of the channel the link reconnects. Null when it connects a new account.</p>
+         */
         _FinalStage channelId(Optional<String> channelId);
 
         _FinalStage channelId(String channelId);
 
         _FinalStage channelId(Nullable<String> channelId);
 
+        /**
+         * <p>The ids of the channels the link connected or reconnected: every one once <code>completed</code>, and, for a link of several platforms, those connected so far.</p>
+         */
         _FinalStage channelIds(List<String> channelIds);
 
         _FinalStage addChannelIds(String channelIds);
 
         _FinalStage addAllChannelIds(List<String> channelIds);
 
+        /**
+         * <p>The platforms of <code>platforms</code> the link connected so far.</p>
+         */
         _FinalStage connectedPlatforms(List<Platform> connectedPlatforms);
 
         _FinalStage addConnectedPlatforms(Platform connectedPlatforms);
 
         _FinalStage addAllConnectedPlatforms(List<Platform> connectedPlatforms);
 
-        _FinalStage completedAt(Optional<String> completedAt);
+        /**
+         * <p>When the link was used or revoked, in UTC (ISO 8601). Null while it waits, and once it expired.</p>
+         */
+        _FinalStage completedAt(Optional<OffsetDateTime> completedAt);
 
-        _FinalStage completedAt(String completedAt);
+        _FinalStage completedAt(OffsetDateTime completedAt);
 
-        _FinalStage completedAt(Nullable<String> completedAt);
+        _FinalStage completedAt(Nullable<OffsetDateTime> completedAt);
 
-        _FinalStage failedAt(Optional<String> failedAt);
+        /**
+         * <p>When the link's last sign-in failed, in UTC (ISO 8601), if one failed since it last worked. Null otherwise.</p>
+         */
+        _FinalStage failedAt(Optional<OffsetDateTime> failedAt);
 
-        _FinalStage failedAt(String failedAt);
+        _FinalStage failedAt(OffsetDateTime failedAt);
 
-        _FinalStage failedAt(Nullable<String> failedAt);
+        _FinalStage failedAt(Nullable<OffsetDateTime> failedAt);
 
+        /**
+         * <p>How the link's last sign-in failed, if one failed since it last worked. Null otherwise.</p>
+         */
         _FinalStage failure(Optional<HostedConnectFailure> failure);
 
         _FinalStage failure(HostedConnectFailure failure);
 
         _FinalStage failure(Nullable<HostedConnectFailure> failure);
 
+        /**
+         * <p>Every platform the link connects, each once, in the order its page offers them.</p>
+         */
         _FinalStage platforms(List<Platform> platforms);
 
         _FinalStage addPlatforms(Platform platforms);
 
         _FinalStage addAllPlatforms(List<Platform> platforms);
 
+        /**
+         * <p>Where the hosted page sends people once done. Null when the link has none.</p>
+         */
         _FinalStage returnUrl(Optional<String> returnUrl);
 
         _FinalStage returnUrl(String returnUrl);
@@ -330,9 +409,9 @@ public final class ConnectLink {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder
             implements CreatedAtStage, ExpiresAtStage, IdStage, PlatformStage, StatusStage, _FinalStage {
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
-        private String expiresAt;
+        private OffsetDateTime expiresAt;
 
         private String id;
 
@@ -346,9 +425,9 @@ public final class ConnectLink {
 
         private Optional<HostedConnectFailure> failure = Optional.empty();
 
-        private Optional<String> failedAt = Optional.empty();
+        private Optional<OffsetDateTime> failedAt = Optional.empty();
 
-        private Optional<String> completedAt = Optional.empty();
+        private Optional<OffsetDateTime> completedAt = Optional.empty();
 
         private List<Platform> connectedPlatforms = new ArrayList<>();
 
@@ -378,20 +457,32 @@ public final class ConnectLink {
             return this;
         }
 
+        /**
+         * <p>When the link was created, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public ExpiresAtStage createdAt(@NotNull String createdAt) {
+        public ExpiresAtStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>When the link stops working, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("expiresAt")
-        public IdStage expiresAt(@NotNull String expiresAt) {
+        public IdStage expiresAt(@NotNull OffsetDateTime expiresAt) {
             this.expiresAt = Objects.requireNonNull(expiresAt, "expiresAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The connect link's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public PlatformStage id(@NotNull String id) {
@@ -399,6 +490,10 @@ public final class ConnectLink {
             return this;
         }
 
+        /**
+         * <p>The first of <code>platforms</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public StatusStage platform(@NotNull Platform platform) {
@@ -406,6 +501,10 @@ public final class ConnectLink {
             return this;
         }
 
+        /**
+         * <p>Where the link stands.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public _FinalStage status(@NotNull ConnectLinkStatus status) {
@@ -413,6 +512,10 @@ public final class ConnectLink {
             return this;
         }
 
+        /**
+         * <p>Where the hosted page sends people once done. Null when the link has none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage returnUrl(Nullable<String> returnUrl) {
             if (returnUrl.isNull()) {
@@ -425,12 +528,19 @@ public final class ConnectLink {
             return this;
         }
 
+        /**
+         * <p>Where the hosted page sends people once done. Null when the link has none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage returnUrl(String returnUrl) {
             this.returnUrl = Optional.ofNullable(returnUrl);
             return this;
         }
 
+        /**
+         * <p>Where the hosted page sends people once done. Null when the link has none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "returnUrl", nulls = Nulls.SKIP)
         public _FinalStage returnUrl(Optional<String> returnUrl) {
@@ -438,6 +548,10 @@ public final class ConnectLink {
             return this;
         }
 
+        /**
+         * <p>Every platform the link connects, each once, in the order its page offers them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllPlatforms(List<Platform> platforms) {
             if (platforms != null) {
@@ -446,12 +560,19 @@ public final class ConnectLink {
             return this;
         }
 
+        /**
+         * <p>Every platform the link connects, each once, in the order its page offers them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addPlatforms(Platform platforms) {
             this.platforms.add(platforms);
             return this;
         }
 
+        /**
+         * <p>Every platform the link connects, each once, in the order its page offers them.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "platforms", nulls = Nulls.SKIP)
         public _FinalStage platforms(List<Platform> platforms) {
@@ -462,6 +583,10 @@ public final class ConnectLink {
             return this;
         }
 
+        /**
+         * <p>How the link's last sign-in failed, if one failed since it last worked. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage failure(Nullable<HostedConnectFailure> failure) {
             if (failure.isNull()) {
@@ -474,12 +599,19 @@ public final class ConnectLink {
             return this;
         }
 
+        /**
+         * <p>How the link's last sign-in failed, if one failed since it last worked. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage failure(HostedConnectFailure failure) {
             this.failure = Optional.ofNullable(failure);
             return this;
         }
 
+        /**
+         * <p>How the link's last sign-in failed, if one failed since it last worked. Null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "failure", nulls = Nulls.SKIP)
         public _FinalStage failure(Optional<HostedConnectFailure> failure) {
@@ -487,8 +619,12 @@ public final class ConnectLink {
             return this;
         }
 
+        /**
+         * <p>When the link's last sign-in failed, in UTC (ISO 8601), if one failed since it last worked. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage failedAt(Nullable<String> failedAt) {
+        public _FinalStage failedAt(Nullable<OffsetDateTime> failedAt) {
             if (failedAt.isNull()) {
                 this.failedAt = null;
             } else if (failedAt.isEmpty()) {
@@ -499,21 +635,32 @@ public final class ConnectLink {
             return this;
         }
 
+        /**
+         * <p>When the link's last sign-in failed, in UTC (ISO 8601), if one failed since it last worked. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage failedAt(String failedAt) {
+        public _FinalStage failedAt(OffsetDateTime failedAt) {
             this.failedAt = Optional.ofNullable(failedAt);
             return this;
         }
 
+        /**
+         * <p>When the link's last sign-in failed, in UTC (ISO 8601), if one failed since it last worked. Null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "failedAt", nulls = Nulls.SKIP)
-        public _FinalStage failedAt(Optional<String> failedAt) {
+        public _FinalStage failedAt(Optional<OffsetDateTime> failedAt) {
             this.failedAt = failedAt;
             return this;
         }
 
+        /**
+         * <p>When the link was used or revoked, in UTC (ISO 8601). Null while it waits, and once it expired.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage completedAt(Nullable<String> completedAt) {
+        public _FinalStage completedAt(Nullable<OffsetDateTime> completedAt) {
             if (completedAt.isNull()) {
                 this.completedAt = null;
             } else if (completedAt.isEmpty()) {
@@ -524,19 +671,30 @@ public final class ConnectLink {
             return this;
         }
 
+        /**
+         * <p>When the link was used or revoked, in UTC (ISO 8601). Null while it waits, and once it expired.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage completedAt(String completedAt) {
+        public _FinalStage completedAt(OffsetDateTime completedAt) {
             this.completedAt = Optional.ofNullable(completedAt);
             return this;
         }
 
+        /**
+         * <p>When the link was used or revoked, in UTC (ISO 8601). Null while it waits, and once it expired.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "completedAt", nulls = Nulls.SKIP)
-        public _FinalStage completedAt(Optional<String> completedAt) {
+        public _FinalStage completedAt(Optional<OffsetDateTime> completedAt) {
             this.completedAt = completedAt;
             return this;
         }
 
+        /**
+         * <p>The platforms of <code>platforms</code> the link connected so far.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllConnectedPlatforms(List<Platform> connectedPlatforms) {
             if (connectedPlatforms != null) {
@@ -545,12 +703,19 @@ public final class ConnectLink {
             return this;
         }
 
+        /**
+         * <p>The platforms of <code>platforms</code> the link connected so far.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addConnectedPlatforms(Platform connectedPlatforms) {
             this.connectedPlatforms.add(connectedPlatforms);
             return this;
         }
 
+        /**
+         * <p>The platforms of <code>platforms</code> the link connected so far.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "connectedPlatforms", nulls = Nulls.SKIP)
         public _FinalStage connectedPlatforms(List<Platform> connectedPlatforms) {
@@ -561,6 +726,10 @@ public final class ConnectLink {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels the link connected or reconnected: every one once <code>completed</code>, and, for a link of several platforms, those connected so far.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllChannelIds(List<String> channelIds) {
             if (channelIds != null) {
@@ -569,12 +738,19 @@ public final class ConnectLink {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels the link connected or reconnected: every one once <code>completed</code>, and, for a link of several platforms, those connected so far.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addChannelIds(String channelIds) {
             this.channelIds.add(channelIds);
             return this;
         }
 
+        /**
+         * <p>The ids of the channels the link connected or reconnected: every one once <code>completed</code>, and, for a link of several platforms, those connected so far.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelIds", nulls = Nulls.SKIP)
         public _FinalStage channelIds(List<String> channelIds) {
@@ -585,6 +761,10 @@ public final class ConnectLink {
             return this;
         }
 
+        /**
+         * <p>The id of the channel the link reconnects. Null when it connects a new account.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelId(Nullable<String> channelId) {
             if (channelId.isNull()) {
@@ -597,12 +777,19 @@ public final class ConnectLink {
             return this;
         }
 
+        /**
+         * <p>The id of the channel the link reconnects. Null when it connects a new account.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelId(String channelId) {
             this.channelId = Optional.ofNullable(channelId);
             return this;
         }
 
+        /**
+         * <p>The id of the channel the link reconnects. Null when it connects a new account.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelId", nulls = Nulls.SKIP)
         public _FinalStage channelId(Optional<String> channelId) {

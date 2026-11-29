@@ -56,36 +56,57 @@ public final class LinkedInOptions {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Keeps others from resharing the post.
+     */
     @JsonProperty("disableReshare")
     public Optional<Boolean> getDisableReshare() {
         return disableReshare;
     }
 
+    /**
+     * @return The title of the document the post shows, 400 characters at most.
+     */
     @JsonProperty("documentTitle")
     public Optional<String> getDocumentTitle() {
         return documentTitle;
     }
 
+    /**
+     * @return The description of the link the post shows, 4000 characters at most.
+     */
     @JsonProperty("linkDescription")
     public Optional<String> getLinkDescription() {
         return linkDescription;
     }
 
+    /**
+     * @return The title of the link the post shows, 400 characters at most. Needed with <code>linkUrl</code>.
+     */
     @JsonProperty("linkTitle")
     public Optional<String> getLinkTitle() {
         return linkTitle;
     }
 
+    /**
+     * @return The address of a link the post shows, 2000 characters at most.
+     */
     @JsonProperty("linkUrl")
     public Optional<String> getLinkUrl() {
         return linkUrl;
     }
 
+    /**
+     * @return The company pages the post names, 30 at most.
+     */
     @JsonProperty("mentions")
     public Optional<List<LinkedInMention>> getMentions() {
         return mentions;
     }
 
+    /**
+     * @return Who sees the post.
+     */
     @JsonProperty("visibility")
     public Optional<LinkedInVisibility> getVisibility() {
         return visibility;
@@ -164,6 +185,9 @@ public final class LinkedInOptions {
             return this;
         }
 
+        /**
+         * <p>Keeps others from resharing the post.</p>
+         */
         @JsonSetter(value = "disableReshare", nulls = Nulls.SKIP)
         public Builder disableReshare(Optional<Boolean> disableReshare) {
             this.disableReshare = disableReshare;
@@ -175,6 +199,9 @@ public final class LinkedInOptions {
             return this;
         }
 
+        /**
+         * <p>The title of the document the post shows, 400 characters at most.</p>
+         */
         @JsonSetter(value = "documentTitle", nulls = Nulls.SKIP)
         public Builder documentTitle(Optional<String> documentTitle) {
             this.documentTitle = documentTitle;
@@ -186,6 +213,9 @@ public final class LinkedInOptions {
             return this;
         }
 
+        /**
+         * <p>The description of the link the post shows, 4000 characters at most.</p>
+         */
         @JsonSetter(value = "linkDescription", nulls = Nulls.SKIP)
         public Builder linkDescription(Optional<String> linkDescription) {
             this.linkDescription = linkDescription;
@@ -197,6 +227,9 @@ public final class LinkedInOptions {
             return this;
         }
 
+        /**
+         * <p>The title of the link the post shows, 400 characters at most. Needed with <code>linkUrl</code>.</p>
+         */
         @JsonSetter(value = "linkTitle", nulls = Nulls.SKIP)
         public Builder linkTitle(Optional<String> linkTitle) {
             this.linkTitle = linkTitle;
@@ -208,6 +241,9 @@ public final class LinkedInOptions {
             return this;
         }
 
+        /**
+         * <p>The address of a link the post shows, 2000 characters at most.</p>
+         */
         @JsonSetter(value = "linkUrl", nulls = Nulls.SKIP)
         public Builder linkUrl(Optional<String> linkUrl) {
             this.linkUrl = linkUrl;
@@ -219,6 +255,9 @@ public final class LinkedInOptions {
             return this;
         }
 
+        /**
+         * <p>The company pages the post names, 30 at most.</p>
+         */
         @JsonSetter(value = "mentions", nulls = Nulls.SKIP)
         public Builder mentions(Optional<List<LinkedInMention>> mentions) {
             this.mentions = mentions;
@@ -230,6 +269,9 @@ public final class LinkedInOptions {
             return this;
         }
 
+        /**
+         * <p>Who sees the post.</p>
+         */
         @JsonSetter(value = "visibility", nulls = Nulls.SKIP)
         public Builder visibility(Optional<LinkedInVisibility> visibility) {
             this.visibility = visibility;

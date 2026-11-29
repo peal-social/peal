@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -31,7 +32,7 @@ public final class TextProvider {
 
     private final AiProvider provider;
 
-    private final String updatedAt;
+    private final OffsetDateTime updatedAt;
 
     private final Map<String, Object> additionalProperties;
 
@@ -42,7 +43,7 @@ public final class TextProvider {
             TextProviderKind kind,
             String model,
             AiProvider provider,
-            String updatedAt,
+            OffsetDateTime updatedAt,
             Map<String, Object> additionalProperties) {
         this.baseUrl = baseUrl;
         this.keySet = keySet;
@@ -54,38 +55,59 @@ public final class TextProvider {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Where the provider is reached, a public HTTPS address of 2048 characters at most. The drafts go there.
+     */
     @JsonProperty("baseUrl")
     public String getBaseUrl() {
         return baseUrl;
     }
 
+    /**
+     * @return Always true: a key is stored. Peal never shows it again.
+     */
     @JsonProperty("keySet")
     public boolean getKeySet() {
         return keySet;
     }
 
+    /**
+     * @return Whether the stored key can no longer be read (the server's keys changed). It must then be typed again.
+     */
     @JsonProperty("keyUnreadable")
     public boolean getKeyUnreadable() {
         return keyUnreadable;
     }
 
+    /**
+     * @return The API the provider speaks.
+     */
     @JsonProperty("kind")
     public TextProviderKind getKind() {
         return kind;
     }
 
+    /**
+     * @return The model the provider is asked for.
+     */
     @JsonProperty("model")
     public String getModel() {
         return model;
     }
 
+    /**
+     * @return The provider by name. One saved before providers had names reads as its kind's: <code>anthropic</code>, else <code>openai-compatible</code>.
+     */
     @JsonProperty("provider")
     public AiProvider getProvider() {
         return provider;
     }
 
+    /**
+     * @return When the settings were last saved, in UTC (ISO 8601).
+     */
     @JsonProperty("updatedAt")
-    public String getUpdatedAt() {
+    public OffsetDateTime getUpdatedAt() {
         return updatedAt;
     }
 
@@ -126,33 +148,54 @@ public final class TextProvider {
     }
 
     public interface BaseUrlStage {
+        /**
+         * <p>Where the provider is reached, a public HTTPS address of 2048 characters at most. The drafts go there.</p>
+         */
         KeySetStage baseUrl(@NotNull String baseUrl);
 
         Builder from(TextProvider other);
     }
 
     public interface KeySetStage {
+        /**
+         * <p>Always true: a key is stored. Peal never shows it again.</p>
+         */
         KeyUnreadableStage keySet(boolean keySet);
     }
 
     public interface KeyUnreadableStage {
+        /**
+         * <p>Whether the stored key can no longer be read (the server's keys changed). It must then be typed again.</p>
+         */
         KindStage keyUnreadable(boolean keyUnreadable);
     }
 
     public interface KindStage {
+        /**
+         * <p>The API the provider speaks.</p>
+         */
         ModelStage kind(@NotNull TextProviderKind kind);
     }
 
     public interface ModelStage {
+        /**
+         * <p>The model the provider is asked for.</p>
+         */
         ProviderStage model(@NotNull String model);
     }
 
     public interface ProviderStage {
+        /**
+         * <p>The provider by name. One saved before providers had names reads as its kind's: <code>anthropic</code>, else <code>openai-compatible</code>.</p>
+         */
         UpdatedAtStage provider(@NotNull AiProvider provider);
     }
 
     public interface UpdatedAtStage {
-        _FinalStage updatedAt(@NotNull String updatedAt);
+        /**
+         * <p>When the settings were last saved, in UTC (ISO 8601).</p>
+         */
+        _FinalStage updatedAt(@NotNull OffsetDateTime updatedAt);
     }
 
     public interface _FinalStage {
@@ -185,7 +228,7 @@ public final class TextProvider {
 
         private AiProvider provider;
 
-        private String updatedAt;
+        private OffsetDateTime updatedAt;
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -203,6 +246,10 @@ public final class TextProvider {
             return this;
         }
 
+        /**
+         * <p>Where the provider is reached, a public HTTPS address of 2048 characters at most. The drafts go there.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("baseUrl")
         public KeySetStage baseUrl(@NotNull String baseUrl) {
@@ -210,6 +257,10 @@ public final class TextProvider {
             return this;
         }
 
+        /**
+         * <p>Always true: a key is stored. Peal never shows it again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("keySet")
         public KeyUnreadableStage keySet(boolean keySet) {
@@ -217,6 +268,10 @@ public final class TextProvider {
             return this;
         }
 
+        /**
+         * <p>Whether the stored key can no longer be read (the server's keys changed). It must then be typed again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("keyUnreadable")
         public KindStage keyUnreadable(boolean keyUnreadable) {
@@ -224,6 +279,10 @@ public final class TextProvider {
             return this;
         }
 
+        /**
+         * <p>The API the provider speaks.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("kind")
         public ModelStage kind(@NotNull TextProviderKind kind) {
@@ -231,6 +290,10 @@ public final class TextProvider {
             return this;
         }
 
+        /**
+         * <p>The model the provider is asked for.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("model")
         public ProviderStage model(@NotNull String model) {
@@ -238,6 +301,10 @@ public final class TextProvider {
             return this;
         }
 
+        /**
+         * <p>The provider by name. One saved before providers had names reads as its kind's: <code>anthropic</code>, else <code>openai-compatible</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("provider")
         public UpdatedAtStage provider(@NotNull AiProvider provider) {
@@ -245,9 +312,13 @@ public final class TextProvider {
             return this;
         }
 
+        /**
+         * <p>When the settings were last saved, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("updatedAt")
-        public _FinalStage updatedAt(@NotNull String updatedAt) {
+        public _FinalStage updatedAt(@NotNull OffsetDateTime updatedAt) {
             this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt must not be null");
             return this;
         }

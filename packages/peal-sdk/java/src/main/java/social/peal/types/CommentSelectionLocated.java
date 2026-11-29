@@ -30,11 +30,17 @@ public final class CommentSelectionLocated {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Where the words end now, just past their last character.
+     */
     @JsonProperty("end")
     public int getEnd() {
         return end;
     }
 
+    /**
+     * @return Where the words start now.
+     */
     @JsonProperty("start")
     public int getStart() {
         return start;
@@ -70,12 +76,18 @@ public final class CommentSelectionLocated {
     }
 
     public interface EndStage {
+        /**
+         * <p>Where the words end now, just past their last character.</p>
+         */
         StartStage end(int end);
 
         Builder from(CommentSelectionLocated other);
     }
 
     public interface StartStage {
+        /**
+         * <p>Where the words start now.</p>
+         */
         _FinalStage start(int start);
     }
 
@@ -104,6 +116,10 @@ public final class CommentSelectionLocated {
             return this;
         }
 
+        /**
+         * <p>Where the words end now, just past their last character.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("end")
         public StartStage end(int end) {
@@ -111,6 +127,10 @@ public final class CommentSelectionLocated {
             return this;
         }
 
+        /**
+         * <p>Where the words start now.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("start")
         public _FinalStage start(int start) {

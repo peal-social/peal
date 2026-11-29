@@ -60,7 +60,19 @@ func (c *Client) List(
 //
 // Example:
 //
-//	request := &channels.NewConnectLink{}
+//	request := &channels.NewConnectLink{
+//	    ExpiresInHours: peal.Int(
+//	        72,
+//	    ),
+//	    Locale: peal.ConnectLinkLocaleEn.Ptr(),
+//	    Platforms: []peal.Platform{
+//	        peal.PlatformInstagram,
+//	        peal.PlatformFacebook,
+//	    },
+//	    ReturnURL: peal.String(
+//	        "https://app.example.com/settings/social",
+//	    ),
+//	}
 //	_, err := client.Channels.ConnectLinks.Create(
 //	    context.TODO(),
 //	    request,

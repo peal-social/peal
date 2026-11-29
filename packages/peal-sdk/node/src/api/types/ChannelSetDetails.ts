@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A channel set's name, channels and options, as a member writes them.
+ */
 export interface ChannelSetDetails {
+    /** The ids of the set's channels, in order, 1 to 50, each once, as `channels.list` answers them. Each must be connected now. */
     channelIds: string[];
+    /** The set's name: 60 characters at most, on one line, with no spaces at either end. No other set of the workspace may have it, whatever its case. */
     name: string;
+    /** The options posts made with the set take on some of its channels, once per channel. Unfinished options are kept, and checked when a post that takes them is scheduled. Left out, none. */
     options?: Peal.ChannelOptions[] | undefined;
 }

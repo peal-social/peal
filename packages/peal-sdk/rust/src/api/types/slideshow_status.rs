@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where a slide video stands. `queued`: waiting its turn. `running`: the service is composing it. `succeeded`: it is a file of the media library (`mediaId`). `failed`: nothing was kept, and `reason` says why.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SlideshowStatus {

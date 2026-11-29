@@ -1,17 +1,23 @@
 pub use crate::prelude::*;
 
+/// A day (UTC) of a partner's usage, across the workspaces it holds.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PartnerUsageReportDay {
+    /// The day's posts by platform, in the workspaces that still exist.
     #[serde(rename = "byPlatform")]
     #[serde(default)]
     pub by_platform: Vec<PlatformPosts>,
+    /// The channels connected across the partner's home workspace and every workspace it owned at the end of the day. Null for a day the server kept no count of.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channels: Option<i64>,
+    /// The day, in UTC.
     #[serde(default)]
     pub day: CalendarDay,
+    /// The posts that went out that day, one per channel, in the workspaces that still exist.
     #[serde(rename = "publishedPosts")]
     #[serde(default)]
     pub published_posts: i64,
+    /// The workspaces the partner owned at the end of the day, those offboarded since included. Null for a day without a count.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub workspaces: Option<i64>,
 }

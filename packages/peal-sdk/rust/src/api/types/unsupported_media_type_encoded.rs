@@ -1,14 +1,19 @@
 pub use crate::prelude::*;
 
+/// Peal does not store files of this content type. It takes JPEG, PNG, GIF and WebP images, MP4 and QuickTime videos, PDF documents, and MP3, M4A and WAV audio.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct UnsupportedMediaTypeEncoded {
+    /// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
     #[serde(rename = "requestId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// The content type declared for the file.
     #[serde(rename = "contentType")]
     #[serde(default)]
     pub content_type: String,

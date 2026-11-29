@@ -34,16 +34,25 @@ public final class TextCount {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The text's length, counted in <code>unit</code>.
+     */
     @JsonProperty("length")
     public int getLength() {
         return length;
     }
 
+    /**
+     * @return The most the platform takes, in the same unit.
+     */
     @JsonProperty("maximum")
     public int getMaximum() {
         return maximum;
     }
 
+    /**
+     * @return What is counted.
+     */
     @JsonProperty("unit")
     public TextUnit getUnit() {
         return unit;
@@ -79,16 +88,25 @@ public final class TextCount {
     }
 
     public interface LengthStage {
+        /**
+         * <p>The text's length, counted in <code>unit</code>.</p>
+         */
         MaximumStage length(int length);
 
         Builder from(TextCount other);
     }
 
     public interface MaximumStage {
+        /**
+         * <p>The most the platform takes, in the same unit.</p>
+         */
         UnitStage maximum(int maximum);
     }
 
     public interface UnitStage {
+        /**
+         * <p>What is counted.</p>
+         */
         _FinalStage unit(@NotNull TextUnit unit);
     }
 
@@ -120,6 +138,10 @@ public final class TextCount {
             return this;
         }
 
+        /**
+         * <p>The text's length, counted in <code>unit</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("length")
         public MaximumStage length(int length) {
@@ -127,6 +149,10 @@ public final class TextCount {
             return this;
         }
 
+        /**
+         * <p>The most the platform takes, in the same unit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maximum")
         public UnitStage maximum(int maximum) {
@@ -134,6 +160,10 @@ public final class TextCount {
             return this;
         }
 
+        /**
+         * <p>What is counted.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("unit")
         public _FinalStage unit(@NotNull TextUnit unit) {

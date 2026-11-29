@@ -1,9 +1,13 @@
 pub use crate::prelude::*;
 
+/// A coming slot of a queue, and the post that holds it, if one does.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PreviewSlot {
+    /// When the slot comes, in UTC (ISO 8601).
     #[serde(default)]
-    pub at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub at: DateTime<FixedOffset>,
+    /// The id of the post that holds the slot. Null while it is free.
     #[serde(rename = "postId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub post_id: Option<String>,
@@ -18,13 +22,13 @@ impl PreviewSlot {
 #[derive(Clone, PartialEq, Default, Debug)]
 #[non_exhaustive]
 pub struct PreviewSlotBuilder {
-    at: Option<String>,
+    at: Option<DateTime<FixedOffset>>,
     post_id: Option<String>,
 }
 
 impl PreviewSlotBuilder {
-    pub fn at(mut self, value: impl Into<String>) -> Self {
-        self.at = Some(value.into());
+    pub fn at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.at = Some(value);
         self
     }
 

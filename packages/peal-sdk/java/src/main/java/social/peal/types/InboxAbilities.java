@@ -54,36 +54,57 @@ public final class InboxAbilities {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether the account can delete someone else's comment.
+     */
     @JsonProperty("delete")
     public InboxAbilityStanding getDelete() {
         return delete;
     }
 
+    /**
+     * @return Whether the account can hide a comment under its own post.
+     */
     @JsonProperty("hide")
     public InboxAbilityStanding getHide() {
         return hide;
     }
 
+    /**
+     * @return Whether the account can like a comment.
+     */
     @JsonProperty("like")
     public InboxAbilityStanding getLike() {
         return like;
     }
 
+    /**
+     * @return Whether the account can send a comment's author its one private message: on Instagram and Facebook Pages, where the server reads the platform's direct messages and the workspace turned the channel's on.
+     */
     @JsonProperty("privateReply")
     public InboxAbilityStanding getPrivateReply() {
         return privateReply;
     }
 
+    /**
+     * @return Whether Peal can read the comments under the channel's posts.
+     */
     @JsonProperty("read")
     public InboxAbilityStanding getRead() {
         return read;
     }
 
+    /**
+     * @return Whether the account can answer a comment in public.
+     */
     @JsonProperty("reply")
     public InboxAbilityStanding getReply() {
         return reply;
     }
 
+    /**
+     * @return Whether the account can delete from the platform a reply sent from Peal.
+     */
     @JsonProperty("withdraw")
     public InboxAbilityStanding getWithdraw() {
         return withdraw;
@@ -125,32 +146,53 @@ public final class InboxAbilities {
     }
 
     public interface DeleteStage {
+        /**
+         * <p>Whether the account can delete someone else's comment.</p>
+         */
         HideStage delete(@NotNull InboxAbilityStanding delete);
 
         Builder from(InboxAbilities other);
     }
 
     public interface HideStage {
+        /**
+         * <p>Whether the account can hide a comment under its own post.</p>
+         */
         LikeStage hide(@NotNull InboxAbilityStanding hide);
     }
 
     public interface LikeStage {
+        /**
+         * <p>Whether the account can like a comment.</p>
+         */
         PrivateReplyStage like(@NotNull InboxAbilityStanding like);
     }
 
     public interface PrivateReplyStage {
+        /**
+         * <p>Whether the account can send a comment's author its one private message: on Instagram and Facebook Pages, where the server reads the platform's direct messages and the workspace turned the channel's on.</p>
+         */
         ReadStage privateReply(@NotNull InboxAbilityStanding privateReply);
     }
 
     public interface ReadStage {
+        /**
+         * <p>Whether Peal can read the comments under the channel's posts.</p>
+         */
         ReplyStage read(@NotNull InboxAbilityStanding read);
     }
 
     public interface ReplyStage {
+        /**
+         * <p>Whether the account can answer a comment in public.</p>
+         */
         WithdrawStage reply(@NotNull InboxAbilityStanding reply);
     }
 
     public interface WithdrawStage {
+        /**
+         * <p>Whether the account can delete from the platform a reply sent from Peal.</p>
+         */
         _FinalStage withdraw(@NotNull InboxAbilityStanding withdraw);
     }
 
@@ -202,6 +244,10 @@ public final class InboxAbilities {
             return this;
         }
 
+        /**
+         * <p>Whether the account can delete someone else's comment.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("delete")
         public HideStage delete(@NotNull InboxAbilityStanding delete) {
@@ -209,6 +255,10 @@ public final class InboxAbilities {
             return this;
         }
 
+        /**
+         * <p>Whether the account can hide a comment under its own post.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("hide")
         public LikeStage hide(@NotNull InboxAbilityStanding hide) {
@@ -216,6 +266,10 @@ public final class InboxAbilities {
             return this;
         }
 
+        /**
+         * <p>Whether the account can like a comment.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("like")
         public PrivateReplyStage like(@NotNull InboxAbilityStanding like) {
@@ -223,6 +277,10 @@ public final class InboxAbilities {
             return this;
         }
 
+        /**
+         * <p>Whether the account can send a comment's author its one private message: on Instagram and Facebook Pages, where the server reads the platform's direct messages and the workspace turned the channel's on.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("privateReply")
         public ReadStage privateReply(@NotNull InboxAbilityStanding privateReply) {
@@ -230,6 +288,10 @@ public final class InboxAbilities {
             return this;
         }
 
+        /**
+         * <p>Whether Peal can read the comments under the channel's posts.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("read")
         public ReplyStage read(@NotNull InboxAbilityStanding read) {
@@ -237,6 +299,10 @@ public final class InboxAbilities {
             return this;
         }
 
+        /**
+         * <p>Whether the account can answer a comment in public.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reply")
         public WithdrawStage reply(@NotNull InboxAbilityStanding reply) {
@@ -244,6 +310,10 @@ public final class InboxAbilities {
             return this;
         }
 
+        /**
+         * <p>Whether the account can delete from the platform a reply sent from Peal.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("withdraw")
         public _FinalStage withdraw(@NotNull InboxAbilityStanding withdraw) {

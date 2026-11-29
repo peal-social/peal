@@ -1,14 +1,20 @@
 pub use crate::prelude::*;
 
+/// A lookup a channel has: its name, the fields its input takes, whether its answer comes in pages, and the options of the platform whose values it answers.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct LookupDescription {
+    /// The names of the platform's options whose values the lookup answers.
     #[serde(default)]
     pub fills: Vec<String>,
+    /// The fields the lookup's input takes, each saying whether the lookup needs it.
     #[serde(default)]
     pub input: Vec<FieldDescription>,
+    /// The lookup's name, which `channels.lookups.run` takes.
     pub name: LookupName,
+    /// Whether the answer comes in pages: each names the next page's `cursor` until the last one.
     #[serde(default)]
     pub paged: bool,
+    /// The platform the lookup asks.
     pub platform: Platform,
 }
 

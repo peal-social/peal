@@ -2,7 +2,9 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SuggestionRequest {
+    /// What the assistant does with the text.
     pub action: AssistantAction,
+    /// The post's text, as plain text, or for `write` the post's subject. At most the status's `maxTextLength` characters (AssistantInputRejected otherwise).
     #[serde(default)]
     pub text: String,
 }

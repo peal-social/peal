@@ -2,6 +2,9 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * Why one post of several was not made: the error `posts.create` would have answered for it alone, with the same fields. `Forbidden` is a post that needs a permission the others do not, such as media:read for one that shows media.
+ */
 export type PostRefusal = 
     | Peal.PostRefusal.PostContentInvalid
     | Peal.PostRefusal.UnknownChannels

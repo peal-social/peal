@@ -54,31 +54,49 @@ public final class QueueDetails {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ids of the channels a post added to it goes to when it names none, 50 at most, each once, connected now. Left out, none: a post added to it then names its channels.
+     */
     @JsonProperty("channelIds")
     public Optional<List<String>> getChannelIds() {
         return channelIds;
     }
 
+    /**
+     * @return The id of a channel set such a post goes to as well, as <code>channels.sets.list</code> answers it. Left out, none.
+     */
     @JsonProperty("channelSetId")
     public Optional<String> getChannelSetId() {
         return channelSetId;
     }
 
+    /**
+     * @return True to make it the workspace's default queue, instead of the one that was. Left out, false; the first queue of a workspace is its default.
+     */
     @JsonProperty("isDefault")
     public Optional<Boolean> getIsDefault() {
         return isDefault;
     }
 
+    /**
+     * @return The queue's name: 60 characters at most, on one line, with no spaces at either end. No other queue of the workspace may have it, whatever its case.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return Its week: 100 slots at most, each day and time once.
+     */
     @JsonProperty("slots")
     public List<QueueSlot> getSlots() {
         return slots;
     }
 
+    /**
+     * @return The IANA time zone of its slots, such as <code>Europe/Paris</code>, kept as written. An offset such as <code>+01:00</code> is refused.
+     */
     @JsonProperty("timeZone")
     public String getTimeZone() {
         return timeZone;
@@ -119,12 +137,18 @@ public final class QueueDetails {
     }
 
     public interface NameStage {
+        /**
+         * <p>The queue's name: 60 characters at most, on one line, with no spaces at either end. No other queue of the workspace may have it, whatever its case.</p>
+         */
         TimeZoneStage name(@NotNull String name);
 
         Builder from(QueueDetails other);
     }
 
     public interface TimeZoneStage {
+        /**
+         * <p>The IANA time zone of its slots, such as <code>Europe/Paris</code>, kept as written. An offset such as <code>+01:00</code> is refused.</p>
+         */
         _FinalStage timeZone(@NotNull String timeZone);
     }
 
@@ -135,18 +159,30 @@ public final class QueueDetails {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The ids of the channels a post added to it goes to when it names none, 50 at most, each once, connected now. Left out, none: a post added to it then names its channels.</p>
+         */
         _FinalStage channelIds(Optional<List<String>> channelIds);
 
         _FinalStage channelIds(List<String> channelIds);
 
+        /**
+         * <p>The id of a channel set such a post goes to as well, as <code>channels.sets.list</code> answers it. Left out, none.</p>
+         */
         _FinalStage channelSetId(Optional<String> channelSetId);
 
         _FinalStage channelSetId(String channelSetId);
 
+        /**
+         * <p>True to make it the workspace's default queue, instead of the one that was. Left out, false; the first queue of a workspace is its default.</p>
+         */
         _FinalStage isDefault(Optional<Boolean> isDefault);
 
         _FinalStage isDefault(Boolean isDefault);
 
+        /**
+         * <p>Its week: 100 slots at most, each day and time once.</p>
+         */
         _FinalStage slots(List<QueueSlot> slots);
 
         _FinalStage addSlots(QueueSlot slots);
@@ -183,6 +219,10 @@ public final class QueueDetails {
             return this;
         }
 
+        /**
+         * <p>The queue's name: 60 characters at most, on one line, with no spaces at either end. No other queue of the workspace may have it, whatever its case.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public TimeZoneStage name(@NotNull String name) {
@@ -190,6 +230,10 @@ public final class QueueDetails {
             return this;
         }
 
+        /**
+         * <p>The IANA time zone of its slots, such as <code>Europe/Paris</code>, kept as written. An offset such as <code>+01:00</code> is refused.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("timeZone")
         public _FinalStage timeZone(@NotNull String timeZone) {
@@ -197,6 +241,10 @@ public final class QueueDetails {
             return this;
         }
 
+        /**
+         * <p>Its week: 100 slots at most, each day and time once.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllSlots(List<QueueSlot> slots) {
             if (slots != null) {
@@ -205,12 +253,19 @@ public final class QueueDetails {
             return this;
         }
 
+        /**
+         * <p>Its week: 100 slots at most, each day and time once.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addSlots(QueueSlot slots) {
             this.slots.add(slots);
             return this;
         }
 
+        /**
+         * <p>Its week: 100 slots at most, each day and time once.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "slots", nulls = Nulls.SKIP)
         public _FinalStage slots(List<QueueSlot> slots) {
@@ -221,12 +276,19 @@ public final class QueueDetails {
             return this;
         }
 
+        /**
+         * <p>True to make it the workspace's default queue, instead of the one that was. Left out, false; the first queue of a workspace is its default.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage isDefault(Boolean isDefault) {
             this.isDefault = Optional.ofNullable(isDefault);
             return this;
         }
 
+        /**
+         * <p>True to make it the workspace's default queue, instead of the one that was. Left out, false; the first queue of a workspace is its default.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "isDefault", nulls = Nulls.SKIP)
         public _FinalStage isDefault(Optional<Boolean> isDefault) {
@@ -234,12 +296,19 @@ public final class QueueDetails {
             return this;
         }
 
+        /**
+         * <p>The id of a channel set such a post goes to as well, as <code>channels.sets.list</code> answers it. Left out, none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelSetId(String channelSetId) {
             this.channelSetId = Optional.ofNullable(channelSetId);
             return this;
         }
 
+        /**
+         * <p>The id of a channel set such a post goes to as well, as <code>channels.sets.list</code> answers it. Left out, none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelSetId", nulls = Nulls.SKIP)
         public _FinalStage channelSetId(Optional<String> channelSetId) {
@@ -247,12 +316,19 @@ public final class QueueDetails {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels a post added to it goes to when it names none, 50 at most, each once, connected now. Left out, none: a post added to it then names its channels.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelIds(List<String> channelIds) {
             this.channelIds = Optional.ofNullable(channelIds);
             return this;
         }
 
+        /**
+         * <p>The ids of the channels a post added to it goes to when it names none, 50 at most, each once, connected now. Left out, none: a post added to it then names its channels.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelIds", nulls = Nulls.SKIP)
         public _FinalStage channelIds(Optional<List<String>> channelIds) {

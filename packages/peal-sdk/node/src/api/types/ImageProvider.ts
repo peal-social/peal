@@ -2,11 +2,20 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The image provider a workspace brought: where its prompts go and which model is asked. Its key is never shown.
+ */
 export interface ImageProvider {
+    /** Where the provider is reached, a public HTTPS address of 2048 characters at most. The image prompts go there. */
     baseUrl: string;
+    /** Always true: a key is stored. Peal never shows it again. */
     keySet: boolean;
+    /** Whether the stored key can no longer be read (the server's keys changed). It must then be typed again. */
     keyUnreadable: boolean;
+    /** The model the provider is asked for. */
     model: string;
+    /** The provider by name. One saved before providers had names reads as `openai-compatible`. */
     provider: Peal.AiImageProvider;
+    /** When the settings were last saved, in UTC (ISO 8601). */
     updatedAt: string;
 }

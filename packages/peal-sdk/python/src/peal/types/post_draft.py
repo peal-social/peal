@@ -11,26 +11,91 @@ from .post_content import PostContent
 
 
 class PostDraft(UniversalBaseModel):
+    """
+    A draft as a member writes it: what it says, the channels it is for so far, and the options it has on some of them. Its text, media and options are checked against each platform's rules when it is scheduled.
+    """
+
     channel_ids: typing_extensions.Annotated[
-        typing.List[str], FieldMetadata(alias="channelIds"), pydantic.Field(alias="channelIds")
+        typing.List[str],
+        FieldMetadata(alias="channelIds"),
+        pydantic.Field(
+            alias="channelIds",
+            description="The ids of the channels it is for so far, as `channels.list` answers them. May be empty.",
+        ),
     ]
+    """
+    The ids of the channels it is for so far, as `channels.list` answers them. May be empty.
+    """
+
     channel_sets: typing_extensions.Annotated[
-        typing.Optional[typing.List[str]], FieldMetadata(alias="channelSets"), pydantic.Field(alias="channelSets")
+        typing.Optional[typing.List[str]],
+        FieldMetadata(alias="channelSets"),
+        pydantic.Field(
+            alias="channelSets",
+            description="The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.",
+        ),
     ] = None
-    content: PostContent
+    """
+    The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
+    """
+
+    content: PostContent = pydantic.Field()
+    """
+    What it says.
+    """
+
     default_signatures: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="defaultSignatures"), pydantic.Field(alias="defaultSignatures")
+        typing.Optional[bool],
+        FieldMetadata(alias="defaultSignatures"),
+        pydantic.Field(
+            alias="defaultSignatures",
+            description="True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.",
+        ),
     ] = None
-    options: typing.Optional[typing.List[ChannelOptions]] = None
+    """
+    True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
+    """
+
+    options: typing.Optional[typing.List[ChannelOptions]] = pydantic.Field(default=None)
+    """
+    The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options. Left out, none: an update replaces them all.
+    """
+
     shorten_links: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="shortenLinks"), pydantic.Field(alias="shortenLinks")
+        typing.Optional[bool],
+        FieldMetadata(alias="shortenLinks"),
+        pydantic.Field(
+            alias="shortenLinks",
+            description="True to send its links shortened, where the server has short links (`links.status`): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, a new draft takes the workspace's default (`byDefault`) when it is made, and keeps it; an update keeps the draft's own.",
+        ),
     ] = None
+    """
+    True to send its links shortened, where the server has short links (`links.status`): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, a new draft takes the workspace's default (`byDefault`) when it is made, and keeps it; an update keeps the draft's own.
+    """
+
     signature_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="signatureId"), pydantic.Field(alias="signatureId")
+        typing.Optional[str],
+        FieldMetadata(alias="signatureId"),
+        pydantic.Field(
+            alias="signatureId",
+            description="The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.",
+        ),
     ] = None
+    """
+    The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
+    """
+
     tag_ids: typing_extensions.Annotated[
-        typing.Optional[typing.List[str]], FieldMetadata(alias="tagIds"), pydantic.Field(alias="tagIds")
+        typing.Optional[typing.List[str]],
+        FieldMetadata(alias="tagIds"),
+        pydantic.Field(
+            alias="tagIds",
+            description="The ids of the workspace's tags to file it under, 10 at most, each once. Left out, a new draft has none and an update keeps those the draft has.",
+        ),
     ] = None
+    """
+    The ids of the workspace's tags to file it under, 10 at most, each once. Left out, a new draft has none and an update keeps those the draft has.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

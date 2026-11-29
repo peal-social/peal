@@ -63,26 +63,41 @@ public final class ReplyInvalidEncoded {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The kind of object, always <code>ReplyInvalid</code>.
+     */
     @JsonProperty("_tag")
     public ReplyInvalidEncodedTag getTag() {
         return tag;
     }
 
+    /**
+     * @return The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.
+     */
     @JsonProperty("code")
     public Optional<String> getCode() {
         return code;
     }
 
+    /**
+     * @return One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+     */
     @JsonProperty("message")
     public Optional<String> getMessage() {
         return message;
     }
 
+    /**
+     * @return The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.
+     */
     @JsonProperty("requestId")
     public Optional<String> getRequestId() {
         return requestId;
     }
 
+    /**
+     * @return How long the text that would go out is, in <code>unit</code>; null for <code>empty</code>.
+     */
     @JsonIgnore
     public Optional<Integer> getLength() {
         if (length == null) {
@@ -91,6 +106,9 @@ public final class ReplyInvalidEncoded {
         return length;
     }
 
+    /**
+     * @return The most the platform takes, in <code>unit</code>; null for <code>empty</code>.
+     */
     @JsonIgnore
     public Optional<Integer> getMaximum() {
         if (maximum == null) {
@@ -99,11 +117,17 @@ public final class ReplyInvalidEncoded {
         return maximum;
     }
 
+    /**
+     * @return <code>empty</code>: the reply says nothing. <code>tooLong</code>: it is longer than <code>maximum</code>.
+     */
     @JsonProperty("reason")
     public ReplyInvalidEncodedReason getReason() {
         return reason;
     }
 
+    /**
+     * @return How the platform counts length, such as characters, graphemes or bytes; null for <code>empty</code>.
+     */
     @JsonIgnore
     public Optional<String> getUnit() {
         if (unit == null) {
@@ -168,12 +192,18 @@ public final class ReplyInvalidEncoded {
     }
 
     public interface TagStage {
+        /**
+         * <p>The kind of object, always <code>ReplyInvalid</code>.</p>
+         */
         ReasonStage tag(@NotNull ReplyInvalidEncodedTag tag);
 
         Builder from(ReplyInvalidEncoded other);
     }
 
     public interface ReasonStage {
+        /**
+         * <p><code>empty</code>: the reply says nothing. <code>tooLong</code>: it is longer than <code>maximum</code>.</p>
+         */
         _FinalStage reason(@NotNull ReplyInvalidEncodedReason reason);
     }
 
@@ -184,30 +214,48 @@ public final class ReplyInvalidEncoded {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         _FinalStage code(Optional<String> code);
 
         _FinalStage code(String code);
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         _FinalStage message(Optional<String> message);
 
         _FinalStage message(String message);
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         _FinalStage requestId(Optional<String> requestId);
 
         _FinalStage requestId(String requestId);
 
+        /**
+         * <p>How long the text that would go out is, in <code>unit</code>; null for <code>empty</code>.</p>
+         */
         _FinalStage length(Optional<Integer> length);
 
         _FinalStage length(Integer length);
 
         _FinalStage length(Nullable<Integer> length);
 
+        /**
+         * <p>The most the platform takes, in <code>unit</code>; null for <code>empty</code>.</p>
+         */
         _FinalStage maximum(Optional<Integer> maximum);
 
         _FinalStage maximum(Integer maximum);
 
         _FinalStage maximum(Nullable<Integer> maximum);
 
+        /**
+         * <p>How the platform counts length, such as characters, graphemes or bytes; null for <code>empty</code>.</p>
+         */
         _FinalStage unit(Optional<String> unit);
 
         _FinalStage unit(String unit);
@@ -250,6 +298,10 @@ public final class ReplyInvalidEncoded {
             return this;
         }
 
+        /**
+         * <p>The kind of object, always <code>ReplyInvalid</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("_tag")
         public ReasonStage tag(@NotNull ReplyInvalidEncodedTag tag) {
@@ -257,6 +309,10 @@ public final class ReplyInvalidEncoded {
             return this;
         }
 
+        /**
+         * <p><code>empty</code>: the reply says nothing. <code>tooLong</code>: it is longer than <code>maximum</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reason")
         public _FinalStage reason(@NotNull ReplyInvalidEncodedReason reason) {
@@ -264,6 +320,10 @@ public final class ReplyInvalidEncoded {
             return this;
         }
 
+        /**
+         * <p>How the platform counts length, such as characters, graphemes or bytes; null for <code>empty</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage unit(Nullable<String> unit) {
             if (unit.isNull()) {
@@ -276,12 +336,19 @@ public final class ReplyInvalidEncoded {
             return this;
         }
 
+        /**
+         * <p>How the platform counts length, such as characters, graphemes or bytes; null for <code>empty</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage unit(String unit) {
             this.unit = Optional.ofNullable(unit);
             return this;
         }
 
+        /**
+         * <p>How the platform counts length, such as characters, graphemes or bytes; null for <code>empty</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "unit", nulls = Nulls.SKIP)
         public _FinalStage unit(Optional<String> unit) {
@@ -289,6 +356,10 @@ public final class ReplyInvalidEncoded {
             return this;
         }
 
+        /**
+         * <p>The most the platform takes, in <code>unit</code>; null for <code>empty</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maximum(Nullable<Integer> maximum) {
             if (maximum.isNull()) {
@@ -301,12 +372,19 @@ public final class ReplyInvalidEncoded {
             return this;
         }
 
+        /**
+         * <p>The most the platform takes, in <code>unit</code>; null for <code>empty</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maximum(Integer maximum) {
             this.maximum = Optional.ofNullable(maximum);
             return this;
         }
 
+        /**
+         * <p>The most the platform takes, in <code>unit</code>; null for <code>empty</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "maximum", nulls = Nulls.SKIP)
         public _FinalStage maximum(Optional<Integer> maximum) {
@@ -314,6 +392,10 @@ public final class ReplyInvalidEncoded {
             return this;
         }
 
+        /**
+         * <p>How long the text that would go out is, in <code>unit</code>; null for <code>empty</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage length(Nullable<Integer> length) {
             if (length.isNull()) {
@@ -326,12 +408,19 @@ public final class ReplyInvalidEncoded {
             return this;
         }
 
+        /**
+         * <p>How long the text that would go out is, in <code>unit</code>; null for <code>empty</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage length(Integer length) {
             this.length = Optional.ofNullable(length);
             return this;
         }
 
+        /**
+         * <p>How long the text that would go out is, in <code>unit</code>; null for <code>empty</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "length", nulls = Nulls.SKIP)
         public _FinalStage length(Optional<Integer> length) {
@@ -339,12 +428,19 @@ public final class ReplyInvalidEncoded {
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage requestId(String requestId) {
             this.requestId = Optional.ofNullable(requestId);
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "requestId", nulls = Nulls.SKIP)
         public _FinalStage requestId(Optional<String> requestId) {
@@ -352,12 +448,19 @@ public final class ReplyInvalidEncoded {
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage message(String message) {
             this.message = Optional.ofNullable(message);
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "message", nulls = Nulls.SKIP)
         public _FinalStage message(Optional<String> message) {
@@ -365,12 +468,19 @@ public final class ReplyInvalidEncoded {
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(String code) {
             this.code = Optional.ofNullable(code);
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "code", nulls = Nulls.SKIP)
         public _FinalStage code(Optional<String> code) {

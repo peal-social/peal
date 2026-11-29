@@ -8,8 +8,19 @@ from .text_unit import TextUnit
 
 
 class TextLimit(UniversalBaseModel):
-    maximum: int
-    unit: TextUnit
+    """
+    A limit on a post's text: at most `maximum`, counted in `unit`.
+    """
+
+    maximum: int = pydantic.Field()
+    """
+    The most the text may hold, counted in `unit`.
+    """
+
+    unit: TextUnit = pydantic.Field()
+    """
+    What `maximum` counts.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A page of the workspace's follow-up rules, oldest first.
+/// </summary>
 [Serializable]
 public record FollowUpRulePage : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record FollowUpRulePage : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The rules of this page, oldest first.
+    /// </summary>
     [JsonPropertyName("items")]
     public IEnumerable<FollowUpRule> Items { get; set; } = new List<FollowUpRule>();
 
+    /// <summary>
+    /// Pass it as `cursor` for the next page; null on the last page.
+    /// </summary>
     [JsonPropertyName("nextCursor")]
     public string? NextCursor { get; set; }
 

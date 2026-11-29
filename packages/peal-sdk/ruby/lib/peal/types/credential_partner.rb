@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The partner account a partner key belongs to.
     class CredentialPartner < Internal::Types::Model
       field :id, -> { String }, optional: false, nullable: false
 

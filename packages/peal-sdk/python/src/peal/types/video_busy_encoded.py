@@ -9,14 +9,43 @@ from ..core.serialization import FieldMetadata
 
 
 class VideoBusyEncoded(UniversalBaseModel):
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The workspace already has a video queued or being made (`generationId`): one is made at a time. Nothing was asked or counted; ask again once it has ended.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
     generation_id: typing_extensions.Annotated[
-        str, FieldMetadata(alias="generationId"), pydantic.Field(alias="generationId")
+        str,
+        FieldMetadata(alias="generationId"),
+        pydantic.Field(
+            alias="generationId",
+            description="The id of the video on the way, to follow with `GET .../media/videos/generations/{id}`.",
+        ),
     ]
+    """
+    The id of the video on the way, to follow with `GET .../media/videos/generations/{id}`.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

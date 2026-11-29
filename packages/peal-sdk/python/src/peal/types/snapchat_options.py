@@ -8,10 +8,13 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 class SnapchatOptions(UniversalBaseModel):
     """
-    How a post goes out on a Snapchat Public Profile, as a Spotlight. Scheduling needs none of them; `locale` is the Spotlight's language and country, as Snap's `locale` takes them (`en_US`), and `en_US` when left out.
+    How a post goes out on a Snapchat Public Profile, as a Spotlight whose description is the post's text. Scheduling needs none of them; `locale` is the Spotlight's language and country, as Snap's `locale` takes them (`en_US`), and `en_US` when left out.
     """
 
-    locale: typing.Optional[str] = None
+    locale: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The Spotlight's language and country, as Snap's `locale` takes them: `en_US`. `en_US` when left out.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

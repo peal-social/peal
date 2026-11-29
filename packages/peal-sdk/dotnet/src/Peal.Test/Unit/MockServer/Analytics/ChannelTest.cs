@@ -17,7 +17,7 @@ public class ChannelTest : BaseMockServerTest
               "channelId": "channelId",
               "days": [
                 {
-                  "date": "date",
+                  "date": "2023-01-15",
                   "followers": 1,
                   "following": 1,
                   "likes": 1,
@@ -29,7 +29,7 @@ public class ChannelTest : BaseMockServerTest
                   "views": 1
                 },
                 {
-                  "date": "date",
+                  "date": "2023-01-15",
                   "followers": 1,
                   "following": 1,
                   "likes": 1,
@@ -45,10 +45,10 @@ public class ChannelTest : BaseMockServerTest
                 "current": 1,
                 "gained": 1
               },
-              "from": "from",
+              "from": "2023-01-15",
               "platform": "x",
               "timeZone": "timeZone",
-              "to": "to",
+              "to": "2023-01-15",
               "totals": {
                 "clicks": 1,
                 "engagement": 1,
@@ -90,40 +90,52 @@ public class ChannelTest : BaseMockServerTest
     {
         const string mockResponse = """
             {
-              "channelId": "channelId",
+              "channelId": "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
               "days": [
                 {
-                  "date": "date",
-                  "followers": 1,
-                  "following": 1,
-                  "likes": 1,
-                  "posts": 1,
+                  "date": "2026-11-28",
+                  "followers": 4801,
+                  "following": 312,
+                  "likes": 41,
+                  "posts": 386,
                   "quotes": 1,
-                  "reach": 1,
-                  "replies": 1,
-                  "reposts": 1,
-                  "views": 1
+                  "reach": 1220,
+                  "replies": 6,
+                  "reposts": 5,
+                  "views": 1870
+                },
+                {
+                  "date": "2026-11-29",
+                  "followers": 4812,
+                  "following": 313,
+                  "likes": 37,
+                  "posts": 387,
+                  "quotes": 0,
+                  "reach": 1105,
+                  "replies": 4,
+                  "reposts": 3,
+                  "views": 1690
                 }
               ],
               "followers": {
-                "current": 1,
-                "gained": 1
+                "current": 4812,
+                "gained": 11
               },
-              "from": "from",
-              "platform": "x",
-              "timeZone": "timeZone",
-              "to": "to",
+              "from": "2026-11-28",
+              "platform": "instagram",
+              "timeZone": "Europe/Paris",
+              "to": "2026-11-29",
               "totals": {
-                "clicks": 1,
-                "engagement": 1,
-                "impressions": 1,
-                "likes": 1,
-                "posts": 1,
-                "quotes": 1,
-                "reach": 1,
-                "replies": 1,
-                "reposts": 1,
-                "saves": 1
+                "clicks": 96,
+                "engagement": 1184,
+                "impressions": 24800,
+                "likes": 902,
+                "posts": 18,
+                "quotes": 14,
+                "reach": 17300,
+                "replies": 141,
+                "reposts": 127,
+                "saves": 33
               }
             }
             """;
@@ -133,7 +145,9 @@ public class ChannelTest : BaseMockServerTest
                 WireMock
                     .RequestBuilders.Request.Create()
                     .WithPath("/api/v1/analytics/channels/channelId")
+                    .WithParam("from", "2026-11-29")
                     .WithParam("timeZone", "timeZone")
+                    .WithParam("to", "2026-11-29")
                     .UsingGet()
             )
             .RespondWith(
@@ -144,7 +158,13 @@ public class ChannelTest : BaseMockServerTest
             );
 
         var response = await Client.Analytics.ChannelAsync(
-            new ChannelAnalyticsRequest { ChannelId = "channelId", TimeZone = "timeZone" }
+            new ChannelAnalyticsRequest
+            {
+                ChannelId = "channelId",
+                From = new DateOnly(2026, 11, 29),
+                TimeZone = "timeZone",
+                To = new DateOnly(2026, 11, 29),
+            }
         );
         JsonAssert.AreEqual(response, mockResponse);
     }

@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * How many of something a post holds, and the most its platform takes.
+ */
 class LimitedCount extends JsonSerializableType
 {
     /**
-     * @var int $count
+     * @var int $count How many the post holds.
      */
     #[JsonProperty('count')]
     public int $count;
 
     /**
-     * @var ?int $maximum
+     * @var ?int $maximum The most the platform takes. Null when Peal knows no limit for the platform.
      */
     #[JsonProperty('maximum')]
     public ?int $maximum;

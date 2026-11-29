@@ -71,11 +71,17 @@ public final class ChannelDay {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The day: a UTC day, written under the range's calendar day of the same name.
+     */
     @JsonProperty("date")
     public String getDate() {
         return date;
     }
 
+    /**
+     * @return The account's followers, as read that day; null where the platform gives none, or on a day Peal read nothing.
+     */
     @JsonIgnore
     public Optional<Integer> getFollowers() {
         if (followers == null) {
@@ -84,6 +90,9 @@ public final class ChannelDay {
         return followers;
     }
 
+    /**
+     * @return How many accounts the account follows, as read that day; null where the platform gives none, or on a day Peal read nothing.
+     */
     @JsonIgnore
     public Optional<Integer> getFollowing() {
         if (following == null) {
@@ -92,11 +101,17 @@ public final class ChannelDay {
         return following;
     }
 
+    /**
+     * @return The likes the range's posts gained that day; negative when more were taken back.
+     */
     @JsonProperty("likes")
     public int getLikes() {
         return likes;
     }
 
+    /**
+     * @return The account's posts, as read that day; null where the platform gives none, or on a day Peal read nothing.
+     */
     @JsonIgnore
     public Optional<Integer> getPosts() {
         if (posts == null) {
@@ -105,11 +120,17 @@ public final class ChannelDay {
         return posts;
     }
 
+    /**
+     * @return The quotes the range's posts gained that day; negative when more were taken back.
+     */
     @JsonProperty("quotes")
     public int getQuotes() {
         return quotes;
     }
 
+    /**
+     * @return The reach the platform counted for the day; null where the platform gives none, or on a day Peal read nothing.
+     */
     @JsonIgnore
     public Optional<Integer> getReach() {
         if (reach == null) {
@@ -118,16 +139,25 @@ public final class ChannelDay {
         return reach;
     }
 
+    /**
+     * @return The replies the range's posts gained that day; negative when more were taken back.
+     */
     @JsonProperty("replies")
     public int getReplies() {
         return replies;
     }
 
+    /**
+     * @return The reposts the range's posts gained that day; negative when more were taken back.
+     */
     @JsonProperty("reposts")
     public int getReposts() {
         return reposts;
     }
 
+    /**
+     * @return The views the platform counted for the day; null where the platform gives none, or on a day Peal read nothing.
+     */
     @JsonIgnore
     public Optional<Integer> getViews() {
         if (views == null) {
@@ -215,24 +245,39 @@ public final class ChannelDay {
     }
 
     public interface DateStage {
+        /**
+         * <p>The day: a UTC day, written under the range's calendar day of the same name.</p>
+         */
         LikesStage date(@NotNull String date);
 
         Builder from(ChannelDay other);
     }
 
     public interface LikesStage {
+        /**
+         * <p>The likes the range's posts gained that day; negative when more were taken back.</p>
+         */
         QuotesStage likes(int likes);
     }
 
     public interface QuotesStage {
+        /**
+         * <p>The quotes the range's posts gained that day; negative when more were taken back.</p>
+         */
         RepliesStage quotes(int quotes);
     }
 
     public interface RepliesStage {
+        /**
+         * <p>The replies the range's posts gained that day; negative when more were taken back.</p>
+         */
         RepostsStage replies(int replies);
     }
 
     public interface RepostsStage {
+        /**
+         * <p>The reposts the range's posts gained that day; negative when more were taken back.</p>
+         */
         _FinalStage reposts(int reposts);
     }
 
@@ -243,30 +288,45 @@ public final class ChannelDay {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The account's followers, as read that day; null where the platform gives none, or on a day Peal read nothing.</p>
+         */
         _FinalStage followers(Optional<Integer> followers);
 
         _FinalStage followers(Integer followers);
 
         _FinalStage followers(Nullable<Integer> followers);
 
+        /**
+         * <p>How many accounts the account follows, as read that day; null where the platform gives none, or on a day Peal read nothing.</p>
+         */
         _FinalStage following(Optional<Integer> following);
 
         _FinalStage following(Integer following);
 
         _FinalStage following(Nullable<Integer> following);
 
+        /**
+         * <p>The account's posts, as read that day; null where the platform gives none, or on a day Peal read nothing.</p>
+         */
         _FinalStage posts(Optional<Integer> posts);
 
         _FinalStage posts(Integer posts);
 
         _FinalStage posts(Nullable<Integer> posts);
 
+        /**
+         * <p>The reach the platform counted for the day; null where the platform gives none, or on a day Peal read nothing.</p>
+         */
         _FinalStage reach(Optional<Integer> reach);
 
         _FinalStage reach(Integer reach);
 
         _FinalStage reach(Nullable<Integer> reach);
 
+        /**
+         * <p>The views the platform counted for the day; null where the platform gives none, or on a day Peal read nothing.</p>
+         */
         _FinalStage views(Optional<Integer> views);
 
         _FinalStage views(Integer views);
@@ -316,6 +376,10 @@ public final class ChannelDay {
             return this;
         }
 
+        /**
+         * <p>The day: a UTC day, written under the range's calendar day of the same name.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("date")
         public LikesStage date(@NotNull String date) {
@@ -323,6 +387,10 @@ public final class ChannelDay {
             return this;
         }
 
+        /**
+         * <p>The likes the range's posts gained that day; negative when more were taken back.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("likes")
         public QuotesStage likes(int likes) {
@@ -330,6 +398,10 @@ public final class ChannelDay {
             return this;
         }
 
+        /**
+         * <p>The quotes the range's posts gained that day; negative when more were taken back.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("quotes")
         public RepliesStage quotes(int quotes) {
@@ -337,6 +409,10 @@ public final class ChannelDay {
             return this;
         }
 
+        /**
+         * <p>The replies the range's posts gained that day; negative when more were taken back.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("replies")
         public RepostsStage replies(int replies) {
@@ -344,6 +420,10 @@ public final class ChannelDay {
             return this;
         }
 
+        /**
+         * <p>The reposts the range's posts gained that day; negative when more were taken back.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reposts")
         public _FinalStage reposts(int reposts) {
@@ -351,6 +431,10 @@ public final class ChannelDay {
             return this;
         }
 
+        /**
+         * <p>The views the platform counted for the day; null where the platform gives none, or on a day Peal read nothing.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage views(Nullable<Integer> views) {
             if (views.isNull()) {
@@ -363,12 +447,19 @@ public final class ChannelDay {
             return this;
         }
 
+        /**
+         * <p>The views the platform counted for the day; null where the platform gives none, or on a day Peal read nothing.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage views(Integer views) {
             this.views = Optional.ofNullable(views);
             return this;
         }
 
+        /**
+         * <p>The views the platform counted for the day; null where the platform gives none, or on a day Peal read nothing.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "views", nulls = Nulls.SKIP)
         public _FinalStage views(Optional<Integer> views) {
@@ -376,6 +467,10 @@ public final class ChannelDay {
             return this;
         }
 
+        /**
+         * <p>The reach the platform counted for the day; null where the platform gives none, or on a day Peal read nothing.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reach(Nullable<Integer> reach) {
             if (reach.isNull()) {
@@ -388,12 +483,19 @@ public final class ChannelDay {
             return this;
         }
 
+        /**
+         * <p>The reach the platform counted for the day; null where the platform gives none, or on a day Peal read nothing.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reach(Integer reach) {
             this.reach = Optional.ofNullable(reach);
             return this;
         }
 
+        /**
+         * <p>The reach the platform counted for the day; null where the platform gives none, or on a day Peal read nothing.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "reach", nulls = Nulls.SKIP)
         public _FinalStage reach(Optional<Integer> reach) {
@@ -401,6 +503,10 @@ public final class ChannelDay {
             return this;
         }
 
+        /**
+         * <p>The account's posts, as read that day; null where the platform gives none, or on a day Peal read nothing.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage posts(Nullable<Integer> posts) {
             if (posts.isNull()) {
@@ -413,12 +519,19 @@ public final class ChannelDay {
             return this;
         }
 
+        /**
+         * <p>The account's posts, as read that day; null where the platform gives none, or on a day Peal read nothing.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage posts(Integer posts) {
             this.posts = Optional.ofNullable(posts);
             return this;
         }
 
+        /**
+         * <p>The account's posts, as read that day; null where the platform gives none, or on a day Peal read nothing.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "posts", nulls = Nulls.SKIP)
         public _FinalStage posts(Optional<Integer> posts) {
@@ -426,6 +539,10 @@ public final class ChannelDay {
             return this;
         }
 
+        /**
+         * <p>How many accounts the account follows, as read that day; null where the platform gives none, or on a day Peal read nothing.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage following(Nullable<Integer> following) {
             if (following.isNull()) {
@@ -438,12 +555,19 @@ public final class ChannelDay {
             return this;
         }
 
+        /**
+         * <p>How many accounts the account follows, as read that day; null where the platform gives none, or on a day Peal read nothing.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage following(Integer following) {
             this.following = Optional.ofNullable(following);
             return this;
         }
 
+        /**
+         * <p>How many accounts the account follows, as read that day; null where the platform gives none, or on a day Peal read nothing.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "following", nulls = Nulls.SKIP)
         public _FinalStage following(Optional<Integer> following) {
@@ -451,6 +575,10 @@ public final class ChannelDay {
             return this;
         }
 
+        /**
+         * <p>The account's followers, as read that day; null where the platform gives none, or on a day Peal read nothing.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage followers(Nullable<Integer> followers) {
             if (followers.isNull()) {
@@ -463,12 +591,19 @@ public final class ChannelDay {
             return this;
         }
 
+        /**
+         * <p>The account's followers, as read that day; null where the platform gives none, or on a day Peal read nothing.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage followers(Integer followers) {
             this.followers = Optional.ofNullable(followers);
             return this;
         }
 
+        /**
+         * <p>The account's followers, as read that day; null where the platform gives none, or on a day Peal read nothing.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "followers", nulls = Nulls.SKIP)
         public _FinalStage followers(Optional<Integer> followers) {

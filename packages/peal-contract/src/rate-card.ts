@@ -5,20 +5,20 @@ import { ByteCountSchema } from "./int64.ts";
 
 export { withDisplayVat } from "./billing-plans.ts";
 
-/**
- * What a billing account pays for by use, each with a monthly allowance
- * across every workspace it pays for: writing assistant requests and images
- * on the server's provider (never with a workspace's own), inbox messages
- * sent (comment replies included), managed ads active in the month, and
- * calls to X's API at X's rates.
- */
+const describe = <S extends Schema.Top>(schema: S, description: string) =>
+  schema.annotateKey({ description });
+
 export const MeterSchema = Schema.Literals([
   "assistantRequests",
   "assistantImages",
   "outboundMessages",
   "managedAds",
   "xApi",
-]).annotate({ identifier: "Meter" });
+]).annotate({
+  description:
+    "What a billing account pays for by use, each with a monthly allowance across every workspace it pays for. `assistantRequests`, `assistantImages`: writing assistant requests and images on the server's provider, never with a workspace's own; `outboundMessages`: inbox messages sent, comment replies included; `managedAds`: managed ads active in the month; `xApi`: calls to X's API, at X's rates.",
+  identifier: "Meter",
+});
 
 export type Meter = typeof MeterSchema.Type;
 
@@ -32,107 +32,187 @@ export const PriceCurrencySchema = Schema.Literals(["usd"]).annotate({
 
 export type PriceCurrency = typeof PriceCurrencySchema.Type;
 
-/** A band of the account ladder: accounts up to `upTo` (null: no end). */
 export const AccountBandSchema = Schema.Struct({
-  // Cents per account and month.
-  monthly: Schema.Int,
-  upTo: Schema.NullOr(Schema.Int),
-}).annotate({ identifier: "AccountBand" });
+  monthly: describe(
+    Schema.Int,
+    "What each account of the band costs a month, in cents excluding tax."
+  ),
+  upTo: describe(
+    Schema.NullOr(Schema.Int),
+    "The last account the band holds, counted from a billing account's first. Null for no end."
+  ),
+}).annotate({
+  description:
+    "A band of the account ladder: the accounts up to `upTo`, each at `monthly`.",
+  identifier: "AccountBand",
+});
 
 export type AccountBand = typeof AccountBandSchema.Type;
 
-/** A unit price: `cents` for every `per` units. */
 export const UnitPriceSchema = Schema.Struct({
-  cents: Schema.Int,
-  per: Schema.Int,
-}).annotate({ identifier: "UnitPrice" });
+  cents: describe(Schema.Int, "The price, in cents excluding tax."),
+  per: describe(Schema.Int, "How many units the price is for."),
+}).annotate({
+  description: "A unit price: `cents` for every `per` units.",
+  identifier: "UnitPrice",
+});
 
 export type UnitPrice = typeof UnitPriceSchema.Type;
 
-/** What is priced in one currency: the account ladder and each meter. */
+const unitPrice = (meter: string) =>
+  describe(UnitPriceSchema, `The price of ${meter} past the allowance.`);
+
 export const PricesSchema = Schema.Struct({
-  // The graduated ladder, from a billing account's first connected account.
-  accounts: Schema.Struct({ bands: Schema.Array(AccountBandSchema) }),
-  // The price of each unit past a meter's allowance.
-  meters: Schema.Struct({
-    assistantImages: UnitPriceSchema,
-    assistantRequests: UnitPriceSchema,
-    managedAds: UnitPriceSchema,
-    outboundMessages: UnitPriceSchema,
-    xApi: UnitPriceSchema,
-  }),
-}).annotate({ identifier: "Prices" });
+  accounts: describe(
+    Schema.Struct({
+      bands: describe(
+        Schema.Array(AccountBandSchema),
+        "The ladder's bands, from the first account."
+      ),
+    }),
+    "The graduated ladder of connected accounts, from a billing account's first."
+  ),
+  meters: describe(
+    Schema.Struct({
+      assistantImages: unitPrice("the writing assistant's images"),
+      assistantRequests: unitPrice("the writing assistant's requests"),
+      managedAds: unitPrice("managed ads"),
+      outboundMessages: unitPrice("inbox messages sent"),
+      xApi: unitPrice("X's API calls"),
+    }),
+    "The price of each unit past a meter's allowance."
+  ),
+}).annotate({
+  description:
+    "What is priced in one currency: the account ladder and each meter.",
+  identifier: "Prices",
+});
 
 export type Prices = typeof PricesSchema.Type;
 
-/** A meter's terms, per billing account and calendar month (UTC). */
 export const MeterTermsSchema = Schema.Struct({
-  // Units included with a payment method.
-  allowance: Schema.Int,
-  // Units included without one: past them, the meter pauses.
-  allowanceWithout: Schema.Int,
-  // What may be spent past the allowance unless the account changes it, in
-  // cents; null where there is no ceiling.
-  ceiling: Schema.NullOr(Schema.Int),
-}).annotate({ identifier: "MeterTerms" });
+  allowance: describe(Schema.Int, "The units included with a payment method."),
+  allowanceWithout: describe(
+    Schema.Int,
+    "The units included without a payment method: past them, the meter pauses."
+  ),
+  ceiling: describe(
+    Schema.NullOr(Schema.Int),
+    "What may be spent past the allowance unless the account changes it, in cents. Null where there is no ceiling."
+  ),
+}).annotate({
+  description: "A meter's terms, per billing account and calendar month (UTC).",
+  identifier: "MeterTerms",
+});
 
 export type MeterTerms = typeof MeterTermsSchema.Type;
 
-/**
- * Every price, band, allowance and default of per-account pricing, as the
- * server's billing context holds it (src/billing/domain/rate-card.ts, the
- * source; a test keeps them equal). Prices are cents excluding tax, billed
- * monthly for the month past; every allowance is per billing account,
- * across the workspaces it pays for.
- */
+const meterTerms = (meter: string) =>
+  describe(MeterTermsSchema, `The terms of ${meter}.`);
+
+const xRate = (call: string) =>
+  describe(Schema.Int, `X's rate for ${call}, in thousandths of a dollar.`);
+
+// The server's billing context holds it (src/billing/domain/rate-card.ts,
+// the source; a test keeps them equal).
 export const RateCardSchema = Schema.Struct({
-  // API requests a minute, per key and per application; with a payment
-  // method, the server's setting decides.
-  apiRequestsPerMinute: Schema.Struct({
-    onRequest: Schema.Int,
-    withoutPaymentMethod: Schema.Int,
-  }),
-  // The assistant's prices: its cost, plus this margin, in percent.
-  assistant: Schema.Struct({ margin: Schema.Int }),
-  // An account-day costs this fraction of the monthly rate.
-  daysPerMonth: Schema.Int,
-  // The VAT rate, in percent, of the amount pages show beside: France's.
-  displayVatRate: Schema.Int,
-  meters: Schema.Struct({
-    assistantImages: MeterTermsSchema,
-    assistantRequests: MeterTermsSchema,
-    managedAds: MeterTermsSchema,
-    outboundMessages: MeterTermsSchema,
-    xApi: MeterTermsSchema,
-  }),
-  prices: Schema.Struct({ usd: PricesSchema }),
-  // Media stored across the billing account, in decimal bytes (fair use).
-  storage: Schema.Struct({
-    minimum: ByteCountSchema,
-    perAccount: ByteCountSchema,
-    withoutPaymentMethod: ByteCountSchema,
-  }),
-  // The most accounts a billing account connects until it paid an invoice.
-  unverifiedCeiling: Schema.Int,
-  x: Schema.Struct({
-    // What a billing account spends on X a month unless it changes it, in
-    // cents.
-    defaultCeiling: Schema.Int,
-    // X's published pay-per-use rates, in thousandths of a dollar.
-    rates: Schema.Struct({
-      dmCreate: Schema.Int,
-      dmEventRead: Schema.Int,
-      ownedRead: Schema.Int,
-      postCreate: Schema.Int,
-      postCreateWithUrl: Schema.Int,
-      postRead: Schema.Int,
-      userRead: Schema.Int,
+  apiRequestsPerMinute: describe(
+    Schema.Struct({
+      onRequest: describe(
+        Schema.Int,
+        "The rate limit staff may set for a workspace on request."
+      ),
+      withoutPaymentMethod: describe(
+        Schema.Int,
+        "The rate limit of a billing account without a payment method."
+      ),
     }),
-    // The UTC day the rates were read on X's developer pricing page, which
-    // carries no date of its own.
-    ratesReadOn: Schema.String,
-  }),
-}).annotate({ identifier: "RateCard" });
+    "API requests a minute, per key and per application. With a payment method, the server's setting decides."
+  ),
+  assistant: describe(
+    Schema.Struct({
+      margin: describe(
+        Schema.Int,
+        "The margin added to the assistant's cost, in percent."
+      ),
+    }),
+    "How the writing assistant's prices are made: its cost, plus a margin."
+  ),
+  daysPerMonth: describe(
+    Schema.Int,
+    "An account-day costs this fraction of an account's monthly rate."
+  ),
+  displayVatRate: describe(
+    Schema.Int,
+    "The VAT rate, in percent, of the amount pages show beside the price: France's."
+  ),
+  meters: describe(
+    Schema.Struct({
+      assistantImages: meterTerms("the writing assistant's images"),
+      assistantRequests: meterTerms("the writing assistant's requests"),
+      managedAds: meterTerms("managed ads"),
+      outboundMessages: meterTerms("inbox messages sent"),
+      xApi: meterTerms("X's API calls"),
+    }),
+    "Each meter's allowances and ceiling."
+  ),
+  prices: describe(
+    Schema.Struct({
+      usd: describe(PricesSchema, "The prices in US dollars."),
+    }),
+    "The prices, by currency: US dollars only."
+  ),
+  storage: describe(
+    Schema.Struct({
+      minimum: describe(
+        ByteCountSchema,
+        "The least a billing account with a payment method may store."
+      ),
+      perAccount: describe(
+        ByteCountSchema,
+        "What each connected account adds, with a payment method."
+      ),
+      withoutPaymentMethod: describe(
+        ByteCountSchema,
+        "What a billing account without a payment method may store."
+      ),
+    }),
+    "Media stored across the billing account, in decimal bytes (fair use)."
+  ),
+  unverifiedCeiling: describe(
+    Schema.Int,
+    "The most accounts a billing account connects until it paid an invoice."
+  ),
+  x: describe(
+    Schema.Struct({
+      defaultCeiling: describe(
+        Schema.Int,
+        "What a billing account spends on X a month unless it changes it, in cents."
+      ),
+      rates: describe(
+        Schema.Struct({
+          dmCreate: xRate("sending a direct message"),
+          dmEventRead: xRate("reading a direct message event"),
+          ownedRead: xRate("reading the account's own data"),
+          postCreate: xRate("creating a post"),
+          postCreateWithUrl: xRate("creating a post with a link"),
+          postRead: xRate("reading a post"),
+          userRead: xRate("reading a user"),
+        }),
+        "X's published pay-per-use rates, in thousandths of a dollar."
+      ),
+      ratesReadOn: describe(
+        Schema.String.annotate({ format: "date" }),
+        "The UTC day the rates were read on X's developer pricing page, which carries no date of its own, as `2026-11-20`."
+      ),
+    }),
+    "X's API, which X bills per call and Peal passes through at X's rates."
+  ),
+}).annotate({
+  description:
+    "Every price, band, allowance and default of per-account pricing. Prices are cents excluding tax, billed monthly for the month past; every allowance is per billing account, across the workspaces it pays for.",
+  identifier: "RateCard",
+});
 
 export type RateCard = typeof RateCardSchema.Type;
 

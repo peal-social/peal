@@ -1828,11 +1828,56 @@ public partial class ArticlesClient : IArticlesClient
     ///     {
     ///         Body = new ArticleBody
     ///         {
-    ///             Content = new List&lt;object&gt;() { },
+    ///             Content = new List&lt;object&gt;()
+    ///             {
+    ///                 new Dictionary&lt;object, object?&gt;()
+    ///                 {
+    ///                     {
+    ///                         "attrs",
+    ///                         new Dictionary&lt;object, object?&gt;() { { "level", 2 } }
+    ///                     },
+    ///                     {
+    ///                         "content",
+    ///                         new List&lt;object?&gt;()
+    ///                         {
+    ///                             new Dictionary&lt;object, object?&gt;()
+    ///                             {
+    ///                                 { "text", "Our winter menu" },
+    ///                                 { "type", "text" },
+    ///                             },
+    ///                         }
+    ///                     },
+    ///                     { "type", "heading" },
+    ///                 },
+    ///                 new Dictionary&lt;object, object?&gt;()
+    ///                 {
+    ///                     {
+    ///                         "content",
+    ///                         new List&lt;object?&gt;()
+    ///                         {
+    ///                             new Dictionary&lt;object, object?&gt;()
+    ///                             {
+    ///                                 { "text", "Three new drinks arrive at Harbour Coffee this week." },
+    ///                                 { "type", "text" },
+    ///                             },
+    ///                         }
+    ///                     },
+    ///                     { "type", "paragraph" },
+    ///                 },
+    ///             },
     ///             Type = ArticleBodyType.Doc,
     ///         },
-    ///         Title = "title",
-    ///         ChannelId = "channelId",
+    ///         Categories = new List&lt;string&gt;() { "News" },
+    ///         CoverMediaId = "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+    ///         Excerpt = "Three new drinks for the cold months.",
+    ///         Tags = new List&lt;string&gt;() { "winter", "menu" },
+    ///         Title = "Our winter menu is here",
+    ///         ChannelId = "019a3c90-6f15-7b2d-9e48-c1a7d3f05b62",
+    ///         Schedule = new ArticleTime
+    ///         {
+    ///             At = new DateTime(2026, 11, 12, 08, 00, 00, 000),
+    ///             TimeZone = "Europe/Paris",
+    ///         },
     ///     }
     /// );
     /// </code></example>
@@ -1889,10 +1934,54 @@ public partial class ArticlesClient : IArticlesClient
     ///         {
     ///             Body = new ArticleBody
     ///             {
-    ///                 Content = new List&lt;object&gt;() { },
+    ///                 Content = new List&lt;object&gt;()
+    ///                 {
+    ///                     new Dictionary&lt;object, object?&gt;()
+    ///                     {
+    ///                         {
+    ///                             "attrs",
+    ///                             new Dictionary&lt;object, object?&gt;() { { "level", 2 } }
+    ///                         },
+    ///                         {
+    ///                             "content",
+    ///                             new List&lt;object?&gt;()
+    ///                             {
+    ///                                 new Dictionary&lt;object, object?&gt;()
+    ///                                 {
+    ///                                     { "text", "Our winter menu" },
+    ///                                     { "type", "text" },
+    ///                                 },
+    ///                             }
+    ///                         },
+    ///                         { "type", "heading" },
+    ///                     },
+    ///                     new Dictionary&lt;object, object?&gt;()
+    ///                     {
+    ///                         {
+    ///                             "content",
+    ///                             new List&lt;object?&gt;()
+    ///                             {
+    ///                                 new Dictionary&lt;object, object?&gt;()
+    ///                                 {
+    ///                                     {
+    ///                                         "text",
+    ///                                         "Three new drinks arrive at Harbour Coffee this week."
+    ///                                     },
+    ///                                     { "type", "text" },
+    ///                                 },
+    ///                             }
+    ///                         },
+    ///                         { "type", "paragraph" },
+    ///                     },
+    ///                 },
     ///                 Type = ArticleBodyType.Doc,
     ///             },
-    ///             Title = "title",
+    ///             Categories = new List&lt;string&gt;() { "News" },
+    ///             CoverMediaId = "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+    ///             Excerpt = "Three new drinks for the cold months.",
+    ///             SiteStatus = ArticleSiteStatus.Publish,
+    ///             Tags = new List&lt;string&gt;() { "winter", "menu" },
+    ///             Title = "Our winter menu is here",
     ///         },
     ///     }
     /// );
@@ -1916,7 +2005,11 @@ public partial class ArticlesClient : IArticlesClient
     ///     new ScheduleArticlesRequest
     ///     {
     ///         ArticleId = "articleId",
-    ///         Body = new ArticleTime { TimeZone = "timeZone" },
+    ///         Body = new ArticleTime
+    ///         {
+    ///             At = new DateTime(2026, 11, 12, 08, 00, 00, 000),
+    ///             TimeZone = "Europe/Paris",
+    ///         },
     ///     }
     /// );
     /// </code></example>
@@ -1994,10 +2087,54 @@ public partial class ArticlesClient : IArticlesClient
     ///         {
     ///             Body = new ArticleBody
     ///             {
-    ///                 Content = new List&lt;object&gt;() { },
+    ///                 Content = new List&lt;object&gt;()
+    ///                 {
+    ///                     new Dictionary&lt;object, object?&gt;()
+    ///                     {
+    ///                         {
+    ///                             "attrs",
+    ///                             new Dictionary&lt;object, object?&gt;() { { "level", 2 } }
+    ///                         },
+    ///                         {
+    ///                             "content",
+    ///                             new List&lt;object?&gt;()
+    ///                             {
+    ///                                 new Dictionary&lt;object, object?&gt;()
+    ///                                 {
+    ///                                     { "text", "Our winter menu" },
+    ///                                     { "type", "text" },
+    ///                                 },
+    ///                             }
+    ///                         },
+    ///                         { "type", "heading" },
+    ///                     },
+    ///                     new Dictionary&lt;object, object?&gt;()
+    ///                     {
+    ///                         {
+    ///                             "content",
+    ///                             new List&lt;object?&gt;()
+    ///                             {
+    ///                                 new Dictionary&lt;object, object?&gt;()
+    ///                                 {
+    ///                                     {
+    ///                                         "text",
+    ///                                         "Three new drinks arrive at Harbour Coffee this week."
+    ///                                     },
+    ///                                     { "type", "text" },
+    ///                                 },
+    ///                             }
+    ///                         },
+    ///                         { "type", "paragraph" },
+    ///                     },
+    ///                 },
     ///                 Type = ArticleBodyType.Doc,
     ///             },
-    ///             Title = "title",
+    ///             Categories = new List&lt;string&gt;() { "News" },
+    ///             CoverMediaId = "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+    ///             Excerpt = "Three new drinks for the cold months.",
+    ///             SiteStatus = ArticleSiteStatus.Publish,
+    ///             Tags = new List&lt;string&gt;() { "winter", "menu" },
+    ///             Title = "Our winter menu is here",
     ///         },
     ///     }
     /// );

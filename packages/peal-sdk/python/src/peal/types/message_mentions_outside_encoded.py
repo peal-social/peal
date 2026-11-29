@@ -9,12 +9,36 @@ from ..core.serialization import FieldMetadata
 
 
 class MessageMentionsOutsideEncoded(UniversalBaseModel):
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The message mentions accounts outside the conversation, which a Mastodon direct status would reach too: take the mentions out. Nothing was sent.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    mentions: typing.List[str]
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    mentions: typing.List[str] = pydantic.Field()
+    """
+    The mentions of accounts the conversation does not hold, as the message writes them.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -28,6 +28,9 @@ public final class SignatureScopePlatform {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The platform whose channels it is meant for.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
@@ -63,6 +66,9 @@ public final class SignatureScopePlatform {
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The platform whose channels it is meant for.</p>
+         */
         _FinalStage platform(@NotNull Platform platform);
 
         Builder from(SignatureScopePlatform other);
@@ -90,6 +96,10 @@ public final class SignatureScopePlatform {
             return this;
         }
 
+        /**
+         * <p>The platform whose channels it is meant for.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public _FinalStage platform(@NotNull Platform platform) {

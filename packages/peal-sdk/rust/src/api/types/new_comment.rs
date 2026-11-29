@@ -2,11 +2,14 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct NewComment {
+    /// What the new thread is about: the post on one channel, or some words of its text there. Leave it out for a comment on the whole post, and for an answer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub anchor: Option<NewCommentAnchor>,
+    /// The id of the comment that started the thread this one answers. Leave it out to start a thread.
     #[serde(rename = "parentId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<String>,
+    /// The comment, in plain text: 1 to 2000 characters, without NUL characters.
     #[serde(default)]
     pub text: String,
 }

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What a follow-up does. `comment`: publishes the rule's comment under the post. `repost`: reposts the post.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FollowUpKind {

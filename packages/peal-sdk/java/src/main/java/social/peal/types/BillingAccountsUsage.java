@@ -50,6 +50,9 @@ public final class BillingAccountsUsage {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The month's account-days so far, today's included. Null on a server that does not bill, which counts none.
+     */
     @JsonIgnore
     public Optional<Long> getAccountDays() {
         if (accountDays == null) {
@@ -58,11 +61,17 @@ public final class BillingAccountsUsage {
         return accountDays;
     }
 
+    /**
+     * @return The accounts this workspace connected itself.
+     */
     @JsonProperty("connected")
     public int getConnected() {
         return connected;
     }
 
+    /**
+     * @return What the month's account-days cost so far, by the rate card's ladder, in US dollar cents excluding tax. Null on a server that does not bill.
+     */
     @JsonIgnore
     public Optional<Money> getEstimate() {
         if (estimate == null) {
@@ -71,6 +80,9 @@ public final class BillingAccountsUsage {
         return estimate;
     }
 
+    /**
+     * @return What one more account would cost a month, at the band it falls in, in US dollar cents excluding tax. Null on a server that does not bill.
+     */
     @JsonIgnore
     public Optional<Money> getNextAccount() {
         if (nextAccount == null) {
@@ -79,6 +91,9 @@ public final class BillingAccountsUsage {
         return nextAccount;
     }
 
+    /**
+     * @return The accounts connected across the billing account's workspaces.
+     */
     @JsonProperty("pooled")
     public int getPooled() {
         return pooled;
@@ -136,12 +151,18 @@ public final class BillingAccountsUsage {
     }
 
     public interface ConnectedStage {
+        /**
+         * <p>The accounts this workspace connected itself.</p>
+         */
         PooledStage connected(int connected);
 
         Builder from(BillingAccountsUsage other);
     }
 
     public interface PooledStage {
+        /**
+         * <p>The accounts connected across the billing account's workspaces.</p>
+         */
         _FinalStage pooled(int pooled);
     }
 
@@ -152,18 +173,27 @@ public final class BillingAccountsUsage {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The month's account-days so far, today's included. Null on a server that does not bill, which counts none.</p>
+         */
         _FinalStage accountDays(Optional<Long> accountDays);
 
         _FinalStage accountDays(Long accountDays);
 
         _FinalStage accountDays(Nullable<Long> accountDays);
 
+        /**
+         * <p>What the month's account-days cost so far, by the rate card's ladder, in US dollar cents excluding tax. Null on a server that does not bill.</p>
+         */
         _FinalStage estimate(Optional<Money> estimate);
 
         _FinalStage estimate(Money estimate);
 
         _FinalStage estimate(Nullable<Money> estimate);
 
+        /**
+         * <p>What one more account would cost a month, at the band it falls in, in US dollar cents excluding tax. Null on a server that does not bill.</p>
+         */
         _FinalStage nextAccount(Optional<Money> nextAccount);
 
         _FinalStage nextAccount(Money nextAccount);
@@ -197,6 +227,10 @@ public final class BillingAccountsUsage {
             return this;
         }
 
+        /**
+         * <p>The accounts this workspace connected itself.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("connected")
         public PooledStage connected(int connected) {
@@ -204,6 +238,10 @@ public final class BillingAccountsUsage {
             return this;
         }
 
+        /**
+         * <p>The accounts connected across the billing account's workspaces.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("pooled")
         public _FinalStage pooled(int pooled) {
@@ -211,6 +249,10 @@ public final class BillingAccountsUsage {
             return this;
         }
 
+        /**
+         * <p>What one more account would cost a month, at the band it falls in, in US dollar cents excluding tax. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage nextAccount(Nullable<Money> nextAccount) {
             if (nextAccount.isNull()) {
@@ -223,12 +265,19 @@ public final class BillingAccountsUsage {
             return this;
         }
 
+        /**
+         * <p>What one more account would cost a month, at the band it falls in, in US dollar cents excluding tax. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage nextAccount(Money nextAccount) {
             this.nextAccount = Optional.ofNullable(nextAccount);
             return this;
         }
 
+        /**
+         * <p>What one more account would cost a month, at the band it falls in, in US dollar cents excluding tax. Null on a server that does not bill.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "nextAccount", nulls = Nulls.SKIP)
         public _FinalStage nextAccount(Optional<Money> nextAccount) {
@@ -236,6 +285,10 @@ public final class BillingAccountsUsage {
             return this;
         }
 
+        /**
+         * <p>What the month's account-days cost so far, by the rate card's ladder, in US dollar cents excluding tax. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage estimate(Nullable<Money> estimate) {
             if (estimate.isNull()) {
@@ -248,12 +301,19 @@ public final class BillingAccountsUsage {
             return this;
         }
 
+        /**
+         * <p>What the month's account-days cost so far, by the rate card's ladder, in US dollar cents excluding tax. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage estimate(Money estimate) {
             this.estimate = Optional.ofNullable(estimate);
             return this;
         }
 
+        /**
+         * <p>What the month's account-days cost so far, by the rate card's ladder, in US dollar cents excluding tax. Null on a server that does not bill.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "estimate", nulls = Nulls.SKIP)
         public _FinalStage estimate(Optional<Money> estimate) {
@@ -261,6 +321,10 @@ public final class BillingAccountsUsage {
             return this;
         }
 
+        /**
+         * <p>The month's account-days so far, today's included. Null on a server that does not bill, which counts none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage accountDays(Nullable<Long> accountDays) {
             if (accountDays.isNull()) {
@@ -273,12 +337,19 @@ public final class BillingAccountsUsage {
             return this;
         }
 
+        /**
+         * <p>The month's account-days so far, today's included. Null on a server that does not bill, which counts none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage accountDays(Long accountDays) {
             this.accountDays = Optional.ofNullable(accountDays);
             return this;
         }
 
+        /**
+         * <p>The month's account-days so far, today's included. Null on a server that does not bill, which counts none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "accountDays", nulls = Nulls.SKIP)
         public _FinalStage accountDays(Optional<Long> accountDays) {

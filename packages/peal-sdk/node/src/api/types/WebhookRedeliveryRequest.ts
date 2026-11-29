@@ -2,6 +2,9 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * Which deliveries to send again: these (`deliveryIds`), or an endpoint's failed deliveries made in a time range, of a type.
+ */
 export type WebhookRedeliveryRequest = 
     | Peal.WebhookRedeliveryByIds
     | Peal.WebhookRedeliveryOfFailed;

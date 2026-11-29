@@ -23,14 +23,14 @@ public class GetTest : BaseMockServerTest
               },
               "current": {
                 "assistantRequests": {
-                  "resetsAt": "resetsAt",
+                  "resetsAt": "2024-01-15T09:30:00.000Z",
                   "used": 1
                 },
                 "channels": 1,
                 "mediaStorage": 1000000,
                 "members": 1,
                 "scheduledPosts": {
-                  "resetsAt": "resetsAt",
+                  "resetsAt": "2024-01-15T09:30:00.000Z",
                   "used": 1
                 }
               },
@@ -50,7 +50,7 @@ public class GetTest : BaseMockServerTest
                     }
                   ],
                   "channels": 1,
-                  "day": "day",
+                  "day": "2023-01-15",
                   "mediaStorage": 1000000,
                   "members": 1,
                   "outboundMessages": 1,
@@ -71,7 +71,7 @@ public class GetTest : BaseMockServerTest
                     }
                   ],
                   "channels": 1,
-                  "day": "day",
+                  "day": "2023-01-15",
                   "mediaStorage": 1000000,
                   "members": 1,
                   "outboundMessages": 1,
@@ -79,8 +79,8 @@ public class GetTest : BaseMockServerTest
                 }
               ],
               "period": {
-                "from": "from",
-                "to": "to"
+                "from": "2023-01-15",
+                "to": "2023-01-15"
               },
               "plan": "free",
               "sharedWith": {
@@ -104,13 +104,13 @@ public class GetTest : BaseMockServerTest
                 "managedAds": 1,
                 "meteredPosts": [
                   {
-                    "month": "month",
+                    "month": "2023-01-15",
                     "platform": "x",
                     "posts": 1,
                     "postsWithLinks": 1
                   },
                   {
-                    "month": "month",
+                    "month": "2023-01-15",
                     "platform": "x",
                     "posts": 1,
                     "postsWithLinks": 1
@@ -146,74 +146,67 @@ public class GetTest : BaseMockServerTest
         const string mockResponse = """
             {
               "allowances": {
-                "assistantRequests": 1000000,
-                "channels": 1000000,
-                "mediaStorage": 1000000,
-                "members": 1000000,
-                "scheduledPosts": 1000000
+                "mediaStorage": 20000000000
               },
               "current": {
                 "assistantRequests": {
-                  "resetsAt": "resetsAt",
-                  "used": 1
+                  "resetsAt": "2026-11-25T00:00:00.000Z",
+                  "used": 6
                 },
-                "channels": 1,
-                "mediaStorage": 1000000,
-                "members": 1,
+                "channels": 4,
+                "mediaStorage": 734003200,
+                "members": 3,
                 "scheduledPosts": {
-                  "resetsAt": "resetsAt",
-                  "used": 1
+                  "resetsAt": "2026-12-01T00:00:00.000Z",
+                  "used": 41
                 }
               },
               "days": [
                 {
-                  "assistantImages": 1,
-                  "assistantRequests": 1,
-                  "billableAccounts": 1,
+                  "assistantImages": 0,
+                  "assistantRequests": 6,
+                  "billableAccounts": 4,
                   "byPlatform": [
                     {
-                      "platform": "x",
-                      "posts": 1
+                      "platform": "mastodon",
+                      "posts": 3
                     }
                   ],
-                  "channels": 1,
-                  "day": "day",
-                  "mediaStorage": 1000000,
-                  "members": 1,
-                  "outboundMessages": 1,
-                  "publishedPosts": 1
+                  "channels": 4,
+                  "day": "2026-11-23",
+                  "mediaStorage": 734003200,
+                  "members": 3,
+                  "outboundMessages": 12,
+                  "publishedPosts": 3
                 }
               ],
               "period": {
-                "from": "from",
-                "to": "to"
+                "from": "2026-11-23",
+                "to": "2026-11-23"
               },
-              "plan": "free",
-              "sharedWith": {
-                "partnerWorkspaceId": "partnerWorkspaceId"
-              },
+              "plan": "payAsYouGo",
               "totals": {
-                "assistantImages": 1,
-                "billableAccountDays": 1000000,
+                "assistantImages": 0,
+                "billableAccountDays": 96,
                 "byPlatform": [
                   {
-                    "platform": "x",
-                    "posts": 1
+                    "platform": "mastodon",
+                    "posts": 3
                   }
                 ],
-                "channelDays": 1000000,
+                "channelDays": 4,
                 "daysCounted": 1,
-                "managedAds": 1,
+                "managedAds": 0,
                 "meteredPosts": [
                   {
-                    "month": "month",
+                    "month": "2026-11-29",
                     "platform": "x",
                     "posts": 1,
                     "postsWithLinks": 1
                   }
                 ],
-                "outboundMessages": 1,
-                "publishedPosts": 1
+                "outboundMessages": 12,
+                "publishedPosts": 3
               }
             }
             """;
@@ -223,6 +216,8 @@ public class GetTest : BaseMockServerTest
                 WireMock
                     .RequestBuilders.Request.Create()
                     .WithPath("/api/v1/workspace/usage")
+                    .WithParam("from", "2026-11-29")
+                    .WithParam("to", "2026-11-29")
                     .UsingGet()
             )
             .RespondWith(
@@ -232,7 +227,13 @@ public class GetTest : BaseMockServerTest
                     .WithBody(mockResponse)
             );
 
-        var response = await Client.Workspace.Usage.GetAsync(new GetUsageRequest());
+        var response = await Client.Workspace.Usage.GetAsync(
+            new GetUsageRequest
+            {
+                From = new DateOnly(2026, 11, 29),
+                To = new DateOnly(2026, 11, 29),
+            }
+        );
         JsonAssert.AreEqual(response, mockResponse);
     }
 }

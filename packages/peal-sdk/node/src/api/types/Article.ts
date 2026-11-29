@@ -2,18 +2,34 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * An article of the workspace: a post for one of its websites, with a title, a body, an excerpt, tags, categories and a cover.
+ */
 export interface Article {
+    /** The user id of the member who wrote it, or null when an API key did. */
     authorId: string | null;
+    /** The article's body. */
     body: Peal.ArticleBody;
+    /** The categories' names, as the site shows them. */
     categories: string[];
+    /** The id of the website's channel. */
     channelId: string;
+    /** The id of the image of the library that is the post's featured image, or null. */
     coverMediaId: string | null;
+    /** When the article was created, in UTC (ISO 8601). */
     createdAt: string;
+    /** The short summary the site shows with the post, or null. */
     excerpt: string | null;
+    /** The article's id. */
     id: string;
+    /** What the site makes of the article when Peal sends it. */
     siteStatus: Peal.ArticleSiteStatus;
+    /** Where the article stands. */
     state: Peal.ArticleState;
+    /** The tags' names, as the site shows them. */
     tags: string[];
+    /** The article's title. */
     title: string;
+    /** When the article last changed, in UTC (ISO 8601). */
     updatedAt: string;
 }

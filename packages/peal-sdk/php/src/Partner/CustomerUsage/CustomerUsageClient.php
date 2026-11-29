@@ -8,6 +8,7 @@ use Peal\Partner\CustomerUsage\Requests\GetCustomerUsageRequest;
 use Peal\Types\PartnerUsageReport;
 use Peal\Exceptions\PealException;
 use Peal\Exceptions\PealApiException;
+use Peal\Core\Json\JsonSerializer;
 use Peal\Core\Json\JsonApiRequest;
 use Peal\Environments;
 use Peal\Core\Client\HttpMethod;
@@ -56,7 +57,10 @@ class CustomerUsageClient
      * Example:
      * ```php
      * $client->partner->customerUsage->get(
-     *     new GetCustomerUsageRequest([]),
+     *     new GetCustomerUsageRequest([
+     *         'from' => new DateTime('2026-11-29'),
+     *         'to' => new DateTime('2026-11-29'),
+     *     ]),
      * );
      * ```
      *
@@ -81,13 +85,13 @@ class CustomerUsageClient
             $query['before'] = $request->before;
         }
         if ($request->from != null) {
-            $query['from'] = $request->from;
+            $query['from'] = JsonSerializer::serializeDate($request->from);
         }
         if ($request->limit != null) {
             $query['limit'] = $request->limit;
         }
         if ($request->to != null) {
-            $query['to'] = $request->to;
+            $query['to'] = JsonSerializer::serializeDate($request->to);
         }
         try {
             $response = $this->client->sendRequest(

@@ -13,6 +13,10 @@ from .permission import Permission
 
 
 class CredentialBinding_Unbound(UniversalBaseModel):
+    """
+    Which workspace an OAuth client's token acts in. `unbound`: none, as the command line's, and it acts in the person's workspaces as each decides; `bound`: the workspace it was bound to (MCP clients), with what it may do there; `left`: the workspace it was bound to, which the person has left since, so it may do nothing anywhere until the client connects again.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["unbound"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "unbound"
@@ -28,6 +32,10 @@ class CredentialBinding_Unbound(UniversalBaseModel):
 
 
 class CredentialBinding_Bound(UniversalBaseModel):
+    """
+    Which workspace an OAuth client's token acts in. `unbound`: none, as the command line's, and it acts in the person's workspaces as each decides; `bound`: the workspace it was bound to (MCP clients), with what it may do there; `left`: the workspace it was bound to, which the person has left since, so it may do nothing anywhere until the client connects again.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["bound"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "bound"
@@ -47,6 +55,10 @@ class CredentialBinding_Bound(UniversalBaseModel):
 
 
 class CredentialBinding_Left(UniversalBaseModel):
+    """
+    Which workspace an OAuth client's token acts in. `unbound`: none, as the command line's, and it acts in the person's workspaces as each decides; `bound`: the workspace it was bound to (MCP clients), with what it may do there; `left`: the workspace it was bound to, which the person has left since, so it may do nothing anywhere until the client connects again.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["left"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "left"

@@ -8,6 +8,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A chat to connect with its platform's secret, by `platform`.
+/// </summary>
 [JsonConverter(typeof(ConnectChat.JsonConverter))]
 [Serializable]
 public record ConnectChat

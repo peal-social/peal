@@ -2,17 +2,23 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct NewRecyclingRule {
+    /// How many posts it makes in all, the source counted: from 2 to 100. Left out, the rule ends on `until`, or after 100 posts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<i64>,
+    /// How long it waits from one post to the next.
     pub every: RecyclingInterval,
+    /// The id of the post to repeat: scheduled, publishing or already out.
     #[serde(rename = "postId")]
     #[serde(default)]
     pub post_id: String,
+    /// The id of the queue it places its posts on, at its first free slot from each due time. Left out, each post goes out at its due time.
     #[serde(rename = "queueId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub queue_id: Option<String>,
+    /// The last day it makes a post on, as YYYY-MM-DD in the source's time zone.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub until: Option<CalendarDay>,
+    /// The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. None when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub variants: Option<Vec<RecyclingVariant>>,
 }

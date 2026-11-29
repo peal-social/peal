@@ -32,11 +32,17 @@ public final class NewInvitation {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The address to invite, 254 characters at most. Peal emails the invitation's link there.
+     */
     @JsonProperty("email")
     public String getEmail() {
         return email;
     }
 
+    /**
+     * @return The role the invitee gets on joining. Only owners invite owners.
+     */
     @JsonProperty("role")
     public Role getRole() {
         return role;
@@ -72,12 +78,18 @@ public final class NewInvitation {
     }
 
     public interface EmailStage {
+        /**
+         * <p>The address to invite, 254 characters at most. Peal emails the invitation's link there.</p>
+         */
         RoleStage email(@NotNull String email);
 
         Builder from(NewInvitation other);
     }
 
     public interface RoleStage {
+        /**
+         * <p>The role the invitee gets on joining. Only owners invite owners.</p>
+         */
         _FinalStage role(@NotNull Role role);
     }
 
@@ -106,6 +118,10 @@ public final class NewInvitation {
             return this;
         }
 
+        /**
+         * <p>The address to invite, 254 characters at most. Peal emails the invitation's link there.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("email")
         public RoleStage email(@NotNull String email) {
@@ -113,6 +129,10 @@ public final class NewInvitation {
             return this;
         }
 
+        /**
+         * <p>The role the invitee gets on joining. Only owners invite owners.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("role")
         public _FinalStage role(@NotNull Role role) {

@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class TargetConfirmationPublished extends JsonSerializableType
 {
     /**
-     * @var ?string $permalink
+     * @var ?string $permalink The post's address on the platform, an http or https URL of 2048 characters at most. Null when you do not have it.
      */
     #[JsonProperty('permalink')]
     public ?string $permalink;

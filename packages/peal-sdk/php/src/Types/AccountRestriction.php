@@ -5,6 +5,9 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Exception;
 
+/**
+ * What a channel's own account narrows in its platform's rules. `optionValues`: an option takes only some of its values. `optionFixed`: a yes-or-no option must have one value. `videoDuration`: the longest video. `mediaTypesRefused`: file types refused on the channel. `optionNeedsReconnect`: an option refused until the channel is connected again, to grant what it needs. `partsNeedReconnect`: a first comment refused until then.
+ */
 class AccountRestriction extends JsonSerializableType
 {
     /**

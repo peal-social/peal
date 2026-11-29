@@ -45,11 +45,17 @@ public final class ShortLinkPage {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The page's short links, newest first.
+     */
     @JsonProperty("items")
     public List<ShortLink> getItems() {
         return items;
     }
 
+    /**
+     * @return Pass it as <code>cursor</code> for the next page; null on the last one.
+     */
     @JsonIgnore
     public Optional<String> getNextCursor() {
         if (nextCursor == null) {
@@ -58,6 +64,9 @@ public final class ShortLinkPage {
         return nextCursor;
     }
 
+    /**
+     * @return The days the clicks were counted over.
+     */
     @JsonProperty("period")
     public ShortLinkPeriod getPeriod() {
         return period;
@@ -99,6 +108,9 @@ public final class ShortLinkPage {
     }
 
     public interface PeriodStage {
+        /**
+         * <p>The days the clicks were counted over.</p>
+         */
         _FinalStage period(@NotNull ShortLinkPeriod period);
 
         Builder from(ShortLinkPage other);
@@ -111,12 +123,18 @@ public final class ShortLinkPage {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The page's short links, newest first.</p>
+         */
         _FinalStage items(List<ShortLink> items);
 
         _FinalStage addItems(ShortLink items);
 
         _FinalStage addAllItems(List<ShortLink> items);
 
+        /**
+         * <p>Pass it as <code>cursor</code> for the next page; null on the last one.</p>
+         */
         _FinalStage nextCursor(Optional<String> nextCursor);
 
         _FinalStage nextCursor(String nextCursor);
@@ -144,6 +162,10 @@ public final class ShortLinkPage {
             return this;
         }
 
+        /**
+         * <p>The days the clicks were counted over.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("period")
         public _FinalStage period(@NotNull ShortLinkPeriod period) {
@@ -151,6 +173,10 @@ public final class ShortLinkPage {
             return this;
         }
 
+        /**
+         * <p>Pass it as <code>cursor</code> for the next page; null on the last one.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage nextCursor(Nullable<String> nextCursor) {
             if (nextCursor.isNull()) {
@@ -163,12 +189,19 @@ public final class ShortLinkPage {
             return this;
         }
 
+        /**
+         * <p>Pass it as <code>cursor</code> for the next page; null on the last one.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage nextCursor(String nextCursor) {
             this.nextCursor = Optional.ofNullable(nextCursor);
             return this;
         }
 
+        /**
+         * <p>Pass it as <code>cursor</code> for the next page; null on the last one.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "nextCursor", nulls = Nulls.SKIP)
         public _FinalStage nextCursor(Optional<String> nextCursor) {
@@ -176,6 +209,10 @@ public final class ShortLinkPage {
             return this;
         }
 
+        /**
+         * <p>The page's short links, newest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllItems(List<ShortLink> items) {
             if (items != null) {
@@ -184,12 +221,19 @@ public final class ShortLinkPage {
             return this;
         }
 
+        /**
+         * <p>The page's short links, newest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addItems(ShortLink items) {
             this.items.add(items);
             return this;
         }
 
+        /**
+         * <p>The page's short links, newest first.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "items", nulls = Nulls.SKIP)
         public _FinalStage items(List<ShortLink> items) {

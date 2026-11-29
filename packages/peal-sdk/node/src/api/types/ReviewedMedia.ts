@@ -2,9 +2,16 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * An image, a video or a document (a PDF, on LinkedIn) a post shows, as a reviewer sees it.
+ */
 export interface ReviewedMedia {
+    /** The file's alt text. Empty when it has none; a document has none. */
     altText: string;
+    /** What kind of file it is. Null, as `url` is, for a file that cannot be shown. */
     kind: Peal.MediaKind | null;
+    /** The id of the file in the workspace's media. */
     mediaId: string;
+    /** An address that reads the file from the media store, for two hours. Null for a file that cannot be shown. */
     url: string | null;
 }

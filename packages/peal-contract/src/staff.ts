@@ -10,6 +10,7 @@ import { BillingNotEnabled } from "./billing-not-enabled.ts";
 import { PlanSchema } from "./billing-plans.ts";
 import { BillingSubscriptionSchema } from "./billing.ts";
 import { ChannelStatusSchema } from "./channels.ts";
+import { InstantSchema } from "./instant.ts";
 import { Int64Schema } from "./int64.ts";
 import { ChannelConnectionSchema, ChannelPlatformSchema } from "./platform.ts";
 import { FailureReasonSchema, UnconfirmedReasonSchema } from "./posts.ts";
@@ -121,12 +122,12 @@ export type StaffAction = typeof StaffActionSchema.Type;
 /** An account in a search's results. */
 export const StaffUserSummarySchema = Schema.Struct({
   banned: Schema.Boolean,
-  createdAt: Schema.DateTimeUtc,
+  createdAt: InstantSchema,
   email: Schema.String,
   emailVerified: Schema.Boolean,
   id: Schema.String,
   // When its newest session started, while one is left.
-  lastSignInAt: Schema.NullOr(Schema.DateTimeUtc),
+  lastSignInAt: Schema.NullOr(InstantSchema),
   name: Schema.String,
   // Whether the account is staff itself.
   staff: Schema.Boolean,
@@ -143,7 +144,7 @@ export type StaffUserPage = typeof StaffUserPageSchema.Type;
 
 /** Staff banned the account, for good or until `expiresAt`. */
 export const StaffBanSchema = Schema.Struct({
-  expiresAt: Schema.NullOr(Schema.DateTimeUtc),
+  expiresAt: Schema.NullOr(InstantSchema),
   reason: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "StaffBan" });
 
@@ -162,11 +163,11 @@ export const StaffMembershipSchema = Schema.Struct({
 export const StaffUserSchema = Schema.Struct({
   // A ban that still holds, if any.
   ban: Schema.NullOr(StaffBanSchema),
-  createdAt: Schema.DateTimeUtc,
+  createdAt: InstantSchema,
   email: Schema.String,
   emailVerified: Schema.Boolean,
   id: Schema.String,
-  lastSignInAt: Schema.NullOr(Schema.DateTimeUtc),
+  lastSignInAt: Schema.NullOr(InstantSchema),
   locale: Schema.Literals(["en", "fr"]),
   name: Schema.String,
   // The sessions the account signed in itself that have not expired.
@@ -181,7 +182,7 @@ export type StaffUser = typeof StaffUserSchema.Type;
 
 /** A workspace in a search's results. */
 export const StaffWorkspaceSummarySchema = Schema.Struct({
-  createdAt: Schema.DateTimeUtc,
+  createdAt: InstantSchema,
   id: Schema.String,
   members: Schema.Int,
   name: Schema.String,
@@ -215,7 +216,7 @@ export const StaffChannelSchema = Schema.Struct({
   platform: ChannelPlatformSchema,
   status: ChannelStatusSchema,
   // When a token that cannot be renewed stops working.
-  tokenExpiresAt: Schema.NullOr(Schema.DateTimeUtc),
+  tokenExpiresAt: Schema.NullOr(InstantSchema),
   workspaceId: Schema.String,
 }).annotate({ identifier: "StaffChannel" });
 
@@ -231,7 +232,7 @@ export const StaffWebhookSchema = Schema.Struct({
   // How many event types it subscribes to.
   eventTypes: Schema.Int,
   // Since when every attempt has failed; null once one succeeded.
-  failingSince: Schema.NullOr(Schema.DateTimeUtc),
+  failingSince: Schema.NullOr(InstantSchema),
   host: Schema.String,
   id: Schema.String,
 }).annotate({ identifier: "StaffWebhook" });
@@ -255,7 +256,7 @@ export type StaffPostCounts = typeof StaffPostCountsSchema.Type;
  * why and when. Never the post's text or media.
  */
 export const StaffFailureSchema = Schema.Struct({
-  at: Schema.DateTimeUtc,
+  at: InstantSchema,
   channelId: Schema.String,
   // The platform's own code, for support.
   code: Schema.NullOr(Schema.String),
@@ -300,7 +301,7 @@ export const StaffWorkspaceSchema = Schema.Struct({
   ads: StaffAdsSchema,
   billing: StaffBillingSchema,
   channels: Schema.Array(StaffChannelSchema),
-  createdAt: Schema.DateTimeUtc,
+  createdAt: InstantSchema,
   failures: Schema.Array(StaffFailureSchema),
   id: Schema.String,
   members: Schema.Array(StaffMemberSchema),
@@ -322,7 +323,7 @@ export type StaffWorkspace = typeof StaffWorkspaceSchema.Type;
 export const StaffPartnerSchema = Schema.Struct({
   account: Schema.NullOr(
     Schema.Struct({
-      createdAt: Schema.DateTimeUtc,
+      createdAt: InstantSchema,
       id: Schema.String,
       name: Schema.String,
       workspaces: Schema.Int,
@@ -343,13 +344,13 @@ export type StaffPartner = typeof StaffPartnerSchema.Type;
 export const StaffDuePostSchema = Schema.Struct({
   channels: Schema.Int,
   postId: Schema.String,
-  scheduledAt: Schema.DateTimeUtc,
+  scheduledAt: InstantSchema,
   workspaceId: Schema.String,
 }).annotate({ identifier: "StaffDuePost" });
 
 /** The server's health, as the system page shows it. */
 export const StaffSystemSchema = Schema.Struct({
-  checkedAt: Schema.DateTimeUtc,
+  checkedAt: InstantSchema,
   // Scheduled posts due within the hour, the first of them listed.
   due: Schema.Struct({
     posts: Schema.Array(StaffDuePostSchema),
@@ -378,9 +379,9 @@ export type StaffSystem = typeof StaffSystemSchema.Type;
  */
 export const StaffAuditEventSchema = Schema.Struct({
   action: StaffActionSchema,
-  at: Schema.DateTimeUtc,
+  at: InstantSchema,
   // How long a ban was to last.
-  banExpiresAt: Schema.NullOr(Schema.DateTimeUtc),
+  banExpiresAt: Schema.NullOr(InstantSchema),
   id: Schema.String,
   // The ids a change made while acting as the account named.
   objectIds: StaffObjectIdsSchema,
@@ -424,7 +425,7 @@ export type StaffReasonPayload = typeof StaffReasonPayloadSchema.Type;
 
 /** A ban, for good when `expiresAt` is null. */
 export const StaffBanPayloadSchema = Schema.Struct({
-  expiresAt: Schema.NullOr(Schema.DateTimeUtc),
+  expiresAt: Schema.NullOr(InstantSchema),
   reason: StaffReasonSchema,
 }).annotate({ identifier: "StaffBanPayload" });
 
@@ -453,11 +454,11 @@ const userAction = <const Name extends string, const Path extends `/${string}`>(
 export const StaffShortLinkSchema = Schema.Struct({
   channelId: Schema.String,
   code: Schema.String,
-  createdAt: Schema.DateTimeUtc,
+  createdAt: InstantSchema,
   destination: Schema.String,
   // A link turned off answers 410 to whoever follows it.
   disabled: Schema.Boolean,
-  disabledAt: Schema.NullOr(Schema.DateTimeUtc),
+  disabledAt: Schema.NullOr(InstantSchema),
   postId: Schema.String,
   workspaceId: Schema.String,
 }).annotate({ identifier: "StaffShortLink" });
@@ -498,7 +499,7 @@ export const StaffRequestLimitSchema = Schema.Struct({
   override: Schema.NullOr(
     Schema.Struct({
       requestsPerMinute: Schema.Int,
-      setAt: Schema.DateTimeUtc,
+      setAt: InstantSchema,
     })
   ),
   // Whether its billing account pays: a payment method, or a legacy plan.

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// The API a workspace's text provider speaks. `anthropic`: Anthropic's Messages API (`POST {baseUrl}/v1/messages`, its key as `x-api-key`). `openai-compatible`: any endpoint that serves the chat completions API (`POST {baseUrl}/chat/completions`, its key as a bearer token).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TextProviderKind {

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a creator cannot post now. `postLimit`: their posts for the day are spent; `banned`: they are banned from posting; `clientLimit`: this server's app reached its count of creators for the day.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TikTokBlock {

@@ -35,11 +35,17 @@ public final class NewReviewLink {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What whoever opens the link may do. An API key or an OAuth client may not make a link that approves.
+     */
     @JsonProperty("access")
     public ReviewLinkAccess getAccess() {
         return access;
     }
 
+    /**
+     * @return How many hours the link works, from 1 to 2160 (90 days). 336 (14 days) when left out.
+     */
     @JsonProperty("expiresInHours")
     public Optional<Integer> getExpiresInHours() {
         return expiresInHours;
@@ -75,6 +81,9 @@ public final class NewReviewLink {
     }
 
     public interface AccessStage {
+        /**
+         * <p>What whoever opens the link may do. An API key or an OAuth client may not make a link that approves.</p>
+         */
         _FinalStage access(@NotNull ReviewLinkAccess access);
 
         Builder from(NewReviewLink other);
@@ -87,6 +96,9 @@ public final class NewReviewLink {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>How many hours the link works, from 1 to 2160 (90 days). 336 (14 days) when left out.</p>
+         */
         _FinalStage expiresInHours(Optional<Integer> expiresInHours);
 
         _FinalStage expiresInHours(Integer expiresInHours);
@@ -109,6 +121,10 @@ public final class NewReviewLink {
             return this;
         }
 
+        /**
+         * <p>What whoever opens the link may do. An API key or an OAuth client may not make a link that approves.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("access")
         public _FinalStage access(@NotNull ReviewLinkAccess access) {
@@ -116,12 +132,19 @@ public final class NewReviewLink {
             return this;
         }
 
+        /**
+         * <p>How many hours the link works, from 1 to 2160 (90 days). 336 (14 days) when left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage expiresInHours(Integer expiresInHours) {
             this.expiresInHours = Optional.ofNullable(expiresInHours);
             return this;
         }
 
+        /**
+         * <p>How many hours the link works, from 1 to 2160 (90 days). 336 (14 days) when left out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "expiresInHours", nulls = Nulls.SKIP)
         public _FinalStage expiresInHours(Optional<Integer> expiresInHours) {

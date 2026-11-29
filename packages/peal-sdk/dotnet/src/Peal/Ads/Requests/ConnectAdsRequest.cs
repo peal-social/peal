@@ -6,6 +6,9 @@ namespace Peal;
 [Serializable]
 public record ConnectAdsRequest
 {
+    /// <summary>
+    /// The ad network to sign in to.
+    /// </summary>
     [JsonIgnore]
     public required AdNetwork Network { get; set; }
 

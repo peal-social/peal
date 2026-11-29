@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -24,23 +25,23 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = ArticleStateFailed.Builder.class)
 public final class ArticleStateFailed {
-    private final String scheduledAt;
+    private final OffsetDateTime scheduledAt;
 
     private final String timeZone;
 
     private final Optional<String> code;
 
-    private final String failedAt;
+    private final OffsetDateTime failedAt;
 
     private final FailureReason reason;
 
     private final Map<String, Object> additionalProperties;
 
     private ArticleStateFailed(
-            String scheduledAt,
+            OffsetDateTime scheduledAt,
             String timeZone,
             Optional<String> code,
-            String failedAt,
+            OffsetDateTime failedAt,
             FailureReason reason,
             Map<String, Object> additionalProperties) {
         this.scheduledAt = scheduledAt;
@@ -51,16 +52,25 @@ public final class ArticleStateFailed {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When Peal sends the article, in UTC (ISO 8601).
+     */
     @JsonProperty("scheduledAt")
-    public String getScheduledAt() {
+    public OffsetDateTime getScheduledAt() {
         return scheduledAt;
     }
 
+    /**
+     * @return The IANA time zone the article is scheduled in.
+     */
     @JsonProperty("timeZone")
     public String getTimeZone() {
         return timeZone;
     }
 
+    /**
+     * @return The site's own error code, for support, or null.
+     */
     @JsonIgnore
     public Optional<String> getCode() {
         if (code == null) {
@@ -69,11 +79,17 @@ public final class ArticleStateFailed {
         return code;
     }
 
+    /**
+     * @return When it failed, in UTC (ISO 8601).
+     */
     @JsonProperty("failedAt")
-    public String getFailedAt() {
+    public OffsetDateTime getFailedAt() {
         return failedAt;
     }
 
+    /**
+     * @return Why it failed.
+     */
     @JsonProperty("reason")
     public FailureReason getReason() {
         return reason;
@@ -119,20 +135,32 @@ public final class ArticleStateFailed {
     }
 
     public interface ScheduledAtStage {
-        TimeZoneStage scheduledAt(@NotNull String scheduledAt);
+        /**
+         * <p>When Peal sends the article, in UTC (ISO 8601).</p>
+         */
+        TimeZoneStage scheduledAt(@NotNull OffsetDateTime scheduledAt);
 
         Builder from(ArticleStateFailed other);
     }
 
     public interface TimeZoneStage {
+        /**
+         * <p>The IANA time zone the article is scheduled in.</p>
+         */
         FailedAtStage timeZone(@NotNull String timeZone);
     }
 
     public interface FailedAtStage {
-        ReasonStage failedAt(@NotNull String failedAt);
+        /**
+         * <p>When it failed, in UTC (ISO 8601).</p>
+         */
+        ReasonStage failedAt(@NotNull OffsetDateTime failedAt);
     }
 
     public interface ReasonStage {
+        /**
+         * <p>Why it failed.</p>
+         */
         _FinalStage reason(@NotNull FailureReason reason);
     }
 
@@ -143,6 +171,9 @@ public final class ArticleStateFailed {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The site's own error code, for support, or null.</p>
+         */
         _FinalStage code(Optional<String> code);
 
         _FinalStage code(String code);
@@ -153,11 +184,11 @@ public final class ArticleStateFailed {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder
             implements ScheduledAtStage, TimeZoneStage, FailedAtStage, ReasonStage, _FinalStage {
-        private String scheduledAt;
+        private OffsetDateTime scheduledAt;
 
         private String timeZone;
 
-        private String failedAt;
+        private OffsetDateTime failedAt;
 
         private FailureReason reason;
 
@@ -177,13 +208,21 @@ public final class ArticleStateFailed {
             return this;
         }
 
+        /**
+         * <p>When Peal sends the article, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("scheduledAt")
-        public TimeZoneStage scheduledAt(@NotNull String scheduledAt) {
+        public TimeZoneStage scheduledAt(@NotNull OffsetDateTime scheduledAt) {
             this.scheduledAt = Objects.requireNonNull(scheduledAt, "scheduledAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The IANA time zone the article is scheduled in.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("timeZone")
         public FailedAtStage timeZone(@NotNull String timeZone) {
@@ -191,13 +230,21 @@ public final class ArticleStateFailed {
             return this;
         }
 
+        /**
+         * <p>When it failed, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("failedAt")
-        public ReasonStage failedAt(@NotNull String failedAt) {
+        public ReasonStage failedAt(@NotNull OffsetDateTime failedAt) {
             this.failedAt = Objects.requireNonNull(failedAt, "failedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>Why it failed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reason")
         public _FinalStage reason(@NotNull FailureReason reason) {
@@ -205,6 +252,10 @@ public final class ArticleStateFailed {
             return this;
         }
 
+        /**
+         * <p>The site's own error code, for support, or null.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(Nullable<String> code) {
             if (code.isNull()) {
@@ -217,12 +268,19 @@ public final class ArticleStateFailed {
             return this;
         }
 
+        /**
+         * <p>The site's own error code, for support, or null.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(String code) {
             this.code = Optional.ofNullable(code);
             return this;
         }
 
+        /**
+         * <p>The site's own error code, for support, or null.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "code", nulls = Nulls.SKIP)
         public _FinalStage code(Optional<String> code) {

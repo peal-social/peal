@@ -40,7 +40,10 @@ func NewClient(options *core.RequestOptions) *Client {
 // Example:
 //
 //	request := &media.VoiceoverRequest{
-//	    Text: "text",
+//	    Text: "Our winter menu is here: three new drinks, all week long.",
+//	    Voice: peal.String(
+//	        "example-voice",
+//	    ),
 //	}
 //	_, err := client.Media.Voiceovers.Create(
 //	    context.TODO(),

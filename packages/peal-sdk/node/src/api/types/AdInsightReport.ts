@@ -2,9 +2,16 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What an ad account's ads did each day over a range of its calendar.
+ */
 export interface AdInsightReport {
+    /** The ad account the report is about. */
     account: Peal.AdAccount;
+    /** The first day the report covers, on the account's calendar (its time zone). */
     from: Peal.CalendarDay;
+    /** The account's numbers, one row a day. */
     rows: Peal.AdInsightDay[];
+    /** The last day the report covers, included, on the account's calendar. */
     to: Peal.CalendarDay;
 }

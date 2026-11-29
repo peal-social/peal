@@ -10,10 +10,25 @@ from .post import Post
 
 
 class DraftPage(UniversalBaseModel):
-    items: typing.List[Post]
+    """
+    A page of drafts, newest first.
+    """
+
+    items: typing.List[Post] = pydantic.Field()
+    """
+    The drafts of the page, newest first.
+    """
+
     next_cursor: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="nextCursor"), pydantic.Field(alias="nextCursor")
+        typing.Optional[str],
+        FieldMetadata(alias="nextCursor"),
+        pydantic.Field(
+            alias="nextCursor", description="The cursor of the next page, to send as `cursor`. Null on the last page."
+        ),
     ] = None
+    """
+    The cursor of the next page, to send as `cursor`. Null on the last page.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

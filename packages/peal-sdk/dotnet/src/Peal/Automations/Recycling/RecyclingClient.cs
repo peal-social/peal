@@ -1013,8 +1013,13 @@ public partial class RecyclingClient : IRecyclingClient
     /// await client.Automations.Recycling.CreateAsync(
     ///     new NewRecyclingRule
     ///     {
-    ///         Every = new RecyclingInterval { Count = 1, Unit = RecyclingUnit.Days },
-    ///         PostId = "postId",
+    ///         Count = 6,
+    ///         Every = new RecyclingInterval { Count = 2, Unit = RecyclingUnit.Weeks },
+    ///         PostId = "019a6c55-0f1a-7d2b-e4f5-0a6b2c7d9e74",
+    ///         Variants = new List&lt;RecyclingVariant&gt;()
+    ///         {
+    ///             new RecyclingVariant { Text = "Open all summer, as before." },
+    ///         },
     ///     }
     /// );
     /// </code></example>
@@ -1065,7 +1070,9 @@ public partial class RecyclingClient : IRecyclingClient
     /// Changes a rule's variants, its `count` or `until` (null takes it away), or pauses it (`paused` true) or sets it going again (false); what it leaves out stays. A post already made keeps what it says. An ended rule changes no more (RecyclingRuleEnded): resume it. Needs post:schedule, or to be the rule's starter acting as they started it: in the web app, through the same application or with the same API key.
     /// </summary>
     /// <example><code>
-    /// await client.Automations.Recycling.UpdateAsync(new RecyclingRuleChange { RuleId = "ruleId" });
+    /// await client.Automations.Recycling.UpdateAsync(
+    ///     new RecyclingRuleChange { RuleId = "ruleId", Until = new DateOnly(2027, 3, 31) }
+    /// );
     /// </code></example>
     public WithRawResponseTask<RecyclingRule> UpdateAsync(
         RecyclingRuleChange request,
@@ -1082,7 +1089,16 @@ public partial class RecyclingClient : IRecyclingClient
     /// Sets a paused rule going again, or one that ended for a reason that can be put right (`planLimit`, `contentRejected`, `noChannels`, `queueFull`, `sourceWithdrawn`), with other `variants` if given: its next post is due at the first due instant after now. Any other ended rule is RecyclingRuleEnded. Its source must be scheduled, publishing or out (PostNotRecyclable `draft`, `awaitingApproval` or `cancelled` otherwise); an ended rule whose source another rule repeats now is PostNotRecyclable `repeating`, and one the workspace has no room for is TooManyRecyclingRules. Needs post:schedule, or to be the rule's starter acting as they started it: in the web app, through the same application or with the same API key.
     /// </summary>
     /// <example><code>
-    /// await client.Automations.Recycling.ResumeAsync(new RecyclingResume { RuleId = "ruleId" });
+    /// await client.Automations.Recycling.ResumeAsync(
+    ///     new RecyclingResume
+    ///     {
+    ///         RuleId = "ruleId",
+    ///         Variants = new List&lt;RecyclingVariant&gt;()
+    ///         {
+    ///             new RecyclingVariant { Text = "Back for the spring, at the same address." },
+    ///         },
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<RecyclingRule> ResumeAsync(
         RecyclingResume request,

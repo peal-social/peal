@@ -10,23 +10,65 @@ from ..core.serialization import FieldMetadata
 
 class PinterestOptions(UniversalBaseModel):
     """
-    How a post goes out on a Pinterest account, as a Pin. Scheduling needs `boardId`.
+    How a post goes out on a Pinterest account, as a Pin: its description is the post's text, and its alt text the first file's. Scheduling needs `boardId`.
     """
 
     board_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="boardId"), pydantic.Field(alias="boardId")
+        typing.Optional[str],
+        FieldMetadata(alias="boardId"),
+        pydantic.Field(
+            alias="boardId",
+            description="The id of the board the Pin is saved to, as the `pinterestBoards` lookup answers it: digits. Needed to schedule.",
+        ),
     ] = None
+    """
+    The id of the board the Pin is saved to, as the `pinterestBoards` lookup answers it: digits. Needed to schedule.
+    """
+
     board_section_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="boardSectionId"), pydantic.Field(alias="boardSectionId")
+        typing.Optional[str],
+        FieldMetadata(alias="boardSectionId"),
+        pydantic.Field(
+            alias="boardSectionId",
+            description="The id of a section of that board, as the `pinterestBoardSections` lookup answers it.",
+        ),
     ] = None
+    """
+    The id of a section of that board, as the `pinterestBoardSections` lookup answers it.
+    """
+
     cover_second: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="coverSecond"), pydantic.Field(alias="coverSecond")
+        typing.Optional[int],
+        FieldMetadata(alias="coverSecond"),
+        pydantic.Field(
+            alias="coverSecond",
+            description="The second of a video its cover is taken at. 0, the first frame, when left out; the last frame when the video is shorter.",
+        ),
     ] = None
+    """
+    The second of a video its cover is taken at. 0, the first frame, when left out; the last frame when the video is shorter.
+    """
+
     dominant_color: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="dominantColor"), pydantic.Field(alias="dominantColor")
+        typing.Optional[str],
+        FieldMetadata(alias="dominantColor"),
+        pydantic.Field(
+            alias="dominantColor", description='The colour Pinterest shows while the image loads, as "#6E7874".'
+        ),
     ] = None
-    link: typing.Optional[str] = None
-    title: typing.Optional[str] = None
+    """
+    The colour Pinterest shows while the image loads, as "#6E7874".
+    """
+
+    link: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    Where people land when they click the Pin: an http or https address of 2048 characters at most.
+    """
+
+    title: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The Pin's title, 100 characters at most.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -46,16 +46,25 @@ public final class QueueReshuffle {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many posts it moved onto their slots.
+     */
     @JsonProperty("moved")
     public int getMoved() {
         return moved;
     }
 
+    /**
+     * @return How many posts it had not placed when it stopped.
+     */
     @JsonProperty("remaining")
     public int getRemaining() {
         return remaining;
     }
 
+    /**
+     * @return Why it stopped before placing every post. Null when it went through.
+     */
     @JsonIgnore
     public Optional<ReshuffleStop> getStoppedBy() {
         if (stoppedBy == null) {
@@ -64,6 +73,9 @@ public final class QueueReshuffle {
         return stoppedBy;
     }
 
+    /**
+     * @return How many posts it left where they were: already on their slots, not the caller's to move, or changed by someone else while it ran.
+     */
     @JsonProperty("unchanged")
     public int getUnchanged() {
         return unchanged;
@@ -108,16 +120,25 @@ public final class QueueReshuffle {
     }
 
     public interface MovedStage {
+        /**
+         * <p>How many posts it moved onto their slots.</p>
+         */
         RemainingStage moved(int moved);
 
         Builder from(QueueReshuffle other);
     }
 
     public interface RemainingStage {
+        /**
+         * <p>How many posts it had not placed when it stopped.</p>
+         */
         UnchangedStage remaining(int remaining);
     }
 
     public interface UnchangedStage {
+        /**
+         * <p>How many posts it left where they were: already on their slots, not the caller's to move, or changed by someone else while it ran.</p>
+         */
         _FinalStage unchanged(int unchanged);
     }
 
@@ -128,6 +149,9 @@ public final class QueueReshuffle {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Why it stopped before placing every post. Null when it went through.</p>
+         */
         _FinalStage stoppedBy(Optional<ReshuffleStop> stoppedBy);
 
         _FinalStage stoppedBy(ReshuffleStop stoppedBy);
@@ -158,6 +182,10 @@ public final class QueueReshuffle {
             return this;
         }
 
+        /**
+         * <p>How many posts it moved onto their slots.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("moved")
         public RemainingStage moved(int moved) {
@@ -165,6 +193,10 @@ public final class QueueReshuffle {
             return this;
         }
 
+        /**
+         * <p>How many posts it had not placed when it stopped.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("remaining")
         public UnchangedStage remaining(int remaining) {
@@ -172,6 +204,10 @@ public final class QueueReshuffle {
             return this;
         }
 
+        /**
+         * <p>How many posts it left where they were: already on their slots, not the caller's to move, or changed by someone else while it ran.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("unchanged")
         public _FinalStage unchanged(int unchanged) {
@@ -179,6 +215,10 @@ public final class QueueReshuffle {
             return this;
         }
 
+        /**
+         * <p>Why it stopped before placing every post. Null when it went through.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage stoppedBy(Nullable<ReshuffleStop> stoppedBy) {
             if (stoppedBy.isNull()) {
@@ -191,12 +231,19 @@ public final class QueueReshuffle {
             return this;
         }
 
+        /**
+         * <p>Why it stopped before placing every post. Null when it went through.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage stoppedBy(ReshuffleStop stoppedBy) {
             this.stoppedBy = Optional.ofNullable(stoppedBy);
             return this;
         }
 
+        /**
+         * <p>Why it stopped before placing every post. Null when it went through.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "stoppedBy", nulls = Nulls.SKIP)
         public _FinalStage stoppedBy(Optional<ReshuffleStop> stoppedBy) {

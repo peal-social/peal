@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What the boost is for: `engagement`, more people reacting to the post. Others may join it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum BoostObjective {
     #[serde(rename = "engagement")]

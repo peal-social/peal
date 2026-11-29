@@ -1,20 +1,27 @@
 pub use crate::prelude::*;
 
+/// The workspace asked its own image provider for `dailyLimit` images today, the most a day allows, whatever each ended with; ask again from `resetsAt`. Nothing of Peal's assistant requests was spent.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct OwnImageLimitReachedEncoded {
+    /// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
     #[serde(rename = "requestId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// How many images a workspace may ask its own provider for each day.
     #[serde(rename = "dailyLimit")]
     #[serde(default)]
     pub daily_limit: i64,
+    /// When the day's count starts again, at midnight UTC (ISO 8601).
     #[serde(rename = "resetsAt")]
     #[serde(default)]
-    pub resets_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub resets_at: DateTime<FixedOffset>,
 }
 
 impl OwnImageLimitReachedEncoded {
@@ -30,7 +37,7 @@ pub struct OwnImageLimitReachedEncodedBuilder {
     message: Option<String>,
     request_id: Option<String>,
     daily_limit: Option<i64>,
-    resets_at: Option<String>,
+    resets_at: Option<DateTime<FixedOffset>>,
 }
 
 impl OwnImageLimitReachedEncodedBuilder {
@@ -54,8 +61,8 @@ impl OwnImageLimitReachedEncodedBuilder {
         self
     }
 
-    pub fn resets_at(mut self, value: impl Into<String>) -> Self {
-        self.resets_at = Some(value.into());
+    pub fn resets_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.resets_at = Some(value);
         self
     }
 

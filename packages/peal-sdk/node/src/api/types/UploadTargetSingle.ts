@@ -3,6 +3,8 @@
 import * as Peal from "../index.js";
 
 export interface UploadTargetSingle {
+    /** Until when the request can start, in UTC (ISO 8601): ten minutes after the upload was created. */
     expiresAt: string;
+    /** The one PUT that sends the whole file. */
     request: Peal.SignedRequest;
 }

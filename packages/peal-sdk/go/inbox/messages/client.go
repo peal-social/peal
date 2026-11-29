@@ -93,7 +93,7 @@ func (c *Client) GetConversation(
 //
 //	request := &inbox.NewInboxMessage{
 //	    ConversationID: "conversationId",
-//	    Text: "text",
+//	    Text: "Hi Alex, the order ships tomorrow.",
 //	}
 //	_, err := client.Inbox.Messages.Send(
 //	    context.TODO(),
@@ -120,8 +120,8 @@ func (c *Client) Send(
 // Example:
 //
 //	request := &inbox.NewInboxPrivateReply{
-//	    CommentID: "commentId",
-//	    Text: "text",
+//	    CommentID: "019a4c30-4e5f-7a57-9b6c-0d5e7f2a8b4c",
+//	    Text: "Thanks for asking. Here is the link: https://example.com/tasting",
 //	}
 //	_, err := client.Inbox.Messages.SendPrivateReply(
 //	    context.TODO(),
@@ -281,7 +281,7 @@ func (c *Client) SetChannel(
 //
 //	request := &inbox.SetApplicationMessagesRequest{
 //	    Allowed: true,
-//	    ClientID: "clientId",
+//	    ClientID: "example-assistant",
 //	}
 //	_, err := client.Inbox.Messages.SetApplication(
 //	    context.TODO(),

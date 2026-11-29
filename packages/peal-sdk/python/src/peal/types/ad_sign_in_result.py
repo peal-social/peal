@@ -9,8 +9,19 @@ from .reachable_ad_account import ReachableAdAccount
 
 
 class AdSignInResult(UniversalBaseModel):
-    accounts: typing.List[ReachableAdAccount]
-    connection: AdConnection
+    """
+    A sign-in to an ad network, completed, and the ad accounts it reaches.
+    """
+
+    accounts: typing.List[ReachableAdAccount] = pydantic.Field()
+    """
+    The ad accounts the sign-in reaches. None is connected yet.
+    """
+
+    connection: AdConnection = pydantic.Field()
+    """
+    The sign-in.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

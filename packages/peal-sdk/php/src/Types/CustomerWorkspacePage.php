@@ -6,22 +6,25 @@ use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 use Peal\Core\Types\ArrayType;
 
+/**
+ * A page of the workspaces a partner owns, newest first.
+ */
 class CustomerWorkspacePage extends JsonSerializableType
 {
     /**
-     * @var ?string $next
+     * @var ?string $next What to pass as `before` for the next page. Null on the last page.
      */
     #[JsonProperty('next')]
     public ?string $next;
 
     /**
-     * @var int $total
+     * @var int $total How many workspaces the filters find in all.
      */
     #[JsonProperty('total')]
     public int $total;
 
     /**
-     * @var array<CustomerWorkspace> $workspaces
+     * @var array<CustomerWorkspace> $workspaces The page's workspaces, newest first.
      */
     #[JsonProperty('workspaces'), ArrayType([CustomerWorkspace::class])]
     public array $workspaces;

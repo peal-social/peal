@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Always `doc`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum ArticleBodyType {
     #[serde(rename = "doc")]

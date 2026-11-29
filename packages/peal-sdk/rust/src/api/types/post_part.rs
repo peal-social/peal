@@ -1,14 +1,19 @@
 pub use crate::prelude::*;
 
+/// A part of a post that follows its first. On a platform with threads it goes out as a reply to the part before it; on one that takes comments, as a comment under the post (`followUps` in the platform's capabilities).
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PostPart {
+    /// How many seconds it waits after the part before it went out, from 0 (at once) to 86400 (a day).
     #[serde(rename = "delaySeconds")]
     #[serde(default)]
     pub delay_seconds: i64,
+    /// The images and videos it shows, in order, 20 at most, each file once.
     #[serde(default)]
     pub media: Vec<MediaAttachment>,
+    /// The text, and optionally the media, it has instead on some of its channels, one override per channel at most.
     #[serde(default)]
     pub overrides: Vec<TextOverride>,
+    /// Its text, 65536 characters at most: plain text, with mentions and hashtags written as text. Each platform's own limit is checked when the post is scheduled.
     #[serde(default)]
     pub text: String,
 }

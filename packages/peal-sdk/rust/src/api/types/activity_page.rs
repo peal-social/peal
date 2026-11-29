@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A page of the workspace's activity log, newest first.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct ActivityPage {
+    /// The page's events, newest first.
     #[serde(default)]
     pub items: Vec<ActivityEvent>,
+    /// Pass it as `cursor` for the next page. Null on the last page.
     #[serde(rename = "nextCursor")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,

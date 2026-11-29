@@ -93,7 +93,12 @@ module Peal
         # @option request_options [Integer] :timeout_in_seconds
         #
         # @example
-        #   client.automations.follow_ups.create(likes: 1)
+        #   client.automations.follow_ups.create(
+        #     comment: "Thank you all for reading! The winter blend is in shops this week.",
+        #     likes: 50,
+        #     post_id: "019a8e47-1b2c-7d53-a4e6-3c9d5b8f0e27",
+        #     repost: true
+        #   )
         #
         # @return [Peal::Types::FollowUpRule]
         def create(request_options: {}, **params)
@@ -267,7 +272,11 @@ module Peal
         # @option params [String] :rule_id
         #
         # @example
-        #   client.automations.follow_ups.update(rule_id: "ruleId")
+        #   client.automations.follow_ups.update(
+        #     rule_id: "ruleId",
+        #     likes: 100,
+        #     paused: false
+        #   )
         #
         # @return [Peal::Types::FollowUpRule]
         def update(request_options: {}, **params)

@@ -4,8 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
-    # How a post goes out on a Mastodon account, on every part of a thread. Scheduling needs none of them; a content
-    # warning counts in the text's limit.
+    # How a post goes out on a Mastodon account, on every part of a thread: its status is the post's text. Scheduling
+    # needs none of them; a content warning counts in the text's limit.
     class MastodonOptions < Internal::Types::Model
       field :content_warning, -> { String }, optional: true, nullable: false, api_name: "contentWarning"
 

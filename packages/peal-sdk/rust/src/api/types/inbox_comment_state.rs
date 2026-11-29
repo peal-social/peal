@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where a comment stands. `new`: nobody answered it. `answered`: by a reply from Peal or on the platform, or because a member said it needs none. `hidden`: the account hid it on the platform. `deleted`: the platform no longer shows it, and Peal keeps neither its text nor its author.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum InboxCommentState {

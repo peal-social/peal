@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// Some channels asked for are not connected to the workspace: `channelIds` lists them.
+/// </summary>
 [Serializable]
 public record UnknownChannelsEncoded : IJsonOnDeserialized
 {
@@ -11,18 +14,33 @@ public record UnknownChannelsEncoded : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The kind of object, always `UnknownChannels`.
+    /// </summary>
     [JsonPropertyName("_tag")]
     public required UnknownChannelsEncodedTag Tag { get; set; }
 
+    /// <summary>
+    /// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    /// </summary>
     [JsonPropertyName("code")]
     public string? Code { get; set; }
 
+    /// <summary>
+    /// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    /// </summary>
     [JsonPropertyName("message")]
     public string? Message { get; set; }
 
+    /// <summary>
+    /// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    /// </summary>
     [JsonPropertyName("requestId")]
     public string? RequestId { get; set; }
 
+    /// <summary>
+    /// The channel ids the request named that are not connected to the workspace, as it wrote them.
+    /// </summary>
     [JsonPropertyName("channelIds")]
     public IEnumerable<string> ChannelIds { get; set; } = new List<string>();
 

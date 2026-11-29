@@ -3,12 +3,17 @@
 import * as Peal from "../index.js";
 
 /**
- * How a post goes out on a Mastodon account, on every part of a thread. Scheduling needs none of them; a content warning counts in the text's limit.
+ * How a post goes out on a Mastodon account, on every part of a thread: its status is the post's text. Scheduling needs none of them; a content warning counts in the text's limit.
  */
 export interface MastodonOptions {
+    /** A warning shown before the text, which is folded behind it: one line of 500 characters at most, counted in the text's limit. */
     contentWarning?: string | undefined;
+    /** The language of the text: an ISO 639-1 code, two or three lower-case letters, as "fr". The account's default posting language when left out. */
     language?: string | undefined;
+    /** Who may quote the post, taken only with `visibility` `public` or `unlisted`. The account's own default when left out. Servers before Mastodon 4.5 ignore it. */
     quotePolicy?: Peal.MastodonQuotePolicy | undefined;
+    /** Marks the post and its media as sensitive. The account's default when left out; a content warning marks it sensitive whatever this says. */
     sensitive?: boolean | undefined;
+    /** Who sees the post. The account's own default when left out. */
     visibility?: Peal.MastodonVisibility | undefined;
 }

@@ -73,16 +73,22 @@ class QueuesClient:
         Parameters
         ----------
         name : str
+            The queue's name: 60 characters at most, on one line, with no spaces at either end. No other queue of the workspace may have it, whatever its case.
 
         slots : typing.Sequence[QueueSlot]
+            Its week: 100 slots at most, each day and time once.
 
         time_zone : str
+            The IANA time zone of its slots, such as `Europe/Paris`, kept as written. An offset such as `+01:00` is refused.
 
         channel_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the channels a post added to it goes to when it names none, 50 at most, each once, connected now. Left out, none: a post added to it then names its channels.
 
         channel_set_id : typing.Optional[str]
+            The id of a channel set such a post goes to as well, as `channels.sets.list` answers it. Left out, none.
 
         is_default : typing.Optional[bool]
+            True to make it the workspace's default queue, instead of the one that was. Left out, false; the first queue of a workspace is its default.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -90,7 +96,7 @@ class QueuesClient:
         Returns
         -------
         Queue
-            Queue
+            A weekly timetable of slots in a time zone, for some channels and one channel set at most. A post added to it takes its next free slot.
 
         Examples
         --------
@@ -101,14 +107,27 @@ class QueuesClient:
             token="YOUR_TOKEN",
         )
         client.automations.queues.create(
-            name="name",
+            channel_ids=[
+                "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+            ],
+            is_default=True,
+            name="Weekday mornings",
             slots=[
                 QueueSlot(
                     day="monday",
-                    time="time",
-                )
+                    time="09:30",
+                ),
+                QueueSlot(
+                    day="wednesday",
+                    time="09:30",
+                ),
+                QueueSlot(
+                    day="friday",
+                    time="11:00",
+                ),
             ],
-            time_zone="timeZone",
+            time_zone="Europe/London",
         )
         """
         _response = self._raw_client.create(
@@ -129,6 +148,7 @@ class QueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -136,7 +156,7 @@ class QueuesClient:
         Returns
         -------
         Queue
-            Queue
+            A weekly timetable of slots in a time zone, for some channels and one channel set at most. A post added to it takes its next free slot.
 
         Examples
         --------
@@ -171,18 +191,25 @@ class QueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         name : str
+            The queue's name: 60 characters at most, on one line, with no spaces at either end. No other queue of the workspace may have it, whatever its case.
 
         slots : typing.Sequence[QueueSlot]
+            Its week: 100 slots at most, each day and time once.
 
         time_zone : str
+            The IANA time zone of its slots, such as `Europe/Paris`, kept as written. An offset such as `+01:00` is refused.
 
         channel_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the channels a post added to it goes to when it names none, 50 at most, each once, connected now. Left out, none: a post added to it then names its channels.
 
         channel_set_id : typing.Optional[str]
+            The id of a channel set such a post goes to as well, as `channels.sets.list` answers it. Left out, none.
 
         is_default : typing.Optional[bool]
+            True to make it the workspace's default queue, instead of the one that was. Left out, false; the first queue of a workspace is its default.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -190,7 +217,7 @@ class QueuesClient:
         Returns
         -------
         Queue
-            Queue
+            A weekly timetable of slots in a time zone, for some channels and one channel set at most. A post added to it takes its next free slot.
 
         Examples
         --------
@@ -202,14 +229,27 @@ class QueuesClient:
         )
         client.automations.queues.update(
             queue_id="queueId",
-            name="name",
+            channel_ids=[
+                "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+            ],
+            is_default=True,
+            name="Weekday mornings",
             slots=[
                 QueueSlot(
                     day="monday",
-                    time="time",
-                )
+                    time="09:30",
+                ),
+                QueueSlot(
+                    day="wednesday",
+                    time="09:30",
+                ),
+                QueueSlot(
+                    day="friday",
+                    time="11:00",
+                ),
             ],
-            time_zone="timeZone",
+            time_zone="Europe/London",
         )
         """
         _response = self._raw_client.update(
@@ -231,6 +271,7 @@ class QueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -267,8 +308,10 @@ class QueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         count : typing.Optional[str]
+            How many slots to list, from 1 to 50. 10 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -276,7 +319,7 @@ class QueuesClient:
         Returns
         -------
         QueuePreview
-            QueuePreview
+            A queue's coming slots, and the slot a post added now would take. It is advice: the slot is decided when a post is added.
 
         Examples
         --------
@@ -300,6 +343,7 @@ class QueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -307,7 +351,7 @@ class QueuesClient:
         Returns
         -------
         QueueReshuffle
-            QueueReshuffle
+            What a reshuffle of a queue did.
 
         Examples
         --------
@@ -392,16 +436,22 @@ class AsyncQueuesClient:
         Parameters
         ----------
         name : str
+            The queue's name: 60 characters at most, on one line, with no spaces at either end. No other queue of the workspace may have it, whatever its case.
 
         slots : typing.Sequence[QueueSlot]
+            Its week: 100 slots at most, each day and time once.
 
         time_zone : str
+            The IANA time zone of its slots, such as `Europe/Paris`, kept as written. An offset such as `+01:00` is refused.
 
         channel_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the channels a post added to it goes to when it names none, 50 at most, each once, connected now. Left out, none: a post added to it then names its channels.
 
         channel_set_id : typing.Optional[str]
+            The id of a channel set such a post goes to as well, as `channels.sets.list` answers it. Left out, none.
 
         is_default : typing.Optional[bool]
+            True to make it the workspace's default queue, instead of the one that was. Left out, false; the first queue of a workspace is its default.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -409,7 +459,7 @@ class AsyncQueuesClient:
         Returns
         -------
         Queue
-            Queue
+            A weekly timetable of slots in a time zone, for some channels and one channel set at most. A post added to it takes its next free slot.
 
         Examples
         --------
@@ -425,14 +475,27 @@ class AsyncQueuesClient:
 
         async def main() -> None:
             await client.automations.queues.create(
-                name="name",
+                channel_ids=[
+                    "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                    "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+                ],
+                is_default=True,
+                name="Weekday mornings",
                 slots=[
                     QueueSlot(
                         day="monday",
-                        time="time",
-                    )
+                        time="09:30",
+                    ),
+                    QueueSlot(
+                        day="wednesday",
+                        time="09:30",
+                    ),
+                    QueueSlot(
+                        day="friday",
+                        time="11:00",
+                    ),
                 ],
-                time_zone="timeZone",
+                time_zone="Europe/London",
             )
 
 
@@ -456,6 +519,7 @@ class AsyncQueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -463,7 +527,7 @@ class AsyncQueuesClient:
         Returns
         -------
         Queue
-            Queue
+            A weekly timetable of slots in a time zone, for some channels and one channel set at most. A post added to it takes its next free slot.
 
         Examples
         --------
@@ -506,18 +570,25 @@ class AsyncQueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         name : str
+            The queue's name: 60 characters at most, on one line, with no spaces at either end. No other queue of the workspace may have it, whatever its case.
 
         slots : typing.Sequence[QueueSlot]
+            Its week: 100 slots at most, each day and time once.
 
         time_zone : str
+            The IANA time zone of its slots, such as `Europe/Paris`, kept as written. An offset such as `+01:00` is refused.
 
         channel_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the channels a post added to it goes to when it names none, 50 at most, each once, connected now. Left out, none: a post added to it then names its channels.
 
         channel_set_id : typing.Optional[str]
+            The id of a channel set such a post goes to as well, as `channels.sets.list` answers it. Left out, none.
 
         is_default : typing.Optional[bool]
+            True to make it the workspace's default queue, instead of the one that was. Left out, false; the first queue of a workspace is its default.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -525,7 +596,7 @@ class AsyncQueuesClient:
         Returns
         -------
         Queue
-            Queue
+            A weekly timetable of slots in a time zone, for some channels and one channel set at most. A post added to it takes its next free slot.
 
         Examples
         --------
@@ -542,14 +613,27 @@ class AsyncQueuesClient:
         async def main() -> None:
             await client.automations.queues.update(
                 queue_id="queueId",
-                name="name",
+                channel_ids=[
+                    "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                    "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+                ],
+                is_default=True,
+                name="Weekday mornings",
                 slots=[
                     QueueSlot(
                         day="monday",
-                        time="time",
-                    )
+                        time="09:30",
+                    ),
+                    QueueSlot(
+                        day="wednesday",
+                        time="09:30",
+                    ),
+                    QueueSlot(
+                        day="friday",
+                        time="11:00",
+                    ),
                 ],
-                time_zone="timeZone",
+                time_zone="Europe/London",
             )
 
 
@@ -574,6 +658,7 @@ class AsyncQueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -618,8 +703,10 @@ class AsyncQueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         count : typing.Optional[str]
+            How many slots to list, from 1 to 50. 10 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -627,7 +714,7 @@ class AsyncQueuesClient:
         Returns
         -------
         QueuePreview
-            QueuePreview
+            A queue's coming slots, and the slot a post added now would take. It is advice: the slot is decided when a post is added.
 
         Examples
         --------
@@ -661,6 +748,7 @@ class AsyncQueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -668,7 +756,7 @@ class AsyncQueuesClient:
         Returns
         -------
         QueueReshuffle
-            QueueReshuffle
+            What a reshuffle of a queue did.
 
         Examples
         --------

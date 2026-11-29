@@ -14,19 +14,48 @@ from .site_platform import SitePlatform
 
 
 class ConnectablePlatforms(UniversalBaseModel):
+    """
+    The platforms this server can connect accounts of: those Peal has a way to connect, and whose settings the server has, such as an app registered on the platform or a Google OAuth client. Clients offer only these.
+    """
+
     instagram_connections: typing_extensions.Annotated[
         typing.List[InstagramConnection],
         FieldMetadata(alias="instagramConnections"),
-        pydantic.Field(alias="instagramConnections"),
+        pydantic.Field(
+            alias="instagramConnections",
+            description="The ways this server connects Instagram accounts, the one it prefers first. Empty when Instagram is not among `platforms`.",
+        ),
     ]
+    """
+    The ways this server connects Instagram accounts, the one it prefers first. Empty when Instagram is not among `platforms`.
+    """
+
     linkedin_connections: typing_extensions.Annotated[
         typing.List[LinkedInConnection],
         FieldMetadata(alias="linkedinConnections"),
-        pydantic.Field(alias="linkedinConnections"),
+        pydantic.Field(
+            alias="linkedinConnections",
+            description="What this server connects on LinkedIn: profiles, pages, or both. Empty when LinkedIn is not among `platforms`.",
+        ),
     ]
-    platforms: typing.List[Platform]
-    chats: typing.Optional[typing.List[ChatPlatform]] = None
-    sites: typing.Optional[typing.List[SitePlatform]] = None
+    """
+    What this server connects on LinkedIn: profiles, pages, or both. Empty when LinkedIn is not among `platforms`.
+    """
+
+    platforms: typing.List[Platform] = pydantic.Field()
+    """
+    The platforms with a sign-in page, in Peal's order: start one with `channels.connect`. The chats are in `chats`.
+    """
+
+    chats: typing.Optional[typing.List[ChatPlatform]] = pydantic.Field(default=None)
+    """
+    The chats this server connects, each with a secret its member pastes (`channels.connectChat`), without a sign-in page.
+    """
+
+    sites: typing.Optional[typing.List[SitePlatform]] = pydantic.Field(default=None)
+    """
+    The websites this server connects: those by address, those by key, and WordPress.com when the server has its sign-in app.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// How a list of posts is ordered: by creation (`created…`) or by scheduled instant (`scheduled…`), newest first (`…Desc`) or oldest first (`…Asc`). A scheduled order lists only posts with a time.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PostSort {

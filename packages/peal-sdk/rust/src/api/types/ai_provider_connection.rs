@@ -1,20 +1,27 @@
 pub use crate::prelude::*;
 
+/// A provider the workspace connected with a key of its own: where it is reached, and that its key is kept. The key is never shown. What the workspace uses it for is `assistant.models`' to say.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct AiProviderConnection {
+    /// Where the provider is reached: its own address, or the one the workspace gave, such as a proxy's. Each use's address follows from it.
     #[serde(rename = "baseUrl")]
     #[serde(default)]
     pub base_url: String,
+    /// Always true: a key is stored. Peal never shows it again.
     #[serde(rename = "keySet")]
     #[serde(default)]
     pub key_set: bool,
+    /// Whether the stored key can no longer be read (the server's keys changed). It must then be typed again.
     #[serde(rename = "keyUnreadable")]
     #[serde(default)]
     pub key_unreadable: bool,
+    /// The provider.
     pub provider: AiProvider,
+    /// When the settings were last saved, in UTC (ISO 8601).
     #[serde(rename = "updatedAt")]
     #[serde(default)]
-    pub updated_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub updated_at: DateTime<FixedOffset>,
 }
 
 impl AiProviderConnection {
@@ -30,7 +37,7 @@ pub struct AiProviderConnectionBuilder {
     key_set: Option<bool>,
     key_unreadable: Option<bool>,
     provider: Option<AiProvider>,
-    updated_at: Option<String>,
+    updated_at: Option<DateTime<FixedOffset>>,
 }
 
 impl AiProviderConnectionBuilder {
@@ -54,8 +61,8 @@ impl AiProviderConnectionBuilder {
         self
     }
 
-    pub fn updated_at(mut self, value: impl Into<String>) -> Self {
-        self.updated_at = Some(value.into());
+    pub fn updated_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.updated_at = Some(value);
         self
     }
 

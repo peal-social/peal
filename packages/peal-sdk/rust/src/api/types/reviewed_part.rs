@@ -1,12 +1,16 @@
 pub use crate::prelude::*;
 
+/// A part that follows a post on a channel: a reply in its thread, or a comment under it, depending on the platform.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ReviewedPart {
+    /// How many seconds the part waits after the part before it.
     #[serde(rename = "delaySeconds")]
     #[serde(default)]
     pub delay_seconds: i64,
+    /// The files the part shows, in order.
     #[serde(default)]
     pub media: Vec<ReviewedMedia>,
+    /// The part's text.
     #[serde(default)]
     pub text: String,
 }

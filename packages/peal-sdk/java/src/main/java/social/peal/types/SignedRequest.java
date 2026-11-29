@@ -40,16 +40,25 @@ public final class SignedRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The headers to send, by name. Send them exactly as given: the store checks them.
+     */
     @JsonProperty("headers")
     public Map<String, String> getHeaders() {
         return headers;
     }
 
+    /**
+     * @return The HTTP method, always <code>PUT</code>.
+     */
     @JsonProperty("method")
     public SignedRequestMethod getMethod() {
         return method;
     }
 
+    /**
+     * @return The signed address to send the bytes to. Keep it out of logs: anyone who holds it can upload.
+     */
     @JsonProperty("url")
     public String getUrl() {
         return url;
@@ -85,12 +94,18 @@ public final class SignedRequest {
     }
 
     public interface MethodStage {
+        /**
+         * <p>The HTTP method, always <code>PUT</code>.</p>
+         */
         UrlStage method(@NotNull SignedRequestMethod method);
 
         Builder from(SignedRequest other);
     }
 
     public interface UrlStage {
+        /**
+         * <p>The signed address to send the bytes to. Keep it out of logs: anyone who holds it can upload.</p>
+         */
         _FinalStage url(@NotNull String url);
     }
 
@@ -101,6 +116,9 @@ public final class SignedRequest {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The headers to send, by name. Send them exactly as given: the store checks them.</p>
+         */
         _FinalStage headers(Map<String, String> headers);
 
         _FinalStage putAllHeaders(Map<String, String> headers);
@@ -128,6 +146,10 @@ public final class SignedRequest {
             return this;
         }
 
+        /**
+         * <p>The HTTP method, always <code>PUT</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("method")
         public UrlStage method(@NotNull SignedRequestMethod method) {
@@ -135,6 +157,10 @@ public final class SignedRequest {
             return this;
         }
 
+        /**
+         * <p>The signed address to send the bytes to. Keep it out of logs: anyone who holds it can upload.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("url")
         public _FinalStage url(@NotNull String url) {
@@ -142,12 +168,20 @@ public final class SignedRequest {
             return this;
         }
 
+        /**
+         * <p>The headers to send, by name. Send them exactly as given: the store checks them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage headers(String key, String value) {
             this.headers.put(key, value);
             return this;
         }
 
+        /**
+         * <p>The headers to send, by name. Send them exactly as given: the store checks them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage putAllHeaders(Map<String, String> headers) {
             if (headers != null) {
@@ -156,6 +190,9 @@ public final class SignedRequest {
             return this;
         }
 
+        /**
+         * <p>The headers to send, by name. Send them exactly as given: the store checks them.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "headers", nulls = Nulls.SKIP)
         public _FinalStage headers(Map<String, String> headers) {

@@ -13,9 +13,30 @@ class BoostAudience(UniversalBaseModel):
     Who a boost is shown to: people in some countries (ISO 3166-1 alpha-2 codes in capitals, 25 at most), between two ages (18 to 65, 65 meaning "65 and over"). Nothing finer.
     """
 
-    age_max: typing_extensions.Annotated[int, FieldMetadata(alias="ageMax"), pydantic.Field(alias="ageMax")]
-    age_min: typing_extensions.Annotated[int, FieldMetadata(alias="ageMin"), pydantic.Field(alias="ageMin")]
-    countries: typing.List[str]
+    age_max: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="ageMax"),
+        pydantic.Field(
+            alias="ageMax", description='The oldest age the boost is shown to, from 18 to 65; 65 means "65 and over".'
+        ),
+    ]
+    """
+    The oldest age the boost is shown to, from 18 to 65; 65 means "65 and over".
+    """
+
+    age_min: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="ageMin"),
+        pydantic.Field(alias="ageMin", description="The youngest age the boost is shown to, from 18 to 65."),
+    ]
+    """
+    The youngest age the boost is shown to, from 18 to 65.
+    """
+
+    countries: typing.List[str] = pydantic.Field()
+    """
+    The countries the boost is shown in, as ISO 3166-1 alpha-2 codes in capitals (`FR`): 1 to 25, each once.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

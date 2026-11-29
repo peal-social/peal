@@ -12,18 +12,47 @@ from .mastodon_visibility import MastodonVisibility
 
 class MastodonOptions(UniversalBaseModel):
     """
-    How a post goes out on a Mastodon account, on every part of a thread. Scheduling needs none of them; a content warning counts in the text's limit.
+    How a post goes out on a Mastodon account, on every part of a thread: its status is the post's text. Scheduling needs none of them; a content warning counts in the text's limit.
     """
 
     content_warning: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="contentWarning"), pydantic.Field(alias="contentWarning")
+        typing.Optional[str],
+        FieldMetadata(alias="contentWarning"),
+        pydantic.Field(
+            alias="contentWarning",
+            description="A warning shown before the text, which is folded behind it: one line of 500 characters at most, counted in the text's limit.",
+        ),
     ] = None
-    language: typing.Optional[str] = None
+    """
+    A warning shown before the text, which is folded behind it: one line of 500 characters at most, counted in the text's limit.
+    """
+
+    language: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The language of the text: an ISO 639-1 code, two or three lower-case letters, as "fr". The account's default posting language when left out.
+    """
+
     quote_policy: typing_extensions.Annotated[
-        typing.Optional[MastodonQuotePolicy], FieldMetadata(alias="quotePolicy"), pydantic.Field(alias="quotePolicy")
+        typing.Optional[MastodonQuotePolicy],
+        FieldMetadata(alias="quotePolicy"),
+        pydantic.Field(
+            alias="quotePolicy",
+            description="Who may quote the post, taken only with `visibility` `public` or `unlisted`. The account's own default when left out. Servers before Mastodon 4.5 ignore it.",
+        ),
     ] = None
-    sensitive: typing.Optional[bool] = None
-    visibility: typing.Optional[MastodonVisibility] = None
+    """
+    Who may quote the post, taken only with `visibility` `public` or `unlisted`. The account's own default when left out. Servers before Mastodon 4.5 ignore it.
+    """
+
+    sensitive: typing.Optional[bool] = pydantic.Field(default=None)
+    """
+    Marks the post and its media as sensitive. The account's default when left out; a content warning marks it sensitive whatever this says.
+    """
+
+    visibility: typing.Optional[MastodonVisibility] = pydantic.Field(default=None)
+    """
+    Who sees the post. The account's own default when left out.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

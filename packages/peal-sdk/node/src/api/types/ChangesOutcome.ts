@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What asking for changes did: the post is a draft again, with the comment.
+ */
 export interface ChangesOutcome {
+    /** The approval request, now `changesRequested`. */
     approval: Peal.ApprovalRequest;
+    /** The comment that says what to change. */
     comment: Peal.ReviewComment;
 }

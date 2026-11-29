@@ -167,7 +167,7 @@ module Peal
         # @example
         #   client.inbox.messages.send_(
         #     conversation_id: "conversationId",
-        #     text: "text"
+        #     text: "Hi Alex, the order ships tomorrow."
         #   )
         #
         # @return [Peal::Types::InboxOutgoingMessage]
@@ -239,8 +239,8 @@ module Peal
         #
         # @example
         #   client.inbox.messages.send_private_reply(
-        #     comment_id: "commentId",
-        #     text: "text"
+        #     comment_id: "019a4c30-4e5f-7a57-9b6c-0d5e7f2a8b4c",
+        #     text: "Thanks for asking. Here is the link: https://example.com/tasting"
         #   )
         #
         # @return [Peal::Types::InboxPrivateReply]
@@ -544,7 +544,7 @@ module Peal
         # @example
         #   client.inbox.messages.set_application(
         #     allowed: true,
-        #     client_id: "clientId"
+        #     client_id: "example-assistant"
         #   )
         #
         # @return [Peal::Types::InboxMessageSettings]

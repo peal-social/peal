@@ -44,12 +44,16 @@ class FollowUpsClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            Where the page starts: the `nextCursor` of the page before. The first page when left out.
 
         limit : typing.Optional[str]
+            How many rules to answer, from 1 to 100. 50 when left out.
 
         post_id : typing.Optional[str]
+            Answers only the rules of this post.
 
         status : typing.Optional[FollowUpRuleStatus]
+            Where a follow-up rule is. `active`: it acts. `paused`: it sends nothing until it is set going again. `ended`: it acts no more, and `endedReason` says why.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -57,7 +61,7 @@ class FollowUpsClient:
         Returns
         -------
         FollowUpRulePage
-            FollowUpRulePage
+            A page of the workspace's follow-up rules, oldest first.
 
         Examples
         --------
@@ -90,14 +94,19 @@ class FollowUpsClient:
         Parameters
         ----------
         likes : int
+            How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.
 
         channel_id : typing.Optional[str]
+            The id of the channel whose posts, published from now on, it acts on. Give it or `postId`, not both.
 
         comment : typing.Optional[str]
+            The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. No comment when left out.
 
         post_id : typing.Optional[str]
+            The id of the post it acts on, on each of its channels that can carry it. Give it or `channelId`, not both.
 
         repost : typing.Optional[bool]
+            Whether it reposts the post. False when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -105,7 +114,7 @@ class FollowUpsClient:
         Returns
         -------
         FollowUpRule
-            FollowUpRule
+            A rule that follows the workspace's own posts up once they have enough likes: a comment under the post, a repost of it, or both, once each.
 
         Examples
         --------
@@ -116,7 +125,10 @@ class FollowUpsClient:
             token="YOUR_TOKEN",
         )
         client.automations.follow_ups.create(
-            likes=1,
+            comment="Thank you all for reading! The winter blend is in shops this week.",
+            likes=50,
+            post_id="019a8e47-1b2c-7d53-a4e6-3c9d5b8f0e27",
+            repost=True,
         )
         """
         _response = self._raw_client.create(
@@ -163,6 +175,7 @@ class FollowUpsClient:
         Parameters
         ----------
         rule_id : str
+            The follow-up rule's id, as `automations.followUps.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -170,7 +183,7 @@ class FollowUpsClient:
         Returns
         -------
         FollowUpRule
-            FollowUpRule
+            A rule that follows the workspace's own posts up once they have enough likes: a comment under the post, a repost of it, or both, once each.
 
         Examples
         --------
@@ -194,6 +207,7 @@ class FollowUpsClient:
         Parameters
         ----------
         rule_id : str
+            The follow-up rule's id, as `automations.followUps.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -233,14 +247,19 @@ class FollowUpsClient:
         Parameters
         ----------
         rule_id : str
+            The follow-up rule's id, as `automations.followUps.list` answers it.
 
         comment : typing.Optional[str]
+            The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. Null takes the comment away.
 
         likes : typing.Optional[int]
+            How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.
 
         paused : typing.Optional[bool]
+            True pauses the rule; false sets a paused rule going again.
 
         repost : typing.Optional[bool]
+            Whether it reposts the post.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -248,7 +267,7 @@ class FollowUpsClient:
         Returns
         -------
         FollowUpRule
-            FollowUpRule
+            A rule that follows the workspace's own posts up once they have enough likes: a comment under the post, a repost of it, or both, once each.
 
         Examples
         --------
@@ -260,6 +279,8 @@ class FollowUpsClient:
         )
         client.automations.follow_ups.update(
             rule_id="ruleId",
+            likes=100,
+            paused=False,
         )
         """
         _response = self._raw_client.update(
@@ -274,6 +295,7 @@ class FollowUpsClient:
         Parameters
         ----------
         rule_id : str
+            The follow-up rule's id, as `automations.followUps.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -281,7 +303,7 @@ class FollowUpsClient:
         Returns
         -------
         FollowUpRule
-            FollowUpRule
+            A rule that follows the workspace's own posts up once they have enough likes: a comment under the post, a repost of it, or both, once each.
 
         Examples
         --------
@@ -329,12 +351,16 @@ class AsyncFollowUpsClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            Where the page starts: the `nextCursor` of the page before. The first page when left out.
 
         limit : typing.Optional[str]
+            How many rules to answer, from 1 to 100. 50 when left out.
 
         post_id : typing.Optional[str]
+            Answers only the rules of this post.
 
         status : typing.Optional[FollowUpRuleStatus]
+            Where a follow-up rule is. `active`: it acts. `paused`: it sends nothing until it is set going again. `ended`: it acts no more, and `endedReason` says why.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -342,7 +368,7 @@ class AsyncFollowUpsClient:
         Returns
         -------
         FollowUpRulePage
-            FollowUpRulePage
+            A page of the workspace's follow-up rules, oldest first.
 
         Examples
         --------
@@ -383,14 +409,19 @@ class AsyncFollowUpsClient:
         Parameters
         ----------
         likes : int
+            How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.
 
         channel_id : typing.Optional[str]
+            The id of the channel whose posts, published from now on, it acts on. Give it or `postId`, not both.
 
         comment : typing.Optional[str]
+            The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. No comment when left out.
 
         post_id : typing.Optional[str]
+            The id of the post it acts on, on each of its channels that can carry it. Give it or `channelId`, not both.
 
         repost : typing.Optional[bool]
+            Whether it reposts the post. False when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -398,7 +429,7 @@ class AsyncFollowUpsClient:
         Returns
         -------
         FollowUpRule
-            FollowUpRule
+            A rule that follows the workspace's own posts up once they have enough likes: a comment under the post, a repost of it, or both, once each.
 
         Examples
         --------
@@ -414,7 +445,10 @@ class AsyncFollowUpsClient:
 
         async def main() -> None:
             await client.automations.follow_ups.create(
-                likes=1,
+                comment="Thank you all for reading! The winter blend is in shops this week.",
+                likes=50,
+                post_id="019a8e47-1b2c-7d53-a4e6-3c9d5b8f0e27",
+                repost=True,
             )
 
 
@@ -474,6 +508,7 @@ class AsyncFollowUpsClient:
         Parameters
         ----------
         rule_id : str
+            The follow-up rule's id, as `automations.followUps.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -481,7 +516,7 @@ class AsyncFollowUpsClient:
         Returns
         -------
         FollowUpRule
-            FollowUpRule
+            A rule that follows the workspace's own posts up once they have enough likes: a comment under the post, a repost of it, or both, once each.
 
         Examples
         --------
@@ -513,6 +548,7 @@ class AsyncFollowUpsClient:
         Parameters
         ----------
         rule_id : str
+            The follow-up rule's id, as `automations.followUps.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -560,14 +596,19 @@ class AsyncFollowUpsClient:
         Parameters
         ----------
         rule_id : str
+            The follow-up rule's id, as `automations.followUps.list` answers it.
 
         comment : typing.Optional[str]
+            The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. Null takes the comment away.
 
         likes : typing.Optional[int]
+            How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.
 
         paused : typing.Optional[bool]
+            True pauses the rule; false sets a paused rule going again.
 
         repost : typing.Optional[bool]
+            Whether it reposts the post.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -575,7 +616,7 @@ class AsyncFollowUpsClient:
         Returns
         -------
         FollowUpRule
-            FollowUpRule
+            A rule that follows the workspace's own posts up once they have enough likes: a comment under the post, a repost of it, or both, once each.
 
         Examples
         --------
@@ -592,6 +633,8 @@ class AsyncFollowUpsClient:
         async def main() -> None:
             await client.automations.follow_ups.update(
                 rule_id="ruleId",
+                likes=100,
+                paused=False,
             )
 
 
@@ -609,6 +652,7 @@ class AsyncFollowUpsClient:
         Parameters
         ----------
         rule_id : str
+            The follow-up rule's id, as `automations.followUps.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -616,7 +660,7 @@ class AsyncFollowUpsClient:
         Returns
         -------
         FollowUpRule
-            FollowUpRule
+            A rule that follows the workspace's own posts up once they have enough likes: a comment under the post, a repost of it, or both, once each.
 
         Examples
         --------

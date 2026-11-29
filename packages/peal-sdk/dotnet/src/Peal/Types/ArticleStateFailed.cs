@@ -11,18 +11,33 @@ public record ArticleStateFailed : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// When Peal sends the article, in UTC (ISO 8601).
+    /// </summary>
     [JsonPropertyName("scheduledAt")]
-    public required string ScheduledAt { get; set; }
+    public required DateTime ScheduledAt { get; set; }
 
+    /// <summary>
+    /// The IANA time zone the article is scheduled in.
+    /// </summary>
     [JsonPropertyName("timeZone")]
     public required string TimeZone { get; set; }
 
+    /// <summary>
+    /// The site's own error code, for support, or null.
+    /// </summary>
     [JsonPropertyName("code")]
     public string? Code { get; set; }
 
+    /// <summary>
+    /// When it failed, in UTC (ISO 8601).
+    /// </summary>
     [JsonPropertyName("failedAt")]
-    public required string FailedAt { get; set; }
+    public required DateTime FailedAt { get; set; }
 
+    /// <summary>
+    /// Why it failed.
+    /// </summary>
     [JsonPropertyName("reason")]
     public required FailureReason Reason { get; set; }
 

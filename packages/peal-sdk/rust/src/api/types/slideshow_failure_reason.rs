@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a slide video failed. `unavailable`: no service is chosen for slide videos any more. `keyUnreadable`: the service's key can no longer be read. `settingsRefused`: the service refused the key or the account, as when it has no credits left. `addressRefused`: the service's address is not one Peal sends to. `redirected`: the service answered with a redirect, which Peal never follows. `unreachable`: the service could not be reached, or was busy. `refused`: the service refused this request, or failed to render it. `timedOut`: the video took longer than Peal waits. `unusableAnswer`: the service's answer held no video the library takes, or one too large. `mediaUnavailable`: an image or the voice-over was deleted, or could not be handed to the service. `storageFull`: the plan's media storage had no room for it. `notStored`: the media store failed to keep it. `interrupted`: the server stopped while it was composed; it is never asked for again, as the service may have rendered and billed it. New reasons join the end of the list.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SlideshowFailureReason {

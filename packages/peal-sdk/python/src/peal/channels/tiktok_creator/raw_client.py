@@ -35,6 +35,7 @@ class RawTiktokCreatorClient:
         Parameters
         ----------
         channel_id : str
+            The id of the TikTok channel.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -42,7 +43,7 @@ class RawTiktokCreatorClient:
         Returns
         -------
         HttpResponse[TikTokAccount]
-            TikTokAccount
+            A TikTok channel's creator, as the composer shows them.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/channels/{encode_path_param(channel_id)}/tiktok-creator",
@@ -159,6 +160,7 @@ class AsyncRawTiktokCreatorClient:
         Parameters
         ----------
         channel_id : str
+            The id of the TikTok channel.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -166,7 +168,7 @@ class AsyncRawTiktokCreatorClient:
         Returns
         -------
         AsyncHttpResponse[TikTokAccount]
-            TikTokAccount
+            A TikTok channel's creator, as the composer shows them.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/channels/{encode_path_param(channel_id)}/tiktok-creator",

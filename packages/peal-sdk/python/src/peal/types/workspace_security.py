@@ -9,14 +9,33 @@ from ..core.serialization import FieldMetadata
 
 
 class WorkspaceSecurity(UniversalBaseModel):
+    """
+    What a workspace requires of its members to reach it.
+    """
+
     members_without_two_step: typing_extensions.Annotated[
         typing.Optional[int],
         FieldMetadata(alias="membersWithoutTwoStep"),
-        pydantic.Field(alias="membersWithoutTwoStep"),
+        pydantic.Field(
+            alias="membersWithoutTwoStep",
+            description="How many members' accounts do not have two-step verification on. Only a reader who may manage members (member:update) gets it.",
+        ),
     ] = None
+    """
+    How many members' accounts do not have two-step verification on. Only a reader who may manage members (member:update) gets it.
+    """
+
     two_step_required: typing_extensions.Annotated[
-        bool, FieldMetadata(alias="twoStepRequired"), pydantic.Field(alias="twoStepRequired")
+        bool,
+        FieldMetadata(alias="twoStepRequired"),
+        pydantic.Field(
+            alias="twoStepRequired",
+            description="Whether every member's account must have two-step verification on. A member without it is refused the workspace, in the web app, the command line and MCP clients, until they turn it on. API keys are not concerned.",
+        ),
     ]
+    """
+    Whether every member's account must have two-step verification on. A member without it is refused the workspace, in the web app, the command line and MCP clients, until they turn it on. API keys are not concerned.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

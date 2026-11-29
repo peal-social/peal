@@ -1,20 +1,27 @@
 pub use crate::prelude::*;
 
+/// A queue's name, time zone, slots and channels, as a member writes them.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct QueueDetails {
+    /// The ids of the channels a post added to it goes to when it names none, 50 at most, each once, connected now. Left out, none: a post added to it then names its channels.
     #[serde(rename = "channelIds")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_ids: Option<Vec<String>>,
+    /// The id of a channel set such a post goes to as well, as `channels.sets.list` answers it. Left out, none.
     #[serde(rename = "channelSetId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_set_id: Option<String>,
+    /// True to make it the workspace's default queue, instead of the one that was. Left out, false; the first queue of a workspace is its default.
     #[serde(rename = "isDefault")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_default: Option<bool>,
+    /// The queue's name: 60 characters at most, on one line, with no spaces at either end. No other queue of the workspace may have it, whatever its case.
     #[serde(default)]
     pub name: String,
+    /// Its week: 100 slots at most, each day and time once.
     #[serde(default)]
     pub slots: Vec<QueueSlot>,
+    /// The IANA time zone of its slots, such as `Europe/Paris`, kept as written. An offset such as `+01:00` is refused.
     #[serde(rename = "timeZone")]
     #[serde(default)]
     pub time_zone: String,

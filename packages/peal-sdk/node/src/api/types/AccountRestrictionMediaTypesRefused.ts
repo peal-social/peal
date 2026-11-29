@@ -3,5 +3,6 @@
 import * as Peal from "../index.js";
 
 export interface AccountRestrictionMediaTypesRefused {
+    /** The file types refused on this channel. */
     contentTypes: Peal.MediaContentType[];
 }

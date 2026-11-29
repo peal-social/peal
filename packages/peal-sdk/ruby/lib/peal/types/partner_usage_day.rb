@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What a partner held at the end of a day (UTC).
     class PartnerUsageDay < Internal::Types::Model
       field :channels, -> { Integer }, optional: false, nullable: false
 

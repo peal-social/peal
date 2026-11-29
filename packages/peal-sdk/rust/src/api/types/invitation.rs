@@ -1,20 +1,29 @@
 pub use crate::prelude::*;
 
+/// An invitation to join the workspace, still waiting for an answer.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct Invitation {
+    /// When the invitation was sent, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// The address the invitation was sent to.
     #[serde(default)]
     pub email: String,
+    /// When the invitation's link stops working, in UTC (ISO 8601). An invitation past it stays pending until it is sent again or revoked.
     #[serde(rename = "expiresAt")]
     #[serde(default)]
-    pub expires_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub expires_at: DateTime<FixedOffset>,
+    /// The invitation's id.
     #[serde(default)]
     pub id: String,
+    /// The user id of the member who sent the invitation.
     #[serde(rename = "inviterId")]
     #[serde(default)]
     pub inviter_id: String,
+    /// The role the invitee gets on joining: `owner`, `admin`, `editor`, `contributor` or `viewer`.
     #[serde(default)]
     pub role: String,
 }
@@ -28,17 +37,17 @@ impl Invitation {
 #[derive(Clone, PartialEq, Default, Debug)]
 #[non_exhaustive]
 pub struct InvitationBuilder {
-    created_at: Option<String>,
+    created_at: Option<DateTime<FixedOffset>>,
     email: Option<String>,
-    expires_at: Option<String>,
+    expires_at: Option<DateTime<FixedOffset>>,
     id: Option<String>,
     inviter_id: Option<String>,
     role: Option<String>,
 }
 
 impl InvitationBuilder {
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 
@@ -47,8 +56,8 @@ impl InvitationBuilder {
         self
     }
 
-    pub fn expires_at(mut self, value: impl Into<String>) -> Self {
-        self.expires_at = Some(value.into());
+    pub fn expires_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.expires_at = Some(value);
         self
     }
 

@@ -136,7 +136,18 @@ func TestLinksListWithWireMock(
 		option.WithBaseURL(WireMockBaseURL),
 		option.WithToken("test-token"),
 	)
-	request := &peal.ListLinksRequest{}
+	request := &peal.ListLinksRequest{
+		From: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
+		To: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
+	}
 	_, invocationErr := client.Links.List(
 		context.TODO(),
 		request,
@@ -146,7 +157,7 @@ func TestLinksListWithWireMock(
 	)
 
 	require.NoError(t, invocationErr, "Client method call should succeed")
-	VerifyRequestCount(t, "TestLinksListWithWireMock", "GET", "/api/v1/links", nil, 1)
+	VerifyRequestCount(t, "TestLinksListWithWireMock", "GET", "/api/v1/links", map[string]interface{}{"from": "2026-11-29", "to": "2026-11-29"}, 1)
 }
 
 func TestLinksGetWithWireMock(
@@ -162,6 +173,16 @@ func TestLinksGetWithWireMock(
 	)
 	request := &peal.GetLinksRequest{
 		LinkID: "linkId",
+		From: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
+		To: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
 	}
 	_, invocationErr := client.Links.Get(
 		context.TODO(),
@@ -172,5 +193,5 @@ func TestLinksGetWithWireMock(
 	)
 
 	require.NoError(t, invocationErr, "Client method call should succeed")
-	VerifyRequestCount(t, "TestLinksGetWithWireMock", "GET", "/api/v1/links/linkId", nil, 1)
+	VerifyRequestCount(t, "TestLinksGetWithWireMock", "GET", "/api/v1/links/linkId", map[string]interface{}{"from": "2026-11-29", "to": "2026-11-29"}, 1)
 }

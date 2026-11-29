@@ -1,9 +1,13 @@
 pub use crate::prelude::*;
 
+/// What a post on one channel may hold: its platform's rules, and what its account narrows in them.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ChannelCapabilities {
+    /// What the channel's own account narrows, read from the platform now, or why it could not be read.
     pub account: AccountStanding,
+    /// The rules of the channel's platform.
     pub capabilities: PlatformCapabilities,
+    /// The channel's id, as `channels.list` answers it.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,

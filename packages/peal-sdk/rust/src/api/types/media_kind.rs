@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What a file is: `image`, `video`, `document` (a PDF, which LinkedIn shows page by page) or `audio` (MP3, M4A or WAV: a voice-over, or a recording to transcribe; it goes out on no platform). New kinds join the end of the list.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum MediaKind {

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Whether a rule's comment can go out on a platform, on this server, before any channel's own standing. `available`: it can. `noApi`, `review`, `notBuilt` and `notAllowed` come from the platform, as `FollowUpAbility` says. `turnedOff`: this server sends no later part of a post there (X without its threads). `notCounted`: Peal counts no likes there.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PlatformFollowUpComment {

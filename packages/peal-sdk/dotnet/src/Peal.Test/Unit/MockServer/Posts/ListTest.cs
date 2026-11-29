@@ -143,7 +143,7 @@ public class ListTest : BaseMockServerTest
                   "queueId": "queueId",
                   "recyclingId": "recyclingId",
                   "schedule": {
-                    "at": "at",
+                    "at": "2024-01-15T09:30:00.000Z",
                     "timeZone": "timeZone"
                   },
                   "scheduledBy": "scheduledBy",
@@ -162,7 +162,7 @@ public class ListTest : BaseMockServerTest
                     {
                       "channelId": "channelId",
                       "dropped": true,
-                      "editedAt": "editedAt",
+                      "editedAt": "2024-01-15T09:30:00.000Z",
                       "failureReason": "contentRejected",
                       "id": "id",
                       "keptPrivate": true,
@@ -192,20 +192,20 @@ public class ListTest : BaseMockServerTest
                             "index": 1,
                             "permalink": "permalink",
                             "platformPostId": "platformPostId",
-                            "publishedAt": "publishedAt"
+                            "publishedAt": "2024-01-15T09:30:00.000Z"
                           },
                           {
                             "index": 1,
                             "permalink": "permalink",
                             "platformPostId": "platformPostId",
-                            "publishedAt": "publishedAt"
+                            "publishedAt": "2024-01-15T09:30:00.000Z"
                           }
                         ]
                       },
-                      "permalink": "permalink",
-                      "publishedAt": "publishedAt",
-                      "removedAt": "removedAt",
                       "partsLeftOut": true,
+                      "permalink": "permalink",
+                      "publishedAt": "2024-01-15T09:30:00.000Z",
+                      "removedAt": "2024-01-15T09:30:00.000Z",
                       "round": 1,
                       "status": "pending",
                       "thumbnailNotSet": true,
@@ -214,7 +214,7 @@ public class ListTest : BaseMockServerTest
                     {
                       "channelId": "channelId",
                       "dropped": true,
-                      "editedAt": "editedAt",
+                      "editedAt": "2024-01-15T09:30:00.000Z",
                       "failureReason": "contentRejected",
                       "id": "id",
                       "keptPrivate": true,
@@ -244,20 +244,20 @@ public class ListTest : BaseMockServerTest
                             "index": 1,
                             "permalink": "permalink",
                             "platformPostId": "platformPostId",
-                            "publishedAt": "publishedAt"
+                            "publishedAt": "2024-01-15T09:30:00.000Z"
                           },
                           {
                             "index": 1,
                             "permalink": "permalink",
                             "platformPostId": "platformPostId",
-                            "publishedAt": "publishedAt"
+                            "publishedAt": "2024-01-15T09:30:00.000Z"
                           }
                         ]
                       },
-                      "permalink": "permalink",
-                      "publishedAt": "publishedAt",
-                      "removedAt": "removedAt",
                       "partsLeftOut": true,
+                      "permalink": "permalink",
+                      "publishedAt": "2024-01-15T09:30:00.000Z",
+                      "removedAt": "2024-01-15T09:30:00.000Z",
                       "round": 1,
                       "status": "pending",
                       "thumbnailNotSet": true,
@@ -403,7 +403,7 @@ public class ListTest : BaseMockServerTest
                   "queueId": "queueId",
                   "recyclingId": "recyclingId",
                   "schedule": {
-                    "at": "at",
+                    "at": "2024-01-15T09:30:00.000Z",
                     "timeZone": "timeZone"
                   },
                   "scheduledBy": "scheduledBy",
@@ -422,7 +422,7 @@ public class ListTest : BaseMockServerTest
                     {
                       "channelId": "channelId",
                       "dropped": true,
-                      "editedAt": "editedAt",
+                      "editedAt": "2024-01-15T09:30:00.000Z",
                       "failureReason": "contentRejected",
                       "id": "id",
                       "keptPrivate": true,
@@ -452,20 +452,20 @@ public class ListTest : BaseMockServerTest
                             "index": 1,
                             "permalink": "permalink",
                             "platformPostId": "platformPostId",
-                            "publishedAt": "publishedAt"
+                            "publishedAt": "2024-01-15T09:30:00.000Z"
                           },
                           {
                             "index": 1,
                             "permalink": "permalink",
                             "platformPostId": "platformPostId",
-                            "publishedAt": "publishedAt"
+                            "publishedAt": "2024-01-15T09:30:00.000Z"
                           }
                         ]
                       },
-                      "permalink": "permalink",
-                      "publishedAt": "publishedAt",
-                      "removedAt": "removedAt",
                       "partsLeftOut": true,
+                      "permalink": "permalink",
+                      "publishedAt": "2024-01-15T09:30:00.000Z",
+                      "removedAt": "2024-01-15T09:30:00.000Z",
                       "round": 1,
                       "status": "pending",
                       "thumbnailNotSet": true,
@@ -474,7 +474,7 @@ public class ListTest : BaseMockServerTest
                     {
                       "channelId": "channelId",
                       "dropped": true,
-                      "editedAt": "editedAt",
+                      "editedAt": "2024-01-15T09:30:00.000Z",
                       "failureReason": "contentRejected",
                       "id": "id",
                       "keptPrivate": true,
@@ -504,20 +504,20 @@ public class ListTest : BaseMockServerTest
                             "index": 1,
                             "permalink": "permalink",
                             "platformPostId": "platformPostId",
-                            "publishedAt": "publishedAt"
+                            "publishedAt": "2024-01-15T09:30:00.000Z"
                           },
                           {
                             "index": 1,
                             "permalink": "permalink",
                             "platformPostId": "platformPostId",
-                            "publishedAt": "publishedAt"
+                            "publishedAt": "2024-01-15T09:30:00.000Z"
                           }
                         ]
                       },
-                      "permalink": "permalink",
-                      "publishedAt": "publishedAt",
-                      "removedAt": "removedAt",
                       "partsLeftOut": true,
+                      "permalink": "permalink",
+                      "publishedAt": "2024-01-15T09:30:00.000Z",
+                      "removedAt": "2024-01-15T09:30:00.000Z",
                       "round": 1,
                       "status": "pending",
                       "thumbnailNotSet": true,
@@ -570,18 +570,40 @@ public class ListTest : BaseMockServerTest
             {
               "channels": [
                 {
-                  "channelId": "channelId",
-                  "platform": "x"
+                  "channelId": "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                  "platform": "mastodon"
+                },
+                {
+                  "channelId": "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+                  "platform": "bluesky"
                 }
               ],
               "items": [
                 {
-                  "authorId": "authorId",
+                  "authorId": "4b8e2c1d-7f3a-4e9b-a6d5-2c1f8e7b3a90",
                   "content": {
+                    "followUps": [
+                      {
+                        "delaySeconds": 1,
+                        "media": [
+                          {
+                            "altText": "altText",
+                            "mediaId": "mediaId"
+                          }
+                        ],
+                        "overrides": [
+                          {
+                            "channelId": "channelId",
+                            "text": "text"
+                          }
+                        ],
+                        "text": "text"
+                      }
+                    ],
                     "media": [
                       {
-                        "altText": "altText",
-                        "mediaId": "mediaId"
+                        "altText": "A cup of coffee on a wooden counter",
+                        "mediaId": "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
                       }
                     ],
                     "overrides": [
@@ -590,44 +612,67 @@ public class ListTest : BaseMockServerTest
                         "text": "text"
                       }
                     ],
-                    "text": "text"
+                    "text": "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
                   },
                   "createdVia": {
                     "via": "web"
                   },
-                  "id": "id",
-                  "occurrence": 1,
+                  "id": "019a6d2e-4c1b-7a3f-8e2d-1b9c4f7a2e10",
                   "outcome": "published",
-                  "queueId": "queueId",
-                  "recyclingId": "recyclingId",
                   "schedule": {
-                    "at": "at",
-                    "timeZone": "timeZone"
+                    "at": "2026-11-20T09:00:00.000Z",
+                    "timeZone": "Europe/London"
                   },
-                  "scheduledBy": "scheduledBy",
+                  "scheduledBy": "4b8e2c1d-7f3a-4e9b-a6d5-2c1f8e7b3a90",
                   "scheduledVia": {
                     "via": "web"
                   },
-                  "shortenLinks": true,
-                  "status": "draft",
+                  "shortenLinks": false,
+                  "status": "finished",
                   "tagIds": [
-                    "tagIds"
+                    "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"
                   ],
                   "targets": [
                     {
-                      "channelId": "channelId",
-                      "id": "id",
+                      "channelId": "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                      "id": "019a6d2e-4c1c-7b40-9f3e-2c0d5a8b3f21",
+                      "options": {
+                        "platform": "mastodon"
+                      },
                       "parts": {
                         "count": 1,
                         "live": [
                           {
-                            "index": 1,
-                            "publishedAt": "publishedAt"
+                            "index": 0,
+                            "permalink": "https://social.example.com/@harbourcoffee/113501234567890123",
+                            "platformPostId": "113501234567890123",
+                            "publishedAt": "2026-11-20T09:00:04.000Z"
                           }
                         ]
                       },
+                      "permalink": "https://social.example.com/@harbourcoffee/113501234567890123",
+                      "publishedAt": "2026-11-20T09:00:04.000Z",
                       "round": 1,
-                      "status": "pending"
+                      "status": "published"
+                    },
+                    {
+                      "channelId": "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+                      "id": "019a6d2e-4c1d-7c51-a04f-3d1e6b9c4032",
+                      "parts": {
+                        "count": 1,
+                        "live": [
+                          {
+                            "index": 0,
+                            "permalink": "https://bsky.example.com/profile/harbourcoffee.example.com/post/3lexampl2bq2a",
+                            "platformPostId": "at://did:plc:examplehandle0001/app.bsky.feed.post/3lexampl2bq2a",
+                            "publishedAt": "2026-11-20T09:00:06.000Z"
+                          }
+                        ]
+                      },
+                      "permalink": "https://bsky.example.com/profile/harbourcoffee.example.com/post/3lexampl2bq2a",
+                      "publishedAt": "2026-11-20T09:00:06.000Z",
+                      "round": 1,
+                      "status": "published"
                     }
                   ],
                   "warnings": [
@@ -642,7 +687,7 @@ public class ListTest : BaseMockServerTest
                   ]
                 }
               ],
-              "nextCursor": "nextCursor"
+              "nextCursor": "eyJpZCI6IjAxOWE2ZDJlIn0"
             }
             """;
 

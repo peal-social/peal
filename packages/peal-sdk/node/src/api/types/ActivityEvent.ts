@@ -2,16 +2,30 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * One request that asked to change something in the workspace, as its activity log keeps it. Metadata only: never what the request or its answer carried.
+ */
 export interface ActivityEvent {
+    /** Who asked. */
     actor: Peal.ActivityActor;
+    /** The key or the OAuth client the request came through. Null for a person in the web app, and on an event whose member closed their account since. */
     application: Peal.ActivityApplication | null;
+    /** The error's `code` when the request was refused or failed. Null when it succeeded. */
     errorCode: string | null;
+    /** The event's id. */
     id: string;
+    /** Whether staff acting as the member asked. */
     impersonated: boolean;
+    /** The ids the request's path named, by name (`postId`, `channelId`). */
     objectIds: Record<string, string>;
+    /** When the request was made, in UTC (ISO 8601). */
     occurredAt: string;
+    /** What was asked: the endpoint, as `group.endpoint` (`posts.schedule`), the MCP tool, as `mcp.<tool>` (`mcp.create_draft`), or the sign-in service's route, as `auth:<path>` (`auth:/organization/remove-member`). */
     operation: string;
+    /** The request's id, as its `X-Request-Id` header gave it. Null when it had none. */
     requestId: string | null;
+    /** The HTTP status answered. Null when there is none, as for an MCP tool call. */
     status: number | null;
+    /** How the request authenticated. */
     via: Peal.ActivityVia;
 }

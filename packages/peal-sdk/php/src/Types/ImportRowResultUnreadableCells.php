@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * Set when the row has more or fewer cells than the first line names, as a comma its text did not quote makes it. Such a row is not read at all, and `problems` is empty.
+ */
 class ImportRowResultUnreadableCells extends JsonSerializableType
 {
     /**
-     * @var int $expected
+     * @var int $expected How many cells the first line names.
      */
     #[JsonProperty('expected')]
     public int $expected;
 
     /**
-     * @var int $found
+     * @var int $found How many cells the row has.
      */
     #[JsonProperty('found')]
     public int $found;

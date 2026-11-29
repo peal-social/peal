@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -30,7 +31,7 @@ public final class ApprovalRequest {
 
     private final String postId;
 
-    private final String requestedAt;
+    private final OffsetDateTime requestedAt;
 
     private final Optional<String> requestedBy;
 
@@ -50,7 +51,7 @@ public final class ApprovalRequest {
             Optional<ApprovalRequestDecision> decision,
             String id,
             String postId,
-            String requestedAt,
+            OffsetDateTime requestedAt,
             Optional<String> requestedBy,
             Optional<String> requestedByName,
             ApprovalOrigin requestedVia,
@@ -71,6 +72,9 @@ public final class ApprovalRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Who decided, and when. Null until someone approves the post or asks for changes.
+     */
     @JsonIgnore
     public Optional<ApprovalRequestDecision> getDecision() {
         if (decision == null) {
@@ -79,21 +83,33 @@ public final class ApprovalRequest {
         return decision;
     }
 
+    /**
+     * @return The approval request's id. Send it back as <code>approvalId</code> to decide.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The id of the post the approval is for.
+     */
     @JsonProperty("postId")
     public String getPostId() {
         return postId;
     }
 
+    /**
+     * @return When the approval was asked for, in UTC (ISO 8601).
+     */
     @JsonProperty("requestedAt")
-    public String getRequestedAt() {
+    public OffsetDateTime getRequestedAt() {
         return requestedAt;
     }
 
+    /**
+     * @return The user id of the member who asked. Null when an API key did, and to whoever reads through a review link.
+     */
     @JsonIgnore
     public Optional<String> getRequestedBy() {
         if (requestedBy == null) {
@@ -102,6 +118,9 @@ public final class ApprovalRequest {
         return requestedBy;
     }
 
+    /**
+     * @return The name of the member who asked. Null when an API key did, or when Peal no longer knows the member.
+     */
     @JsonIgnore
     public Optional<String> getRequestedByName() {
         if (requestedByName == null) {
@@ -110,21 +129,33 @@ public final class ApprovalRequest {
         return requestedByName;
     }
 
+    /**
+     * @return How whoever asked reached Peal.
+     */
     @JsonProperty("requestedVia")
     public ApprovalOrigin getRequestedVia() {
         return requestedVia;
     }
 
+    /**
+     * @return The time asked for, with the time zone it was chosen in.
+     */
     @JsonProperty("schedule")
     public PostSchedule getSchedule() {
         return schedule;
     }
 
+    /**
+     * @return Where the request stands.
+     */
     @JsonProperty("status")
     public ApprovalStatus getStatus() {
         return status;
     }
 
+    /**
+     * @return A fingerprint (SHA-256, in hex) of what the post said when the approval was asked for: its text, its media and their alt text, its channels and its options on each. Send it back with <code>id</code> to decide.
+     */
     @JsonProperty("subjectHash")
     public String getSubjectHash() {
         return subjectHash;
@@ -197,32 +228,53 @@ public final class ApprovalRequest {
     }
 
     public interface IdStage {
+        /**
+         * <p>The approval request's id. Send it back as <code>approvalId</code> to decide.</p>
+         */
         PostIdStage id(@NotNull String id);
 
         Builder from(ApprovalRequest other);
     }
 
     public interface PostIdStage {
+        /**
+         * <p>The id of the post the approval is for.</p>
+         */
         RequestedAtStage postId(@NotNull String postId);
     }
 
     public interface RequestedAtStage {
-        RequestedViaStage requestedAt(@NotNull String requestedAt);
+        /**
+         * <p>When the approval was asked for, in UTC (ISO 8601).</p>
+         */
+        RequestedViaStage requestedAt(@NotNull OffsetDateTime requestedAt);
     }
 
     public interface RequestedViaStage {
+        /**
+         * <p>How whoever asked reached Peal.</p>
+         */
         ScheduleStage requestedVia(@NotNull ApprovalOrigin requestedVia);
     }
 
     public interface ScheduleStage {
+        /**
+         * <p>The time asked for, with the time zone it was chosen in.</p>
+         */
         StatusStage schedule(@NotNull PostSchedule schedule);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Where the request stands.</p>
+         */
         SubjectHashStage status(@NotNull ApprovalStatus status);
     }
 
     public interface SubjectHashStage {
+        /**
+         * <p>A fingerprint (SHA-256, in hex) of what the post said when the approval was asked for: its text, its media and their alt text, its channels and its options on each. Send it back with <code>id</code> to decide.</p>
+         */
         _FinalStage subjectHash(@NotNull String subjectHash);
     }
 
@@ -233,18 +285,27 @@ public final class ApprovalRequest {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Who decided, and when. Null until someone approves the post or asks for changes.</p>
+         */
         _FinalStage decision(Optional<ApprovalRequestDecision> decision);
 
         _FinalStage decision(ApprovalRequestDecision decision);
 
         _FinalStage decision(Nullable<ApprovalRequestDecision> decision);
 
+        /**
+         * <p>The user id of the member who asked. Null when an API key did, and to whoever reads through a review link.</p>
+         */
         _FinalStage requestedBy(Optional<String> requestedBy);
 
         _FinalStage requestedBy(String requestedBy);
 
         _FinalStage requestedBy(Nullable<String> requestedBy);
 
+        /**
+         * <p>The name of the member who asked. Null when an API key did, or when Peal no longer knows the member.</p>
+         */
         _FinalStage requestedByName(Optional<String> requestedByName);
 
         _FinalStage requestedByName(String requestedByName);
@@ -266,7 +327,7 @@ public final class ApprovalRequest {
 
         private String postId;
 
-        private String requestedAt;
+        private OffsetDateTime requestedAt;
 
         private ApprovalOrigin requestedVia;
 
@@ -301,6 +362,10 @@ public final class ApprovalRequest {
             return this;
         }
 
+        /**
+         * <p>The approval request's id. Send it back as <code>approvalId</code> to decide.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public PostIdStage id(@NotNull String id) {
@@ -308,6 +373,10 @@ public final class ApprovalRequest {
             return this;
         }
 
+        /**
+         * <p>The id of the post the approval is for.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("postId")
         public RequestedAtStage postId(@NotNull String postId) {
@@ -315,13 +384,21 @@ public final class ApprovalRequest {
             return this;
         }
 
+        /**
+         * <p>When the approval was asked for, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("requestedAt")
-        public RequestedViaStage requestedAt(@NotNull String requestedAt) {
+        public RequestedViaStage requestedAt(@NotNull OffsetDateTime requestedAt) {
             this.requestedAt = Objects.requireNonNull(requestedAt, "requestedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>How whoever asked reached Peal.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("requestedVia")
         public ScheduleStage requestedVia(@NotNull ApprovalOrigin requestedVia) {
@@ -329,6 +406,10 @@ public final class ApprovalRequest {
             return this;
         }
 
+        /**
+         * <p>The time asked for, with the time zone it was chosen in.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("schedule")
         public StatusStage schedule(@NotNull PostSchedule schedule) {
@@ -336,6 +417,10 @@ public final class ApprovalRequest {
             return this;
         }
 
+        /**
+         * <p>Where the request stands.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public SubjectHashStage status(@NotNull ApprovalStatus status) {
@@ -343,6 +428,10 @@ public final class ApprovalRequest {
             return this;
         }
 
+        /**
+         * <p>A fingerprint (SHA-256, in hex) of what the post said when the approval was asked for: its text, its media and their alt text, its channels and its options on each. Send it back with <code>id</code> to decide.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("subjectHash")
         public _FinalStage subjectHash(@NotNull String subjectHash) {
@@ -350,6 +439,10 @@ public final class ApprovalRequest {
             return this;
         }
 
+        /**
+         * <p>The name of the member who asked. Null when an API key did, or when Peal no longer knows the member.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage requestedByName(Nullable<String> requestedByName) {
             if (requestedByName.isNull()) {
@@ -362,12 +455,19 @@ public final class ApprovalRequest {
             return this;
         }
 
+        /**
+         * <p>The name of the member who asked. Null when an API key did, or when Peal no longer knows the member.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage requestedByName(String requestedByName) {
             this.requestedByName = Optional.ofNullable(requestedByName);
             return this;
         }
 
+        /**
+         * <p>The name of the member who asked. Null when an API key did, or when Peal no longer knows the member.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "requestedByName", nulls = Nulls.SKIP)
         public _FinalStage requestedByName(Optional<String> requestedByName) {
@@ -375,6 +475,10 @@ public final class ApprovalRequest {
             return this;
         }
 
+        /**
+         * <p>The user id of the member who asked. Null when an API key did, and to whoever reads through a review link.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage requestedBy(Nullable<String> requestedBy) {
             if (requestedBy.isNull()) {
@@ -387,12 +491,19 @@ public final class ApprovalRequest {
             return this;
         }
 
+        /**
+         * <p>The user id of the member who asked. Null when an API key did, and to whoever reads through a review link.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage requestedBy(String requestedBy) {
             this.requestedBy = Optional.ofNullable(requestedBy);
             return this;
         }
 
+        /**
+         * <p>The user id of the member who asked. Null when an API key did, and to whoever reads through a review link.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "requestedBy", nulls = Nulls.SKIP)
         public _FinalStage requestedBy(Optional<String> requestedBy) {
@@ -400,6 +511,10 @@ public final class ApprovalRequest {
             return this;
         }
 
+        /**
+         * <p>Who decided, and when. Null until someone approves the post or asks for changes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage decision(Nullable<ApprovalRequestDecision> decision) {
             if (decision.isNull()) {
@@ -412,12 +527,19 @@ public final class ApprovalRequest {
             return this;
         }
 
+        /**
+         * <p>Who decided, and when. Null until someone approves the post or asks for changes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage decision(ApprovalRequestDecision decision) {
             this.decision = Optional.ofNullable(decision);
             return this;
         }
 
+        /**
+         * <p>Who decided, and when. Null until someone approves the post or asks for changes.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "decision", nulls = Nulls.SKIP)
         public _FinalStage decision(Optional<ApprovalRequestDecision> decision) {

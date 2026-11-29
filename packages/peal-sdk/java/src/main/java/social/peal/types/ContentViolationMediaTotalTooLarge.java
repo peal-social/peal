@@ -48,26 +48,41 @@ public final class ContentViolationMediaTotalTooLarge {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel it is about.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+     */
     @JsonProperty("part")
     public Optional<Integer> getPart() {
         return part;
     }
 
+    /**
+     * @return The channel's platform.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return The most the platform takes for the part's files together, in bytes.
+     */
     @JsonProperty("maximum")
     public long getMaximum() {
         return maximum;
     }
 
+    /**
+     * @return The part's files together, in bytes.
+     */
     @JsonProperty("total")
     public long getTotal() {
         return total;
@@ -108,20 +123,32 @@ public final class ContentViolationMediaTotalTooLarge {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the channel it is about.</p>
+         */
         PlatformStage channelId(@NotNull String channelId);
 
         Builder from(ContentViolationMediaTotalTooLarge other);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The channel's platform.</p>
+         */
         MaximumStage platform(@NotNull Platform platform);
     }
 
     public interface MaximumStage {
+        /**
+         * <p>The most the platform takes for the part's files together, in bytes.</p>
+         */
         TotalStage maximum(long maximum);
     }
 
     public interface TotalStage {
+        /**
+         * <p>The part's files together, in bytes.</p>
+         */
         _FinalStage total(long total);
     }
 
@@ -132,6 +159,9 @@ public final class ContentViolationMediaTotalTooLarge {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         */
         _FinalStage part(Optional<Integer> part);
 
         _FinalStage part(Integer part);
@@ -163,6 +193,10 @@ public final class ContentViolationMediaTotalTooLarge {
             return this;
         }
 
+        /**
+         * <p>The id of the channel it is about.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public PlatformStage channelId(@NotNull String channelId) {
@@ -170,6 +204,10 @@ public final class ContentViolationMediaTotalTooLarge {
             return this;
         }
 
+        /**
+         * <p>The channel's platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public MaximumStage platform(@NotNull Platform platform) {
@@ -177,6 +215,10 @@ public final class ContentViolationMediaTotalTooLarge {
             return this;
         }
 
+        /**
+         * <p>The most the platform takes for the part's files together, in bytes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maximum")
         public TotalStage maximum(long maximum) {
@@ -184,6 +226,10 @@ public final class ContentViolationMediaTotalTooLarge {
             return this;
         }
 
+        /**
+         * <p>The part's files together, in bytes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("total")
         public _FinalStage total(long total) {
@@ -191,12 +237,19 @@ public final class ContentViolationMediaTotalTooLarge {
             return this;
         }
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage part(Integer part) {
             this.part = Optional.ofNullable(part);
             return this;
         }
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "part", nulls = Nulls.SKIP)
         public _FinalStage part(Optional<Integer> part) {

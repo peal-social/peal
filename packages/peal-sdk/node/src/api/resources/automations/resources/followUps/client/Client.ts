@@ -107,7 +107,10 @@ export class FollowUpsClient {
      *
      * @example
      *     await client.automations.followUps.create({
-     *         likes: 1
+     *         comment: "Thank you all for reading! The winter blend is in shops this week.",
+     *         likes: 50,
+     *         postId: "019a8e47-1b2c-7d53-a4e6-3c9d5b8f0e27",
+     *         repost: true
      *     })
      */
     public create(request: Peal.automations.NewFollowUpRule, requestOptions?: FollowUpsClient.RequestOptions): core.HttpResponsePromise<Peal.FollowUpRule> {
@@ -349,7 +352,9 @@ export class FollowUpsClient {
      *
      * @example
      *     await client.automations.followUps.update({
-     *         ruleId: "ruleId"
+     *         ruleId: "ruleId",
+     *         likes: 100,
+     *         paused: false
      *     })
      */
     public update(request: Peal.automations.FollowUpRuleChange, requestOptions?: FollowUpsClient.RequestOptions): core.HttpResponsePromise<Peal.FollowUpRule> {

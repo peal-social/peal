@@ -69,46 +69,73 @@ public final class PostToValidate {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).
+     */
     @JsonProperty("allowDuplicate")
     public Optional<Boolean> getAllowDuplicate() {
         return allowDuplicate;
     }
 
+    /**
+     * @return The ids of the channels it goes to, as <code>channels.list</code> answers them.
+     */
     @JsonProperty("channelIds")
     public List<String> getChannelIds() {
         return channelIds;
     }
 
+    /**
+     * @return The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
+     */
     @JsonProperty("channelSets")
     public Optional<List<String>> getChannelSets() {
         return channelSets;
     }
 
+    /**
+     * @return What it says.
+     */
     @JsonProperty("content")
     public PostContent getContent() {
         return content;
     }
 
+    /**
+     * @return True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
+     */
     @JsonProperty("defaultSignatures")
     public Optional<Boolean> getDefaultSignatures() {
         return defaultSignatures;
     }
 
+    /**
+     * @return The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.
+     */
     @JsonProperty("options")
     public Optional<List<ChannelOptions>> getOptions() {
         return options;
     }
 
+    /**
+     * @return As <code>posts.create</code> takes it. The check counts the text as written, which a short address never makes longer.
+     */
     @JsonProperty("shortenLinks")
     public Optional<Boolean> getShortenLinks() {
         return shortenLinks;
     }
 
+    /**
+     * @return The id of a signature of the workspace to put under its text on every channel, as <code>posts.signatures.list</code> answers it.
+     */
     @JsonProperty("signatureId")
     public Optional<String> getSignatureId() {
         return signatureId;
     }
 
+    /**
+     * @return When it would go out. Left out, as for a draft, neither the time nor the plan's room is checked.
+     */
     @JsonProperty("when")
     public Optional<PostTiming> getWhen() {
         return when;
@@ -161,6 +188,9 @@ public final class PostToValidate {
     }
 
     public interface ContentStage {
+        /**
+         * <p>What it says.</p>
+         */
         _FinalStage content(@NotNull PostContent content);
 
         Builder from(PostToValidate other);
@@ -173,36 +203,60 @@ public final class PostToValidate {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).</p>
+         */
         _FinalStage allowDuplicate(Optional<Boolean> allowDuplicate);
 
         _FinalStage allowDuplicate(Boolean allowDuplicate);
 
+        /**
+         * <p>The ids of the channels it goes to, as <code>channels.list</code> answers them.</p>
+         */
         _FinalStage channelIds(List<String> channelIds);
 
         _FinalStage addChannelIds(String channelIds);
 
         _FinalStage addAllChannelIds(List<String> channelIds);
 
+        /**
+         * <p>The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.</p>
+         */
         _FinalStage channelSets(Optional<List<String>> channelSets);
 
         _FinalStage channelSets(List<String> channelSets);
 
+        /**
+         * <p>True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.</p>
+         */
         _FinalStage defaultSignatures(Optional<Boolean> defaultSignatures);
 
         _FinalStage defaultSignatures(Boolean defaultSignatures);
 
+        /**
+         * <p>The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.</p>
+         */
         _FinalStage options(Optional<List<ChannelOptions>> options);
 
         _FinalStage options(List<ChannelOptions> options);
 
+        /**
+         * <p>As <code>posts.create</code> takes it. The check counts the text as written, which a short address never makes longer.</p>
+         */
         _FinalStage shortenLinks(Optional<Boolean> shortenLinks);
 
         _FinalStage shortenLinks(Boolean shortenLinks);
 
+        /**
+         * <p>The id of a signature of the workspace to put under its text on every channel, as <code>posts.signatures.list</code> answers it.</p>
+         */
         _FinalStage signatureId(Optional<String> signatureId);
 
         _FinalStage signatureId(String signatureId);
 
+        /**
+         * <p>When it would go out. Left out, as for a draft, neither the time nor the plan's room is checked.</p>
+         */
         _FinalStage when(Optional<PostTiming> when);
 
         _FinalStage when(PostTiming when);
@@ -246,6 +300,10 @@ public final class PostToValidate {
             return this;
         }
 
+        /**
+         * <p>What it says.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("content")
         public _FinalStage content(@NotNull PostContent content) {
@@ -253,12 +311,19 @@ public final class PostToValidate {
             return this;
         }
 
+        /**
+         * <p>When it would go out. Left out, as for a draft, neither the time nor the plan's room is checked.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage when(PostTiming when) {
             this.when = Optional.ofNullable(when);
             return this;
         }
 
+        /**
+         * <p>When it would go out. Left out, as for a draft, neither the time nor the plan's room is checked.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "when", nulls = Nulls.SKIP)
         public _FinalStage when(Optional<PostTiming> when) {
@@ -266,12 +331,19 @@ public final class PostToValidate {
             return this;
         }
 
+        /**
+         * <p>The id of a signature of the workspace to put under its text on every channel, as <code>posts.signatures.list</code> answers it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage signatureId(String signatureId) {
             this.signatureId = Optional.ofNullable(signatureId);
             return this;
         }
 
+        /**
+         * <p>The id of a signature of the workspace to put under its text on every channel, as <code>posts.signatures.list</code> answers it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "signatureId", nulls = Nulls.SKIP)
         public _FinalStage signatureId(Optional<String> signatureId) {
@@ -279,12 +351,19 @@ public final class PostToValidate {
             return this;
         }
 
+        /**
+         * <p>As <code>posts.create</code> takes it. The check counts the text as written, which a short address never makes longer.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage shortenLinks(Boolean shortenLinks) {
             this.shortenLinks = Optional.ofNullable(shortenLinks);
             return this;
         }
 
+        /**
+         * <p>As <code>posts.create</code> takes it. The check counts the text as written, which a short address never makes longer.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "shortenLinks", nulls = Nulls.SKIP)
         public _FinalStage shortenLinks(Optional<Boolean> shortenLinks) {
@@ -292,12 +371,19 @@ public final class PostToValidate {
             return this;
         }
 
+        /**
+         * <p>The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage options(List<ChannelOptions> options) {
             this.options = Optional.ofNullable(options);
             return this;
         }
 
+        /**
+         * <p>The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "options", nulls = Nulls.SKIP)
         public _FinalStage options(Optional<List<ChannelOptions>> options) {
@@ -305,12 +391,19 @@ public final class PostToValidate {
             return this;
         }
 
+        /**
+         * <p>True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage defaultSignatures(Boolean defaultSignatures) {
             this.defaultSignatures = Optional.ofNullable(defaultSignatures);
             return this;
         }
 
+        /**
+         * <p>True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "defaultSignatures", nulls = Nulls.SKIP)
         public _FinalStage defaultSignatures(Optional<Boolean> defaultSignatures) {
@@ -318,12 +411,19 @@ public final class PostToValidate {
             return this;
         }
 
+        /**
+         * <p>The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelSets(List<String> channelSets) {
             this.channelSets = Optional.ofNullable(channelSets);
             return this;
         }
 
+        /**
+         * <p>The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelSets", nulls = Nulls.SKIP)
         public _FinalStage channelSets(Optional<List<String>> channelSets) {
@@ -331,6 +431,10 @@ public final class PostToValidate {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels it goes to, as <code>channels.list</code> answers them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllChannelIds(List<String> channelIds) {
             if (channelIds != null) {
@@ -339,12 +443,19 @@ public final class PostToValidate {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels it goes to, as <code>channels.list</code> answers them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addChannelIds(String channelIds) {
             this.channelIds.add(channelIds);
             return this;
         }
 
+        /**
+         * <p>The ids of the channels it goes to, as <code>channels.list</code> answers them.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelIds", nulls = Nulls.SKIP)
         public _FinalStage channelIds(List<String> channelIds) {
@@ -355,12 +466,19 @@ public final class PostToValidate {
             return this;
         }
 
+        /**
+         * <p>True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage allowDuplicate(Boolean allowDuplicate) {
             this.allowDuplicate = Optional.ofNullable(allowDuplicate);
             return this;
         }
 
+        /**
+         * <p>True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "allowDuplicate", nulls = Nulls.SKIP)
         public _FinalStage allowDuplicate(Optional<Boolean> allowDuplicate) {

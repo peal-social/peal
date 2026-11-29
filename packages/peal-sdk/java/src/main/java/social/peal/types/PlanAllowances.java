@@ -50,6 +50,9 @@ public final class PlanAllowances {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many requests the writing assistant takes a day (UTC). Null for no limit.
+     */
     @JsonIgnore
     public Optional<Long> getAssistantRequests() {
         if (assistantRequests == null) {
@@ -58,6 +61,9 @@ public final class PlanAllowances {
         return assistantRequests;
     }
 
+    /**
+     * @return How many channels may be connected. Null for no limit.
+     */
     @JsonIgnore
     public Optional<Long> getChannels() {
         if (channels == null) {
@@ -66,6 +72,9 @@ public final class PlanAllowances {
         return channels;
     }
 
+    /**
+     * @return How many bytes of media may be stored, uploads in progress included. Null for no limit.
+     */
     @JsonIgnore
     public Optional<Long> getMediaStorage() {
         if (mediaStorage == null) {
@@ -74,6 +83,9 @@ public final class PlanAllowances {
         return mediaStorage;
     }
 
+    /**
+     * @return How many members the workspace may have, pending invitations counted when inviting. Null for no limit.
+     */
     @JsonIgnore
     public Optional<Long> getMembers() {
         if (members == null) {
@@ -82,6 +94,9 @@ public final class PlanAllowances {
         return members;
     }
 
+    /**
+     * @return How many posts may go out in a calendar month (UTC). Null for no limit.
+     */
     @JsonIgnore
     public Optional<Long> getScheduledPosts() {
         if (scheduledPosts == null) {
@@ -179,6 +194,9 @@ public final class PlanAllowances {
             return this;
         }
 
+        /**
+         * <p>How many requests the writing assistant takes a day (UTC). Null for no limit.</p>
+         */
         @JsonSetter(value = "assistantRequests", nulls = Nulls.SKIP)
         public Builder assistantRequests(Optional<Long> assistantRequests) {
             this.assistantRequests = assistantRequests;
@@ -201,6 +219,9 @@ public final class PlanAllowances {
             return this;
         }
 
+        /**
+         * <p>How many channels may be connected. Null for no limit.</p>
+         */
         @JsonSetter(value = "channels", nulls = Nulls.SKIP)
         public Builder channels(Optional<Long> channels) {
             this.channels = channels;
@@ -223,6 +244,9 @@ public final class PlanAllowances {
             return this;
         }
 
+        /**
+         * <p>How many bytes of media may be stored, uploads in progress included. Null for no limit.</p>
+         */
         @JsonSetter(value = "mediaStorage", nulls = Nulls.SKIP)
         public Builder mediaStorage(Optional<Long> mediaStorage) {
             this.mediaStorage = mediaStorage;
@@ -245,6 +269,9 @@ public final class PlanAllowances {
             return this;
         }
 
+        /**
+         * <p>How many members the workspace may have, pending invitations counted when inviting. Null for no limit.</p>
+         */
         @JsonSetter(value = "members", nulls = Nulls.SKIP)
         public Builder members(Optional<Long> members) {
             this.members = members;
@@ -267,6 +294,9 @@ public final class PlanAllowances {
             return this;
         }
 
+        /**
+         * <p>How many posts may go out in a calendar month (UTC). Null for no limit.</p>
+         */
         @JsonSetter(value = "scheduledPosts", nulls = Nulls.SKIP)
         public Builder scheduledPosts(Optional<Long> scheduledPosts) {
             this.scheduledPosts = scheduledPosts;

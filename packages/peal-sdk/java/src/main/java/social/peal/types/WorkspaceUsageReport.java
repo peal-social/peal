@@ -61,6 +61,9 @@ public final class WorkspaceUsageReport {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The plan's limits. Null on a server that does not bill.
+     */
     @JsonIgnore
     public Optional<PlanAllowances> getAllowances() {
         if (allowances == null) {
@@ -69,21 +72,33 @@ public final class WorkspaceUsageReport {
         return allowances;
     }
 
+    /**
+     * @return What each limit counts now, as the billing page shows it.
+     */
     @JsonProperty("current")
     public Usage getCurrent() {
         return current;
     }
 
+    /**
+     * @return Every day of the period, oldest first.
+     */
     @JsonProperty("days")
     public List<UsageDay> getDays() {
         return days;
     }
 
+    /**
+     * @return The days the report covers.
+     */
     @JsonProperty("period")
     public UsagePeriod getPeriod() {
         return period;
     }
 
+    /**
+     * @return The workspace's plan. Null on a server that does not bill.
+     */
     @JsonIgnore
     public Optional<Plan> getPlan() {
         if (plan == null) {
@@ -92,6 +107,9 @@ public final class WorkspaceUsageReport {
         return plan;
     }
 
+    /**
+     * @return For a workspace a partner owns, whose channels count against the plan of the partner's home workspace. Null otherwise.
+     */
     @JsonIgnore
     public Optional<UsageSharing> getSharedWith() {
         if (sharedWith == null) {
@@ -100,6 +118,9 @@ public final class WorkspaceUsageReport {
         return sharedWith;
     }
 
+    /**
+     * @return The period's usage, added up.
+     */
     @JsonProperty("totals")
     public UsageTotals getTotals() {
         return totals;
@@ -160,16 +181,25 @@ public final class WorkspaceUsageReport {
     }
 
     public interface CurrentStage {
+        /**
+         * <p>What each limit counts now, as the billing page shows it.</p>
+         */
         PeriodStage current(@NotNull Usage current);
 
         Builder from(WorkspaceUsageReport other);
     }
 
     public interface PeriodStage {
+        /**
+         * <p>The days the report covers.</p>
+         */
         TotalsStage period(@NotNull UsagePeriod period);
     }
 
     public interface TotalsStage {
+        /**
+         * <p>The period's usage, added up.</p>
+         */
         _FinalStage totals(@NotNull UsageTotals totals);
     }
 
@@ -180,24 +210,36 @@ public final class WorkspaceUsageReport {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The plan's limits. Null on a server that does not bill.</p>
+         */
         _FinalStage allowances(Optional<PlanAllowances> allowances);
 
         _FinalStage allowances(PlanAllowances allowances);
 
         _FinalStage allowances(Nullable<PlanAllowances> allowances);
 
+        /**
+         * <p>Every day of the period, oldest first.</p>
+         */
         _FinalStage days(List<UsageDay> days);
 
         _FinalStage addDays(UsageDay days);
 
         _FinalStage addAllDays(List<UsageDay> days);
 
+        /**
+         * <p>The workspace's plan. Null on a server that does not bill.</p>
+         */
         _FinalStage plan(Optional<Plan> plan);
 
         _FinalStage plan(Plan plan);
 
         _FinalStage plan(Nullable<Plan> plan);
 
+        /**
+         * <p>For a workspace a partner owns, whose channels count against the plan of the partner's home workspace. Null otherwise.</p>
+         */
         _FinalStage sharedWith(Optional<UsageSharing> sharedWith);
 
         _FinalStage sharedWith(UsageSharing sharedWith);
@@ -237,6 +279,10 @@ public final class WorkspaceUsageReport {
             return this;
         }
 
+        /**
+         * <p>What each limit counts now, as the billing page shows it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("current")
         public PeriodStage current(@NotNull Usage current) {
@@ -244,6 +290,10 @@ public final class WorkspaceUsageReport {
             return this;
         }
 
+        /**
+         * <p>The days the report covers.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("period")
         public TotalsStage period(@NotNull UsagePeriod period) {
@@ -251,6 +301,10 @@ public final class WorkspaceUsageReport {
             return this;
         }
 
+        /**
+         * <p>The period's usage, added up.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("totals")
         public _FinalStage totals(@NotNull UsageTotals totals) {
@@ -258,6 +312,10 @@ public final class WorkspaceUsageReport {
             return this;
         }
 
+        /**
+         * <p>For a workspace a partner owns, whose channels count against the plan of the partner's home workspace. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage sharedWith(Nullable<UsageSharing> sharedWith) {
             if (sharedWith.isNull()) {
@@ -270,12 +328,19 @@ public final class WorkspaceUsageReport {
             return this;
         }
 
+        /**
+         * <p>For a workspace a partner owns, whose channels count against the plan of the partner's home workspace. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage sharedWith(UsageSharing sharedWith) {
             this.sharedWith = Optional.ofNullable(sharedWith);
             return this;
         }
 
+        /**
+         * <p>For a workspace a partner owns, whose channels count against the plan of the partner's home workspace. Null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "sharedWith", nulls = Nulls.SKIP)
         public _FinalStage sharedWith(Optional<UsageSharing> sharedWith) {
@@ -283,6 +348,10 @@ public final class WorkspaceUsageReport {
             return this;
         }
 
+        /**
+         * <p>The workspace's plan. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage plan(Nullable<Plan> plan) {
             if (plan.isNull()) {
@@ -295,12 +364,19 @@ public final class WorkspaceUsageReport {
             return this;
         }
 
+        /**
+         * <p>The workspace's plan. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage plan(Plan plan) {
             this.plan = Optional.ofNullable(plan);
             return this;
         }
 
+        /**
+         * <p>The workspace's plan. Null on a server that does not bill.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "plan", nulls = Nulls.SKIP)
         public _FinalStage plan(Optional<Plan> plan) {
@@ -308,6 +384,10 @@ public final class WorkspaceUsageReport {
             return this;
         }
 
+        /**
+         * <p>Every day of the period, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllDays(List<UsageDay> days) {
             if (days != null) {
@@ -316,12 +396,19 @@ public final class WorkspaceUsageReport {
             return this;
         }
 
+        /**
+         * <p>Every day of the period, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addDays(UsageDay days) {
             this.days.add(days);
             return this;
         }
 
+        /**
+         * <p>Every day of the period, oldest first.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "days", nulls = Nulls.SKIP)
         public _FinalStage days(List<UsageDay> days) {
@@ -332,6 +419,10 @@ public final class WorkspaceUsageReport {
             return this;
         }
 
+        /**
+         * <p>The plan's limits. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage allowances(Nullable<PlanAllowances> allowances) {
             if (allowances.isNull()) {
@@ -344,12 +435,19 @@ public final class WorkspaceUsageReport {
             return this;
         }
 
+        /**
+         * <p>The plan's limits. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage allowances(PlanAllowances allowances) {
             this.allowances = Optional.ofNullable(allowances);
             return this;
         }
 
+        /**
+         * <p>The plan's limits. Null on a server that does not bill.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "allowances", nulls = Nulls.SKIP)
         public _FinalStage allowances(Optional<PlanAllowances> allowances) {

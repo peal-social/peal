@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A dashboard's numbers for one channel.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ChannelDashboard {
+    /// Followers at the end of the range, and their change over it.
     #[serde(default)]
     pub followers: FollowerChange,
+    /// Followers at the end of the range before, and their change over it.
     #[serde(rename = "previousFollowers")]
     #[serde(default)]
     pub previous_followers: FollowerChange,
@@ -11,14 +14,18 @@ pub struct ChannelDashboard {
     #[serde(rename = "previousKept")]
     #[serde(default)]
     pub previous_kept: bool,
+    /// The totals of the posts published over the range before, of the same length.
     #[serde(rename = "previousTotals")]
     #[serde(default)]
     pub previous_totals: DashboardTotals,
+    /// The totals of the posts published over the range.
     #[serde(default)]
     pub totals: DashboardTotals,
+    /// The channel's id, as `channels.list` answers it.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// The channel's platform; null for a channel that left the workspace before Peal noted it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platform: Option<Platform>,
 }

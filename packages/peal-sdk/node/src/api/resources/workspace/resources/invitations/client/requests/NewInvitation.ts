@@ -5,11 +5,13 @@ import * as Peal from "../../../../../../index.js";
 /**
  * @example
  *     {
- *         email: "email",
- *         role: "owner"
+ *         email: "sam@example.com",
+ *         role: "editor"
  *     }
  */
 export interface NewInvitation {
+    /** The address to invite, 254 characters at most. Peal emails the invitation's link there. */
     email: string;
+    /** The role the invitee gets on joining. Only owners invite owners. */
     role: Peal.Role;
 }

@@ -7,5 +7,6 @@
  *     }
  */
 export interface PostAnalyticsRequest {
+    /** The post's id. */
     postId: string;
 }

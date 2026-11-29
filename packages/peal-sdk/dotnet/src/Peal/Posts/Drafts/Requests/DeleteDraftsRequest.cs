@@ -6,6 +6,9 @@ namespace Peal.Posts;
 [Serializable]
 public record DeleteDraftsRequest
 {
+    /// <summary>
+    /// The draft's id, as `posts.drafts.list` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string PostId { get; set; }
 

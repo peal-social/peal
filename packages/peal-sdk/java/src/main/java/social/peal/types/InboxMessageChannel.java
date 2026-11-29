@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -26,30 +27,42 @@ import social.peal.core.ObjectMappers;
 public final class InboxMessageChannel {
     private final String channelId;
 
-    private final String enabledAt;
+    private final OffsetDateTime enabledAt;
 
     private final Optional<String> enabledBy;
 
     private final Map<String, Object> additionalProperties;
 
     private InboxMessageChannel(
-            String channelId, String enabledAt, Optional<String> enabledBy, Map<String, Object> additionalProperties) {
+            String channelId,
+            OffsetDateTime enabledAt,
+            Optional<String> enabledBy,
+            Map<String, Object> additionalProperties) {
         this.channelId = channelId;
         this.enabledAt = enabledAt;
         this.enabledBy = enabledBy;
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The channel's id.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return When a member turned the channel's direct messages on, in UTC (ISO 8601).
+     */
     @JsonProperty("enabledAt")
-    public String getEnabledAt() {
+    public OffsetDateTime getEnabledAt() {
         return enabledAt;
     }
 
+    /**
+     * @return The user id of the member who turned them on. Null once their account is closed.
+     */
     @JsonIgnore
     public Optional<String> getEnabledBy() {
         if (enabledBy == null) {
@@ -96,13 +109,19 @@ public final class InboxMessageChannel {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The channel's id.</p>
+         */
         EnabledAtStage channelId(@NotNull String channelId);
 
         Builder from(InboxMessageChannel other);
     }
 
     public interface EnabledAtStage {
-        _FinalStage enabledAt(@NotNull String enabledAt);
+        /**
+         * <p>When a member turned the channel's direct messages on, in UTC (ISO 8601).</p>
+         */
+        _FinalStage enabledAt(@NotNull OffsetDateTime enabledAt);
     }
 
     public interface _FinalStage {
@@ -112,6 +131,9 @@ public final class InboxMessageChannel {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The user id of the member who turned them on. Null once their account is closed.</p>
+         */
         _FinalStage enabledBy(Optional<String> enabledBy);
 
         _FinalStage enabledBy(String enabledBy);
@@ -123,7 +145,7 @@ public final class InboxMessageChannel {
     public static final class Builder implements ChannelIdStage, EnabledAtStage, _FinalStage {
         private String channelId;
 
-        private String enabledAt;
+        private OffsetDateTime enabledAt;
 
         private Optional<String> enabledBy = Optional.empty();
 
@@ -139,6 +161,10 @@ public final class InboxMessageChannel {
             return this;
         }
 
+        /**
+         * <p>The channel's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public EnabledAtStage channelId(@NotNull String channelId) {
@@ -146,13 +172,21 @@ public final class InboxMessageChannel {
             return this;
         }
 
+        /**
+         * <p>When a member turned the channel's direct messages on, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("enabledAt")
-        public _FinalStage enabledAt(@NotNull String enabledAt) {
+        public _FinalStage enabledAt(@NotNull OffsetDateTime enabledAt) {
             this.enabledAt = Objects.requireNonNull(enabledAt, "enabledAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The user id of the member who turned them on. Null once their account is closed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage enabledBy(Nullable<String> enabledBy) {
             if (enabledBy.isNull()) {
@@ -165,12 +199,19 @@ public final class InboxMessageChannel {
             return this;
         }
 
+        /**
+         * <p>The user id of the member who turned them on. Null once their account is closed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage enabledBy(String enabledBy) {
             this.enabledBy = Optional.ofNullable(enabledBy);
             return this;
         }
 
+        /**
+         * <p>The user id of the member who turned them on. Null once their account is closed.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "enabledBy", nulls = Nulls.SKIP)
         public _FinalStage enabledBy(Optional<String> enabledBy) {

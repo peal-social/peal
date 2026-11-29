@@ -11,9 +11,15 @@ public record UploadTargetSingle : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// Until when the request can start, in UTC (ISO 8601): ten minutes after the upload was created.
+    /// </summary>
     [JsonPropertyName("expiresAt")]
-    public required string ExpiresAt { get; set; }
+    public required DateTime ExpiresAt { get; set; }
 
+    /// <summary>
+    /// The one PUT that sends the whole file.
+    /// </summary>
     [JsonPropertyName("request")]
     public required SignedRequest Request { get; set; }
 

@@ -105,8 +105,10 @@ export class VideosClient {
      *
      * @example
      *     await client.media.videos.create({
-     *         aspect: "square",
-     *         prompt: "prompt"
+     *         aspect: "portrait",
+     *         durationSeconds: 8,
+     *         imageMediaId: "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+     *         prompt: "Steam rising slowly from a cup of coffee on a wooden counter."
      *     })
      */
     public create(request: Peal.media.VideoGenerationRequest, requestOptions?: VideosClient.RequestOptions): core.HttpResponsePromise<Peal.VideoGeneration> {

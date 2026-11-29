@@ -3,38 +3,43 @@
 namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
+use DateTime;
 use Peal\Core\Json\JsonProperty;
+use Peal\Core\Types\Date;
 
+/**
+ * An offer to hand a workspace to another payer, not yet taken.
+ */
 class BillingTransfer extends JsonSerializableType
 {
     /**
-     * @var string $expiresAt
+     * @var DateTime $expiresAt When the offer lapses, 7 days after it was made, in UTC (ISO 8601).
      */
-    #[JsonProperty('expiresAt')]
-    public string $expiresAt;
+    #[JsonProperty('expiresAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $expiresAt;
 
     /**
-     * @var string $offeredAt
+     * @var DateTime $offeredAt When the offer was made, in UTC (ISO 8601).
      */
-    #[JsonProperty('offeredAt')]
-    public string $offeredAt;
+    #[JsonProperty('offeredAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $offeredAt;
 
     /**
-     * @var string $offeredBy
+     * @var string $offeredBy The user id of the payer who made the offer.
      */
     #[JsonProperty('offeredBy')]
     public string $offeredBy;
 
     /**
-     * @var string $toUserId
+     * @var string $toUserId The user id of the other owner of the workspace, who becomes its payer by accepting.
      */
     #[JsonProperty('toUserId')]
     public string $toUserId;
 
     /**
      * @param array{
-     *   expiresAt: string,
-     *   offeredAt: string,
+     *   expiresAt: DateTime,
+     *   offeredAt: DateTime,
      *   offeredBy: string,
      *   toUserId: string,
      * } $values

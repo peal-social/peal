@@ -32,6 +32,9 @@ public final class TextProviderSetting {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The workspace's text provider, or null when it brought none.
+     */
     @JsonIgnore
     public Optional<TextProvider> getProvider() {
         if (provider == null) {
@@ -88,6 +91,9 @@ public final class TextProviderSetting {
             return this;
         }
 
+        /**
+         * <p>The workspace's text provider, or null when it brought none.</p>
+         */
         @JsonSetter(value = "provider", nulls = Nulls.SKIP)
         public Builder provider(Optional<TextProvider> provider) {
             this.provider = provider;

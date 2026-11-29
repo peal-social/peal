@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace sent its own text provider `dailyLimit` requests today, the most a day allows, whatever each ended
+    # with; ask again from `resetsAt`. Nothing of Peal's assistant requests was spent.
     class OwnTextLimitReachedEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A published post's organic counts and paid numbers side by side, never summed: paid numbers are part of what a
+    # platform counts on the post.
     class PostAdPerformance < Internal::Types::Model
       field :boosts, -> { Internal::Types::Array[Peal::Types::Boost] }, optional: false, nullable: false
 

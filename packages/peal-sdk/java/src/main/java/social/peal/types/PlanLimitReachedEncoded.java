@@ -71,46 +71,73 @@ public final class PlanLimitReachedEncoded {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The kind of object, always <code>PlanLimitReached</code>.
+     */
     @JsonProperty("_tag")
     public PlanLimitReachedEncodedTag getTag() {
         return tag;
     }
 
+    /**
+     * @return The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.
+     */
     @JsonProperty("code")
     public Optional<String> getCode() {
         return code;
     }
 
+    /**
+     * @return One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+     */
     @JsonProperty("message")
     public Optional<String> getMessage() {
         return message;
     }
 
+    /**
+     * @return The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.
+     */
     @JsonProperty("requestId")
     public Optional<String> getRequestId() {
         return requestId;
     }
 
+    /**
+     * @return How many of <code>limit</code> the plan allows; a count of bytes for <code>mediaStorage</code>.
+     */
     @JsonProperty("allowed")
     public long getAllowed() {
         return allowed;
     }
 
+    /**
+     * @return The workspace's billing page in the web app, where an owner or an admin orders a plan.
+     */
     @JsonProperty("billingUrl")
     public String getBillingUrl() {
         return billingUrl;
     }
 
+    /**
+     * @return What the plan allows no more of.
+     */
     @JsonProperty("limit")
     public PlanLimit getLimit() {
         return limit;
     }
 
+    /**
+     * @return The plan the workspace is on.
+     */
     @JsonProperty("plan")
     public Plan getPlan() {
         return plan;
     }
 
+    /**
+     * @return The plan with room for what was refused: <code>payAsYouGo</code> when a payment method gives room; null when no plan holds that much.
+     */
     @JsonIgnore
     public Optional<PaidPlan> getPlanWithRoom() {
         if (planWithRoom == null) {
@@ -119,6 +146,9 @@ public final class PlanLimitReachedEncoded {
         return planWithRoom;
     }
 
+    /**
+     * @return How many the workspace holds now, counted as the limit counts them: more than <code>allowed</code> after a move to a smaller plan.
+     */
     @JsonProperty("used")
     public long getUsed() {
         return used;
@@ -179,28 +209,46 @@ public final class PlanLimitReachedEncoded {
     }
 
     public interface TagStage {
+        /**
+         * <p>The kind of object, always <code>PlanLimitReached</code>.</p>
+         */
         AllowedStage tag(@NotNull PlanLimitReachedEncodedTag tag);
 
         Builder from(PlanLimitReachedEncoded other);
     }
 
     public interface AllowedStage {
+        /**
+         * <p>How many of <code>limit</code> the plan allows; a count of bytes for <code>mediaStorage</code>.</p>
+         */
         BillingUrlStage allowed(long allowed);
     }
 
     public interface BillingUrlStage {
+        /**
+         * <p>The workspace's billing page in the web app, where an owner or an admin orders a plan.</p>
+         */
         LimitStage billingUrl(@NotNull String billingUrl);
     }
 
     public interface LimitStage {
+        /**
+         * <p>What the plan allows no more of.</p>
+         */
         PlanStage limit(@NotNull PlanLimit limit);
     }
 
     public interface PlanStage {
+        /**
+         * <p>The plan the workspace is on.</p>
+         */
         UsedStage plan(@NotNull Plan plan);
     }
 
     public interface UsedStage {
+        /**
+         * <p>How many the workspace holds now, counted as the limit counts them: more than <code>allowed</code> after a move to a smaller plan.</p>
+         */
         _FinalStage used(long used);
     }
 
@@ -211,18 +259,30 @@ public final class PlanLimitReachedEncoded {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         _FinalStage code(Optional<String> code);
 
         _FinalStage code(String code);
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         _FinalStage message(Optional<String> message);
 
         _FinalStage message(String message);
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         _FinalStage requestId(Optional<String> requestId);
 
         _FinalStage requestId(String requestId);
 
+        /**
+         * <p>The plan with room for what was refused: <code>payAsYouGo</code> when a payment method gives room; null when no plan holds that much.</p>
+         */
         _FinalStage planWithRoom(Optional<PaidPlan> planWithRoom);
 
         _FinalStage planWithRoom(PaidPlan planWithRoom);
@@ -272,6 +332,10 @@ public final class PlanLimitReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>The kind of object, always <code>PlanLimitReached</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("_tag")
         public AllowedStage tag(@NotNull PlanLimitReachedEncodedTag tag) {
@@ -279,6 +343,10 @@ public final class PlanLimitReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>How many of <code>limit</code> the plan allows; a count of bytes for <code>mediaStorage</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("allowed")
         public BillingUrlStage allowed(long allowed) {
@@ -286,6 +354,10 @@ public final class PlanLimitReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>The workspace's billing page in the web app, where an owner or an admin orders a plan.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("billingUrl")
         public LimitStage billingUrl(@NotNull String billingUrl) {
@@ -293,6 +365,10 @@ public final class PlanLimitReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>What the plan allows no more of.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("limit")
         public PlanStage limit(@NotNull PlanLimit limit) {
@@ -300,6 +376,10 @@ public final class PlanLimitReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>The plan the workspace is on.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("plan")
         public UsedStage plan(@NotNull Plan plan) {
@@ -307,6 +387,10 @@ public final class PlanLimitReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>How many the workspace holds now, counted as the limit counts them: more than <code>allowed</code> after a move to a smaller plan.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("used")
         public _FinalStage used(long used) {
@@ -314,6 +398,10 @@ public final class PlanLimitReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>The plan with room for what was refused: <code>payAsYouGo</code> when a payment method gives room; null when no plan holds that much.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage planWithRoom(Nullable<PaidPlan> planWithRoom) {
             if (planWithRoom.isNull()) {
@@ -326,12 +414,19 @@ public final class PlanLimitReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>The plan with room for what was refused: <code>payAsYouGo</code> when a payment method gives room; null when no plan holds that much.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage planWithRoom(PaidPlan planWithRoom) {
             this.planWithRoom = Optional.ofNullable(planWithRoom);
             return this;
         }
 
+        /**
+         * <p>The plan with room for what was refused: <code>payAsYouGo</code> when a payment method gives room; null when no plan holds that much.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "planWithRoom", nulls = Nulls.SKIP)
         public _FinalStage planWithRoom(Optional<PaidPlan> planWithRoom) {
@@ -339,12 +434,19 @@ public final class PlanLimitReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage requestId(String requestId) {
             this.requestId = Optional.ofNullable(requestId);
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "requestId", nulls = Nulls.SKIP)
         public _FinalStage requestId(Optional<String> requestId) {
@@ -352,12 +454,19 @@ public final class PlanLimitReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage message(String message) {
             this.message = Optional.ofNullable(message);
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "message", nulls = Nulls.SKIP)
         public _FinalStage message(Optional<String> message) {
@@ -365,12 +474,19 @@ public final class PlanLimitReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(String code) {
             this.code = Optional.ofNullable(code);
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "code", nulls = Nulls.SKIP)
         public _FinalStage code(Optional<String> code) {

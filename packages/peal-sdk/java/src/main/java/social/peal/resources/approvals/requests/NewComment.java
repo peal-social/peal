@@ -41,16 +41,25 @@ public final class NewComment {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What the new thread is about: the post on one channel, or some words of its text there. Leave it out for a comment on the whole post, and for an answer.
+     */
     @JsonProperty("anchor")
     public Optional<NewCommentAnchor> getAnchor() {
         return anchor;
     }
 
+    /**
+     * @return The id of the comment that started the thread this one answers. Leave it out to start a thread.
+     */
     @JsonProperty("parentId")
     public Optional<String> getParentId() {
         return parentId;
     }
 
+    /**
+     * @return The comment, in plain text: 1 to 2000 characters, without NUL characters.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -86,6 +95,9 @@ public final class NewComment {
     }
 
     public interface TextStage {
+        /**
+         * <p>The comment, in plain text: 1 to 2000 characters, without NUL characters.</p>
+         */
         _FinalStage text(@NotNull String text);
 
         Builder from(NewComment other);
@@ -98,10 +110,16 @@ public final class NewComment {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>What the new thread is about: the post on one channel, or some words of its text there. Leave it out for a comment on the whole post, and for an answer.</p>
+         */
         _FinalStage anchor(Optional<NewCommentAnchor> anchor);
 
         _FinalStage anchor(NewCommentAnchor anchor);
 
+        /**
+         * <p>The id of the comment that started the thread this one answers. Leave it out to start a thread.</p>
+         */
         _FinalStage parentId(Optional<String> parentId);
 
         _FinalStage parentId(String parentId);
@@ -127,6 +145,10 @@ public final class NewComment {
             return this;
         }
 
+        /**
+         * <p>The comment, in plain text: 1 to 2000 characters, without NUL characters.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -134,12 +156,19 @@ public final class NewComment {
             return this;
         }
 
+        /**
+         * <p>The id of the comment that started the thread this one answers. Leave it out to start a thread.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage parentId(String parentId) {
             this.parentId = Optional.ofNullable(parentId);
             return this;
         }
 
+        /**
+         * <p>The id of the comment that started the thread this one answers. Leave it out to start a thread.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "parentId", nulls = Nulls.SKIP)
         public _FinalStage parentId(Optional<String> parentId) {
@@ -147,12 +176,19 @@ public final class NewComment {
             return this;
         }
 
+        /**
+         * <p>What the new thread is about: the post on one channel, or some words of its text there. Leave it out for a comment on the whole post, and for an answer.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage anchor(NewCommentAnchor anchor) {
             this.anchor = Optional.ofNullable(anchor);
             return this;
         }
 
+        /**
+         * <p>What the new thread is about: the post on one channel, or some words of its text there. Leave it out for a comment on the whole post, and for an answer.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "anchor", nulls = Nulls.SKIP)
         public _FinalStage anchor(Optional<NewCommentAnchor> anchor) {

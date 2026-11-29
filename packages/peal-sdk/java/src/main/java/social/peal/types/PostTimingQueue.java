@@ -29,6 +29,9 @@ public final class PostTimingQueue {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the queue, as <code>automations.queues.list</code> answers it. Left out, the workspace's default queue.
+     */
     @JsonProperty("queueId")
     public Optional<String> getQueueId() {
         return queueId;
@@ -76,6 +79,9 @@ public final class PostTimingQueue {
             return this;
         }
 
+        /**
+         * <p>The id of the queue, as <code>automations.queues.list</code> answers it. Left out, the workspace's default queue.</p>
+         */
         @JsonSetter(value = "queueId", nulls = Nulls.SKIP)
         public Builder queueId(Optional<String> queueId) {
             this.queueId = queueId;

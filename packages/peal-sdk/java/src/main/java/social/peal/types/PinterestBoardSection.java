@@ -31,11 +31,17 @@ public final class PinterestBoardSection {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The section's id on Pinterest, which <code>boardSectionId</code> takes.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The section's name.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
@@ -71,12 +77,18 @@ public final class PinterestBoardSection {
     }
 
     public interface IdStage {
+        /**
+         * <p>The section's id on Pinterest, which <code>boardSectionId</code> takes.</p>
+         */
         NameStage id(@NotNull String id);
 
         Builder from(PinterestBoardSection other);
     }
 
     public interface NameStage {
+        /**
+         * <p>The section's name.</p>
+         */
         _FinalStage name(@NotNull String name);
     }
 
@@ -105,6 +117,10 @@ public final class PinterestBoardSection {
             return this;
         }
 
+        /**
+         * <p>The section's id on Pinterest, which <code>boardSectionId</code> takes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public NameStage id(@NotNull String id) {
@@ -112,6 +128,10 @@ public final class PinterestBoardSection {
             return this;
         }
 
+        /**
+         * <p>The section's name.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public _FinalStage name(@NotNull String name) {

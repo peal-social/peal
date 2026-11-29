@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -35,7 +36,7 @@ public final class PostValidation {
 
     private final Optional<QueueNoRoom> queueNoRoom;
 
-    private final Optional<String> queueSlot;
+    private final Optional<OffsetDateTime> queueSlot;
 
     private final Optional<ScheduleCheck> schedule;
 
@@ -57,7 +58,7 @@ public final class PostValidation {
             List<DuplicateOnChannel> duplicates,
             Optional<PlanShortfall> planLimit,
             Optional<QueueNoRoom> queueNoRoom,
-            Optional<String> queueSlot,
+            Optional<OffsetDateTime> queueSlot,
             Optional<ScheduleCheck> schedule,
             List<String> unknownChannels,
             List<String> unknownMedia,
@@ -80,21 +81,33 @@ public final class PostValidation {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether the post, sent as it is, would wait for an approval, as the workspace asks of this caller: it would be made with the status <code>awaitingApproval</code>, and go out only once approved. False when the request gave no time.
+     */
     @JsonProperty("awaitsApproval")
     public boolean getAwaitsApproval() {
         return awaitsApproval;
     }
 
+    /**
+     * @return One preview per channel of the workspace the post names, in the order given.
+     */
     @JsonProperty("channels")
     public List<ChannelPreview> getChannels() {
         return channels;
     }
 
+    /**
+     * @return The channels that already have the same content from another post near its time, which <code>posts.create</code> refuses unless told <code>allowDuplicate</code>. Empty when the request gave no time, or allowed them.
+     */
     @JsonProperty("duplicates")
     public List<DuplicateOnChannel> getDuplicates() {
         return duplicates;
     }
 
+    /**
+     * @return The limit of the plan the post would pass. Null when the plan has room, on a server that does not bill, or when the request gave no time.
+     */
     @JsonIgnore
     public Optional<PlanShortfall> getPlanLimit() {
         if (planLimit == null) {
@@ -103,16 +116,25 @@ public final class PostValidation {
         return planLimit;
     }
 
+    /**
+     * @return Why the queue the request adds it to has no slot for it. Left out when it has one, or the request adds it to no queue.
+     */
     @JsonProperty("queueNoRoom")
     public Optional<QueueNoRoom> getQueueNoRoom() {
         return queueNoRoom;
     }
 
+    /**
+     * @return The slot of the queue it would take if sent now, in UTC (ISO 8601), at which everything else was checked. Left out when the request adds it to no queue, or the queue has no free slot.
+     */
     @JsonProperty("queueSlot")
-    public Optional<String> getQueueSlot() {
+    public Optional<OffsetDateTime> getQueueSlot() {
         return queueSlot;
     }
 
+    /**
+     * @return Whether its time can be kept. Null when the request gave no time.
+     */
     @JsonIgnore
     public Optional<ScheduleCheck> getSchedule() {
         if (schedule == null) {
@@ -121,26 +143,41 @@ public final class PostValidation {
         return schedule;
     }
 
+    /**
+     * @return The ids of the channels it names that are not the workspace's.
+     */
     @JsonProperty("unknownChannels")
     public List<String> getUnknownChannels() {
         return unknownChannels;
     }
 
+    /**
+     * @return The ids of the media it shows that are not the workspace's, or not ready.
+     */
     @JsonProperty("unknownMedia")
     public List<String> getUnknownMedia() {
         return unknownMedia;
     }
 
+    /**
+     * @return True when nothing in this answer refuses the post. It can still be refused later, if a channel is disconnected or the plan's month fills meanwhile.
+     */
     @JsonProperty("valid")
     public boolean getValid() {
         return valid;
     }
 
+    /**
+     * @return What is wrong with the post whatever the channel: no channel at all, or a text or options for a channel it does not go to.
+     */
     @JsonProperty("violations")
     public List<ContentViolation> getViolations() {
         return violations;
     }
 
+    /**
+     * @return What the post would be made without or meet, such as channels of the sets it names that are no longer connected. Left out when there is nothing to say.
+     */
     @JsonProperty("warnings")
     public Optional<List<PostWarning>> getWarnings() {
         return warnings;
@@ -211,12 +248,18 @@ public final class PostValidation {
     }
 
     public interface AwaitsApprovalStage {
+        /**
+         * <p>Whether the post, sent as it is, would wait for an approval, as the workspace asks of this caller: it would be made with the status <code>awaitingApproval</code>, and go out only once approved. False when the request gave no time.</p>
+         */
         ValidStage awaitsApproval(boolean awaitsApproval);
 
         Builder from(PostValidation other);
     }
 
     public interface ValidStage {
+        /**
+         * <p>True when nothing in this answer refuses the post. It can still be refused later, if a channel is disconnected or the plan's month fills meanwhile.</p>
+         */
         _FinalStage valid(boolean valid);
     }
 
@@ -227,56 +270,86 @@ public final class PostValidation {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>One preview per channel of the workspace the post names, in the order given.</p>
+         */
         _FinalStage channels(List<ChannelPreview> channels);
 
         _FinalStage addChannels(ChannelPreview channels);
 
         _FinalStage addAllChannels(List<ChannelPreview> channels);
 
+        /**
+         * <p>The channels that already have the same content from another post near its time, which <code>posts.create</code> refuses unless told <code>allowDuplicate</code>. Empty when the request gave no time, or allowed them.</p>
+         */
         _FinalStage duplicates(List<DuplicateOnChannel> duplicates);
 
         _FinalStage addDuplicates(DuplicateOnChannel duplicates);
 
         _FinalStage addAllDuplicates(List<DuplicateOnChannel> duplicates);
 
+        /**
+         * <p>The limit of the plan the post would pass. Null when the plan has room, on a server that does not bill, or when the request gave no time.</p>
+         */
         _FinalStage planLimit(Optional<PlanShortfall> planLimit);
 
         _FinalStage planLimit(PlanShortfall planLimit);
 
         _FinalStage planLimit(Nullable<PlanShortfall> planLimit);
 
+        /**
+         * <p>Why the queue the request adds it to has no slot for it. Left out when it has one, or the request adds it to no queue.</p>
+         */
         _FinalStage queueNoRoom(Optional<QueueNoRoom> queueNoRoom);
 
         _FinalStage queueNoRoom(QueueNoRoom queueNoRoom);
 
-        _FinalStage queueSlot(Optional<String> queueSlot);
+        /**
+         * <p>The slot of the queue it would take if sent now, in UTC (ISO 8601), at which everything else was checked. Left out when the request adds it to no queue, or the queue has no free slot.</p>
+         */
+        _FinalStage queueSlot(Optional<OffsetDateTime> queueSlot);
 
-        _FinalStage queueSlot(String queueSlot);
+        _FinalStage queueSlot(OffsetDateTime queueSlot);
 
+        /**
+         * <p>Whether its time can be kept. Null when the request gave no time.</p>
+         */
         _FinalStage schedule(Optional<ScheduleCheck> schedule);
 
         _FinalStage schedule(ScheduleCheck schedule);
 
         _FinalStage schedule(Nullable<ScheduleCheck> schedule);
 
+        /**
+         * <p>The ids of the channels it names that are not the workspace's.</p>
+         */
         _FinalStage unknownChannels(List<String> unknownChannels);
 
         _FinalStage addUnknownChannels(String unknownChannels);
 
         _FinalStage addAllUnknownChannels(List<String> unknownChannels);
 
+        /**
+         * <p>The ids of the media it shows that are not the workspace's, or not ready.</p>
+         */
         _FinalStage unknownMedia(List<String> unknownMedia);
 
         _FinalStage addUnknownMedia(String unknownMedia);
 
         _FinalStage addAllUnknownMedia(List<String> unknownMedia);
 
+        /**
+         * <p>What is wrong with the post whatever the channel: no channel at all, or a text or options for a channel it does not go to.</p>
+         */
         _FinalStage violations(List<ContentViolation> violations);
 
         _FinalStage addViolations(ContentViolation violations);
 
         _FinalStage addAllViolations(List<ContentViolation> violations);
 
+        /**
+         * <p>What the post would be made without or meet, such as channels of the sets it names that are no longer connected. Left out when there is nothing to say.</p>
+         */
         _FinalStage warnings(Optional<List<PostWarning>> warnings);
 
         _FinalStage warnings(List<PostWarning> warnings);
@@ -298,7 +371,7 @@ public final class PostValidation {
 
         private Optional<ScheduleCheck> schedule = Optional.empty();
 
-        private Optional<String> queueSlot = Optional.empty();
+        private Optional<OffsetDateTime> queueSlot = Optional.empty();
 
         private Optional<QueueNoRoom> queueNoRoom = Optional.empty();
 
@@ -329,6 +402,10 @@ public final class PostValidation {
             return this;
         }
 
+        /**
+         * <p>Whether the post, sent as it is, would wait for an approval, as the workspace asks of this caller: it would be made with the status <code>awaitingApproval</code>, and go out only once approved. False when the request gave no time.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("awaitsApproval")
         public ValidStage awaitsApproval(boolean awaitsApproval) {
@@ -336,6 +413,10 @@ public final class PostValidation {
             return this;
         }
 
+        /**
+         * <p>True when nothing in this answer refuses the post. It can still be refused later, if a channel is disconnected or the plan's month fills meanwhile.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("valid")
         public _FinalStage valid(boolean valid) {
@@ -343,12 +424,19 @@ public final class PostValidation {
             return this;
         }
 
+        /**
+         * <p>What the post would be made without or meet, such as channels of the sets it names that are no longer connected. Left out when there is nothing to say.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage warnings(List<PostWarning> warnings) {
             this.warnings = Optional.ofNullable(warnings);
             return this;
         }
 
+        /**
+         * <p>What the post would be made without or meet, such as channels of the sets it names that are no longer connected. Left out when there is nothing to say.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "warnings", nulls = Nulls.SKIP)
         public _FinalStage warnings(Optional<List<PostWarning>> warnings) {
@@ -356,6 +444,10 @@ public final class PostValidation {
             return this;
         }
 
+        /**
+         * <p>What is wrong with the post whatever the channel: no channel at all, or a text or options for a channel it does not go to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllViolations(List<ContentViolation> violations) {
             if (violations != null) {
@@ -364,12 +456,19 @@ public final class PostValidation {
             return this;
         }
 
+        /**
+         * <p>What is wrong with the post whatever the channel: no channel at all, or a text or options for a channel it does not go to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addViolations(ContentViolation violations) {
             this.violations.add(violations);
             return this;
         }
 
+        /**
+         * <p>What is wrong with the post whatever the channel: no channel at all, or a text or options for a channel it does not go to.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "violations", nulls = Nulls.SKIP)
         public _FinalStage violations(List<ContentViolation> violations) {
@@ -380,6 +479,10 @@ public final class PostValidation {
             return this;
         }
 
+        /**
+         * <p>The ids of the media it shows that are not the workspace's, or not ready.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllUnknownMedia(List<String> unknownMedia) {
             if (unknownMedia != null) {
@@ -388,12 +491,19 @@ public final class PostValidation {
             return this;
         }
 
+        /**
+         * <p>The ids of the media it shows that are not the workspace's, or not ready.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addUnknownMedia(String unknownMedia) {
             this.unknownMedia.add(unknownMedia);
             return this;
         }
 
+        /**
+         * <p>The ids of the media it shows that are not the workspace's, or not ready.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "unknownMedia", nulls = Nulls.SKIP)
         public _FinalStage unknownMedia(List<String> unknownMedia) {
@@ -404,6 +514,10 @@ public final class PostValidation {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels it names that are not the workspace's.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllUnknownChannels(List<String> unknownChannels) {
             if (unknownChannels != null) {
@@ -412,12 +526,19 @@ public final class PostValidation {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels it names that are not the workspace's.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addUnknownChannels(String unknownChannels) {
             this.unknownChannels.add(unknownChannels);
             return this;
         }
 
+        /**
+         * <p>The ids of the channels it names that are not the workspace's.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "unknownChannels", nulls = Nulls.SKIP)
         public _FinalStage unknownChannels(List<String> unknownChannels) {
@@ -428,6 +549,10 @@ public final class PostValidation {
             return this;
         }
 
+        /**
+         * <p>Whether its time can be kept. Null when the request gave no time.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage schedule(Nullable<ScheduleCheck> schedule) {
             if (schedule.isNull()) {
@@ -440,12 +565,19 @@ public final class PostValidation {
             return this;
         }
 
+        /**
+         * <p>Whether its time can be kept. Null when the request gave no time.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage schedule(ScheduleCheck schedule) {
             this.schedule = Optional.ofNullable(schedule);
             return this;
         }
 
+        /**
+         * <p>Whether its time can be kept. Null when the request gave no time.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "schedule", nulls = Nulls.SKIP)
         public _FinalStage schedule(Optional<ScheduleCheck> schedule) {
@@ -453,25 +585,39 @@ public final class PostValidation {
             return this;
         }
 
+        /**
+         * <p>The slot of the queue it would take if sent now, in UTC (ISO 8601), at which everything else was checked. Left out when the request adds it to no queue, or the queue has no free slot.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage queueSlot(String queueSlot) {
+        public _FinalStage queueSlot(OffsetDateTime queueSlot) {
             this.queueSlot = Optional.ofNullable(queueSlot);
             return this;
         }
 
+        /**
+         * <p>The slot of the queue it would take if sent now, in UTC (ISO 8601), at which everything else was checked. Left out when the request adds it to no queue, or the queue has no free slot.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "queueSlot", nulls = Nulls.SKIP)
-        public _FinalStage queueSlot(Optional<String> queueSlot) {
+        public _FinalStage queueSlot(Optional<OffsetDateTime> queueSlot) {
             this.queueSlot = queueSlot;
             return this;
         }
 
+        /**
+         * <p>Why the queue the request adds it to has no slot for it. Left out when it has one, or the request adds it to no queue.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage queueNoRoom(QueueNoRoom queueNoRoom) {
             this.queueNoRoom = Optional.ofNullable(queueNoRoom);
             return this;
         }
 
+        /**
+         * <p>Why the queue the request adds it to has no slot for it. Left out when it has one, or the request adds it to no queue.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "queueNoRoom", nulls = Nulls.SKIP)
         public _FinalStage queueNoRoom(Optional<QueueNoRoom> queueNoRoom) {
@@ -479,6 +625,10 @@ public final class PostValidation {
             return this;
         }
 
+        /**
+         * <p>The limit of the plan the post would pass. Null when the plan has room, on a server that does not bill, or when the request gave no time.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage planLimit(Nullable<PlanShortfall> planLimit) {
             if (planLimit.isNull()) {
@@ -491,12 +641,19 @@ public final class PostValidation {
             return this;
         }
 
+        /**
+         * <p>The limit of the plan the post would pass. Null when the plan has room, on a server that does not bill, or when the request gave no time.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage planLimit(PlanShortfall planLimit) {
             this.planLimit = Optional.ofNullable(planLimit);
             return this;
         }
 
+        /**
+         * <p>The limit of the plan the post would pass. Null when the plan has room, on a server that does not bill, or when the request gave no time.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "planLimit", nulls = Nulls.SKIP)
         public _FinalStage planLimit(Optional<PlanShortfall> planLimit) {
@@ -504,6 +661,10 @@ public final class PostValidation {
             return this;
         }
 
+        /**
+         * <p>The channels that already have the same content from another post near its time, which <code>posts.create</code> refuses unless told <code>allowDuplicate</code>. Empty when the request gave no time, or allowed them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllDuplicates(List<DuplicateOnChannel> duplicates) {
             if (duplicates != null) {
@@ -512,12 +673,19 @@ public final class PostValidation {
             return this;
         }
 
+        /**
+         * <p>The channels that already have the same content from another post near its time, which <code>posts.create</code> refuses unless told <code>allowDuplicate</code>. Empty when the request gave no time, or allowed them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addDuplicates(DuplicateOnChannel duplicates) {
             this.duplicates.add(duplicates);
             return this;
         }
 
+        /**
+         * <p>The channels that already have the same content from another post near its time, which <code>posts.create</code> refuses unless told <code>allowDuplicate</code>. Empty when the request gave no time, or allowed them.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "duplicates", nulls = Nulls.SKIP)
         public _FinalStage duplicates(List<DuplicateOnChannel> duplicates) {
@@ -528,6 +696,10 @@ public final class PostValidation {
             return this;
         }
 
+        /**
+         * <p>One preview per channel of the workspace the post names, in the order given.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllChannels(List<ChannelPreview> channels) {
             if (channels != null) {
@@ -536,12 +708,19 @@ public final class PostValidation {
             return this;
         }
 
+        /**
+         * <p>One preview per channel of the workspace the post names, in the order given.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addChannels(ChannelPreview channels) {
             this.channels.add(channels);
             return this;
         }
 
+        /**
+         * <p>One preview per channel of the workspace the post names, in the order given.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channels", nulls = Nulls.SKIP)
         public _FinalStage channels(List<ChannelPreview> channels) {

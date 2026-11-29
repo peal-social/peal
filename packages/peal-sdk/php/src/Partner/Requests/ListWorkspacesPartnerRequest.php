@@ -7,22 +7,22 @@ use Peal\Core\Json\JsonSerializableType;
 class ListWorkspacesPartnerRequest extends JsonSerializableType
 {
     /**
-     * @var ?string $before
+     * @var ?string $before The `next` of the page before, as it was answered, for the next page. The first page when left out.
      */
     public ?string $before;
 
     /**
-     * @var ?string $externalId
+     * @var ?string $externalId Only the workspace with this external id, exactly.
      */
     public ?string $externalId;
 
     /**
-     * @var ?string $limit
+     * @var ?string $limit How many workspaces to answer, from 1 to 100. 50 when left out.
      */
     public ?string $limit;
 
     /**
-     * @var ?string $name
+     * @var ?string $name Only the workspaces whose name holds this text, whatever its case.
      */
     public ?string $name;
 

@@ -11,6 +11,9 @@ public record SuggestionText : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The text that replaces the post's.
+    /// </summary>
     [JsonPropertyName("text")]
     public required string Text { get; set; }
 

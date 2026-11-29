@@ -140,7 +140,7 @@ class CommentsClient
      * );
      * ```
      *
-     * @param string $threadId
+     * @param string $threadId The id of the thread, as `inbox.comments.listThreads` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -195,7 +195,7 @@ class CommentsClient
      * );
      * ```
      *
-     * @param string $channelId
+     * @param string $channelId The id of the channel.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -248,12 +248,12 @@ class CommentsClient
      * $client->inbox->comments->reply(
      *     'commentId',
      *     new NewInboxReply([
-     *         'text' => 'text',
+     *         'text' => 'Yes, from Thursday morning.',
      *     ]),
      * );
      * ```
      *
-     * @param string $commentId
+     * @param string $commentId The id of the comment, as a thread's `comments` lists it.
      * @param NewInboxReply $request
      * @param ?array{
      *   baseUrl?: string,
@@ -319,7 +319,7 @@ class CommentsClient
      * );
      * ```
      *
-     * @param string $commentId
+     * @param string $commentId The id of the comment, as a thread's `comments` lists it.
      * @param SetAnsweredCommentsRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -380,7 +380,7 @@ class CommentsClient
      * );
      * ```
      *
-     * @param string $commentId
+     * @param string $commentId The id of the comment, as a thread's `comments` lists it.
      * @param ModerateCommentsRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -441,7 +441,7 @@ class CommentsClient
      * );
      * ```
      *
-     * @param string $replyId
+     * @param string $replyId The id of the reply, as a thread's `replies` lists it.
      * @param ConfirmReplyCommentsRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -499,7 +499,7 @@ class CommentsClient
      * );
      * ```
      *
-     * @param string $replyId
+     * @param string $replyId The id of the reply, as a thread's `replies` lists it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

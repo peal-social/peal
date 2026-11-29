@@ -12,31 +12,31 @@ use Peal\Types\SlideTransition;
 class SlideshowRequest extends JsonSerializableType
 {
     /**
-     * @var value-of<ImageAspect> $aspect
+     * @var value-of<ImageAspect> $aspect The video's aspect.
      */
     #[JsonProperty('aspect')]
     public string $aspect;
 
     /**
-     * @var ?int $secondsPerSlide
+     * @var ?int $secondsPerSlide How long each slide shows, in whole seconds, from 2 to 10. Left out, the voice-over's length shared between the slides when there is one, else 4.
      */
     #[JsonProperty('secondsPerSlide')]
     public ?int $secondsPerSlide;
 
     /**
-     * @var array<Slide> $slides
+     * @var array<Slide> $slides The slides, in the order they show, 2 to 10.
      */
     #[JsonProperty('slides'), ArrayType([Slide::class])]
     public array $slides;
 
     /**
-     * @var ?value-of<SlideTransition> $transition
+     * @var ?value-of<SlideTransition> $transition How each slide gives way to the next. Left out, `fade`.
      */
     #[JsonProperty('transition')]
     public ?string $transition;
 
     /**
-     * @var ?string $voiceoverMediaId
+     * @var ?string $voiceoverMediaId The id of a ready audio file of the workspace's library that plays from the first slide, cut at the last one's end. Left out, none.
      */
     #[JsonProperty('voiceoverMediaId')]
     public ?string $voiceoverMediaId;

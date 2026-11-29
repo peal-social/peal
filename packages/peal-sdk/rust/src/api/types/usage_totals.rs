@@ -1,31 +1,41 @@
 pub use crate::prelude::*;
 
+/// A period's usage, added up.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct UsageTotals {
+    /// The days' `assistantImages` added up.
     #[serde(rename = "assistantImages")]
     #[serde(default)]
     pub assistant_images: i64,
+    /// The days' `billableAccounts` added up: the account-days per-account pricing bills over the period. Null when no day has them.
     #[serde(rename = "billableAccountDays")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub billable_account_days: Option<i64>,
+    /// The period's posts, by platform.
     #[serde(rename = "byPlatform")]
     #[serde(default)]
     pub by_platform: Vec<PlatformPosts>,
+    /// The days' `channels` added up, the days without a snapshot left out.
     #[serde(rename = "channelDays")]
     #[serde(default)]
     pub channel_days: i64,
+    /// How many days `channelDays` counts.
     #[serde(rename = "daysCounted")]
     #[serde(default)]
     pub days_counted: i64,
+    /// The managed ads counted active over the period, on a server that bills (0 elsewhere): each ad counts once in a calendar month, on the day a sync first saw it delivering or in review.
     #[serde(rename = "managedAds")]
     #[serde(default)]
     pub managed_ads: i64,
+    /// The posts of each calendar month (UTC) the period touches, whole, on each platform that bills the server per post.
     #[serde(rename = "meteredPosts")]
     #[serde(default)]
     pub metered_posts: Vec<MeteredPosts>,
+    /// The days' `outboundMessages` added up.
     #[serde(rename = "outboundMessages")]
     #[serde(default)]
     pub outbound_messages: i64,
+    /// The days' `publishedPosts` added up.
     #[serde(rename = "publishedPosts")]
     #[serde(default)]
     pub published_posts: i64,

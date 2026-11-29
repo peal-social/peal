@@ -7,7 +7,7 @@ use Peal\Core\Json\JsonSerializableType;
 class OutcomePostsRequest extends JsonSerializableType
 {
     /**
-     * @var ?string $wait
+     * @var ?string $wait How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
      */
     public ?string $wait;
 

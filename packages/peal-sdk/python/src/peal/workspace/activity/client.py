@@ -38,12 +38,16 @@ class ActivityClient:
         Parameters
         ----------
         actor : typing.Optional[str]
+            Only what one member (their user id) or one API key (its id) asked for.
 
         cursor : typing.Optional[str]
+            The `nextCursor` of the page before, for the next page. The first page when left out.
 
         limit : typing.Optional[str]
+            How many events to answer, from 1 to 100. 30 when left out.
 
         operation : typing.Optional[str]
+            Only the events of this operation, as `operation` names it (`posts.schedule`).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -51,7 +55,7 @@ class ActivityClient:
         Returns
         -------
         ActivityPage
-            ActivityPage
+            A page of the workspace's activity log, newest first.
 
         Examples
         --------
@@ -99,12 +103,16 @@ class AsyncActivityClient:
         Parameters
         ----------
         actor : typing.Optional[str]
+            Only what one member (their user id) or one API key (its id) asked for.
 
         cursor : typing.Optional[str]
+            The `nextCursor` of the page before, for the next page. The first page when left out.
 
         limit : typing.Optional[str]
+            How many events to answer, from 1 to 100. 30 when left out.
 
         operation : typing.Optional[str]
+            Only the events of this operation, as `operation` names it (`posts.schedule`).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -112,7 +120,7 @@ class AsyncActivityClient:
         Returns
         -------
         ActivityPage
-            ActivityPage
+            A page of the workspace's activity log, newest first.
 
         Examples
         --------

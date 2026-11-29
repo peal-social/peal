@@ -23,7 +23,6 @@ public class StatusTest : BaseMockServerTest
                 "available": true,
                 "dailyLimit": 1,
                 "maxPromptLength": 1,
-                "requestCost": 1,
                 "month": {
                   "allowance": 1,
                   "ceiling": {
@@ -36,10 +35,11 @@ public class StatusTest : BaseMockServerTest
                     "per": 1
                   },
                   "priceConfirmed": true,
-                  "resetsAt": "resetsAt",
+                  "resetsAt": "2024-01-15T09:30:00.000Z",
                   "used": 1
                 },
                 "reason": "paymentMethod",
+                "requestCost": 1,
                 "source": "workspace"
               },
               "maxTextLength": 1,
@@ -55,12 +55,12 @@ public class StatusTest : BaseMockServerTest
                   "per": 1
                 },
                 "priceConfirmed": true,
-                "resetsAt": "resetsAt",
+                "resetsAt": "2024-01-15T09:30:00.000Z",
                 "used": 1
               },
               "reason": "paymentMethod",
               "remaining": 1,
-              "resetsAt": "resetsAt",
+              "resetsAt": "2024-01-15T09:30:00.000Z",
               "slideshows": {
                 "available": true,
                 "dailyLimit": 1,
@@ -115,81 +115,47 @@ public class StatusTest : BaseMockServerTest
         const string mockResponse = """
             {
               "available": true,
-              "dailyLimit": 1,
+              "dailyLimit": 100,
               "images": {
                 "aspects": [
-                  "square"
+                  "square",
+                  "landscape",
+                  "portrait"
                 ],
                 "available": true,
-                "dailyLimit": 1,
-                "maxPromptLength": 1,
-                "requestCost": 1,
-                "month": {
-                  "allowance": 1,
-                  "ceiling": {
-                    "amount": 1,
-                    "currency": "currency"
-                  },
-                  "most": 1,
-                  "price": {
-                    "cents": 1,
-                    "per": 1
-                  },
-                  "priceConfirmed": true,
-                  "resetsAt": "resetsAt",
-                  "used": 1
-                },
-                "reason": "paymentMethod",
-                "source": "workspace"
+                "dailyLimit": 100,
+                "maxPromptLength": 1000,
+                "requestCost": 5,
+                "source": "server"
               },
-              "maxTextLength": 1,
-              "month": {
-                "allowance": 1,
-                "ceiling": {
-                  "amount": 1,
-                  "currency": "currency"
-                },
-                "most": 1,
-                "price": {
-                  "cents": 1,
-                  "per": 1
-                },
-                "priceConfirmed": true,
-                "resetsAt": "resetsAt",
-                "used": 1
-              },
-              "reason": "paymentMethod",
-              "remaining": 1,
-              "resetsAt": "resetsAt",
+              "maxTextLength": 5000,
+              "remaining": 93,
+              "resetsAt": "2026-11-07T00:00:00.000Z",
               "slideshows": {
-                "available": true,
-                "dailyLimit": 1,
-                "paymentMethodRequired": true,
-                "provider": "anthropic",
-                "remaining": 1,
-                "sandbox": true
+                "available": false,
+                "dailyLimit": 20,
+                "paymentMethodRequired": false,
+                "remaining": 20,
+                "sandbox": false
               },
-              "source": "workspace",
+              "source": "server",
               "transcriptions": {
-                "available": true,
-                "dailyLimit": 1,
-                "maxBytes": 1,
-                "provider": "anthropic",
-                "remaining": 1
+                "available": false,
+                "dailyLimit": 50,
+                "maxBytes": 25000000,
+                "remaining": 50
               },
               "videos": {
-                "available": true,
-                "dailyLimit": 1,
-                "maxPromptLength": 1,
-                "provider": "anthropic",
-                "remaining": 1
+                "available": false,
+                "dailyLimit": 20,
+                "maxPromptLength": 1000,
+                "remaining": 20
               },
               "voiceovers": {
-                "available": true,
-                "dailyLimit": 1,
-                "maxTextLength": 1,
-                "provider": "anthropic",
-                "remaining": 1
+                "available": false,
+                "dailyLimit": 50,
+                "maxTextLength": 4000,
+                "remaining": 50
               }
             }
             """;

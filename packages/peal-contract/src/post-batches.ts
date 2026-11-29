@@ -25,11 +25,6 @@ export const maxImportRows = 100;
 /** The longest CSV file an import takes, in characters. */
 export const maxImportLength = 1_000_000;
 
-/**
- * Why one post of several was not made: what `create` would have answered
- * for it alone, with the same fields. `Forbidden` is a post that needs a
- * permission the others do not, as media:read for one that shows media.
- */
 export const PostRefusalSchema = Schema.Union([
   PostContentInvalid,
   UnknownChannels,
@@ -46,7 +41,11 @@ export const PostRefusalSchema = Schema.Union([
   SignatureNotFound,
   QueueNotFound,
   QueueHasNoRoom,
-]).annotate({ identifier: "PostRefusal" });
+]).annotate({
+  description:
+    "Why one post of several was not made: the error `posts.create` would have answered for it alone, with the same fields. `Forbidden` is a post that needs a permission the others do not, such as media:read for one that shows media.",
+  identifier: "PostRefusal",
+});
 
 export type PostRefusal = typeof PostRefusalSchema.Type;
 
@@ -61,20 +60,24 @@ export const importColumns = [
   "idempotency_key",
 ] as const;
 
-/** A column of a CSV import. */
 export const ImportColumnSchema = Schema.Literals(importColumns).annotate({
+  description: "A column of a CSV import, as its first line names it.",
   identifier: "ImportColumn",
 });
 
 export type ImportColumn = typeof ImportColumnSchema.Type;
 
-/**
- * A cell of a CSV row that cannot be read: it is `missing` and its row
- * needs it, or what it holds is `invalid` for its column.
- */
 export const ImportCellProblemSchema = Schema.Struct({
-  column: ImportColumnSchema,
-  problem: Schema.Literals(["missing", "invalid"]),
-}).annotate({ identifier: "ImportCellProblem" });
+  column: ImportColumnSchema.annotateKey({
+    description: "The cell's column.",
+  }),
+  problem: Schema.Literals(["missing", "invalid"]).annotateKey({
+    description:
+      "`missing`: the row needs the cell, and it is empty. `invalid`: what it holds is not valid for its column.",
+  }),
+}).annotate({
+  description: "A cell of a CSV row that cannot be read, and why.",
+  identifier: "ImportCellProblem",
+});
 
 export type ImportCellProblem = typeof ImportCellProblemSchema.Type;

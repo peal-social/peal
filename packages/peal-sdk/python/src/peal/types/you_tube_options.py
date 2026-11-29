@@ -16,36 +16,122 @@ class YouTubeOptions(UniversalBaseModel):
     """
 
     category_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="categoryId"), pydantic.Field(alias="categoryId")
+        typing.Optional[str],
+        FieldMetadata(alias="categoryId"),
+        pydantic.Field(
+            alias="categoryId",
+            description='The id of the video\'s category, as the `youtubeVideoCategories` lookup answers it: digits, such as "22".',
+        ),
     ] = None
+    """
+    The id of the video's category, as the `youtubeVideoCategories` lookup answers it: digits, such as "22".
+    """
+
     contains_synthetic_media: typing_extensions.Annotated[
         typing.Optional[bool],
         FieldMetadata(alias="containsSyntheticMedia"),
-        pydantic.Field(alias="containsSyntheticMedia"),
+        pydantic.Field(
+            alias="containsSyntheticMedia",
+            description="Whether the video holds altered or synthetic content that looks real, which YouTube labels. False when left out.",
+        ),
     ] = None
+    """
+    Whether the video holds altered or synthetic content that looks real, which YouTube labels. False when left out.
+    """
+
     default_language: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="defaultLanguage"), pydantic.Field(alias="defaultLanguage")
+        typing.Optional[str],
+        FieldMetadata(alias="defaultLanguage"),
+        pydantic.Field(
+            alias="defaultLanguage",
+            description='The language of the title and the description, as a BCP 47 tag such as "en" or "pt-BR".',
+        ),
     ] = None
-    embeddable: typing.Optional[bool] = None
-    license: typing.Optional[YouTubeLicense] = None
+    """
+    The language of the title and the description, as a BCP 47 tag such as "en" or "pt-BR".
+    """
+
+    embeddable: typing.Optional[bool] = pydantic.Field(default=None)
+    """
+    Whether other sites may embed the video. YouTube decides when left out.
+    """
+
+    license: typing.Optional[YouTubeLicense] = pydantic.Field(default=None)
+    """
+    The video's licence. YouTube decides when left out, from the channel's upload defaults.
+    """
+
     made_for_kids: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="madeForKids"), pydantic.Field(alias="madeForKids")
+        typing.Optional[bool],
+        FieldMetadata(alias="madeForKids"),
+        pydantic.Field(
+            alias="madeForKids",
+            description="Whether the video is made for kids, which YouTube asks of every upload. Needed to schedule.",
+        ),
     ] = None
+    """
+    Whether the video is made for kids, which YouTube asks of every upload. Needed to schedule.
+    """
+
     notify_subscribers: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="notifySubscribers"), pydantic.Field(alias="notifySubscribers")
+        typing.Optional[bool],
+        FieldMetadata(alias="notifySubscribers"),
+        pydantic.Field(
+            alias="notifySubscribers",
+            description="Whether the channel's subscribers are told about the video. True when left out.",
+        ),
     ] = None
-    privacy: typing.Optional[YouTubePrivacy] = None
+    """
+    Whether the channel's subscribers are told about the video. True when left out.
+    """
+
+    privacy: typing.Optional[YouTubePrivacy] = pydantic.Field(default=None)
+    """
+    Who can watch the video. `public` when left out.
+    """
+
     public_stats_viewable: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="publicStatsViewable"), pydantic.Field(alias="publicStatsViewable")
+        typing.Optional[bool],
+        FieldMetadata(alias="publicStatsViewable"),
+        pydantic.Field(
+            alias="publicStatsViewable",
+            description="Whether the video's extended statistics are public. YouTube decides when left out.",
+        ),
     ] = None
+    """
+    Whether the video's extended statistics are public. YouTube decides when left out.
+    """
+
     recording_date: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="recordingDate"), pydantic.Field(alias="recordingDate")
+        typing.Optional[str],
+        FieldMetadata(alias="recordingDate"),
+        pydantic.Field(alias="recordingDate", description="The day the video was recorded, as `2026-11-27`."),
     ] = None
-    tags: typing.Optional[typing.List[str]] = None
+    """
+    The day the video was recorded, as `2026-11-27`.
+    """
+
+    tags: typing.Optional[typing.List[str]] = pydantic.Field(default=None)
+    """
+    The video's tags, without commas: 500 characters at most together, the commas between them counted, and the quotes YouTube puts around a tag with a space.
+    """
+
     thumbnail_media_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="thumbnailMediaId"), pydantic.Field(alias="thumbnailMediaId")
+        typing.Optional[str],
+        FieldMetadata(alias="thumbnailMediaId"),
+        pydantic.Field(
+            alias="thumbnailMediaId",
+            description="The id of an image of the workspace's library, JPEG or PNG, 8388608 bytes at most, set as the thumbnail once the video is uploaded. A channel YouTube does not allow it keeps its own, and the target is published with `thumbnailNotSet`.",
+        ),
     ] = None
-    title: typing.Optional[str] = None
+    """
+    The id of an image of the workspace's library, JPEG or PNG, 8388608 bytes at most, set as the thumbnail once the video is uploaded. A channel YouTube does not allow it keeps its own, and the target is published with `thumbnailNotSet`.
+    """
+
+    title: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The video's title: 100 characters at most, without "<" or ">". Needed to schedule.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

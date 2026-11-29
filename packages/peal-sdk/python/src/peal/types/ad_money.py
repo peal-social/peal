@@ -7,14 +7,18 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class AdMoney(UniversalBaseModel):
+    """
+    An amount of money: a whole number of the currency's minor units, and its currency.
+    """
+
     amount: int = pydantic.Field()
     """
-    An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+    The amount, a whole number of the currency's minor units: cents for EUR and USD.
     """
 
     currency: str = pydantic.Field()
     """
-    An ISO 4217 currency code, in capitals: `EUR`, `USD`.
+    The amount's currency, an ISO 4217 code in capitals.
     """
 
     if IS_PYDANTIC_V2:

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What to ask of the channel's account about a comment: `hide` or `unhide` it, `like` or `unlike` it, `delete` it. Each sets a state, so asking twice changes nothing more.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum InboxModerationAction {

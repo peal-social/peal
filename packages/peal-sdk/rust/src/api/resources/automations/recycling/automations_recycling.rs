@@ -17,6 +17,9 @@ impl RecyclingClient {
     ///
     /// # Arguments
     ///
+    /// * `cursor` - Where the page starts: the `nextCursor` of the page before. The first page when left out.
+    /// * `limit` - How many rules to answer, from 1 to 100. 50 when left out.
+    /// * `status` - Where a recycling rule is. `active`: it makes posts. `paused`: it makes none until it is set going again. `ended`: it makes no more, and `endedReason` says why.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -101,15 +104,18 @@ impl RecyclingClient {
     ///         .recycling
     ///         .create(
     ///             &NewRecyclingRule {
+    ///                 count: Some(6),
     ///                 every: RecyclingInterval {
-    ///                     count: 1,
-    ///                     unit: RecyclingUnit::Days,
+    ///                     count: 2,
+    ///                     unit: RecyclingUnit::Weeks,
     ///                 },
-    ///                 post_id: "postId".to_string(),
-    ///                 count: None,
+    ///                 post_id: "019a6c55-0f1a-7d2b-e4f5-0a6b2c7d9e74".to_string(),
+    ///                 variants: Some(vec![RecyclingVariant {
+    ///                     text: "Open all summer, as before.".to_string(),
+    ///                     ..Default::default()
+    ///                 }]),
     ///                 queue_id: None,
     ///                 until: None,
-    ///                 variants: None,
     ///             },
     ///             None,
     ///         )
@@ -144,6 +150,7 @@ impl RecyclingClient {
     ///
     /// # Arguments
     ///
+    /// * `rule_id` - The recycling rule's id, as `automations.recycling.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -196,6 +203,7 @@ impl RecyclingClient {
     ///
     /// # Arguments
     ///
+    /// * `rule_id` - The recycling rule's id, as `automations.recycling.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -248,6 +256,7 @@ impl RecyclingClient {
     ///
     /// # Arguments
     ///
+    /// * `rule_id` - The recycling rule's id, as `automations.recycling.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -272,6 +281,9 @@ impl RecyclingClient {
     ///         .update(
     ///             &"ruleId".to_string(),
     ///             &RecyclingRuleChange {
+    ///                 until: Some(CalendarDay(
+    ///                     NaiveDate::parse_from_str("2027-03-31", "%Y-%m-%d").unwrap(),
+    ///                 )),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -308,6 +320,7 @@ impl RecyclingClient {
     ///
     /// # Arguments
     ///
+    /// * `rule_id` - The recycling rule's id, as `automations.recycling.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -332,6 +345,10 @@ impl RecyclingClient {
     ///         .resume(
     ///             &"ruleId".to_string(),
     ///             &RecyclingResume {
+    ///                 variants: Some(vec![RecyclingVariant {
+    ///                     text: "Back for the spring, at the same address.".to_string(),
+    ///                     ..Default::default()
+    ///                 }]),
     ///                 ..Default::default()
     ///             },
     ///             None,

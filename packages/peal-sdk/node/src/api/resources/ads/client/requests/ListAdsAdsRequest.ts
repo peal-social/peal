@@ -5,12 +5,18 @@ import * as Peal from "../../../../index.js";
 /**
  * @example
  *     {
- *         accountId: "accountId"
+ *         accountId: "accountId",
+ *         from: "2026-11-29",
+ *         to: "2026-11-29"
  *     }
  */
 export interface ListAdsAdsRequest {
+    /** The ad account's id in Peal, as `listAccounts` answers it. */
     accountId: string;
+    /** The first day, YYYY-MM-DD on the account's calendar. With `to`, at most 366 days, both included; the last 30 days when left out. */
     from?: Peal.CalendarDay;
+    /** The last day, YYYY-MM-DD on the account's calendar, included. */
     to?: Peal.CalendarDay;
+    /** Only the ads of this campaign: its id at the network, as `listCampaigns` answers it (`externalId`). */
     campaignId?: string;
 }

@@ -29,6 +29,9 @@ public final class PostTimingNow {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The IANA time zone the time was chosen in, such as <code>Europe/Paris</code>, which calendars show the post in. An offset such as <code>+01:00</code> is refused. Left out, UTC.
+     */
     @JsonProperty("timeZone")
     public Optional<String> getTimeZone() {
         return timeZone;
@@ -76,6 +79,9 @@ public final class PostTimingNow {
             return this;
         }
 
+        /**
+         * <p>The IANA time zone the time was chosen in, such as <code>Europe/Paris</code>, which calendars show the post in. An offset such as <code>+01:00</code> is refused. Left out, UTC.</p>
+         */
         @JsonSetter(value = "timeZone", nulls = Nulls.SKIP)
         public Builder timeZone(Optional<String> timeZone) {
             this.timeZone = timeZone;

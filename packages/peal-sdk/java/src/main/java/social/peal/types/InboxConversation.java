@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -30,15 +31,15 @@ public final class InboxConversation {
 
     private final String id;
 
-    private final Optional<String> lastIncomingAt;
+    private final Optional<OffsetDateTime> lastIncomingAt;
 
-    private final String lastMessageAt;
+    private final OffsetDateTime lastMessageAt;
 
     private final int messages;
 
     private final List<InboxParticipant> participants;
 
-    private final Optional<String> readAt;
+    private final Optional<OffsetDateTime> readAt;
 
     private final boolean request;
 
@@ -49,11 +50,11 @@ public final class InboxConversation {
     private InboxConversation(
             String channelId,
             String id,
-            Optional<String> lastIncomingAt,
-            String lastMessageAt,
+            Optional<OffsetDateTime> lastIncomingAt,
+            OffsetDateTime lastMessageAt,
             int messages,
             List<InboxParticipant> participants,
-            Optional<String> readAt,
+            Optional<OffsetDateTime> readAt,
             boolean request,
             boolean unread,
             Map<String, Object> additionalProperties) {
@@ -69,52 +70,79 @@ public final class InboxConversation {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel whose account is in the conversation.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The conversation's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return When someone other than the account last wrote, in UTC (ISO 8601). Null when nobody did in the messages Peal keeps.
+     */
     @JsonIgnore
-    public Optional<String> getLastIncomingAt() {
+    public Optional<OffsetDateTime> getLastIncomingAt() {
         if (lastIncomingAt == null) {
             return Optional.empty();
         }
         return lastIncomingAt;
     }
 
+    /**
+     * @return When the latest message was sent, in UTC (ISO 8601).
+     */
     @JsonProperty("lastMessageAt")
-    public String getLastMessageAt() {
+    public OffsetDateTime getLastMessageAt() {
         return lastMessageAt;
     }
 
+    /**
+     * @return How many of its messages Peal keeps, from anyone.
+     */
     @JsonProperty("messages")
     public int getMessages() {
         return messages;
     }
 
+    /**
+     * @return The other accounts in the conversation.
+     */
     @JsonProperty("participants")
     public List<InboxParticipant> getParticipants() {
         return participants;
     }
 
+    /**
+     * @return When a member last read or answered the conversation, in UTC (ISO 8601). Null if nobody did.
+     */
     @JsonIgnore
-    public Optional<String> getReadAt() {
+    public Optional<OffsetDateTime> getReadAt() {
         if (readAt == null) {
             return Optional.empty();
         }
         return readAt;
     }
 
+    /**
+     * @return Whether the account has yet to accept the conversation on the platform. Answering accepts it.
+     */
     @JsonProperty("request")
     public boolean getRequest() {
         return request;
     }
 
+    /**
+     * @return Whether someone wrote since a member last read or answered it.
+     */
     @JsonProperty("unread")
     public boolean getUnread() {
         return unread;
@@ -122,13 +150,13 @@ public final class InboxConversation {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("lastIncomingAt")
-    private Optional<String> _getLastIncomingAt() {
+    private Optional<OffsetDateTime> _getLastIncomingAt() {
         return lastIncomingAt;
     }
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("readAt")
-    private Optional<String> _getReadAt() {
+    private Optional<OffsetDateTime> _getReadAt() {
         return readAt;
     }
 
@@ -179,28 +207,46 @@ public final class InboxConversation {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the channel whose account is in the conversation.</p>
+         */
         IdStage channelId(@NotNull String channelId);
 
         Builder from(InboxConversation other);
     }
 
     public interface IdStage {
+        /**
+         * <p>The conversation's id.</p>
+         */
         LastMessageAtStage id(@NotNull String id);
     }
 
     public interface LastMessageAtStage {
-        MessagesStage lastMessageAt(@NotNull String lastMessageAt);
+        /**
+         * <p>When the latest message was sent, in UTC (ISO 8601).</p>
+         */
+        MessagesStage lastMessageAt(@NotNull OffsetDateTime lastMessageAt);
     }
 
     public interface MessagesStage {
+        /**
+         * <p>How many of its messages Peal keeps, from anyone.</p>
+         */
         RequestStage messages(int messages);
     }
 
     public interface RequestStage {
+        /**
+         * <p>Whether the account has yet to accept the conversation on the platform. Answering accepts it.</p>
+         */
         UnreadStage request(boolean request);
     }
 
     public interface UnreadStage {
+        /**
+         * <p>Whether someone wrote since a member last read or answered it.</p>
+         */
         _FinalStage unread(boolean unread);
     }
 
@@ -211,23 +257,32 @@ public final class InboxConversation {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
-        _FinalStage lastIncomingAt(Optional<String> lastIncomingAt);
+        /**
+         * <p>When someone other than the account last wrote, in UTC (ISO 8601). Null when nobody did in the messages Peal keeps.</p>
+         */
+        _FinalStage lastIncomingAt(Optional<OffsetDateTime> lastIncomingAt);
 
-        _FinalStage lastIncomingAt(String lastIncomingAt);
+        _FinalStage lastIncomingAt(OffsetDateTime lastIncomingAt);
 
-        _FinalStage lastIncomingAt(Nullable<String> lastIncomingAt);
+        _FinalStage lastIncomingAt(Nullable<OffsetDateTime> lastIncomingAt);
 
+        /**
+         * <p>The other accounts in the conversation.</p>
+         */
         _FinalStage participants(List<InboxParticipant> participants);
 
         _FinalStage addParticipants(InboxParticipant participants);
 
         _FinalStage addAllParticipants(List<InboxParticipant> participants);
 
-        _FinalStage readAt(Optional<String> readAt);
+        /**
+         * <p>When a member last read or answered the conversation, in UTC (ISO 8601). Null if nobody did.</p>
+         */
+        _FinalStage readAt(Optional<OffsetDateTime> readAt);
 
-        _FinalStage readAt(String readAt);
+        _FinalStage readAt(OffsetDateTime readAt);
 
-        _FinalStage readAt(Nullable<String> readAt);
+        _FinalStage readAt(Nullable<OffsetDateTime> readAt);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -243,7 +298,7 @@ public final class InboxConversation {
 
         private String id;
 
-        private String lastMessageAt;
+        private OffsetDateTime lastMessageAt;
 
         private int messages;
 
@@ -251,11 +306,11 @@ public final class InboxConversation {
 
         private boolean unread;
 
-        private Optional<String> readAt = Optional.empty();
+        private Optional<OffsetDateTime> readAt = Optional.empty();
 
         private List<InboxParticipant> participants = new ArrayList<>();
 
-        private Optional<String> lastIncomingAt = Optional.empty();
+        private Optional<OffsetDateTime> lastIncomingAt = Optional.empty();
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -275,6 +330,10 @@ public final class InboxConversation {
             return this;
         }
 
+        /**
+         * <p>The id of the channel whose account is in the conversation.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public IdStage channelId(@NotNull String channelId) {
@@ -282,6 +341,10 @@ public final class InboxConversation {
             return this;
         }
 
+        /**
+         * <p>The conversation's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public LastMessageAtStage id(@NotNull String id) {
@@ -289,13 +352,21 @@ public final class InboxConversation {
             return this;
         }
 
+        /**
+         * <p>When the latest message was sent, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("lastMessageAt")
-        public MessagesStage lastMessageAt(@NotNull String lastMessageAt) {
+        public MessagesStage lastMessageAt(@NotNull OffsetDateTime lastMessageAt) {
             this.lastMessageAt = Objects.requireNonNull(lastMessageAt, "lastMessageAt must not be null");
             return this;
         }
 
+        /**
+         * <p>How many of its messages Peal keeps, from anyone.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("messages")
         public RequestStage messages(int messages) {
@@ -303,6 +374,10 @@ public final class InboxConversation {
             return this;
         }
 
+        /**
+         * <p>Whether the account has yet to accept the conversation on the platform. Answering accepts it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("request")
         public UnreadStage request(boolean request) {
@@ -310,6 +385,10 @@ public final class InboxConversation {
             return this;
         }
 
+        /**
+         * <p>Whether someone wrote since a member last read or answered it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("unread")
         public _FinalStage unread(boolean unread) {
@@ -317,8 +396,12 @@ public final class InboxConversation {
             return this;
         }
 
+        /**
+         * <p>When a member last read or answered the conversation, in UTC (ISO 8601). Null if nobody did.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage readAt(Nullable<String> readAt) {
+        public _FinalStage readAt(Nullable<OffsetDateTime> readAt) {
             if (readAt.isNull()) {
                 this.readAt = null;
             } else if (readAt.isEmpty()) {
@@ -329,19 +412,30 @@ public final class InboxConversation {
             return this;
         }
 
+        /**
+         * <p>When a member last read or answered the conversation, in UTC (ISO 8601). Null if nobody did.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage readAt(String readAt) {
+        public _FinalStage readAt(OffsetDateTime readAt) {
             this.readAt = Optional.ofNullable(readAt);
             return this;
         }
 
+        /**
+         * <p>When a member last read or answered the conversation, in UTC (ISO 8601). Null if nobody did.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "readAt", nulls = Nulls.SKIP)
-        public _FinalStage readAt(Optional<String> readAt) {
+        public _FinalStage readAt(Optional<OffsetDateTime> readAt) {
             this.readAt = readAt;
             return this;
         }
 
+        /**
+         * <p>The other accounts in the conversation.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllParticipants(List<InboxParticipant> participants) {
             if (participants != null) {
@@ -350,12 +444,19 @@ public final class InboxConversation {
             return this;
         }
 
+        /**
+         * <p>The other accounts in the conversation.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addParticipants(InboxParticipant participants) {
             this.participants.add(participants);
             return this;
         }
 
+        /**
+         * <p>The other accounts in the conversation.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "participants", nulls = Nulls.SKIP)
         public _FinalStage participants(List<InboxParticipant> participants) {
@@ -366,8 +467,12 @@ public final class InboxConversation {
             return this;
         }
 
+        /**
+         * <p>When someone other than the account last wrote, in UTC (ISO 8601). Null when nobody did in the messages Peal keeps.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage lastIncomingAt(Nullable<String> lastIncomingAt) {
+        public _FinalStage lastIncomingAt(Nullable<OffsetDateTime> lastIncomingAt) {
             if (lastIncomingAt.isNull()) {
                 this.lastIncomingAt = null;
             } else if (lastIncomingAt.isEmpty()) {
@@ -378,15 +483,22 @@ public final class InboxConversation {
             return this;
         }
 
+        /**
+         * <p>When someone other than the account last wrote, in UTC (ISO 8601). Null when nobody did in the messages Peal keeps.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage lastIncomingAt(String lastIncomingAt) {
+        public _FinalStage lastIncomingAt(OffsetDateTime lastIncomingAt) {
             this.lastIncomingAt = Optional.ofNullable(lastIncomingAt);
             return this;
         }
 
+        /**
+         * <p>When someone other than the account last wrote, in UTC (ISO 8601). Null when nobody did in the messages Peal keeps.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "lastIncomingAt", nulls = Nulls.SKIP)
-        public _FinalStage lastIncomingAt(Optional<String> lastIncomingAt) {
+        public _FinalStage lastIncomingAt(Optional<OffsetDateTime> lastIncomingAt) {
             this.lastIncomingAt = lastIncomingAt;
             return this;
         }

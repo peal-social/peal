@@ -99,8 +99,12 @@ export class SignaturesClient {
      *
      * @example
      *     await client.posts.signatures.create({
-     *         name: "name",
-     *         text: "text"
+     *         isDefault: true,
+     *         name: "Shop footer",
+     *         scope: {
+     *             _tag: "workspace"
+     *         },
+     *         text: "Harbour Coffee, 12 Quay Street. Open daily from 7am."
      *     })
      */
     public create(request: Peal.SignatureDetails, requestOptions?: SignaturesClient.RequestOptions): core.HttpResponsePromise<Peal.Signature> {
@@ -168,8 +172,12 @@ export class SignaturesClient {
      *     await client.posts.signatures.update({
      *         signatureId: "signatureId",
      *         body: {
-     *             name: "name",
-     *             text: "text"
+     *             isDefault: true,
+     *             name: "Shop footer",
+     *             scope: {
+     *                 _tag: "workspace"
+     *             },
+     *             text: "Harbour Coffee, 12 Quay Street. Open daily from 7am."
      *         }
      *     })
      */

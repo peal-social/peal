@@ -8,7 +8,10 @@ from .tik_tok_creator import TikTokCreator
 
 
 class TikTokAccountPostingReady(UniversalBaseModel):
-    creator: TikTokCreator
+    creator: TikTokCreator = pydantic.Field()
+    """
+    The creator's posting settings.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

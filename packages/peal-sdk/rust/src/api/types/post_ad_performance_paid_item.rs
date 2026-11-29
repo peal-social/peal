@@ -2,9 +2,12 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PostAdPerformancePaidItem {
+    /// The ad account the ads are on.
     pub account: AdAccount,
+    /// How many of the account's ads promote the post.
     #[serde(default)]
     pub ads: i64,
+    /// What those ads did, in the account's currency.
     #[serde(default)]
     pub totals: PaidTotals,
 }

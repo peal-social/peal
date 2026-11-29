@@ -11,6 +11,10 @@ from ..core.serialization import FieldMetadata
 
 
 class TargetConfirmation_Published(UniversalBaseModel):
+    """
+    What a member found on the platform for an unconfirmed post: `published`, live there, or `notPublished`, not there.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["published"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "published"
@@ -27,6 +31,10 @@ class TargetConfirmation_Published(UniversalBaseModel):
 
 
 class TargetConfirmation_NotPublished(UniversalBaseModel):
+    """
+    What a member found on the platform for an unconfirmed post: `published`, live there, or `notPublished`, not there.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["notPublished"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "notPublished"

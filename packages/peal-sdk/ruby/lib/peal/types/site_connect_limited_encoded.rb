@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace tried to connect websites too many times in the last hour. Try again later.
     class SiteConnectLimitedEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

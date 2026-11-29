@@ -2,11 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * Headers the endpoint cannot carry: a header given without `value` that
- * the endpoint does not have, so there is no value to keep. Nothing was
- * saved.
- */
 export class WebhookHeadersRefused extends Schema.TaggedError<WebhookHeadersRefused>()(
   "WebhookHeadersRefused",
   { ...errorEnvelope },

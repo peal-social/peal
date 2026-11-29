@@ -10,8 +10,23 @@ from .calendar_day import CalendarDay
 
 
 class AnalyticsDashboardPrevious(UniversalBaseModel):
-    from_: typing_extensions.Annotated[CalendarDay, FieldMetadata(alias="from"), pydantic.Field(alias="from")]
-    to: CalendarDay
+    """
+    The range before, of the same length, which the trend compares with.
+    """
+
+    from_: typing_extensions.Annotated[
+        CalendarDay,
+        FieldMetadata(alias="from"),
+        pydantic.Field(alias="from", description="The first day of the range before."),
+    ]
+    """
+    The first day of the range before.
+    """
+
+    to: CalendarDay = pydantic.Field()
+    """
+    The last day of the range before, included.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

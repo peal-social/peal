@@ -37,11 +37,17 @@ public final class FeedPreview {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The feed's 3 newest items.
+     */
     @JsonProperty("items")
     public List<FeedPreviewItem> getItems() {
         return items;
     }
 
+    /**
+     * @return What the feed calls itself; null when it gives no title.
+     */
     @JsonIgnore
     public Optional<String> getTitle() {
         if (title == null) {
@@ -101,6 +107,9 @@ public final class FeedPreview {
             return this;
         }
 
+        /**
+         * <p>The feed's 3 newest items.</p>
+         */
         @JsonSetter(value = "items", nulls = Nulls.SKIP)
         public Builder items(List<FeedPreviewItem> items) {
             this.items.clear();
@@ -122,6 +131,9 @@ public final class FeedPreview {
             return this;
         }
 
+        /**
+         * <p>What the feed calls itself; null when it gives no title.</p>
+         */
         @JsonSetter(value = "title", nulls = Nulls.SKIP)
         public Builder title(Optional<String> title) {
             this.title = title;

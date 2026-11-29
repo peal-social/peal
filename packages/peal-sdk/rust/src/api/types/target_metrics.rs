@@ -1,24 +1,36 @@
 pub use crate::prelude::*;
 
+/// A post on one of its channels, and its counts over time.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct TargetMetrics {
+    /// The channel's id, as `channels.list` answers it.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// Whether its counts are still read: every hour for 48 hours after it went live, then every day until it is 30 days old.
     #[serde(default)]
     pub collecting: bool,
+    /// When its counts were read last, in UTC (ISO 8601); null when they were not read yet.
     #[serde(rename = "lastCollectedAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_collected_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub last_collected_at: Option<DateTime<FixedOffset>>,
+    /// Its counts as read last; null when they were not read yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub latest: Option<PostMetrics>,
+    /// The post's address on the platform; null when the platform gave none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permalink: Option<String>,
+    /// When the post went live on the channel, in UTC (ISO 8601).
     #[serde(rename = "publishedAt")]
     #[serde(default)]
-    pub published_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub published_at: DateTime<FixedOffset>,
+    /// Every reading of its counts, oldest first.
     #[serde(default)]
     pub snapshots: Vec<MetricsSnapshot>,
+    /// The id of the post's target on the channel, as the post lists it in `targets`.
     #[serde(rename = "targetId")]
     #[serde(default)]
     pub target_id: String,
@@ -35,10 +47,10 @@ impl TargetMetrics {
 pub struct TargetMetricsBuilder {
     channel_id: Option<String>,
     collecting: Option<bool>,
-    last_collected_at: Option<String>,
+    last_collected_at: Option<DateTime<FixedOffset>>,
     latest: Option<PostMetrics>,
     permalink: Option<String>,
-    published_at: Option<String>,
+    published_at: Option<DateTime<FixedOffset>>,
     snapshots: Option<Vec<MetricsSnapshot>>,
     target_id: Option<String>,
 }
@@ -54,8 +66,8 @@ impl TargetMetricsBuilder {
         self
     }
 
-    pub fn last_collected_at(mut self, value: impl Into<String>) -> Self {
-        self.last_collected_at = Some(value.into());
+    pub fn last_collected_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.last_collected_at = Some(value);
         self
     }
 
@@ -69,8 +81,8 @@ impl TargetMetricsBuilder {
         self
     }
 
-    pub fn published_at(mut self, value: impl Into<String>) -> Self {
-        self.published_at = Some(value.into());
+    pub fn published_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.published_at = Some(value);
         self
     }
 

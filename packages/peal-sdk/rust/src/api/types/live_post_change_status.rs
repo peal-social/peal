@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where a change of a live post stands. `pending`: Peal is deleting or editing the parts left. `done`: none is left. `failed`: Peal gave up, and `code` says why; asking again takes it up.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum LivePostChangeStatus {

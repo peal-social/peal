@@ -9,6 +9,7 @@ import {
 import { ApprovalChanged } from "./approval-changed.ts";
 import { ApprovalNotPending } from "./approval-not-pending.ts";
 import { CommentInvalid } from "./comment-invalid.ts";
+import { InstantSchema } from "./instant.ts";
 import { PollSchema } from "./poll.ts";
 import { PostScheduleSchema } from "./posts.ts";
 import { ReviewAccessDenied } from "./review-access-denied.ts";
@@ -41,7 +42,7 @@ export const ReviewPageSchema = Schema.Struct({
   approval: Schema.NullOr(ApprovalRequestSchema),
   channels: Schema.Array(ReviewedChannelSchema),
   comments: Schema.Array(ReviewCommentSchema),
-  expiresAt: Schema.DateTimeUtc,
+  expiresAt: InstantSchema,
   media: Schema.Array(ReviewedMediaSchema),
   // The poll the post asks with its first part: an approval covers it.
   // Left out on a post without one.

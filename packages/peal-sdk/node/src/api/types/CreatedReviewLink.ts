@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A review link just made, with its address: give it to whoever reviews the post. It is not shown again.
+ */
 export interface CreatedReviewLink {
+    /** The new link. */
     link: Peal.ReviewLink;
+    /** The link's secret, which its address ends with. Peal keeps only its hash, so it is never shown again. */
     token: string;
+    /** The page in the web app that shows the post. Give it to whoever reviews the post. */
     url: string;
 }

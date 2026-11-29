@@ -39,7 +39,18 @@ func NewClient(options *core.RequestOptions) *Client {
 //
 // Example:
 //
-//	request := &workspace.GetUsageRequest{}
+//	request := &workspace.GetUsageRequest{
+//	    From: peal.Time(
+//	        peal.MustParseDate(
+//	            "2026-11-29",
+//	        ),
+//	    ),
+//	    To: peal.Time(
+//	        peal.MustParseDate(
+//	            "2026-11-29",
+//	        ),
+//	    ),
+//	}
 //	_, err := client.Workspace.Usage.Get(
 //	    context.TODO(),
 //	    request,
@@ -64,7 +75,18 @@ func (c *Client) Get(
 //
 // Example:
 //
-//	request := &workspace.PartnerUsageRequest{}
+//	request := &workspace.PartnerUsageRequest{
+//	    From: peal.Time(
+//	        peal.MustParseDate(
+//	            "2026-11-29",
+//	        ),
+//	    ),
+//	    To: peal.Time(
+//	        peal.MustParseDate(
+//	            "2026-11-29",
+//	        ),
+//	    ),
+//	}
 //	_, err := client.Workspace.Usage.Partner(
 //	    context.TODO(),
 //	    request,

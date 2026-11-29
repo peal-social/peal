@@ -32,11 +32,17 @@ public final class ImageRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The image's shape.
+     */
     @JsonProperty("aspect")
     public ImageAspect getAspect() {
         return aspect;
     }
 
+    /**
+     * @return What the image should show, as plain text, sent to the image provider as it is: 1 to 1000 characters, the status's <code>images.maxPromptLength</code> (AssistantInputRejected otherwise).
+     */
     @JsonProperty("prompt")
     public String getPrompt() {
         return prompt;
@@ -72,12 +78,18 @@ public final class ImageRequest {
     }
 
     public interface AspectStage {
+        /**
+         * <p>The image's shape.</p>
+         */
         PromptStage aspect(@NotNull ImageAspect aspect);
 
         Builder from(ImageRequest other);
     }
 
     public interface PromptStage {
+        /**
+         * <p>What the image should show, as plain text, sent to the image provider as it is: 1 to 1000 characters, the status's <code>images.maxPromptLength</code> (AssistantInputRejected otherwise).</p>
+         */
         _FinalStage prompt(@NotNull String prompt);
     }
 
@@ -106,6 +118,10 @@ public final class ImageRequest {
             return this;
         }
 
+        /**
+         * <p>The image's shape.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("aspect")
         public PromptStage aspect(@NotNull ImageAspect aspect) {
@@ -113,6 +129,10 @@ public final class ImageRequest {
             return this;
         }
 
+        /**
+         * <p>What the image should show, as plain text, sent to the image provider as it is: 1 to 1000 characters, the status's <code>images.maxPromptLength</code> (AssistantInputRejected otherwise).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("prompt")
         public _FinalStage prompt(@NotNull String prompt) {

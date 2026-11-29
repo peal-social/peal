@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class TikTokAccountPostingBlocked extends JsonSerializableType
 {
     /**
-     * @var value-of<TikTokBlock> $reason
+     * @var value-of<TikTokBlock> $reason Why the creator cannot post now.
      */
     #[JsonProperty('reason')]
     public string $reason;

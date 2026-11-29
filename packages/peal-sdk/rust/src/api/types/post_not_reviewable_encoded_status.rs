@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// `published`: the post was published or is going out. `cancelled`: it was cancelled.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PostNotReviewableEncodedStatus {

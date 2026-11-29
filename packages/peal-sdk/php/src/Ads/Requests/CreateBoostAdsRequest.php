@@ -8,7 +8,7 @@ use Peal\Types\NewBoost;
 class CreateBoostAdsRequest extends JsonSerializableType
 {
     /**
-     * @var string $idempotencyKey
+     * @var string $idempotencyKey A key of 1 to 255 characters you choose for this boost. The same key with the same request answers the boost it made, and never makes another.
      */
     public string $idempotencyKey;
 

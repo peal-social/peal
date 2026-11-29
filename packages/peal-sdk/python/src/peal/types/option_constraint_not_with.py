@@ -7,9 +7,20 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class OptionConstraintNotWith(UniversalBaseModel):
-    field: str
-    other: str
-    value: str
+    field: str = pydantic.Field()
+    """
+    The yes-or-no option the rule is about.
+    """
+
+    other: str = pydantic.Field()
+    """
+    The option that must not have `value` while `field` is true.
+    """
+
+    value: str = pydantic.Field()
+    """
+    The value `other` must not have.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

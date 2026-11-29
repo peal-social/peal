@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A reply to this comment is on its way, or may have gone out: settle it before writing another, so the same answer
+    # never shows twice.
     class ReplyPendingEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

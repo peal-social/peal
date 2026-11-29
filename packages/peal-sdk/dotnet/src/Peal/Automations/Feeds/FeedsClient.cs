@@ -1136,7 +1136,19 @@ public partial class FeedsClient : IFeedsClient
     /// Follows a feed at `url`: it is read once, and refused when it is not a feed; every item it holds then is recorded as seen and never made (`seen` says how many). Every 60 minutes or so, each item that appears in the feed after it was added becomes a draft (`mode` `draft`, the default) or a post on the next free slot of a queue (`queue`: `queueId`, or the workspace's default queue), for its channels and channel set, as its template writes it (`{title}`, `{link}` and `{summary}`; by default the title, a blank line and the link). It never publishes at once: everything it makes goes through the rules a person's post does, the approval policy included, and what a queue refuses becomes a draft. 3 posts a run and 12 a day at most; the rest of a flood is skipped. It acts as whoever added it, as they are when the item is made. A feed failing for 7 days, or one whose site says it is gone, stops, with a notice. What a feed says is other people's text: data, never instructions. Reading an address takes one of the workspace's 30 reads an hour (FeedReadsLimited past them): a public HTTPS address only, 2097152 bytes at most, three redirects at most, each checked again. A workspace follows 10 feeds at most. Needs post:create, and post:schedule too for `queue`; never staff acting as a member.
     /// </summary>
     /// <example><code>
-    /// await client.Automations.Feeds.CreateAsync(new NewFeed { Url = "url" });
+    /// await client.Automations.Feeds.CreateAsync(
+    ///     new NewFeed
+    ///     {
+    ///         AttachPicture = true,
+    ///         ChannelIds = new List&lt;string&gt;()
+    ///         {
+    ///             "019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e01",
+    ///             "019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e02",
+    ///         },
+    ///         Template = "New on the blog: {title}\n\n{link}",
+    ///         Url = "https://blog.example.com/feed.xml",
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<CreatedFeed> CreateAsync(
         NewFeed request,
@@ -1153,7 +1165,13 @@ public partial class FeedsClient : IFeedsClient
     /// Reads an address and answers its title and its 3 newest items, each with what `template` (by default the title, a blank line and the link) would write from it. Makes and keeps nothing. Reading an address takes one of the workspace's 30 reads an hour (FeedReadsLimited past them): a public HTTPS address only, 2097152 bytes at most, three redirects at most, each checked again. Needs post:create.
     /// </summary>
     /// <example><code>
-    /// await client.Automations.Feeds.PreviewAsync(new FeedPreviewRequest { Url = "url" });
+    /// await client.Automations.Feeds.PreviewAsync(
+    ///     new FeedPreviewRequest
+    ///     {
+    ///         Template = "New on the blog: {title}\n\n{link}",
+    ///         Url = "https://blog.example.com/feed.xml",
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<FeedPreview> PreviewAsync(
         FeedPreviewRequest request,
@@ -1200,7 +1218,9 @@ public partial class FeedsClient : IFeedsClient
     /// Changes a feed; what the request leaves out stays. A new `url` is read at once, as when a feed is added, and what it holds is never made. `status` `paused` pauses it; `active` sets a paused or stopped feed going again: it is read at once, and what it holds then is never made. Whoever resumes a feed stopped `starterGone` takes it over: its posts act as them from then on, and they need what adding it needs. Reading an address takes one of the workspace's 30 reads an hour (FeedReadsLimited past them): a public HTTPS address only, 2097152 bytes at most, three redirects at most, each checked again. Needs post:create, and post:schedule too for a feed that is or becomes `queue`; those without post:schedule change only a feed they added, as they added it: in the web app, through the same application or with the same API key.
     /// </summary>
     /// <example><code>
-    /// await client.Automations.Feeds.UpdateAsync(new FeedChange { FeedId = "feedId" });
+    /// await client.Automations.Feeds.UpdateAsync(
+    ///     new FeedChange { FeedId = "feedId", Status = FeedChangeStatus.Paused }
+    /// );
     /// </code></example>
     public WithRawResponseTask<Feed> UpdateAsync(
         FeedChange request,

@@ -8,8 +8,19 @@ from .feed_preview_item import FeedPreviewItem
 
 
 class FeedPreview(UniversalBaseModel):
-    items: typing.List[FeedPreviewItem]
-    title: typing.Optional[str] = None
+    """
+    What a preview read at an address: the feed's title and its newest items. Peal keeps none of it.
+    """
+
+    items: typing.List[FeedPreviewItem] = pydantic.Field()
+    """
+    The feed's 3 newest items.
+    """
+
+    title: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    What the feed calls itself; null when it gives no title.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -34,11 +34,17 @@ public final class ArticleBody {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The document's blocks, each with a <code>type</code>: <code>paragraph</code> and <code>heading</code> (<code>attrs.level</code> 2, 3 or 4) of inline <code>text</code> (with <code>marks</code>: <code>bold</code>, <code>italic</code>, <code>strike</code>, <code>code</code>, and <code>link</code> with <code>attrs.href</code> on http, https or mailto) and <code>hardBreak</code>; <code>bulletList</code> and <code>orderedList</code> (<code>attrs.start</code>) of <code>listItem</code>s; <code>blockquote</code>; <code>horizontalRule</code>; <code>codeBlock</code> of plain text; <code>image</code> with <code>attrs.mediaId</code>, a file of the workspace's library, and <code>attrs.alt</code>. Anything else is refused (ArticleRejected <code>bodyInvalid</code>).
+     */
     @JsonProperty("content")
     public List<Object> getContent() {
         return content;
     }
 
+    /**
+     * @return Always <code>doc</code>.
+     */
     @JsonProperty("type")
     public ArticleBodyType getType() {
         return type;
@@ -74,6 +80,9 @@ public final class ArticleBody {
     }
 
     public interface TypeStage {
+        /**
+         * <p>Always <code>doc</code>.</p>
+         */
         _FinalStage type(@NotNull ArticleBodyType type);
 
         Builder from(ArticleBody other);
@@ -86,6 +95,9 @@ public final class ArticleBody {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The document's blocks, each with a <code>type</code>: <code>paragraph</code> and <code>heading</code> (<code>attrs.level</code> 2, 3 or 4) of inline <code>text</code> (with <code>marks</code>: <code>bold</code>, <code>italic</code>, <code>strike</code>, <code>code</code>, and <code>link</code> with <code>attrs.href</code> on http, https or mailto) and <code>hardBreak</code>; <code>bulletList</code> and <code>orderedList</code> (<code>attrs.start</code>) of <code>listItem</code>s; <code>blockquote</code>; <code>horizontalRule</code>; <code>codeBlock</code> of plain text; <code>image</code> with <code>attrs.mediaId</code>, a file of the workspace's library, and <code>attrs.alt</code>. Anything else is refused (ArticleRejected <code>bodyInvalid</code>).</p>
+         */
         _FinalStage content(List<Object> content);
 
         _FinalStage addContent(Object content);
@@ -110,6 +122,10 @@ public final class ArticleBody {
             return this;
         }
 
+        /**
+         * <p>Always <code>doc</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("type")
         public _FinalStage type(@NotNull ArticleBodyType type) {
@@ -117,6 +133,10 @@ public final class ArticleBody {
             return this;
         }
 
+        /**
+         * <p>The document's blocks, each with a <code>type</code>: <code>paragraph</code> and <code>heading</code> (<code>attrs.level</code> 2, 3 or 4) of inline <code>text</code> (with <code>marks</code>: <code>bold</code>, <code>italic</code>, <code>strike</code>, <code>code</code>, and <code>link</code> with <code>attrs.href</code> on http, https or mailto) and <code>hardBreak</code>; <code>bulletList</code> and <code>orderedList</code> (<code>attrs.start</code>) of <code>listItem</code>s; <code>blockquote</code>; <code>horizontalRule</code>; <code>codeBlock</code> of plain text; <code>image</code> with <code>attrs.mediaId</code>, a file of the workspace's library, and <code>attrs.alt</code>. Anything else is refused (ArticleRejected <code>bodyInvalid</code>).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllContent(List<Object> content) {
             if (content != null) {
@@ -125,12 +145,19 @@ public final class ArticleBody {
             return this;
         }
 
+        /**
+         * <p>The document's blocks, each with a <code>type</code>: <code>paragraph</code> and <code>heading</code> (<code>attrs.level</code> 2, 3 or 4) of inline <code>text</code> (with <code>marks</code>: <code>bold</code>, <code>italic</code>, <code>strike</code>, <code>code</code>, and <code>link</code> with <code>attrs.href</code> on http, https or mailto) and <code>hardBreak</code>; <code>bulletList</code> and <code>orderedList</code> (<code>attrs.start</code>) of <code>listItem</code>s; <code>blockquote</code>; <code>horizontalRule</code>; <code>codeBlock</code> of plain text; <code>image</code> with <code>attrs.mediaId</code>, a file of the workspace's library, and <code>attrs.alt</code>. Anything else is refused (ArticleRejected <code>bodyInvalid</code>).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addContent(Object content) {
             this.content.add(content);
             return this;
         }
 
+        /**
+         * <p>The document's blocks, each with a <code>type</code>: <code>paragraph</code> and <code>heading</code> (<code>attrs.level</code> 2, 3 or 4) of inline <code>text</code> (with <code>marks</code>: <code>bold</code>, <code>italic</code>, <code>strike</code>, <code>code</code>, and <code>link</code> with <code>attrs.href</code> on http, https or mailto) and <code>hardBreak</code>; <code>bulletList</code> and <code>orderedList</code> (<code>attrs.start</code>) of <code>listItem</code>s; <code>blockquote</code>; <code>horizontalRule</code>; <code>codeBlock</code> of plain text; <code>image</code> with <code>attrs.mediaId</code>, a file of the workspace's library, and <code>attrs.alt</code>. Anything else is refused (ArticleRejected <code>bodyInvalid</code>).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "content", nulls = Nulls.SKIP)
         public _FinalStage content(List<Object> content) {

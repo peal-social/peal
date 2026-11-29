@@ -10,6 +10,7 @@ import (
 	os "os"
 	testing "testing"
 
+	peal "github.com/peal-social/peal/packages/peal-sdk/go"
 	client "github.com/peal-social/peal/packages/peal-sdk/go/client"
 	media "github.com/peal-social/peal/packages/peal-sdk/go/media"
 	option "github.com/peal-social/peal/packages/peal-sdk/go/option"
@@ -90,6 +91,9 @@ func TestMediaTranscriptionsCreateWithWireMock(
 	)
 	request := &media.TranscriptionRequest{
 		MediaID: "mediaId",
+		SaveAsDescription: peal.Bool(
+			true,
+		),
 	}
 	_, invocationErr := client.Media.Transcriptions.Create(
 		context.TODO(),

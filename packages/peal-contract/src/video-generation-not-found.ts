@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** No video of this workspace was asked for with this id. */
 export class VideoGenerationNotFound extends Schema.TaggedError<VideoGenerationNotFound>()(
   "VideoGenerationNotFound",
   { ...errorEnvelope },

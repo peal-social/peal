@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace sent no such message from Peal, or it went with its conversation.
     class InboxMessageNotFoundEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

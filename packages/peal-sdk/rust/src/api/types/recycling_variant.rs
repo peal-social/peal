@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A text a recycling rule's post says in place of the source's: it replaces the first part's text and the texts by channel.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct RecyclingVariant {
+    /// The post's texts by channel, in place of the source's. The media, the later parts and the options stay the source's. None when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub overrides: Option<Vec<TextOverride>>,
+    /// The text the post says in place of the source's first part. 65536 characters at most.
     #[serde(default)]
     pub text: String,
 }

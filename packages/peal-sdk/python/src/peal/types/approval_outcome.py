@@ -8,8 +8,19 @@ from .approval_request import ApprovalRequest
 
 
 class ApprovalOutcome(UniversalBaseModel):
-    approval: ApprovalRequest
-    late: bool
+    """
+    What approving a post did: the post is scheduled, or, when `late`, back to draft and still approved.
+    """
+
+    approval: ApprovalRequest = pydantic.Field()
+    """
+    The approval request, now `approved`.
+    """
+
+    late: bool = pydantic.Field()
+    """
+    Whether the approval came after the time asked for, by more than a minute. When true, nothing was published: the post is back to draft, still approved, for a member to give it a new time.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

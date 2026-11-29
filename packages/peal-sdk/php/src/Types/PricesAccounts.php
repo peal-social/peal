@@ -6,10 +6,13 @@ use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 use Peal\Core\Types\ArrayType;
 
+/**
+ * The graduated ladder of connected accounts, from a billing account's first.
+ */
 class PricesAccounts extends JsonSerializableType
 {
     /**
-     * @var array<AccountBand> $bands
+     * @var array<AccountBand> $bands The ladder's bands, from the first account.
      */
     #[JsonProperty('bands'), ArrayType([AccountBand::class])]
     public array $bands;

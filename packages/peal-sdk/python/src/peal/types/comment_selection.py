@@ -8,9 +8,24 @@ from .comment_selection_located import CommentSelectionLocated
 
 
 class CommentSelection(UniversalBaseModel):
-    located: typing.Optional[CommentSelectionLocated] = None
-    quote: str
-    start: int
+    """
+    The words of a post's text a comment is about. Positions count UTF-16 code units from the start of the text, from 0.
+    """
+
+    located: typing.Optional[CommentSelectionLocated] = pydantic.Field(default=None)
+    """
+    Where the words are in the text the post has on the channel now. Null once the text no longer holds them: the comment then keeps the quote alone.
+    """
+
+    quote: str = pydantic.Field()
+    """
+    The words, as they were when the comment was written.
+    """
+
+    start: int = pydantic.Field()
+    """
+    Where the words started when the comment was written.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

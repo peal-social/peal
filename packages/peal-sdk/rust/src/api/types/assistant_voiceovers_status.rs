@@ -1,17 +1,23 @@
 pub use crate::prelude::*;
 
+/// Whether the workspace makes voice-overs, with the provider it chose and its own key (the server's operator offers none), and how many it may still ask for today.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AssistantVoiceoversStatus {
+    /// Whether the workspace makes voice-overs: a provider and a model are chosen for `speech`, and its key can be read. Clients hide them otherwise.
     #[serde(default)]
     pub available: bool,
+    /// How many the workspace may ask for each UTC day.
     #[serde(rename = "dailyLimit")]
     #[serde(default)]
     pub daily_limit: i64,
+    /// The longest text a voice-over is made from, in UTF-16 code units.
     #[serde(rename = "maxTextLength")]
     #[serde(default)]
     pub max_text_length: i64,
+    /// The provider chosen for voice-overs, whose `speech` offer says the voices it suggests, or null when none is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider: Option<AiProvider>,
+    /// How many the workspace may still ask for today. Midnight UTC starts the count again.
     #[serde(default)]
     pub remaining: i64,
 }

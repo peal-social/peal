@@ -13,6 +13,10 @@ from .tik_tok_creator import TikTokCreator
 
 
 class TikTokAccountPosting_Ready(UniversalBaseModel):
+    """
+    Whether the creator can post now: `ready` with their settings, or `blocked` with the reason.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["ready"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "ready"
@@ -29,6 +33,10 @@ class TikTokAccountPosting_Ready(UniversalBaseModel):
 
 
 class TikTokAccountPosting_Blocked(UniversalBaseModel):
+    """
+    Whether the creator can post now: `ready` with their settings, or `blocked` with the reason.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["blocked"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "blocked"

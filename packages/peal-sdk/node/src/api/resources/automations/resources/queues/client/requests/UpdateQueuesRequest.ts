@@ -7,16 +7,25 @@ import * as Peal from "../../../../../../index.js";
  *     {
  *         queueId: "queueId",
  *         body: {
- *             name: "name",
+ *             channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
+ *             isDefault: true,
+ *             name: "Weekday mornings",
  *             slots: [{
  *                     day: "monday",
- *                     time: "time"
+ *                     time: "09:30"
+ *                 }, {
+ *                     day: "wednesday",
+ *                     time: "09:30"
+ *                 }, {
+ *                     day: "friday",
+ *                     time: "11:00"
  *                 }],
- *             timeZone: "timeZone"
+ *             timeZone: "Europe/London"
  *         }
  *     }
  */
 export interface UpdateQueuesRequest {
+    /** The queue's id, as `automations.queues.list` answers it. */
     queueId: string;
     body: Peal.QueueDetails;
 }

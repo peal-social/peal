@@ -1,44 +1,61 @@
 pub use crate::prelude::*;
 
+/// A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Post {
+    /// The id of the user who created it. Null when an API key did.
     #[serde(rename = "authorId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub author_id: Option<String>,
+    /// What it says.
     #[serde(default)]
     pub content: PostContent,
+    /// How it was created. Null on a post from before Peal kept this.
     #[serde(rename = "createdVia")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_via: Option<PostOrigin>,
+    /// The post's id.
     #[serde(default)]
     pub id: String,
+    /// Its place among the posts of the recycling rule that made it, the source post being the first. Null unless a recycling rule made it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub occurrence: Option<i64>,
+    /// How it ended. Null until its status is `finished`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outcome: Option<PostOutcome>,
+    /// The id of the queue that gave it its time. Null for a time chosen by hand, and once that queue is deleted. A post moved by hand keeps it, and holds the queue's slot only while it is on that slot's instant.
     #[serde(rename = "queueId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub queue_id: Option<String>,
+    /// The id of the recycling rule that made it. Null for any other post.
     #[serde(rename = "recyclingId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recycling_id: Option<String>,
+    /// When it goes out. Null on a draft. A cancelled post keeps the time it had.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub schedule: Option<PostSchedule>,
+    /// The id of the user who last scheduled or moved it. Null on a draft, when an API key did, or on a post from before Peal kept this.
     #[serde(rename = "scheduledBy")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scheduled_by: Option<String>,
+    /// How it was last scheduled or moved. Null on a draft, or on a post from before Peal kept this.
     #[serde(rename = "scheduledVia")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scheduled_via: Option<PostOrigin>,
+    /// Whether its links go out shortened, where the server has short links: as its request said, or else the workspace's default when it was made.
     #[serde(rename = "shortenLinks")]
     #[serde(default)]
     pub shorten_links: bool,
+    /// Where the post is in its life.
     pub status: PostStatus,
+    /// The ids of the workspace's tags it is filed under, as `posts.tags.list` answers them.
     #[serde(rename = "tagIds")]
     #[serde(default)]
     pub tag_ids: Vec<String>,
+    /// One per channel it goes to, oldest first.
     #[serde(default)]
     pub targets: Vec<PostTarget>,
+    /// What the request that made it should know of, on that request's answer only, such as channels of a set it named that are no longer connected, which the post was made without. Left out when there is nothing to say.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub warnings: Option<Vec<PostWarning>>,
 }

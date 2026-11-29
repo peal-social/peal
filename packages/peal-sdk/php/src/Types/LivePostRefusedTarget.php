@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * A channel of the post that could not be unpublished, and why.
+ */
 class LivePostRefusedTarget extends JsonSerializableType
 {
     /**
-     * @var value-of<LivePostRefusal> $reason
+     * @var value-of<LivePostRefusal> $reason Why it could not be unpublished there.
      */
     #[JsonProperty('reason')]
     public string $reason;
 
     /**
-     * @var string $targetId
+     * @var string $targetId The id of the post's target on that channel.
      */
     #[JsonProperty('targetId')]
     public string $targetId;

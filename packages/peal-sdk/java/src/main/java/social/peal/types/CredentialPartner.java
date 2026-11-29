@@ -31,11 +31,17 @@ public final class CredentialPartner {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The partner account's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The partner account's name.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
@@ -71,12 +77,18 @@ public final class CredentialPartner {
     }
 
     public interface IdStage {
+        /**
+         * <p>The partner account's id.</p>
+         */
         NameStage id(@NotNull String id);
 
         Builder from(CredentialPartner other);
     }
 
     public interface NameStage {
+        /**
+         * <p>The partner account's name.</p>
+         */
         _FinalStage name(@NotNull String name);
     }
 
@@ -105,6 +117,10 @@ public final class CredentialPartner {
             return this;
         }
 
+        /**
+         * <p>The partner account's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public NameStage id(@NotNull String id) {
@@ -112,6 +128,10 @@ public final class CredentialPartner {
             return this;
         }
 
+        /**
+         * <p>The partner account's name.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public _FinalStage name(@NotNull String name) {

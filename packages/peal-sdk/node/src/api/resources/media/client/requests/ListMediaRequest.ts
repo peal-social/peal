@@ -7,8 +7,12 @@ import * as Peal from "../../../../index.js";
  *     {}
  */
 export interface ListMediaRequest {
+    /** The `nextCursor` of the previous page, for the next one. Left out, the first page. */
     cursor?: string;
+    /** Only media of this kind. Left out, every kind. */
     kind?: Peal.MediaKind;
+    /** How many media to answer, from 1 to 100. 30 when left out. */
     limit?: string;
+    /** Only media whose file name or description holds this text, whatever its case: 1 to 100 characters. A file added before Peal kept names is found by its description only. */
     q?: Peal.MediaQuery;
 }

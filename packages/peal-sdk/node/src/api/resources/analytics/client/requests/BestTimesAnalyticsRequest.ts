@@ -8,7 +8,10 @@
  *     }
  */
 export interface BestTimesAnalyticsRequest {
+    /** The channel's id, as `channels.list` answers it. */
     channelId: string;
+    /** How many days ending today to read: 30, 90 or 180. 90 when left out. */
     days?: string;
+    /** The IANA time zone the days run in, such as Europe/Paris. */
     timeZone: string;
 }

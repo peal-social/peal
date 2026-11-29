@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A page of the ads audit trail.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct AdAuditPage {
+    /// The page's entries, newest first, 100 at most.
     #[serde(default)]
     pub entries: Vec<AdAuditEntry>,
+    /// Pass it as `cursor` for the next page; null on the last one.
     #[serde(rename = "nextCursor")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,

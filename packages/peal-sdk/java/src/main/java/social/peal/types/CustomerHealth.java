@@ -55,6 +55,9 @@ public final class CustomerHealth {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The workspace's channels that need attention. Null for a key without <code>channel:read</code>.
+     */
     @JsonIgnore
     public Optional<OverviewChannels> getChannels() {
         if (channels == null) {
@@ -63,6 +66,9 @@ public final class CustomerHealth {
         return channels;
     }
 
+    /**
+     * @return The partner's own id for its customer. Null when it gave none.
+     */
     @JsonIgnore
     public Optional<String> getExternalId() {
         if (externalId == null) {
@@ -71,11 +77,17 @@ public final class CustomerHealth {
         return externalId;
     }
 
+    /**
+     * @return The workspace's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The workspace's inbox threads that wait for an answer. Null for a key without <code>engagement:read</code>.
+     */
     @JsonIgnore
     public Optional<OverviewInbox> getInbox() {
         if (inbox == null) {
@@ -84,11 +96,17 @@ public final class CustomerHealth {
         return inbox;
     }
 
+    /**
+     * @return The workspace's name.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return The workspace's posts that need someone. Null for a key without <code>post:read</code>.
+     */
     @JsonIgnore
     public Optional<OverviewPosts> getPosts() {
         if (posts == null) {
@@ -156,12 +174,18 @@ public final class CustomerHealth {
     }
 
     public interface IdStage {
+        /**
+         * <p>The workspace's id.</p>
+         */
         NameStage id(@NotNull String id);
 
         Builder from(CustomerHealth other);
     }
 
     public interface NameStage {
+        /**
+         * <p>The workspace's name.</p>
+         */
         _FinalStage name(@NotNull String name);
     }
 
@@ -172,24 +196,36 @@ public final class CustomerHealth {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The workspace's channels that need attention. Null for a key without <code>channel:read</code>.</p>
+         */
         _FinalStage channels(Optional<OverviewChannels> channels);
 
         _FinalStage channels(OverviewChannels channels);
 
         _FinalStage channels(Nullable<OverviewChannels> channels);
 
+        /**
+         * <p>The partner's own id for its customer. Null when it gave none.</p>
+         */
         _FinalStage externalId(Optional<String> externalId);
 
         _FinalStage externalId(String externalId);
 
         _FinalStage externalId(Nullable<String> externalId);
 
+        /**
+         * <p>The workspace's inbox threads that wait for an answer. Null for a key without <code>engagement:read</code>.</p>
+         */
         _FinalStage inbox(Optional<OverviewInbox> inbox);
 
         _FinalStage inbox(OverviewInbox inbox);
 
         _FinalStage inbox(Nullable<OverviewInbox> inbox);
 
+        /**
+         * <p>The workspace's posts that need someone. Null for a key without <code>post:read</code>.</p>
+         */
         _FinalStage posts(Optional<OverviewPosts> posts);
 
         _FinalStage posts(OverviewPosts posts);
@@ -226,6 +262,10 @@ public final class CustomerHealth {
             return this;
         }
 
+        /**
+         * <p>The workspace's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public NameStage id(@NotNull String id) {
@@ -233,6 +273,10 @@ public final class CustomerHealth {
             return this;
         }
 
+        /**
+         * <p>The workspace's name.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public _FinalStage name(@NotNull String name) {
@@ -240,6 +284,10 @@ public final class CustomerHealth {
             return this;
         }
 
+        /**
+         * <p>The workspace's posts that need someone. Null for a key without <code>post:read</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage posts(Nullable<OverviewPosts> posts) {
             if (posts.isNull()) {
@@ -252,12 +300,19 @@ public final class CustomerHealth {
             return this;
         }
 
+        /**
+         * <p>The workspace's posts that need someone. Null for a key without <code>post:read</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage posts(OverviewPosts posts) {
             this.posts = Optional.ofNullable(posts);
             return this;
         }
 
+        /**
+         * <p>The workspace's posts that need someone. Null for a key without <code>post:read</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "posts", nulls = Nulls.SKIP)
         public _FinalStage posts(Optional<OverviewPosts> posts) {
@@ -265,6 +320,10 @@ public final class CustomerHealth {
             return this;
         }
 
+        /**
+         * <p>The workspace's inbox threads that wait for an answer. Null for a key without <code>engagement:read</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage inbox(Nullable<OverviewInbox> inbox) {
             if (inbox.isNull()) {
@@ -277,12 +336,19 @@ public final class CustomerHealth {
             return this;
         }
 
+        /**
+         * <p>The workspace's inbox threads that wait for an answer. Null for a key without <code>engagement:read</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage inbox(OverviewInbox inbox) {
             this.inbox = Optional.ofNullable(inbox);
             return this;
         }
 
+        /**
+         * <p>The workspace's inbox threads that wait for an answer. Null for a key without <code>engagement:read</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "inbox", nulls = Nulls.SKIP)
         public _FinalStage inbox(Optional<OverviewInbox> inbox) {
@@ -290,6 +356,10 @@ public final class CustomerHealth {
             return this;
         }
 
+        /**
+         * <p>The partner's own id for its customer. Null when it gave none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage externalId(Nullable<String> externalId) {
             if (externalId.isNull()) {
@@ -302,12 +372,19 @@ public final class CustomerHealth {
             return this;
         }
 
+        /**
+         * <p>The partner's own id for its customer. Null when it gave none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage externalId(String externalId) {
             this.externalId = Optional.ofNullable(externalId);
             return this;
         }
 
+        /**
+         * <p>The partner's own id for its customer. Null when it gave none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "externalId", nulls = Nulls.SKIP)
         public _FinalStage externalId(Optional<String> externalId) {
@@ -315,6 +392,10 @@ public final class CustomerHealth {
             return this;
         }
 
+        /**
+         * <p>The workspace's channels that need attention. Null for a key without <code>channel:read</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channels(Nullable<OverviewChannels> channels) {
             if (channels.isNull()) {
@@ -327,12 +408,19 @@ public final class CustomerHealth {
             return this;
         }
 
+        /**
+         * <p>The workspace's channels that need attention. Null for a key without <code>channel:read</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channels(OverviewChannels channels) {
             this.channels = Optional.ofNullable(channels);
             return this;
         }
 
+        /**
+         * <p>The workspace's channels that need attention. Null for a key without <code>channel:read</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channels", nulls = Nulls.SKIP)
         public _FinalStage channels(Optional<OverviewChannels> channels) {

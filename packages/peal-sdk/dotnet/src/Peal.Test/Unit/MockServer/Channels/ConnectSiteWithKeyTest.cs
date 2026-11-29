@@ -31,7 +31,7 @@ public class ConnectSiteWithKeyTest : BaseMockServerTest
               "status": {
                 "_tag": "active"
               },
-              "tokenExpiresAt": "tokenExpiresAt"
+              "tokenExpiresAt": "2024-01-15T09:30:00.000Z"
             }
             """;
 
@@ -67,24 +67,23 @@ public class ConnectSiteWithKeyTest : BaseMockServerTest
     {
         const string requestJson = """
             {
-              "apiKey": "apiKey",
-              "platform": "devto"
+              "apiKey": "synthetic-hashnode-token",
+              "platform": "hashnode",
+              "publication": "blog.example.com"
             }
             """;
 
         const string mockResponse = """
             {
-              "avatarUrl": "avatarUrl",
-              "connection": "instagramLogin",
-              "displayName": "displayName",
-              "handle": "handle",
-              "id": "id",
-              "label": "label",
-              "platform": "x",
+              "avatarUrl": "https://cdn.example.com/avatars/harbour-coffee.jpg",
+              "displayName": "Harbour Coffee",
+              "handle": "harbourcoffee.example.com",
+              "id": "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f10",
+              "label": "Main account",
+              "platform": "bluesky",
               "status": {
                 "_tag": "active"
-              },
-              "tokenExpiresAt": "tokenExpiresAt"
+              }
             }
             """;
 
@@ -105,7 +104,12 @@ public class ConnectSiteWithKeyTest : BaseMockServerTest
             );
 
         var response = await Client.Channels.ConnectSiteWithKeyAsync(
-            new ConnectSiteWithKey { ApiKey = "apiKey", Platform = KeySitePlatform.Devto }
+            new ConnectSiteWithKey
+            {
+                ApiKey = "synthetic-hashnode-token",
+                Platform = KeySitePlatform.Hashnode,
+                Publication = "blog.example.com",
+            }
         );
         JsonAssert.AreEqual(response, mockResponse);
     }

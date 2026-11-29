@@ -8,9 +8,24 @@ from .paid_plan import PaidPlan
 
 
 class TrialOffer(UniversalBaseModel):
-    available: bool
-    days: int
-    plan: PaidPlan
+    """
+    The trial a workspace could start once, without a payment method. No new trial is offered: the free accounts replace it.
+    """
+
+    available: bool = pydantic.Field()
+    """
+    Whether the member asking may start it for this workspace now. Always false: no new trial is offered.
+    """
+
+    days: int = pydantic.Field()
+    """
+    How many days the trial lasts.
+    """
+
+    plan: PaidPlan = pydantic.Field()
+    """
+    The plan the trial is of.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

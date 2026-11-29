@@ -3,13 +3,20 @@
 /**
  * @example
  *     {
- *         ruleId: "ruleId"
+ *         ruleId: "ruleId",
+ *         likes: 100,
+ *         paused: false
  *     }
  */
 export interface FollowUpRuleChange {
+    /** The follow-up rule's id, as `automations.followUps.list` answers it. */
     ruleId: string;
+    /** The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. Null takes the comment away. */
     comment?: string | null;
+    /** How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000. */
     likes?: number;
+    /** True pauses the rule; false sets a paused rule going again. */
     paused?: boolean;
+    /** Whether it reposts the post. */
     repost?: boolean;
 }

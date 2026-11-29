@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Who can see a TikTok post: everyone, the creator's mutual followers, their followers, or the creator alone. The account may offer fewer, as the `tiktokCreator` lookup says.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TikTokPrivacyLevel {

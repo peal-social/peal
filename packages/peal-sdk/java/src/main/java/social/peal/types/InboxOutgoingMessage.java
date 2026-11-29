@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -28,7 +29,7 @@ public final class InboxOutgoingMessage {
 
     private final String conversationId;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final String id;
 
@@ -36,7 +37,7 @@ public final class InboxOutgoingMessage {
 
     private final Optional<InboxOutgoingMessageReason> reason;
 
-    private final Optional<String> settledAt;
+    private final Optional<OffsetDateTime> settledAt;
 
     private final InboxOutgoingMessageStatus status;
 
@@ -47,11 +48,11 @@ public final class InboxOutgoingMessage {
     private InboxOutgoingMessage(
             Optional<String> authorId,
             String conversationId,
-            String createdAt,
+            OffsetDateTime createdAt,
             String id,
             Optional<String> platformMessageId,
             Optional<InboxOutgoingMessageReason> reason,
-            Optional<String> settledAt,
+            Optional<OffsetDateTime> settledAt,
             InboxOutgoingMessageStatus status,
             String text,
             Map<String, Object> additionalProperties) {
@@ -67,6 +68,9 @@ public final class InboxOutgoingMessage {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The user id of the member who wrote it. Null for an API key, and once their account is closed.
+     */
     @JsonIgnore
     public Optional<String> getAuthorId() {
         if (authorId == null) {
@@ -75,21 +79,33 @@ public final class InboxOutgoingMessage {
         return authorId;
     }
 
+    /**
+     * @return The id of the conversation it went to.
+     */
     @JsonProperty("conversationId")
     public String getConversationId() {
         return conversationId;
     }
 
+    /**
+     * @return When the message was written, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return The message's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The message's id on the platform. Null until it went out, and when a member confirmed it by hand.
+     */
     @JsonIgnore
     public Optional<String> getPlatformMessageId() {
         if (platformMessageId == null) {
@@ -98,6 +114,9 @@ public final class InboxOutgoingMessage {
         return platformMessageId;
     }
 
+    /**
+     * @return Why it failed or is unconfirmed. Null otherwise.
+     */
     @JsonIgnore
     public Optional<InboxOutgoingMessageReason> getReason() {
         if (reason == null) {
@@ -106,19 +125,28 @@ public final class InboxOutgoingMessage {
         return reason;
     }
 
+    /**
+     * @return When it was sent, failed or left unconfirmed, in UTC (ISO 8601). Null while it is on its way.
+     */
     @JsonIgnore
-    public Optional<String> getSettledAt() {
+    public Optional<OffsetDateTime> getSettledAt() {
         if (settledAt == null) {
             return Optional.empty();
         }
         return settledAt;
     }
 
+    /**
+     * @return Where the message stands.
+     */
     @JsonProperty("status")
     public InboxOutgoingMessageStatus getStatus() {
         return status;
     }
 
+    /**
+     * @return What went out, mentions included.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -144,7 +172,7 @@ public final class InboxOutgoingMessage {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("settledAt")
-    private Optional<String> _getSettledAt() {
+    private Optional<OffsetDateTime> _getSettledAt() {
         return settledAt;
     }
 
@@ -195,24 +223,39 @@ public final class InboxOutgoingMessage {
     }
 
     public interface ConversationIdStage {
+        /**
+         * <p>The id of the conversation it went to.</p>
+         */
         CreatedAtStage conversationId(@NotNull String conversationId);
 
         Builder from(InboxOutgoingMessage other);
     }
 
     public interface CreatedAtStage {
-        IdStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the message was written, in UTC (ISO 8601).</p>
+         */
+        IdStage createdAt(@NotNull OffsetDateTime createdAt);
     }
 
     public interface IdStage {
+        /**
+         * <p>The message's id.</p>
+         */
         StatusStage id(@NotNull String id);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Where the message stands.</p>
+         */
         TextStage status(@NotNull InboxOutgoingMessageStatus status);
     }
 
     public interface TextStage {
+        /**
+         * <p>What went out, mentions included.</p>
+         */
         _FinalStage text(@NotNull String text);
     }
 
@@ -223,29 +266,41 @@ public final class InboxOutgoingMessage {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The user id of the member who wrote it. Null for an API key, and once their account is closed.</p>
+         */
         _FinalStage authorId(Optional<String> authorId);
 
         _FinalStage authorId(String authorId);
 
         _FinalStage authorId(Nullable<String> authorId);
 
+        /**
+         * <p>The message's id on the platform. Null until it went out, and when a member confirmed it by hand.</p>
+         */
         _FinalStage platformMessageId(Optional<String> platformMessageId);
 
         _FinalStage platformMessageId(String platformMessageId);
 
         _FinalStage platformMessageId(Nullable<String> platformMessageId);
 
+        /**
+         * <p>Why it failed or is unconfirmed. Null otherwise.</p>
+         */
         _FinalStage reason(Optional<InboxOutgoingMessageReason> reason);
 
         _FinalStage reason(InboxOutgoingMessageReason reason);
 
         _FinalStage reason(Nullable<InboxOutgoingMessageReason> reason);
 
-        _FinalStage settledAt(Optional<String> settledAt);
+        /**
+         * <p>When it was sent, failed or left unconfirmed, in UTC (ISO 8601). Null while it is on its way.</p>
+         */
+        _FinalStage settledAt(Optional<OffsetDateTime> settledAt);
 
-        _FinalStage settledAt(String settledAt);
+        _FinalStage settledAt(OffsetDateTime settledAt);
 
-        _FinalStage settledAt(Nullable<String> settledAt);
+        _FinalStage settledAt(Nullable<OffsetDateTime> settledAt);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -253,7 +308,7 @@ public final class InboxOutgoingMessage {
             implements ConversationIdStage, CreatedAtStage, IdStage, StatusStage, TextStage, _FinalStage {
         private String conversationId;
 
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String id;
 
@@ -261,7 +316,7 @@ public final class InboxOutgoingMessage {
 
         private String text;
 
-        private Optional<String> settledAt = Optional.empty();
+        private Optional<OffsetDateTime> settledAt = Optional.empty();
 
         private Optional<InboxOutgoingMessageReason> reason = Optional.empty();
 
@@ -287,6 +342,10 @@ public final class InboxOutgoingMessage {
             return this;
         }
 
+        /**
+         * <p>The id of the conversation it went to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("conversationId")
         public CreatedAtStage conversationId(@NotNull String conversationId) {
@@ -294,13 +353,21 @@ public final class InboxOutgoingMessage {
             return this;
         }
 
+        /**
+         * <p>When the message was written, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public IdStage createdAt(@NotNull String createdAt) {
+        public IdStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The message's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public StatusStage id(@NotNull String id) {
@@ -308,6 +375,10 @@ public final class InboxOutgoingMessage {
             return this;
         }
 
+        /**
+         * <p>Where the message stands.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public TextStage status(@NotNull InboxOutgoingMessageStatus status) {
@@ -315,6 +386,10 @@ public final class InboxOutgoingMessage {
             return this;
         }
 
+        /**
+         * <p>What went out, mentions included.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -322,8 +397,12 @@ public final class InboxOutgoingMessage {
             return this;
         }
 
+        /**
+         * <p>When it was sent, failed or left unconfirmed, in UTC (ISO 8601). Null while it is on its way.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage settledAt(Nullable<String> settledAt) {
+        public _FinalStage settledAt(Nullable<OffsetDateTime> settledAt) {
             if (settledAt.isNull()) {
                 this.settledAt = null;
             } else if (settledAt.isEmpty()) {
@@ -334,19 +413,30 @@ public final class InboxOutgoingMessage {
             return this;
         }
 
+        /**
+         * <p>When it was sent, failed or left unconfirmed, in UTC (ISO 8601). Null while it is on its way.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage settledAt(String settledAt) {
+        public _FinalStage settledAt(OffsetDateTime settledAt) {
             this.settledAt = Optional.ofNullable(settledAt);
             return this;
         }
 
+        /**
+         * <p>When it was sent, failed or left unconfirmed, in UTC (ISO 8601). Null while it is on its way.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "settledAt", nulls = Nulls.SKIP)
-        public _FinalStage settledAt(Optional<String> settledAt) {
+        public _FinalStage settledAt(Optional<OffsetDateTime> settledAt) {
             this.settledAt = settledAt;
             return this;
         }
 
+        /**
+         * <p>Why it failed or is unconfirmed. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reason(Nullable<InboxOutgoingMessageReason> reason) {
             if (reason.isNull()) {
@@ -359,12 +449,19 @@ public final class InboxOutgoingMessage {
             return this;
         }
 
+        /**
+         * <p>Why it failed or is unconfirmed. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reason(InboxOutgoingMessageReason reason) {
             this.reason = Optional.ofNullable(reason);
             return this;
         }
 
+        /**
+         * <p>Why it failed or is unconfirmed. Null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "reason", nulls = Nulls.SKIP)
         public _FinalStage reason(Optional<InboxOutgoingMessageReason> reason) {
@@ -372,6 +469,10 @@ public final class InboxOutgoingMessage {
             return this;
         }
 
+        /**
+         * <p>The message's id on the platform. Null until it went out, and when a member confirmed it by hand.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage platformMessageId(Nullable<String> platformMessageId) {
             if (platformMessageId.isNull()) {
@@ -384,12 +485,19 @@ public final class InboxOutgoingMessage {
             return this;
         }
 
+        /**
+         * <p>The message's id on the platform. Null until it went out, and when a member confirmed it by hand.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage platformMessageId(String platformMessageId) {
             this.platformMessageId = Optional.ofNullable(platformMessageId);
             return this;
         }
 
+        /**
+         * <p>The message's id on the platform. Null until it went out, and when a member confirmed it by hand.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "platformMessageId", nulls = Nulls.SKIP)
         public _FinalStage platformMessageId(Optional<String> platformMessageId) {
@@ -397,6 +505,10 @@ public final class InboxOutgoingMessage {
             return this;
         }
 
+        /**
+         * <p>The user id of the member who wrote it. Null for an API key, and once their account is closed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage authorId(Nullable<String> authorId) {
             if (authorId.isNull()) {
@@ -409,12 +521,19 @@ public final class InboxOutgoingMessage {
             return this;
         }
 
+        /**
+         * <p>The user id of the member who wrote it. Null for an API key, and once their account is closed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage authorId(String authorId) {
             this.authorId = Optional.ofNullable(authorId);
             return this;
         }
 
+        /**
+         * <p>The user id of the member who wrote it. Null for an API key, and once their account is closed.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "authorId", nulls = Nulls.SKIP)
         public _FinalStage authorId(Optional<String> authorId) {

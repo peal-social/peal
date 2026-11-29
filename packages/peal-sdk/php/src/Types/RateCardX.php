@@ -4,32 +4,37 @@ namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
+use DateTime;
+use Peal\Core\Types\Date;
 
+/**
+ * X's API, which X bills per call and Peal passes through at X's rates.
+ */
 class RateCardX extends JsonSerializableType
 {
     /**
-     * @var int $defaultCeiling
+     * @var int $defaultCeiling What a billing account spends on X a month unless it changes it, in cents.
      */
     #[JsonProperty('defaultCeiling')]
     public int $defaultCeiling;
 
     /**
-     * @var RateCardXRates $rates
+     * @var RateCardXRates $rates X's published pay-per-use rates, in thousandths of a dollar.
      */
     #[JsonProperty('rates')]
     public RateCardXRates $rates;
 
     /**
-     * @var string $ratesReadOn
+     * @var DateTime $ratesReadOn The UTC day the rates were read on X's developer pricing page, which carries no date of its own, as `2026-11-20`.
      */
-    #[JsonProperty('ratesReadOn')]
-    public string $ratesReadOn;
+    #[JsonProperty('ratesReadOn'), Date(Date::TYPE_DATE)]
+    public DateTime $ratesReadOn;
 
     /**
      * @param array{
      *   defaultCeiling: int,
      *   rates: RateCardXRates,
-     *   ratesReadOn: string,
+     *   ratesReadOn: DateTime,
      * } $values
      */
     public function __construct(

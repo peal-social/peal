@@ -33,11 +33,17 @@ public final class WebhookHeaderChange {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The header's name: an HTTP token of 64 characters at most, neither one Peal sets nor one that changes how the request is delivered.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return The header's value: visible ASCII on one line, 1024 characters at most, spaces inside it but at neither end. Write-only: sent with each delivery, never shown again. Left out, the header keeps the value the endpoint has under that name, whatever its case.
+     */
     @JsonProperty("value")
     public Optional<String> getValue() {
         return value;
@@ -73,6 +79,9 @@ public final class WebhookHeaderChange {
     }
 
     public interface NameStage {
+        /**
+         * <p>The header's name: an HTTP token of 64 characters at most, neither one Peal sets nor one that changes how the request is delivered.</p>
+         */
         _FinalStage name(@NotNull String name);
 
         Builder from(WebhookHeaderChange other);
@@ -85,6 +94,9 @@ public final class WebhookHeaderChange {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The header's value: visible ASCII on one line, 1024 characters at most, spaces inside it but at neither end. Write-only: sent with each delivery, never shown again. Left out, the header keeps the value the endpoint has under that name, whatever its case.</p>
+         */
         _FinalStage value(Optional<String> value);
 
         _FinalStage value(String value);
@@ -107,6 +119,10 @@ public final class WebhookHeaderChange {
             return this;
         }
 
+        /**
+         * <p>The header's name: an HTTP token of 64 characters at most, neither one Peal sets nor one that changes how the request is delivered.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public _FinalStage name(@NotNull String name) {
@@ -114,12 +130,19 @@ public final class WebhookHeaderChange {
             return this;
         }
 
+        /**
+         * <p>The header's value: visible ASCII on one line, 1024 characters at most, spaces inside it but at neither end. Write-only: sent with each delivery, never shown again. Left out, the header keeps the value the endpoint has under that name, whatever its case.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage value(String value) {
             this.value = Optional.ofNullable(value);
             return this;
         }
 
+        /**
+         * <p>The header's value: visible ASCII on one line, 1024 characters at most, spaces inside it but at neither end. Write-only: sent with each delivery, never shown again. Left out, the header keeps the value the endpoint has under that name, whatever its case.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "value", nulls = Nulls.SKIP)
         public _FinalStage value(Optional<String> value) {

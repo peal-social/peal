@@ -34,16 +34,25 @@ public final class SummaryAnalyticsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The range's first day, YYYY-MM-DD: at most 366 days before <code>to</code>, both included.
+     */
     @JsonProperty("from")
     public String getFrom() {
         return from;
     }
 
+    /**
+     * @return The IANA time zone the days run in, such as Europe/Paris.
+     */
     @JsonProperty("timeZone")
     public String getTimeZone() {
         return timeZone;
     }
 
+    /**
+     * @return The range's last day, YYYY-MM-DD, included.
+     */
     @JsonProperty("to")
     public String getTo() {
         return to;
@@ -79,16 +88,25 @@ public final class SummaryAnalyticsRequest {
     }
 
     public interface FromStage {
+        /**
+         * <p>The range's first day, YYYY-MM-DD: at most 366 days before <code>to</code>, both included.</p>
+         */
         TimeZoneStage from(@NotNull String from);
 
         Builder from(SummaryAnalyticsRequest other);
     }
 
     public interface TimeZoneStage {
+        /**
+         * <p>The IANA time zone the days run in, such as Europe/Paris.</p>
+         */
         ToStage timeZone(@NotNull String timeZone);
     }
 
     public interface ToStage {
+        /**
+         * <p>The range's last day, YYYY-MM-DD, included.</p>
+         */
         _FinalStage to(@NotNull String to);
     }
 
@@ -120,6 +138,10 @@ public final class SummaryAnalyticsRequest {
             return this;
         }
 
+        /**
+         * <p>The range's first day, YYYY-MM-DD: at most 366 days before <code>to</code>, both included.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("from")
         public TimeZoneStage from(@NotNull String from) {
@@ -127,6 +149,10 @@ public final class SummaryAnalyticsRequest {
             return this;
         }
 
+        /**
+         * <p>The IANA time zone the days run in, such as Europe/Paris.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("timeZone")
         public ToStage timeZone(@NotNull String timeZone) {
@@ -134,6 +160,10 @@ public final class SummaryAnalyticsRequest {
             return this;
         }
 
+        /**
+         * <p>The range's last day, YYYY-MM-DD, included.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("to")
         public _FinalStage to(@NotNull String to) {

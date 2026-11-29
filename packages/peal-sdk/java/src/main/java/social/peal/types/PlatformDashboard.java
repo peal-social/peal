@@ -50,11 +50,17 @@ public final class PlatformDashboard {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Followers at the end of the range, and their change over it.
+     */
     @JsonProperty("followers")
     public FollowerChange getFollowers() {
         return followers;
     }
 
+    /**
+     * @return Followers at the end of the range before, and their change over it.
+     */
     @JsonProperty("previousFollowers")
     public FollowerChange getPreviousFollowers() {
         return previousFollowers;
@@ -68,16 +74,25 @@ public final class PlatformDashboard {
         return previousKept;
     }
 
+    /**
+     * @return The totals of the posts published over the range before, of the same length.
+     */
     @JsonProperty("previousTotals")
     public DashboardTotals getPreviousTotals() {
         return previousTotals;
     }
 
+    /**
+     * @return The totals of the posts published over the range.
+     */
     @JsonProperty("totals")
     public DashboardTotals getTotals() {
         return totals;
     }
 
+    /**
+     * @return The platform.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
@@ -124,12 +139,18 @@ public final class PlatformDashboard {
     }
 
     public interface FollowersStage {
+        /**
+         * <p>Followers at the end of the range, and their change over it.</p>
+         */
         PreviousFollowersStage followers(@NotNull FollowerChange followers);
 
         Builder from(PlatformDashboard other);
     }
 
     public interface PreviousFollowersStage {
+        /**
+         * <p>Followers at the end of the range before, and their change over it.</p>
+         */
         PreviousKeptStage previousFollowers(@NotNull FollowerChange previousFollowers);
     }
 
@@ -141,14 +162,23 @@ public final class PlatformDashboard {
     }
 
     public interface PreviousTotalsStage {
+        /**
+         * <p>The totals of the posts published over the range before, of the same length.</p>
+         */
         TotalsStage previousTotals(@NotNull DashboardTotals previousTotals);
     }
 
     public interface TotalsStage {
+        /**
+         * <p>The totals of the posts published over the range.</p>
+         */
         PlatformStage totals(@NotNull DashboardTotals totals);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The platform.</p>
+         */
         _FinalStage platform(@NotNull Platform platform);
     }
 
@@ -196,6 +226,10 @@ public final class PlatformDashboard {
             return this;
         }
 
+        /**
+         * <p>Followers at the end of the range, and their change over it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("followers")
         public PreviousFollowersStage followers(@NotNull FollowerChange followers) {
@@ -203,6 +237,10 @@ public final class PlatformDashboard {
             return this;
         }
 
+        /**
+         * <p>Followers at the end of the range before, and their change over it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("previousFollowers")
         public PreviousKeptStage previousFollowers(@NotNull FollowerChange previousFollowers) {
@@ -221,6 +259,10 @@ public final class PlatformDashboard {
             return this;
         }
 
+        /**
+         * <p>The totals of the posts published over the range before, of the same length.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("previousTotals")
         public TotalsStage previousTotals(@NotNull DashboardTotals previousTotals) {
@@ -228,6 +270,10 @@ public final class PlatformDashboard {
             return this;
         }
 
+        /**
+         * <p>The totals of the posts published over the range.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("totals")
         public PlatformStage totals(@NotNull DashboardTotals totals) {
@@ -235,6 +281,10 @@ public final class PlatformDashboard {
             return this;
         }
 
+        /**
+         * <p>The platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public _FinalStage platform(@NotNull Platform platform) {

@@ -42,7 +42,7 @@ public class GetTest : BaseMockServerTest
         const string mockResponse = """
             {
               "membersWithoutTwoStep": 1,
-              "twoStepRequired": true
+              "twoStepRequired": false
             }
             """;
 

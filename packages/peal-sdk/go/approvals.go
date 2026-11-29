@@ -7,6 +7,7 @@ import (
 	fmt "fmt"
 	internal "github.com/peal-social/peal/packages/peal-sdk/go/internal"
 	big "math/big"
+	time "time"
 )
 
 var (
@@ -16,8 +17,11 @@ var (
 )
 
 type ApprovalDecision struct {
-	PostID      string `json:"-" url:"-"`
-	ApprovalID  string `json:"approvalId" url:"-"`
+	// The id of the post.
+	PostID string `json:"-" url:"-"`
+	// The `id` of the pending approval, as the review you read gave it.
+	ApprovalID string `json:"approvalId" url:"-"`
+	// The `subjectHash` of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.
 	SubjectHash string `json:"subjectHash" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -83,10 +87,14 @@ var (
 )
 
 type NewComment struct {
-	PostID   string            `json:"-" url:"-"`
-	Anchor   *NewCommentAnchor `json:"anchor,omitempty" url:"-"`
-	ParentID *string           `json:"parentId,omitempty" url:"-"`
-	Text     string            `json:"text" url:"-"`
+	// The id of the post.
+	PostID string `json:"-" url:"-"`
+	// What the new thread is about: the post on one channel, or some words of its text there. Leave it out for a comment on the whole post, and for an answer.
+	Anchor *NewCommentAnchor `json:"anchor,omitempty" url:"-"`
+	// The id of the comment that started the thread this one answers. Leave it out to start a thread.
+	ParentID *string `json:"parentId,omitempty" url:"-"`
+	// The comment, in plain text: 1 to 2000 characters, without NUL characters.
+	Text string `json:"text" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -157,9 +165,12 @@ var (
 )
 
 type NewReviewLink struct {
-	PostID         string           `json:"-" url:"-"`
-	Access         ReviewLinkAccess `json:"access" url:"-"`
-	ExpiresInHours *int             `json:"expiresInHours,omitempty" url:"-"`
+	// The id of the post.
+	PostID string `json:"-" url:"-"`
+	// What whoever opens the link may do. An API key or an OAuth client may not make a link that approves.
+	Access ReviewLinkAccess `json:"access" url:"-"`
+	// How many hours the link works, from 1 to 2160 (90 days). 336 (14 days) when left out.
+	ExpiresInHours *int `json:"expiresInHours,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -221,6 +232,7 @@ var (
 )
 
 type GetApprovalsRequest struct {
+	// The id of the post.
 	PostID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -248,6 +260,7 @@ var (
 )
 
 type ListLinksApprovalsRequest struct {
+	// The id of the post.
 	PostID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -278,10 +291,14 @@ var (
 )
 
 type ChangesRequest struct {
-	PostID      string `json:"-" url:"-"`
-	ApprovalID  string `json:"approvalId" url:"-"`
+	// The id of the post.
+	PostID string `json:"-" url:"-"`
+	// The `id` of the pending approval, as the review you read gave it.
+	ApprovalID string `json:"approvalId" url:"-"`
+	// The `subjectHash` of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.
 	SubjectHash string `json:"subjectHash" url:"-"`
-	Comment     string `json:"comment" url:"-"`
+	// What to change, kept as a comment on the post: plain text, 1 to 2000 characters, without NUL characters.
+	Comment string `json:"comment" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -352,9 +369,12 @@ var (
 )
 
 type ResolveApprovalsRequest struct {
-	PostID    string `json:"-" url:"-"`
+	// The id of the post.
+	PostID string `json:"-" url:"-"`
+	// The id of the comment that started the thread.
 	CommentID string `json:"-" url:"-"`
-	Resolved  bool   `json:"resolved" url:"-"`
+	// `true` resolves the thread, `false` reopens it.
+	Resolved bool `json:"resolved" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -416,6 +436,7 @@ var (
 )
 
 type RevokeLinkApprovalsRequest struct {
+	// The id of the review link.
 	LinkID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -438,6 +459,7 @@ func (r *RevokeLinkApprovalsRequest) SetLinkID(linkID string) {
 	r.require(revokeLinkApprovalsRequestFieldLinkID)
 }
 
+// How whoever asked for an approval reached Peal. `member`: in the web app. `apiKey`: with an API key. `application`: through an OAuth client acting for a member.
 type ApprovalOrigin string
 
 const (
@@ -468,9 +490,12 @@ var (
 	approvalOutcomeFieldLate     = big.NewInt(1 << 1)
 )
 
+// What approving a post did: the post is scheduled, or, when `late`, back to draft and still approved.
 type ApprovalOutcome struct {
+	// The approval request, now `approved`.
 	Approval *ApprovalRequest `json:"approval" url:"approval"`
-	Late     bool             `json:"late" url:"late"`
+	// Whether the approval came after the time asked for, by more than a minute. When true, nothing was published: the post is back to draft, still approved, for a member to give it a new time.
+	Late bool `json:"late" url:"late"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -565,6 +590,7 @@ func (a *ApprovalOutcome) String() string {
 	return fmt.Sprintf("%#v", a)
 }
 
+// Which of a workspace's posts wait for an approval before they are scheduled. `never`: none. `contributorsAndApplications`: those asked for by a member who may not schedule, or with an API key or an OAuth client such as the command line or an MCP client. `always`: every post, whoever asks.
 type ApprovalPolicy string
 
 const (
@@ -610,17 +636,28 @@ var approvalRequestNullableFields = map[string]*big.Int{
 	"requestedByName": approvalRequestFieldRequestedByName,
 }
 
+// A request for a post to go out at a time, in a workspace where it needs an approval first, and what was decided: the record of who approved what, and when.
 type ApprovalRequest struct {
-	Decision        *ApprovalRequestDecision `json:"decision,omitempty" url:"decision,omitempty"`
-	ID              string                   `json:"id" url:"id"`
-	PostID          string                   `json:"postId" url:"postId"`
-	RequestedAt     string                   `json:"requestedAt" url:"requestedAt"`
-	RequestedBy     *string                  `json:"requestedBy,omitempty" url:"requestedBy,omitempty"`
-	RequestedByName *string                  `json:"requestedByName,omitempty" url:"requestedByName,omitempty"`
-	RequestedVia    ApprovalOrigin           `json:"requestedVia" url:"requestedVia"`
-	Schedule        *PostSchedule            `json:"schedule" url:"schedule"`
-	Status          ApprovalStatus           `json:"status" url:"status"`
-	SubjectHash     string                   `json:"subjectHash" url:"subjectHash"`
+	// Who decided, and when. Null until someone approves the post or asks for changes.
+	Decision *ApprovalRequestDecision `json:"decision,omitempty" url:"decision,omitempty"`
+	// The approval request's id. Send it back as `approvalId` to decide.
+	ID string `json:"id" url:"id"`
+	// The id of the post the approval is for.
+	PostID string `json:"postId" url:"postId"`
+	// When the approval was asked for, in UTC (ISO 8601).
+	RequestedAt time.Time `json:"requestedAt" url:"requestedAt"`
+	// The user id of the member who asked. Null when an API key did, and to whoever reads through a review link.
+	RequestedBy *string `json:"requestedBy,omitempty" url:"requestedBy,omitempty"`
+	// The name of the member who asked. Null when an API key did, or when Peal no longer knows the member.
+	RequestedByName *string `json:"requestedByName,omitempty" url:"requestedByName,omitempty"`
+	// How whoever asked reached Peal.
+	RequestedVia ApprovalOrigin `json:"requestedVia" url:"requestedVia"`
+	// The time asked for, with the time zone it was chosen in.
+	Schedule *PostSchedule `json:"schedule" url:"schedule"`
+	// Where the request stands.
+	Status ApprovalStatus `json:"status" url:"status"`
+	// A fingerprint (SHA-256, in hex) of what the post said when the approval was asked for: its text, its media and their alt text, its channels and its options on each. Send it back with `id` to decide.
+	SubjectHash string `json:"subjectHash" url:"subjectHash"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -650,9 +687,9 @@ func (a *ApprovalRequest) GetPostID() string {
 	return a.PostID
 }
 
-func (a *ApprovalRequest) GetRequestedAt() string {
+func (a *ApprovalRequest) GetRequestedAt() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.RequestedAt
 }
@@ -738,7 +775,7 @@ func (a *ApprovalRequest) SetPostID(postID string) {
 
 // SetRequestedAt sets the RequestedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *ApprovalRequest) SetRequestedAt(requestedAt string) {
+func (a *ApprovalRequest) SetRequestedAt(requestedAt time.Time) {
 	a.RequestedAt = requestedAt
 	a.require(approvalRequestFieldRequestedAt)
 }
@@ -786,12 +823,18 @@ func (a *ApprovalRequest) SetSubjectHash(subjectHash string) {
 }
 
 func (a *ApprovalRequest) UnmarshalJSON(data []byte) error {
-	type unmarshaler ApprovalRequest
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed ApprovalRequest
+	var unmarshaler = struct {
+		embed
+		RequestedAt *internal.DateTime `json:"requestedAt"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = ApprovalRequest(value)
+	*a = ApprovalRequest(unmarshaler.embed)
+	a.RequestedAt = unmarshaler.RequestedAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -812,8 +855,10 @@ func (a *ApprovalRequest) MarshalJSON() ([]byte, error) {
 	type embed ApprovalRequest
 	var marshaler = struct {
 		embed
+		RequestedAt *internal.DateTime `json:"requestedAt"`
 	}{
-		embed: embed(*a),
+		embed:       embed(*a),
+		RequestedAt: internal.NewDateTime(a.RequestedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -840,7 +885,9 @@ var (
 )
 
 type ApprovalRequestDecision struct {
-	At string    `json:"at" url:"at"`
+	// When the decision was made, in UTC (ISO 8601).
+	At time.Time `json:"at" url:"at"`
+	// Who decided.
 	By *Reviewer `json:"by" url:"by"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -850,9 +897,9 @@ type ApprovalRequestDecision struct {
 	rawJSON         json.RawMessage
 }
 
-func (a *ApprovalRequestDecision) GetAt() string {
+func (a *ApprovalRequestDecision) GetAt() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.At
 }
@@ -882,7 +929,7 @@ func (a *ApprovalRequestDecision) require(field *big.Int) {
 
 // SetAt sets the At field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *ApprovalRequestDecision) SetAt(at string) {
+func (a *ApprovalRequestDecision) SetAt(at time.Time) {
 	a.At = at
 	a.require(approvalRequestDecisionFieldAt)
 }
@@ -895,12 +942,18 @@ func (a *ApprovalRequestDecision) SetBy(by *Reviewer) {
 }
 
 func (a *ApprovalRequestDecision) UnmarshalJSON(data []byte) error {
-	type unmarshaler ApprovalRequestDecision
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed ApprovalRequestDecision
+	var unmarshaler = struct {
+		embed
+		At *internal.DateTime `json:"at"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = ApprovalRequestDecision(value)
+	*a = ApprovalRequestDecision(unmarshaler.embed)
+	a.At = unmarshaler.At.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -914,8 +967,10 @@ func (a *ApprovalRequestDecision) MarshalJSON() ([]byte, error) {
 	type embed ApprovalRequestDecision
 	var marshaler = struct {
 		embed
+		At *internal.DateTime `json:"at"`
 	}{
 		embed: embed(*a),
+		At:    internal.NewDateTime(a.At),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -936,6 +991,7 @@ func (a *ApprovalRequestDecision) String() string {
 	return fmt.Sprintf("%#v", a)
 }
 
+// Where an approval request stands. `pending`: it waits for a decision. `approved`. `changesRequested`: the post went back to draft. `withdrawn`: the post stopped waiting though nobody decided (taken back to draft, cancelled, or scheduled by someone who may).
 type ApprovalStatus string
 
 const (
@@ -969,9 +1025,12 @@ var (
 	changesOutcomeFieldComment  = big.NewInt(1 << 1)
 )
 
+// What asking for changes did: the post is a draft again, with the comment.
 type ChangesOutcome struct {
+	// The approval request, now `changesRequested`.
 	Approval *ApprovalRequest `json:"approval" url:"approval"`
-	Comment  *ReviewComment   `json:"comment" url:"comment"`
+	// The comment that says what to change.
+	Comment *ReviewComment `json:"comment" url:"comment"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1076,8 +1135,11 @@ var commentAnchorNullableFields = map[string]*big.Int{
 	"selection": commentAnchorFieldSelection,
 }
 
+// What a thread is about when it is about less than the whole post: the post on one channel, or some words of its text there.
 type CommentAnchor struct {
-	ChannelID string            `json:"channelId" url:"channelId"`
+	// The id of the channel whose version of the post the thread is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The words of the post's text on that channel the thread is about. Null when it is about the post on that channel as a whole.
 	Selection *CommentSelection `json:"selection,omitempty" url:"selection,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -1191,10 +1253,14 @@ var commentSelectionNullableFields = map[string]*big.Int{
 	"located": commentSelectionFieldLocated,
 }
 
+// The words of a post's text a comment is about. Positions count UTF-16 code units from the start of the text, from 0.
 type CommentSelection struct {
+	// Where the words are in the text the post has on the channel now. Null once the text no longer holds them: the comment then keeps the quote alone.
 	Located *CommentSelectionLocated `json:"located,omitempty" url:"located,omitempty"`
-	Quote   string                   `json:"quote" url:"quote"`
-	Start   int                      `json:"start" url:"start"`
+	// The words, as they were when the comment was written.
+	Quote string `json:"quote" url:"quote"`
+	// Where the words started when the comment was written.
+	Start int `json:"start" url:"start"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1316,7 +1382,9 @@ var (
 )
 
 type CommentSelectionLocated struct {
-	End   int `json:"end" url:"end"`
+	// Where the words end now, just past their last character.
+	End int `json:"end" url:"end"`
+	// Where the words start now.
 	Start int `json:"start" url:"start"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -1418,10 +1486,14 @@ var (
 	createdReviewLinkFieldURL   = big.NewInt(1 << 2)
 )
 
+// A review link just made, with its address: give it to whoever reviews the post. It is not shown again.
 type CreatedReviewLink struct {
-	Link  *ReviewLink `json:"link" url:"link"`
-	Token string      `json:"token" url:"token"`
-	URL   string      `json:"url" url:"url"`
+	// The new link.
+	Link *ReviewLink `json:"link" url:"link"`
+	// The link's secret, which its address ends with. Peal keeps only its hash, so it is never shown again.
+	Token string `json:"token" url:"token"`
+	// The page in the web app that shows the post. Give it to whoever reviews the post.
+	URL string `json:"url" url:"url"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1538,12 +1610,18 @@ var (
 	postReviewFieldPoll      = big.NewInt(1 << 4)
 )
 
+// A post's review: its comments, oldest first, its approvals, newest first, and the post as each of its channels will receive it now, which is what the pending approval is for. Decide on what this answer shows, with the `id` and `subjectHash` of its pending approval.
 type PostReview struct {
+	// The approvals asked for the post and what was decided, newest first.
 	Approvals []*ApprovalRequest `json:"approvals" url:"approvals"`
-	Channels  []*ReviewedChannel `json:"channels" url:"channels"`
-	Comments  []*ReviewComment   `json:"comments" url:"comments"`
-	Media     []*ReviewedMedia   `json:"media" url:"media"`
-	Poll      *Poll              `json:"poll,omitempty" url:"poll,omitempty"`
+	// The post as each of its channels will receive it now.
+	Channels []*ReviewedChannel `json:"channels" url:"channels"`
+	// The post's comments, oldest first.
+	Comments []*ReviewComment `json:"comments" url:"comments"`
+	// The files the post shows, in order.
+	Media []*ReviewedMedia `json:"media" url:"media"`
+	// The poll the post asks with its first part. An approval covers it. Left out on a post without one.
+	Poll *Poll `json:"poll,omitempty" url:"poll,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1698,15 +1776,24 @@ var reviewCommentNullableFields = map[string]*big.Int{
 	"resolved": reviewCommentFieldResolved,
 }
 
+// A comment on a post. A comment without a `parentId` starts a thread, and the others answer it. `text` is plain text: show it as text, never as markup.
 type ReviewComment struct {
-	Anchor    *CommentAnchor         `json:"anchor,omitempty" url:"anchor,omitempty"`
-	Author    *Reviewer              `json:"author" url:"author"`
-	CreatedAt string                 `json:"createdAt" url:"createdAt"`
-	ID        string                 `json:"id" url:"id"`
-	ParentID  *string                `json:"parentId,omitempty" url:"parentId,omitempty"`
-	PostID    string                 `json:"postId" url:"postId"`
-	Resolved  *ReviewCommentResolved `json:"resolved,omitempty" url:"resolved,omitempty"`
-	Text      string                 `json:"text" url:"text"`
+	// What the thread is about. Set on a comment that starts a thread about one channel or some words; null on the others.
+	Anchor *CommentAnchor `json:"anchor,omitempty" url:"anchor,omitempty"`
+	// Who wrote the comment.
+	Author *Reviewer `json:"author" url:"author"`
+	// When the comment was written, in UTC (ISO 8601).
+	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
+	// The comment's id.
+	ID string `json:"id" url:"id"`
+	// The id of the comment that started the thread this one answers. Null on a comment that starts a thread.
+	ParentID *string `json:"parentId,omitempty" url:"parentId,omitempty"`
+	// The id of the post the comment is on.
+	PostID string `json:"postId" url:"postId"`
+	// Who resolved the thread, and when. Set on the comment that started a thread once the thread is resolved; null otherwise.
+	Resolved *ReviewCommentResolved `json:"resolved,omitempty" url:"resolved,omitempty"`
+	// The comment, in plain text.
+	Text string `json:"text" url:"text"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1729,9 +1816,9 @@ func (r *ReviewComment) GetAuthor() *Reviewer {
 	return r.Author
 }
 
-func (r *ReviewComment) GetCreatedAt() string {
+func (r *ReviewComment) GetCreatedAt() time.Time {
 	if r == nil {
-		return ""
+		return time.Time{}
 	}
 	return r.CreatedAt
 }
@@ -1803,7 +1890,7 @@ func (r *ReviewComment) SetAuthor(author *Reviewer) {
 
 // SetCreatedAt sets the CreatedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (r *ReviewComment) SetCreatedAt(createdAt string) {
+func (r *ReviewComment) SetCreatedAt(createdAt time.Time) {
 	r.CreatedAt = createdAt
 	r.require(reviewCommentFieldCreatedAt)
 }
@@ -1844,12 +1931,18 @@ func (r *ReviewComment) SetText(text string) {
 }
 
 func (r *ReviewComment) UnmarshalJSON(data []byte) error {
-	type unmarshaler ReviewComment
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed ReviewComment
+	var unmarshaler = struct {
+		embed
+		CreatedAt *internal.DateTime `json:"createdAt"`
+	}{
+		embed: embed(*r),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*r = ReviewComment(value)
+	*r = ReviewComment(unmarshaler.embed)
+	r.CreatedAt = unmarshaler.CreatedAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *r)
 	if err != nil {
 		return err
@@ -1870,8 +1963,10 @@ func (r *ReviewComment) MarshalJSON() ([]byte, error) {
 	type embed ReviewComment
 	var marshaler = struct {
 		embed
+		CreatedAt *internal.DateTime `json:"createdAt"`
 	}{
-		embed: embed(*r),
+		embed:     embed(*r),
+		CreatedAt: internal.NewDateTime(r.CreatedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, r.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -1898,7 +1993,9 @@ var (
 )
 
 type ReviewCommentResolved struct {
-	At string    `json:"at" url:"at"`
+	// When the thread was resolved, in UTC (ISO 8601).
+	At time.Time `json:"at" url:"at"`
+	// Who resolved the thread.
 	By *Reviewer `json:"by" url:"by"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -1908,9 +2005,9 @@ type ReviewCommentResolved struct {
 	rawJSON         json.RawMessage
 }
 
-func (r *ReviewCommentResolved) GetAt() string {
+func (r *ReviewCommentResolved) GetAt() time.Time {
 	if r == nil {
-		return ""
+		return time.Time{}
 	}
 	return r.At
 }
@@ -1940,7 +2037,7 @@ func (r *ReviewCommentResolved) require(field *big.Int) {
 
 // SetAt sets the At field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (r *ReviewCommentResolved) SetAt(at string) {
+func (r *ReviewCommentResolved) SetAt(at time.Time) {
 	r.At = at
 	r.require(reviewCommentResolvedFieldAt)
 }
@@ -1953,12 +2050,18 @@ func (r *ReviewCommentResolved) SetBy(by *Reviewer) {
 }
 
 func (r *ReviewCommentResolved) UnmarshalJSON(data []byte) error {
-	type unmarshaler ReviewCommentResolved
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed ReviewCommentResolved
+	var unmarshaler = struct {
+		embed
+		At *internal.DateTime `json:"at"`
+	}{
+		embed: embed(*r),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*r = ReviewCommentResolved(value)
+	*r = ReviewCommentResolved(unmarshaler.embed)
+	r.At = unmarshaler.At.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *r)
 	if err != nil {
 		return err
@@ -1972,8 +2075,10 @@ func (r *ReviewCommentResolved) MarshalJSON() ([]byte, error) {
 	type embed ReviewCommentResolved
 	var marshaler = struct {
 		embed
+		At *internal.DateTime `json:"at"`
 	}{
 		embed: embed(*r),
+		At:    internal.NewDateTime(r.At),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, r.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -2011,15 +2116,24 @@ var reviewLinkNullableFields = map[string]*big.Int{
 	"revokedAt": reviewLinkFieldRevokedAt,
 }
 
+// A link that shows one post to people without an account. Its address is given once, when it is made: Peal keeps only a hash of its token.
 type ReviewLink struct {
-	Access    ReviewLinkAccess `json:"access" url:"access"`
-	CreatedAt string           `json:"createdAt" url:"createdAt"`
-	CreatedBy *string          `json:"createdBy,omitempty" url:"createdBy,omitempty"`
-	ExpiresAt string           `json:"expiresAt" url:"expiresAt"`
-	ID        string           `json:"id" url:"id"`
-	PostID    string           `json:"postId" url:"postId"`
-	RevokedAt *string          `json:"revokedAt,omitempty" url:"revokedAt,omitempty"`
-	Status    ReviewLinkStatus `json:"status" url:"status"`
+	// What whoever opens the link may do.
+	Access ReviewLinkAccess `json:"access" url:"access"`
+	// When the link was made, in UTC (ISO 8601).
+	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
+	// The user id of the member who made the link. Null when an API key did.
+	CreatedBy *string `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// When the link stops working, in UTC (ISO 8601).
+	ExpiresAt time.Time `json:"expiresAt" url:"expiresAt"`
+	// The review link's id.
+	ID string `json:"id" url:"id"`
+	// The id of the post the link shows.
+	PostID string `json:"postId" url:"postId"`
+	// When a member revoked the link, in UTC (ISO 8601). Null while it is not revoked.
+	RevokedAt *time.Time `json:"revokedAt,omitempty" url:"revokedAt,omitempty"`
+	// Where the link stands.
+	Status ReviewLinkStatus `json:"status" url:"status"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2035,9 +2149,9 @@ func (r *ReviewLink) GetAccess() ReviewLinkAccess {
 	return r.Access
 }
 
-func (r *ReviewLink) GetCreatedAt() string {
+func (r *ReviewLink) GetCreatedAt() time.Time {
 	if r == nil {
-		return ""
+		return time.Time{}
 	}
 	return r.CreatedAt
 }
@@ -2049,9 +2163,9 @@ func (r *ReviewLink) GetCreatedBy() *string {
 	return r.CreatedBy
 }
 
-func (r *ReviewLink) GetExpiresAt() string {
+func (r *ReviewLink) GetExpiresAt() time.Time {
 	if r == nil {
-		return ""
+		return time.Time{}
 	}
 	return r.ExpiresAt
 }
@@ -2070,7 +2184,7 @@ func (r *ReviewLink) GetPostID() string {
 	return r.PostID
 }
 
-func (r *ReviewLink) GetRevokedAt() *string {
+func (r *ReviewLink) GetRevokedAt() *time.Time {
 	if r == nil {
 		return nil
 	}
@@ -2109,7 +2223,7 @@ func (r *ReviewLink) SetAccess(access ReviewLinkAccess) {
 
 // SetCreatedAt sets the CreatedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (r *ReviewLink) SetCreatedAt(createdAt string) {
+func (r *ReviewLink) SetCreatedAt(createdAt time.Time) {
 	r.CreatedAt = createdAt
 	r.require(reviewLinkFieldCreatedAt)
 }
@@ -2123,7 +2237,7 @@ func (r *ReviewLink) SetCreatedBy(createdBy *string) {
 
 // SetExpiresAt sets the ExpiresAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (r *ReviewLink) SetExpiresAt(expiresAt string) {
+func (r *ReviewLink) SetExpiresAt(expiresAt time.Time) {
 	r.ExpiresAt = expiresAt
 	r.require(reviewLinkFieldExpiresAt)
 }
@@ -2144,7 +2258,7 @@ func (r *ReviewLink) SetPostID(postID string) {
 
 // SetRevokedAt sets the RevokedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (r *ReviewLink) SetRevokedAt(revokedAt *string) {
+func (r *ReviewLink) SetRevokedAt(revokedAt *time.Time) {
 	r.RevokedAt = revokedAt
 	r.require(reviewLinkFieldRevokedAt)
 }
@@ -2157,12 +2271,22 @@ func (r *ReviewLink) SetStatus(status ReviewLinkStatus) {
 }
 
 func (r *ReviewLink) UnmarshalJSON(data []byte) error {
-	type unmarshaler ReviewLink
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed ReviewLink
+	var unmarshaler = struct {
+		embed
+		CreatedAt *internal.DateTime `json:"createdAt"`
+		ExpiresAt *internal.DateTime `json:"expiresAt"`
+		RevokedAt *internal.DateTime `json:"revokedAt,omitempty"`
+	}{
+		embed: embed(*r),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*r = ReviewLink(value)
+	*r = ReviewLink(unmarshaler.embed)
+	r.CreatedAt = unmarshaler.CreatedAt.Time()
+	r.ExpiresAt = unmarshaler.ExpiresAt.Time()
+	r.RevokedAt = unmarshaler.RevokedAt.TimePtr()
 	extraProperties, err := internal.ExtractExtraProperties(data, *r)
 	if err != nil {
 		return err
@@ -2183,8 +2307,14 @@ func (r *ReviewLink) MarshalJSON() ([]byte, error) {
 	type embed ReviewLink
 	var marshaler = struct {
 		embed
+		CreatedAt *internal.DateTime `json:"createdAt"`
+		ExpiresAt *internal.DateTime `json:"expiresAt"`
+		RevokedAt *internal.DateTime `json:"revokedAt,omitempty"`
 	}{
-		embed: embed(*r),
+		embed:     embed(*r),
+		CreatedAt: internal.NewDateTime(r.CreatedAt),
+		ExpiresAt: internal.NewDateTime(r.ExpiresAt),
+		RevokedAt: internal.NewOptionalDateTime(r.RevokedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, r.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -2205,6 +2335,7 @@ func (r *ReviewLink) String() string {
 	return fmt.Sprintf("%#v", r)
 }
 
+// What a review link lets whoever opens it do. `view`: see the post. `comment`: see it and comment. `approve`: see it, comment, and approve it or ask for changes.
 type ReviewLinkAccess string
 
 const (
@@ -2230,6 +2361,7 @@ func (r ReviewLinkAccess) Ptr() *ReviewLinkAccess {
 	return &r
 }
 
+// Where a review link stands. `active`: it works. `expired`: its time ran out. `revoked`: a member ended it.
 type ReviewLinkStatus string
 
 const (
@@ -2259,7 +2391,9 @@ var (
 	reviewSettingsFieldApprovalPolicy = big.NewInt(1 << 0)
 )
 
+// A workspace's review settings.
 type ReviewSettings struct {
+	// Which of the workspace's posts wait for an approval before they are scheduled.
 	ApprovalPolicy ApprovalPolicy `json:"approvalPolicy" url:"approvalPolicy"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -2358,14 +2492,22 @@ var reviewedChannelNullableFields = map[string]*big.Int{
 	"platform": reviewedChannelFieldPlatform,
 }
 
+// A post on one of its channels, as the channel will receive it.
 type ReviewedChannel struct {
-	ChannelID string           `json:"channelId" url:"channelId"`
-	FollowUps []*ReviewedPart  `json:"followUps" url:"followUps"`
-	Handle    *string          `json:"handle,omitempty" url:"handle,omitempty"`
-	Media     []*ReviewedMedia `json:"media,omitempty" url:"media,omitempty"`
-	Options   *TargetOptions   `json:"options,omitempty" url:"options,omitempty"`
-	Platform  *Platform        `json:"platform,omitempty" url:"platform,omitempty"`
-	Text      string           `json:"text" url:"text"`
+	// The channel's id.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The parts that follow the post on the channel, in order, as the channel will receive them. An approval covers them. Empty for a post of one part.
+	FollowUps []*ReviewedPart `json:"followUps" url:"followUps"`
+	// The account's name on its platform. Null once the channel was disconnected.
+	Handle *string `json:"handle,omitempty" url:"handle,omitempty"`
+	// The files the post shows on this channel in place of its own `media`, in order. An approval covers them. Left out where the channel shows the post's files.
+	Media []*ReviewedMedia `json:"media,omitempty" url:"media,omitempty"`
+	// What the post has on this channel that only its platform takes, such as a Pin's link and board, or a video's title and privacy. An approval covers them. Null where the platform takes none.
+	Options *TargetOptions `json:"options,omitempty" url:"options,omitempty"`
+	// The channel's platform. Null once the channel was disconnected.
+	Platform *Platform `json:"platform,omitempty" url:"platform,omitempty"`
+	// The post's text on this channel, as it will go out.
+	Text string `json:"text" url:"text"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2550,11 +2692,16 @@ var reviewedMediaNullableFields = map[string]*big.Int{
 	"url":  reviewedMediaFieldURL,
 }
 
+// An image, a video or a document (a PDF, on LinkedIn) a post shows, as a reviewer sees it.
 type ReviewedMedia struct {
-	AltText string     `json:"altText" url:"altText"`
-	Kind    *MediaKind `json:"kind,omitempty" url:"kind,omitempty"`
-	MediaID string     `json:"mediaId" url:"mediaId"`
-	URL     *string    `json:"url,omitempty" url:"url,omitempty"`
+	// The file's alt text. Empty when it has none; a document has none.
+	AltText string `json:"altText" url:"altText"`
+	// What kind of file it is. Null, as `url` is, for a file that cannot be shown.
+	Kind *MediaKind `json:"kind,omitempty" url:"kind,omitempty"`
+	// The id of the file in the workspace's media.
+	MediaID string `json:"mediaId" url:"mediaId"`
+	// An address that reads the file from the media store, for two hours. Null for a file that cannot be shown.
+	URL *string `json:"url,omitempty" url:"url,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2690,10 +2837,14 @@ var (
 	reviewedPartFieldText         = big.NewInt(1 << 2)
 )
 
+// A part that follows a post on a channel: a reply in its thread, or a comment under it, depending on the platform.
 type ReviewedPart struct {
-	DelaySeconds int              `json:"delaySeconds" url:"delaySeconds"`
-	Media        []*ReviewedMedia `json:"media" url:"media"`
-	Text         string           `json:"text" url:"text"`
+	// How many seconds the part waits after the part before it.
+	DelaySeconds int `json:"delaySeconds" url:"delaySeconds"`
+	// The files the part shows, in order.
+	Media []*ReviewedMedia `json:"media" url:"media"`
+	// The part's text.
+	Text string `json:"text" url:"text"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2816,11 +2967,16 @@ var reviewerNullableFields = map[string]*big.Int{
 	"userId": reviewerFieldUserID,
 }
 
+// Who commented on a post, or decided on its approval.
 type Reviewer struct {
-	Kind   ReviewerKind `json:"kind" url:"kind"`
-	LinkID *string      `json:"linkId,omitempty" url:"linkId,omitempty"`
-	Name   *string      `json:"name,omitempty" url:"name,omitempty"`
-	UserID *string      `json:"userId,omitempty" url:"userId,omitempty"`
+	// What kind of reviewer this is.
+	Kind ReviewerKind `json:"kind" url:"kind"`
+	// The id of the review link a visitor came through. Null for other reviewers, and to whoever reads through a review link.
+	LinkID *string `json:"linkId,omitempty" url:"linkId,omitempty"`
+	// A member's name, or the name a visitor gave. Null for an API key, for a member who is gone, and for a visitor's name once Peal no longer keeps it (24 months).
+	Name *string `json:"name,omitempty" url:"name,omitempty"`
+	// The member's user id. Null for other reviewers, for a member who is gone, and to whoever reads through a review link.
+	UserID *string `json:"userId,omitempty" url:"userId,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2950,6 +3106,7 @@ func (r *Reviewer) String() string {
 	return fmt.Sprintf("%#v", r)
 }
 
+// Who a reviewer is. `member`: a member of the workspace. `apiKey`: an API key of the workspace. `visitor`: someone without an account who came through a review link.
 type ReviewerKind string
 
 const (
@@ -2980,8 +3137,11 @@ var (
 	newCommentAnchorFieldSelection = big.NewInt(1 << 1)
 )
 
+// What the new thread is about: the post on one channel, or some words of its text there. Leave it out for a comment on the whole post, and for an answer.
 type NewCommentAnchor struct {
-	ChannelID string                     `json:"channelId" url:"channelId"`
+	// The id of one of the post's channels, whose version of the post the thread is about.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// Some words of the post's text on the channel. Leave it out for a thread about the post on that channel as a whole.
 	Selection *NewCommentAnchorSelection `json:"selection,omitempty" url:"selection,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -3082,9 +3242,12 @@ var (
 	newCommentAnchorSelectionFieldStart = big.NewInt(1 << 1)
 )
 
+// Some words of the post's text on the channel. Leave it out for a thread about the post on that channel as a whole.
 type NewCommentAnchorSelection struct {
+	// The words the thread is about, as the post's text on the channel holds them: 1 to 500 characters.
 	Quote string `json:"quote" url:"quote"`
-	Start int    `json:"start" url:"start"`
+	// Where the words start in the post's text on the channel, in UTF-16 code units from 0. The text must hold `quote` there.
+	Start int `json:"start" url:"start"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`

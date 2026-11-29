@@ -7,7 +7,10 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class AccountRestrictionOptionNeedsReconnect(UniversalBaseModel):
-    field: str
+    field: str = pydantic.Field()
+    """
+    The option refused until the channel is connected again, to grant what it needs.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

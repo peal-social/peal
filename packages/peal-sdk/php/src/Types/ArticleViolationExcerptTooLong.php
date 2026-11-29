@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class ArticleViolationExcerptTooLong extends JsonSerializableType
 {
     /**
-     * @var int $maximum
+     * @var int $maximum The longest excerpt Peal takes, in characters.
      */
     #[JsonProperty('maximum')]
     public int $maximum;

@@ -1,19 +1,26 @@
 pub use crate::prelude::*;
 
+/// Whether the workspace composes slide videos, with the service it chose for `composition` and its own key, and how many it may still ask for today.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AssistantSlideshowsStatus {
+    /// Whether slide videos can be composed: a service is chosen for `composition` and its key can be read. Clients hide them otherwise. It stays true without a payment method, when `paymentMethodRequired` says a request would be refused.
     #[serde(default)]
     pub available: bool,
+    /// How many the workspace may ask for each UTC day.
     #[serde(rename = "dailyLimit")]
     #[serde(default)]
     pub daily_limit: i64,
+    /// On a server that bills, whether the billing account needs a payment method first (CompositionNeedsPayment), so clients offer the upgrade instead. False elsewhere.
     #[serde(rename = "paymentMethodRequired")]
     #[serde(default)]
     pub payment_method_required: bool,
+    /// The service chosen for `composition`, or null when none is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider: Option<AiProvider>,
+    /// How many the workspace may still ask for today. Midnight UTC starts the count again.
     #[serde(default)]
     pub remaining: i64,
+    /// Whether the chosen service's connection is its sandbox, which watermarks every video.
     #[serde(default)]
     pub sandbox: bool,
 }

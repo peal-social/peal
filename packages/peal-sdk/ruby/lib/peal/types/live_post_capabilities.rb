@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What Peal can do to a post once it is live on a platform: delete it, or replace its text.
     class LivePostCapabilities < Internal::Types::Model
       field :edit, -> { Internal::Types::Boolean }, optional: false, nullable: false
 

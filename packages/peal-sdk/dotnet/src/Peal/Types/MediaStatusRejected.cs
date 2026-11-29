@@ -11,6 +11,9 @@ public record MediaStatusRejected : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// Why the stored file was refused.
+    /// </summary>
     [JsonPropertyName("reason")]
     public required RejectionReason Reason { get; set; }
 

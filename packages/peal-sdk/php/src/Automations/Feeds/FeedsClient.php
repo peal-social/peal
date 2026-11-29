@@ -127,7 +127,17 @@ class FeedsClient
      * ```php
      * $client->automations->feeds->create(
      *     new NewFeed([
-     *         'url' => 'url',
+     *         'attachPicture' => true,
+     *         'channelIds' => [
+     *             '019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e01',
+     *             '019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e02',
+     *         ],
+     *         'template' => <<<'EOT'
+     * New on the blog: {title}
+     *
+     * {link}
+     * EOT,
+     *         'url' => 'https://blog.example.com/feed.xml',
      *     ]),
      * );
      * ```
@@ -186,7 +196,12 @@ class FeedsClient
      * ```php
      * $client->automations->feeds->preview(
      *     new FeedPreviewRequest([
-     *         'url' => 'url',
+     *         'template' => <<<'EOT'
+     * New on the blog: {title}
+     *
+     * {link}
+     * EOT,
+     *         'url' => 'https://blog.example.com/feed.xml',
      *     ]),
      * );
      * ```
@@ -248,7 +263,7 @@ class FeedsClient
      * );
      * ```
      *
-     * @param string $feedId
+     * @param string $feedId The feed's id, as `automations.feeds.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -303,7 +318,7 @@ class FeedsClient
      * );
      * ```
      *
-     * @param string $feedId
+     * @param string $feedId The feed's id, as `automations.feeds.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -348,11 +363,13 @@ class FeedsClient
      * ```php
      * $client->automations->feeds->update(
      *     'feedId',
-     *     new FeedChange([]),
+     *     new FeedChange([
+     *         'status' => FeedChangeStatus::Paused->value,
+     *     ]),
      * );
      * ```
      *
-     * @param string $feedId
+     * @param string $feedId The feed's id, as `automations.feeds.list` answers it.
      * @param FeedChange $request
      * @param ?array{
      *   baseUrl?: string,
@@ -410,7 +427,7 @@ class FeedsClient
      * );
      * ```
      *
-     * @param string $feedId
+     * @param string $feedId The feed's id, as `automations.feeds.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The post, or the channel, already has a follow-up rule that has not ended (`ruleId`): change that one, or stop it
+    # first. Nothing was started.
     class FollowUpRuleTakenEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

@@ -5,6 +5,9 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Exception;
 
+/**
+ * What the assistant offers, for the person to accept or discard: a `text` that replaces the post's, or `hashtags` to add to it. Nothing of it is saved.
+ */
 class Suggestion extends JsonSerializableType
 {
     /**

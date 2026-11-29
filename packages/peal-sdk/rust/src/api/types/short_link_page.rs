@@ -1,12 +1,16 @@
 pub use crate::prelude::*;
 
+/// A page of the workspace's short links, with their clicks.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ShortLinkPage {
+    /// The page's short links, newest first.
     #[serde(default)]
     pub items: Vec<ShortLink>,
+    /// Pass it as `cursor` for the next page; null on the last one.
     #[serde(rename = "nextCursor")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
+    /// The days the clicks were counted over.
     #[serde(default)]
     pub period: ShortLinkPeriod,
 }

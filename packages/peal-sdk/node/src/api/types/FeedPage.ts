@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A page of the workspace's feeds, oldest first.
+ */
 export interface FeedPage {
+    /** The feeds of this page, oldest first. */
     items: Peal.Feed[];
+    /** Pass it as `cursor` for the next page; null on the last page. */
     nextCursor: string | null;
 }

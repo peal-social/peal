@@ -48,21 +48,33 @@ public final class NewPartnerKey {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
+     */
     @JsonProperty("expiresInDays")
     public Optional<Integer> getExpiresInDays() {
         return expiresInDays;
     }
 
+    /**
+     * @return The key's name, from 1 to 80 characters.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return What the key may do in each workspace the partner owns. Members, invitations, API keys and billing changes are refused (422).
+     */
     @JsonProperty("permissions")
     public List<Permission> getPermissions() {
         return permissions;
     }
 
+    /**
+     * @return What the key may do with those workspaces themselves.
+     */
     @JsonProperty("scopes")
     public List<PartnerScope> getScopes() {
         return scopes;
@@ -101,6 +113,9 @@ public final class NewPartnerKey {
     }
 
     public interface NameStage {
+        /**
+         * <p>The key's name, from 1 to 80 characters.</p>
+         */
         _FinalStage name(@NotNull String name);
 
         Builder from(NewPartnerKey other);
@@ -113,16 +128,25 @@ public final class NewPartnerKey {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.</p>
+         */
         _FinalStage expiresInDays(Optional<Integer> expiresInDays);
 
         _FinalStage expiresInDays(Integer expiresInDays);
 
+        /**
+         * <p>What the key may do in each workspace the partner owns. Members, invitations, API keys and billing changes are refused (422).</p>
+         */
         _FinalStage permissions(List<Permission> permissions);
 
         _FinalStage addPermissions(Permission permissions);
 
         _FinalStage addAllPermissions(List<Permission> permissions);
 
+        /**
+         * <p>What the key may do with those workspaces themselves.</p>
+         */
         _FinalStage scopes(List<PartnerScope> scopes);
 
         _FinalStage addScopes(PartnerScope scopes);
@@ -153,6 +177,10 @@ public final class NewPartnerKey {
             return this;
         }
 
+        /**
+         * <p>The key's name, from 1 to 80 characters.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public _FinalStage name(@NotNull String name) {
@@ -160,6 +188,10 @@ public final class NewPartnerKey {
             return this;
         }
 
+        /**
+         * <p>What the key may do with those workspaces themselves.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllScopes(List<PartnerScope> scopes) {
             if (scopes != null) {
@@ -168,12 +200,19 @@ public final class NewPartnerKey {
             return this;
         }
 
+        /**
+         * <p>What the key may do with those workspaces themselves.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addScopes(PartnerScope scopes) {
             this.scopes.add(scopes);
             return this;
         }
 
+        /**
+         * <p>What the key may do with those workspaces themselves.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "scopes", nulls = Nulls.SKIP)
         public _FinalStage scopes(List<PartnerScope> scopes) {
@@ -184,6 +223,10 @@ public final class NewPartnerKey {
             return this;
         }
 
+        /**
+         * <p>What the key may do in each workspace the partner owns. Members, invitations, API keys and billing changes are refused (422).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllPermissions(List<Permission> permissions) {
             if (permissions != null) {
@@ -192,12 +235,19 @@ public final class NewPartnerKey {
             return this;
         }
 
+        /**
+         * <p>What the key may do in each workspace the partner owns. Members, invitations, API keys and billing changes are refused (422).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addPermissions(Permission permissions) {
             this.permissions.add(permissions);
             return this;
         }
 
+        /**
+         * <p>What the key may do in each workspace the partner owns. Members, invitations, API keys and billing changes are refused (422).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "permissions", nulls = Nulls.SKIP)
         public _FinalStage permissions(List<Permission> permissions) {
@@ -208,12 +258,19 @@ public final class NewPartnerKey {
             return this;
         }
 
+        /**
+         * <p>How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage expiresInDays(Integer expiresInDays) {
             this.expiresInDays = Optional.ofNullable(expiresInDays);
             return this;
         }
 
+        /**
+         * <p>How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "expiresInDays", nulls = Nulls.SKIP)
         public _FinalStage expiresInDays(Optional<Integer> expiresInDays) {

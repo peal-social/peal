@@ -1,27 +1,36 @@
 pub use crate::prelude::*;
 
+/// A TikTok creator's posting settings, fresh from TikTok, which a client shows before a post as TikTok's content sharing guidelines ask.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct TikTokCreator {
+    /// The address of the creator's avatar on TikTok. Null when TikTok gives none.
     #[serde(rename = "avatarUrl")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub avatar_url: Option<String>,
+    /// Whether comments are off in the creator's settings: show the box off, greyed.
     #[serde(rename = "commentDisabled")]
     #[serde(default)]
     pub comment_disabled: bool,
+    /// Whether Duets are off, as on every private account. Photo posts have none.
     #[serde(rename = "duetDisabled")]
     #[serde(default)]
     pub duet_disabled: bool,
+    /// The longest video the creator may post, in milliseconds. Null when TikTok does not say.
     #[serde(rename = "maxVideoDurationMs")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_video_duration_ms: Option<i64>,
+    /// The creator's nickname, which the post goes out as.
     #[serde(default)]
     pub nickname: String,
+    /// The audiences the account offers. There is no default: the creator picks one.
     #[serde(rename = "privacyLevels")]
     #[serde(default)]
     pub privacy_levels: Vec<TikTokPrivacyLevel>,
+    /// Whether Stitches are off, as on every private account. Photo posts have none.
     #[serde(rename = "stitchDisabled")]
     #[serde(default)]
     pub stitch_disabled: bool,
+    /// The creator's username on TikTok.
     #[serde(default)]
     pub username: String,
 }

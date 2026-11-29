@@ -2,11 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * A change that moves an endpoint with headers to another origin (scheme,
- * host or port) while keeping a header's value: the values were given for
- * the old origin, and Peal never sends them to another. Nothing was saved.
- */
 export class WebhookHeaderValuesRequired extends Schema.TaggedError<WebhookHeaderValuesRequired>()(
   "WebhookHeaderValuesRequired",
   { ...errorEnvelope },

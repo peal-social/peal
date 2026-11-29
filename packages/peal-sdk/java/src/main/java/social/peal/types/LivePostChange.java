@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -28,7 +29,7 @@ public final class LivePostChange {
 
     private final Optional<String> code;
 
-    private final Optional<String> finishedAt;
+    private final Optional<OffsetDateTime> finishedAt;
 
     private final String id;
 
@@ -38,7 +39,7 @@ public final class LivePostChange {
 
     private final String postId;
 
-    private final String requestedAt;
+    private final OffsetDateTime requestedAt;
 
     private final LivePostChangeStatus status;
 
@@ -49,12 +50,12 @@ public final class LivePostChange {
     private LivePostChange(
             Optional<Boolean> alreadyGone,
             Optional<String> code,
-            Optional<String> finishedAt,
+            Optional<OffsetDateTime> finishedAt,
             String id,
             LivePostChangeKind kind,
             int partsLeft,
             String postId,
-            String requestedAt,
+            OffsetDateTime requestedAt,
             LivePostChangeStatus status,
             String targetId,
             Map<String, Object> additionalProperties) {
@@ -71,11 +72,17 @@ public final class LivePostChange {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return True when the platform no longer had a part, as when it was deleted there before. Left out until a part was found so.
+     */
     @JsonProperty("alreadyGone")
     public Optional<Boolean> getAlreadyGone() {
         return alreadyGone;
     }
 
+    /**
+     * @return Why it failed: <code>unavailable</code>, <code>rateLimited</code>, <code>channelUnavailable</code>, or the platform's own code, such as <code>postGone</code> when the platform no longer has the post. Null unless its status is <code>failed</code>.
+     */
     @JsonIgnore
     public Optional<String> getCode() {
         if (code == null) {
@@ -84,44 +91,68 @@ public final class LivePostChange {
         return code;
     }
 
+    /**
+     * @return When it ended, done or failed, in UTC (ISO 8601). Null while it is pending.
+     */
     @JsonIgnore
-    public Optional<String> getFinishedAt() {
+    public Optional<OffsetDateTime> getFinishedAt() {
         if (finishedAt == null) {
             return Optional.empty();
         }
         return finishedAt;
     }
 
+    /**
+     * @return The change's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return What the change does.
+     */
     @JsonProperty("kind")
     public LivePostChangeKind getKind() {
         return kind;
     }
 
+    /**
+     * @return How many parts are still to delete, or to edit: 0 once done. An edit has 1 until it is done.
+     */
     @JsonProperty("partsLeft")
     public int getPartsLeft() {
         return partsLeft;
     }
 
+    /**
+     * @return The post's id.
+     */
     @JsonProperty("postId")
     public String getPostId() {
         return postId;
     }
 
+    /**
+     * @return When the change was asked for, in UTC (ISO 8601).
+     */
     @JsonProperty("requestedAt")
-    public String getRequestedAt() {
+    public OffsetDateTime getRequestedAt() {
         return requestedAt;
     }
 
+    /**
+     * @return Where the change stands.
+     */
     @JsonProperty("status")
     public LivePostChangeStatus getStatus() {
         return status;
     }
 
+    /**
+     * @return The id of the post's target on the channel it changes.
+     */
     @JsonProperty("targetId")
     public String getTargetId() {
         return targetId;
@@ -135,7 +166,7 @@ public final class LivePostChange {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("finishedAt")
-    private Optional<String> _getFinishedAt() {
+    private Optional<OffsetDateTime> _getFinishedAt() {
         return finishedAt;
     }
 
@@ -188,32 +219,53 @@ public final class LivePostChange {
     }
 
     public interface IdStage {
+        /**
+         * <p>The change's id.</p>
+         */
         KindStage id(@NotNull String id);
 
         Builder from(LivePostChange other);
     }
 
     public interface KindStage {
+        /**
+         * <p>What the change does.</p>
+         */
         PartsLeftStage kind(@NotNull LivePostChangeKind kind);
     }
 
     public interface PartsLeftStage {
+        /**
+         * <p>How many parts are still to delete, or to edit: 0 once done. An edit has 1 until it is done.</p>
+         */
         PostIdStage partsLeft(int partsLeft);
     }
 
     public interface PostIdStage {
+        /**
+         * <p>The post's id.</p>
+         */
         RequestedAtStage postId(@NotNull String postId);
     }
 
     public interface RequestedAtStage {
-        StatusStage requestedAt(@NotNull String requestedAt);
+        /**
+         * <p>When the change was asked for, in UTC (ISO 8601).</p>
+         */
+        StatusStage requestedAt(@NotNull OffsetDateTime requestedAt);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Where the change stands.</p>
+         */
         TargetIdStage status(@NotNull LivePostChangeStatus status);
     }
 
     public interface TargetIdStage {
+        /**
+         * <p>The id of the post's target on the channel it changes.</p>
+         */
         _FinalStage targetId(@NotNull String targetId);
     }
 
@@ -224,21 +276,30 @@ public final class LivePostChange {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>True when the platform no longer had a part, as when it was deleted there before. Left out until a part was found so.</p>
+         */
         _FinalStage alreadyGone(Optional<Boolean> alreadyGone);
 
         _FinalStage alreadyGone(Boolean alreadyGone);
 
+        /**
+         * <p>Why it failed: <code>unavailable</code>, <code>rateLimited</code>, <code>channelUnavailable</code>, or the platform's own code, such as <code>postGone</code> when the platform no longer has the post. Null unless its status is <code>failed</code>.</p>
+         */
         _FinalStage code(Optional<String> code);
 
         _FinalStage code(String code);
 
         _FinalStage code(Nullable<String> code);
 
-        _FinalStage finishedAt(Optional<String> finishedAt);
+        /**
+         * <p>When it ended, done or failed, in UTC (ISO 8601). Null while it is pending.</p>
+         */
+        _FinalStage finishedAt(Optional<OffsetDateTime> finishedAt);
 
-        _FinalStage finishedAt(String finishedAt);
+        _FinalStage finishedAt(OffsetDateTime finishedAt);
 
-        _FinalStage finishedAt(Nullable<String> finishedAt);
+        _FinalStage finishedAt(Nullable<OffsetDateTime> finishedAt);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -259,13 +320,13 @@ public final class LivePostChange {
 
         private String postId;
 
-        private String requestedAt;
+        private OffsetDateTime requestedAt;
 
         private LivePostChangeStatus status;
 
         private String targetId;
 
-        private Optional<String> finishedAt = Optional.empty();
+        private Optional<OffsetDateTime> finishedAt = Optional.empty();
 
         private Optional<String> code = Optional.empty();
 
@@ -290,6 +351,10 @@ public final class LivePostChange {
             return this;
         }
 
+        /**
+         * <p>The change's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public KindStage id(@NotNull String id) {
@@ -297,6 +362,10 @@ public final class LivePostChange {
             return this;
         }
 
+        /**
+         * <p>What the change does.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("kind")
         public PartsLeftStage kind(@NotNull LivePostChangeKind kind) {
@@ -304,6 +373,10 @@ public final class LivePostChange {
             return this;
         }
 
+        /**
+         * <p>How many parts are still to delete, or to edit: 0 once done. An edit has 1 until it is done.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("partsLeft")
         public PostIdStage partsLeft(int partsLeft) {
@@ -311,6 +384,10 @@ public final class LivePostChange {
             return this;
         }
 
+        /**
+         * <p>The post's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("postId")
         public RequestedAtStage postId(@NotNull String postId) {
@@ -318,13 +395,21 @@ public final class LivePostChange {
             return this;
         }
 
+        /**
+         * <p>When the change was asked for, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("requestedAt")
-        public StatusStage requestedAt(@NotNull String requestedAt) {
+        public StatusStage requestedAt(@NotNull OffsetDateTime requestedAt) {
             this.requestedAt = Objects.requireNonNull(requestedAt, "requestedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>Where the change stands.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public TargetIdStage status(@NotNull LivePostChangeStatus status) {
@@ -332,6 +417,10 @@ public final class LivePostChange {
             return this;
         }
 
+        /**
+         * <p>The id of the post's target on the channel it changes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("targetId")
         public _FinalStage targetId(@NotNull String targetId) {
@@ -339,8 +428,12 @@ public final class LivePostChange {
             return this;
         }
 
+        /**
+         * <p>When it ended, done or failed, in UTC (ISO 8601). Null while it is pending.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage finishedAt(Nullable<String> finishedAt) {
+        public _FinalStage finishedAt(Nullable<OffsetDateTime> finishedAt) {
             if (finishedAt.isNull()) {
                 this.finishedAt = null;
             } else if (finishedAt.isEmpty()) {
@@ -351,19 +444,30 @@ public final class LivePostChange {
             return this;
         }
 
+        /**
+         * <p>When it ended, done or failed, in UTC (ISO 8601). Null while it is pending.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage finishedAt(String finishedAt) {
+        public _FinalStage finishedAt(OffsetDateTime finishedAt) {
             this.finishedAt = Optional.ofNullable(finishedAt);
             return this;
         }
 
+        /**
+         * <p>When it ended, done or failed, in UTC (ISO 8601). Null while it is pending.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "finishedAt", nulls = Nulls.SKIP)
-        public _FinalStage finishedAt(Optional<String> finishedAt) {
+        public _FinalStage finishedAt(Optional<OffsetDateTime> finishedAt) {
             this.finishedAt = finishedAt;
             return this;
         }
 
+        /**
+         * <p>Why it failed: <code>unavailable</code>, <code>rateLimited</code>, <code>channelUnavailable</code>, or the platform's own code, such as <code>postGone</code> when the platform no longer has the post. Null unless its status is <code>failed</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(Nullable<String> code) {
             if (code.isNull()) {
@@ -376,12 +480,19 @@ public final class LivePostChange {
             return this;
         }
 
+        /**
+         * <p>Why it failed: <code>unavailable</code>, <code>rateLimited</code>, <code>channelUnavailable</code>, or the platform's own code, such as <code>postGone</code> when the platform no longer has the post. Null unless its status is <code>failed</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(String code) {
             this.code = Optional.ofNullable(code);
             return this;
         }
 
+        /**
+         * <p>Why it failed: <code>unavailable</code>, <code>rateLimited</code>, <code>channelUnavailable</code>, or the platform's own code, such as <code>postGone</code> when the platform no longer has the post. Null unless its status is <code>failed</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "code", nulls = Nulls.SKIP)
         public _FinalStage code(Optional<String> code) {
@@ -389,12 +500,19 @@ public final class LivePostChange {
             return this;
         }
 
+        /**
+         * <p>True when the platform no longer had a part, as when it was deleted there before. Left out until a part was found so.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage alreadyGone(Boolean alreadyGone) {
             this.alreadyGone = Optional.ofNullable(alreadyGone);
             return this;
         }
 
+        /**
+         * <p>True when the platform no longer had a part, as when it was deleted there before. Left out until a part was found so.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "alreadyGone", nulls = Nulls.SKIP)
         public _FinalStage alreadyGone(Optional<Boolean> alreadyGone) {

@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What a boost as asked would commit at most, and the room the ad account has for it, in the account's currency's
+    # minor units. Nothing is reserved.
     class BoostQuote < Internal::Types::Model
       field :cap_room, -> { Integer }, optional: false, nullable: true, api_name: "capRoom"
 

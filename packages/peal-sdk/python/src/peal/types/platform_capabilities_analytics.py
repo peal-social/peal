@@ -11,17 +11,45 @@ from .platform_capabilities_analytics_post_counts_item import PlatformCapabiliti
 
 
 class PlatformCapabilitiesAnalytics(UniversalBaseModel):
+    """
+    What Peal reads of the posts and the account there.
+    """
+
     account_numbers: typing_extensions.Annotated[
         typing.List[PlatformCapabilitiesAnalyticsAccountNumbersItem],
         FieldMetadata(alias="accountNumbers"),
-        pydantic.Field(alias="accountNumbers"),
+        pydantic.Field(
+            alias="accountNumbers",
+            description="The numbers of the account Peal reads day by day. Empty where it reads none; a number left out is one the platform does not give.",
+        ),
     ]
-    per_post: typing_extensions.Annotated[bool, FieldMetadata(alias="perPost"), pydantic.Field(alias="perPost")]
+    """
+    The numbers of the account Peal reads day by day. Empty where it reads none; a number left out is one the platform does not give.
+    """
+
+    per_post: typing_extensions.Annotated[
+        bool,
+        FieldMetadata(alias="perPost"),
+        pydantic.Field(
+            alias="perPost",
+            description="Whether Peal reads the counts of each post published there: for a platform, on any of its channels; for a channel, on that one (a LinkedIn company page, not a profile).",
+        ),
+    ]
+    """
+    Whether Peal reads the counts of each post published there: for a platform, on any of its channels; for a channel, on that one (a LinkedIn company page, not a profile).
+    """
+
     post_counts: typing_extensions.Annotated[
         typing.List[PlatformCapabilitiesAnalyticsPostCountsItem],
         FieldMetadata(alias="postCounts"),
-        pydantic.Field(alias="postCounts"),
+        pydantic.Field(
+            alias="postCounts",
+            description="The counts Peal reads of each post there. Empty where it reads none; a count left out is one the platform does not give.",
+        ),
     ]
+    """
+    The counts Peal reads of each post there. Empty where it reads none; a count left out is one the platform does not give.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

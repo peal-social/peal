@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Under which licence a YouTube video is published. `youtube`: the standard YouTube licence. `creativeCommon`: Creative Commons.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum YouTubeLicense {

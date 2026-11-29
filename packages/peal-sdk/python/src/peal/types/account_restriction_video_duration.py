@@ -9,7 +9,14 @@ from ..core.serialization import FieldMetadata
 
 
 class AccountRestrictionVideoDuration(UniversalBaseModel):
-    maximum_ms: typing_extensions.Annotated[int, FieldMetadata(alias="maximumMs"), pydantic.Field(alias="maximumMs")]
+    maximum_ms: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="maximumMs"),
+        pydantic.Field(alias="maximumMs", description="The longest video the account may post, in milliseconds."),
+    ]
+    """
+    The longest video the account may post, in milliseconds.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

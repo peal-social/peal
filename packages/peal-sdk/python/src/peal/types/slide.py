@@ -10,9 +10,31 @@ from .slide_motion import SlideMotion
 
 
 class Slide(UniversalBaseModel):
-    caption: typing.Optional[str] = None
-    media_id: typing_extensions.Annotated[str, FieldMetadata(alias="mediaId"), pydantic.Field(alias="mediaId")]
-    motion: typing.Optional[SlideMotion] = None
+    """
+    One slide of a slide video: an image, with an optional caption and motion.
+    """
+
+    caption: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    A line shown over the bottom of the slide, white on a dark band, as plain text, 120 characters at most. Left out or blank, none.
+    """
+
+    media_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="mediaId"),
+        pydantic.Field(
+            alias="mediaId",
+            description="The id of a ready JPEG or PNG image of the workspace's library, as `media.list` answers it.",
+        ),
+    ]
+    """
+    The id of a ready JPEG or PNG image of the workspace's library, as `media.list` answers it.
+    """
+
+    motion: typing.Optional[SlideMotion] = pydantic.Field(default=None)
+    """
+    How the slide moves. Left out, `none`.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

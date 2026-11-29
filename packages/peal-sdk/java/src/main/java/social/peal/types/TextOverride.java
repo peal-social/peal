@@ -41,16 +41,25 @@ public final class TextOverride {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The channel's id, as <code>channels.list</code> answers it. The post must go to it.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The images and videos the part shows on this channel instead of its own, in order, 20 at most, each file once. An empty list shows none there. Left out, the channel shows the part's own media, and Peal answers it only on an override that gives some.
+     */
     @JsonProperty("media")
     public Optional<List<MediaAttachment>> getMedia() {
         return media;
     }
 
+    /**
+     * @return The text the part has on this channel, 65536 characters at most, never empty. To give a channel media alone, send the post's text here: it then stays the channel's text when the post's text changes.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -86,12 +95,18 @@ public final class TextOverride {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it. The post must go to it.</p>
+         */
         TextStage channelId(@NotNull String channelId);
 
         Builder from(TextOverride other);
     }
 
     public interface TextStage {
+        /**
+         * <p>The text the part has on this channel, 65536 characters at most, never empty. To give a channel media alone, send the post's text here: it then stays the channel's text when the post's text changes.</p>
+         */
         _FinalStage text(@NotNull String text);
     }
 
@@ -102,6 +117,9 @@ public final class TextOverride {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The images and videos the part shows on this channel instead of its own, in order, 20 at most, each file once. An empty list shows none there. Left out, the channel shows the part's own media, and Peal answers it only on an override that gives some.</p>
+         */
         _FinalStage media(Optional<List<MediaAttachment>> media);
 
         _FinalStage media(List<MediaAttachment> media);
@@ -127,6 +145,10 @@ public final class TextOverride {
             return this;
         }
 
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it. The post must go to it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public TextStage channelId(@NotNull String channelId) {
@@ -134,6 +156,10 @@ public final class TextOverride {
             return this;
         }
 
+        /**
+         * <p>The text the part has on this channel, 65536 characters at most, never empty. To give a channel media alone, send the post's text here: it then stays the channel's text when the post's text changes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -141,12 +167,19 @@ public final class TextOverride {
             return this;
         }
 
+        /**
+         * <p>The images and videos the part shows on this channel instead of its own, in order, 20 at most, each file once. An empty list shows none there. Left out, the channel shows the part's own media, and Peal answers it only on an override that gives some.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage media(List<MediaAttachment> media) {
             this.media = Optional.ofNullable(media);
             return this;
         }
 
+        /**
+         * <p>The images and videos the part shows on this channel instead of its own, in order, 20 at most, each file once. An empty list shows none there. Left out, the channel shows the part's own media, and Peal answers it only on an override that gives some.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "media", nulls = Nulls.SKIP)
         public _FinalStage media(Optional<List<MediaAttachment>> media) {

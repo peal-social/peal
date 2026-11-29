@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Whether what a rule sends was approved. `notNeeded`: whoever wrote it publishes without an approval. `pending`: it waits for a member who approves posts to approve it. `approved`: a member approved it.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FollowUpApprovalState {

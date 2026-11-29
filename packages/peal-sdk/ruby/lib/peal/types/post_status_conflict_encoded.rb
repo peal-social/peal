@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The post's status does not allow this: only a draft is edited or given channels, and a post that finished or was
+    # cancelled stays as it is. `status` is the status it has.
     class PostStatusConflictEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::PostStatusConflictEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A page of the workspace's articles, newest first.
+ */
 export interface ArticlePage {
+    /** The page's articles, newest first. */
     items: Peal.Article[];
+    /** The cursor of the next page, to pass as `cursor`. Null on the last page. */
     nextCursor: string | null;
 }

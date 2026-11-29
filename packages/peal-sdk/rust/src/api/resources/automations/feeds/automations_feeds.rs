@@ -17,6 +17,8 @@ impl FeedsClient {
     ///
     /// # Arguments
     ///
+    /// * `cursor` - Where the page starts: the `nextCursor` of the page before. The first page when left out.
+    /// * `limit` - How many feeds to answer, from 1 to 100. 50 when left out.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -100,13 +102,16 @@ impl FeedsClient {
     ///         .feeds
     ///         .create(
     ///             &NewFeed {
-    ///                 url: "url".to_string(),
-    ///                 attach_picture: None,
-    ///                 channel_ids: None,
+    ///                 attach_picture: Some(true),
+    ///                 channel_ids: Some(vec![
+    ///                     "019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e01".to_string(),
+    ///                     "019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e02".to_string(),
+    ///                 ]),
+    ///                 template: Some("New on the blog: {title}\n\n{link}".to_string()),
+    ///                 url: "https://blog.example.com/feed.xml".to_string(),
     ///                 channel_set_id: None,
     ///                 mode: None,
     ///                 queue_id: None,
-    ///                 template: None,
     ///             },
     ///             None,
     ///         )
@@ -164,8 +169,8 @@ impl FeedsClient {
     ///         .feeds
     ///         .preview(
     ///             &FeedPreviewRequest {
-    ///                 url: "url".to_string(),
-    ///                 template: None,
+    ///                 template: Some("New on the blog: {title}\n\n{link}".to_string()),
+    ///                 url: "https://blog.example.com/feed.xml".to_string(),
     ///             },
     ///             None,
     ///         )
@@ -200,6 +205,7 @@ impl FeedsClient {
     ///
     /// # Arguments
     ///
+    /// * `feed_id` - The feed's id, as `automations.feeds.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -252,6 +258,7 @@ impl FeedsClient {
     ///
     /// # Arguments
     ///
+    /// * `feed_id` - The feed's id, as `automations.feeds.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -304,6 +311,7 @@ impl FeedsClient {
     ///
     /// # Arguments
     ///
+    /// * `feed_id` - The feed's id, as `automations.feeds.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -328,6 +336,7 @@ impl FeedsClient {
     ///         .update(
     ///             &"feedId".to_string(),
     ///             &FeedChange {
+    ///                 status: Some(FeedChangeStatus::Paused),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -364,6 +373,7 @@ impl FeedsClient {
     ///
     /// # Arguments
     ///
+    /// * `feed_id` - The feed's id, as `automations.feeds.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

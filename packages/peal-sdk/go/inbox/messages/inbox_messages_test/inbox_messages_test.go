@@ -140,7 +140,7 @@ func TestInboxMessagesSendWithWireMock(
 	)
 	request := &inbox.NewInboxMessage{
 		ConversationID: "conversationId",
-		Text:           "text",
+		Text:           "Hi Alex, the order ships tomorrow.",
 	}
 	_, invocationErr := client.Inbox.Messages.Send(
 		context.TODO(),
@@ -166,8 +166,8 @@ func TestInboxMessagesSendPrivateReplyWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &inbox.NewInboxPrivateReply{
-		CommentID: "commentId",
-		Text:      "text",
+		CommentID: "019a4c30-4e5f-7a57-9b6c-0d5e7f2a8b4c",
+		Text:      "Thanks for asking. Here is the link: https://example.com/tasting",
 	}
 	_, invocationErr := client.Inbox.Messages.SendPrivateReply(
 		context.TODO(),
@@ -323,7 +323,7 @@ func TestInboxMessagesSetApplicationWithWireMock(
 	)
 	request := &inbox.SetApplicationMessagesRequest{
 		Allowed:  true,
-		ClientID: "clientId",
+		ClientID: "example-assistant",
 	}
 	_, invocationErr := client.Inbox.Messages.SetApplication(
 		context.TODO(),

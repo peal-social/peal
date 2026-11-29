@@ -30,6 +30,9 @@ public final class AiCapabilityModels {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Every use, chosen or not, in the order <code>AiCapability</code> lists them.
+     */
     @JsonProperty("models")
     public List<AiCapabilityModel> getModels() {
         return models;
@@ -77,6 +80,9 @@ public final class AiCapabilityModels {
             return this;
         }
 
+        /**
+         * <p>Every use, chosen or not, in the order <code>AiCapability</code> lists them.</p>
+         */
         @JsonSetter(value = "models", nulls = Nulls.SKIP)
         public Builder models(List<AiCapabilityModel> models) {
             this.models.clear();

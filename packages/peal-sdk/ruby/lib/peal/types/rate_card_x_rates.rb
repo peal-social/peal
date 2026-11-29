@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # X's published pay-per-use rates, in thousandths of a dollar.
     class RateCardXRates < Internal::Types::Model
       field :dm_create, -> { Integer }, optional: false, nullable: false, api_name: "dmCreate"
 

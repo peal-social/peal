@@ -11,6 +11,10 @@ from ..core.serialization import FieldMetadata
 
 
 class OptionConstraint_NeedsOneOf(UniversalBaseModel):
+    """
+    A rule between two options of a platform. `needsOneOf`: when the yes-or-no `field` is true, one of `oneOf` must be true too. `notWith`: when `field` is true, `other` must not have `value`. `neededWith`: `field` is needed while `other` has one of `values`. `onlyWith`: `field` is refused unless `other` has one of `values`.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["needsOneOf"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "needsOneOf"
@@ -28,6 +32,10 @@ class OptionConstraint_NeedsOneOf(UniversalBaseModel):
 
 
 class OptionConstraint_NotWith(UniversalBaseModel):
+    """
+    A rule between two options of a platform. `needsOneOf`: when the yes-or-no `field` is true, one of `oneOf` must be true too. `notWith`: when `field` is true, `other` must not have `value`. `neededWith`: `field` is needed while `other` has one of `values`. `onlyWith`: `field` is refused unless `other` has one of `values`.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["notWith"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "notWith"
@@ -46,6 +54,10 @@ class OptionConstraint_NotWith(UniversalBaseModel):
 
 
 class OptionConstraint_NeededWith(UniversalBaseModel):
+    """
+    A rule between two options of a platform. `needsOneOf`: when the yes-or-no `field` is true, one of `oneOf` must be true too. `notWith`: when `field` is true, `other` must not have `value`. `neededWith`: `field` is needed while `other` has one of `values`. `onlyWith`: `field` is refused unless `other` has one of `values`.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["neededWith"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "neededWith"
@@ -64,6 +76,10 @@ class OptionConstraint_NeededWith(UniversalBaseModel):
 
 
 class OptionConstraint_OnlyWith(UniversalBaseModel):
+    """
+    A rule between two options of a platform. `needsOneOf`: when the yes-or-no `field` is true, one of `oneOf` must be true too. `notWith`: when `field` is true, `other` must not have `value`. `neededWith`: `field` is needed while `other` has one of `values`. `onlyWith`: `field` is refused unless `other` has one of `values`.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["onlyWith"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "onlyWith"

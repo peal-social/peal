@@ -38,16 +38,25 @@ public final class PostWarningQueueChannelsDropped {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ids of the channels left out, which are no longer connected.
+     */
     @JsonProperty("channelIds")
     public List<String> getChannelIds() {
         return channelIds;
     }
 
+    /**
+     * @return The id of the queue they belong to.
+     */
     @JsonProperty("queueId")
     public String getQueueId() {
         return queueId;
     }
 
+    /**
+     * @return The queue's name.
+     */
     @JsonProperty("queueName")
     public String getQueueName() {
         return queueName;
@@ -85,12 +94,18 @@ public final class PostWarningQueueChannelsDropped {
     }
 
     public interface QueueIdStage {
+        /**
+         * <p>The id of the queue they belong to.</p>
+         */
         QueueNameStage queueId(@NotNull String queueId);
 
         Builder from(PostWarningQueueChannelsDropped other);
     }
 
     public interface QueueNameStage {
+        /**
+         * <p>The queue's name.</p>
+         */
         _FinalStage queueName(@NotNull String queueName);
     }
 
@@ -101,6 +116,9 @@ public final class PostWarningQueueChannelsDropped {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The ids of the channels left out, which are no longer connected.</p>
+         */
         _FinalStage channelIds(List<String> channelIds);
 
         _FinalStage addChannelIds(String channelIds);
@@ -128,6 +146,10 @@ public final class PostWarningQueueChannelsDropped {
             return this;
         }
 
+        /**
+         * <p>The id of the queue they belong to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("queueId")
         public QueueNameStage queueId(@NotNull String queueId) {
@@ -135,6 +157,10 @@ public final class PostWarningQueueChannelsDropped {
             return this;
         }
 
+        /**
+         * <p>The queue's name.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("queueName")
         public _FinalStage queueName(@NotNull String queueName) {
@@ -142,6 +168,10 @@ public final class PostWarningQueueChannelsDropped {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels left out, which are no longer connected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllChannelIds(List<String> channelIds) {
             if (channelIds != null) {
@@ -150,12 +180,19 @@ public final class PostWarningQueueChannelsDropped {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels left out, which are no longer connected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addChannelIds(String channelIds) {
             this.channelIds.add(channelIds);
             return this;
         }
 
+        /**
+         * <p>The ids of the channels left out, which are no longer connected.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelIds", nulls = Nulls.SKIP)
         public _FinalStage channelIds(List<String> channelIds) {

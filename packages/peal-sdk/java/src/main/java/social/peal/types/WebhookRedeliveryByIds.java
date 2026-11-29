@@ -30,6 +30,9 @@ public final class WebhookRedeliveryByIds {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ids of the deliveries to send again, from 1 to 100.
+     */
     @JsonProperty("deliveryIds")
     public List<String> getDeliveryIds() {
         return deliveryIds;
@@ -77,6 +80,9 @@ public final class WebhookRedeliveryByIds {
             return this;
         }
 
+        /**
+         * <p>The ids of the deliveries to send again, from 1 to 100.</p>
+         */
         @JsonSetter(value = "deliveryIds", nulls = Nulls.SKIP)
         public Builder deliveryIds(List<String> deliveryIds) {
             this.deliveryIds.clear();

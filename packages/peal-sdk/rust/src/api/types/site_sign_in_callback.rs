@@ -2,10 +2,13 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct SiteSignInCallback {
+    /// The `code` query parameter the platform added, when the sign-in went through. 2048 characters at most.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// The `error` query parameter the platform added, when the sign-in did not go through. 256 characters at most.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// The `state` query parameter, which names the sign-in. 1 to 256 characters.
     #[serde(default)]
     pub state: String,
 }

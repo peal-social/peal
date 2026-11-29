@@ -77,11 +77,17 @@ public final class PlatformCapabilities {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What Peal reads of the posts and the account there.
+     */
     @JsonProperty("analytics")
     public PlatformCapabilitiesAnalytics getAnalytics() {
         return analytics;
     }
 
+    /**
+     * @return The parts a post may have there after its first. Null when the platform, or this server, takes a post alone: a post with more parts is refused there when it is scheduled (<code>tooManyParts</code>).
+     */
     @JsonIgnore
     public Optional<FollowUpCapabilities> getFollowUps() {
         if (followUps == null) {
@@ -90,46 +96,73 @@ public final class PlatformCapabilities {
         return followUps;
     }
 
+    /**
+     * @return What Peal can do to a post once it is live there.
+     */
     @JsonProperty("livePost")
     public LivePostCapabilities getLivePost() {
         return livePost;
     }
 
+    /**
+     * @return What the platform tells about an account, for the options that refer to it. Run one with <code>channels.lookups.run</code>.
+     */
     @JsonProperty("lookups")
     public List<LookupDescription> getLookups() {
         return lookups;
     }
 
+    /**
+     * @return What a feed post takes of images and videos there.
+     */
     @JsonProperty("media")
     public MediaCapabilities getMedia() {
         return media;
     }
 
+    /**
+     * @return The fields of a draft's <code>options</code> on a channel of this platform, and the rules between them. Both empty where the platform takes no options.
+     */
     @JsonProperty("options")
     public PlatformCapabilitiesOptions getOptions() {
         return options;
     }
 
+    /**
+     * @return The platform described.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return The poll a post may ask there with its first part. Left out where Peal sends no poll: a post asking one is refused there (<code>pollNotSupported</code>).
+     */
     @JsonProperty("poll")
     public Optional<PollCapabilities> getPoll() {
         return poll;
     }
 
+    /**
+     * @return The kinds of post whose rules differ from a feed post's there (an Instagram story, a Facebook story or reel), each chosen by the options' <code>format</code>. Left out where the platform has none.
+     */
     @JsonProperty("postFormats")
     public Optional<List<PostFormatCapabilities>> getPostFormats() {
         return postFormats;
     }
 
+    /**
+     * @return What the platform takes of a post's text.
+     */
     @JsonProperty("text")
     public TextCapabilities getText() {
         return text;
     }
 
+    /**
+     * @return The version of this description, 1 today. It goes up when a field changes meaning or leaves; fields, platforms, lookups and restrictions are added under the same version, so skip what you do not know.
+     */
     @JsonProperty("version")
     public int getVersion() {
         return version;
@@ -192,32 +225,53 @@ public final class PlatformCapabilities {
     }
 
     public interface AnalyticsStage {
+        /**
+         * <p>What Peal reads of the posts and the account there.</p>
+         */
         LivePostStage analytics(@NotNull PlatformCapabilitiesAnalytics analytics);
 
         Builder from(PlatformCapabilities other);
     }
 
     public interface LivePostStage {
+        /**
+         * <p>What Peal can do to a post once it is live there.</p>
+         */
         MediaStage livePost(@NotNull LivePostCapabilities livePost);
     }
 
     public interface MediaStage {
+        /**
+         * <p>What a feed post takes of images and videos there.</p>
+         */
         OptionsStage media(@NotNull MediaCapabilities media);
     }
 
     public interface OptionsStage {
+        /**
+         * <p>The fields of a draft's <code>options</code> on a channel of this platform, and the rules between them. Both empty where the platform takes no options.</p>
+         */
         PlatformStage options(@NotNull PlatformCapabilitiesOptions options);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The platform described.</p>
+         */
         TextStage platform(@NotNull Platform platform);
     }
 
     public interface TextStage {
+        /**
+         * <p>What the platform takes of a post's text.</p>
+         */
         VersionStage text(@NotNull TextCapabilities text);
     }
 
     public interface VersionStage {
+        /**
+         * <p>The version of this description, 1 today. It goes up when a field changes meaning or leaves; fields, platforms, lookups and restrictions are added under the same version, so skip what you do not know.</p>
+         */
         _FinalStage version(int version);
     }
 
@@ -228,22 +282,34 @@ public final class PlatformCapabilities {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The parts a post may have there after its first. Null when the platform, or this server, takes a post alone: a post with more parts is refused there when it is scheduled (<code>tooManyParts</code>).</p>
+         */
         _FinalStage followUps(Optional<FollowUpCapabilities> followUps);
 
         _FinalStage followUps(FollowUpCapabilities followUps);
 
         _FinalStage followUps(Nullable<FollowUpCapabilities> followUps);
 
+        /**
+         * <p>What the platform tells about an account, for the options that refer to it. Run one with <code>channels.lookups.run</code>.</p>
+         */
         _FinalStage lookups(List<LookupDescription> lookups);
 
         _FinalStage addLookups(LookupDescription lookups);
 
         _FinalStage addAllLookups(List<LookupDescription> lookups);
 
+        /**
+         * <p>The poll a post may ask there with its first part. Left out where Peal sends no poll: a post asking one is refused there (<code>pollNotSupported</code>).</p>
+         */
         _FinalStage poll(Optional<PollCapabilities> poll);
 
         _FinalStage poll(PollCapabilities poll);
 
+        /**
+         * <p>The kinds of post whose rules differ from a feed post's there (an Instagram story, a Facebook story or reel), each chosen by the options' <code>format</code>. Left out where the platform has none.</p>
+         */
         _FinalStage postFormats(Optional<List<PostFormatCapabilities>> postFormats);
 
         _FinalStage postFormats(List<PostFormatCapabilities> postFormats);
@@ -301,6 +367,10 @@ public final class PlatformCapabilities {
             return this;
         }
 
+        /**
+         * <p>What Peal reads of the posts and the account there.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("analytics")
         public LivePostStage analytics(@NotNull PlatformCapabilitiesAnalytics analytics) {
@@ -308,6 +378,10 @@ public final class PlatformCapabilities {
             return this;
         }
 
+        /**
+         * <p>What Peal can do to a post once it is live there.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("livePost")
         public MediaStage livePost(@NotNull LivePostCapabilities livePost) {
@@ -315,6 +389,10 @@ public final class PlatformCapabilities {
             return this;
         }
 
+        /**
+         * <p>What a feed post takes of images and videos there.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("media")
         public OptionsStage media(@NotNull MediaCapabilities media) {
@@ -322,6 +400,10 @@ public final class PlatformCapabilities {
             return this;
         }
 
+        /**
+         * <p>The fields of a draft's <code>options</code> on a channel of this platform, and the rules between them. Both empty where the platform takes no options.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("options")
         public PlatformStage options(@NotNull PlatformCapabilitiesOptions options) {
@@ -329,6 +411,10 @@ public final class PlatformCapabilities {
             return this;
         }
 
+        /**
+         * <p>The platform described.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public TextStage platform(@NotNull Platform platform) {
@@ -336,6 +422,10 @@ public final class PlatformCapabilities {
             return this;
         }
 
+        /**
+         * <p>What the platform takes of a post's text.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public VersionStage text(@NotNull TextCapabilities text) {
@@ -343,6 +433,10 @@ public final class PlatformCapabilities {
             return this;
         }
 
+        /**
+         * <p>The version of this description, 1 today. It goes up when a field changes meaning or leaves; fields, platforms, lookups and restrictions are added under the same version, so skip what you do not know.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("version")
         public _FinalStage version(int version) {
@@ -350,12 +444,19 @@ public final class PlatformCapabilities {
             return this;
         }
 
+        /**
+         * <p>The kinds of post whose rules differ from a feed post's there (an Instagram story, a Facebook story or reel), each chosen by the options' <code>format</code>. Left out where the platform has none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage postFormats(List<PostFormatCapabilities> postFormats) {
             this.postFormats = Optional.ofNullable(postFormats);
             return this;
         }
 
+        /**
+         * <p>The kinds of post whose rules differ from a feed post's there (an Instagram story, a Facebook story or reel), each chosen by the options' <code>format</code>. Left out where the platform has none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "postFormats", nulls = Nulls.SKIP)
         public _FinalStage postFormats(Optional<List<PostFormatCapabilities>> postFormats) {
@@ -363,12 +464,19 @@ public final class PlatformCapabilities {
             return this;
         }
 
+        /**
+         * <p>The poll a post may ask there with its first part. Left out where Peal sends no poll: a post asking one is refused there (<code>pollNotSupported</code>).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage poll(PollCapabilities poll) {
             this.poll = Optional.ofNullable(poll);
             return this;
         }
 
+        /**
+         * <p>The poll a post may ask there with its first part. Left out where Peal sends no poll: a post asking one is refused there (<code>pollNotSupported</code>).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "poll", nulls = Nulls.SKIP)
         public _FinalStage poll(Optional<PollCapabilities> poll) {
@@ -376,6 +484,10 @@ public final class PlatformCapabilities {
             return this;
         }
 
+        /**
+         * <p>What the platform tells about an account, for the options that refer to it. Run one with <code>channels.lookups.run</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllLookups(List<LookupDescription> lookups) {
             if (lookups != null) {
@@ -384,12 +496,19 @@ public final class PlatformCapabilities {
             return this;
         }
 
+        /**
+         * <p>What the platform tells about an account, for the options that refer to it. Run one with <code>channels.lookups.run</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addLookups(LookupDescription lookups) {
             this.lookups.add(lookups);
             return this;
         }
 
+        /**
+         * <p>What the platform tells about an account, for the options that refer to it. Run one with <code>channels.lookups.run</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "lookups", nulls = Nulls.SKIP)
         public _FinalStage lookups(List<LookupDescription> lookups) {
@@ -400,6 +519,10 @@ public final class PlatformCapabilities {
             return this;
         }
 
+        /**
+         * <p>The parts a post may have there after its first. Null when the platform, or this server, takes a post alone: a post with more parts is refused there when it is scheduled (<code>tooManyParts</code>).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage followUps(Nullable<FollowUpCapabilities> followUps) {
             if (followUps.isNull()) {
@@ -412,12 +535,19 @@ public final class PlatformCapabilities {
             return this;
         }
 
+        /**
+         * <p>The parts a post may have there after its first. Null when the platform, or this server, takes a post alone: a post with more parts is refused there when it is scheduled (<code>tooManyParts</code>).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage followUps(FollowUpCapabilities followUps) {
             this.followUps = Optional.ofNullable(followUps);
             return this;
         }
 
+        /**
+         * <p>The parts a post may have there after its first. Null when the platform, or this server, takes a post alone: a post with more parts is refused there when it is scheduled (<code>tooManyParts</code>).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "followUps", nulls = Nulls.SKIP)
         public _FinalStage followUps(Optional<FollowUpCapabilities> followUps) {

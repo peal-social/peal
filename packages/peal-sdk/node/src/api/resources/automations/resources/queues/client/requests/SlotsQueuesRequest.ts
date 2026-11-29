@@ -7,6 +7,8 @@
  *     }
  */
 export interface SlotsQueuesRequest {
+    /** The queue's id, as `automations.queues.list` answers it. */
     queueId: string;
+    /** How many slots to list, from 1 to 50. 10 when left out. */
     count?: string;
 }

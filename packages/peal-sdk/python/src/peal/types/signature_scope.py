@@ -12,6 +12,10 @@ from .platform import Platform
 
 
 class SignatureScope_Workspace(UniversalBaseModel):
+    """
+    What a signature is meant for: every channel of the workspace (`workspace`), those of one `platform`, or one `channel`.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["workspace"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "workspace"
@@ -27,6 +31,10 @@ class SignatureScope_Workspace(UniversalBaseModel):
 
 
 class SignatureScope_Platform(UniversalBaseModel):
+    """
+    What a signature is meant for: every channel of the workspace (`workspace`), those of one `platform`, or one `channel`.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["platform"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "platform"
@@ -43,6 +51,10 @@ class SignatureScope_Platform(UniversalBaseModel):
 
 
 class SignatureScope_Channel(UniversalBaseModel):
+    """
+    What a signature is meant for: every channel of the workspace (`workspace`), those of one `platform`, or one `channel`.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["channel"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "channel"

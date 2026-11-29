@@ -26,7 +26,7 @@ public class ChangelogTest : BaseMockServerTest
                       "reason": "reason"
                     }
                   ],
-                  "date": "date",
+                  "date": "2023-01-15",
                   "deprecations": [
                     "deprecations",
                     "deprecations"
@@ -49,7 +49,7 @@ public class ChangelogTest : BaseMockServerTest
                       "reason": "reason"
                     }
                   ],
-                  "date": "date",
+                  "date": "2023-01-15",
                   "deprecations": [
                     "deprecations",
                     "deprecations"
@@ -91,7 +91,7 @@ public class ChangelogTest : BaseMockServerTest
                       "reason": "reason"
                     }
                   ],
-                  "date": "date",
+                  "date": "2023-01-15",
                   "deprecations": [
                     "deprecations"
                   ],

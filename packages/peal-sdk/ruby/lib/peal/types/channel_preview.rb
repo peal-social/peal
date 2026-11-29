@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What a post would be on one of its channels: its first part as the channel receives it, counted as the platform
+    # counts it, the parts after it, and what the platform or the account would refuse.
     class ChannelPreview < Internal::Types::Model
       field :channel_id, -> { String }, optional: false, nullable: false, api_name: "channelId"
 

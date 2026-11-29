@@ -5,6 +5,9 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Exception;
 
+/**
+ * Who asked: a member (`user`), or a key (`apiKey`). A connect link stands for whoever held the link's address, who is never named.
+ */
 class ActivityActor extends JsonSerializableType
 {
     /**

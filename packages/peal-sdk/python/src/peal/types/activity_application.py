@@ -7,8 +7,19 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class ActivityApplication(UniversalBaseModel):
-    id: str
-    name: typing.Optional[str] = None
+    """
+    The API key or the OAuth client a request came through.
+    """
+
+    id: str = pydantic.Field()
+    """
+    The key's id, or the OAuth client's `client_id`.
+    """
+
+    name: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The name the key or the client had then. Null when it had none.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

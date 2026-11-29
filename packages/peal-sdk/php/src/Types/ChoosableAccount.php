@@ -5,34 +5,37 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * An account a sign-in reached, which the member may choose to connect: a Facebook Page, or an Instagram account linked to one.
+ */
 class ChoosableAccount extends JsonSerializableType
 {
     /**
-     * @var string $accountId
+     * @var string $accountId The account's id on the platform. `channels.chooseAccounts` takes it in `accountIds`.
      */
     #[JsonProperty('accountId')]
     public string $accountId;
 
     /**
-     * @var ?string $avatarUrl
+     * @var ?string $avatarUrl The address of the account's picture, as the platform serves it. Null when there is none.
      */
     #[JsonProperty('avatarUrl')]
     public ?string $avatarUrl;
 
     /**
-     * @var bool $connected
+     * @var bool $connected Whether the workspace has a channel for the account already. Choosing it reconnects that channel.
      */
     #[JsonProperty('connected')]
     public bool $connected;
 
     /**
-     * @var ?string $displayName
+     * @var ?string $displayName The account's name, when the platform shows one besides the handle. Null otherwise.
      */
     #[JsonProperty('displayName')]
     public ?string $displayName;
 
     /**
-     * @var string $handle
+     * @var string $handle The account's handle on its platform.
      */
     #[JsonProperty('handle')]
     public string $handle;

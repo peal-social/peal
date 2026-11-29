@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A meter's terms, per billing account and calendar month (UTC).
     class MeterTerms < Internal::Types::Model
       field :allowance, -> { Integer }, optional: false, nullable: false
 

@@ -2,12 +2,18 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A cell of a CSV row that cannot be read, and why.
+ */
 export interface ImportCellProblem {
+    /** The cell's column. */
     column: Peal.ImportColumn;
+    /** `missing`: the row needs the cell, and it is empty. `invalid`: what it holds is not valid for its column. */
     problem: ImportCellProblem.Problem;
 }
 
 export namespace ImportCellProblem {
+    /** `missing`: the row needs the cell, and it is empty. `invalid`: what it holds is not valid for its column. */
     export const Problem = {
             Missing: "missing",
             Invalid: "invalid"

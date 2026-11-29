@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class MediaStatusUploaded extends JsonSerializableType
 {
     /**
-     * @var value-of<ProbeState> $probe
+     * @var value-of<ProbeState> $probe Why the file is not ready yet.
      */
     #[JsonProperty('probe')]
     public string $probe;

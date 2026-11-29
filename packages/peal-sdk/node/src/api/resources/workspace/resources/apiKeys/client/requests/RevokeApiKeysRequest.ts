@@ -7,5 +7,6 @@
  *     }
  */
 export interface RevokeApiKeysRequest {
+    /** The key's id, as `workspace.apiKeys.list` answers it. */
     apiKeyId: string;
 }

@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** This server cannot keep signing secrets, so it has no webhooks. */
 export class WebhooksNotConfigured extends Schema.TaggedError<WebhooksNotConfigured>()(
   "WebhooksNotConfigured",
   { ...errorEnvelope },

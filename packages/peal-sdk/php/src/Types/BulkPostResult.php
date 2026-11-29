@@ -5,6 +5,9 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Exception;
 
+/**
+ * What became of one post of a bulk request: `created`, with the post, or `refused`, with why.
+ */
 class BulkPostResult extends JsonSerializableType
 {
     /**

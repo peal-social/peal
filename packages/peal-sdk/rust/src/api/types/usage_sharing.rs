@@ -1,7 +1,9 @@
 pub use crate::prelude::*;
 
+/// Whose plan a workspace's channels count against, when not its own.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct UsageSharing {
+    /// The id of the partner's home workspace, whose plan this workspace is on.
     #[serde(rename = "partnerWorkspaceId")]
     #[serde(default)]
     pub partner_workspace_id: String,

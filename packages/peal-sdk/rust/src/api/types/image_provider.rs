@@ -1,22 +1,30 @@
 pub use crate::prelude::*;
 
+/// The image provider a workspace brought: where its prompts go and which model is asked. Its key is never shown.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct ImageProvider {
+    /// Where the provider is reached, a public HTTPS address of 2048 characters at most. The image prompts go there.
     #[serde(rename = "baseUrl")]
     #[serde(default)]
     pub base_url: String,
+    /// Always true: a key is stored. Peal never shows it again.
     #[serde(rename = "keySet")]
     #[serde(default)]
     pub key_set: bool,
+    /// Whether the stored key can no longer be read (the server's keys changed). It must then be typed again.
     #[serde(rename = "keyUnreadable")]
     #[serde(default)]
     pub key_unreadable: bool,
+    /// The model the provider is asked for.
     #[serde(default)]
     pub model: String,
+    /// The provider by name. One saved before providers had names reads as `openai-compatible`.
     pub provider: AiImageProvider,
+    /// When the settings were last saved, in UTC (ISO 8601).
     #[serde(rename = "updatedAt")]
     #[serde(default)]
-    pub updated_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub updated_at: DateTime<FixedOffset>,
 }
 
 impl ImageProvider {
@@ -33,7 +41,7 @@ pub struct ImageProviderBuilder {
     key_unreadable: Option<bool>,
     model: Option<String>,
     provider: Option<AiImageProvider>,
-    updated_at: Option<String>,
+    updated_at: Option<DateTime<FixedOffset>>,
 }
 
 impl ImageProviderBuilder {
@@ -62,8 +70,8 @@ impl ImageProviderBuilder {
         self
     }
 
-    pub fn updated_at(mut self, value: impl Into<String>) -> Self {
-        self.updated_at = Some(value.into());
+    pub fn updated_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.updated_at = Some(value);
         self
     }
 

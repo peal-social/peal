@@ -4,43 +4,48 @@ namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
+use DateTime;
+use Peal\Core\Types\Date;
 
+/**
+ * The workspace sent its own text provider `dailyLimit` requests today, the most a day allows, whatever each ended with; ask again from `resetsAt`. Nothing of Peal's assistant requests was spent.
+ */
 class OwnTextLimitReachedEncoded extends JsonSerializableType
 {
     /**
-     * @var ?string $code
+     * @var ?string $code The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
      */
     #[JsonProperty('code')]
     public ?string $code;
 
     /**
-     * @var ?string $message
+     * @var ?string $message One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
      */
     #[JsonProperty('message')]
     public ?string $message;
 
     /**
-     * @var ?string $requestId
+     * @var ?string $requestId The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
      */
     #[JsonProperty('requestId')]
     public ?string $requestId;
 
     /**
-     * @var int $dailyLimit
+     * @var int $dailyLimit How many requests a workspace may send its own text provider each day.
      */
     #[JsonProperty('dailyLimit')]
     public int $dailyLimit;
 
     /**
-     * @var string $resetsAt
+     * @var DateTime $resetsAt When the day's count starts again, at midnight UTC (ISO 8601).
      */
-    #[JsonProperty('resetsAt')]
-    public string $resetsAt;
+    #[JsonProperty('resetsAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $resetsAt;
 
     /**
      * @param array{
      *   dailyLimit: int,
-     *   resetsAt: string,
+     *   resetsAt: DateTime,
      *   code?: ?string,
      *   message?: ?string,
      *   requestId?: ?string,

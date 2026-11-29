@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The latest counts of a range's posts, added up.
     class MetricTotals < Internal::Types::Model
       field :impressions, -> { Integer }, optional: false, nullable: true
 

@@ -8,7 +8,10 @@
  *     }
  */
 export interface UnpublishTargetPostsRequest {
+    /** The post's id, as `posts.list` answers it. */
     postId: string;
+    /** The id of the post's target on one channel, from the post's `targets`. */
     targetId: string;
+    /** How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once. */
     wait?: string;
 }

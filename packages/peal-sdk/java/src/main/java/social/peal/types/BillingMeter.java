@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -42,7 +43,7 @@ public final class BillingMeter {
 
     private final boolean priceConfirmed;
 
-    private final String resetsAt;
+    private final OffsetDateTime resetsAt;
 
     private final int used;
 
@@ -58,7 +59,7 @@ public final class BillingMeter {
             Optional<Integer> most,
             UnitPrice price,
             boolean priceConfirmed,
-            String resetsAt,
+            OffsetDateTime resetsAt,
             int used,
             Map<String, Object> additionalProperties) {
         this.allowance = allowance;
@@ -75,11 +76,17 @@ public final class BillingMeter {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The units the month includes.
+     */
     @JsonProperty("allowance")
     public int getAllowance() {
         return allowance;
     }
 
+    /**
+     * @return The units past the allowance billed this month: none without a payment method, which never passes it. Null for a workspace that does not bill the account, which reads no money of it.
+     */
     @JsonIgnore
     public Optional<Integer> getBillable() {
         if (billable == null) {
@@ -88,6 +95,9 @@ public final class BillingMeter {
         return billable;
     }
 
+    /**
+     * @return The most the account spends past the allowance a month, for a meter whose group has a ceiling. Null for none, and for a workspace that does not bill the account.
+     */
     @JsonIgnore
     public Optional<Money> getCeiling() {
         if (ceiling == null) {
@@ -96,6 +106,9 @@ public final class BillingMeter {
         return ceiling;
     }
 
+    /**
+     * @return What <code>billable</code> costs so far, excluding tax. Null for a workspace that does not bill the account.
+     */
     @JsonIgnore
     public Optional<Money> getEstimate() {
         if (estimate == null) {
@@ -104,6 +117,9 @@ public final class BillingMeter {
         return estimate;
     }
 
+    /**
+     * @return The group whose ceiling bounds the meter. Null for none.
+     */
     @JsonIgnore
     public Optional<SpendGroup> getGroup() {
         if (group == null) {
@@ -112,11 +128,17 @@ public final class BillingMeter {
         return group;
     }
 
+    /**
+     * @return The meter.
+     */
     @JsonProperty("meter")
     public Meter getMeter() {
         return meter;
     }
 
+    /**
+     * @return The most units the account may use this month. Null for no end.
+     */
     @JsonIgnore
     public Optional<Integer> getMost() {
         if (most == null) {
@@ -125,21 +147,33 @@ public final class BillingMeter {
         return most;
     }
 
+    /**
+     * @return What units past the allowance cost: <code>cents</code> for every <code>per</code>.
+     */
     @JsonProperty("price")
     public UnitPrice getPrice() {
         return price;
     }
 
+    /**
+     * @return Whether the allowance and the price are decided. When false they are placeholders, shown as coming.
+     */
     @JsonProperty("priceConfirmed")
     public boolean getPriceConfirmed() {
         return priceConfirmed;
     }
 
+    /**
+     * @return When the meter counts from zero: the first of next month, 00:00 UTC (ISO 8601).
+     */
     @JsonProperty("resetsAt")
-    public String getResetsAt() {
+    public OffsetDateTime getResetsAt() {
         return resetsAt;
     }
 
+    /**
+     * @return The units used this month.
+     */
     @JsonProperty("used")
     public int getUsed() {
         return used;
@@ -226,28 +260,46 @@ public final class BillingMeter {
     }
 
     public interface AllowanceStage {
+        /**
+         * <p>The units the month includes.</p>
+         */
         MeterStage allowance(int allowance);
 
         Builder from(BillingMeter other);
     }
 
     public interface MeterStage {
+        /**
+         * <p>The meter.</p>
+         */
         PriceStage meter(@NotNull Meter meter);
     }
 
     public interface PriceStage {
+        /**
+         * <p>What units past the allowance cost: <code>cents</code> for every <code>per</code>.</p>
+         */
         PriceConfirmedStage price(@NotNull UnitPrice price);
     }
 
     public interface PriceConfirmedStage {
+        /**
+         * <p>Whether the allowance and the price are decided. When false they are placeholders, shown as coming.</p>
+         */
         ResetsAtStage priceConfirmed(boolean priceConfirmed);
     }
 
     public interface ResetsAtStage {
-        UsedStage resetsAt(@NotNull String resetsAt);
+        /**
+         * <p>When the meter counts from zero: the first of next month, 00:00 UTC (ISO 8601).</p>
+         */
+        UsedStage resetsAt(@NotNull OffsetDateTime resetsAt);
     }
 
     public interface UsedStage {
+        /**
+         * <p>The units used this month.</p>
+         */
         _FinalStage used(int used);
     }
 
@@ -258,30 +310,45 @@ public final class BillingMeter {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The units past the allowance billed this month: none without a payment method, which never passes it. Null for a workspace that does not bill the account, which reads no money of it.</p>
+         */
         _FinalStage billable(Optional<Integer> billable);
 
         _FinalStage billable(Integer billable);
 
         _FinalStage billable(Nullable<Integer> billable);
 
+        /**
+         * <p>The most the account spends past the allowance a month, for a meter whose group has a ceiling. Null for none, and for a workspace that does not bill the account.</p>
+         */
         _FinalStage ceiling(Optional<Money> ceiling);
 
         _FinalStage ceiling(Money ceiling);
 
         _FinalStage ceiling(Nullable<Money> ceiling);
 
+        /**
+         * <p>What <code>billable</code> costs so far, excluding tax. Null for a workspace that does not bill the account.</p>
+         */
         _FinalStage estimate(Optional<Money> estimate);
 
         _FinalStage estimate(Money estimate);
 
         _FinalStage estimate(Nullable<Money> estimate);
 
+        /**
+         * <p>The group whose ceiling bounds the meter. Null for none.</p>
+         */
         _FinalStage group(Optional<SpendGroup> group);
 
         _FinalStage group(SpendGroup group);
 
         _FinalStage group(Nullable<SpendGroup> group);
 
+        /**
+         * <p>The most units the account may use this month. Null for no end.</p>
+         */
         _FinalStage most(Optional<Integer> most);
 
         _FinalStage most(Integer most);
@@ -306,7 +373,7 @@ public final class BillingMeter {
 
         private boolean priceConfirmed;
 
-        private String resetsAt;
+        private OffsetDateTime resetsAt;
 
         private int used;
 
@@ -340,6 +407,10 @@ public final class BillingMeter {
             return this;
         }
 
+        /**
+         * <p>The units the month includes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("allowance")
         public MeterStage allowance(int allowance) {
@@ -347,6 +418,10 @@ public final class BillingMeter {
             return this;
         }
 
+        /**
+         * <p>The meter.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("meter")
         public PriceStage meter(@NotNull Meter meter) {
@@ -354,6 +429,10 @@ public final class BillingMeter {
             return this;
         }
 
+        /**
+         * <p>What units past the allowance cost: <code>cents</code> for every <code>per</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("price")
         public PriceConfirmedStage price(@NotNull UnitPrice price) {
@@ -361,6 +440,10 @@ public final class BillingMeter {
             return this;
         }
 
+        /**
+         * <p>Whether the allowance and the price are decided. When false they are placeholders, shown as coming.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("priceConfirmed")
         public ResetsAtStage priceConfirmed(boolean priceConfirmed) {
@@ -368,13 +451,21 @@ public final class BillingMeter {
             return this;
         }
 
+        /**
+         * <p>When the meter counts from zero: the first of next month, 00:00 UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("resetsAt")
-        public UsedStage resetsAt(@NotNull String resetsAt) {
+        public UsedStage resetsAt(@NotNull OffsetDateTime resetsAt) {
             this.resetsAt = Objects.requireNonNull(resetsAt, "resetsAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The units used this month.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("used")
         public _FinalStage used(int used) {
@@ -382,6 +473,10 @@ public final class BillingMeter {
             return this;
         }
 
+        /**
+         * <p>The most units the account may use this month. Null for no end.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage most(Nullable<Integer> most) {
             if (most.isNull()) {
@@ -394,12 +489,19 @@ public final class BillingMeter {
             return this;
         }
 
+        /**
+         * <p>The most units the account may use this month. Null for no end.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage most(Integer most) {
             this.most = Optional.ofNullable(most);
             return this;
         }
 
+        /**
+         * <p>The most units the account may use this month. Null for no end.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "most", nulls = Nulls.SKIP)
         public _FinalStage most(Optional<Integer> most) {
@@ -407,6 +509,10 @@ public final class BillingMeter {
             return this;
         }
 
+        /**
+         * <p>The group whose ceiling bounds the meter. Null for none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage group(Nullable<SpendGroup> group) {
             if (group.isNull()) {
@@ -419,12 +525,19 @@ public final class BillingMeter {
             return this;
         }
 
+        /**
+         * <p>The group whose ceiling bounds the meter. Null for none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage group(SpendGroup group) {
             this.group = Optional.ofNullable(group);
             return this;
         }
 
+        /**
+         * <p>The group whose ceiling bounds the meter. Null for none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "group", nulls = Nulls.SKIP)
         public _FinalStage group(Optional<SpendGroup> group) {
@@ -432,6 +545,10 @@ public final class BillingMeter {
             return this;
         }
 
+        /**
+         * <p>What <code>billable</code> costs so far, excluding tax. Null for a workspace that does not bill the account.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage estimate(Nullable<Money> estimate) {
             if (estimate.isNull()) {
@@ -444,12 +561,19 @@ public final class BillingMeter {
             return this;
         }
 
+        /**
+         * <p>What <code>billable</code> costs so far, excluding tax. Null for a workspace that does not bill the account.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage estimate(Money estimate) {
             this.estimate = Optional.ofNullable(estimate);
             return this;
         }
 
+        /**
+         * <p>What <code>billable</code> costs so far, excluding tax. Null for a workspace that does not bill the account.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "estimate", nulls = Nulls.SKIP)
         public _FinalStage estimate(Optional<Money> estimate) {
@@ -457,6 +581,10 @@ public final class BillingMeter {
             return this;
         }
 
+        /**
+         * <p>The most the account spends past the allowance a month, for a meter whose group has a ceiling. Null for none, and for a workspace that does not bill the account.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage ceiling(Nullable<Money> ceiling) {
             if (ceiling.isNull()) {
@@ -469,12 +597,19 @@ public final class BillingMeter {
             return this;
         }
 
+        /**
+         * <p>The most the account spends past the allowance a month, for a meter whose group has a ceiling. Null for none, and for a workspace that does not bill the account.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage ceiling(Money ceiling) {
             this.ceiling = Optional.ofNullable(ceiling);
             return this;
         }
 
+        /**
+         * <p>The most the account spends past the allowance a month, for a meter whose group has a ceiling. Null for none, and for a workspace that does not bill the account.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "ceiling", nulls = Nulls.SKIP)
         public _FinalStage ceiling(Optional<Money> ceiling) {
@@ -482,6 +617,10 @@ public final class BillingMeter {
             return this;
         }
 
+        /**
+         * <p>The units past the allowance billed this month: none without a payment method, which never passes it. Null for a workspace that does not bill the account, which reads no money of it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage billable(Nullable<Integer> billable) {
             if (billable.isNull()) {
@@ -494,12 +633,19 @@ public final class BillingMeter {
             return this;
         }
 
+        /**
+         * <p>The units past the allowance billed this month: none without a payment method, which never passes it. Null for a workspace that does not bill the account, which reads no money of it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage billable(Integer billable) {
             this.billable = Optional.ofNullable(billable);
             return this;
         }
 
+        /**
+         * <p>The units past the allowance billed this month: none without a payment method, which never passes it. Null for a workspace that does not bill the account, which reads no money of it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "billable", nulls = Nulls.SKIP)
         public _FinalStage billable(Optional<Integer> billable) {

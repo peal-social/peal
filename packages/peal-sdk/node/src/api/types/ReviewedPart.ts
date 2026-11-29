@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A part that follows a post on a channel: a reply in its thread, or a comment under it, depending on the platform.
+ */
 export interface ReviewedPart {
+    /** How many seconds the part waits after the part before it. */
     delaySeconds: number;
+    /** The files the part shows, in order. */
     media: Peal.ReviewedMedia[];
+    /** The part's text. */
     text: string;
 }

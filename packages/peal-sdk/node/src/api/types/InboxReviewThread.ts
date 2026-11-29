@@ -2,22 +2,38 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The reviews of one location, the account a Google Business Profile channel posts as.
+ */
 export interface InboxReviewThread {
+    /** The location's average rating, as Google gives it for the location as a whole. Null before the first read, or when Google does not say. */
     averageRating: InboxReviewThread.AverageRating | null;
+    /** The id of the location's channel. */
     channelId: string;
+    /** The thread's id. */
     id: string;
+    /** What the thread holds: always `reviews`. */
     kind: InboxReviewThread.Kind;
+    /** When Peal last read the location's reviews, in UTC (ISO 8601). Null before the first read. */
     lastCollectedAt: string | null;
+    /** When the latest review Peal keeps was written or changed, in UTC (ISO 8601). Null when it keeps none. */
     lastReviewAt: string | null;
+    /** How many of the location's reviews Peal keeps. */
     reviews: number;
+    /** How many reviews the location has on Google, kept or not. Null before the first read, or when Google does not say. */
     totalReviewCount: number | null;
+    /** How many of the reviews Peal keeps wait for an answer. */
     unanswered: number;
 }
 
 export namespace InboxReviewThread {
+    /**
+     * The location's average rating, as Google gives it for the location as a whole. Null before the first read, or when Google does not say.
+     */
     export type AverageRating = 
         | number
         | Peal.NonFiniteNumber;
+    /** What the thread holds: always `reviews`. */
     export const Kind = {
             Reviews: "reviews"
         } as const;

@@ -64,46 +64,73 @@ public final class TooManyRequestsEncoded {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The kind of object, always <code>TooManyRequests</code>.
+     */
     @JsonProperty("_tag")
     public TooManyRequestsEncodedTag getTag() {
         return tag;
     }
 
+    /**
+     * @return The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.
+     */
     @JsonProperty("code")
     public Optional<String> getCode() {
         return code;
     }
 
+    /**
+     * @return One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+     */
     @JsonProperty("message")
     public Optional<String> getMessage() {
         return message;
     }
 
+    /**
+     * @return The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.
+     */
     @JsonProperty("requestId")
     public Optional<String> getRequestId() {
         return requestId;
     }
 
+    /**
+     * @return How many requests the credential may send in a window.
+     */
     @JsonProperty("limit")
     public int getLimit() {
         return limit;
     }
 
+    /**
+     * @return The policy that set <code>limit</code>, as <code>RateLimit-Policy</code> names it: <code>default</code>, the server's setting; <code>free</code>, a billing account without a payment method, on a server that bills; <code>override</code>, a limit Peal set for the workspace on request. Absent from older servers.
+     */
     @JsonProperty("policy")
     public Optional<TooManyRequestsEncodedPolicy> getPolicy() {
         return policy;
     }
 
+    /**
+     * @return How many seconds until the window ends, as the <code>Retry-After</code> header says.
+     */
     @JsonProperty("retryAfterSeconds")
     public int getRetryAfterSeconds() {
         return retryAfterSeconds;
     }
 
+    /**
+     * @return How long a window lasts, in seconds.
+     */
     @JsonProperty("windowSeconds")
     public int getWindowSeconds() {
         return windowSeconds;
     }
 
+    /**
+     * @return On the <code>free</code> policy, the limit the credential gets once the billing account has a payment method.
+     */
     @JsonProperty("withPaymentMethod")
     public Optional<Integer> getWithPaymentMethod() {
         return withPaymentMethod;
@@ -156,20 +183,32 @@ public final class TooManyRequestsEncoded {
     }
 
     public interface TagStage {
+        /**
+         * <p>The kind of object, always <code>TooManyRequests</code>.</p>
+         */
         LimitStage tag(@NotNull TooManyRequestsEncodedTag tag);
 
         Builder from(TooManyRequestsEncoded other);
     }
 
     public interface LimitStage {
+        /**
+         * <p>How many requests the credential may send in a window.</p>
+         */
         RetryAfterSecondsStage limit(int limit);
     }
 
     public interface RetryAfterSecondsStage {
+        /**
+         * <p>How many seconds until the window ends, as the <code>Retry-After</code> header says.</p>
+         */
         WindowSecondsStage retryAfterSeconds(int retryAfterSeconds);
     }
 
     public interface WindowSecondsStage {
+        /**
+         * <p>How long a window lasts, in seconds.</p>
+         */
         _FinalStage windowSeconds(int windowSeconds);
     }
 
@@ -180,22 +219,37 @@ public final class TooManyRequestsEncoded {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         _FinalStage code(Optional<String> code);
 
         _FinalStage code(String code);
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         _FinalStage message(Optional<String> message);
 
         _FinalStage message(String message);
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         _FinalStage requestId(Optional<String> requestId);
 
         _FinalStage requestId(String requestId);
 
+        /**
+         * <p>The policy that set <code>limit</code>, as <code>RateLimit-Policy</code> names it: <code>default</code>, the server's setting; <code>free</code>, a billing account without a payment method, on a server that bills; <code>override</code>, a limit Peal set for the workspace on request. Absent from older servers.</p>
+         */
         _FinalStage policy(Optional<TooManyRequestsEncodedPolicy> policy);
 
         _FinalStage policy(TooManyRequestsEncodedPolicy policy);
 
+        /**
+         * <p>On the <code>free</code> policy, the limit the credential gets once the billing account has a payment method.</p>
+         */
         _FinalStage withPaymentMethod(Optional<Integer> withPaymentMethod);
 
         _FinalStage withPaymentMethod(Integer withPaymentMethod);
@@ -240,6 +294,10 @@ public final class TooManyRequestsEncoded {
             return this;
         }
 
+        /**
+         * <p>The kind of object, always <code>TooManyRequests</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("_tag")
         public LimitStage tag(@NotNull TooManyRequestsEncodedTag tag) {
@@ -247,6 +305,10 @@ public final class TooManyRequestsEncoded {
             return this;
         }
 
+        /**
+         * <p>How many requests the credential may send in a window.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("limit")
         public RetryAfterSecondsStage limit(int limit) {
@@ -254,6 +316,10 @@ public final class TooManyRequestsEncoded {
             return this;
         }
 
+        /**
+         * <p>How many seconds until the window ends, as the <code>Retry-After</code> header says.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("retryAfterSeconds")
         public WindowSecondsStage retryAfterSeconds(int retryAfterSeconds) {
@@ -261,6 +327,10 @@ public final class TooManyRequestsEncoded {
             return this;
         }
 
+        /**
+         * <p>How long a window lasts, in seconds.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("windowSeconds")
         public _FinalStage windowSeconds(int windowSeconds) {
@@ -268,12 +338,19 @@ public final class TooManyRequestsEncoded {
             return this;
         }
 
+        /**
+         * <p>On the <code>free</code> policy, the limit the credential gets once the billing account has a payment method.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage withPaymentMethod(Integer withPaymentMethod) {
             this.withPaymentMethod = Optional.ofNullable(withPaymentMethod);
             return this;
         }
 
+        /**
+         * <p>On the <code>free</code> policy, the limit the credential gets once the billing account has a payment method.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "withPaymentMethod", nulls = Nulls.SKIP)
         public _FinalStage withPaymentMethod(Optional<Integer> withPaymentMethod) {
@@ -281,12 +358,19 @@ public final class TooManyRequestsEncoded {
             return this;
         }
 
+        /**
+         * <p>The policy that set <code>limit</code>, as <code>RateLimit-Policy</code> names it: <code>default</code>, the server's setting; <code>free</code>, a billing account without a payment method, on a server that bills; <code>override</code>, a limit Peal set for the workspace on request. Absent from older servers.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage policy(TooManyRequestsEncodedPolicy policy) {
             this.policy = Optional.ofNullable(policy);
             return this;
         }
 
+        /**
+         * <p>The policy that set <code>limit</code>, as <code>RateLimit-Policy</code> names it: <code>default</code>, the server's setting; <code>free</code>, a billing account without a payment method, on a server that bills; <code>override</code>, a limit Peal set for the workspace on request. Absent from older servers.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "policy", nulls = Nulls.SKIP)
         public _FinalStage policy(Optional<TooManyRequestsEncodedPolicy> policy) {
@@ -294,12 +378,19 @@ public final class TooManyRequestsEncoded {
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage requestId(String requestId) {
             this.requestId = Optional.ofNullable(requestId);
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "requestId", nulls = Nulls.SKIP)
         public _FinalStage requestId(Optional<String> requestId) {
@@ -307,12 +398,19 @@ public final class TooManyRequestsEncoded {
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage message(String message) {
             this.message = Optional.ofNullable(message);
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "message", nulls = Nulls.SKIP)
         public _FinalStage message(Optional<String> message) {
@@ -320,12 +418,19 @@ public final class TooManyRequestsEncoded {
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(String code) {
             this.code = Optional.ofNullable(code);
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "code", nulls = Nulls.SKIP)
         public _FinalStage code(Optional<String> code) {

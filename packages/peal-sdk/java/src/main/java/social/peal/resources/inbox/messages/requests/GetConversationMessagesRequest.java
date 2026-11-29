@@ -33,11 +33,17 @@ public final class GetConversationMessagesRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The <code>nextCursor</code> of the previous page, for older messages. Left out, the latest.
+     */
     @JsonProperty("cursor")
     public Optional<String> getCursor() {
         return cursor;
     }
 
+    /**
+     * @return How many messages to answer, from 1 to 100. 100 when left out.
+     */
     @JsonProperty("limit")
     public Optional<String> getLimit() {
         return limit;
@@ -88,6 +94,9 @@ public final class GetConversationMessagesRequest {
             return this;
         }
 
+        /**
+         * <p>The <code>nextCursor</code> of the previous page, for older messages. Left out, the latest.</p>
+         */
         @JsonSetter(value = "cursor", nulls = Nulls.SKIP)
         public Builder cursor(Optional<String> cursor) {
             this.cursor = cursor;
@@ -99,6 +108,9 @@ public final class GetConversationMessagesRequest {
             return this;
         }
 
+        /**
+         * <p>How many messages to answer, from 1 to 100. 100 when left out.</p>
+         */
         @JsonSetter(value = "limit", nulls = Nulls.SKIP)
         public Builder limit(Optional<String> limit) {
             this.limit = limit;

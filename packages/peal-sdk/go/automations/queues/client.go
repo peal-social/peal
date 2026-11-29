@@ -61,14 +61,29 @@ func (c *Client) List(
 // Example:
 //
 //	request := &peal.QueueDetails{
-//	    Name: "name",
+//	    ChannelIDs: []string{
+//	        "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+//	        "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+//	    },
+//	    IsDefault: peal.Bool(
+//	        true,
+//	    ),
+//	    Name: "Weekday mornings",
 //	    Slots: []*peal.QueueSlot{
 //	        &peal.QueueSlot{
 //	            Day: peal.WeekdayMonday,
-//	            Time: "time",
+//	            Time: "09:30",
+//	        },
+//	        &peal.QueueSlot{
+//	            Day: peal.WeekdayWednesday,
+//	            Time: "09:30",
+//	        },
+//	        &peal.QueueSlot{
+//	            Day: peal.WeekdayFriday,
+//	            Time: "11:00",
 //	        },
 //	    },
-//	    TimeZone: "timeZone",
+//	    TimeZone: "Europe/London",
 //	}
 //	_, err := client.Automations.Queues.Create(
 //	    context.TODO(),
@@ -124,14 +139,29 @@ func (c *Client) Get(
 //	request := &automations.UpdateQueuesRequest{
 //	    QueueID: "queueId",
 //	    Body: &peal.QueueDetails{
-//	        Name: "name",
+//	        ChannelIDs: []string{
+//	            "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+//	            "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+//	        },
+//	        IsDefault: peal.Bool(
+//	            true,
+//	        ),
+//	        Name: "Weekday mornings",
 //	        Slots: []*peal.QueueSlot{
 //	            &peal.QueueSlot{
 //	                Day: peal.WeekdayMonday,
-//	                Time: "time",
+//	                Time: "09:30",
+//	            },
+//	            &peal.QueueSlot{
+//	                Day: peal.WeekdayWednesday,
+//	                Time: "09:30",
+//	            },
+//	            &peal.QueueSlot{
+//	                Day: peal.WeekdayFriday,
+//	                Time: "11:00",
 //	            },
 //	        },
-//	        TimeZone: "timeZone",
+//	        TimeZone: "Europe/London",
 //	    },
 //	}
 //	_, err := client.Automations.Queues.Update(

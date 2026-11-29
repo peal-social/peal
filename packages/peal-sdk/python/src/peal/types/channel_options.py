@@ -10,8 +10,23 @@ from .target_options import TargetOptions
 
 
 class ChannelOptions(UniversalBaseModel):
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
-    options: TargetOptions
+    """
+    The options a post is given on one of its channels.
+    """
+
+    channel_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="channelId"),
+        pydantic.Field(alias="channelId", description="The channel's id, as `channels.list` answers it."),
+    ]
+    """
+    The channel's id, as `channels.list` answers it.
+    """
+
+    options: TargetOptions = pydantic.Field()
+    """
+    The options, of the channel's own platform.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

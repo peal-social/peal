@@ -1,38 +1,53 @@
 pub use crate::prelude::*;
 
+/// A rule that answers comments holding a keyword, by itself.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct CommentRule {
+    /// The id of the channel whose posts' comments the rule answers. Null for a post's rule.
     #[serde(rename = "channelId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,
+    /// What each channel the rule answers on can carry.
     #[serde(default)]
     pub channels: Vec<ChannelCommentRule>,
+    /// When the rule was started, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// Why the rule ended. Null while it is active or paused.
     #[serde(rename = "endedReason")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ended_reason: Option<CommentRuleEndReason>,
+    /// Whether the rule holds a private reply, whoever reads it. Changing its keywords or reply, or setting it going again, then needs engagement:message.
     #[serde(rename = "holdsPrivateReply")]
     #[serde(default)]
     pub holds_private_reply: bool,
+    /// The comment rule's id.
     #[serde(default)]
     pub id: String,
+    /// The words the rule listens for, as it matches them: lower case, without accents.
     #[serde(default)]
     pub keywords: Vec<String>,
+    /// The latest comments the rule matched, newest first, 20 at most, with what came of each.
     #[serde(default)]
     pub matches: Vec<CommentRuleMatch>,
+    /// The id of the post whose comments the rule answers. Null for a channel's rule.
     #[serde(rename = "postId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub post_id: Option<String>,
+    /// The private message sent to the author of each comment the rule answered in public, once that reply is out, where a channel can carry it. Null when the rule has none, and to a reader who may not read private replies.
     #[serde(rename = "privateReply")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub private_reply: Option<String>,
+    /// The public reply the rule sends.
     #[serde(default)]
     pub reply: String,
+    /// The user id of the member who started the rule. Null for an API key, and once they left Peal.
     #[serde(rename = "startedBy")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub started_by: Option<String>,
+    /// Where the rule stands.
     pub status: CommentRuleStatus,
 }
 
@@ -47,7 +62,7 @@ impl CommentRule {
 pub struct CommentRuleBuilder {
     channel_id: Option<String>,
     channels: Option<Vec<ChannelCommentRule>>,
-    created_at: Option<String>,
+    created_at: Option<DateTime<FixedOffset>>,
     ended_reason: Option<CommentRuleEndReason>,
     holds_private_reply: Option<bool>,
     id: Option<String>,
@@ -71,8 +86,8 @@ impl CommentRuleBuilder {
         self
     }
 
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 

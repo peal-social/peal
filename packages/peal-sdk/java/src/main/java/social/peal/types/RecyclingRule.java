@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -26,13 +27,13 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = RecyclingRule.Builder.class)
 public final class RecyclingRule {
-    private final String anchorAt;
+    private final OffsetDateTime anchorAt;
 
     private final List<RecyclingComing> coming;
 
     private final Optional<Integer> count;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final Optional<RecyclingEndReason> endedReason;
 
@@ -40,11 +41,11 @@ public final class RecyclingRule {
 
     private final String id;
 
-    private final String lastDueAt;
+    private final OffsetDateTime lastDueAt;
 
     private final int made;
 
-    private final Optional<String> nextDueAt;
+    private final Optional<OffsetDateTime> nextDueAt;
 
     private final Optional<String> queueId;
 
@@ -65,16 +66,16 @@ public final class RecyclingRule {
     private final Map<String, Object> additionalProperties;
 
     private RecyclingRule(
-            String anchorAt,
+            OffsetDateTime anchorAt,
             List<RecyclingComing> coming,
             Optional<Integer> count,
-            String createdAt,
+            OffsetDateTime createdAt,
             Optional<RecyclingEndReason> endedReason,
             RecyclingInterval every,
             String id,
-            String lastDueAt,
+            OffsetDateTime lastDueAt,
             int made,
-            Optional<String> nextDueAt,
+            Optional<OffsetDateTime> nextDueAt,
             Optional<String> queueId,
             String sourcePostId,
             Optional<String> startedBy,
@@ -105,16 +106,25 @@ public final class RecyclingRule {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The source's time, in UTC (ISO 8601). Every due time counts from it, so moving the source does not move them.
+     */
     @JsonProperty("anchorAt")
-    public String getAnchorAt() {
+    public OffsetDateTime getAnchorAt() {
         return anchorAt;
     }
 
+    /**
+     * @return The next 3 posts it will make at most, with the variant each says; empty once it ended.
+     */
     @JsonProperty("coming")
     public List<RecyclingComing> getComing() {
         return coming;
     }
 
+    /**
+     * @return How many posts it makes in all, the source counted; null for no count. A rule makes 100 at most.
+     */
     @JsonIgnore
     public Optional<Integer> getCount() {
         if (count == null) {
@@ -123,11 +133,17 @@ public final class RecyclingRule {
         return count;
     }
 
+    /**
+     * @return When the rule was started, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return Why it ended; null unless it did.
+     */
     @JsonIgnore
     public Optional<RecyclingEndReason> getEndedReason() {
         if (endedReason == null) {
@@ -136,34 +152,52 @@ public final class RecyclingRule {
         return endedReason;
     }
 
+    /**
+     * @return How long it waits from one post to the next.
+     */
     @JsonProperty("every")
     public RecyclingInterval getEvery() {
         return every;
     }
 
+    /**
+     * @return The rule's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The time its latest post had, in UTC (ISO 8601). The next post is made once it has passed.
+     */
     @JsonProperty("lastDueAt")
-    public String getLastDueAt() {
+    public OffsetDateTime getLastDueAt() {
         return lastDueAt;
     }
 
+    /**
+     * @return How many posts it has made, the source counted.
+     */
     @JsonProperty("made")
     public int getMade() {
         return made;
     }
 
+    /**
+     * @return When its next post goes out, or from when it takes the queue's first free slot, in UTC (ISO 8601); null once it ended.
+     */
     @JsonIgnore
-    public Optional<String> getNextDueAt() {
+    public Optional<OffsetDateTime> getNextDueAt() {
         if (nextDueAt == null) {
             return Optional.empty();
         }
         return nextDueAt;
     }
 
+    /**
+     * @return The id of the queue it places its posts on; null when each goes out at its due time.
+     */
     @JsonIgnore
     public Optional<String> getQueueId() {
         if (queueId == null) {
@@ -172,11 +206,17 @@ public final class RecyclingRule {
         return queueId;
     }
 
+    /**
+     * @return The id of the post it repeats.
+     */
     @JsonProperty("sourcePostId")
     public String getSourcePostId() {
         return sourcePostId;
     }
 
+    /**
+     * @return The id of the member who started it; null for an API key, or once they left Peal.
+     */
     @JsonIgnore
     public Optional<String> getStartedBy() {
         if (startedBy == null) {
@@ -185,21 +225,33 @@ public final class RecyclingRule {
         return startedBy;
     }
 
+    /**
+     * @return How it was started: in the web app, with an API key or through an application. Its posts act as that, as it is when each is made.
+     */
     @JsonProperty("startedVia")
     public PostOrigin getStartedVia() {
         return startedVia;
     }
 
+    /**
+     * @return Whether the rule makes posts, or why not.
+     */
     @JsonProperty("status")
     public RecyclingStatus getStatus() {
         return status;
     }
 
+    /**
+     * @return The IANA time zone its wall-clock times are read in: the source's.
+     */
     @JsonProperty("timeZone")
     public String getTimeZone() {
         return timeZone;
     }
 
+    /**
+     * @return The last day it makes a post on, in its time zone; null for none.
+     */
     @JsonIgnore
     public Optional<String> getUntil() {
         if (until == null) {
@@ -208,6 +260,9 @@ public final class RecyclingRule {
         return until;
     }
 
+    /**
+     * @return The texts its posts take turns with: the source's text, then each variant in turn, then the source's again. Empty for none.
+     */
     @JsonProperty("variants")
     public List<RecyclingRuleVariantsItem> getVariants() {
         return variants;
@@ -227,7 +282,7 @@ public final class RecyclingRule {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("nextDueAt")
-    private Optional<String> _getNextDueAt() {
+    private Optional<OffsetDateTime> _getNextDueAt() {
         return nextDueAt;
     }
 
@@ -314,44 +369,74 @@ public final class RecyclingRule {
     }
 
     public interface AnchorAtStage {
-        CreatedAtStage anchorAt(@NotNull String anchorAt);
+        /**
+         * <p>The source's time, in UTC (ISO 8601). Every due time counts from it, so moving the source does not move them.</p>
+         */
+        CreatedAtStage anchorAt(@NotNull OffsetDateTime anchorAt);
 
         Builder from(RecyclingRule other);
     }
 
     public interface CreatedAtStage {
-        EveryStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the rule was started, in UTC (ISO 8601).</p>
+         */
+        EveryStage createdAt(@NotNull OffsetDateTime createdAt);
     }
 
     public interface EveryStage {
+        /**
+         * <p>How long it waits from one post to the next.</p>
+         */
         IdStage every(@NotNull RecyclingInterval every);
     }
 
     public interface IdStage {
+        /**
+         * <p>The rule's id.</p>
+         */
         LastDueAtStage id(@NotNull String id);
     }
 
     public interface LastDueAtStage {
-        MadeStage lastDueAt(@NotNull String lastDueAt);
+        /**
+         * <p>The time its latest post had, in UTC (ISO 8601). The next post is made once it has passed.</p>
+         */
+        MadeStage lastDueAt(@NotNull OffsetDateTime lastDueAt);
     }
 
     public interface MadeStage {
+        /**
+         * <p>How many posts it has made, the source counted.</p>
+         */
         SourcePostIdStage made(int made);
     }
 
     public interface SourcePostIdStage {
+        /**
+         * <p>The id of the post it repeats.</p>
+         */
         StartedViaStage sourcePostId(@NotNull String sourcePostId);
     }
 
     public interface StartedViaStage {
+        /**
+         * <p>How it was started: in the web app, with an API key or through an application. Its posts act as that, as it is when each is made.</p>
+         */
         StatusStage startedVia(@NotNull PostOrigin startedVia);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Whether the rule makes posts, or why not.</p>
+         */
         TimeZoneStage status(@NotNull RecyclingStatus status);
     }
 
     public interface TimeZoneStage {
+        /**
+         * <p>The IANA time zone its wall-clock times are read in: the source's.</p>
+         */
         _FinalStage timeZone(@NotNull String timeZone);
     }
 
@@ -362,48 +447,72 @@ public final class RecyclingRule {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The next 3 posts it will make at most, with the variant each says; empty once it ended.</p>
+         */
         _FinalStage coming(List<RecyclingComing> coming);
 
         _FinalStage addComing(RecyclingComing coming);
 
         _FinalStage addAllComing(List<RecyclingComing> coming);
 
+        /**
+         * <p>How many posts it makes in all, the source counted; null for no count. A rule makes 100 at most.</p>
+         */
         _FinalStage count(Optional<Integer> count);
 
         _FinalStage count(Integer count);
 
         _FinalStage count(Nullable<Integer> count);
 
+        /**
+         * <p>Why it ended; null unless it did.</p>
+         */
         _FinalStage endedReason(Optional<RecyclingEndReason> endedReason);
 
         _FinalStage endedReason(RecyclingEndReason endedReason);
 
         _FinalStage endedReason(Nullable<RecyclingEndReason> endedReason);
 
-        _FinalStage nextDueAt(Optional<String> nextDueAt);
+        /**
+         * <p>When its next post goes out, or from when it takes the queue's first free slot, in UTC (ISO 8601); null once it ended.</p>
+         */
+        _FinalStage nextDueAt(Optional<OffsetDateTime> nextDueAt);
 
-        _FinalStage nextDueAt(String nextDueAt);
+        _FinalStage nextDueAt(OffsetDateTime nextDueAt);
 
-        _FinalStage nextDueAt(Nullable<String> nextDueAt);
+        _FinalStage nextDueAt(Nullable<OffsetDateTime> nextDueAt);
 
+        /**
+         * <p>The id of the queue it places its posts on; null when each goes out at its due time.</p>
+         */
         _FinalStage queueId(Optional<String> queueId);
 
         _FinalStage queueId(String queueId);
 
         _FinalStage queueId(Nullable<String> queueId);
 
+        /**
+         * <p>The id of the member who started it; null for an API key, or once they left Peal.</p>
+         */
         _FinalStage startedBy(Optional<String> startedBy);
 
         _FinalStage startedBy(String startedBy);
 
         _FinalStage startedBy(Nullable<String> startedBy);
 
+        /**
+         * <p>The last day it makes a post on, in its time zone; null for none.</p>
+         */
         _FinalStage until(Optional<String> until);
 
         _FinalStage until(String until);
 
         _FinalStage until(Nullable<String> until);
 
+        /**
+         * <p>The texts its posts take turns with: the source's text, then each variant in turn, then the source's again. Empty for none.</p>
+         */
         _FinalStage variants(List<RecyclingRuleVariantsItem> variants);
 
         _FinalStage addVariants(RecyclingRuleVariantsItem variants);
@@ -424,15 +533,15 @@ public final class RecyclingRule {
                     StatusStage,
                     TimeZoneStage,
                     _FinalStage {
-        private String anchorAt;
+        private OffsetDateTime anchorAt;
 
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private RecyclingInterval every;
 
         private String id;
 
-        private String lastDueAt;
+        private OffsetDateTime lastDueAt;
 
         private int made;
 
@@ -452,7 +561,7 @@ public final class RecyclingRule {
 
         private Optional<String> queueId = Optional.empty();
 
-        private Optional<String> nextDueAt = Optional.empty();
+        private Optional<OffsetDateTime> nextDueAt = Optional.empty();
 
         private Optional<RecyclingEndReason> endedReason = Optional.empty();
 
@@ -487,20 +596,32 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>The source's time, in UTC (ISO 8601). Every due time counts from it, so moving the source does not move them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("anchorAt")
-        public CreatedAtStage anchorAt(@NotNull String anchorAt) {
+        public CreatedAtStage anchorAt(@NotNull OffsetDateTime anchorAt) {
             this.anchorAt = Objects.requireNonNull(anchorAt, "anchorAt must not be null");
             return this;
         }
 
+        /**
+         * <p>When the rule was started, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public EveryStage createdAt(@NotNull String createdAt) {
+        public EveryStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>How long it waits from one post to the next.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("every")
         public IdStage every(@NotNull RecyclingInterval every) {
@@ -508,6 +629,10 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>The rule's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public LastDueAtStage id(@NotNull String id) {
@@ -515,13 +640,21 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>The time its latest post had, in UTC (ISO 8601). The next post is made once it has passed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("lastDueAt")
-        public MadeStage lastDueAt(@NotNull String lastDueAt) {
+        public MadeStage lastDueAt(@NotNull OffsetDateTime lastDueAt) {
             this.lastDueAt = Objects.requireNonNull(lastDueAt, "lastDueAt must not be null");
             return this;
         }
 
+        /**
+         * <p>How many posts it has made, the source counted.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("made")
         public SourcePostIdStage made(int made) {
@@ -529,6 +662,10 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>The id of the post it repeats.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("sourcePostId")
         public StartedViaStage sourcePostId(@NotNull String sourcePostId) {
@@ -536,6 +673,10 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>How it was started: in the web app, with an API key or through an application. Its posts act as that, as it is when each is made.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("startedVia")
         public StatusStage startedVia(@NotNull PostOrigin startedVia) {
@@ -543,6 +684,10 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>Whether the rule makes posts, or why not.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public TimeZoneStage status(@NotNull RecyclingStatus status) {
@@ -550,6 +695,10 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>The IANA time zone its wall-clock times are read in: the source's.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("timeZone")
         public _FinalStage timeZone(@NotNull String timeZone) {
@@ -557,6 +706,10 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>The texts its posts take turns with: the source's text, then each variant in turn, then the source's again. Empty for none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllVariants(List<RecyclingRuleVariantsItem> variants) {
             if (variants != null) {
@@ -565,12 +718,19 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>The texts its posts take turns with: the source's text, then each variant in turn, then the source's again. Empty for none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addVariants(RecyclingRuleVariantsItem variants) {
             this.variants.add(variants);
             return this;
         }
 
+        /**
+         * <p>The texts its posts take turns with: the source's text, then each variant in turn, then the source's again. Empty for none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "variants", nulls = Nulls.SKIP)
         public _FinalStage variants(List<RecyclingRuleVariantsItem> variants) {
@@ -581,6 +741,10 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>The last day it makes a post on, in its time zone; null for none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage until(Nullable<String> until) {
             if (until.isNull()) {
@@ -593,12 +757,19 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>The last day it makes a post on, in its time zone; null for none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage until(String until) {
             this.until = Optional.ofNullable(until);
             return this;
         }
 
+        /**
+         * <p>The last day it makes a post on, in its time zone; null for none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "until", nulls = Nulls.SKIP)
         public _FinalStage until(Optional<String> until) {
@@ -606,6 +777,10 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>The id of the member who started it; null for an API key, or once they left Peal.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage startedBy(Nullable<String> startedBy) {
             if (startedBy.isNull()) {
@@ -618,12 +793,19 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>The id of the member who started it; null for an API key, or once they left Peal.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage startedBy(String startedBy) {
             this.startedBy = Optional.ofNullable(startedBy);
             return this;
         }
 
+        /**
+         * <p>The id of the member who started it; null for an API key, or once they left Peal.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "startedBy", nulls = Nulls.SKIP)
         public _FinalStage startedBy(Optional<String> startedBy) {
@@ -631,6 +813,10 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>The id of the queue it places its posts on; null when each goes out at its due time.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage queueId(Nullable<String> queueId) {
             if (queueId.isNull()) {
@@ -643,12 +829,19 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>The id of the queue it places its posts on; null when each goes out at its due time.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage queueId(String queueId) {
             this.queueId = Optional.ofNullable(queueId);
             return this;
         }
 
+        /**
+         * <p>The id of the queue it places its posts on; null when each goes out at its due time.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "queueId", nulls = Nulls.SKIP)
         public _FinalStage queueId(Optional<String> queueId) {
@@ -656,8 +849,12 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>When its next post goes out, or from when it takes the queue's first free slot, in UTC (ISO 8601); null once it ended.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage nextDueAt(Nullable<String> nextDueAt) {
+        public _FinalStage nextDueAt(Nullable<OffsetDateTime> nextDueAt) {
             if (nextDueAt.isNull()) {
                 this.nextDueAt = null;
             } else if (nextDueAt.isEmpty()) {
@@ -668,19 +865,30 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>When its next post goes out, or from when it takes the queue's first free slot, in UTC (ISO 8601); null once it ended.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage nextDueAt(String nextDueAt) {
+        public _FinalStage nextDueAt(OffsetDateTime nextDueAt) {
             this.nextDueAt = Optional.ofNullable(nextDueAt);
             return this;
         }
 
+        /**
+         * <p>When its next post goes out, or from when it takes the queue's first free slot, in UTC (ISO 8601); null once it ended.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "nextDueAt", nulls = Nulls.SKIP)
-        public _FinalStage nextDueAt(Optional<String> nextDueAt) {
+        public _FinalStage nextDueAt(Optional<OffsetDateTime> nextDueAt) {
             this.nextDueAt = nextDueAt;
             return this;
         }
 
+        /**
+         * <p>Why it ended; null unless it did.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage endedReason(Nullable<RecyclingEndReason> endedReason) {
             if (endedReason.isNull()) {
@@ -693,12 +901,19 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>Why it ended; null unless it did.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage endedReason(RecyclingEndReason endedReason) {
             this.endedReason = Optional.ofNullable(endedReason);
             return this;
         }
 
+        /**
+         * <p>Why it ended; null unless it did.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "endedReason", nulls = Nulls.SKIP)
         public _FinalStage endedReason(Optional<RecyclingEndReason> endedReason) {
@@ -706,6 +921,10 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>How many posts it makes in all, the source counted; null for no count. A rule makes 100 at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage count(Nullable<Integer> count) {
             if (count.isNull()) {
@@ -718,12 +937,19 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>How many posts it makes in all, the source counted; null for no count. A rule makes 100 at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage count(Integer count) {
             this.count = Optional.ofNullable(count);
             return this;
         }
 
+        /**
+         * <p>How many posts it makes in all, the source counted; null for no count. A rule makes 100 at most.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "count", nulls = Nulls.SKIP)
         public _FinalStage count(Optional<Integer> count) {
@@ -731,6 +957,10 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>The next 3 posts it will make at most, with the variant each says; empty once it ended.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllComing(List<RecyclingComing> coming) {
             if (coming != null) {
@@ -739,12 +969,19 @@ public final class RecyclingRule {
             return this;
         }
 
+        /**
+         * <p>The next 3 posts it will make at most, with the variant each says; empty once it ended.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addComing(RecyclingComing coming) {
             this.coming.add(coming);
             return this;
         }
 
+        /**
+         * <p>The next 3 posts it will make at most, with the variant each says; empty once it ended.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "coming", nulls = Nulls.SKIP)
         public _FinalStage coming(List<RecyclingComing> coming) {

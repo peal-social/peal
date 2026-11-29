@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A page of a partner's customers, each with what needs attention.
     class PartnerHealth < Internal::Types::Model
       field :account, -> { Peal::Types::PartnerHealthAccount }, optional: false, nullable: true
 

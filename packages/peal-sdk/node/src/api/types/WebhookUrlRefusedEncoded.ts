@@ -2,9 +2,16 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * Peal does not deliver to this address; `reason` says why. Nothing was saved.
+ */
 export interface WebhookUrlRefusedEncoded {
+    /** The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract. */
     code?: string | undefined;
+    /** One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it. */
     message?: string | undefined;
+    /** The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help. */
     requestId?: string | undefined;
+    /** Why Peal does not deliver to the address. */
     reason: Peal.WebhookUrlRefusal;
 }

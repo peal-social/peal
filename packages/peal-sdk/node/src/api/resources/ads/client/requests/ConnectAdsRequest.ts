@@ -9,5 +9,6 @@ import * as Peal from "../../../../index.js";
  *     }
  */
 export interface ConnectAdsRequest {
+    /** The ad network to sign in to. */
     network: Peal.AdNetwork;
 }

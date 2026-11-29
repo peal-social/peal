@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class ResolveApprovalsRequest extends JsonSerializableType
 {
     /**
-     * @var bool $resolved
+     * @var bool $resolved `true` resolves the thread, `false` reopens it.
      */
     #[JsonProperty('resolved')]
     public bool $resolved;

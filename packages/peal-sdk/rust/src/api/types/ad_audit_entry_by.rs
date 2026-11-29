@@ -2,9 +2,12 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct AdAuditEntryBy {
+    /// The id of the user or of the API key.
     #[serde(default)]
     pub id: String,
+    /// `user` for a member, `apiKey` for an API key.
     pub kind: AdAuditEntryByKind,
+    /// The client id of the application that acted for the member, when one did; null otherwise.
     #[serde(rename = "viaClient")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub via_client: Option<String>,

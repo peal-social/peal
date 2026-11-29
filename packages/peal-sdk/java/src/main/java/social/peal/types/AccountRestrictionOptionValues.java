@@ -35,11 +35,17 @@ public final class AccountRestrictionOptionValues {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The option narrowed.
+     */
     @JsonProperty("field")
     public String getField() {
         return field;
     }
 
+    /**
+     * @return The only values the option takes on this channel.
+     */
     @JsonProperty("values")
     public List<String> getValues() {
         return values;
@@ -75,6 +81,9 @@ public final class AccountRestrictionOptionValues {
     }
 
     public interface FieldStage {
+        /**
+         * <p>The option narrowed.</p>
+         */
         _FinalStage field(@NotNull String field);
 
         Builder from(AccountRestrictionOptionValues other);
@@ -87,6 +96,9 @@ public final class AccountRestrictionOptionValues {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The only values the option takes on this channel.</p>
+         */
         _FinalStage values(List<String> values);
 
         _FinalStage addValues(String values);
@@ -111,6 +123,10 @@ public final class AccountRestrictionOptionValues {
             return this;
         }
 
+        /**
+         * <p>The option narrowed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("field")
         public _FinalStage field(@NotNull String field) {
@@ -118,6 +134,10 @@ public final class AccountRestrictionOptionValues {
             return this;
         }
 
+        /**
+         * <p>The only values the option takes on this channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllValues(List<String> values) {
             if (values != null) {
@@ -126,12 +146,19 @@ public final class AccountRestrictionOptionValues {
             return this;
         }
 
+        /**
+         * <p>The only values the option takes on this channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addValues(String values) {
             this.values.add(values);
             return this;
         }
 
+        /**
+         * <p>The only values the option takes on this channel.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "values", nulls = Nulls.SKIP)
         public _FinalStage values(List<String> values) {

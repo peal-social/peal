@@ -14,6 +14,7 @@ var (
 )
 
 type ApproveFollowUpsRequest struct {
+	// The follow-up rule's id, as `automations.followUps.list` answers it.
 	RuleID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -45,11 +46,16 @@ var (
 )
 
 type NewFollowUpRule struct {
+	// The id of the channel whose posts, published from now on, it acts on. Give it or `postId`, not both.
 	ChannelID *string `json:"channelId,omitempty" url:"-"`
-	Comment   *string `json:"comment,omitempty" url:"-"`
-	Likes     int     `json:"likes" url:"-"`
-	PostID    *string `json:"postId,omitempty" url:"-"`
-	Repost    *bool   `json:"repost,omitempty" url:"-"`
+	// The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. No comment when left out.
+	Comment *string `json:"comment,omitempty" url:"-"`
+	// How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.
+	Likes int `json:"likes" url:"-"`
+	// The id of the post it acts on, on each of its channels that can carry it. Give it or `channelId`, not both.
+	PostID *string `json:"postId,omitempty" url:"-"`
+	// Whether it reposts the post. False when left out.
+	Repost *bool `json:"repost,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -125,6 +131,7 @@ var (
 )
 
 type DeleteFollowUpsRequest struct {
+	// The follow-up rule's id, as `automations.followUps.list` answers it.
 	RuleID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -152,6 +159,7 @@ var (
 )
 
 type GetFollowUpsRequest struct {
+	// The follow-up rule's id, as `automations.followUps.list` answers it.
 	RuleID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -182,9 +190,13 @@ var (
 )
 
 type ListFollowUpsRequest struct {
-	Cursor *string                       `json:"-" url:"cursor,omitempty"`
-	Limit  *string                       `json:"-" url:"limit,omitempty"`
-	PostID *string                       `json:"-" url:"postId,omitempty"`
+	// Where the page starts: the `nextCursor` of the page before. The first page when left out.
+	Cursor *string `json:"-" url:"cursor,omitempty"`
+	// How many rules to answer, from 1 to 100. 50 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
+	// Answers only the rules of this post.
+	PostID *string `json:"-" url:"postId,omitempty"`
+	// Where a follow-up rule is. `active`: it acts. `paused`: it sends nothing until it is set going again. `ended`: it acts no more, and `endedReason` says why.
 	Status *pealsdkgo.FollowUpRuleStatus `json:"-" url:"status,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -237,11 +249,16 @@ var (
 )
 
 type FollowUpRuleChange struct {
-	RuleID  string  `json:"-" url:"-"`
+	// The follow-up rule's id, as `automations.followUps.list` answers it.
+	RuleID string `json:"-" url:"-"`
+	// The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. Null takes the comment away.
 	Comment *string `json:"comment,omitempty" url:"-"`
-	Likes   *int    `json:"likes,omitempty" url:"-"`
-	Paused  *bool   `json:"paused,omitempty" url:"-"`
-	Repost  *bool   `json:"repost,omitempty" url:"-"`
+	// How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.
+	Likes *int `json:"likes,omitempty" url:"-"`
+	// True pauses the rule; false sets a paused rule going again.
+	Paused *bool `json:"paused,omitempty" url:"-"`
+	// Whether it reposts the post.
+	Repost *bool `json:"repost,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`

@@ -5,10 +5,13 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * A workspace's review settings.
+ */
 class ReviewSettings extends JsonSerializableType
 {
     /**
-     * @var value-of<ApprovalPolicy> $approvalPolicy
+     * @var value-of<ApprovalPolicy> $approvalPolicy Which of the workspace's posts wait for an approval before they are scheduled.
      */
     #[JsonProperty('approvalPolicy')]
     public string $approvalPolicy;

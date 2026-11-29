@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * How long a recycling rule waits from one post to the next. Each post is due at the same wall-clock time as the source, in its time zone; a month shorter than the source's day takes its last day.
+ */
 export interface RecyclingInterval {
+    /** How many units the interval lasts: from 1 to 365 days, 52 weeks or 12 months. */
     count: number;
+    /** What the interval counts in. */
     unit: Peal.RecyclingUnit;
 }

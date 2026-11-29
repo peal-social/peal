@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -31,7 +32,7 @@ public final class InboxActionUnavailableEncoded {
 
     private final String ability;
 
-    private final Optional<String> closedAt;
+    private final Optional<OffsetDateTime> closedAt;
 
     private final Optional<InboxActionUnavailableReason> reason;
 
@@ -45,7 +46,7 @@ public final class InboxActionUnavailableEncoded {
             Optional<String> message,
             Optional<String> requestId,
             String ability,
-            Optional<String> closedAt,
+            Optional<OffsetDateTime> closedAt,
             Optional<InboxActionUnavailableReason> reason,
             InboxActionUnavailableEncodedStanding standing,
             Map<String, Object> additionalProperties) {
@@ -60,41 +61,65 @@ public final class InboxActionUnavailableEncoded {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The kind of object, always <code>InboxActionUnavailable</code>.
+     */
     @JsonProperty("_tag")
     public InboxActionUnavailableEncodedTag getTag() {
         return tag;
     }
 
+    /**
+     * @return The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.
+     */
     @JsonProperty("code")
     public Optional<String> getCode() {
         return code;
     }
 
+    /**
+     * @return One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+     */
     @JsonProperty("message")
     public Optional<String> getMessage() {
         return message;
     }
 
+    /**
+     * @return The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.
+     */
     @JsonProperty("requestId")
     public Optional<String> getRequestId() {
         return requestId;
     }
 
+    /**
+     * @return The action asked: <code>read</code>, <code>reply</code>, <code>withdraw</code>, <code>like</code>, <code>hide</code>, <code>delete</code> or <code>privateReply</code>; <code>read</code> or <code>send</code> for a direct message.
+     */
     @JsonProperty("ability")
     public String getAbility() {
         return ability;
     }
 
+    /**
+     * @return When the platform's answer window shut, in UTC (ISO 8601); present only with <code>reason</code> <code>windowClosed</code>.
+     */
     @JsonProperty("closedAt")
-    public Optional<String> getClosedAt() {
+    public Optional<OffsetDateTime> getClosedAt() {
         return closedAt;
     }
 
+    /**
+     * @return Why, when <code>standing</code> does not say it all: <code>windowClosed</code> for a direct message past the time the platform takes an answer (24 hours after the person's last message on Messenger and Instagram).
+     */
     @JsonProperty("reason")
     public Optional<InboxActionUnavailableReason> getReason() {
         return reason;
     }
 
+    /**
+     * @return <code>unsupported</code>: the platform does not offer the action to the account. <code>reconnect</code>: the account must be connected again to allow it.
+     */
     @JsonProperty("standing")
     public InboxActionUnavailableEncodedStanding getStanding() {
         return standing;
@@ -145,16 +170,25 @@ public final class InboxActionUnavailableEncoded {
     }
 
     public interface TagStage {
+        /**
+         * <p>The kind of object, always <code>InboxActionUnavailable</code>.</p>
+         */
         AbilityStage tag(@NotNull InboxActionUnavailableEncodedTag tag);
 
         Builder from(InboxActionUnavailableEncoded other);
     }
 
     public interface AbilityStage {
+        /**
+         * <p>The action asked: <code>read</code>, <code>reply</code>, <code>withdraw</code>, <code>like</code>, <code>hide</code>, <code>delete</code> or <code>privateReply</code>; <code>read</code> or <code>send</code> for a direct message.</p>
+         */
         StandingStage ability(@NotNull String ability);
     }
 
     public interface StandingStage {
+        /**
+         * <p><code>unsupported</code>: the platform does not offer the action to the account. <code>reconnect</code>: the account must be connected again to allow it.</p>
+         */
         _FinalStage standing(@NotNull InboxActionUnavailableEncodedStanding standing);
     }
 
@@ -165,22 +199,37 @@ public final class InboxActionUnavailableEncoded {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         _FinalStage code(Optional<String> code);
 
         _FinalStage code(String code);
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         _FinalStage message(Optional<String> message);
 
         _FinalStage message(String message);
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         _FinalStage requestId(Optional<String> requestId);
 
         _FinalStage requestId(String requestId);
 
-        _FinalStage closedAt(Optional<String> closedAt);
+        /**
+         * <p>When the platform's answer window shut, in UTC (ISO 8601); present only with <code>reason</code> <code>windowClosed</code>.</p>
+         */
+        _FinalStage closedAt(Optional<OffsetDateTime> closedAt);
 
-        _FinalStage closedAt(String closedAt);
+        _FinalStage closedAt(OffsetDateTime closedAt);
 
+        /**
+         * <p>Why, when <code>standing</code> does not say it all: <code>windowClosed</code> for a direct message past the time the platform takes an answer (24 hours after the person's last message on Messenger and Instagram).</p>
+         */
         _FinalStage reason(Optional<InboxActionUnavailableReason> reason);
 
         _FinalStage reason(InboxActionUnavailableReason reason);
@@ -196,7 +245,7 @@ public final class InboxActionUnavailableEncoded {
 
         private Optional<InboxActionUnavailableReason> reason = Optional.empty();
 
-        private Optional<String> closedAt = Optional.empty();
+        private Optional<OffsetDateTime> closedAt = Optional.empty();
 
         private Optional<String> requestId = Optional.empty();
 
@@ -221,6 +270,10 @@ public final class InboxActionUnavailableEncoded {
             return this;
         }
 
+        /**
+         * <p>The kind of object, always <code>InboxActionUnavailable</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("_tag")
         public AbilityStage tag(@NotNull InboxActionUnavailableEncodedTag tag) {
@@ -228,6 +281,10 @@ public final class InboxActionUnavailableEncoded {
             return this;
         }
 
+        /**
+         * <p>The action asked: <code>read</code>, <code>reply</code>, <code>withdraw</code>, <code>like</code>, <code>hide</code>, <code>delete</code> or <code>privateReply</code>; <code>read</code> or <code>send</code> for a direct message.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("ability")
         public StandingStage ability(@NotNull String ability) {
@@ -235,6 +292,10 @@ public final class InboxActionUnavailableEncoded {
             return this;
         }
 
+        /**
+         * <p><code>unsupported</code>: the platform does not offer the action to the account. <code>reconnect</code>: the account must be connected again to allow it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("standing")
         public _FinalStage standing(@NotNull InboxActionUnavailableEncodedStanding standing) {
@@ -242,12 +303,19 @@ public final class InboxActionUnavailableEncoded {
             return this;
         }
 
+        /**
+         * <p>Why, when <code>standing</code> does not say it all: <code>windowClosed</code> for a direct message past the time the platform takes an answer (24 hours after the person's last message on Messenger and Instagram).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reason(InboxActionUnavailableReason reason) {
             this.reason = Optional.ofNullable(reason);
             return this;
         }
 
+        /**
+         * <p>Why, when <code>standing</code> does not say it all: <code>windowClosed</code> for a direct message past the time the platform takes an answer (24 hours after the person's last message on Messenger and Instagram).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "reason", nulls = Nulls.SKIP)
         public _FinalStage reason(Optional<InboxActionUnavailableReason> reason) {
@@ -255,25 +323,39 @@ public final class InboxActionUnavailableEncoded {
             return this;
         }
 
+        /**
+         * <p>When the platform's answer window shut, in UTC (ISO 8601); present only with <code>reason</code> <code>windowClosed</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage closedAt(String closedAt) {
+        public _FinalStage closedAt(OffsetDateTime closedAt) {
             this.closedAt = Optional.ofNullable(closedAt);
             return this;
         }
 
+        /**
+         * <p>When the platform's answer window shut, in UTC (ISO 8601); present only with <code>reason</code> <code>windowClosed</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "closedAt", nulls = Nulls.SKIP)
-        public _FinalStage closedAt(Optional<String> closedAt) {
+        public _FinalStage closedAt(Optional<OffsetDateTime> closedAt) {
             this.closedAt = closedAt;
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage requestId(String requestId) {
             this.requestId = Optional.ofNullable(requestId);
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "requestId", nulls = Nulls.SKIP)
         public _FinalStage requestId(Optional<String> requestId) {
@@ -281,12 +363,19 @@ public final class InboxActionUnavailableEncoded {
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage message(String message) {
             this.message = Optional.ofNullable(message);
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "message", nulls = Nulls.SKIP)
         public _FinalStage message(Optional<String> message) {
@@ -294,12 +383,19 @@ public final class InboxActionUnavailableEncoded {
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(String code) {
             this.code = Optional.ofNullable(code);
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "code", nulls = Nulls.SKIP)
         public _FinalStage code(Optional<String> code) {

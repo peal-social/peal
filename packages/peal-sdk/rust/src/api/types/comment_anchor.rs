@@ -1,10 +1,13 @@
 pub use crate::prelude::*;
 
+/// What a thread is about when it is about less than the whole post: the post on one channel, or some words of its text there.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct CommentAnchor {
+    /// The id of the channel whose version of the post the thread is about.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// The words of the post's text on that channel the thread is about. Null when it is about the post on that channel as a whole.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub selection: Option<CommentSelection>,
 }

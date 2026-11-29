@@ -11,6 +11,10 @@ from ..core.serialization import FieldMetadata
 
 
 class ConnectChat_Discord(UniversalBaseModel):
+    """
+    A chat to connect with its platform's secret, by `platform`.
+    """
+
     platform: typing.Literal["discord"] = "discord"
     channel_id: typing_extensions.Annotated[
         typing.Optional[str], FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")
@@ -28,6 +32,10 @@ class ConnectChat_Discord(UniversalBaseModel):
 
 
 class ConnectChat_Telegram(UniversalBaseModel):
+    """
+    A chat to connect with its platform's secret, by `platform`.
+    """
+
     platform: typing.Literal["telegram"] = "telegram"
     bot_token: typing_extensions.Annotated[str, FieldMetadata(alias="botToken"), pydantic.Field(alias="botToken")]
     chat: str

@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What a post on a platform may hold, as far as Peal checks it before the post goes out. The platform may refuse
+    # more.
     class PlatformCapabilities < Internal::Types::Model
       field :analytics, -> { Peal::Types::PlatformCapabilitiesAnalytics }, optional: false, nullable: false
 

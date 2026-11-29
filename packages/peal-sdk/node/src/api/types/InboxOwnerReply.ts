@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The location's reply to a review, as the platform shows it, whoever wrote it.
+ */
 export interface InboxOwnerReply {
+    /** Where Google's moderation has the reply. Null when the platform does not say. */
     moderation: Peal.InboxOwnerReplyModeration | null;
+    /** The reply, in plain text. */
     text: string;
+    /** When the reply was last changed, in UTC (ISO 8601). */
     updatedAt: string;
 }

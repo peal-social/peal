@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A paid plan's prices, in cents of `Billing.currency`, excluding VAT.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PlanPrice {
+    /// The price of a month.
     #[serde(default)]
     pub month: i64,
+    /// The price of a year.
     #[serde(default)]
     pub year: i64,
 }

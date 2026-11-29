@@ -10,9 +10,28 @@ from .import_row_result import ImportRowResult
 
 
 class ImportResult(UniversalBaseModel):
-    created: int
-    dry_run: typing_extensions.Annotated[bool, FieldMetadata(alias="dryRun"), pydantic.Field(alias="dryRun")]
-    rows: typing.List[ImportRowResult]
+    """
+    What a CSV import came to.
+    """
+
+    created: int = pydantic.Field()
+    """
+    How many posts it made, or answered again from an earlier request.
+    """
+
+    dry_run: typing_extensions.Annotated[
+        bool,
+        FieldMetadata(alias="dryRun"),
+        pydantic.Field(alias="dryRun", description="Whether it only checked the file."),
+    ]
+    """
+    Whether it only checked the file.
+    """
+
+    rows: typing.List[ImportRowResult] = pydantic.Field()
+    """
+    One result per row, in the file's order.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

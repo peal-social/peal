@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A page of the locations that have reviews.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct InboxReviewThreadPage {
+    /// The locations on this page.
     #[serde(default)]
     pub items: Vec<InboxReviewThread>,
+    /// Pass it as `cursor` for the next page. Null on the last one.
     #[serde(rename = "nextCursor")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,

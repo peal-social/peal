@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # An account a sign-in reached, which the member may choose to connect: a Facebook Page, or an Instagram account
+    # linked to one.
     class ChoosableAccount < Internal::Types::Model
       field :account_id, -> { String }, optional: false, nullable: false, api_name: "accountId"
 

@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -34,7 +35,7 @@ public final class ListPostsRequest {
 
     private final Optional<String> cursor;
 
-    private final Optional<String> from;
+    private final Optional<OffsetDateTime> from;
 
     private final Optional<String> limit;
 
@@ -54,7 +55,7 @@ public final class ListPostsRequest {
 
     private final Optional<String> tagId;
 
-    private final Optional<String> to;
+    private final Optional<OffsetDateTime> to;
 
     private final Map<String, Object> additionalProperties;
 
@@ -63,7 +64,7 @@ public final class ListPostsRequest {
             Optional<String> channelId,
             Optional<PostOriginVia> createdVia,
             Optional<String> cursor,
-            Optional<String> from,
+            Optional<OffsetDateTime> from,
             Optional<String> limit,
             Optional<PostOutcome> outcome,
             Optional<Platform> platform,
@@ -73,7 +74,7 @@ public final class ListPostsRequest {
             Optional<PostSort> sort,
             Optional<PostStatus> status,
             Optional<String> tagId,
-            Optional<String> to,
+            Optional<OffsetDateTime> to,
             Map<String, Object> additionalProperties) {
         this.authorId = authorId;
         this.channelId = channelId;
@@ -93,78 +94,123 @@ public final class ListPostsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Only the posts this user created, by the user's id.
+     */
     @JsonProperty("authorId")
     public Optional<String> getAuthorId() {
         return authorId;
     }
 
+    /**
+     * @return Only the posts with a target on this channel. The channel's id, as <code>channels.list</code> answers it.
+     */
     @JsonProperty("channelId")
     public Optional<String> getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return Only the posts created this way: <code>web</code>, <code>apiKey</code> or <code>application</code>.
+     */
     @JsonProperty("createdVia")
     public Optional<PostOriginVia> getCreatedVia() {
         return createdVia;
     }
 
+    /**
+     * @return Where the page starts: the <code>nextCursor</code> of the page before, sent with the same filters and sort. Left out, the first page.
+     */
     @JsonProperty("cursor")
     public Optional<String> getCursor() {
         return cursor;
     }
 
+    /**
+     * @return Only the posts scheduled at or after this instant, in UTC (ISO 8601). Leaves out posts without a time.
+     */
     @JsonProperty("from")
-    public Optional<String> getFrom() {
+    public Optional<OffsetDateTime> getFrom() {
         return from;
     }
 
+    /**
+     * @return How many posts to answer, from 1 to 100. 20 when left out.
+     */
     @JsonProperty("limit")
     public Optional<String> getLimit() {
         return limit;
     }
 
+    /**
+     * @return Only the finished posts that ended this way.
+     */
     @JsonProperty("outcome")
     public Optional<PostOutcome> getOutcome() {
         return outcome;
     }
 
+    /**
+     * @return Only the posts with a target on a connected channel of this platform.
+     */
     @JsonProperty("platform")
     public Optional<Platform> getPlatform() {
         return platform;
     }
 
+    /**
+     * @return Only the posts this queue placed, by the queue's id.
+     */
     @JsonProperty("queueId")
     public Optional<String> getQueueId() {
         return queueId;
     }
 
+    /**
+     * @return Only the posts this recycling rule made, by the rule's id.
+     */
     @JsonProperty("recyclingId")
     public Optional<String> getRecyclingId() {
         return recyclingId;
     }
 
+    /**
+     * @return <code>true</code>: only the posts Peal deleted from at least one channel's platform. <code>false</code>: only the posts deleted from none.
+     */
     @JsonProperty("removed")
     public Optional<ListPostsRequestRemoved> getRemoved() {
         return removed;
     }
 
+    /**
+     * @return How the posts are ordered. <code>createdDesc</code> when left out.
+     */
     @JsonProperty("sort")
     public Optional<PostSort> getSort() {
         return sort;
     }
 
+    /**
+     * @return Only the posts in this status.
+     */
     @JsonProperty("status")
     public Optional<PostStatus> getStatus() {
         return status;
     }
 
+    /**
+     * @return Only the posts filed under this tag, by the tag's id, as <code>posts.tags.list</code> answers it.
+     */
     @JsonProperty("tagId")
     public Optional<String> getTagId() {
         return tagId;
     }
 
+    /**
+     * @return Only the posts scheduled before this instant, excluded, in UTC (ISO 8601). Leaves out posts without a time.
+     */
     @JsonProperty("to")
-    public Optional<String> getTo() {
+    public Optional<OffsetDateTime> getTo() {
         return to;
     }
 
@@ -236,7 +282,7 @@ public final class ListPostsRequest {
 
         private Optional<String> cursor = Optional.empty();
 
-        private Optional<String> from = Optional.empty();
+        private Optional<OffsetDateTime> from = Optional.empty();
 
         private Optional<String> limit = Optional.empty();
 
@@ -256,7 +302,7 @@ public final class ListPostsRequest {
 
         private Optional<String> tagId = Optional.empty();
 
-        private Optional<String> to = Optional.empty();
+        private Optional<OffsetDateTime> to = Optional.empty();
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -281,6 +327,9 @@ public final class ListPostsRequest {
             return this;
         }
 
+        /**
+         * <p>Only the posts this user created, by the user's id.</p>
+         */
         @JsonSetter(value = "authorId", nulls = Nulls.SKIP)
         public Builder authorId(Optional<String> authorId) {
             this.authorId = authorId;
@@ -292,6 +341,9 @@ public final class ListPostsRequest {
             return this;
         }
 
+        /**
+         * <p>Only the posts with a target on this channel. The channel's id, as <code>channels.list</code> answers it.</p>
+         */
         @JsonSetter(value = "channelId", nulls = Nulls.SKIP)
         public Builder channelId(Optional<String> channelId) {
             this.channelId = channelId;
@@ -303,6 +355,9 @@ public final class ListPostsRequest {
             return this;
         }
 
+        /**
+         * <p>Only the posts created this way: <code>web</code>, <code>apiKey</code> or <code>application</code>.</p>
+         */
         @JsonSetter(value = "createdVia", nulls = Nulls.SKIP)
         public Builder createdVia(Optional<PostOriginVia> createdVia) {
             this.createdVia = createdVia;
@@ -314,6 +369,9 @@ public final class ListPostsRequest {
             return this;
         }
 
+        /**
+         * <p>Where the page starts: the <code>nextCursor</code> of the page before, sent with the same filters and sort. Left out, the first page.</p>
+         */
         @JsonSetter(value = "cursor", nulls = Nulls.SKIP)
         public Builder cursor(Optional<String> cursor) {
             this.cursor = cursor;
@@ -325,17 +383,23 @@ public final class ListPostsRequest {
             return this;
         }
 
+        /**
+         * <p>Only the posts scheduled at or after this instant, in UTC (ISO 8601). Leaves out posts without a time.</p>
+         */
         @JsonSetter(value = "from", nulls = Nulls.SKIP)
-        public Builder from(Optional<String> from) {
+        public Builder from(Optional<OffsetDateTime> from) {
             this.from = from;
             return this;
         }
 
-        public Builder from(String from) {
+        public Builder from(OffsetDateTime from) {
             this.from = Optional.ofNullable(from);
             return this;
         }
 
+        /**
+         * <p>How many posts to answer, from 1 to 100. 20 when left out.</p>
+         */
         @JsonSetter(value = "limit", nulls = Nulls.SKIP)
         public Builder limit(Optional<String> limit) {
             this.limit = limit;
@@ -347,6 +411,9 @@ public final class ListPostsRequest {
             return this;
         }
 
+        /**
+         * <p>Only the finished posts that ended this way.</p>
+         */
         @JsonSetter(value = "outcome", nulls = Nulls.SKIP)
         public Builder outcome(Optional<PostOutcome> outcome) {
             this.outcome = outcome;
@@ -358,6 +425,9 @@ public final class ListPostsRequest {
             return this;
         }
 
+        /**
+         * <p>Only the posts with a target on a connected channel of this platform.</p>
+         */
         @JsonSetter(value = "platform", nulls = Nulls.SKIP)
         public Builder platform(Optional<Platform> platform) {
             this.platform = platform;
@@ -369,6 +439,9 @@ public final class ListPostsRequest {
             return this;
         }
 
+        /**
+         * <p>Only the posts this queue placed, by the queue's id.</p>
+         */
         @JsonSetter(value = "queueId", nulls = Nulls.SKIP)
         public Builder queueId(Optional<String> queueId) {
             this.queueId = queueId;
@@ -380,6 +453,9 @@ public final class ListPostsRequest {
             return this;
         }
 
+        /**
+         * <p>Only the posts this recycling rule made, by the rule's id.</p>
+         */
         @JsonSetter(value = "recyclingId", nulls = Nulls.SKIP)
         public Builder recyclingId(Optional<String> recyclingId) {
             this.recyclingId = recyclingId;
@@ -391,6 +467,9 @@ public final class ListPostsRequest {
             return this;
         }
 
+        /**
+         * <p><code>true</code>: only the posts Peal deleted from at least one channel's platform. <code>false</code>: only the posts deleted from none.</p>
+         */
         @JsonSetter(value = "removed", nulls = Nulls.SKIP)
         public Builder removed(Optional<ListPostsRequestRemoved> removed) {
             this.removed = removed;
@@ -402,6 +481,9 @@ public final class ListPostsRequest {
             return this;
         }
 
+        /**
+         * <p>How the posts are ordered. <code>createdDesc</code> when left out.</p>
+         */
         @JsonSetter(value = "sort", nulls = Nulls.SKIP)
         public Builder sort(Optional<PostSort> sort) {
             this.sort = sort;
@@ -413,6 +495,9 @@ public final class ListPostsRequest {
             return this;
         }
 
+        /**
+         * <p>Only the posts in this status.</p>
+         */
         @JsonSetter(value = "status", nulls = Nulls.SKIP)
         public Builder status(Optional<PostStatus> status) {
             this.status = status;
@@ -424,6 +509,9 @@ public final class ListPostsRequest {
             return this;
         }
 
+        /**
+         * <p>Only the posts filed under this tag, by the tag's id, as <code>posts.tags.list</code> answers it.</p>
+         */
         @JsonSetter(value = "tagId", nulls = Nulls.SKIP)
         public Builder tagId(Optional<String> tagId) {
             this.tagId = tagId;
@@ -435,13 +523,16 @@ public final class ListPostsRequest {
             return this;
         }
 
+        /**
+         * <p>Only the posts scheduled before this instant, excluded, in UTC (ISO 8601). Leaves out posts without a time.</p>
+         */
         @JsonSetter(value = "to", nulls = Nulls.SKIP)
-        public Builder to(Optional<String> to) {
+        public Builder to(Optional<OffsetDateTime> to) {
             this.to = to;
             return this;
         }
 
-        public Builder to(String to) {
+        public Builder to(OffsetDateTime to) {
             this.to = Optional.ofNullable(to);
             return this;
         }

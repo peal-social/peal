@@ -50,13 +50,13 @@ public class UpdateSettingsTest : BaseMockServerTest
     {
         const string requestJson = """
             {
-              "approvalPolicy": "never"
+              "approvalPolicy": "contributorsAndApplications"
             }
             """;
 
         const string mockResponse = """
             {
-              "approvalPolicy": "never"
+              "approvalPolicy": "contributorsAndApplications"
             }
             """;
 
@@ -76,7 +76,7 @@ public class UpdateSettingsTest : BaseMockServerTest
             );
 
         var response = await Client.Approvals.UpdateSettingsAsync(
-            new ReviewSettings { ApprovalPolicy = ApprovalPolicy.Never }
+            new ReviewSettings { ApprovalPolicy = ApprovalPolicy.ContributorsAndApplications }
         );
         JsonAssert.AreEqual(response, mockResponse);
     }

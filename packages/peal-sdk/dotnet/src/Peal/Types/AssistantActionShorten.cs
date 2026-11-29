@@ -11,9 +11,15 @@ public record AssistantActionShorten : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// Whether the post shows images or videos: the text is then held to the platform's limit for a caption, where it sets one (Telegram: 1,024 characters rather than 4,096). False when left out.
+    /// </summary>
     [JsonPropertyName("media")]
     public bool? Media { get; set; }
 
+    /// <summary>
+    /// The platform whose limits the post must fit.
+    /// </summary>
     [JsonPropertyName("platform")]
     public required Platform Platform { get; set; }
 

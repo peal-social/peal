@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # Each inbox ability's standing on one channel.
     class InboxAbilities < Internal::Types::Model
       field :delete, -> { Peal::Types::InboxAbilityStanding }, optional: false, nullable: false
 

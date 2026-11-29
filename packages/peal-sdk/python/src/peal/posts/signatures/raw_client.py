@@ -139,12 +139,16 @@ class RawSignaturesClient:
         Parameters
         ----------
         name : str
+            The signature's name: 60 characters at most, on one line, with no spaces at either end. No other signature of the workspace may have it, whatever its case.
 
         text : str
+            The text it adds, 1 to 2000 characters, with no spaces at either end.
 
         is_default : typing.Optional[bool]
+            True to make it the default of its scope, instead of the one that was. Left out, it is no default.
 
         scope : typing.Optional[SignatureScope]
+            What it is meant for. Left out, the whole workspace.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -152,7 +156,7 @@ class RawSignaturesClient:
         Returns
         -------
         HttpResponse[Signature]
-            Signature
+            A block of text a workspace keeps to end its posts with. Once added, it is text of the post, counted against each platform's limit.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -283,14 +287,19 @@ class RawSignaturesClient:
         Parameters
         ----------
         signature_id : str
+            The signature's id, as `posts.signatures.list` answers it.
 
         name : str
+            The signature's name: 60 characters at most, on one line, with no spaces at either end. No other signature of the workspace may have it, whatever its case.
 
         text : str
+            The text it adds, 1 to 2000 characters, with no spaces at either end.
 
         is_default : typing.Optional[bool]
+            True to make it the default of its scope, instead of the one that was. Left out, it is no default.
 
         scope : typing.Optional[SignatureScope]
+            What it is meant for. Left out, the whole workspace.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -298,7 +307,7 @@ class RawSignaturesClient:
         Returns
         -------
         HttpResponse[Signature]
-            Signature
+            A block of text a workspace keeps to end its posts with. Once added, it is text of the post, counted against each platform's limit.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/posts/signatures/{encode_path_param(signature_id)}",
@@ -422,6 +431,7 @@ class RawSignaturesClient:
         Parameters
         ----------
         signature_id : str
+            The signature's id, as `posts.signatures.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -617,12 +627,16 @@ class AsyncRawSignaturesClient:
         Parameters
         ----------
         name : str
+            The signature's name: 60 characters at most, on one line, with no spaces at either end. No other signature of the workspace may have it, whatever its case.
 
         text : str
+            The text it adds, 1 to 2000 characters, with no spaces at either end.
 
         is_default : typing.Optional[bool]
+            True to make it the default of its scope, instead of the one that was. Left out, it is no default.
 
         scope : typing.Optional[SignatureScope]
+            What it is meant for. Left out, the whole workspace.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -630,7 +644,7 @@ class AsyncRawSignaturesClient:
         Returns
         -------
         AsyncHttpResponse[Signature]
-            Signature
+            A block of text a workspace keeps to end its posts with. Once added, it is text of the post, counted against each platform's limit.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -761,14 +775,19 @@ class AsyncRawSignaturesClient:
         Parameters
         ----------
         signature_id : str
+            The signature's id, as `posts.signatures.list` answers it.
 
         name : str
+            The signature's name: 60 characters at most, on one line, with no spaces at either end. No other signature of the workspace may have it, whatever its case.
 
         text : str
+            The text it adds, 1 to 2000 characters, with no spaces at either end.
 
         is_default : typing.Optional[bool]
+            True to make it the default of its scope, instead of the one that was. Left out, it is no default.
 
         scope : typing.Optional[SignatureScope]
+            What it is meant for. Left out, the whole workspace.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -776,7 +795,7 @@ class AsyncRawSignaturesClient:
         Returns
         -------
         AsyncHttpResponse[Signature]
-            Signature
+            A block of text a workspace keeps to end its posts with. Once added, it is text of the post, counted against each platform's limit.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/posts/signatures/{encode_path_param(signature_id)}",
@@ -900,6 +919,7 @@ class AsyncRawSignaturesClient:
         Parameters
         ----------
         signature_id : str
+            The signature's id, as `posts.signatures.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.

@@ -2,13 +2,24 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The billing account a workspace is on: who pays for it, a person or a partner, across every workspace of the account, which share one plan and count their channels together. The billing workspace holds the subscription.
+ */
 export interface BillingAccount {
+    /** The id of the workspace that bills the account, where its plan is ordered. */
     billingWorkspaceId: string;
+    /** The billing workspace's name, for a member of it. Null for anyone else. */
     billingWorkspaceName: string | null;
+    /** The billing account's id. */
     id: string;
+    /** The account's other workspaces that the reader is a member of. */
     otherWorkspaces: Peal.AccountWorkspace[];
+    /** Whether the account is a partner's: its home workspace and the workspaces it owns. */
     partner: boolean;
+    /** Whether the reader pays for the account. */
     payer: boolean;
+    /** The open offer to hand this workspace to another payer, shown to the payer and to the owner it is offered to. Null otherwise. */
     transfer: Peal.BillingTransfer | null;
+    /** How many workspaces the account holds, this one included. */
     workspaces: number;
 }

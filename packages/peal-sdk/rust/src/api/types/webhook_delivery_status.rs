@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where a delivery is. `pending`: still being attempted; `succeeded`: the receiver took it; `failed`: given up.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum WebhookDeliveryStatus {

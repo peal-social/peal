@@ -8,8 +8,19 @@ from .text_override import TextOverride
 
 
 class RecyclingVariant(UniversalBaseModel):
-    overrides: typing.Optional[typing.List[TextOverride]] = None
-    text: str
+    """
+    A text a recycling rule's post says in place of the source's: it replaces the first part's text and the texts by channel.
+    """
+
+    overrides: typing.Optional[typing.List[TextOverride]] = pydantic.Field(default=None)
+    """
+    The post's texts by channel, in place of the source's. The media, the later parts and the options stay the source's. None when left out.
+    """
+
+    text: str = pydantic.Field()
+    """
+    The text the post says in place of the source's first part. 65536 characters at most.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

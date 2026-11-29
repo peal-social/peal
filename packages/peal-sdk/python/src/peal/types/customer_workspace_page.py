@@ -8,9 +8,24 @@ from .customer_workspace import CustomerWorkspace
 
 
 class CustomerWorkspacePage(UniversalBaseModel):
-    next: typing.Optional[str] = None
-    total: int
-    workspaces: typing.List[CustomerWorkspace]
+    """
+    A page of the workspaces a partner owns, newest first.
+    """
+
+    next: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    What to pass as `before` for the next page. Null on the last page.
+    """
+
+    total: int = pydantic.Field()
+    """
+    How many workspaces the filters find in all.
+    """
+
+    workspaces: typing.List[CustomerWorkspace] = pydantic.Field()
+    """
+    The page's workspaces, newest first.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

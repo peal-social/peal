@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// The fields of a draft's `options` on a channel of this platform, and the rules between them. Both empty where the platform takes no options.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct PlatformCapabilitiesOptions {
+    /// The rules between the options.
     #[serde(default)]
     pub constraints: Vec<OptionConstraint>,
+    /// The options a post takes there, field by field.
     #[serde(default)]
     pub fields: Vec<FieldDescription>,
 }

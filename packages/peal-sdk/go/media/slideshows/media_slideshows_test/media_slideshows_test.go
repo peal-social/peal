@@ -114,12 +114,30 @@ func TestMediaSlideshowsCreateWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &media.SlideshowRequest{
-		Aspect: peal.ImageAspectSquare,
+		Aspect: peal.ImageAspectPortrait,
+		SecondsPerSlide: peal.Int(
+			4,
+		),
 		Slides: []*peal.Slide{
 			&peal.Slide{
-				MediaID: "mediaId",
+				Caption: peal.String(
+					"Winter blend",
+				),
+				MediaID: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+				Motion:  peal.SlideMotionZoomIn.Ptr(),
+			},
+			&peal.Slide{
+				Caption: peal.String(
+					"Back on Friday",
+				),
+				MediaID: "019a6c91-2b3c-7d4e-9f50-6b7c8d9e0f12",
+				Motion:  peal.SlideMotionSlide.Ptr(),
 			},
 		},
+		Transition: peal.SlideTransitionFade.Ptr(),
+		VoiceoverMediaID: peal.String(
+			"019a6c92-3c4d-7e5f-a061-7c8d9e0f1a23",
+		),
 	}
 	_, invocationErr := client.Media.Slideshows.Create(
 		context.TODO(),
@@ -146,7 +164,26 @@ func TestMediaSlideshowsCreateFromEditWithWireMock(
 	)
 	request := &media.EditRenderRequest{
 		Edit: map[string]any{
-			"key": "value",
+			"output": map[string]any{
+				"format":     "mp4",
+				"resolution": "hd",
+			},
+			"timeline": map[string]any{
+				"tracks": []any{
+					map[string]any{
+						"clips": []any{
+							map[string]any{
+								"asset": map[string]any{
+									"src":  "peal:media/019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+									"type": "image",
+								},
+								"length": 5,
+								"start":  0,
+							},
+						},
+					},
+				},
+			},
 		},
 	}
 	_, invocationErr := client.Media.Slideshows.CreateFromEdit(

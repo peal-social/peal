@@ -4,7 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
-    # How a post goes out on a Pinterest account, as a Pin. Scheduling needs `boardId`.
+    # How a post goes out on a Pinterest account, as a Pin: its description is the post's text, and its alt text the
+    # first file's. Scheduling needs `boardId`.
     class PinterestOptions < Internal::Types::Model
       field :board_id, -> { String }, optional: true, nullable: false, api_name: "boardId"
 

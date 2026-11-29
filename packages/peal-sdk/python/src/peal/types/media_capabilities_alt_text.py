@@ -9,8 +9,23 @@ from ..core.serialization import FieldMetadata
 
 
 class MediaCapabilitiesAltText(UniversalBaseModel):
-    max_length: typing_extensions.Annotated[int, FieldMetadata(alias="maxLength"), pydantic.Field(alias="maxLength")]
-    shown: typing.Optional[bool] = None
+    """
+    What the platform takes of each file's alt text.
+    """
+
+    max_length: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="maxLength"),
+        pydantic.Field(alias="maxLength", description="The longest alt text of one image or video, in code points."),
+    ]
+    """
+    The longest alt text of one image or video, in code points.
+    """
+
+    shown: typing.Optional[bool] = pydantic.Field(default=None)
+    """
+    Whether the platform shows the alt text. Null when Peal does not know.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

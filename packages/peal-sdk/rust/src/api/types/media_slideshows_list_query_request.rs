@@ -3,6 +3,7 @@ pub use crate::prelude::*;
 /// Query parameters for list
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct MediaSlideshowsListQueryRequest {
+    /// Only the jobs in this status.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<SlideshowStatus>,
 }

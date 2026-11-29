@@ -29,6 +29,9 @@ public final class EditRenderRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The edit, a JSON object in the composition service's Edit format (https://shotstack.io/docs/api/#tocs_edit). The server checks it against that service's schema and Peal's rules.
+     */
     @JsonProperty("edit")
     public Map<String, Object> getEdit() {
         return edit;
@@ -76,6 +79,9 @@ public final class EditRenderRequest {
             return this;
         }
 
+        /**
+         * <p>The edit, a JSON object in the composition service's Edit format (https://shotstack.io/docs/api/#tocs_edit). The server checks it against that service's schema and Peal's rules.</p>
+         */
         @JsonSetter(value = "edit", nulls = Nulls.SKIP)
         public Builder edit(Map<String, Object> edit) {
             this.edit.clear();

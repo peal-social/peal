@@ -1,11 +1,15 @@
 pub use crate::prelude::*;
 
+/// One short link, with its clicks each day of the period.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ShortLinkReport {
+    /// The link's clicks each day of the period, oldest first.
     #[serde(default)]
     pub days: Vec<ShortLinkDay>,
+    /// The short link.
     #[serde(default)]
     pub link: ShortLink,
+    /// The days the clicks were counted over.
     #[serde(default)]
     pub period: ShortLinkPeriod,
 }

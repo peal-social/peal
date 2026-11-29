@@ -8,6 +8,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// What is known of a channel's account beyond its platform's rules. `unrestricted`: the platform asks accounts nothing Peal reads. `read`: the platform answered, with what the account restricts and, when it cannot post now, why. `unread`: the platform could not be asked now; its rules still hold, and the account's are checked when a post is scheduled.
+/// </summary>
 [JsonConverter(typeof(AccountStanding.JsonConverter))]
 [Serializable]
 public record AccountStanding

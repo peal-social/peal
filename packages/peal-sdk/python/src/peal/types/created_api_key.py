@@ -10,8 +10,21 @@ from .api_key import ApiKey
 
 
 class CreatedApiKey(UniversalBaseModel):
-    api_key: typing_extensions.Annotated[ApiKey, FieldMetadata(alias="apiKey"), pydantic.Field(alias="apiKey")]
-    key: str
+    """
+    A new API key, with its secret, which is shown this once.
+    """
+
+    api_key: typing_extensions.Annotated[
+        ApiKey, FieldMetadata(alias="apiKey"), pydantic.Field(alias="apiKey", description="The key, as listed.")
+    ]
+    """
+    The key, as listed.
+    """
+
+    key: str = pydantic.Field()
+    """
+    The secret, shown this once: send it as `Authorization: Bearer <key>`.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

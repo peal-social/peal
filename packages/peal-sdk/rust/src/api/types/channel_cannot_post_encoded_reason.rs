@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// `disabled`: the channel is turned off. `reconnect`: its account must be connected again.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ChannelCannotPostEncodedReason {

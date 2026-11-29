@@ -29,6 +29,9 @@ public final class NewChannelDefaults {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The options to keep, of the channel's own platform. They may be unfinished, as a draft's may be.
+     */
     @JsonProperty("options")
     public TargetOptions getOptions() {
         return options;
@@ -64,6 +67,9 @@ public final class NewChannelDefaults {
     }
 
     public interface OptionsStage {
+        /**
+         * <p>The options to keep, of the channel's own platform. They may be unfinished, as a draft's may be.</p>
+         */
         _FinalStage options(@NotNull TargetOptions options);
 
         Builder from(NewChannelDefaults other);
@@ -91,6 +97,10 @@ public final class NewChannelDefaults {
             return this;
         }
 
+        /**
+         * <p>The options to keep, of the channel's own platform. They may be unfinished, as a draft's may be.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("options")
         public _FinalStage options(@NotNull TargetOptions options) {

@@ -4,53 +4,58 @@ namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
+use DateTime;
+use Peal\Core\Types\Date;
 
+/**
+ * A link that shows one post to people without an account. Its address is given once, when it is made: Peal keeps only a hash of its token.
+ */
 class ReviewLink extends JsonSerializableType
 {
     /**
-     * @var value-of<ReviewLinkAccess> $access
+     * @var value-of<ReviewLinkAccess> $access What whoever opens the link may do.
      */
     #[JsonProperty('access')]
     public string $access;
 
     /**
-     * @var string $createdAt
+     * @var DateTime $createdAt When the link was made, in UTC (ISO 8601).
      */
-    #[JsonProperty('createdAt')]
-    public string $createdAt;
+    #[JsonProperty('createdAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $createdAt;
 
     /**
-     * @var ?string $createdBy
+     * @var ?string $createdBy The user id of the member who made the link. Null when an API key did.
      */
     #[JsonProperty('createdBy')]
     public ?string $createdBy;
 
     /**
-     * @var string $expiresAt
+     * @var DateTime $expiresAt When the link stops working, in UTC (ISO 8601).
      */
-    #[JsonProperty('expiresAt')]
-    public string $expiresAt;
+    #[JsonProperty('expiresAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $expiresAt;
 
     /**
-     * @var string $id
+     * @var string $id The review link's id.
      */
     #[JsonProperty('id')]
     public string $id;
 
     /**
-     * @var string $postId
+     * @var string $postId The id of the post the link shows.
      */
     #[JsonProperty('postId')]
     public string $postId;
 
     /**
-     * @var ?string $revokedAt
+     * @var ?DateTime $revokedAt When a member revoked the link, in UTC (ISO 8601). Null while it is not revoked.
      */
-    #[JsonProperty('revokedAt')]
-    public ?string $revokedAt;
+    #[JsonProperty('revokedAt'), Date(Date::TYPE_DATETIME)]
+    public ?DateTime $revokedAt;
 
     /**
-     * @var value-of<ReviewLinkStatus> $status
+     * @var value-of<ReviewLinkStatus> $status Where the link stands.
      */
     #[JsonProperty('status')]
     public string $status;
@@ -58,13 +63,13 @@ class ReviewLink extends JsonSerializableType
     /**
      * @param array{
      *   access: value-of<ReviewLinkAccess>,
-     *   createdAt: string,
-     *   expiresAt: string,
+     *   createdAt: DateTime,
+     *   expiresAt: DateTime,
      *   id: string,
      *   postId: string,
      *   status: value-of<ReviewLinkStatus>,
      *   createdBy?: ?string,
-     *   revokedAt?: ?string,
+     *   revokedAt?: ?DateTime,
      * } $values
      */
     public function __construct(

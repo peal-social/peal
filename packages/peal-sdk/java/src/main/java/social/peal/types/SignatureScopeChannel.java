@@ -28,6 +28,9 @@ public final class SignatureScopeChannel {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel it is meant for, as <code>channels.list</code> answers it.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
@@ -63,6 +66,9 @@ public final class SignatureScopeChannel {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the channel it is meant for, as <code>channels.list</code> answers it.</p>
+         */
         _FinalStage channelId(@NotNull String channelId);
 
         Builder from(SignatureScopeChannel other);
@@ -90,6 +96,10 @@ public final class SignatureScopeChannel {
             return this;
         }
 
+        /**
+         * <p>The id of the channel it is meant for, as <code>channels.list</code> answers it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public _FinalStage channelId(@NotNull String channelId) {

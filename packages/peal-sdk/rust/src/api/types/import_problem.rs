@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a CSV file cannot be read as posts at all. `empty`: the file is empty. `unterminatedQuote`: a quoted cell never ends. `strayQuote`: a quote stands inside a cell that did not start with one, or after a quoted cell closed; write a cell that holds a quote between quotes, with the quote doubled. `unknownColumn`: the first line names a column Peal does not know. `repeatedColumn`: it names the same column twice. `missingColumn`: it lacks a column Peal needs. `tooManyRows`: the file has more rows than one import takes.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ImportProblem {

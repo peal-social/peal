@@ -8,43 +8,43 @@ use Peal\Core\Json\JsonProperty;
 class ContentViolationPollChoiceLength extends JsonSerializableType
 {
     /**
-     * @var string $channelId
+     * @var string $channelId The id of the channel it is about.
      */
     #[JsonProperty('channelId')]
     public string $channelId;
 
     /**
-     * @var ?int $part
+     * @var ?int $part The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
      */
     #[JsonProperty('part')]
     public ?int $part;
 
     /**
-     * @var value-of<Platform> $platform
+     * @var value-of<Platform> $platform The channel's platform.
      */
     #[JsonProperty('platform')]
     public string $platform;
 
     /**
-     * @var int $choice
+     * @var int $choice The choice's place, from 1.
      */
     #[JsonProperty('choice')]
     public int $choice;
 
     /**
-     * @var int $length
+     * @var int $length Its length, counted in `unit`.
      */
     #[JsonProperty('length')]
     public int $length;
 
     /**
-     * @var int $maximum
+     * @var int $maximum The most the platform takes, counted in `unit`.
      */
     #[JsonProperty('maximum')]
     public int $maximum;
 
     /**
-     * @var value-of<TextUnit> $unit
+     * @var value-of<TextUnit> $unit What is counted.
      */
     #[JsonProperty('unit')]
     public string $unit;

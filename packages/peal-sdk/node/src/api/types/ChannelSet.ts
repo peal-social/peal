@@ -2,11 +2,20 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A selection of the workspace's channels kept under a name, with the options posts take on some of them. A post names it in `channelSets` instead of listing its channels.
+ */
 export interface ChannelSet {
+    /** The ids of the set's channels as saved, in the order chosen. */
     channelIds: string[];
+    /** When the set was created, in UTC (ISO 8601). */
     createdAt: string;
+    /** The channel set's id. */
     id: string;
+    /** The set's name. No other set of the workspace has it, whatever its case. */
     name: string;
+    /** The options posts made with the set take on some of its channels, where the post gives none. */
     options: Peal.ChannelOptions[];
+    /** Those of `channelIds` disconnected since: a post made with the set skips them, and says so in its `warnings`. */
     unavailableChannelIds: string[];
 }

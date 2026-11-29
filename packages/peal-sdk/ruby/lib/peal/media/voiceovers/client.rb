@@ -27,7 +27,10 @@ module Peal
         # @option request_options [Integer] :timeout_in_seconds
         #
         # @example
-        #   client.media.voiceovers.create(text: "text")
+        #   client.media.voiceovers.create(
+        #     text: "Our winter menu is here: three new drinks, all week long.",
+        #     voice: "example-voice"
+        #   )
         #
         # @return [Peal::Types::Media]
         def create(request_options: {}, **params)

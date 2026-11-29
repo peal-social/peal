@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The file is larger than Peal stores for its kind: 16 MiB for an image, 1 GiB for a video, 100 MiB for a document
+    # or an audio file.
     class MediaTooLargeEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

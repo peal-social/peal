@@ -2,20 +2,38 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * Where a workspace is told what happens in it. It never shows its signing secret, which is shown once, when it is created or rotated.
+ */
 export interface WebhookEndpoint {
+    /** The ids of the channels it hears about, as saved. Empty for every channel. An event about no channel (a file, a boost) reaches it whatever it lists. */
     channelIds: string[];
+    /** When the endpoint was created, in UTC (ISO 8601). */
     createdAt: string;
+    /** What the endpoint is for. Empty when none was given. */
     description: string;
+    /** When the endpoint was turned off, in UTC (ISO 8601). Null while it is on. */
     disabledAt: string | null;
+    /** Why the endpoint was turned off. Null while it is on. */
     disabledReason: Peal.WebhookDisabledReason | null;
+    /** Whether the endpoint is on. Off, it is sent nothing, and events that happen meanwhile are not kept for it. */
     enabled: boolean;
+    /** The events the endpoint subscribes to. */
     eventTypes: Peal.SubscribableWebhookEventType[];
+    /** Since when every attempt has failed, in UTC (ISO 8601). Null once one succeeded. */
     failingSince: string | null;
+    /** The names of the headers its deliveries carry beside Peal's own. Their values are never shown: send them again to change them. */
     headerNames: string[];
+    /** The endpoint's id. */
     id: string;
+    /** Until when the secret before the last rotation still signs deliveries beside the current one, in UTC (ISO 8601). Null when only the current one does. */
     previousSecretExpiresAt: string | null;
+    /** What the endpoint hears. */
     scope: Peal.WebhookEndpointScope;
+    /** When the endpoint was last changed, in UTC (ISO 8601). */
     updatedAt: string;
+    /** The HTTPS address Peal sends the events to. */
     url: string;
+    /** The ids of the workspaces a `partner` endpoint hears, as saved. Empty for every one it hears, and always empty on an endpoint of the `workspace` scope. */
     workspaceIds: string[];
 }

@@ -14,15 +14,27 @@ public record DiscordOptions : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// Notifies whoever the text mentions: people, roles and `@everyone`. Left out, the message notifies nobody it mentions.
+    /// </summary>
     [JsonPropertyName("mentions")]
     public bool? Mentions { get; set; }
 
+    /// <summary>
+    /// Sends the message without a notification.
+    /// </summary>
     [JsonPropertyName("silent")]
     public bool? Silent { get; set; }
 
+    /// <summary>
+    /// Shows no embed for the text's links.
+    /// </summary>
     [JsonPropertyName("suppressEmbeds")]
     public bool? SuppressEmbeds { get; set; }
 
+    /// <summary>
+    /// The title of the forum post the first part opens: one line of 1 to 100 characters. A forum or media channel needs it; any other channel refuses it.
+    /// </summary>
     [JsonPropertyName("threadName")]
     public string? ThreadName { get; set; }
 

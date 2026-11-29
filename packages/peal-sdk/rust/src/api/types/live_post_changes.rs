@@ -1,7 +1,9 @@
 pub use crate::prelude::*;
 
+/// The changes asked of a post once it was live, newest first.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct LivePostChanges {
+    /// The changes, newest first.
     #[serde(default)]
     pub items: Vec<LivePostChange>,
 }

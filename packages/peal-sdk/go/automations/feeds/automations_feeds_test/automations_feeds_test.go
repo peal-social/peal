@@ -10,6 +10,7 @@ import (
 	os "os"
 	testing "testing"
 
+	peal "github.com/peal-social/peal/packages/peal-sdk/go"
 	automations "github.com/peal-social/peal/packages/peal-sdk/go/automations"
 	client "github.com/peal-social/peal/packages/peal-sdk/go/client"
 	option "github.com/peal-social/peal/packages/peal-sdk/go/option"
@@ -113,7 +114,19 @@ func TestAutomationsFeedsCreateWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &automations.NewFeed{
-		URL: "url",
+		AttachPicture: peal.Bool(
+			true,
+		),
+		ChannelIDs: []string{
+			"019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e01",
+			"019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e02",
+		},
+		Template: peal.String(
+			`New on the blog: {title}
+                
+                {link}`,
+		),
+		URL: "https://blog.example.com/feed.xml",
 	}
 	_, invocationErr := client.Automations.Feeds.Create(
 		context.TODO(),
@@ -139,7 +152,12 @@ func TestAutomationsFeedsPreviewWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &automations.FeedPreviewRequest{
-		URL: "url",
+		Template: peal.String(
+			`New on the blog: {title}
+                
+                {link}`,
+		),
+		URL: "https://blog.example.com/feed.xml",
 	}
 	_, invocationErr := client.Automations.Feeds.Preview(
 		context.TODO(),
@@ -218,6 +236,7 @@ func TestAutomationsFeedsUpdateWithWireMock(
 	)
 	request := &automations.FeedChange{
 		FeedID: "feedId",
+		Status: automations.FeedChangeStatusPaused.Ptr(),
 	}
 	_, invocationErr := client.Automations.Feeds.Update(
 		context.TODO(),

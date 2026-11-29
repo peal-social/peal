@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A period's usage, added up.
     class UsageTotals < Internal::Types::Model
       field :assistant_images, -> { Integer }, optional: false, nullable: false, api_name: "assistantImages"
 

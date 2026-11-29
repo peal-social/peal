@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A tag's name and colour, as a member writes them.
+ */
 export interface TagDetails {
+    /** The tag's colour. */
     colour: Peal.TagColour;
+    /** The tag's name: 40 characters at most, on one line, with no spaces at either end. No other tag of the workspace may have it, whatever its case. */
     name: string;
 }

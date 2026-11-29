@@ -32,6 +32,9 @@ public final class ImageProviderSetting {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The workspace's image provider, or null when it brought none.
+     */
     @JsonIgnore
     public Optional<ImageProvider> getProvider() {
         if (provider == null) {
@@ -88,6 +91,9 @@ public final class ImageProviderSetting {
             return this;
         }
 
+        /**
+         * <p>The workspace's image provider, or null when it brought none.</p>
+         */
         @JsonSetter(value = "provider", nulls = Nulls.SKIP)
         public Builder provider(Optional<ImageProvider> provider) {
             this.provider = provider;

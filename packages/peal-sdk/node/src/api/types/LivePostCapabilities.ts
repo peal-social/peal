@@ -2,9 +2,16 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What Peal can do to a post once it is live on a platform: delete it, or replace its text.
+ */
 export interface LivePostCapabilities {
+    /** Whether Peal can replace the text of a post once it is live there. Not offered yet. */
     edit: boolean;
+    /** Why `edit` is false, when Peal knows. */
     editBlockedBy?: Peal.LivePostBlocker | undefined;
+    /** Whether Peal can delete a post from the platform once it is live there, every part of it. */
     unpublish: boolean;
+    /** Why `unpublish` is false, when Peal knows. */
     unpublishBlockedBy?: Peal.LivePostBlocker | undefined;
 }

@@ -1,19 +1,27 @@
 pub use crate::prelude::*;
 
+/// What a partner account used across the workspaces it holds, day by day (UTC), and per workspace. Counts only: nothing here is priced or limits anything.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PartnerUsageReport {
+    /// The limits of the home workspace's plan. Null on a server that does not bill.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowances: Option<PlanAllowances>,
+    /// What the account holds now. Null on a page after the first, which answers its own workspaces alone.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub current: Option<PartnerHoldings>,
+    /// Every day of the period, oldest first. Null on a page after the first.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub days: Option<Vec<PartnerUsageReportDay>>,
+    /// The days the report covers.
     #[serde(default)]
     pub period: UsagePeriod,
+    /// The home workspace's plan. Null on a server that does not bill.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan: Option<Plan>,
+    /// The period's usage across every workspace that still exists, with `channelDays` from the partner's daily counts. Null on a page after the first.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub totals: Option<UsageTotals>,
+    /// A page of the partner's workspaces, with what each used.
     #[serde(default)]
     pub workspaces: TenantUsagePage,
 }

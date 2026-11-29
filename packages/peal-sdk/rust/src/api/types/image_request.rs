@@ -2,7 +2,9 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct ImageRequest {
+    /// The image's shape.
     pub aspect: ImageAspect,
+    /// What the image should show, as plain text, sent to the image provider as it is: 1 to 1000 characters, the status's `images.maxPromptLength` (AssistantInputRejected otherwise).
     #[serde(default)]
     pub prompt: String,
 }

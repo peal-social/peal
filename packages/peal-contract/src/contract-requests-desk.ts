@@ -10,6 +10,7 @@ import {
   ContractRequestOutcomeSchema,
   ContractRequestStatusSchema,
 } from "./contract-requests.ts";
+import { InstantSchema } from "./instant.ts";
 import { StaffAccess } from "./staff-access.ts";
 import { StaffReasonSchema } from "./staff.ts";
 
@@ -17,12 +18,12 @@ import { StaffReasonSchema } from "./staff.ts";
 export const OpenContractRequestSchema = Schema.Struct({
   // The contract as its sender wrote it, if they did.
   contract: Schema.NullOr(Schema.String),
-  desiredOn: Schema.NullOr(Schema.DateTimeUtc),
+  desiredOn: Schema.NullOr(InstantSchema),
   email: Schema.NullOr(Schema.String),
   id: Schema.String,
   kind: ContractRequestKindSchema,
   name: Schema.NullOr(Schema.String),
-  receivedAt: Schema.DateTimeUtc,
+  receivedAt: InstantSchema,
   status: ContractRequestStatusSchema,
   // The account its address signs in to, if any.
   userId: Schema.NullOr(Schema.String),

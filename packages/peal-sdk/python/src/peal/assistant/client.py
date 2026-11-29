@@ -52,7 +52,7 @@ class AssistantClient:
         Returns
         -------
         AssistantStatus
-            AssistantStatus
+            What the writing assistant does for the workspace, who does it, and how many requests are left.
 
         Examples
         --------
@@ -76,8 +76,10 @@ class AssistantClient:
         Parameters
         ----------
         action : AssistantAction
+            What the assistant does with the text.
 
         text : str
+            The post's text, as plain text, or for `write` the post's subject. At most the status's `maxTextLength` characters (AssistantInputRejected otherwise).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -85,7 +87,7 @@ class AssistantClient:
         Returns
         -------
         Suggestion
-            Suggestion
+            What the assistant offers, for the person to accept or discard: a `text` that replaces the post's, or `hashtags` to add to it. Nothing of it is saved.
 
         Examples
         --------
@@ -99,7 +101,7 @@ class AssistantClient:
             action=AssistantAction_Rewrite(
                 tone="professional",
             ),
-            text="text",
+            text="Our winter menu is available from Monday in every shop.",
         )
         """
         _response = self._raw_client.suggest(action=action, text=text, request_options=request_options)
@@ -117,7 +119,7 @@ class AssistantClient:
         Returns
         -------
         ImageProviderSetting
-            ImageProviderSetting
+            The workspace's image provider, or null when it brought none.
 
         Examples
         --------
@@ -147,12 +149,16 @@ class AssistantClient:
         Parameters
         ----------
         model : str
+            The model the provider is asked for, on one line, 200 characters at most.
 
         api_key : typing.Optional[str]
+            The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
 
         base_url : typing.Optional[str]
+            The API's base address, public HTTPS, 2048 characters at most: for `openai-compatible`, the one `/images/generations` follows, such as `https://images.example.com/v1`. Left out, the provider's own address; `openai-compatible` has none, and needs it.
 
         provider : typing.Optional[AiImageProvider]
+            The provider by name, which sets the API it speaks and its default address. `openai-compatible` when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -160,7 +166,7 @@ class AssistantClient:
         Returns
         -------
         ImageProvider
-            ImageProvider
+            The image provider a workspace brought: where its prompts go and which model is asked. Its key is never shown.
 
         Examples
         --------
@@ -171,7 +177,10 @@ class AssistantClient:
             token="YOUR_TOKEN",
         )
         client.assistant.set_image_provider(
-            model="model",
+            api_key="sk-synthetic-image-key",
+            base_url="https://images.example.com/v1",
+            model="example-image-model",
+            provider="openai-compatible",
         )
         """
         _response = self._raw_client.set_image_provider(
@@ -217,7 +226,7 @@ class AssistantClient:
         Returns
         -------
         TextProviderSetting
-            TextProviderSetting
+            The workspace's text provider, or null when it brought none.
 
         Examples
         --------
@@ -248,14 +257,19 @@ class AssistantClient:
         Parameters
         ----------
         model : str
+            The model the provider is asked for, on one line, 200 characters at most.
 
         api_key : typing.Optional[str]
+            The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
 
         base_url : typing.Optional[str]
+            The API's base address, public HTTPS, 2048 characters at most: `https://api.anthropic.com` for Anthropic, which `/v1/messages` follows; for an OpenAI-compatible endpoint, the one `/chat/completions` follows, such as `https://text.example.com/v1`. Left out, the provider's own address; `openai-compatible` has none, and needs it.
 
         kind : typing.Optional[TextProviderKind]
+            The API it speaks, read only when `provider` is left out: `anthropic` names Anthropic, `openai-compatible` (or nothing) another endpoint.
 
         provider : typing.Optional[AiProvider]
+            The provider by name, which sets the API it speaks and its default address. Left out, `kind` says it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -263,7 +277,7 @@ class AssistantClient:
         Returns
         -------
         TextProvider
-            TextProvider
+            The text provider a workspace brought: the API it speaks, where its drafts go and which model is asked. Its key is never shown.
 
         Examples
         --------
@@ -274,7 +288,11 @@ class AssistantClient:
             token="YOUR_TOKEN",
         )
         client.assistant.set_text_provider(
-            model="model",
+            api_key="sk-synthetic-text-key",
+            base_url="https://text.example.com/v1",
+            kind="openai-compatible",
+            model="example-text-model",
+            provider="openai-compatible",
         )
         """
         _response = self._raw_client.set_text_provider(
@@ -351,7 +369,7 @@ class AssistantClient:
         Returns
         -------
         AiProviderConnections
-            AiProviderConnections
+            The providers the workspace connected, in the catalogue's order.
 
         Examples
         --------
@@ -380,10 +398,13 @@ class AssistantClient:
         Parameters
         ----------
         provider : AiProvider
+            The provider, by its name in Peal's catalogue.
 
         api_key : typing.Optional[str]
+            The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored for this provider that can be read and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
 
         base_url : typing.Optional[str]
+            Where the provider is reached, public HTTPS, 2048 characters at most. Left out, its own address; `openai-compatible` has none, and needs the one `/chat/completions` and `/images/generations` follow, such as `https://ai.example.com/v1`.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -391,7 +412,7 @@ class AssistantClient:
         Returns
         -------
         AiProviderConnection
-            AiProviderConnection
+            A provider the workspace connected with a key of its own: where it is reached, and that its key is kept. The key is never shown. What the workspace uses it for is `assistant.models`' to say.
 
         Examples
         --------
@@ -403,6 +424,8 @@ class AssistantClient:
         )
         client.assistant.connect_provider(
             provider="anthropic",
+            api_key="sk-synthetic-provider-key",
+            base_url="https://ai.example.com/v1",
         )
         """
         _response = self._raw_client.connect_provider(
@@ -419,6 +442,7 @@ class AssistantClient:
         Parameters
         ----------
         provider : AiProvider
+            The provider, by its name in Peal's catalogue.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -455,8 +479,10 @@ class AssistantClient:
         Parameters
         ----------
         provider : AiProvider
+            The provider, by its name in Peal's catalogue.
 
         model : typing.Optional[str]
+            The model to ask, on one line, 200 characters at most. Left out, the one the workspace's text is written with when this provider writes it, else the first Peal suggests.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -475,6 +501,7 @@ class AssistantClient:
         )
         client.assistant.test_provider(
             provider="anthropic",
+            model="example-text-model",
         )
         """
         _response = self._raw_client.test_provider(provider, model=model, request_options=request_options)
@@ -492,7 +519,7 @@ class AssistantClient:
         Returns
         -------
         AiCapabilityModels
-            AiCapabilityModels
+            What the workspace uses for each use, chosen or not.
 
         Examples
         --------
@@ -521,10 +548,13 @@ class AssistantClient:
         Parameters
         ----------
         capability : AiCapability
+            The use to choose a provider and a model for.
 
         provider : AiProvider
+            A provider the workspace connected that offers this use.
 
         model : typing.Optional[str]
+            The model the provider is asked for, on one line, 200 characters at most. Every use needs one (AiModelRequired otherwise) but `composition`, which takes none: its model is always `edit`.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -532,7 +562,7 @@ class AssistantClient:
         Returns
         -------
         AiCapabilityModel
-            AiCapabilityModel
+            What the workspace uses for one use: the provider it connected and the model asked, or null for both when it chose none, and its requests then go to the server's model, when `serverModel` says there is one, or to nobody.
 
         Examples
         --------
@@ -544,7 +574,8 @@ class AssistantClient:
         )
         client.assistant.set_model(
             capability="text",
-            provider="anthropic",
+            model="example-text-model",
+            provider="openai-compatible",
         )
         """
         _response = self._raw_client.set_model(
@@ -559,6 +590,7 @@ class AssistantClient:
         Parameters
         ----------
         capability : AiCapability
+            The use to choose a provider and a model for.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -610,7 +642,7 @@ class AsyncAssistantClient:
         Returns
         -------
         AssistantStatus
-            AssistantStatus
+            What the writing assistant does for the workspace, who does it, and how many requests are left.
 
         Examples
         --------
@@ -642,8 +674,10 @@ class AsyncAssistantClient:
         Parameters
         ----------
         action : AssistantAction
+            What the assistant does with the text.
 
         text : str
+            The post's text, as plain text, or for `write` the post's subject. At most the status's `maxTextLength` characters (AssistantInputRejected otherwise).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -651,7 +685,7 @@ class AsyncAssistantClient:
         Returns
         -------
         Suggestion
-            Suggestion
+            What the assistant offers, for the person to accept or discard: a `text` that replaces the post's, or `hashtags` to add to it. Nothing of it is saved.
 
         Examples
         --------
@@ -670,7 +704,7 @@ class AsyncAssistantClient:
                 action=AssistantAction_Rewrite(
                     tone="professional",
                 ),
-                text="text",
+                text="Our winter menu is available from Monday in every shop.",
             )
 
 
@@ -691,7 +725,7 @@ class AsyncAssistantClient:
         Returns
         -------
         ImageProviderSetting
-            ImageProviderSetting
+            The workspace's image provider, or null when it brought none.
 
         Examples
         --------
@@ -729,12 +763,16 @@ class AsyncAssistantClient:
         Parameters
         ----------
         model : str
+            The model the provider is asked for, on one line, 200 characters at most.
 
         api_key : typing.Optional[str]
+            The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
 
         base_url : typing.Optional[str]
+            The API's base address, public HTTPS, 2048 characters at most: for `openai-compatible`, the one `/images/generations` follows, such as `https://images.example.com/v1`. Left out, the provider's own address; `openai-compatible` has none, and needs it.
 
         provider : typing.Optional[AiImageProvider]
+            The provider by name, which sets the API it speaks and its default address. `openai-compatible` when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -742,7 +780,7 @@ class AsyncAssistantClient:
         Returns
         -------
         ImageProvider
-            ImageProvider
+            The image provider a workspace brought: where its prompts go and which model is asked. Its key is never shown.
 
         Examples
         --------
@@ -758,7 +796,10 @@ class AsyncAssistantClient:
 
         async def main() -> None:
             await client.assistant.set_image_provider(
-                model="model",
+                api_key="sk-synthetic-image-key",
+                base_url="https://images.example.com/v1",
+                model="example-image-model",
+                provider="openai-compatible",
             )
 
 
@@ -815,7 +856,7 @@ class AsyncAssistantClient:
         Returns
         -------
         TextProviderSetting
-            TextProviderSetting
+            The workspace's text provider, or null when it brought none.
 
         Examples
         --------
@@ -854,14 +895,19 @@ class AsyncAssistantClient:
         Parameters
         ----------
         model : str
+            The model the provider is asked for, on one line, 200 characters at most.
 
         api_key : typing.Optional[str]
+            The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
 
         base_url : typing.Optional[str]
+            The API's base address, public HTTPS, 2048 characters at most: `https://api.anthropic.com` for Anthropic, which `/v1/messages` follows; for an OpenAI-compatible endpoint, the one `/chat/completions` follows, such as `https://text.example.com/v1`. Left out, the provider's own address; `openai-compatible` has none, and needs it.
 
         kind : typing.Optional[TextProviderKind]
+            The API it speaks, read only when `provider` is left out: `anthropic` names Anthropic, `openai-compatible` (or nothing) another endpoint.
 
         provider : typing.Optional[AiProvider]
+            The provider by name, which sets the API it speaks and its default address. Left out, `kind` says it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -869,7 +915,7 @@ class AsyncAssistantClient:
         Returns
         -------
         TextProvider
-            TextProvider
+            The text provider a workspace brought: the API it speaks, where its drafts go and which model is asked. Its key is never shown.
 
         Examples
         --------
@@ -885,7 +931,11 @@ class AsyncAssistantClient:
 
         async def main() -> None:
             await client.assistant.set_text_provider(
-                model="model",
+                api_key="sk-synthetic-text-key",
+                base_url="https://text.example.com/v1",
+                kind="openai-compatible",
+                model="example-text-model",
+                provider="openai-compatible",
             )
 
 
@@ -981,7 +1031,7 @@ class AsyncAssistantClient:
         Returns
         -------
         AiProviderConnections
-            AiProviderConnections
+            The providers the workspace connected, in the catalogue's order.
 
         Examples
         --------
@@ -1018,10 +1068,13 @@ class AsyncAssistantClient:
         Parameters
         ----------
         provider : AiProvider
+            The provider, by its name in Peal's catalogue.
 
         api_key : typing.Optional[str]
+            The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored for this provider that can be read and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
 
         base_url : typing.Optional[str]
+            Where the provider is reached, public HTTPS, 2048 characters at most. Left out, its own address; `openai-compatible` has none, and needs the one `/chat/completions` and `/images/generations` follow, such as `https://ai.example.com/v1`.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1029,7 +1082,7 @@ class AsyncAssistantClient:
         Returns
         -------
         AiProviderConnection
-            AiProviderConnection
+            A provider the workspace connected with a key of its own: where it is reached, and that its key is kept. The key is never shown. What the workspace uses it for is `assistant.models`' to say.
 
         Examples
         --------
@@ -1046,6 +1099,8 @@ class AsyncAssistantClient:
         async def main() -> None:
             await client.assistant.connect_provider(
                 provider="anthropic",
+                api_key="sk-synthetic-provider-key",
+                base_url="https://ai.example.com/v1",
             )
 
 
@@ -1065,6 +1120,7 @@ class AsyncAssistantClient:
         Parameters
         ----------
         provider : AiProvider
+            The provider, by its name in Peal's catalogue.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1109,8 +1165,10 @@ class AsyncAssistantClient:
         Parameters
         ----------
         provider : AiProvider
+            The provider, by its name in Peal's catalogue.
 
         model : typing.Optional[str]
+            The model to ask, on one line, 200 characters at most. Left out, the one the workspace's text is written with when this provider writes it, else the first Peal suggests.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1134,6 +1192,7 @@ class AsyncAssistantClient:
         async def main() -> None:
             await client.assistant.test_provider(
                 provider="anthropic",
+                model="example-text-model",
             )
 
 
@@ -1154,7 +1213,7 @@ class AsyncAssistantClient:
         Returns
         -------
         AiCapabilityModels
-            AiCapabilityModels
+            What the workspace uses for each use, chosen or not.
 
         Examples
         --------
@@ -1191,10 +1250,13 @@ class AsyncAssistantClient:
         Parameters
         ----------
         capability : AiCapability
+            The use to choose a provider and a model for.
 
         provider : AiProvider
+            A provider the workspace connected that offers this use.
 
         model : typing.Optional[str]
+            The model the provider is asked for, on one line, 200 characters at most. Every use needs one (AiModelRequired otherwise) but `composition`, which takes none: its model is always `edit`.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1202,7 +1264,7 @@ class AsyncAssistantClient:
         Returns
         -------
         AiCapabilityModel
-            AiCapabilityModel
+            What the workspace uses for one use: the provider it connected and the model asked, or null for both when it chose none, and its requests then go to the server's model, when `serverModel` says there is one, or to nobody.
 
         Examples
         --------
@@ -1219,7 +1281,8 @@ class AsyncAssistantClient:
         async def main() -> None:
             await client.assistant.set_model(
                 capability="text",
-                provider="anthropic",
+                model="example-text-model",
+                provider="openai-compatible",
             )
 
 
@@ -1239,6 +1302,7 @@ class AsyncAssistantClient:
         Parameters
         ----------
         capability : AiCapability
+            The use to choose a provider and a model for.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.

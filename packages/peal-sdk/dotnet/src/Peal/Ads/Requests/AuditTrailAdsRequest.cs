@@ -6,6 +6,9 @@ namespace Peal;
 [Serializable]
 public record AuditTrailAdsRequest
 {
+    /// <summary>
+    /// The `nextCursor` of the page before, for the next page.
+    /// </summary>
     [JsonIgnore]
     public string? Cursor { get; set; }
 

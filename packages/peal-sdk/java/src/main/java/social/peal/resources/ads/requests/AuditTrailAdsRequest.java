@@ -29,6 +29,9 @@ public final class AuditTrailAdsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The <code>nextCursor</code> of the page before, for the next page.
+     */
     @JsonProperty("cursor")
     public Optional<String> getCursor() {
         return cursor;
@@ -76,6 +79,9 @@ public final class AuditTrailAdsRequest {
             return this;
         }
 
+        /**
+         * <p>The <code>nextCursor</code> of the page before, for the next page.</p>
+         */
         @JsonSetter(value = "cursor", nulls = Nulls.SKIP)
         public Builder cursor(Optional<String> cursor) {
             this.cursor = cursor;

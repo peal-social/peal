@@ -2,12 +2,16 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct FollowUpRuleChange {
+    /// The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. Null takes the comment away.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
+    /// How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub likes: Option<i64>,
+    /// True pauses the rule; false sets a paused rule going again.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub paused: Option<bool>,
+    /// Whether it reposts the post.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repost: Option<bool>,
 }

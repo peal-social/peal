@@ -43,6 +43,9 @@ public final class CredentialUser {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The OAuth client the token was issued to. Null in a session of the person's own.
+     */
     @JsonIgnore
     public Optional<CredentialApplication> getApplication() {
         if (application == null) {
@@ -51,6 +54,9 @@ public final class CredentialUser {
         return application;
     }
 
+    /**
+     * @return The user id of the staff member acting as the person, in a session they opened as them. Null otherwise.
+     */
     @JsonIgnore
     public Optional<String> getImpersonatedBy() {
         if (impersonatedBy == null) {
@@ -59,6 +65,9 @@ public final class CredentialUser {
         return impersonatedBy;
     }
 
+    /**
+     * @return The person's user id.
+     */
     @JsonProperty("userId")
     public String getUserId() {
         return userId;
@@ -108,6 +117,9 @@ public final class CredentialUser {
     }
 
     public interface UserIdStage {
+        /**
+         * <p>The person's user id.</p>
+         */
         _FinalStage userId(@NotNull String userId);
 
         Builder from(CredentialUser other);
@@ -120,12 +132,18 @@ public final class CredentialUser {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The OAuth client the token was issued to. Null in a session of the person's own.</p>
+         */
         _FinalStage application(Optional<CredentialApplication> application);
 
         _FinalStage application(CredentialApplication application);
 
         _FinalStage application(Nullable<CredentialApplication> application);
 
+        /**
+         * <p>The user id of the staff member acting as the person, in a session they opened as them. Null otherwise.</p>
+         */
         _FinalStage impersonatedBy(Optional<String> impersonatedBy);
 
         _FinalStage impersonatedBy(String impersonatedBy);
@@ -153,6 +171,10 @@ public final class CredentialUser {
             return this;
         }
 
+        /**
+         * <p>The person's user id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("userId")
         public _FinalStage userId(@NotNull String userId) {
@@ -160,6 +182,10 @@ public final class CredentialUser {
             return this;
         }
 
+        /**
+         * <p>The user id of the staff member acting as the person, in a session they opened as them. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage impersonatedBy(Nullable<String> impersonatedBy) {
             if (impersonatedBy.isNull()) {
@@ -172,12 +198,19 @@ public final class CredentialUser {
             return this;
         }
 
+        /**
+         * <p>The user id of the staff member acting as the person, in a session they opened as them. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage impersonatedBy(String impersonatedBy) {
             this.impersonatedBy = Optional.ofNullable(impersonatedBy);
             return this;
         }
 
+        /**
+         * <p>The user id of the staff member acting as the person, in a session they opened as them. Null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "impersonatedBy", nulls = Nulls.SKIP)
         public _FinalStage impersonatedBy(Optional<String> impersonatedBy) {
@@ -185,6 +218,10 @@ public final class CredentialUser {
             return this;
         }
 
+        /**
+         * <p>The OAuth client the token was issued to. Null in a session of the person's own.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage application(Nullable<CredentialApplication> application) {
             if (application.isNull()) {
@@ -197,12 +234,19 @@ public final class CredentialUser {
             return this;
         }
 
+        /**
+         * <p>The OAuth client the token was issued to. Null in a session of the person's own.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage application(CredentialApplication application) {
             this.application = Optional.ofNullable(application);
             return this;
         }
 
+        /**
+         * <p>The OAuth client the token was issued to. Null in a session of the person's own.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "application", nulls = Nulls.SKIP)
         public _FinalStage application(Optional<CredentialApplication> application) {

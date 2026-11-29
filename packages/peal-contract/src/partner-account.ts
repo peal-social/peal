@@ -9,7 +9,9 @@ import {
 
 import { ApiKeyMakerSchema } from "./api-keys.ts";
 import { Authentication } from "./authentication.ts";
+import { docsLink } from "./docs-link.ts";
 import { Forbidden } from "./forbidden.ts";
+import { InstantSchema } from "./instant.ts";
 import { PartnerAccountsClosed } from "./partner-accounts-closed.ts";
 import { PartnerDetailsInvalid } from "./partner-details-invalid.ts";
 import { PartnerHealthSchema } from "./partner-health.ts";
@@ -35,16 +37,25 @@ import { PermissionSchema } from "./permission.ts";
 import { WorkspaceAccess } from "./workspace-access.ts";
 import { workspaceHeaders } from "./workspace-header.ts";
 
-/**
- * What a workspace's people read of its partner account: the account and
- * what it holds, if it has one, and whether they may open one themselves
- * on this server.
- */
+const embedding = docsLink("/developers/embedding", "Embedding Peal");
+
 export const PartnerStandingSchema = Schema.Struct({
-  canOpen: Schema.Boolean,
-  partner: Schema.NullOr(PartnerSchema),
-  usage: Schema.NullOr(PartnerUsageSchema),
-}).annotate({ identifier: "PartnerStanding" });
+  canOpen: Schema.Boolean.annotateKey({
+    description:
+      "Whether the workspace's people may open a partner account themselves on this server.",
+  }),
+  partner: Schema.NullOr(PartnerSchema).annotateKey({
+    description: "The workspace's partner account. Null when it has none.",
+  }),
+  usage: Schema.NullOr(PartnerUsageSchema).annotateKey({
+    description:
+      "What the partner account holds. Null when the workspace has none.",
+  }),
+}).annotate({
+  description:
+    "What a workspace's people read of its partner account: the account and what it holds, if it has one, and whether they may open one themselves.",
+  identifier: "PartnerStanding",
+});
 
 export type PartnerStanding = typeof PartnerStandingSchema.Type;
 
@@ -52,72 +63,120 @@ const partnerName = Schema.String.check(
   Schema.isBetweenLength(1, maxPartnerNameLength)
 );
 
-export const OpenPartnerSchema = Schema.Struct({
-  name: partnerName,
-}).annotate({ identifier: "OpenPartner" });
+const nameDescription = `The partner's name, which its customers read on the hosted pages: from 1 to ${String(maxPartnerNameLength)} characters.`;
 
-/** What to change of a partner account: what is left out stays as it is. */
+export const OpenPartnerSchema = Schema.Struct({
+  name: partnerName.annotateKey({ description: nameDescription }),
+}).annotate({
+  description: "A new partner account for the workspace.",
+  identifier: "OpenPartner",
+});
+
 export const PartnerChangeSchema = Schema.Struct({
-  // `#RRGGBB`; null removes it. Anything else, up to this length, is
-  // refused by the server as `PartnerDetailsInvalid` (`accentColor`).
+  // Anything but `#RRGGBB`, up to this length, is refused by the server as
+  // `PartnerDetailsInvalid` (`accentColor`).
   accentColor: Schema.optionalKey(
     Schema.NullOr(Schema.String.check(Schema.isMaxLength(64)))
-  ),
-  // Null removes the logo.
+  ).annotateKey({
+    description: `The accent colour, as \`#RRGGBB\`, with at least ${String(minAccentContrast)}:1 contrast against white and against \`#FAFAF9\`. Null removes it.`,
+  }),
   logoUrl: Schema.optionalKey(
     Schema.NullOr(
       Schema.String.check(Schema.isMaxLength(maxPartnerLogoUrlLength))
     )
-  ),
-  name: Schema.optionalKey(partnerName),
-  // Replaces the whole list.
+  ).annotateKey({
+    description: `The logo's HTTPS address, ${String(maxPartnerLogoUrlLength)} characters at most, shown from there on the hosted pages. Null removes it.`,
+  }),
+  name: Schema.optionalKey(partnerName).annotateKey({
+    description: nameDescription,
+  }),
   returnOrigins: Schema.optionalKey(
     Schema.Array(Schema.String).check(Schema.isMaxLength(maxReturnOrigins))
-  ),
-}).annotate({ identifier: "PartnerChange" });
+  ).annotateKey({
+    description: `The origins a hosted page may send a customer back to, ${String(maxReturnOrigins)} at most, in place of the whole list. Each is an origin as browsers write it (\`https://app.example.com\`).`,
+  }),
+}).annotate({
+  description:
+    "What to change of a partner account: what is left out stays as it is.",
+  identifier: "PartnerChange",
+});
 
 export type PartnerChange = typeof PartnerChangeSchema.Type;
 
 export const maxPartnerKeyNameLength = 80;
 
-/** A partner key as listed: never the key itself, which is shown once. */
 export const PartnerKeySchema = Schema.Struct({
-  createdAt: Schema.DateTimeUtc,
-  // The member of the home workspace who made it. Null for a key whose
-  // maker closed their account, or is no longer a member: a partner key
-  // stops working once its maker leaves the home workspace or may no
-  // longer manage the partner account.
-  createdBy: Schema.NullOr(ApiKeyMakerSchema),
-  expiresAt: Schema.NullOr(Schema.DateTimeUtc),
-  id: Schema.String,
-  name: Schema.String,
-  // What it may do in each workspace the partner owns.
-  permissions: Schema.Array(PermissionSchema),
-  // What it may do with those workspaces themselves.
-  scopes: Schema.Array(PartnerScopeSchema),
-  // The key's first characters, prefix included, to tell keys apart.
-  start: Schema.String,
-}).annotate({ identifier: "PartnerKey" });
+  createdAt: InstantSchema.annotateKey({
+    description: "When the key was created, in UTC (ISO 8601).",
+  }),
+  createdBy: Schema.NullOr(ApiKeyMakerSchema).annotateKey({
+    description:
+      "The member of the home workspace who made the key. Null once they closed their account or are no longer a member: a partner key stops working once its maker leaves the home workspace or may no longer manage the partner account.",
+  }),
+  expiresAt: Schema.NullOr(InstantSchema).annotateKey({
+    description:
+      "When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.",
+  }),
+  id: Schema.String.annotate({ format: "uuid" }).annotateKey({
+    description: "The key's id.",
+  }),
+  name: Schema.String.annotateKey({ description: "The key's name." }),
+  permissions: Schema.Array(PermissionSchema).annotateKey({
+    description: "What the key may do in each workspace the partner owns.",
+  }),
+  scopes: Schema.Array(PartnerScopeSchema).annotateKey({
+    description: "What the key may do with those workspaces themselves.",
+  }),
+  start: Schema.String.annotateKey({
+    description:
+      "The key's first characters, prefix included, to tell keys apart.",
+  }),
+}).annotate({
+  description:
+    "A partner key as listed. Never the key itself, which is shown once.",
+  identifier: "PartnerKey",
+});
 
 export type PartnerKey = typeof PartnerKeySchema.Type;
 
 export const NewPartnerKeySchema = Schema.Struct({
-  // Days until the key stops working; without it, it works until revoked.
   expiresInDays: Schema.optionalKey(
     Schema.Int.check(Schema.isBetween({ maximum: 365, minimum: 1 }))
-  ),
-  name: Schema.String.check(Schema.isBetweenLength(1, maxPartnerKeyNameLength)),
-  permissions: Schema.Array(PermissionSchema),
-  scopes: Schema.Array(PartnerScopeSchema),
-}).annotate({ identifier: "NewPartnerKey" });
+  ).annotateKey({
+    description:
+      "How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.",
+  }),
+  name: Schema.String.check(
+    Schema.isBetweenLength(1, maxPartnerKeyNameLength)
+  ).annotateKey({
+    description: `The key's name, from 1 to ${String(maxPartnerKeyNameLength)} characters.`,
+  }),
+  permissions: Schema.Array(PermissionSchema).annotateKey({
+    description:
+      "What the key may do in each workspace the partner owns. Members, invitations, API keys and billing changes are refused (422).",
+  }),
+  scopes: Schema.Array(PartnerScopeSchema).annotateKey({
+    description: "What the key may do with those workspaces themselves.",
+  }),
+}).annotate({
+  description: "A new partner key: its name, what it may do and its lifetime.",
+  identifier: "NewPartnerKey",
+});
 
 export type NewPartnerKey = typeof NewPartnerKeySchema.Type;
 
 export const CreatedPartnerKeySchema = Schema.Struct({
-  // The secret, shown this once: send it as `Authorization: Bearer <key>`.
-  key: Schema.String,
-  partnerKey: PartnerKeySchema,
-}).annotate({ identifier: "CreatedPartnerKey" });
+  key: Schema.String.annotateKey({
+    description:
+      "The secret, shown this once: send it as `Authorization: Bearer <key>`.",
+  }),
+  partnerKey: PartnerKeySchema.annotateKey({
+    description: "The key, as listed.",
+  }),
+}).annotate({
+  description: "A new partner key, with its secret, which is shown this once.",
+  identifier: "CreatedPartnerKey",
+});
 
 /**
  * The permissions a partner key may be given in the workspaces its partner
@@ -179,6 +238,7 @@ export class PartnerAccountApi extends HttpApiGroup.make("partner.account")
     }).annotateMerge(
       OpenApi.annotations({
         description: `Opens a partner account for the workspace, which becomes its home workspace, under the name its customers will read; answers the one it has when it has one. On a server that opens partner accounts through its staff only, answers 403 \`PartnerAccountsClosed\`. Needs partner:manage, and ${inPerson}.`,
+        externalDocs: embedding,
         summary: "Open a partner account",
       })
     ),
@@ -191,6 +251,7 @@ export class PartnerAccountApi extends HttpApiGroup.make("partner.account")
     }).annotateMerge(
       OpenApi.annotations({
         description: `Changes the partner account's name, its logo (an HTTPS URL, shown from that address on the hosted pages; null removes it), its accent colour (\`#RRGGBB\`, drawn as a line beside the logo on the hosted pages, with at least ${minAccentContrast}:1 contrast against white and against Peal's page background \`#FAFAF9\`, so it is seen on Peal's light pages; null removes it) or its return origins: what is left out stays as it is. \`returnOrigins\` replaces the whole list, ${maxReturnOrigins} at most: each is an origin as browsers write it (\`https://app.example.com\`: HTTPS, or HTTP on this machine alone, with nothing after the host and port). A hosted page sends a customer back only to an address whose origin is one of these, exactly. Needs partner:manage, and ${inPerson}.`,
+        externalDocs: embedding,
         summary: "Change the partner account",
       })
     ),
@@ -225,13 +286,20 @@ export class PartnerAccountApi extends HttpApiGroup.make("partner.account")
     }).annotateMerge(
       OpenApi.annotations({
         description: `Creates a partner key, and answers with the key itself, which is not shown again. It acts in every workspace the partner owns, with \`permissions\` (what a product does for its customers: channels, media, posts, analytics, the writing assistant, webhooks, reading the plan's usage; never members, invitations, API keys or billing changes, which answer 422), and on those workspaces themselves with \`scopes\`. It never acts in the home workspace, nor in any workspace the partner does not own. Needs partner:manage, and ${inPerson}: keys cannot create keys. The key is the caller's: it stops working once they leave the home workspace, are removed or close their account, and once their role no longer holds partner:manage.`,
+        externalDocs: embedding,
         summary: "Create a partner key",
       })
     ),
     HttpApiEndpoint.delete("revokeKey", "/keys/:partnerKeyId", {
       error: [Forbidden, PartnerNotFound, PartnerKeyNotFound],
       headers: workspaceHeaders,
-      params: { partnerKeyId: Schema.String },
+      params: {
+        partnerKeyId: Schema.String.annotate({
+          description:
+            "The key's id, as `partner.account.listKeys` answers it.",
+          format: "uuid",
+        }),
+      },
       success: HttpApiSchema.NoContent,
     }).annotateMerge(
       OpenApi.annotations({

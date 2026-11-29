@@ -8,7 +8,7 @@ use Peal\Types\SlideshowStatus;
 class ListSlideshowsRequest extends JsonSerializableType
 {
     /**
-     * @var ?value-of<SlideshowStatus> $status
+     * @var ?value-of<SlideshowStatus> $status Only the jobs in this status.
      */
     public ?string $status;
 

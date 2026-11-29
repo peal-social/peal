@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where a video stands. `queued`: waiting its turn. `running`: the provider is making it. `succeeded`: it is a file of the media library (`mediaId`). `failed`: nothing was kept (`reason`).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum VideoGenerationStatus {

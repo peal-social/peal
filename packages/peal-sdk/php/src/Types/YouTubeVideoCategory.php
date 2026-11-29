@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * A category a YouTube video can be filed under: `categoryId` takes its `id`.
+ */
 class YouTubeVideoCategory extends JsonSerializableType
 {
     /**
-     * @var string $id
+     * @var string $id The category's id on YouTube, which `categoryId` takes.
      */
     #[JsonProperty('id')]
     public string $id;
 
     /**
-     * @var string $title
+     * @var string $title The category's title, in the language asked for.
      */
     #[JsonProperty('title')]
     public string $title;

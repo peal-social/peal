@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * A channel that already has the content, and the post that sends it.
+ */
 class DuplicateOnChannel extends JsonSerializableType
 {
     /**
-     * @var string $channelId
+     * @var string $channelId The id of the channel that already has the content.
      */
     #[JsonProperty('channelId')]
     public string $channelId;
 
     /**
-     * @var string $postId
+     * @var string $postId The id of the earliest post that sends the content to that channel within the window.
      */
     #[JsonProperty('postId')]
     public string $postId;

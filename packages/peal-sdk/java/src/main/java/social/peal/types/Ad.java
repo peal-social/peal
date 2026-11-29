@@ -63,26 +63,41 @@ public final class Ad {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id at the network of the ad set the ad is in.
+     */
     @JsonProperty("adSetExternalId")
     public String getAdSetExternalId() {
         return adSetExternalId;
     }
 
+    /**
+     * @return The id at the network of the ad's campaign.
+     */
     @JsonProperty("campaignExternalId")
     public String getCampaignExternalId() {
         return campaignExternalId;
     }
 
+    /**
+     * @return The ad's id at its network.
+     */
     @JsonProperty("externalId")
     public String getExternalId() {
         return externalId;
     }
 
+    /**
+     * @return The ad's name at its network.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return The id of the workspace's own post the ad promotes; null when it promotes something else.
+     */
     @JsonIgnore
     public Optional<String> getPostId() {
         if (postId == null) {
@@ -91,16 +106,25 @@ public final class Ad {
         return postId;
     }
 
+    /**
+     * @return The ad's status, as its network writes it.
+     */
     @JsonProperty("rawStatus")
     public String getRawStatus() {
         return rawStatus;
     }
 
+    /**
+     * @return Whether the ad runs, in Peal's words.
+     */
     @JsonProperty("status")
     public AdObjectStatus getStatus() {
         return status;
     }
 
+    /**
+     * @return What the ad did over the report's days.
+     */
     @JsonProperty("totals")
     public PaidTotals getTotals() {
         return totals;
@@ -157,32 +181,53 @@ public final class Ad {
     }
 
     public interface AdSetExternalIdStage {
+        /**
+         * <p>The id at the network of the ad set the ad is in.</p>
+         */
         CampaignExternalIdStage adSetExternalId(@NotNull String adSetExternalId);
 
         Builder from(Ad other);
     }
 
     public interface CampaignExternalIdStage {
+        /**
+         * <p>The id at the network of the ad's campaign.</p>
+         */
         ExternalIdStage campaignExternalId(@NotNull String campaignExternalId);
     }
 
     public interface ExternalIdStage {
+        /**
+         * <p>The ad's id at its network.</p>
+         */
         NameStage externalId(@NotNull String externalId);
     }
 
     public interface NameStage {
+        /**
+         * <p>The ad's name at its network.</p>
+         */
         RawStatusStage name(@NotNull String name);
     }
 
     public interface RawStatusStage {
+        /**
+         * <p>The ad's status, as its network writes it.</p>
+         */
         StatusStage rawStatus(@NotNull String rawStatus);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Whether the ad runs, in Peal's words.</p>
+         */
         TotalsStage status(@NotNull AdObjectStatus status);
     }
 
     public interface TotalsStage {
+        /**
+         * <p>What the ad did over the report's days.</p>
+         */
         _FinalStage totals(@NotNull PaidTotals totals);
     }
 
@@ -193,6 +238,9 @@ public final class Ad {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The id of the workspace's own post the ad promotes; null when it promotes something else.</p>
+         */
         _FinalStage postId(Optional<String> postId);
 
         _FinalStage postId(String postId);
@@ -243,6 +291,10 @@ public final class Ad {
             return this;
         }
 
+        /**
+         * <p>The id at the network of the ad set the ad is in.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("adSetExternalId")
         public CampaignExternalIdStage adSetExternalId(@NotNull String adSetExternalId) {
@@ -250,6 +302,10 @@ public final class Ad {
             return this;
         }
 
+        /**
+         * <p>The id at the network of the ad's campaign.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("campaignExternalId")
         public ExternalIdStage campaignExternalId(@NotNull String campaignExternalId) {
@@ -257,6 +313,10 @@ public final class Ad {
             return this;
         }
 
+        /**
+         * <p>The ad's id at its network.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("externalId")
         public NameStage externalId(@NotNull String externalId) {
@@ -264,6 +324,10 @@ public final class Ad {
             return this;
         }
 
+        /**
+         * <p>The ad's name at its network.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public RawStatusStage name(@NotNull String name) {
@@ -271,6 +335,10 @@ public final class Ad {
             return this;
         }
 
+        /**
+         * <p>The ad's status, as its network writes it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("rawStatus")
         public StatusStage rawStatus(@NotNull String rawStatus) {
@@ -278,6 +346,10 @@ public final class Ad {
             return this;
         }
 
+        /**
+         * <p>Whether the ad runs, in Peal's words.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public TotalsStage status(@NotNull AdObjectStatus status) {
@@ -285,6 +357,10 @@ public final class Ad {
             return this;
         }
 
+        /**
+         * <p>What the ad did over the report's days.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("totals")
         public _FinalStage totals(@NotNull PaidTotals totals) {
@@ -292,6 +368,10 @@ public final class Ad {
             return this;
         }
 
+        /**
+         * <p>The id of the workspace's own post the ad promotes; null when it promotes something else.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage postId(Nullable<String> postId) {
             if (postId.isNull()) {
@@ -304,12 +384,19 @@ public final class Ad {
             return this;
         }
 
+        /**
+         * <p>The id of the workspace's own post the ad promotes; null when it promotes something else.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage postId(String postId) {
             this.postId = Optional.ofNullable(postId);
             return this;
         }
 
+        /**
+         * <p>The id of the workspace's own post the ad promotes; null when it promotes something else.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "postId", nulls = Nulls.SKIP)
         public _FinalStage postId(Optional<String> postId) {

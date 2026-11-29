@@ -3,6 +3,7 @@ import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api";
 
 import { Authentication } from "./authentication.ts";
 import { Forbidden } from "./forbidden.ts";
+import { InstantSchema } from "./instant.ts";
 
 /**
  * What the person chose: whether Peal's web app may link what they do in
@@ -32,7 +33,7 @@ export const BrowserAnalyticsSchema = Schema.Struct({
   // is older than `browserAnalyticsConsentDays`.
   consent: Schema.Literals(["undecided", "granted", "refused"]),
   // When they made it; null while undecided.
-  decidedAt: Schema.NullOr(Schema.DateTimeUtc),
+  decidedAt: Schema.NullOr(InstantSchema),
   // The person's workspaces whose pages the web app measures nothing of.
   excludedWorkspaceIds: Schema.Array(Schema.String),
 }).annotate({ identifier: "BrowserAnalytics" });
@@ -50,7 +51,7 @@ export type BrowserAnalyticsConsentChange =
 /** The choice kept, and when. */
 export const BrowserAnalyticsConsentSchema = Schema.Struct({
   consent: BrowserAnalyticsChoiceSchema,
-  decidedAt: Schema.DateTimeUtc,
+  decidedAt: InstantSchema,
 }).annotate({ identifier: "BrowserAnalyticsConsent" });
 
 export type BrowserAnalyticsConsent = typeof BrowserAnalyticsConsentSchema.Type;

@@ -80,66 +80,105 @@ public final class YouTubeOptions {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the video's category, as the <code>youtubeVideoCategories</code> lookup answers it: digits, such as &quot;22&quot;.
+     */
     @JsonProperty("categoryId")
     public Optional<String> getCategoryId() {
         return categoryId;
     }
 
+    /**
+     * @return Whether the video holds altered or synthetic content that looks real, which YouTube labels. False when left out.
+     */
     @JsonProperty("containsSyntheticMedia")
     public Optional<Boolean> getContainsSyntheticMedia() {
         return containsSyntheticMedia;
     }
 
+    /**
+     * @return The language of the title and the description, as a BCP 47 tag such as &quot;en&quot; or &quot;pt-BR&quot;.
+     */
     @JsonProperty("defaultLanguage")
     public Optional<String> getDefaultLanguage() {
         return defaultLanguage;
     }
 
+    /**
+     * @return Whether other sites may embed the video. YouTube decides when left out.
+     */
     @JsonProperty("embeddable")
     public Optional<Boolean> getEmbeddable() {
         return embeddable;
     }
 
+    /**
+     * @return The video's licence. YouTube decides when left out, from the channel's upload defaults.
+     */
     @JsonProperty("license")
     public Optional<YouTubeLicense> getLicense() {
         return license;
     }
 
+    /**
+     * @return Whether the video is made for kids, which YouTube asks of every upload. Needed to schedule.
+     */
     @JsonProperty("madeForKids")
     public Optional<Boolean> getMadeForKids() {
         return madeForKids;
     }
 
+    /**
+     * @return Whether the channel's subscribers are told about the video. True when left out.
+     */
     @JsonProperty("notifySubscribers")
     public Optional<Boolean> getNotifySubscribers() {
         return notifySubscribers;
     }
 
+    /**
+     * @return Who can watch the video. <code>public</code> when left out.
+     */
     @JsonProperty("privacy")
     public Optional<YouTubePrivacy> getPrivacy() {
         return privacy;
     }
 
+    /**
+     * @return Whether the video's extended statistics are public. YouTube decides when left out.
+     */
     @JsonProperty("publicStatsViewable")
     public Optional<Boolean> getPublicStatsViewable() {
         return publicStatsViewable;
     }
 
+    /**
+     * @return The day the video was recorded, as <code>2026-11-27</code>.
+     */
     @JsonProperty("recordingDate")
     public Optional<String> getRecordingDate() {
         return recordingDate;
     }
 
+    /**
+     * @return The video's tags, without commas: 500 characters at most together, the commas between them counted, and the quotes YouTube puts around a tag with a space.
+     */
     @JsonProperty("tags")
     public Optional<List<String>> getTags() {
         return tags;
     }
 
+    /**
+     * @return The id of an image of the workspace's library, JPEG or PNG, 8388608 bytes at most, set as the thumbnail once the video is uploaded. A channel YouTube does not allow it keeps its own, and the target is published with <code>thumbnailNotSet</code>.
+     */
     @JsonProperty("thumbnailMediaId")
     public Optional<String> getThumbnailMediaId() {
         return thumbnailMediaId;
     }
 
+    /**
+     * @return The video's title: 100 characters at most, without &quot;&lt;&quot; or &quot;&gt;&quot;. Needed to schedule.
+     */
     @JsonProperty("title")
     public Optional<String> getTitle() {
         return title;
@@ -248,6 +287,9 @@ public final class YouTubeOptions {
             return this;
         }
 
+        /**
+         * <p>The id of the video's category, as the <code>youtubeVideoCategories</code> lookup answers it: digits, such as &quot;22&quot;.</p>
+         */
         @JsonSetter(value = "categoryId", nulls = Nulls.SKIP)
         public Builder categoryId(Optional<String> categoryId) {
             this.categoryId = categoryId;
@@ -259,6 +301,9 @@ public final class YouTubeOptions {
             return this;
         }
 
+        /**
+         * <p>Whether the video holds altered or synthetic content that looks real, which YouTube labels. False when left out.</p>
+         */
         @JsonSetter(value = "containsSyntheticMedia", nulls = Nulls.SKIP)
         public Builder containsSyntheticMedia(Optional<Boolean> containsSyntheticMedia) {
             this.containsSyntheticMedia = containsSyntheticMedia;
@@ -270,6 +315,9 @@ public final class YouTubeOptions {
             return this;
         }
 
+        /**
+         * <p>The language of the title and the description, as a BCP 47 tag such as &quot;en&quot; or &quot;pt-BR&quot;.</p>
+         */
         @JsonSetter(value = "defaultLanguage", nulls = Nulls.SKIP)
         public Builder defaultLanguage(Optional<String> defaultLanguage) {
             this.defaultLanguage = defaultLanguage;
@@ -281,6 +329,9 @@ public final class YouTubeOptions {
             return this;
         }
 
+        /**
+         * <p>Whether other sites may embed the video. YouTube decides when left out.</p>
+         */
         @JsonSetter(value = "embeddable", nulls = Nulls.SKIP)
         public Builder embeddable(Optional<Boolean> embeddable) {
             this.embeddable = embeddable;
@@ -292,6 +343,9 @@ public final class YouTubeOptions {
             return this;
         }
 
+        /**
+         * <p>The video's licence. YouTube decides when left out, from the channel's upload defaults.</p>
+         */
         @JsonSetter(value = "license", nulls = Nulls.SKIP)
         public Builder license(Optional<YouTubeLicense> license) {
             this.license = license;
@@ -303,6 +357,9 @@ public final class YouTubeOptions {
             return this;
         }
 
+        /**
+         * <p>Whether the video is made for kids, which YouTube asks of every upload. Needed to schedule.</p>
+         */
         @JsonSetter(value = "madeForKids", nulls = Nulls.SKIP)
         public Builder madeForKids(Optional<Boolean> madeForKids) {
             this.madeForKids = madeForKids;
@@ -314,6 +371,9 @@ public final class YouTubeOptions {
             return this;
         }
 
+        /**
+         * <p>Whether the channel's subscribers are told about the video. True when left out.</p>
+         */
         @JsonSetter(value = "notifySubscribers", nulls = Nulls.SKIP)
         public Builder notifySubscribers(Optional<Boolean> notifySubscribers) {
             this.notifySubscribers = notifySubscribers;
@@ -325,6 +385,9 @@ public final class YouTubeOptions {
             return this;
         }
 
+        /**
+         * <p>Who can watch the video. <code>public</code> when left out.</p>
+         */
         @JsonSetter(value = "privacy", nulls = Nulls.SKIP)
         public Builder privacy(Optional<YouTubePrivacy> privacy) {
             this.privacy = privacy;
@@ -336,6 +399,9 @@ public final class YouTubeOptions {
             return this;
         }
 
+        /**
+         * <p>Whether the video's extended statistics are public. YouTube decides when left out.</p>
+         */
         @JsonSetter(value = "publicStatsViewable", nulls = Nulls.SKIP)
         public Builder publicStatsViewable(Optional<Boolean> publicStatsViewable) {
             this.publicStatsViewable = publicStatsViewable;
@@ -347,6 +413,9 @@ public final class YouTubeOptions {
             return this;
         }
 
+        /**
+         * <p>The day the video was recorded, as <code>2026-11-27</code>.</p>
+         */
         @JsonSetter(value = "recordingDate", nulls = Nulls.SKIP)
         public Builder recordingDate(Optional<String> recordingDate) {
             this.recordingDate = recordingDate;
@@ -358,6 +427,9 @@ public final class YouTubeOptions {
             return this;
         }
 
+        /**
+         * <p>The video's tags, without commas: 500 characters at most together, the commas between them counted, and the quotes YouTube puts around a tag with a space.</p>
+         */
         @JsonSetter(value = "tags", nulls = Nulls.SKIP)
         public Builder tags(Optional<List<String>> tags) {
             this.tags = tags;
@@ -369,6 +441,9 @@ public final class YouTubeOptions {
             return this;
         }
 
+        /**
+         * <p>The id of an image of the workspace's library, JPEG or PNG, 8388608 bytes at most, set as the thumbnail once the video is uploaded. A channel YouTube does not allow it keeps its own, and the target is published with <code>thumbnailNotSet</code>.</p>
+         */
         @JsonSetter(value = "thumbnailMediaId", nulls = Nulls.SKIP)
         public Builder thumbnailMediaId(Optional<String> thumbnailMediaId) {
             this.thumbnailMediaId = thumbnailMediaId;
@@ -380,6 +455,9 @@ public final class YouTubeOptions {
             return this;
         }
 
+        /**
+         * <p>The video's title: 100 characters at most, without &quot;&lt;&quot; or &quot;&gt;&quot;. Needed to schedule.</p>
+         */
         @JsonSetter(value = "title", nulls = Nulls.SKIP)
         public Builder title(Optional<String> title) {
             this.title = title;

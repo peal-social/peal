@@ -6,6 +6,9 @@ namespace Peal;
 [Serializable]
 public record RemoveAccountAdsRequest
 {
+    /// <summary>
+    /// The ad account's id in Peal, as `listAccounts` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string AccountId { get; set; }
 

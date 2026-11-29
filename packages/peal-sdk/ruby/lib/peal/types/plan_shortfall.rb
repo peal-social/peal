@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The limit of the workspace's plan a post would pass, as PlanLimitReached tells it.
     class PlanShortfall < Internal::Types::Model
       field :allowed, -> { Integer }, optional: false, nullable: false
 

@@ -1,17 +1,23 @@
 pub use crate::prelude::*;
 
+/// A part of a post that is live on a channel.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct LivePart {
+    /// The part's place in the post, from 0 (the first part).
     #[serde(default)]
     pub index: i64,
+    /// The part's address on the platform. Null when the platform gave none, or a member confirmed the part by hand without one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permalink: Option<String>,
+    /// The platform's id for the part. Null when Peal does not know it, as for a part a member confirmed by hand.
     #[serde(rename = "platformPostId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platform_post_id: Option<String>,
+    /// When the part went out, in UTC (ISO 8601).
     #[serde(rename = "publishedAt")]
     #[serde(default)]
-    pub published_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub published_at: DateTime<FixedOffset>,
 }
 
 impl LivePart {
@@ -26,7 +32,7 @@ pub struct LivePartBuilder {
     index: Option<i64>,
     permalink: Option<String>,
     platform_post_id: Option<String>,
-    published_at: Option<String>,
+    published_at: Option<DateTime<FixedOffset>>,
 }
 
 impl LivePartBuilder {
@@ -45,8 +51,8 @@ impl LivePartBuilder {
         self
     }
 
-    pub fn published_at(mut self, value: impl Into<String>) -> Self {
-        self.published_at = Some(value.into());
+    pub fn published_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.published_at = Some(value);
         self
     }
 

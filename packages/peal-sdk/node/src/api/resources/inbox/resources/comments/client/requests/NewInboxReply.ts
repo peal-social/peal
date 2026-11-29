@@ -4,11 +4,14 @@
  * @example
  *     {
  *         commentId: "commentId",
- *         text: "text"
+ *         text: "Yes, from Thursday morning."
  *     }
  */
 export interface NewInboxReply {
+    /** The id of the comment, as a thread's `comments` lists it. */
     commentId: string;
+    /** Any text of your choosing, 1 to 255 characters, new for each reply. Sent again within 24 hours with the same comment and text, it answers what the first request made and makes nothing more. */
     "idempotency-key"?: string;
+    /** The reply, in plain text: 1 to 5000 characters, and no longer than the platform takes. */
     text: string;
 }

@@ -4,6 +4,11 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A workspace's billing. On a server that bills, a workspace is on the free tier (`free`, no payment method) or on
+    # per-account pricing (`payAsYouGo`: each account past the free ones and each use past its allowance billed monthly
+    # at the rate card's prices); a subscription to a plan priced by tiers of channels keeps its plan until it ends. A
+    # workspace whose billing account another of its workspaces bills shares that account's plan and reads its pool and
+    # limits, but none of its money or contract. `account.billingWorkspaceId` names the workspace that bills.
     class Billing < Internal::Types::Model
       field :account, -> { Peal::Types::BillingAccount }, optional: true, nullable: false
 

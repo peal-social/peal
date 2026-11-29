@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// What asking to unpublish a whole post made: a change on each channel where it can be, and why not on the others.
+/// </summary>
 [Serializable]
 public record PostUnpublish : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record PostUnpublish : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The change made on each channel where it can be unpublished.
+    /// </summary>
     [JsonPropertyName("changes")]
     public IEnumerable<LivePostChange> Changes { get; set; } = new List<LivePostChange>();
 
+    /// <summary>
+    /// The channels where it cannot be, each with why.
+    /// </summary>
     [JsonPropertyName("refused")]
     public IEnumerable<LivePostRefusedTarget> Refused { get; set; } =
         new List<LivePostRefusedTarget>();

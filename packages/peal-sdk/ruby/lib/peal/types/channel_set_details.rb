@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A channel set's name, channels and options, as a member writes them.
     class ChannelSetDetails < Internal::Types::Model
       field :channel_ids, -> { Internal::Types::Array[String] }, optional: false, nullable: false, api_name: "channelIds"
 

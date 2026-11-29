@@ -41,7 +41,7 @@ class LinksClient:
         Returns
         -------
         ShortLinkStatus
-            ShortLinkStatus
+            Whether this server shortens links, and what the workspace chose for its new posts.
 
         Examples
         --------
@@ -65,6 +65,7 @@ class LinksClient:
         Parameters
         ----------
         by_default : bool
+            Whether new posts ask for short links unless they say not (`shortenLinks`).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -72,7 +73,7 @@ class LinksClient:
         Returns
         -------
         ShortLinkStatus
-            ShortLinkStatus
+            Whether this server shortens links, and what the workspace chose for its new posts.
 
         Examples
         --------
@@ -106,16 +107,22 @@ class LinksClient:
         Parameters
         ----------
         channel_id : typing.Optional[str]
+            Only the short links of this channel: its id.
 
         cursor : typing.Optional[str]
+            The `nextCursor` of the page before, for the next page.
 
         from_ : typing.Optional[CalendarDay]
+            The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
 
         limit : typing.Optional[str]
+            How many links to answer, from 1 to 100. 50 when left out.
 
         post_id : typing.Optional[str]
+            Only the short links of this post: its id.
 
         to : typing.Optional[CalendarDay]
+            The last UTC day to count clicks on, YYYY-MM-DD, included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -123,17 +130,26 @@ class LinksClient:
         Returns
         -------
         ShortLinkPage
-            ShortLinkPage
+            A page of the workspace's short links, with their clicks.
 
         Examples
         --------
+        import datetime
+
         from peal import Peal
 
         client = Peal(
             workspace="YOUR_WORKSPACE",
             token="YOUR_TOKEN",
         )
-        client.links.list()
+        client.links.list(
+            from_=datetime.date.fromisoformat(
+                "2026-11-29",
+            ),
+            to=datetime.date.fromisoformat(
+                "2026-11-29",
+            ),
+        )
         """
         _response = self._raw_client.list(
             channel_id=channel_id,
@@ -160,10 +176,13 @@ class LinksClient:
         Parameters
         ----------
         link_id : str
+            The short link's id, as `links.list` answers it.
 
         from_ : typing.Optional[CalendarDay]
+            The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
 
         to : typing.Optional[CalendarDay]
+            The last UTC day to count clicks on, YYYY-MM-DD, included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -171,10 +190,12 @@ class LinksClient:
         Returns
         -------
         ShortLinkReport
-            ShortLinkReport
+            One short link, with its clicks each day of the period.
 
         Examples
         --------
+        import datetime
+
         from peal import Peal
 
         client = Peal(
@@ -183,6 +204,12 @@ class LinksClient:
         )
         client.links.get(
             link_id="linkId",
+            from_=datetime.date.fromisoformat(
+                "2026-11-29",
+            ),
+            to=datetime.date.fromisoformat(
+                "2026-11-29",
+            ),
         )
         """
         _response = self._raw_client.get(link_id, from_=from_, to=to, request_options=request_options)
@@ -216,7 +243,7 @@ class AsyncLinksClient:
         Returns
         -------
         ShortLinkStatus
-            ShortLinkStatus
+            Whether this server shortens links, and what the workspace chose for its new posts.
 
         Examples
         --------
@@ -248,6 +275,7 @@ class AsyncLinksClient:
         Parameters
         ----------
         by_default : bool
+            Whether new posts ask for short links unless they say not (`shortenLinks`).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -255,7 +283,7 @@ class AsyncLinksClient:
         Returns
         -------
         ShortLinkStatus
-            ShortLinkStatus
+            Whether this server shortens links, and what the workspace chose for its new posts.
 
         Examples
         --------
@@ -297,16 +325,22 @@ class AsyncLinksClient:
         Parameters
         ----------
         channel_id : typing.Optional[str]
+            Only the short links of this channel: its id.
 
         cursor : typing.Optional[str]
+            The `nextCursor` of the page before, for the next page.
 
         from_ : typing.Optional[CalendarDay]
+            The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
 
         limit : typing.Optional[str]
+            How many links to answer, from 1 to 100. 50 when left out.
 
         post_id : typing.Optional[str]
+            Only the short links of this post: its id.
 
         to : typing.Optional[CalendarDay]
+            The last UTC day to count clicks on, YYYY-MM-DD, included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -314,11 +348,12 @@ class AsyncLinksClient:
         Returns
         -------
         ShortLinkPage
-            ShortLinkPage
+            A page of the workspace's short links, with their clicks.
 
         Examples
         --------
         import asyncio
+        import datetime
 
         from peal import AsyncPeal
 
@@ -329,7 +364,14 @@ class AsyncLinksClient:
 
 
         async def main() -> None:
-            await client.links.list()
+            await client.links.list(
+                from_=datetime.date.fromisoformat(
+                    "2026-11-29",
+                ),
+                to=datetime.date.fromisoformat(
+                    "2026-11-29",
+                ),
+            )
 
 
         asyncio.run(main())
@@ -359,10 +401,13 @@ class AsyncLinksClient:
         Parameters
         ----------
         link_id : str
+            The short link's id, as `links.list` answers it.
 
         from_ : typing.Optional[CalendarDay]
+            The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
 
         to : typing.Optional[CalendarDay]
+            The last UTC day to count clicks on, YYYY-MM-DD, included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -370,11 +415,12 @@ class AsyncLinksClient:
         Returns
         -------
         ShortLinkReport
-            ShortLinkReport
+            One short link, with its clicks each day of the period.
 
         Examples
         --------
         import asyncio
+        import datetime
 
         from peal import AsyncPeal
 
@@ -387,6 +433,12 @@ class AsyncLinksClient:
         async def main() -> None:
             await client.links.get(
                 link_id="linkId",
+                from_=datetime.date.fromisoformat(
+                    "2026-11-29",
+                ),
+                to=datetime.date.fromisoformat(
+                    "2026-11-29",
+                ),
             )
 
 

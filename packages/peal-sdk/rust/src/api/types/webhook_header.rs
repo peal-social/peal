@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A header every delivery to the endpoint carries, as a gateway in front of the receiver may ask.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct WebhookHeader {
+    /// The header's name: an HTTP token of 64 characters at most, neither one Peal sets nor one that changes how the request is delivered.
     #[serde(default)]
     pub name: String,
+    /// The header's value: visible ASCII on one line, 1024 characters at most, spaces inside it but at neither end. Write-only: sent with each delivery, never shown again.
     #[serde(default)]
     pub value: String,
 }

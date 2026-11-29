@@ -39,16 +39,25 @@ public final class ThreadsOptions {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The https address Threads previews under a post of text alone, 2048 characters at most. Refused on a post with media.
+     */
     @JsonProperty("linkAttachment")
     public Optional<String> getLinkAttachment() {
         return linkAttachment;
     }
 
+    /**
+     * @return Who may reply to the post. <code>everyone</code> when left out.
+     */
     @JsonProperty("replyControl")
     public Optional<ThreadsReplyControl> getReplyControl() {
         return replyControl;
     }
 
+    /**
+     * @return The post's one topic: 50 characters at most, without &quot;.&quot; or &quot;&amp;&quot;.
+     */
     @JsonProperty("topicTag")
     public Optional<String> getTopicTag() {
         return topicTag;
@@ -104,6 +113,9 @@ public final class ThreadsOptions {
             return this;
         }
 
+        /**
+         * <p>The https address Threads previews under a post of text alone, 2048 characters at most. Refused on a post with media.</p>
+         */
         @JsonSetter(value = "linkAttachment", nulls = Nulls.SKIP)
         public Builder linkAttachment(Optional<String> linkAttachment) {
             this.linkAttachment = linkAttachment;
@@ -115,6 +127,9 @@ public final class ThreadsOptions {
             return this;
         }
 
+        /**
+         * <p>Who may reply to the post. <code>everyone</code> when left out.</p>
+         */
         @JsonSetter(value = "replyControl", nulls = Nulls.SKIP)
         public Builder replyControl(Optional<ThreadsReplyControl> replyControl) {
             this.replyControl = replyControl;
@@ -126,6 +141,9 @@ public final class ThreadsOptions {
             return this;
         }
 
+        /**
+         * <p>The post's one topic: 50 characters at most, without &quot;.&quot; or &quot;&amp;&quot;.</p>
+         */
         @JsonSetter(value = "topicTag", nulls = Nulls.SKIP)
         public Builder topicTag(Optional<String> topicTag) {
             this.topicTag = topicTag;

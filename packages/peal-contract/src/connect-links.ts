@@ -10,8 +10,10 @@ import { Authentication } from "./authentication.ts";
 import { ChannelNotFound } from "./channel-not-found.ts";
 import { ConnectFailed } from "./connect-failed.ts";
 import { ConnectLinkNotFound } from "./connect-link-not-found.ts";
+import { docsLink } from "./docs-link.ts";
 import { Forbidden } from "./forbidden.ts";
 import { HostedConnectFailureSchema } from "./hosted-connect-failed.ts";
+import { InstantSchema } from "./instant.ts";
 import { ChannelConnectionSchema, PlatformSchema } from "./platform.ts";
 import { ReturnUrlNotAllowed } from "./return-url-not-allowed.ts";
 import { TooManyConnectLinks } from "./too-many-connect-links.ts";
@@ -42,52 +44,80 @@ export const connectLinkRetentionDays = 30;
 /** The longest return address a link takes. */
 export const maxReturnUrlLength = 2048;
 
-/** The languages a hosted page is written in. */
 export const ConnectLinkLocaleSchema = Schema.Literals(["en", "fr"]).annotate({
+  description: "A language a hosted page is written in: `en` or `fr`.",
   identifier: "ConnectLinkLocale",
 });
 
-/**
- * Where a link stands: waiting to be used (`pending`), used (`completed`),
- * taken back (`revoked`), or past its time (`expired`).
- */
 export const ConnectLinkStatusSchema = Schema.Literals([
   "pending",
   "completed",
   "revoked",
   "expired",
-]).annotate({ identifier: "ConnectLinkStatus" });
+]).annotate({
+  description:
+    "Where a connect link stands. `pending`: waiting to be used. `completed`: used. `revoked`: taken back. `expired`: past its time.",
+  identifier: "ConnectLinkStatus",
+});
 
 export type ConnectLinkStatus = typeof ConnectLinkStatusSchema.Type;
 
-/**
- * A connect link, as its workspace reads it: never its token, which only
- * the address shown when it was created holds.
- */
+const channelIdOf = Schema.String.annotate({ format: "uuid" });
+
 export const ConnectLinkSchema = Schema.Struct({
-  // The channel it reconnects; null when it connects a new account.
-  channelId: Schema.NullOr(Schema.String),
-  // What it connected, or reconnected: everything once `completed`, and,
-  // for a link of several platforms, what it connected so far.
-  channelIds: Schema.Array(Schema.String),
-  // The platforms of `platforms` it connected so far.
-  connectedPlatforms: Schema.Array(PlatformSchema),
-  // When it was used or revoked; null while it waits, and once expired.
-  completedAt: Schema.NullOr(Schema.DateTimeUtc),
-  createdAt: Schema.DateTimeUtc,
-  expiresAt: Schema.DateTimeUtc,
-  // How its last sign-in failed, if one did since it last worked.
-  failedAt: Schema.NullOr(Schema.DateTimeUtc),
-  failure: Schema.NullOr(HostedConnectFailureSchema),
-  id: Schema.String,
-  // The first of `platforms`.
-  platform: PlatformSchema,
-  // Every platform it connects, each once, in the order its page offers
-  // them.
-  platforms: Schema.Array(PlatformSchema),
-  returnUrl: Schema.NullOr(Schema.String),
-  status: ConnectLinkStatusSchema,
-}).annotate({ identifier: "ConnectLink" });
+  channelId: Schema.NullOr(channelIdOf).annotateKey({
+    description:
+      "The id of the channel the link reconnects. Null when it connects a new account.",
+  }),
+  channelIds: Schema.Array(channelIdOf).annotateKey({
+    description:
+      "The ids of the channels the link connected or reconnected: every one once `completed`, and, for a link of several platforms, those connected so far.",
+  }),
+  connectedPlatforms: Schema.Array(PlatformSchema).annotateKey({
+    description: "The platforms of `platforms` the link connected so far.",
+  }),
+  completedAt: Schema.NullOr(InstantSchema).annotateKey({
+    description:
+      "When the link was used or revoked, in UTC (ISO 8601). Null while it waits, and once it expired.",
+  }),
+  createdAt: InstantSchema.annotateKey({
+    description: "When the link was created, in UTC (ISO 8601).",
+  }),
+  expiresAt: InstantSchema.annotateKey({
+    description: "When the link stops working, in UTC (ISO 8601).",
+  }),
+  failedAt: Schema.NullOr(InstantSchema).annotateKey({
+    description:
+      "When the link's last sign-in failed, in UTC (ISO 8601), if one failed since it last worked. Null otherwise.",
+  }),
+  failure: Schema.NullOr(HostedConnectFailureSchema).annotateKey({
+    description:
+      "How the link's last sign-in failed, if one failed since it last worked. Null otherwise.",
+  }),
+  id: Schema.String.annotate({ format: "uuid" }).annotateKey({
+    description: "The connect link's id.",
+  }),
+  platform: PlatformSchema.annotateKey({
+    description: "The first of `platforms`.",
+  }),
+  platforms: Schema.Array(PlatformSchema).annotateKey({
+    description:
+      "Every platform the link connects, each once, in the order its page offers them.",
+  }),
+  returnUrl: Schema.NullOr(
+    Schema.String.annotate({ format: "uri" })
+  ).annotateKey({
+    description:
+      "Where the hosted page sends people once done. Null when the link has none.",
+  }),
+  status: ConnectLinkStatusSchema.annotateKey({
+    description: "Where the link stands.",
+  }),
+}).annotate({
+  description:
+    "A link that lets whoever owns a social account connect it to the workspace on a hosted page, without a Peal account. Its token is never shown again: only the address answered when it was created holds it.",
+  identifier: "ConnectLink",
+});
 
 export type ConnectLink = typeof ConnectLinkSchema.Type;
 
@@ -101,14 +131,14 @@ const linkPlatforms = Schema.Array(PlatformSchema).check(
 );
 
 export const NewConnectLinkSchema = Schema.Struct({
-  // Reconnect this channel, instead of connecting a new account: only a
-  // sign-in to the channel's own account goes through.
-  channelId: Schema.optionalKey(Schema.String),
-  // The way in, on the platforms that have several: for Instagram,
-  // Instagram Login or Facebook Login; for LinkedIn, the member's profile
-  // or the company pages they manage. Left out, the server's first. With
-  // several platforms, it is the way in of the one it belongs to.
-  connection: Schema.optionalKey(ChannelConnectionSchema),
+  channelId: Schema.optionalKey(channelIdOf).annotateKey({
+    description:
+      "The id of a channel to reconnect, as `channels.list` answers it, instead of connecting a new account: only a sign-in to the channel's own account goes through.",
+  }),
+  connection: Schema.optionalKey(ChannelConnectionSchema).annotateKey({
+    description:
+      "The way in, on the platforms that have several: for Instagram, Instagram Login or Facebook Login; for LinkedIn, the member's profile or the company pages they manage. Left out, the server's first. With several platforms, it applies to the one it belongs to.",
+  }),
   expiresInHours: Schema.optionalKey(
     Schema.Int.check(
       Schema.isBetween({
@@ -116,20 +146,33 @@ export const NewConnectLinkSchema = Schema.Struct({
         minimum: minConnectLinkHours,
       })
     )
-  ),
-  // The language the page opens in; the visitor's own unless given.
-  locale: Schema.optionalKey(ConnectLinkLocaleSchema),
-  // The platform it connects; or `platforms`, never both.
-  platform: Schema.optionalKey(PlatformSchema),
-  // Several platforms it connects, each once, in the order its page
-  // offers them; or `platform`, never both. One alone with `channelId`.
-  platforms: Schema.optionalKey(linkPlatforms),
-  // Where the page sends people once done: an address on an origin the
-  // workspace's partner account registered.
+  ).annotateKey({
+    description: `How long the link works, in hours, from ${String(minConnectLinkHours)} to ${String(maxConnectLinkHours)}. ${String(defaultConnectLinkHours)} when left out.`,
+  }),
+  locale: Schema.optionalKey(ConnectLinkLocaleSchema).annotateKey({
+    description:
+      "The language the hosted page opens in. Left out, the visitor's own.",
+  }),
+  platform: Schema.optionalKey(PlatformSchema).annotateKey({
+    description:
+      "The platform the link connects. Give it or `platforms`, never both.",
+  }),
+  platforms: Schema.optionalKey(linkPlatforms).annotateKey({
+    description:
+      "Several platforms the link connects, each once, in the order its page offers them. Give it or `platform`, never both; only one with `channelId`.",
+  }),
   returnUrl: Schema.optionalKey(
-    Schema.String.check(Schema.isBetweenLength(1, maxReturnUrlLength))
-  ),
+    Schema.String.annotate({ format: "uri" }).check(
+      Schema.isBetweenLength(1, maxReturnUrlLength)
+    )
+  ).annotateKey({
+    description: `Where the hosted page sends people once done, ${String(maxReturnUrlLength)} characters at most. Its origin must be one the workspace's partner account registered.`,
+  }),
 })
+  .annotate({
+    description:
+      "A connect link to create: the platform or platforms it connects, and optionally the channel it reconnects, how long it works and where its page sends people once done.",
+  })
   .check(
     Schema.makeFilter(
       (link: {
@@ -154,15 +197,27 @@ export const NewConnectLinkSchema = Schema.Struct({
 export type NewConnectLink = typeof NewConnectLinkSchema.Type;
 
 export const CreatedConnectLinkSchema = Schema.Struct({
-  link: ConnectLinkSchema,
-  // The address to hand to the account's owner, shown this once: it holds
-  // the link's token, which Peal keeps only the digest of.
-  url: Schema.String,
-}).annotate({ identifier: "CreatedConnectLink" });
+  link: ConnectLinkSchema.annotateKey({
+    description: "The link, as `channels.connectLinks.get` answers it.",
+  }),
+  url: Schema.String.annotate({ format: "uri" }).annotateKey({
+    description:
+      "The address to hand to the account's owner, shown this once: it holds the link's token, of which Peal keeps only a digest.",
+  }),
+}).annotate({
+  description: "A connect link just created, with the address that opens it.",
+  identifier: "CreatedConnectLink",
+});
 
 export type CreatedConnectLink = typeof CreatedConnectLinkSchema.Type;
 
-const link = { linkId: Schema.String };
+const link = {
+  linkId: Schema.String.annotate({
+    description:
+      "The connect link's id, as `channels.connectLinks.create` answers it.",
+    format: "uuid",
+  }),
+};
 
 /** A workspace's connect links. */
 export class ConnectLinksApi extends HttpApiGroup.make("channels.connectLinks")
@@ -182,6 +237,10 @@ export class ConnectLinksApi extends HttpApiGroup.make("channels.connectLinks")
     }).annotateMerge(
       OpenApi.annotations({
         description: `Creates a link to hand to whoever owns an account of \`platform\`, or accounts of each of \`platforms\`: it opens a hosted page where they sign in at the platform and, when the sign-in reaches several accounts, pick those to connect, without a Peal account. With \`platforms\`, the page offers each in turn, and the link waits until each one connected an account, or it is revoked or expires: \`connectedPlatforms\` and \`channelIds\` say what it connected so far. The answer holds the link's address, shown this once. The link works once, for ${defaultConnectLinkHours} hours unless \`expiresInHours\` (${minConnectLinkHours} to ${maxConnectLinkHours}) says otherwise; with \`channelId\`, it reconnects that channel, and only a sign-in to the channel's own account goes through. \`returnUrl\` is where the page sends them once done, with \`peal_link\` (the link's id) and \`peal_status\` (\`connected\`, \`cancelled\` or \`failed\`) in its query: read the link by its id to know what was connected, as anyone can write those parameters. Its origin must be one the workspace's partner account registered, exactly (422 \`ReturnUrlNotAllowed\` otherwise, and for a workspace without a partner account). Whoever holds the address can connect an account of theirs to the workspace until it is used, revoked or expired: hand it over a channel you trust, and revoke it when it is no longer needed. A platform this server cannot connect answers 422 \`ConnectFailed\`. A workspace has ${maxPendingConnectLinks} links waiting at most. Needs channel:connect.`,
+        externalDocs: docsLink(
+          "/developers/embedding#connect",
+          "Let a customer connect their accounts"
+        ),
         summary: "Create a connect link",
       })
     ),
@@ -193,6 +252,10 @@ export class ConnectLinksApi extends HttpApiGroup.make("channels.connectLinks")
     }).annotateMerge(
       OpenApi.annotations({
         description: `Lists the workspace's connect links, newest first, the last 100: those waiting, and those used, revoked or expired in the last ${connectLinkRetentionDays} days. Needs channel:read.`,
+        externalDocs: docsLink(
+          "/developers/embedding#connect",
+          "Let a customer connect their accounts"
+        ),
         summary: "List connect links",
       })
     ),
@@ -205,6 +268,10 @@ export class ConnectLinksApi extends HttpApiGroup.make("channels.connectLinks")
       OpenApi.annotations({
         description:
           "One connect link of the workspace: where it stands, the channels it connected once `completed`, and how its last sign-in failed. Read it when a browser comes back to your return address, or on `channel.connected`. Needs channel:read.",
+        externalDocs: docsLink(
+          "/developers/embedding#connect",
+          "Let a customer connect their accounts"
+        ),
         summary: "Get a connect link",
       })
     ),
@@ -217,6 +284,10 @@ export class ConnectLinksApi extends HttpApiGroup.make("channels.connectLinks")
       OpenApi.annotations({
         description:
           "Takes a connect link back: it opens nothing more, and a sign-in in progress through it does not complete. A link already used, revoked or expired stays as it is. Answers the link as it now stands. Needs channel:connect.",
+        externalDocs: docsLink(
+          "/developers/embedding#connect",
+          "Let a customer connect their accounts"
+        ),
         summary: "Revoke a connect link",
       })
     )

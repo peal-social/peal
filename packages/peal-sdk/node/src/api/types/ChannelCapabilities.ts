@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What a post on one channel may hold: its platform's rules, and what its account narrows in them.
+ */
 export interface ChannelCapabilities {
+    /** What the channel's own account narrows, read from the platform now, or why it could not be read. */
     account: Peal.AccountStanding;
+    /** The rules of the channel's platform. */
     capabilities: Peal.PlatformCapabilities;
+    /** The channel's id, as `channels.list` answers it. */
     channelId: string;
 }

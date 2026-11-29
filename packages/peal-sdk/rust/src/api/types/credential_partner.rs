@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// The partner account a partner key belongs to.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct CredentialPartner {
+    /// The partner account's id.
     #[serde(default)]
     pub id: String,
+    /// The partner account's name.
     #[serde(default)]
     pub name: String,
 }

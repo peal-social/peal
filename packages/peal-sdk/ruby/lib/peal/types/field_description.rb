@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A field of a platform's options, or of a lookup's input. A property that is null does not apply to the field.
     class FieldDescription < Internal::Types::Model
       field :content_types, -> { Internal::Types::Array[String] }, optional: false, nullable: false, api_name: "contentTypes"
 

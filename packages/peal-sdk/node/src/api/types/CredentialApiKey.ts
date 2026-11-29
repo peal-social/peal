@@ -3,10 +3,16 @@
 import * as Peal from "../index.js";
 
 export interface CredentialApiKey {
+    /** When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked. */
     expiresAt: string | null;
+    /** The key's id. */
     id: string;
+    /** The key's name. */
     name: string;
+    /** What the key may do in its workspace. */
     permissions: Peal.Permission[];
+    /** The key's first characters, to tell keys apart. Null when none were kept. */
     start: string | null;
+    /** The workspace the key belongs to. */
     workspace: Peal.CredentialWorkspace;
 }

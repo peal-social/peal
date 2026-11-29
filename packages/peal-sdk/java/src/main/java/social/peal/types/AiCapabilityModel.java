@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -32,7 +33,7 @@ public final class AiCapabilityModel {
 
     private final boolean serverModel;
 
-    private final Optional<String> updatedAt;
+    private final Optional<OffsetDateTime> updatedAt;
 
     private final Map<String, Object> additionalProperties;
 
@@ -41,7 +42,7 @@ public final class AiCapabilityModel {
             Optional<String> model,
             Optional<AiProvider> provider,
             boolean serverModel,
-            Optional<String> updatedAt,
+            Optional<OffsetDateTime> updatedAt,
             Map<String, Object> additionalProperties) {
         this.capability = capability;
         this.model = model;
@@ -51,11 +52,17 @@ public final class AiCapabilityModel {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The use.
+     */
     @JsonProperty("capability")
     public AiCapability getCapability() {
         return capability;
     }
 
+    /**
+     * @return The model asked for this use, or null when none is chosen.
+     */
     @JsonIgnore
     public Optional<String> getModel() {
         if (model == null) {
@@ -64,6 +71,9 @@ public final class AiCapabilityModel {
         return model;
     }
 
+    /**
+     * @return The connected provider chosen for this use, or null when none is.
+     */
     @JsonIgnore
     public Optional<AiProvider> getProvider() {
         if (provider == null) {
@@ -72,13 +82,19 @@ public final class AiCapabilityModel {
         return provider;
     }
 
+    /**
+     * @return Whether the server's operator set up a model of their own for this use, which works for the workspace while it chooses none.
+     */
     @JsonProperty("serverModel")
     public boolean getServerModel() {
         return serverModel;
     }
 
+    /**
+     * @return When the choice was saved, in UTC (ISO 8601), or null while there is none.
+     */
     @JsonIgnore
-    public Optional<String> getUpdatedAt() {
+    public Optional<OffsetDateTime> getUpdatedAt() {
         if (updatedAt == null) {
             return Optional.empty();
         }
@@ -99,7 +115,7 @@ public final class AiCapabilityModel {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("updatedAt")
-    private Optional<String> _getUpdatedAt() {
+    private Optional<OffsetDateTime> _getUpdatedAt() {
         return updatedAt;
     }
 
@@ -137,12 +153,18 @@ public final class AiCapabilityModel {
     }
 
     public interface CapabilityStage {
+        /**
+         * <p>The use.</p>
+         */
         ServerModelStage capability(@NotNull AiCapability capability);
 
         Builder from(AiCapabilityModel other);
     }
 
     public interface ServerModelStage {
+        /**
+         * <p>Whether the server's operator set up a model of their own for this use, which works for the workspace while it chooses none.</p>
+         */
         _FinalStage serverModel(boolean serverModel);
     }
 
@@ -153,23 +175,32 @@ public final class AiCapabilityModel {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The model asked for this use, or null when none is chosen.</p>
+         */
         _FinalStage model(Optional<String> model);
 
         _FinalStage model(String model);
 
         _FinalStage model(Nullable<String> model);
 
+        /**
+         * <p>The connected provider chosen for this use, or null when none is.</p>
+         */
         _FinalStage provider(Optional<AiProvider> provider);
 
         _FinalStage provider(AiProvider provider);
 
         _FinalStage provider(Nullable<AiProvider> provider);
 
-        _FinalStage updatedAt(Optional<String> updatedAt);
+        /**
+         * <p>When the choice was saved, in UTC (ISO 8601), or null while there is none.</p>
+         */
+        _FinalStage updatedAt(Optional<OffsetDateTime> updatedAt);
 
-        _FinalStage updatedAt(String updatedAt);
+        _FinalStage updatedAt(OffsetDateTime updatedAt);
 
-        _FinalStage updatedAt(Nullable<String> updatedAt);
+        _FinalStage updatedAt(Nullable<OffsetDateTime> updatedAt);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -178,7 +209,7 @@ public final class AiCapabilityModel {
 
         private boolean serverModel;
 
-        private Optional<String> updatedAt = Optional.empty();
+        private Optional<OffsetDateTime> updatedAt = Optional.empty();
 
         private Optional<AiProvider> provider = Optional.empty();
 
@@ -198,6 +229,10 @@ public final class AiCapabilityModel {
             return this;
         }
 
+        /**
+         * <p>The use.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("capability")
         public ServerModelStage capability(@NotNull AiCapability capability) {
@@ -205,6 +240,10 @@ public final class AiCapabilityModel {
             return this;
         }
 
+        /**
+         * <p>Whether the server's operator set up a model of their own for this use, which works for the workspace while it chooses none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("serverModel")
         public _FinalStage serverModel(boolean serverModel) {
@@ -212,8 +251,12 @@ public final class AiCapabilityModel {
             return this;
         }
 
+        /**
+         * <p>When the choice was saved, in UTC (ISO 8601), or null while there is none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage updatedAt(Nullable<String> updatedAt) {
+        public _FinalStage updatedAt(Nullable<OffsetDateTime> updatedAt) {
             if (updatedAt.isNull()) {
                 this.updatedAt = null;
             } else if (updatedAt.isEmpty()) {
@@ -224,19 +267,30 @@ public final class AiCapabilityModel {
             return this;
         }
 
+        /**
+         * <p>When the choice was saved, in UTC (ISO 8601), or null while there is none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage updatedAt(String updatedAt) {
+        public _FinalStage updatedAt(OffsetDateTime updatedAt) {
             this.updatedAt = Optional.ofNullable(updatedAt);
             return this;
         }
 
+        /**
+         * <p>When the choice was saved, in UTC (ISO 8601), or null while there is none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "updatedAt", nulls = Nulls.SKIP)
-        public _FinalStage updatedAt(Optional<String> updatedAt) {
+        public _FinalStage updatedAt(Optional<OffsetDateTime> updatedAt) {
             this.updatedAt = updatedAt;
             return this;
         }
 
+        /**
+         * <p>The connected provider chosen for this use, or null when none is.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage provider(Nullable<AiProvider> provider) {
             if (provider.isNull()) {
@@ -249,12 +303,19 @@ public final class AiCapabilityModel {
             return this;
         }
 
+        /**
+         * <p>The connected provider chosen for this use, or null when none is.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage provider(AiProvider provider) {
             this.provider = Optional.ofNullable(provider);
             return this;
         }
 
+        /**
+         * <p>The connected provider chosen for this use, or null when none is.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "provider", nulls = Nulls.SKIP)
         public _FinalStage provider(Optional<AiProvider> provider) {
@@ -262,6 +323,10 @@ public final class AiCapabilityModel {
             return this;
         }
 
+        /**
+         * <p>The model asked for this use, or null when none is chosen.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage model(Nullable<String> model) {
             if (model.isNull()) {
@@ -274,12 +339,19 @@ public final class AiCapabilityModel {
             return this;
         }
 
+        /**
+         * <p>The model asked for this use, or null when none is chosen.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage model(String model) {
             this.model = Optional.ofNullable(model);
             return this;
         }
 
+        /**
+         * <p>The model asked for this use, or null when none is chosen.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "model", nulls = Nulls.SKIP)
         public _FinalStage model(Optional<String> model) {

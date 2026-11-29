@@ -4,10 +4,12 @@
  * @example
  *     {
  *         postId: "postId",
- *         tagIds: ["tagIds"]
+ *         tagIds: ["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"]
  *     }
  */
 export interface PostTags {
+    /** The post's id, as `posts.list` answers it. */
     postId: string;
+    /** The ids of the workspace's tags to file it under, 10 at most, each once. An empty list takes them all off. */
     tagIds: string[];
 }

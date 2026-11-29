@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # Stripe could not be reached about the workspace's billing, so nothing was deleted or changed. Try again later.
     class BillingUnavailableEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

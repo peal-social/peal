@@ -3,32 +3,34 @@
 namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
+use DateTime;
 use Peal\Core\Json\JsonProperty;
+use Peal\Core\Types\Date;
 use Peal\Core\Types\ArrayType;
 
 class UploadTargetMultipart extends JsonSerializableType
 {
     /**
-     * @var string $expiresAt
+     * @var DateTime $expiresAt Until when the parts' requests can start, in UTC (ISO 8601): six hours after the upload was created.
      */
-    #[JsonProperty('expiresAt')]
-    public string $expiresAt;
+    #[JsonProperty('expiresAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $expiresAt;
 
     /**
-     * @var int $partSize
+     * @var int $partSize The size of each part but the last, in bytes. The last part holds what is left.
      */
     #[JsonProperty('partSize')]
     public int $partSize;
 
     /**
-     * @var array<UploadPart> $parts
+     * @var array<UploadPart> $parts Every part of the file, in order, each with its request.
      */
     #[JsonProperty('parts'), ArrayType([UploadPart::class])]
     public array $parts;
 
     /**
      * @param array{
-     *   expiresAt: string,
+     *   expiresAt: DateTime,
      *   partSize: int,
      *   parts: array<UploadPart>,
      * } $values

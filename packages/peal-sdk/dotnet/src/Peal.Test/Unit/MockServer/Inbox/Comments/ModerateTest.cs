@@ -34,20 +34,20 @@ public class ModerateTest : BaseMockServerTest
               "privateReply": {
                 "authorId": "authorId",
                 "commentId": "commentId",
-                "createdAt": "createdAt",
+                "createdAt": "2024-01-15T09:30:00.000Z",
                 "id": "id",
                 "reason": "channelUnavailable",
                 "ruleId": "ruleId",
-                "settledAt": "settledAt",
+                "settledAt": "2024-01-15T09:30:00.000Z",
                 "status": "sending",
                 "text": "text"
               },
-              "privateReplyUntil": "privateReplyUntil",
-              "receivedAt": "receivedAt",
+              "privateReplyUntil": "2024-01-15T09:30:00.000Z",
+              "receivedAt": "2024-01-15T09:30:00.000Z",
               "state": "new",
               "text": "text",
               "threadId": "threadId",
-              "writtenAt": "writtenAt"
+              "writtenAt": "2024-01-15T09:30:00.000Z"
             }
             """;
 
@@ -89,32 +89,19 @@ public class ModerateTest : BaseMockServerTest
         const string mockResponse = """
             {
               "author": {
-                "displayName": "displayName",
-                "handle": "handle",
-                "platformId": "platformId"
+                "displayName": "Sam Rivers",
+                "handle": "@samrivers@social.example.com",
+                "platformId": "109876543210987654"
               },
               "forgotten": "expired",
-              "id": "id",
-              "liked": true,
-              "parentId": "parentId",
-              "permalink": "permalink",
-              "privateReply": {
-                "authorId": "authorId",
-                "commentId": "commentId",
-                "createdAt": "createdAt",
-                "id": "id",
-                "reason": "channelUnavailable",
-                "ruleId": "ruleId",
-                "settledAt": "settledAt",
-                "status": "sending",
-                "text": "text"
-              },
-              "privateReplyUntil": "privateReplyUntil",
-              "receivedAt": "receivedAt",
+              "id": "019a4c30-4e5f-7a57-9b6c-0d5e7f2a8b4c",
+              "liked": false,
+              "permalink": "https://social.example.com/@samrivers/113456790123456789",
+              "receivedAt": "2026-11-03T09:52:00.000Z",
               "state": "new",
-              "text": "text",
-              "threadId": "threadId",
-              "writtenAt": "writtenAt"
+              "text": "Is the winter blend back in the shop this week?",
+              "threadId": "019a4c30-1c2d-7e46-8f5a-9b4c6d1e7f3a",
+              "writtenAt": "2026-11-03T09:48:00.000Z"
             }
             """;
 

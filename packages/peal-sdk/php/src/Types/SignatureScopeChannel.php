@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class SignatureScopeChannel extends JsonSerializableType
 {
     /**
-     * @var string $channelId
+     * @var string $channelId The id of the channel it is meant for, as `channels.list` answers it.
      */
     #[JsonProperty('channelId')]
     public string $channelId;

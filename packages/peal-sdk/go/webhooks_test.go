@@ -7,6 +7,7 @@ import (
 	assert "github.com/stretchr/testify/assert"
 	require "github.com/stretchr/testify/require"
 	testing "testing"
+	time "time"
 )
 
 func TestSettersNewWebhookEndpoint(t *testing.T) {
@@ -790,7 +791,7 @@ func TestSettersSearchDeliveriesWebhooksRequest(t *testing.T) {
 
 	t.Run("SetSince", func(t *testing.T) {
 		obj := &SearchDeliveriesWebhooksRequest{}
-		var fernTestValueSince *string
+		var fernTestValueSince *time.Time
 		obj.SetSince(fernTestValueSince)
 		assert.Equal(t, fernTestValueSince, obj.Since)
 		assert.NotNil(t, obj.explicitFields)
@@ -798,7 +799,7 @@ func TestSettersSearchDeliveriesWebhooksRequest(t *testing.T) {
 
 	t.Run("SetUntil", func(t *testing.T) {
 		obj := &SearchDeliveriesWebhooksRequest{}
-		var fernTestValueUntil *string
+		var fernTestValueUntil *time.Time
 		obj.SetUntil(fernTestValueUntil)
 		assert.Equal(t, fernTestValueUntil, obj.Until)
 		assert.NotNil(t, obj.explicitFields)
@@ -966,7 +967,7 @@ func TestSettersMarkExplicitSearchDeliveriesWebhooksRequest(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &SearchDeliveriesWebhooksRequest{}
-		var fernTestValueSince *string
+		var fernTestValueSince *time.Time
 
 		// Act
 		obj.SetSince(fernTestValueSince)
@@ -997,7 +998,7 @@ func TestSettersMarkExplicitSearchDeliveriesWebhooksRequest(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &SearchDeliveriesWebhooksRequest{}
-		var fernTestValueUntil *string
+		var fernTestValueUntil *time.Time
 
 		// Act
 		obj.SetUntil(fernTestValueUntil)
@@ -1336,7 +1337,7 @@ func TestSettersWebhookDelivery(t *testing.T) {
 
 	t.Run("SetCompletedAt", func(t *testing.T) {
 		obj := &WebhookDelivery{}
-		var fernTestValueCompletedAt *string
+		var fernTestValueCompletedAt *time.Time
 		obj.SetCompletedAt(fernTestValueCompletedAt)
 		assert.Equal(t, fernTestValueCompletedAt, obj.CompletedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -1344,7 +1345,7 @@ func TestSettersWebhookDelivery(t *testing.T) {
 
 	t.Run("SetCreatedAt", func(t *testing.T) {
 		obj := &WebhookDelivery{}
-		var fernTestValueCreatedAt string
+		var fernTestValueCreatedAt time.Time
 		obj.SetCreatedAt(fernTestValueCreatedAt)
 		assert.Equal(t, fernTestValueCreatedAt, obj.CreatedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -1408,7 +1409,7 @@ func TestSettersWebhookDelivery(t *testing.T) {
 
 	t.Run("SetLastAttemptAt", func(t *testing.T) {
 		obj := &WebhookDelivery{}
-		var fernTestValueLastAttemptAt *string
+		var fernTestValueLastAttemptAt *time.Time
 		obj.SetLastAttemptAt(fernTestValueLastAttemptAt)
 		assert.Equal(t, fernTestValueLastAttemptAt, obj.LastAttemptAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -1416,7 +1417,7 @@ func TestSettersWebhookDelivery(t *testing.T) {
 
 	t.Run("SetNextAttemptAt", func(t *testing.T) {
 		obj := &WebhookDelivery{}
-		var fernTestValueNextAttemptAt *string
+		var fernTestValueNextAttemptAt *time.Time
 		obj.SetNextAttemptAt(fernTestValueNextAttemptAt)
 		assert.Equal(t, fernTestValueNextAttemptAt, obj.NextAttemptAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -1500,7 +1501,7 @@ func TestGettersWebhookDelivery(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookDelivery{}
-		var expected *string
+		var expected *time.Time
 		obj.CompletedAt = expected
 
 		// Act & Assert
@@ -1533,7 +1534,7 @@ func TestGettersWebhookDelivery(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookDelivery{}
-		var expected string
+		var expected time.Time
 		obj.CreatedAt = expected
 
 		// Act & Assert
@@ -1747,7 +1748,7 @@ func TestGettersWebhookDelivery(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookDelivery{}
-		var expected *string
+		var expected *time.Time
 		obj.LastAttemptAt = expected
 
 		// Act & Assert
@@ -1780,7 +1781,7 @@ func TestGettersWebhookDelivery(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookDelivery{}
-		var expected *string
+		var expected *time.Time
 		obj.NextAttemptAt = expected
 
 		// Act & Assert
@@ -2025,7 +2026,7 @@ func TestSettersMarkExplicitWebhookDelivery(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookDelivery{}
-		var fernTestValueCompletedAt *string
+		var fernTestValueCompletedAt *time.Time
 
 		// Act
 		obj.SetCompletedAt(fernTestValueCompletedAt)
@@ -2056,7 +2057,7 @@ func TestSettersMarkExplicitWebhookDelivery(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookDelivery{}
-		var fernTestValueCreatedAt string
+		var fernTestValueCreatedAt time.Time
 
 		// Act
 		obj.SetCreatedAt(fernTestValueCreatedAt)
@@ -2304,7 +2305,7 @@ func TestSettersMarkExplicitWebhookDelivery(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookDelivery{}
-		var fernTestValueLastAttemptAt *string
+		var fernTestValueLastAttemptAt *time.Time
 
 		// Act
 		obj.SetLastAttemptAt(fernTestValueLastAttemptAt)
@@ -2335,7 +2336,7 @@ func TestSettersMarkExplicitWebhookDelivery(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookDelivery{}
-		var fernTestValueNextAttemptAt *string
+		var fernTestValueNextAttemptAt *time.Time
 
 		// Act
 		obj.SetNextAttemptAt(fernTestValueNextAttemptAt)
@@ -2714,7 +2715,7 @@ func TestSettersWebhookEndpoint(t *testing.T) {
 
 	t.Run("SetCreatedAt", func(t *testing.T) {
 		obj := &WebhookEndpoint{}
-		var fernTestValueCreatedAt string
+		var fernTestValueCreatedAt time.Time
 		obj.SetCreatedAt(fernTestValueCreatedAt)
 		assert.Equal(t, fernTestValueCreatedAt, obj.CreatedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -2730,7 +2731,7 @@ func TestSettersWebhookEndpoint(t *testing.T) {
 
 	t.Run("SetDisabledAt", func(t *testing.T) {
 		obj := &WebhookEndpoint{}
-		var fernTestValueDisabledAt *string
+		var fernTestValueDisabledAt *time.Time
 		obj.SetDisabledAt(fernTestValueDisabledAt)
 		assert.Equal(t, fernTestValueDisabledAt, obj.DisabledAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -2762,7 +2763,7 @@ func TestSettersWebhookEndpoint(t *testing.T) {
 
 	t.Run("SetFailingSince", func(t *testing.T) {
 		obj := &WebhookEndpoint{}
-		var fernTestValueFailingSince *string
+		var fernTestValueFailingSince *time.Time
 		obj.SetFailingSince(fernTestValueFailingSince)
 		assert.Equal(t, fernTestValueFailingSince, obj.FailingSince)
 		assert.NotNil(t, obj.explicitFields)
@@ -2786,7 +2787,7 @@ func TestSettersWebhookEndpoint(t *testing.T) {
 
 	t.Run("SetPreviousSecretExpiresAt", func(t *testing.T) {
 		obj := &WebhookEndpoint{}
-		var fernTestValuePreviousSecretExpiresAt *string
+		var fernTestValuePreviousSecretExpiresAt *time.Time
 		obj.SetPreviousSecretExpiresAt(fernTestValuePreviousSecretExpiresAt)
 		assert.Equal(t, fernTestValuePreviousSecretExpiresAt, obj.PreviousSecretExpiresAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -2802,7 +2803,7 @@ func TestSettersWebhookEndpoint(t *testing.T) {
 
 	t.Run("SetUpdatedAt", func(t *testing.T) {
 		obj := &WebhookEndpoint{}
-		var fernTestValueUpdatedAt string
+		var fernTestValueUpdatedAt time.Time
 		obj.SetUpdatedAt(fernTestValueUpdatedAt)
 		assert.Equal(t, fernTestValueUpdatedAt, obj.UpdatedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -2864,7 +2865,7 @@ func TestGettersWebhookEndpoint(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookEndpoint{}
-		var expected string
+		var expected time.Time
 		obj.CreatedAt = expected
 
 		// Act & Assert
@@ -2910,7 +2911,7 @@ func TestGettersWebhookEndpoint(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookEndpoint{}
-		var expected *string
+		var expected *time.Time
 		obj.DisabledAt = expected
 
 		// Act & Assert
@@ -3032,7 +3033,7 @@ func TestGettersWebhookEndpoint(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookEndpoint{}
-		var expected *string
+		var expected *time.Time
 		obj.FailingSince = expected
 
 		// Act & Assert
@@ -3121,7 +3122,7 @@ func TestGettersWebhookEndpoint(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookEndpoint{}
-		var expected *string
+		var expected *time.Time
 		obj.PreviousSecretExpiresAt = expected
 
 		// Act & Assert
@@ -3177,7 +3178,7 @@ func TestGettersWebhookEndpoint(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookEndpoint{}
-		var expected string
+		var expected time.Time
 		obj.UpdatedAt = expected
 
 		// Act & Assert
@@ -3290,7 +3291,7 @@ func TestSettersMarkExplicitWebhookEndpoint(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookEndpoint{}
-		var fernTestValueCreatedAt string
+		var fernTestValueCreatedAt time.Time
 
 		// Act
 		obj.SetCreatedAt(fernTestValueCreatedAt)
@@ -3352,7 +3353,7 @@ func TestSettersMarkExplicitWebhookEndpoint(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookEndpoint{}
-		var fernTestValueDisabledAt *string
+		var fernTestValueDisabledAt *time.Time
 
 		// Act
 		obj.SetDisabledAt(fernTestValueDisabledAt)
@@ -3476,7 +3477,7 @@ func TestSettersMarkExplicitWebhookEndpoint(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookEndpoint{}
-		var fernTestValueFailingSince *string
+		var fernTestValueFailingSince *time.Time
 
 		// Act
 		obj.SetFailingSince(fernTestValueFailingSince)
@@ -3569,7 +3570,7 @@ func TestSettersMarkExplicitWebhookEndpoint(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookEndpoint{}
-		var fernTestValuePreviousSecretExpiresAt *string
+		var fernTestValuePreviousSecretExpiresAt *time.Time
 
 		// Act
 		obj.SetPreviousSecretExpiresAt(fernTestValuePreviousSecretExpiresAt)
@@ -3631,7 +3632,7 @@ func TestSettersMarkExplicitWebhookEndpoint(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookEndpoint{}
-		var fernTestValueUpdatedAt string
+		var fernTestValueUpdatedAt time.Time
 
 		// Act
 		obj.SetUpdatedAt(fernTestValueUpdatedAt)
@@ -4241,7 +4242,7 @@ func TestSettersWebhookRedeliveryOfFailed(t *testing.T) {
 
 	t.Run("SetSince", func(t *testing.T) {
 		obj := &WebhookRedeliveryOfFailed{}
-		var fernTestValueSince *string
+		var fernTestValueSince *time.Time
 		obj.SetSince(fernTestValueSince)
 		assert.Equal(t, fernTestValueSince, obj.Since)
 		assert.NotNil(t, obj.explicitFields)
@@ -4249,7 +4250,7 @@ func TestSettersWebhookRedeliveryOfFailed(t *testing.T) {
 
 	t.Run("SetUntil", func(t *testing.T) {
 		obj := &WebhookRedeliveryOfFailed{}
-		var fernTestValueUntil *string
+		var fernTestValueUntil *time.Time
 		obj.SetUntil(fernTestValueUntil)
 		assert.Equal(t, fernTestValueUntil, obj.Until)
 		assert.NotNil(t, obj.explicitFields)
@@ -4318,7 +4319,7 @@ func TestGettersWebhookRedeliveryOfFailed(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookRedeliveryOfFailed{}
-		var expected *string
+		var expected *time.Time
 		obj.Since = expected
 
 		// Act & Assert
@@ -4351,7 +4352,7 @@ func TestGettersWebhookRedeliveryOfFailed(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookRedeliveryOfFailed{}
-		var expected *string
+		var expected *time.Time
 		obj.Until = expected
 
 		// Act & Assert
@@ -4449,7 +4450,7 @@ func TestSettersMarkExplicitWebhookRedeliveryOfFailed(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookRedeliveryOfFailed{}
-		var fernTestValueSince *string
+		var fernTestValueSince *time.Time
 
 		// Act
 		obj.SetSince(fernTestValueSince)
@@ -4480,7 +4481,7 @@ func TestSettersMarkExplicitWebhookRedeliveryOfFailed(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &WebhookRedeliveryOfFailed{}
-		var fernTestValueUntil *string
+		var fernTestValueUntil *time.Time
 
 		// Act
 		obj.SetUntil(fernTestValueUntil)

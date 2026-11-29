@@ -34,11 +34,17 @@ public final class QueuePost {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ids of the channels a draft goes to, one at least. Left out, the draft's own channels or, when it has none, the queue's and its channel set's. A scheduled post keeps its channels.
+     */
     @JsonProperty("channelIds")
     public Optional<List<String>> getChannelIds() {
         return channelIds;
     }
 
+    /**
+     * @return The id of the queue, as <code>automations.queues.list</code> answers it. Left out, the workspace's default queue.
+     */
     @JsonProperty("queueId")
     public Optional<String> getQueueId() {
         return queueId;
@@ -89,6 +95,9 @@ public final class QueuePost {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels a draft goes to, one at least. Left out, the draft's own channels or, when it has none, the queue's and its channel set's. A scheduled post keeps its channels.</p>
+         */
         @JsonSetter(value = "channelIds", nulls = Nulls.SKIP)
         public Builder channelIds(Optional<List<String>> channelIds) {
             this.channelIds = channelIds;
@@ -100,6 +109,9 @@ public final class QueuePost {
             return this;
         }
 
+        /**
+         * <p>The id of the queue, as <code>automations.queues.list</code> answers it. Left out, the workspace's default queue.</p>
+         */
         @JsonSetter(value = "queueId", nulls = Nulls.SKIP)
         public Builder queueId(Optional<String> queueId) {
             this.queueId = queueId;

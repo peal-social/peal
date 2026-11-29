@@ -40,8 +40,10 @@ class RawVoiceoversClient:
         Parameters
         ----------
         text : str
+            What is said, as plain text, sent to the provider as it is: 1 to 4000 characters (AssistantInputRejected otherwise).
 
         voice : typing.Optional[str]
+            The voice that speaks, as the provider names it: one its `speech` offer suggests, or another it knows. One line, 200 characters at most. Left out, the provider's default voice.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -49,7 +51,7 @@ class RawVoiceoversClient:
         Returns
         -------
         HttpResponse[Media]
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -210,8 +212,10 @@ class AsyncRawVoiceoversClient:
         Parameters
         ----------
         text : str
+            What is said, as plain text, sent to the provider as it is: 1 to 4000 characters (AssistantInputRejected otherwise).
 
         voice : typing.Optional[str]
+            The voice that speaks, as the provider names it: one its `speech` offer suggests, or another it knows. One line, 200 characters at most. Left out, the provider's default voice.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -219,7 +223,7 @@ class AsyncRawVoiceoversClient:
         Returns
         -------
         AsyncHttpResponse[Media]
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}

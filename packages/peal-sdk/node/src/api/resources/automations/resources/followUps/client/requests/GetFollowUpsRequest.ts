@@ -7,5 +7,6 @@
  *     }
  */
 export interface GetFollowUpsRequest {
+    /** The follow-up rule's id, as `automations.followUps.list` answers it. */
     ruleId: string;
 }

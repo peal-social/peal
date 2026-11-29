@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * What asking for changes did: the post is a draft again, with the comment.
+ */
 class ChangesOutcome extends JsonSerializableType
 {
     /**
-     * @var ApprovalRequest $approval
+     * @var ApprovalRequest $approval The approval request, now `changesRequested`.
      */
     #[JsonProperty('approval')]
     public ApprovalRequest $approval;
 
     /**
-     * @var ReviewComment $comment
+     * @var ReviewComment $comment The comment that says what to change.
      */
     #[JsonProperty('comment')]
     public ReviewComment $comment;

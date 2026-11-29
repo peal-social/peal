@@ -33,6 +33,9 @@ public final class CreateBoostAdsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return A key of 1 to 255 characters you choose for this boost. The same key with the same request answers the boost it made, and never makes another.
+     */
     @JsonIgnore
     public String getIdempotencyKey() {
         return idempotencyKey;
@@ -73,6 +76,9 @@ public final class CreateBoostAdsRequest {
     }
 
     public interface IdempotencyKeyStage {
+        /**
+         * <p>A key of 1 to 255 characters you choose for this boost. The same key with the same request answers the boost it made, and never makes another.</p>
+         */
         BodyStage idempotencyKey(@NotNull String idempotencyKey);
 
         Builder from(CreateBoostAdsRequest other);
@@ -107,6 +113,10 @@ public final class CreateBoostAdsRequest {
             return this;
         }
 
+        /**
+         * <p>A key of 1 to 255 characters you choose for this boost. The same key with the same request answers the boost it made, and never makes another.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public BodyStage idempotencyKey(@NotNull String idempotencyKey) {
             this.idempotencyKey = Objects.requireNonNull(idempotencyKey, "idempotencyKey must not be null");

@@ -1,21 +1,30 @@
 pub use crate::prelude::*;
 
+/// One of the assistant's meters this calendar month (UTC), on a server that bills, for the server's models: what the billing account's month includes, what its workspaces used, the most they may use, and the price past the allowance.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AssistantMonth {
+    /// How many units the billing account's month includes.
     #[serde(default)]
     pub allowance: i64,
+    /// The most the account may spend past the allowance a month.
     #[serde(default)]
     pub ceiling: Money,
+    /// The most units it may use this month: the allowance, and what the ceiling pays for past it.
     #[serde(default)]
     pub most: i64,
+    /// What units past the allowance cost: `cents` for every `per`, in US dollar cents excluding tax.
     #[serde(default)]
     pub price: UnitPrice,
+    /// Whether the allowance and the price are decided. While false, clients show them as coming.
     #[serde(rename = "priceConfirmed")]
     #[serde(default)]
     pub price_confirmed: bool,
+    /// The first of next month, when the month's count starts again, in UTC (ISO 8601).
     #[serde(rename = "resetsAt")]
     #[serde(default)]
-    pub resets_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub resets_at: DateTime<FixedOffset>,
+    /// How many units the account's workspaces used this month.
     #[serde(default)]
     pub used: i64,
 }
@@ -34,7 +43,7 @@ pub struct AssistantMonthBuilder {
     most: Option<i64>,
     price: Option<UnitPrice>,
     price_confirmed: Option<bool>,
-    resets_at: Option<String>,
+    resets_at: Option<DateTime<FixedOffset>>,
     used: Option<i64>,
 }
 
@@ -64,8 +73,8 @@ impl AssistantMonthBuilder {
         self
     }
 
-    pub fn resets_at(mut self, value: impl Into<String>) -> Self {
-        self.resets_at = Some(value.into());
+    pub fn resets_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.resets_at = Some(value);
         self
     }
 

@@ -69,31 +69,30 @@ export const OrderablePlanSchema = Schema.Literals([
 
 export type OrderablePlan = typeof OrderablePlanSchema.Type;
 
-/**
- * What a plan limits: `channels` connected, `members` (pending invitations
- * count when inviting), `scheduledPosts` going out in a calendar month
- * (UTC), `assistantRequests` in a day (UTC), and `mediaStorage`, the bytes
- * of media stored, uploads in progress included. The server's list
- * (src/shared/domain/plan-limit.ts) is the source; a test keeps them equal.
- */
+// The server's list (src/shared/domain/plan-limit.ts) is the source; a test
+// keeps them equal.
 export const PlanLimitSchema = Schema.Literals([
   "channels",
   "members",
   "scheduledPosts",
   "assistantRequests",
   "mediaStorage",
-]).annotate({ identifier: "PlanLimit" });
+]).annotate({
+  description:
+    "What a plan limits. `channels`: channels connected; `members`: members, pending invitations counted when inviting; `scheduledPosts`: posts going out in a calendar month (UTC); `assistantRequests`: writing assistant requests in a day (UTC); `mediaStorage`: the bytes of media stored, uploads in progress included.",
+  identifier: "PlanLimit",
+});
 
 export type PlanLimit = typeof PlanLimitSchema.Type;
 
-/**
- * How often a subscription is paid for. `year` is legacy: only the plans
- * priced by tiers of connected channels had it.
- */
 export const BillingIntervalSchema = Schema.Literals([
   "month",
   "year",
-]).annotate({ identifier: "BillingInterval" });
+]).annotate({
+  description:
+    "How often a subscription is paid for: each `month`, or each `year`. `year` is legacy: only the plans priced by tiers of connected channels had it.",
+  identifier: "BillingInterval",
+});
 
 export type BillingInterval = typeof BillingIntervalSchema.Type;
 
@@ -197,10 +196,16 @@ export const trialOffer = {
 export const withDisplayVat = (cents: number): number =>
   Math.round((cents * (100 + displayVatRate)) / 100);
 
-/** An amount of money, in the currency's smallest unit (cents). */
 export const MoneySchema = Schema.Struct({
-  amount: Schema.Int,
-  currency: Schema.String,
-}).annotate({ identifier: "Money" });
+  amount: Schema.Int.annotateKey({
+    description: "The amount, in the currency's smallest unit (cents).",
+  }),
+  currency: Schema.String.annotateKey({
+    description: "The currency, as an ISO 4217 code (`usd`).",
+  }),
+}).annotate({
+  description: "An amount of money, in the currency's smallest unit (cents).",
+  identifier: "Money",
+});
 
 export type Money = typeof MoneySchema.Type;

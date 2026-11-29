@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * One short link, with its clicks each day of the period.
+ */
 export interface ShortLinkReport {
+    /** The link's clicks each day of the period, oldest first. */
     days: Peal.ShortLinkDay[];
+    /** The short link. */
     link: Peal.ShortLink;
+    /** The days the clicks were counted over. */
     period: Peal.ShortLinkPeriod;
 }

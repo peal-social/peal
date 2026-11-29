@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct NewInboxReviewReply {
+    /// The reply, in plain text: 1 to 4096 characters without a NUL character, and 4096 UTF-8 bytes at most, as Google counts.
     #[serde(default)]
     pub text: String,
 }

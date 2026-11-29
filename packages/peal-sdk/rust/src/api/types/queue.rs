@@ -1,28 +1,39 @@
 pub use crate::prelude::*;
 
+/// A weekly timetable of slots in a time zone, for some channels and one channel set at most. A post added to it takes its next free slot.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct Queue {
+    /// The ids of the channels a post added to it goes to when it names none, as saved.
     #[serde(rename = "channelIds")]
     #[serde(default)]
     pub channel_ids: Vec<String>,
+    /// The id of the channel set such a post goes to as well. Null when none.
     #[serde(rename = "channelSetId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_set_id: Option<String>,
+    /// When the queue was created, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// The queue's id.
     #[serde(default)]
     pub id: String,
+    /// Whether it is the workspace's default queue, which a post added to no queue in particular takes.
     #[serde(rename = "isDefault")]
     #[serde(default)]
     pub is_default: bool,
+    /// The queue's name. No other queue of the workspace has it, whatever its case.
     #[serde(default)]
     pub name: String,
+    /// Its week, by day and time.
     #[serde(default)]
     pub slots: Vec<QueueSlot>,
+    /// The IANA time zone its slots are wall-clock times of, such as `Europe/Paris`.
     #[serde(rename = "timeZone")]
     #[serde(default)]
     pub time_zone: String,
+    /// Those of `channelIds` disconnected since: a post that takes the queue's channels skips them, and says so in its `warnings`.
     #[serde(rename = "unavailableChannelIds")]
     #[serde(default)]
     pub unavailable_channel_ids: Vec<String>,
@@ -39,7 +50,7 @@ impl Queue {
 pub struct QueueBuilder {
     channel_ids: Option<Vec<String>>,
     channel_set_id: Option<String>,
-    created_at: Option<String>,
+    created_at: Option<DateTime<FixedOffset>>,
     id: Option<String>,
     is_default: Option<bool>,
     name: Option<String>,
@@ -59,8 +70,8 @@ impl QueueBuilder {
         self
     }
 
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 

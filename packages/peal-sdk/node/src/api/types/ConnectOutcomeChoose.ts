@@ -3,8 +3,12 @@
 import * as Peal from "../index.js";
 
 export interface ConnectOutcomeChoose {
+    /** The accounts the sign-in reached, to choose among. */
     accounts: Peal.ChoosableAccount[];
+    /** The way in the sign-in took, on platforms that have several: a new sign-in for another list of accounts starts with it. Null on other platforms. */
     connection: Peal.ChannelConnection | null;
+    /** When the choice can no longer be made, in UTC (ISO 8601). */
     expiresAt: string;
+    /** Names this choice: send it back to `channels.chooseAccounts` with the accounts chosen. */
     selection: string;
 }

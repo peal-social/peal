@@ -7,8 +7,15 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class AccountRestrictionOptionValues(UniversalBaseModel):
-    field: str
-    values: typing.List[str]
+    field: str = pydantic.Field()
+    """
+    The option narrowed.
+    """
+
+    values: typing.List[str] = pydantic.Field()
+    """
+    The only values the option takes on this channel.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

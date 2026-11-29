@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class SetAnsweredCommentsRequest extends JsonSerializableType
 {
     /**
-     * @var bool $answered
+     * @var bool $answered `true` says the comment needs no answer; `false` says it waits for one again.
      */
     #[JsonProperty('answered')]
     public bool $answered;

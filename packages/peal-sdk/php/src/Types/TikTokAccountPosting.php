@@ -5,6 +5,9 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Exception;
 
+/**
+ * Whether the creator can post now: `ready` with their settings, or `blocked` with the reason.
+ */
 class TikTokAccountPosting extends JsonSerializableType
 {
     /**

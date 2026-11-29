@@ -1,10 +1,13 @@
 pub use crate::prelude::*;
 
+/// An image or a video of the workspace's media library, shown with the post.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct MediaAttachment {
+    /// The text that describes the file to people who cannot see it, 5000 characters at most. Empty when it has none. Each platform's own limit is checked when the post is scheduled.
     #[serde(rename = "altText")]
     #[serde(default)]
     pub alt_text: String,
+    /// The id of a file of the workspace's media library, as `media.list` answers it.
     #[serde(rename = "mediaId")]
     #[serde(default)]
     pub media_id: String,

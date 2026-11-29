@@ -8,19 +8,19 @@ use Peal\Core\Json\JsonProperty;
 class PostAdPerformancePaidItem extends JsonSerializableType
 {
     /**
-     * @var AdAccount $account
+     * @var AdAccount $account The ad account the ads are on.
      */
     #[JsonProperty('account')]
     public AdAccount $account;
 
     /**
-     * @var int $ads
+     * @var int $ads How many of the account's ads promote the post.
      */
     #[JsonProperty('ads')]
     public int $ads;
 
     /**
-     * @var PaidTotals $totals
+     * @var PaidTotals $totals What those ads did, in the account's currency.
      */
     #[JsonProperty('totals')]
     public PaidTotals $totals;

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What the thread holds: always `reviews`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum InboxReviewThreadKind {
     #[serde(rename = "reviews")]

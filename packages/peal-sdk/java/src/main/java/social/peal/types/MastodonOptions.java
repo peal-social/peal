@@ -47,26 +47,41 @@ public final class MastodonOptions {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return A warning shown before the text, which is folded behind it: one line of 500 characters at most, counted in the text's limit.
+     */
     @JsonProperty("contentWarning")
     public Optional<String> getContentWarning() {
         return contentWarning;
     }
 
+    /**
+     * @return The language of the text: an ISO 639-1 code, two or three lower-case letters, as &quot;fr&quot;. The account's default posting language when left out.
+     */
     @JsonProperty("language")
     public Optional<String> getLanguage() {
         return language;
     }
 
+    /**
+     * @return Who may quote the post, taken only with <code>visibility</code> <code>public</code> or <code>unlisted</code>. The account's own default when left out. Servers before Mastodon 4.5 ignore it.
+     */
     @JsonProperty("quotePolicy")
     public Optional<MastodonQuotePolicy> getQuotePolicy() {
         return quotePolicy;
     }
 
+    /**
+     * @return Marks the post and its media as sensitive. The account's default when left out; a content warning marks it sensitive whatever this says.
+     */
     @JsonProperty("sensitive")
     public Optional<Boolean> getSensitive() {
         return sensitive;
     }
 
+    /**
+     * @return Who sees the post. The account's own default when left out.
+     */
     @JsonProperty("visibility")
     public Optional<MastodonVisibility> getVisibility() {
         return visibility;
@@ -130,6 +145,9 @@ public final class MastodonOptions {
             return this;
         }
 
+        /**
+         * <p>A warning shown before the text, which is folded behind it: one line of 500 characters at most, counted in the text's limit.</p>
+         */
         @JsonSetter(value = "contentWarning", nulls = Nulls.SKIP)
         public Builder contentWarning(Optional<String> contentWarning) {
             this.contentWarning = contentWarning;
@@ -141,6 +159,9 @@ public final class MastodonOptions {
             return this;
         }
 
+        /**
+         * <p>The language of the text: an ISO 639-1 code, two or three lower-case letters, as &quot;fr&quot;. The account's default posting language when left out.</p>
+         */
         @JsonSetter(value = "language", nulls = Nulls.SKIP)
         public Builder language(Optional<String> language) {
             this.language = language;
@@ -152,6 +173,9 @@ public final class MastodonOptions {
             return this;
         }
 
+        /**
+         * <p>Who may quote the post, taken only with <code>visibility</code> <code>public</code> or <code>unlisted</code>. The account's own default when left out. Servers before Mastodon 4.5 ignore it.</p>
+         */
         @JsonSetter(value = "quotePolicy", nulls = Nulls.SKIP)
         public Builder quotePolicy(Optional<MastodonQuotePolicy> quotePolicy) {
             this.quotePolicy = quotePolicy;
@@ -163,6 +187,9 @@ public final class MastodonOptions {
             return this;
         }
 
+        /**
+         * <p>Marks the post and its media as sensitive. The account's default when left out; a content warning marks it sensitive whatever this says.</p>
+         */
         @JsonSetter(value = "sensitive", nulls = Nulls.SKIP)
         public Builder sensitive(Optional<Boolean> sensitive) {
             this.sensitive = sensitive;
@@ -174,6 +201,9 @@ public final class MastodonOptions {
             return this;
         }
 
+        /**
+         * <p>Who sees the post. The account's own default when left out.</p>
+         */
         @JsonSetter(value = "visibility", nulls = Nulls.SKIP)
         public Builder visibility(Optional<MastodonVisibility> visibility) {
             this.visibility = visibility;

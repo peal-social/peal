@@ -7,6 +7,7 @@ import (
 	assert "github.com/stretchr/testify/assert"
 	require "github.com/stretchr/testify/require"
 	testing "testing"
+	time "time"
 )
 
 func TestSettersApprovalDecision(t *testing.T) {
@@ -1007,7 +1008,7 @@ func TestSettersApprovalRequest(t *testing.T) {
 
 	t.Run("SetRequestedAt", func(t *testing.T) {
 		obj := &ApprovalRequest{}
-		var fernTestValueRequestedAt string
+		var fernTestValueRequestedAt time.Time
 		obj.SetRequestedAt(fernTestValueRequestedAt)
 		assert.Equal(t, fernTestValueRequestedAt, obj.RequestedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -1147,7 +1148,7 @@ func TestGettersApprovalRequest(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ApprovalRequest{}
-		var expected string
+		var expected time.Time
 		obj.RequestedAt = expected
 
 		// Act & Assert
@@ -1434,7 +1435,7 @@ func TestSettersMarkExplicitApprovalRequest(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ApprovalRequest{}
-		var fernTestValueRequestedAt string
+		var fernTestValueRequestedAt time.Time
 
 		// Act
 		obj.SetRequestedAt(fernTestValueRequestedAt)
@@ -1652,7 +1653,7 @@ func TestSettersMarkExplicitApprovalRequest(t *testing.T) {
 func TestSettersApprovalRequestDecision(t *testing.T) {
 	t.Run("SetAt", func(t *testing.T) {
 		obj := &ApprovalRequestDecision{}
-		var fernTestValueAt string
+		var fernTestValueAt time.Time
 		obj.SetAt(fernTestValueAt)
 		assert.Equal(t, fernTestValueAt, obj.At)
 		assert.NotNil(t, obj.explicitFields)
@@ -1673,7 +1674,7 @@ func TestGettersApprovalRequestDecision(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ApprovalRequestDecision{}
-		var expected string
+		var expected time.Time
 		obj.At = expected
 
 		// Act & Assert
@@ -1732,7 +1733,7 @@ func TestSettersMarkExplicitApprovalRequestDecision(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ApprovalRequestDecision{}
-		var fernTestValueAt string
+		var fernTestValueAt time.Time
 
 		// Act
 		obj.SetAt(fernTestValueAt)
@@ -3019,7 +3020,7 @@ func TestSettersReviewComment(t *testing.T) {
 
 	t.Run("SetCreatedAt", func(t *testing.T) {
 		obj := &ReviewComment{}
-		var fernTestValueCreatedAt string
+		var fernTestValueCreatedAt time.Time
 		obj.SetCreatedAt(fernTestValueCreatedAt)
 		assert.Equal(t, fernTestValueCreatedAt, obj.CreatedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -3138,7 +3139,7 @@ func TestGettersReviewComment(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ReviewComment{}
-		var expected string
+		var expected time.Time
 		obj.CreatedAt = expected
 
 		// Act & Assert
@@ -3361,7 +3362,7 @@ func TestSettersMarkExplicitReviewComment(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ReviewComment{}
-		var fernTestValueCreatedAt string
+		var fernTestValueCreatedAt time.Time
 
 		// Act
 		obj.SetCreatedAt(fernTestValueCreatedAt)
@@ -3548,7 +3549,7 @@ func TestSettersMarkExplicitReviewComment(t *testing.T) {
 func TestSettersReviewCommentResolved(t *testing.T) {
 	t.Run("SetAt", func(t *testing.T) {
 		obj := &ReviewCommentResolved{}
-		var fernTestValueAt string
+		var fernTestValueAt time.Time
 		obj.SetAt(fernTestValueAt)
 		assert.Equal(t, fernTestValueAt, obj.At)
 		assert.NotNil(t, obj.explicitFields)
@@ -3569,7 +3570,7 @@ func TestGettersReviewCommentResolved(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ReviewCommentResolved{}
-		var expected string
+		var expected time.Time
 		obj.At = expected
 
 		// Act & Assert
@@ -3628,7 +3629,7 @@ func TestSettersMarkExplicitReviewCommentResolved(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ReviewCommentResolved{}
-		var fernTestValueAt string
+		var fernTestValueAt time.Time
 
 		// Act
 		obj.SetAt(fernTestValueAt)
@@ -3699,7 +3700,7 @@ func TestSettersReviewLink(t *testing.T) {
 
 	t.Run("SetCreatedAt", func(t *testing.T) {
 		obj := &ReviewLink{}
-		var fernTestValueCreatedAt string
+		var fernTestValueCreatedAt time.Time
 		obj.SetCreatedAt(fernTestValueCreatedAt)
 		assert.Equal(t, fernTestValueCreatedAt, obj.CreatedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -3715,7 +3716,7 @@ func TestSettersReviewLink(t *testing.T) {
 
 	t.Run("SetExpiresAt", func(t *testing.T) {
 		obj := &ReviewLink{}
-		var fernTestValueExpiresAt string
+		var fernTestValueExpiresAt time.Time
 		obj.SetExpiresAt(fernTestValueExpiresAt)
 		assert.Equal(t, fernTestValueExpiresAt, obj.ExpiresAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -3739,7 +3740,7 @@ func TestSettersReviewLink(t *testing.T) {
 
 	t.Run("SetRevokedAt", func(t *testing.T) {
 		obj := &ReviewLink{}
-		var fernTestValueRevokedAt *string
+		var fernTestValueRevokedAt *time.Time
 		obj.SetRevokedAt(fernTestValueRevokedAt)
 		assert.Equal(t, fernTestValueRevokedAt, obj.RevokedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -3783,7 +3784,7 @@ func TestGettersReviewLink(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ReviewLink{}
-		var expected string
+		var expected time.Time
 		obj.CreatedAt = expected
 
 		// Act & Assert
@@ -3839,7 +3840,7 @@ func TestGettersReviewLink(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ReviewLink{}
-		var expected string
+		var expected time.Time
 		obj.ExpiresAt = expected
 
 		// Act & Assert
@@ -3908,7 +3909,7 @@ func TestGettersReviewLink(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ReviewLink{}
-		var expected *string
+		var expected *time.Time
 		obj.RevokedAt = expected
 
 		// Act & Assert
@@ -3998,7 +3999,7 @@ func TestSettersMarkExplicitReviewLink(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ReviewLink{}
-		var fernTestValueCreatedAt string
+		var fernTestValueCreatedAt time.Time
 
 		// Act
 		obj.SetCreatedAt(fernTestValueCreatedAt)
@@ -4060,7 +4061,7 @@ func TestSettersMarkExplicitReviewLink(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ReviewLink{}
-		var fernTestValueExpiresAt string
+		var fernTestValueExpiresAt time.Time
 
 		// Act
 		obj.SetExpiresAt(fernTestValueExpiresAt)
@@ -4153,7 +4154,7 @@ func TestSettersMarkExplicitReviewLink(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ReviewLink{}
-		var fernTestValueRevokedAt *string
+		var fernTestValueRevokedAt *time.Time
 
 		// Act
 		obj.SetRevokedAt(fernTestValueRevokedAt)

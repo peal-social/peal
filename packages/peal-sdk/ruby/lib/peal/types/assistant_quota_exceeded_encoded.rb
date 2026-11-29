@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace used every assistant request it has today. Try again after `resetsAt`, or, on a server that bills,
+    # move to `planWithRoom`, which allows more, on the billing page (`billingUrl`).
     class AssistantQuotaExceededEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

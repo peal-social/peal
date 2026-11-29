@@ -44,16 +44,25 @@ public final class PostPage {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The channels the page's posts go to that are still connected, with their platforms, so a client names each target without another call.
+     */
     @JsonProperty("channels")
     public List<PostChannel> getChannels() {
         return channels;
     }
 
+    /**
+     * @return The posts of the page, in the order asked.
+     */
     @JsonProperty("items")
     public List<Post> getItems() {
         return items;
     }
 
+    /**
+     * @return The cursor of the next page, to send as <code>cursor</code>. Null on the last page.
+     */
     @JsonIgnore
     public Optional<String> getNextCursor() {
         if (nextCursor == null) {
@@ -116,6 +125,9 @@ public final class PostPage {
             return this;
         }
 
+        /**
+         * <p>The channels the page's posts go to that are still connected, with their platforms, so a client names each target without another call.</p>
+         */
         @JsonSetter(value = "channels", nulls = Nulls.SKIP)
         public Builder channels(List<PostChannel> channels) {
             this.channels.clear();
@@ -137,6 +149,9 @@ public final class PostPage {
             return this;
         }
 
+        /**
+         * <p>The posts of the page, in the order asked.</p>
+         */
         @JsonSetter(value = "items", nulls = Nulls.SKIP)
         public Builder items(List<Post> items) {
             this.items.clear();
@@ -158,6 +173,9 @@ public final class PostPage {
             return this;
         }
 
+        /**
+         * <p>The cursor of the next page, to send as <code>cursor</code>. Null on the last page.</p>
+         */
         @JsonSetter(value = "nextCursor", nulls = Nulls.SKIP)
         public Builder nextCursor(Optional<String> nextCursor) {
             this.nextCursor = nextCursor;

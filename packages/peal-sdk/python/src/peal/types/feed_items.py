@@ -8,7 +8,14 @@ from .feed_item import FeedItem
 
 
 class FeedItems(UniversalBaseModel):
-    items: typing.List[FeedItem]
+    """
+    A feed's newest items, newest first.
+    """
+
+    items: typing.List[FeedItem] = pydantic.Field()
+    """
+    The feed's 50 newest items at most, newest first.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

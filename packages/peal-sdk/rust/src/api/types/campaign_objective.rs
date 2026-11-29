@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What a campaign is for, in Peal's words whatever its network calls it: `awareness`, `traffic`, `engagement`, `leads`, `appPromotion` or `sales`, and `other` for the rest.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CampaignObjective {

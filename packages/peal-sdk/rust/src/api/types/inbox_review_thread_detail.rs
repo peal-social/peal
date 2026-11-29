@@ -1,14 +1,20 @@
 pub use crate::prelude::*;
 
+/// A location's reviews whole: the reviews, the replies sent from Peal, and what its channel can do.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct InboxReviewThreadDetail {
+    /// What the location's channel can do about its reviews.
     pub abilities: InboxReviewAbilities,
+    /// The channel's platform. Null once the channel was disconnected.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platform: Option<Platform>,
+    /// The replies sent from Peal, oldest first.
     #[serde(default)]
     pub replies: Vec<InboxReviewReply>,
+    /// The location's reviews, the latest written or changed first.
     #[serde(default)]
     pub reviews: Vec<InboxReview>,
+    /// The location's thread.
     pub thread: InboxReviewThread,
 }
 

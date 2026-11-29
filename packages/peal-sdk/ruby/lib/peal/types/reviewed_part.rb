@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A part that follows a post on a channel: a reply in its thread, or a comment under it, depending on the platform.
     class ReviewedPart < Internal::Types::Model
       field :delay_seconds, -> { Integer }, optional: false, nullable: false, api_name: "delaySeconds"
 

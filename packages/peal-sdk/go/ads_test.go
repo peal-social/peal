@@ -7,6 +7,7 @@ import (
 	assert "github.com/stretchr/testify/assert"
 	require "github.com/stretchr/testify/require"
 	testing "testing"
+	time "time"
 )
 
 func TestSettersAuditTrailAdsRequest(t *testing.T) {
@@ -1962,7 +1963,7 @@ func TestSettersAdAccount(t *testing.T) {
 
 	t.Run("SetConnectedAt", func(t *testing.T) {
 		obj := &AdAccount{}
-		var fernTestValueConnectedAt string
+		var fernTestValueConnectedAt time.Time
 		obj.SetConnectedAt(fernTestValueConnectedAt)
 		assert.Equal(t, fernTestValueConnectedAt, obj.ConnectedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -2034,7 +2035,7 @@ func TestSettersAdAccount(t *testing.T) {
 
 	t.Run("SetNewAdsUntrackedUntil", func(t *testing.T) {
 		obj := &AdAccount{}
-		var fernTestValueNewAdsUntrackedUntil *string
+		var fernTestValueNewAdsUntrackedUntil *time.Time
 		obj.SetNewAdsUntrackedUntil(fernTestValueNewAdsUntrackedUntil)
 		assert.Equal(t, fernTestValueNewAdsUntrackedUntil, obj.NewAdsUntrackedUntil)
 		assert.NotNil(t, obj.explicitFields)
@@ -2074,7 +2075,7 @@ func TestSettersAdAccount(t *testing.T) {
 
 	t.Run("SetSyncedAt", func(t *testing.T) {
 		obj := &AdAccount{}
-		var fernTestValueSyncedAt *string
+		var fernTestValueSyncedAt *time.Time
 		obj.SetSyncedAt(fernTestValueSyncedAt)
 		assert.Equal(t, fernTestValueSyncedAt, obj.SyncedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -2090,7 +2091,7 @@ func TestSettersAdAccount(t *testing.T) {
 
 	t.Run("SetUnreachableSince", func(t *testing.T) {
 		obj := &AdAccount{}
-		var fernTestValueUnreachableSince *string
+		var fernTestValueUnreachableSince *time.Time
 		obj.SetUnreachableSince(fernTestValueUnreachableSince)
 		assert.Equal(t, fernTestValueUnreachableSince, obj.UnreachableSince)
 		assert.NotNil(t, obj.explicitFields)
@@ -2192,7 +2193,7 @@ func TestGettersAdAccount(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdAccount{}
-		var expected string
+		var expected time.Time
 		obj.ConnectedAt = expected
 
 		// Act & Assert
@@ -2409,7 +2410,7 @@ func TestGettersAdAccount(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdAccount{}
-		var expected *string
+		var expected *time.Time
 		obj.NewAdsUntrackedUntil = expected
 
 		// Act & Assert
@@ -2554,7 +2555,7 @@ func TestGettersAdAccount(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdAccount{}
-		var expected *string
+		var expected *time.Time
 		obj.SyncedAt = expected
 
 		// Act & Assert
@@ -2610,7 +2611,7 @@ func TestGettersAdAccount(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdAccount{}
-		var expected *string
+		var expected *time.Time
 		obj.UnreachableSince = expected
 
 		// Act & Assert
@@ -2739,7 +2740,7 @@ func TestSettersMarkExplicitAdAccount(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdAccount{}
-		var fernTestValueConnectedAt string
+		var fernTestValueConnectedAt time.Time
 
 		// Act
 		obj.SetConnectedAt(fernTestValueConnectedAt)
@@ -3018,7 +3019,7 @@ func TestSettersMarkExplicitAdAccount(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdAccount{}
-		var fernTestValueNewAdsUntrackedUntil *string
+		var fernTestValueNewAdsUntrackedUntil *time.Time
 
 		// Act
 		obj.SetNewAdsUntrackedUntil(fernTestValueNewAdsUntrackedUntil)
@@ -3173,7 +3174,7 @@ func TestSettersMarkExplicitAdAccount(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdAccount{}
-		var fernTestValueSyncedAt *string
+		var fernTestValueSyncedAt *time.Time
 
 		// Act
 		obj.SetSyncedAt(fernTestValueSyncedAt)
@@ -3235,7 +3236,7 @@ func TestSettersMarkExplicitAdAccount(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdAccount{}
-		var fernTestValueUnreachableSince *string
+		var fernTestValueUnreachableSince *time.Time
 
 		// Act
 		obj.SetUnreachableSince(fernTestValueUnreachableSince)
@@ -3548,7 +3549,7 @@ func TestSettersAdAuditEntry(t *testing.T) {
 
 	t.Run("SetAt", func(t *testing.T) {
 		obj := &AdAuditEntry{}
-		var fernTestValueAt string
+		var fernTestValueAt time.Time
 		obj.SetAt(fernTestValueAt)
 		assert.Equal(t, fernTestValueAt, obj.At)
 		assert.NotNil(t, obj.explicitFields)
@@ -3682,7 +3683,7 @@ func TestGettersAdAuditEntry(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdAuditEntry{}
-		var expected string
+		var expected time.Time
 		obj.At = expected
 
 		// Act & Assert
@@ -3923,7 +3924,7 @@ func TestSettersMarkExplicitAdAuditEntry(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdAuditEntry{}
-		var fernTestValueAt string
+		var fernTestValueAt time.Time
 
 		// Act
 		obj.SetAt(fernTestValueAt)
@@ -4445,7 +4446,7 @@ func TestSettersAdCampaign(t *testing.T) {
 
 	t.Run("SetEndsAt", func(t *testing.T) {
 		obj := &AdCampaign{}
-		var fernTestValueEndsAt *string
+		var fernTestValueEndsAt *time.Time
 		obj.SetEndsAt(fernTestValueEndsAt)
 		assert.Equal(t, fernTestValueEndsAt, obj.EndsAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -4493,7 +4494,7 @@ func TestSettersAdCampaign(t *testing.T) {
 
 	t.Run("SetStartsAt", func(t *testing.T) {
 		obj := &AdCampaign{}
-		var fernTestValueStartsAt *string
+		var fernTestValueStartsAt *time.Time
 		obj.SetStartsAt(fernTestValueStartsAt)
 		assert.Equal(t, fernTestValueStartsAt, obj.StartsAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -4509,7 +4510,7 @@ func TestSettersAdCampaign(t *testing.T) {
 
 	t.Run("SetSyncedAt", func(t *testing.T) {
 		obj := &AdCampaign{}
-		var fernTestValueSyncedAt string
+		var fernTestValueSyncedAt time.Time
 		obj.SetSyncedAt(fernTestValueSyncedAt)
 		assert.Equal(t, fernTestValueSyncedAt, obj.SyncedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -4571,7 +4572,7 @@ func TestGettersAdCampaign(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdCampaign{}
-		var expected *string
+		var expected *time.Time
 		obj.EndsAt = expected
 
 		// Act & Assert
@@ -4729,7 +4730,7 @@ func TestGettersAdCampaign(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdCampaign{}
-		var expected *string
+		var expected *time.Time
 		obj.StartsAt = expected
 
 		// Act & Assert
@@ -4785,7 +4786,7 @@ func TestGettersAdCampaign(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdCampaign{}
-		var expected string
+		var expected time.Time
 		obj.SyncedAt = expected
 
 		// Act & Assert
@@ -4908,7 +4909,7 @@ func TestSettersMarkExplicitAdCampaign(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdCampaign{}
-		var fernTestValueEndsAt *string
+		var fernTestValueEndsAt *time.Time
 
 		// Act
 		obj.SetEndsAt(fernTestValueEndsAt)
@@ -5094,7 +5095,7 @@ func TestSettersMarkExplicitAdCampaign(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdCampaign{}
-		var fernTestValueStartsAt *string
+		var fernTestValueStartsAt *time.Time
 
 		// Act
 		obj.SetStartsAt(fernTestValueStartsAt)
@@ -5156,7 +5157,7 @@ func TestSettersMarkExplicitAdCampaign(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdCampaign{}
-		var fernTestValueSyncedAt string
+		var fernTestValueSyncedAt time.Time
 
 		// Act
 		obj.SetSyncedAt(fernTestValueSyncedAt)
@@ -5535,7 +5536,7 @@ func TestSettersAdConnection(t *testing.T) {
 
 	t.Run("SetCreatedAt", func(t *testing.T) {
 		obj := &AdConnection{}
-		var fernTestValueCreatedAt string
+		var fernTestValueCreatedAt time.Time
 		obj.SetCreatedAt(fernTestValueCreatedAt)
 		assert.Equal(t, fernTestValueCreatedAt, obj.CreatedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -5543,7 +5544,7 @@ func TestSettersAdConnection(t *testing.T) {
 
 	t.Run("SetExpiresAt", func(t *testing.T) {
 		obj := &AdConnection{}
-		var fernTestValueExpiresAt *string
+		var fernTestValueExpiresAt *time.Time
 		obj.SetExpiresAt(fernTestValueExpiresAt)
 		assert.Equal(t, fernTestValueExpiresAt, obj.ExpiresAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -5611,7 +5612,7 @@ func TestGettersAdConnection(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdConnection{}
-		var expected string
+		var expected time.Time
 		obj.CreatedAt = expected
 
 		// Act & Assert
@@ -5634,7 +5635,7 @@ func TestGettersAdConnection(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdConnection{}
-		var expected *string
+		var expected *time.Time
 		obj.ExpiresAt = expected
 
 		// Act & Assert
@@ -5803,7 +5804,7 @@ func TestSettersMarkExplicitAdConnection(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdConnection{}
-		var fernTestValueCreatedAt string
+		var fernTestValueCreatedAt time.Time
 
 		// Act
 		obj.SetCreatedAt(fernTestValueCreatedAt)
@@ -5834,7 +5835,7 @@ func TestSettersMarkExplicitAdConnection(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AdConnection{}
-		var fernTestValueExpiresAt *string
+		var fernTestValueExpiresAt *time.Time
 
 		// Act
 		obj.SetExpiresAt(fernTestValueExpiresAt)
@@ -7378,7 +7379,7 @@ func TestSettersBoost(t *testing.T) {
 
 	t.Run("SetCreatedAt", func(t *testing.T) {
 		obj := &Boost{}
-		var fernTestValueCreatedAt string
+		var fernTestValueCreatedAt time.Time
 		obj.SetCreatedAt(fernTestValueCreatedAt)
 		assert.Equal(t, fernTestValueCreatedAt, obj.CreatedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -7394,7 +7395,7 @@ func TestSettersBoost(t *testing.T) {
 
 	t.Run("SetEndsAt", func(t *testing.T) {
 		obj := &Boost{}
-		var fernTestValueEndsAt string
+		var fernTestValueEndsAt time.Time
 		obj.SetEndsAt(fernTestValueEndsAt)
 		assert.Equal(t, fernTestValueEndsAt, obj.EndsAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -7458,7 +7459,7 @@ func TestSettersBoost(t *testing.T) {
 
 	t.Run("SetStartsAt", func(t *testing.T) {
 		obj := &Boost{}
-		var fernTestValueStartsAt string
+		var fernTestValueStartsAt time.Time
 		obj.SetStartsAt(fernTestValueStartsAt)
 		assert.Equal(t, fernTestValueStartsAt, obj.StartsAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -7474,7 +7475,7 @@ func TestSettersBoost(t *testing.T) {
 
 	t.Run("SetStateAt", func(t *testing.T) {
 		obj := &Boost{}
-		var fernTestValueStateAt string
+		var fernTestValueStateAt time.Time
 		obj.SetStateAt(fernTestValueStateAt)
 		assert.Equal(t, fernTestValueStateAt, obj.StateAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -7482,7 +7483,7 @@ func TestSettersBoost(t *testing.T) {
 
 	t.Run("SetUpdatedAt", func(t *testing.T) {
 		obj := &Boost{}
-		var fernTestValueUpdatedAt string
+		var fernTestValueUpdatedAt time.Time
 		obj.SetUpdatedAt(fernTestValueUpdatedAt)
 		assert.Equal(t, fernTestValueUpdatedAt, obj.UpdatedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -7663,7 +7664,7 @@ func TestGettersBoost(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &Boost{}
-		var expected string
+		var expected time.Time
 		obj.CreatedAt = expected
 
 		// Act & Assert
@@ -7709,7 +7710,7 @@ func TestGettersBoost(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &Boost{}
-		var expected string
+		var expected time.Time
 		obj.EndsAt = expected
 
 		// Act & Assert
@@ -7923,7 +7924,7 @@ func TestGettersBoost(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &Boost{}
-		var expected string
+		var expected time.Time
 		obj.StartsAt = expected
 
 		// Act & Assert
@@ -7969,7 +7970,7 @@ func TestGettersBoost(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &Boost{}
-		var expected string
+		var expected time.Time
 		obj.StateAt = expected
 
 		// Act & Assert
@@ -7992,7 +7993,7 @@ func TestGettersBoost(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &Boost{}
-		var expected string
+		var expected time.Time
 		obj.UpdatedAt = expected
 
 		// Act & Assert
@@ -8204,7 +8205,7 @@ func TestSettersMarkExplicitBoost(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &Boost{}
-		var fernTestValueCreatedAt string
+		var fernTestValueCreatedAt time.Time
 
 		// Act
 		obj.SetCreatedAt(fernTestValueCreatedAt)
@@ -8266,7 +8267,7 @@ func TestSettersMarkExplicitBoost(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &Boost{}
-		var fernTestValueEndsAt string
+		var fernTestValueEndsAt time.Time
 
 		// Act
 		obj.SetEndsAt(fernTestValueEndsAt)
@@ -8514,7 +8515,7 @@ func TestSettersMarkExplicitBoost(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &Boost{}
-		var fernTestValueStartsAt string
+		var fernTestValueStartsAt time.Time
 
 		// Act
 		obj.SetStartsAt(fernTestValueStartsAt)
@@ -8576,7 +8577,7 @@ func TestSettersMarkExplicitBoost(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &Boost{}
-		var fernTestValueStateAt string
+		var fernTestValueStateAt time.Time
 
 		// Act
 		obj.SetStateAt(fernTestValueStateAt)
@@ -8607,7 +8608,7 @@ func TestSettersMarkExplicitBoost(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &Boost{}
-		var fernTestValueUpdatedAt string
+		var fernTestValueUpdatedAt time.Time
 
 		// Act
 		obj.SetUpdatedAt(fernTestValueUpdatedAt)
@@ -9331,7 +9332,7 @@ func TestSettersBoostQuote(t *testing.T) {
 
 	t.Run("SetEndsAt", func(t *testing.T) {
 		obj := &BoostQuote{}
-		var fernTestValueEndsAt string
+		var fernTestValueEndsAt time.Time
 		obj.SetEndsAt(fernTestValueEndsAt)
 		assert.Equal(t, fernTestValueEndsAt, obj.EndsAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -9347,7 +9348,7 @@ func TestSettersBoostQuote(t *testing.T) {
 
 	t.Run("SetStartsAt", func(t *testing.T) {
 		obj := &BoostQuote{}
-		var fernTestValueStartsAt string
+		var fernTestValueStartsAt time.Time
 		obj.SetStartsAt(fernTestValueStartsAt)
 		assert.Equal(t, fernTestValueStartsAt, obj.StartsAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -9508,7 +9509,7 @@ func TestGettersBoostQuote(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &BoostQuote{}
-		var expected string
+		var expected time.Time
 		obj.EndsAt = expected
 
 		// Act & Assert
@@ -9554,7 +9555,7 @@ func TestGettersBoostQuote(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &BoostQuote{}
-		var expected string
+		var expected time.Time
 		obj.StartsAt = expected
 
 		// Act & Assert
@@ -9766,7 +9767,7 @@ func TestSettersMarkExplicitBoostQuote(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &BoostQuote{}
-		var fernTestValueEndsAt string
+		var fernTestValueEndsAt time.Time
 
 		// Act
 		obj.SetEndsAt(fernTestValueEndsAt)
@@ -9828,7 +9829,7 @@ func TestSettersMarkExplicitBoostQuote(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &BoostQuote{}
-		var fernTestValueStartsAt string
+		var fernTestValueStartsAt time.Time
 
 		// Act
 		obj.SetStartsAt(fernTestValueStartsAt)
@@ -9860,7 +9861,7 @@ func TestSettersMarkExplicitBoostQuote(t *testing.T) {
 func TestSettersBoostStep(t *testing.T) {
 	t.Run("SetFinishedAt", func(t *testing.T) {
 		obj := &BoostStep{}
-		var fernTestValueFinishedAt *string
+		var fernTestValueFinishedAt *time.Time
 		obj.SetFinishedAt(fernTestValueFinishedAt)
 		assert.Equal(t, fernTestValueFinishedAt, obj.FinishedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -9884,7 +9885,7 @@ func TestSettersBoostStep(t *testing.T) {
 
 	t.Run("SetStartedAt", func(t *testing.T) {
 		obj := &BoostStep{}
-		var fernTestValueStartedAt string
+		var fernTestValueStartedAt time.Time
 		obj.SetStartedAt(fernTestValueStartedAt)
 		assert.Equal(t, fernTestValueStartedAt, obj.StartedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -9905,7 +9906,7 @@ func TestGettersBoostStep(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &BoostStep{}
-		var expected *string
+		var expected *time.Time
 		obj.FinishedAt = expected
 
 		// Act & Assert
@@ -10004,7 +10005,7 @@ func TestGettersBoostStep(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &BoostStep{}
-		var expected string
+		var expected time.Time
 		obj.StartedAt = expected
 
 		// Act & Assert
@@ -10053,7 +10054,7 @@ func TestSettersMarkExplicitBoostStep(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &BoostStep{}
-		var fernTestValueFinishedAt *string
+		var fernTestValueFinishedAt *time.Time
 
 		// Act
 		obj.SetFinishedAt(fernTestValueFinishedAt)
@@ -10146,7 +10147,7 @@ func TestSettersMarkExplicitBoostStep(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &BoostStep{}
-		var fernTestValueStartedAt string
+		var fernTestValueStartedAt time.Time
 
 		// Act
 		obj.SetStartedAt(fernTestValueStartedAt)
@@ -10257,7 +10258,7 @@ func TestSettersNewBoost(t *testing.T) {
 
 	t.Run("SetEndsAt", func(t *testing.T) {
 		obj := &NewBoost{}
-		var fernTestValueEndsAt string
+		var fernTestValueEndsAt time.Time
 		obj.SetEndsAt(fernTestValueEndsAt)
 		assert.Equal(t, fernTestValueEndsAt, obj.EndsAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -10289,7 +10290,7 @@ func TestSettersNewBoost(t *testing.T) {
 
 	t.Run("SetStartsAt", func(t *testing.T) {
 		obj := &NewBoost{}
-		var fernTestValueStartsAt *string
+		var fernTestValueStartsAt *time.Time
 		obj.SetStartsAt(fernTestValueStartsAt)
 		assert.Equal(t, fernTestValueStartsAt, obj.StartsAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -10470,7 +10471,7 @@ func TestGettersNewBoost(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &NewBoost{}
-		var expected string
+		var expected time.Time
 		obj.EndsAt = expected
 
 		// Act & Assert
@@ -10572,7 +10573,7 @@ func TestGettersNewBoost(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &NewBoost{}
-		var expected *string
+		var expected *time.Time
 		obj.StartsAt = expected
 
 		// Act & Assert
@@ -10794,7 +10795,7 @@ func TestSettersMarkExplicitNewBoost(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &NewBoost{}
-		var fernTestValueEndsAt string
+		var fernTestValueEndsAt time.Time
 
 		// Act
 		obj.SetEndsAt(fernTestValueEndsAt)
@@ -10918,7 +10919,7 @@ func TestSettersMarkExplicitNewBoost(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &NewBoost{}
-		var fernTestValueStartsAt *string
+		var fernTestValueStartsAt *time.Time
 
 		// Act
 		obj.SetStartsAt(fernTestValueStartsAt)
@@ -10974,7 +10975,7 @@ func TestSettersOrganicCounts(t *testing.T) {
 
 	t.Run("SetReadAt", func(t *testing.T) {
 		obj := &OrganicCounts{}
-		var fernTestValueReadAt *string
+		var fernTestValueReadAt *time.Time
 		obj.SetReadAt(fernTestValueReadAt)
 		assert.Equal(t, fernTestValueReadAt, obj.ReadAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -11092,7 +11093,7 @@ func TestGettersOrganicCounts(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &OrganicCounts{}
-		var expected *string
+		var expected *time.Time
 		obj.ReadAt = expected
 
 		// Act & Assert
@@ -11287,7 +11288,7 @@ func TestSettersMarkExplicitOrganicCounts(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &OrganicCounts{}
-		var fernTestValueReadAt *string
+		var fernTestValueReadAt *time.Time
 
 		// Act
 		obj.SetReadAt(fernTestValueReadAt)

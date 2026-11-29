@@ -7,8 +7,15 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class PollCapabilitiesDurationMinutes(UniversalBaseModel):
-    maximum: int
-    minimum: int
+    maximum: int = pydantic.Field()
+    """
+    The longest a poll stays open, in minutes.
+    """
+
+    minimum: int = pydantic.Field()
+    """
+    The shortest a poll stays open, in minutes.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -987,28 +987,28 @@ public class AsyncRawMediaClient {
     }
 
     /**
-     * Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+     * Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
      */
     public CompletableFuture<PealClientHttpResponse<MediaUsage>> usage(String mediaId) {
         return usage(mediaId, UsageMediaRequest.builder().build());
     }
 
     /**
-     * Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+     * Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
      */
     public CompletableFuture<PealClientHttpResponse<MediaUsage>> usage(String mediaId, RequestOptions requestOptions) {
         return usage(mediaId, UsageMediaRequest.builder().build(), requestOptions);
     }
 
     /**
-     * Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+     * Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
      */
     public CompletableFuture<PealClientHttpResponse<MediaUsage>> usage(String mediaId, UsageMediaRequest request) {
         return usage(mediaId, request, null);
     }
 
     /**
-     * Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+     * Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
      */
     public CompletableFuture<PealClientHttpResponse<MediaUsage>> usage(
             String mediaId, UsageMediaRequest request, RequestOptions requestOptions) {

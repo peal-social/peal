@@ -2,10 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * What was chosen to stay in a workspace over its plan does not bring it
- * back within the plan, or cannot stay alone.
- */
 export class ReductionRefused extends Schema.TaggedError<ReductionRefused>()(
   "ReductionRefused",
   {
@@ -18,7 +14,10 @@ export class ReductionRefused extends Schema.TaggedError<ReductionRefused>()(
       "selfRequired",
       "ownerRequired",
       "payerRequired",
-    ]),
+    ]).annotateKey({
+      description:
+        "`tooManyChannels`, `tooManyMembers`: more kept than the plan allows. `unknownChannel`, `unknownMember`: something kept is not the workspace's. `selfRequired`: whoever chooses is not among the members kept. `ownerRequired`: an owner was removed by someone who is not one. `payerRequired`: the owner who pays for the workspace is not among the members kept.",
+    }),
   },
   {
     description:

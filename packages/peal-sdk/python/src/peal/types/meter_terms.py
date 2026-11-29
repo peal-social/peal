@@ -9,11 +9,31 @@ from ..core.serialization import FieldMetadata
 
 
 class MeterTerms(UniversalBaseModel):
-    allowance: int
+    """
+    A meter's terms, per billing account and calendar month (UTC).
+    """
+
+    allowance: int = pydantic.Field()
+    """
+    The units included with a payment method.
+    """
+
     allowance_without: typing_extensions.Annotated[
-        int, FieldMetadata(alias="allowanceWithout"), pydantic.Field(alias="allowanceWithout")
+        int,
+        FieldMetadata(alias="allowanceWithout"),
+        pydantic.Field(
+            alias="allowanceWithout",
+            description="The units included without a payment method: past them, the meter pauses.",
+        ),
     ]
-    ceiling: typing.Optional[int] = None
+    """
+    The units included without a payment method: past them, the meter pauses.
+    """
+
+    ceiling: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    What may be spent past the allowance unless the account changes it, in cents. Null where there is no ceiling.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

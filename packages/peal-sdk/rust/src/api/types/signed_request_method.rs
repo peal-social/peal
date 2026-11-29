@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// The HTTP method, always `PUT`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum SignedRequestMethod {
     #[serde(rename = "PUT")]

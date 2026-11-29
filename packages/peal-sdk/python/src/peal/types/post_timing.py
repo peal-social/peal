@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import typing
 
 import pydantic
@@ -11,6 +12,10 @@ from ..core.serialization import FieldMetadata
 
 
 class PostTiming_Now(UniversalBaseModel):
+    """
+    When a new post goes out: `now`, `at` an instant, or on the next free slot of a `queue`. It keeps the IANA time zone it was chosen in: for `queue`, the queue's own.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["now"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "now"
@@ -29,10 +34,14 @@ class PostTiming_Now(UniversalBaseModel):
 
 
 class PostTiming_At(UniversalBaseModel):
+    """
+    When a new post goes out: `now`, `at` an instant, or on the next free slot of a `queue`. It keeps the IANA time zone it was chosen in: for `queue`, the queue's own.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["at"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "at"
-    at: str
+    at: dt.datetime
     time_zone: typing_extensions.Annotated[str, FieldMetadata(alias="timeZone"), pydantic.Field(alias="timeZone")]
 
     if IS_PYDANTIC_V2:
@@ -46,6 +55,10 @@ class PostTiming_At(UniversalBaseModel):
 
 
 class PostTiming_Queue(UniversalBaseModel):
+    """
+    When a new post goes out: `now`, `at` an instant, or on the next free slot of a `queue`. It keeps the IANA time zone it was chosen in: for `queue`, the queue's own.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["queue"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "queue"

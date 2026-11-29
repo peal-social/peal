@@ -14,9 +14,13 @@ var (
 )
 
 type ListActivityRequest struct {
-	Actor     *string `json:"-" url:"actor,omitempty"`
-	Cursor    *string `json:"-" url:"cursor,omitempty"`
-	Limit     *string `json:"-" url:"limit,omitempty"`
+	// Only what one member (their user id) or one API key (its id) asked for.
+	Actor *string `json:"-" url:"actor,omitempty"`
+	// The `nextCursor` of the page before, for the next page. The first page when left out.
+	Cursor *string `json:"-" url:"cursor,omitempty"`
+	// How many events to answer, from 1 to 100. 30 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
+	// Only the events of this operation, as `operation` names it (`posts.schedule`).
 	Operation *string `json:"-" url:"operation,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

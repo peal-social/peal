@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -26,31 +27,31 @@ import social.peal.core.ObjectMappers;
 public final class BillingSubscription {
     private final boolean cancelAtPeriodEnd;
 
-    private final Optional<String> currentPeriodEnd;
+    private final Optional<OffsetDateTime> currentPeriodEnd;
 
-    private final Optional<String> endsAt;
+    private final Optional<OffsetDateTime> endsAt;
 
     private final BillingInterval interval;
 
     private final PaidPlan plan;
 
-    private final Optional<String> startedAt;
+    private final Optional<OffsetDateTime> startedAt;
 
     private final SubscriptionStatus status;
 
-    private final Optional<String> trialEnd;
+    private final Optional<OffsetDateTime> trialEnd;
 
     private final Map<String, Object> additionalProperties;
 
     private BillingSubscription(
             boolean cancelAtPeriodEnd,
-            Optional<String> currentPeriodEnd,
-            Optional<String> endsAt,
+            Optional<OffsetDateTime> currentPeriodEnd,
+            Optional<OffsetDateTime> endsAt,
             BillingInterval interval,
             PaidPlan plan,
-            Optional<String> startedAt,
+            Optional<OffsetDateTime> startedAt,
             SubscriptionStatus status,
-            Optional<String> trialEnd,
+            Optional<OffsetDateTime> trialEnd,
             Map<String, Object> additionalProperties) {
         this.cancelAtPeriodEnd = cancelAtPeriodEnd;
         this.currentPeriodEnd = currentPeriodEnd;
@@ -63,52 +64,76 @@ public final class BillingSubscription {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether the subscription ends when the period paid for does.
+     */
     @JsonProperty("cancelAtPeriodEnd")
     public boolean getCancelAtPeriodEnd() {
         return cancelAtPeriodEnd;
     }
 
+    /**
+     * @return When the period paid for ends, in UTC (ISO 8601): the next payment, or the end.
+     */
     @JsonIgnore
-    public Optional<String> getCurrentPeriodEnd() {
+    public Optional<OffsetDateTime> getCurrentPeriodEnd() {
         if (currentPeriodEnd == null) {
             return Optional.empty();
         }
         return currentPeriodEnd;
     }
 
+    /**
+     * @return When the subscription ends once it is set to end, in UTC (ISO 8601): with the period paid for, or on the later day its cancellation asked for. Null while it renews.
+     */
     @JsonIgnore
-    public Optional<String> getEndsAt() {
+    public Optional<OffsetDateTime> getEndsAt() {
         if (endsAt == null) {
             return Optional.empty();
         }
         return endsAt;
     }
 
+    /**
+     * @return How often it is paid for.
+     */
     @JsonProperty("interval")
     public BillingInterval getInterval() {
         return interval;
     }
 
+    /**
+     * @return The plan it buys.
+     */
     @JsonProperty("plan")
     public PaidPlan getPlan() {
         return plan;
     }
 
+    /**
+     * @return When the contract started, in UTC (ISO 8601): the trial's first day for a trial.
+     */
     @JsonIgnore
-    public Optional<String> getStartedAt() {
+    public Optional<OffsetDateTime> getStartedAt() {
         if (startedAt == null) {
             return Optional.empty();
         }
         return startedAt;
     }
 
+    /**
+     * @return Where it stands.
+     */
     @JsonProperty("status")
     public SubscriptionStatus getStatus() {
         return status;
     }
 
+    /**
+     * @return When its trial ends, in UTC (ISO 8601), for a subscription that started with one. Null otherwise.
+     */
     @JsonIgnore
-    public Optional<String> getTrialEnd() {
+    public Optional<OffsetDateTime> getTrialEnd() {
         if (trialEnd == null) {
             return Optional.empty();
         }
@@ -117,25 +142,25 @@ public final class BillingSubscription {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("currentPeriodEnd")
-    private Optional<String> _getCurrentPeriodEnd() {
+    private Optional<OffsetDateTime> _getCurrentPeriodEnd() {
         return currentPeriodEnd;
     }
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("endsAt")
-    private Optional<String> _getEndsAt() {
+    private Optional<OffsetDateTime> _getEndsAt() {
         return endsAt;
     }
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("startedAt")
-    private Optional<String> _getStartedAt() {
+    private Optional<OffsetDateTime> _getStartedAt() {
         return startedAt;
     }
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("trialEnd")
-    private Optional<String> _getTrialEnd() {
+    private Optional<OffsetDateTime> _getTrialEnd() {
         return trialEnd;
     }
 
@@ -184,20 +209,32 @@ public final class BillingSubscription {
     }
 
     public interface CancelAtPeriodEndStage {
+        /**
+         * <p>Whether the subscription ends when the period paid for does.</p>
+         */
         IntervalStage cancelAtPeriodEnd(boolean cancelAtPeriodEnd);
 
         Builder from(BillingSubscription other);
     }
 
     public interface IntervalStage {
+        /**
+         * <p>How often it is paid for.</p>
+         */
         PlanStage interval(@NotNull BillingInterval interval);
     }
 
     public interface PlanStage {
+        /**
+         * <p>The plan it buys.</p>
+         */
         StatusStage plan(@NotNull PaidPlan plan);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Where it stands.</p>
+         */
         _FinalStage status(@NotNull SubscriptionStatus status);
     }
 
@@ -208,29 +245,41 @@ public final class BillingSubscription {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
-        _FinalStage currentPeriodEnd(Optional<String> currentPeriodEnd);
+        /**
+         * <p>When the period paid for ends, in UTC (ISO 8601): the next payment, or the end.</p>
+         */
+        _FinalStage currentPeriodEnd(Optional<OffsetDateTime> currentPeriodEnd);
 
-        _FinalStage currentPeriodEnd(String currentPeriodEnd);
+        _FinalStage currentPeriodEnd(OffsetDateTime currentPeriodEnd);
 
-        _FinalStage currentPeriodEnd(Nullable<String> currentPeriodEnd);
+        _FinalStage currentPeriodEnd(Nullable<OffsetDateTime> currentPeriodEnd);
 
-        _FinalStage endsAt(Optional<String> endsAt);
+        /**
+         * <p>When the subscription ends once it is set to end, in UTC (ISO 8601): with the period paid for, or on the later day its cancellation asked for. Null while it renews.</p>
+         */
+        _FinalStage endsAt(Optional<OffsetDateTime> endsAt);
 
-        _FinalStage endsAt(String endsAt);
+        _FinalStage endsAt(OffsetDateTime endsAt);
 
-        _FinalStage endsAt(Nullable<String> endsAt);
+        _FinalStage endsAt(Nullable<OffsetDateTime> endsAt);
 
-        _FinalStage startedAt(Optional<String> startedAt);
+        /**
+         * <p>When the contract started, in UTC (ISO 8601): the trial's first day for a trial.</p>
+         */
+        _FinalStage startedAt(Optional<OffsetDateTime> startedAt);
 
-        _FinalStage startedAt(String startedAt);
+        _FinalStage startedAt(OffsetDateTime startedAt);
 
-        _FinalStage startedAt(Nullable<String> startedAt);
+        _FinalStage startedAt(Nullable<OffsetDateTime> startedAt);
 
-        _FinalStage trialEnd(Optional<String> trialEnd);
+        /**
+         * <p>When its trial ends, in UTC (ISO 8601), for a subscription that started with one. Null otherwise.</p>
+         */
+        _FinalStage trialEnd(Optional<OffsetDateTime> trialEnd);
 
-        _FinalStage trialEnd(String trialEnd);
+        _FinalStage trialEnd(OffsetDateTime trialEnd);
 
-        _FinalStage trialEnd(Nullable<String> trialEnd);
+        _FinalStage trialEnd(Nullable<OffsetDateTime> trialEnd);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -244,13 +293,13 @@ public final class BillingSubscription {
 
         private SubscriptionStatus status;
 
-        private Optional<String> trialEnd = Optional.empty();
+        private Optional<OffsetDateTime> trialEnd = Optional.empty();
 
-        private Optional<String> startedAt = Optional.empty();
+        private Optional<OffsetDateTime> startedAt = Optional.empty();
 
-        private Optional<String> endsAt = Optional.empty();
+        private Optional<OffsetDateTime> endsAt = Optional.empty();
 
-        private Optional<String> currentPeriodEnd = Optional.empty();
+        private Optional<OffsetDateTime> currentPeriodEnd = Optional.empty();
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -269,6 +318,10 @@ public final class BillingSubscription {
             return this;
         }
 
+        /**
+         * <p>Whether the subscription ends when the period paid for does.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("cancelAtPeriodEnd")
         public IntervalStage cancelAtPeriodEnd(boolean cancelAtPeriodEnd) {
@@ -276,6 +329,10 @@ public final class BillingSubscription {
             return this;
         }
 
+        /**
+         * <p>How often it is paid for.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("interval")
         public PlanStage interval(@NotNull BillingInterval interval) {
@@ -283,6 +340,10 @@ public final class BillingSubscription {
             return this;
         }
 
+        /**
+         * <p>The plan it buys.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("plan")
         public StatusStage plan(@NotNull PaidPlan plan) {
@@ -290,6 +351,10 @@ public final class BillingSubscription {
             return this;
         }
 
+        /**
+         * <p>Where it stands.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public _FinalStage status(@NotNull SubscriptionStatus status) {
@@ -297,8 +362,12 @@ public final class BillingSubscription {
             return this;
         }
 
+        /**
+         * <p>When its trial ends, in UTC (ISO 8601), for a subscription that started with one. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage trialEnd(Nullable<String> trialEnd) {
+        public _FinalStage trialEnd(Nullable<OffsetDateTime> trialEnd) {
             if (trialEnd.isNull()) {
                 this.trialEnd = null;
             } else if (trialEnd.isEmpty()) {
@@ -309,21 +378,32 @@ public final class BillingSubscription {
             return this;
         }
 
+        /**
+         * <p>When its trial ends, in UTC (ISO 8601), for a subscription that started with one. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage trialEnd(String trialEnd) {
+        public _FinalStage trialEnd(OffsetDateTime trialEnd) {
             this.trialEnd = Optional.ofNullable(trialEnd);
             return this;
         }
 
+        /**
+         * <p>When its trial ends, in UTC (ISO 8601), for a subscription that started with one. Null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "trialEnd", nulls = Nulls.SKIP)
-        public _FinalStage trialEnd(Optional<String> trialEnd) {
+        public _FinalStage trialEnd(Optional<OffsetDateTime> trialEnd) {
             this.trialEnd = trialEnd;
             return this;
         }
 
+        /**
+         * <p>When the contract started, in UTC (ISO 8601): the trial's first day for a trial.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage startedAt(Nullable<String> startedAt) {
+        public _FinalStage startedAt(Nullable<OffsetDateTime> startedAt) {
             if (startedAt.isNull()) {
                 this.startedAt = null;
             } else if (startedAt.isEmpty()) {
@@ -334,21 +414,32 @@ public final class BillingSubscription {
             return this;
         }
 
+        /**
+         * <p>When the contract started, in UTC (ISO 8601): the trial's first day for a trial.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage startedAt(String startedAt) {
+        public _FinalStage startedAt(OffsetDateTime startedAt) {
             this.startedAt = Optional.ofNullable(startedAt);
             return this;
         }
 
+        /**
+         * <p>When the contract started, in UTC (ISO 8601): the trial's first day for a trial.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "startedAt", nulls = Nulls.SKIP)
-        public _FinalStage startedAt(Optional<String> startedAt) {
+        public _FinalStage startedAt(Optional<OffsetDateTime> startedAt) {
             this.startedAt = startedAt;
             return this;
         }
 
+        /**
+         * <p>When the subscription ends once it is set to end, in UTC (ISO 8601): with the period paid for, or on the later day its cancellation asked for. Null while it renews.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage endsAt(Nullable<String> endsAt) {
+        public _FinalStage endsAt(Nullable<OffsetDateTime> endsAt) {
             if (endsAt.isNull()) {
                 this.endsAt = null;
             } else if (endsAt.isEmpty()) {
@@ -359,21 +450,32 @@ public final class BillingSubscription {
             return this;
         }
 
+        /**
+         * <p>When the subscription ends once it is set to end, in UTC (ISO 8601): with the period paid for, or on the later day its cancellation asked for. Null while it renews.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage endsAt(String endsAt) {
+        public _FinalStage endsAt(OffsetDateTime endsAt) {
             this.endsAt = Optional.ofNullable(endsAt);
             return this;
         }
 
+        /**
+         * <p>When the subscription ends once it is set to end, in UTC (ISO 8601): with the period paid for, or on the later day its cancellation asked for. Null while it renews.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "endsAt", nulls = Nulls.SKIP)
-        public _FinalStage endsAt(Optional<String> endsAt) {
+        public _FinalStage endsAt(Optional<OffsetDateTime> endsAt) {
             this.endsAt = endsAt;
             return this;
         }
 
+        /**
+         * <p>When the period paid for ends, in UTC (ISO 8601): the next payment, or the end.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage currentPeriodEnd(Nullable<String> currentPeriodEnd) {
+        public _FinalStage currentPeriodEnd(Nullable<OffsetDateTime> currentPeriodEnd) {
             if (currentPeriodEnd.isNull()) {
                 this.currentPeriodEnd = null;
             } else if (currentPeriodEnd.isEmpty()) {
@@ -384,15 +486,22 @@ public final class BillingSubscription {
             return this;
         }
 
+        /**
+         * <p>When the period paid for ends, in UTC (ISO 8601): the next payment, or the end.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage currentPeriodEnd(String currentPeriodEnd) {
+        public _FinalStage currentPeriodEnd(OffsetDateTime currentPeriodEnd) {
             this.currentPeriodEnd = Optional.ofNullable(currentPeriodEnd);
             return this;
         }
 
+        /**
+         * <p>When the period paid for ends, in UTC (ISO 8601): the next payment, or the end.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "currentPeriodEnd", nulls = Nulls.SKIP)
-        public _FinalStage currentPeriodEnd(Optional<String> currentPeriodEnd) {
+        public _FinalStage currentPeriodEnd(Optional<OffsetDateTime> currentPeriodEnd) {
             this.currentPeriodEnd = currentPeriodEnd;
             return this;
         }

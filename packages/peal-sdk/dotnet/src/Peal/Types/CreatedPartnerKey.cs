@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A new partner key, with its secret, which is shown this once.
+/// </summary>
 [Serializable]
 public record CreatedPartnerKey : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record CreatedPartnerKey : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The secret, shown this once: send it as `Authorization: Bearer &lt;key&gt;`.
+    /// </summary>
     [JsonPropertyName("key")]
     public required string Key { get; set; }
 
+    /// <summary>
+    /// The key, as listed.
+    /// </summary>
     [JsonPropertyName("partnerKey")]
     public required PartnerKey PartnerKey { get; set; }
 

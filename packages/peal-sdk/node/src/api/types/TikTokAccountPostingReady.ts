@@ -3,5 +3,6 @@
 import * as Peal from "../index.js";
 
 export interface TikTokAccountPostingReady {
+    /** The creator's posting settings. */
     creator: Peal.TikTokCreator;
 }

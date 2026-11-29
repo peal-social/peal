@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where a private reply to a comment stands. `sending`: journalled and on its way. `sent`. `failed`: nothing went out. `unconfirmed`: it may have reached the person, and is never sent again; someone checks, then confirms it.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum InboxPrivateReplyStatus {

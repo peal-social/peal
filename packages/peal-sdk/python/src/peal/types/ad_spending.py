@@ -10,17 +10,25 @@ from .ad_account import AdAccount
 
 
 class AdSpending(UniversalBaseModel):
-    account: AdAccount
+    """
+    An ad account with what its boosts made through Peal commit this month, against its monthly ceiling.
+    """
+
+    account: AdAccount = pydantic.Field()
+    """
+    The ad account.
+    """
+
     committed_this_month: typing_extensions.Annotated[
         int,
         FieldMetadata(alias="committedThisMonth"),
         pydantic.Field(
             alias="committedThisMonth",
-            description="An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.",
+            description="What the account's boosts made through Peal commit in the current calendar month of its time zone, in its currency's minor units. Above `monthlyCeiling` when the ceiling was lowered under running boosts.",
         ),
     ]
     """
-    An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+    What the account's boosts made through Peal commit in the current calendar month of its time zone, in its currency's minor units. Above `monthlyCeiling` when the ceiling was lowered under running boosts.
     """
 
     if IS_PYDANTIC_V2:

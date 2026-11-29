@@ -2,13 +2,14 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** The workspace has a video on the way already: one is made at a time. */
 export class VideoBusy extends Schema.TaggedError<VideoBusy>()(
   "VideoBusy",
   {
     ...errorEnvelope,
-    // The video on the way, to follow with `GET .../media/videos/generations/{id}`.
-    generationId: Schema.String,
+    generationId: Schema.String.annotate({ format: "uuid" }).annotateKey({
+      description:
+        "The id of the video on the way, to follow with `GET .../media/videos/generations/{id}`.",
+    }),
   },
   {
     description:

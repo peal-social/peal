@@ -3,10 +3,14 @@ pub use crate::prelude::*;
 /// Query parameters for calendar
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct CalendarQueryRequest {
+    /// The start of the range, included, in UTC (ISO 8601). At most 62 days before `to`.
     #[serde(default)]
-    pub from: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub from: DateTime<FixedOffset>,
+    /// The end of the range, excluded, in UTC (ISO 8601). After `from`, 62 days at most.
     #[serde(default)]
-    pub to: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub to: DateTime<FixedOffset>,
 }
 
 impl CalendarQueryRequest {
@@ -18,18 +22,18 @@ impl CalendarQueryRequest {
 #[derive(Clone, PartialEq, Default, Debug)]
 #[non_exhaustive]
 pub struct CalendarQueryRequestBuilder {
-    from: Option<String>,
-    to: Option<String>,
+    from: Option<DateTime<FixedOffset>>,
+    to: Option<DateTime<FixedOffset>>,
 }
 
 impl CalendarQueryRequestBuilder {
-    pub fn from(mut self, value: impl Into<String>) -> Self {
-        self.from = Some(value.into());
+    pub fn from(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.from = Some(value);
         self
     }
 
-    pub fn to(mut self, value: impl Into<String>) -> Self {
-        self.to = Some(value.into());
+    pub fn to(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.to = Some(value);
         self
     }
 

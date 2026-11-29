@@ -1,34 +1,51 @@
 pub use crate::prelude::*;
 
+/// The comments under one post that went live on one channel.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct InboxThread {
+    /// The id of the channel the post went live on.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// Why Peal no longer reads the thread's comments. Null while it reads them.
     #[serde(rename = "collectionEnded")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub collection_ended: Option<InboxCollectionEnd>,
+    /// How many of the thread's comments the platform still shows.
     #[serde(default)]
     pub comments: i64,
+    /// The thread's id.
     #[serde(default)]
     pub id: String,
+    /// When Peal last read the thread's comments, in UTC (ISO 8601). Null before the first read.
     #[serde(rename = "lastCollectedAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_collected_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub last_collected_at: Option<DateTime<FixedOffset>>,
+    /// When the latest comment the platform still shows was written, in UTC (ISO 8601). Null when there is none.
     #[serde(rename = "lastCommentAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_comment_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub last_comment_at: Option<DateTime<FixedOffset>>,
+    /// The post's address on the platform. Null when Peal does not know it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permalink: Option<String>,
+    /// The id of the post.
     #[serde(rename = "postId")]
     #[serde(default)]
     pub post_id: String,
+    /// When the post went live on the channel, in UTC (ISO 8601).
     #[serde(rename = "publishedAt")]
     #[serde(default)]
-    pub published_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub published_at: DateTime<FixedOffset>,
+    /// The id of the post's target on that channel, as the posts API lists it.
     #[serde(rename = "targetId")]
     #[serde(default)]
     pub target_id: String,
+    /// How many of the thread's comments wait for an answer.
     #[serde(default)]
     pub unanswered: i64,
 }
@@ -46,11 +63,11 @@ pub struct InboxThreadBuilder {
     collection_ended: Option<InboxCollectionEnd>,
     comments: Option<i64>,
     id: Option<String>,
-    last_collected_at: Option<String>,
-    last_comment_at: Option<String>,
+    last_collected_at: Option<DateTime<FixedOffset>>,
+    last_comment_at: Option<DateTime<FixedOffset>>,
     permalink: Option<String>,
     post_id: Option<String>,
-    published_at: Option<String>,
+    published_at: Option<DateTime<FixedOffset>>,
     target_id: Option<String>,
     unanswered: Option<i64>,
 }
@@ -76,13 +93,13 @@ impl InboxThreadBuilder {
         self
     }
 
-    pub fn last_collected_at(mut self, value: impl Into<String>) -> Self {
-        self.last_collected_at = Some(value.into());
+    pub fn last_collected_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.last_collected_at = Some(value);
         self
     }
 
-    pub fn last_comment_at(mut self, value: impl Into<String>) -> Self {
-        self.last_comment_at = Some(value.into());
+    pub fn last_comment_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.last_comment_at = Some(value);
         self
     }
 
@@ -96,8 +113,8 @@ impl InboxThreadBuilder {
         self
     }
 
-    pub fn published_at(mut self, value: impl Into<String>) -> Self {
-        self.published_at = Some(value.into());
+    pub fn published_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.published_at = Some(value);
         self
     }
 

@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -26,7 +27,7 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = CredentialApiKey.Builder.class)
 public final class CredentialApiKey {
-    private final Optional<String> expiresAt;
+    private final Optional<OffsetDateTime> expiresAt;
 
     private final String id;
 
@@ -41,7 +42,7 @@ public final class CredentialApiKey {
     private final Map<String, Object> additionalProperties;
 
     private CredentialApiKey(
-            Optional<String> expiresAt,
+            Optional<OffsetDateTime> expiresAt,
             String id,
             String name,
             List<Permission> permissions,
@@ -57,29 +58,44 @@ public final class CredentialApiKey {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.
+     */
     @JsonIgnore
-    public Optional<String> getExpiresAt() {
+    public Optional<OffsetDateTime> getExpiresAt() {
         if (expiresAt == null) {
             return Optional.empty();
         }
         return expiresAt;
     }
 
+    /**
+     * @return The key's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The key's name.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return What the key may do in its workspace.
+     */
     @JsonProperty("permissions")
     public List<Permission> getPermissions() {
         return permissions;
     }
 
+    /**
+     * @return The key's first characters, to tell keys apart. Null when none were kept.
+     */
     @JsonIgnore
     public Optional<String> getStart() {
         if (start == null) {
@@ -88,6 +104,9 @@ public final class CredentialApiKey {
         return start;
     }
 
+    /**
+     * @return The workspace the key belongs to.
+     */
     @JsonProperty("workspace")
     public CredentialWorkspace getWorkspace() {
         return workspace;
@@ -95,7 +114,7 @@ public final class CredentialApiKey {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("expiresAt")
-    private Optional<String> _getExpiresAt() {
+    private Optional<OffsetDateTime> _getExpiresAt() {
         return expiresAt;
     }
 
@@ -140,16 +159,25 @@ public final class CredentialApiKey {
     }
 
     public interface IdStage {
+        /**
+         * <p>The key's id.</p>
+         */
         NameStage id(@NotNull String id);
 
         Builder from(CredentialApiKey other);
     }
 
     public interface NameStage {
+        /**
+         * <p>The key's name.</p>
+         */
         WorkspaceStage name(@NotNull String name);
     }
 
     public interface WorkspaceStage {
+        /**
+         * <p>The workspace the key belongs to.</p>
+         */
         _FinalStage workspace(@NotNull CredentialWorkspace workspace);
     }
 
@@ -160,18 +188,27 @@ public final class CredentialApiKey {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
-        _FinalStage expiresAt(Optional<String> expiresAt);
+        /**
+         * <p>When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.</p>
+         */
+        _FinalStage expiresAt(Optional<OffsetDateTime> expiresAt);
 
-        _FinalStage expiresAt(String expiresAt);
+        _FinalStage expiresAt(OffsetDateTime expiresAt);
 
-        _FinalStage expiresAt(Nullable<String> expiresAt);
+        _FinalStage expiresAt(Nullable<OffsetDateTime> expiresAt);
 
+        /**
+         * <p>What the key may do in its workspace.</p>
+         */
         _FinalStage permissions(List<Permission> permissions);
 
         _FinalStage addPermissions(Permission permissions);
 
         _FinalStage addAllPermissions(List<Permission> permissions);
 
+        /**
+         * <p>The key's first characters, to tell keys apart. Null when none were kept.</p>
+         */
         _FinalStage start(Optional<String> start);
 
         _FinalStage start(String start);
@@ -191,7 +228,7 @@ public final class CredentialApiKey {
 
         private List<Permission> permissions = new ArrayList<>();
 
-        private Optional<String> expiresAt = Optional.empty();
+        private Optional<OffsetDateTime> expiresAt = Optional.empty();
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -208,6 +245,10 @@ public final class CredentialApiKey {
             return this;
         }
 
+        /**
+         * <p>The key's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public NameStage id(@NotNull String id) {
@@ -215,6 +256,10 @@ public final class CredentialApiKey {
             return this;
         }
 
+        /**
+         * <p>The key's name.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public WorkspaceStage name(@NotNull String name) {
@@ -222,6 +267,10 @@ public final class CredentialApiKey {
             return this;
         }
 
+        /**
+         * <p>The workspace the key belongs to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("workspace")
         public _FinalStage workspace(@NotNull CredentialWorkspace workspace) {
@@ -229,6 +278,10 @@ public final class CredentialApiKey {
             return this;
         }
 
+        /**
+         * <p>The key's first characters, to tell keys apart. Null when none were kept.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage start(Nullable<String> start) {
             if (start.isNull()) {
@@ -241,12 +294,19 @@ public final class CredentialApiKey {
             return this;
         }
 
+        /**
+         * <p>The key's first characters, to tell keys apart. Null when none were kept.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage start(String start) {
             this.start = Optional.ofNullable(start);
             return this;
         }
 
+        /**
+         * <p>The key's first characters, to tell keys apart. Null when none were kept.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "start", nulls = Nulls.SKIP)
         public _FinalStage start(Optional<String> start) {
@@ -254,6 +314,10 @@ public final class CredentialApiKey {
             return this;
         }
 
+        /**
+         * <p>What the key may do in its workspace.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllPermissions(List<Permission> permissions) {
             if (permissions != null) {
@@ -262,12 +326,19 @@ public final class CredentialApiKey {
             return this;
         }
 
+        /**
+         * <p>What the key may do in its workspace.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addPermissions(Permission permissions) {
             this.permissions.add(permissions);
             return this;
         }
 
+        /**
+         * <p>What the key may do in its workspace.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "permissions", nulls = Nulls.SKIP)
         public _FinalStage permissions(List<Permission> permissions) {
@@ -278,8 +349,12 @@ public final class CredentialApiKey {
             return this;
         }
 
+        /**
+         * <p>When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage expiresAt(Nullable<String> expiresAt) {
+        public _FinalStage expiresAt(Nullable<OffsetDateTime> expiresAt) {
             if (expiresAt.isNull()) {
                 this.expiresAt = null;
             } else if (expiresAt.isEmpty()) {
@@ -290,15 +365,22 @@ public final class CredentialApiKey {
             return this;
         }
 
+        /**
+         * <p>When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage expiresAt(String expiresAt) {
+        public _FinalStage expiresAt(OffsetDateTime expiresAt) {
             this.expiresAt = Optional.ofNullable(expiresAt);
             return this;
         }
 
+        /**
+         * <p>When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "expiresAt", nulls = Nulls.SKIP)
-        public _FinalStage expiresAt(Optional<String> expiresAt) {
+        public _FinalStage expiresAt(Optional<OffsetDateTime> expiresAt) {
             this.expiresAt = expiresAt;
             return this;
         }

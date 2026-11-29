@@ -1,11 +1,15 @@
 pub use crate::prelude::*;
 
+/// The site refused to change the article's post, or the website must be connected again. Nothing changed.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ArticleChangeRefusedEncoded {
+    /// The error's stable name, `article_change_refused`, as on every error: the server writes it over the site's own code.
     #[serde(default)]
     pub code: String,
+    /// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
     #[serde(rename = "requestId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,

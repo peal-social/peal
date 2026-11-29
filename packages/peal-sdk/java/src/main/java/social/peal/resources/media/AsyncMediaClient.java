@@ -375,7 +375,7 @@ public class AsyncMediaClient {
     }
 
     /**
-     * Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+     * Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
      */
     public CompletableFuture<MediaUsage> usage(String mediaId) {
         CompletableFuture<PealClientHttpResponse<MediaUsage>> rawFuture = this.rawClient.usage(mediaId);
@@ -389,7 +389,7 @@ public class AsyncMediaClient {
     }
 
     /**
-     * Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+     * Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
      */
     public CompletableFuture<MediaUsage> usage(String mediaId, RequestOptions requestOptions) {
         CompletableFuture<PealClientHttpResponse<MediaUsage>> rawFuture = this.rawClient.usage(mediaId, requestOptions);
@@ -403,7 +403,7 @@ public class AsyncMediaClient {
     }
 
     /**
-     * Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+     * Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
      */
     public CompletableFuture<MediaUsage> usage(String mediaId, UsageMediaRequest request) {
         CompletableFuture<PealClientHttpResponse<MediaUsage>> rawFuture = this.rawClient.usage(mediaId, request);
@@ -417,7 +417,7 @@ public class AsyncMediaClient {
     }
 
     /**
-     * Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+     * Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
      */
     public CompletableFuture<MediaUsage> usage(
             String mediaId, UsageMediaRequest request, RequestOptions requestOptions) {

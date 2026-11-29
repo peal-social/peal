@@ -2,14 +2,19 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct SlideshowRequest {
+    /// The video's aspect.
     pub aspect: ImageAspect,
+    /// How long each slide shows, in whole seconds, from 2 to 10. Left out, the voice-over's length shared between the slides when there is one, else 4.
     #[serde(rename = "secondsPerSlide")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seconds_per_slide: Option<i64>,
+    /// The slides, in the order they show, 2 to 10.
     #[serde(default)]
     pub slides: Vec<Slide>,
+    /// How each slide gives way to the next. Left out, `fade`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transition: Option<SlideTransition>,
+    /// The id of a ready audio file of the workspace's library that plays from the first slide, cut at the last one's end. Left out, none.
     #[serde(rename = "voiceoverMediaId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub voiceover_media_id: Option<String>,

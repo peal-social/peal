@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -28,7 +29,7 @@ import social.peal.core.ObjectMappers;
 public final class Partner {
     private final Optional<String> accentColor;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final String id;
 
@@ -44,7 +45,7 @@ public final class Partner {
 
     private Partner(
             Optional<String> accentColor,
-            String createdAt,
+            OffsetDateTime createdAt,
             String id,
             Optional<String> logoUrl,
             String name,
@@ -61,6 +62,9 @@ public final class Partner {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The colour drawn as a line beside the logo on the hosted pages, as <code>#RRGGBB</code>. Null for Peal's own look.
+     */
     @JsonIgnore
     public Optional<String> getAccentColor() {
         if (accentColor == null) {
@@ -69,16 +73,25 @@ public final class Partner {
         return accentColor;
     }
 
+    /**
+     * @return When the partner account was created, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return The partner account's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The address of the logo shown on the hosted pages, loaded from there. Null when there is none.
+     */
     @JsonIgnore
     public Optional<String> getLogoUrl() {
         if (logoUrl == null) {
@@ -87,16 +100,25 @@ public final class Partner {
         return logoUrl;
     }
 
+    /**
+     * @return The partner's name, which its customers read on the hosted pages.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return The origins a hosted page may send a customer back to, 20 at most.
+     */
     @JsonProperty("returnOrigins")
     public List<String> getReturnOrigins() {
         return returnOrigins;
     }
 
+    /**
+     * @return The id of the partner's home workspace, whose plan its workspaces share.
+     */
     @JsonProperty("workspaceId")
     public String getWorkspaceId() {
         return workspaceId;
@@ -157,20 +179,32 @@ public final class Partner {
     }
 
     public interface CreatedAtStage {
-        IdStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the partner account was created, in UTC (ISO 8601).</p>
+         */
+        IdStage createdAt(@NotNull OffsetDateTime createdAt);
 
         Builder from(Partner other);
     }
 
     public interface IdStage {
+        /**
+         * <p>The partner account's id.</p>
+         */
         NameStage id(@NotNull String id);
     }
 
     public interface NameStage {
+        /**
+         * <p>The partner's name, which its customers read on the hosted pages.</p>
+         */
         WorkspaceIdStage name(@NotNull String name);
     }
 
     public interface WorkspaceIdStage {
+        /**
+         * <p>The id of the partner's home workspace, whose plan its workspaces share.</p>
+         */
         _FinalStage workspaceId(@NotNull String workspaceId);
     }
 
@@ -181,18 +215,27 @@ public final class Partner {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The colour drawn as a line beside the logo on the hosted pages, as <code>#RRGGBB</code>. Null for Peal's own look.</p>
+         */
         _FinalStage accentColor(Optional<String> accentColor);
 
         _FinalStage accentColor(String accentColor);
 
         _FinalStage accentColor(Nullable<String> accentColor);
 
+        /**
+         * <p>The address of the logo shown on the hosted pages, loaded from there. Null when there is none.</p>
+         */
         _FinalStage logoUrl(Optional<String> logoUrl);
 
         _FinalStage logoUrl(String logoUrl);
 
         _FinalStage logoUrl(Nullable<String> logoUrl);
 
+        /**
+         * <p>The origins a hosted page may send a customer back to, 20 at most.</p>
+         */
         _FinalStage returnOrigins(List<String> returnOrigins);
 
         _FinalStage addReturnOrigins(String returnOrigins);
@@ -202,7 +245,7 @@ public final class Partner {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements CreatedAtStage, IdStage, NameStage, WorkspaceIdStage, _FinalStage {
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String id;
 
@@ -232,13 +275,21 @@ public final class Partner {
             return this;
         }
 
+        /**
+         * <p>When the partner account was created, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public IdStage createdAt(@NotNull String createdAt) {
+        public IdStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The partner account's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public NameStage id(@NotNull String id) {
@@ -246,6 +297,10 @@ public final class Partner {
             return this;
         }
 
+        /**
+         * <p>The partner's name, which its customers read on the hosted pages.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public WorkspaceIdStage name(@NotNull String name) {
@@ -253,6 +308,10 @@ public final class Partner {
             return this;
         }
 
+        /**
+         * <p>The id of the partner's home workspace, whose plan its workspaces share.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("workspaceId")
         public _FinalStage workspaceId(@NotNull String workspaceId) {
@@ -260,6 +319,10 @@ public final class Partner {
             return this;
         }
 
+        /**
+         * <p>The origins a hosted page may send a customer back to, 20 at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllReturnOrigins(List<String> returnOrigins) {
             if (returnOrigins != null) {
@@ -268,12 +331,19 @@ public final class Partner {
             return this;
         }
 
+        /**
+         * <p>The origins a hosted page may send a customer back to, 20 at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addReturnOrigins(String returnOrigins) {
             this.returnOrigins.add(returnOrigins);
             return this;
         }
 
+        /**
+         * <p>The origins a hosted page may send a customer back to, 20 at most.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "returnOrigins", nulls = Nulls.SKIP)
         public _FinalStage returnOrigins(List<String> returnOrigins) {
@@ -284,6 +354,10 @@ public final class Partner {
             return this;
         }
 
+        /**
+         * <p>The address of the logo shown on the hosted pages, loaded from there. Null when there is none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage logoUrl(Nullable<String> logoUrl) {
             if (logoUrl.isNull()) {
@@ -296,12 +370,19 @@ public final class Partner {
             return this;
         }
 
+        /**
+         * <p>The address of the logo shown on the hosted pages, loaded from there. Null when there is none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage logoUrl(String logoUrl) {
             this.logoUrl = Optional.ofNullable(logoUrl);
             return this;
         }
 
+        /**
+         * <p>The address of the logo shown on the hosted pages, loaded from there. Null when there is none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "logoUrl", nulls = Nulls.SKIP)
         public _FinalStage logoUrl(Optional<String> logoUrl) {
@@ -309,6 +390,10 @@ public final class Partner {
             return this;
         }
 
+        /**
+         * <p>The colour drawn as a line beside the logo on the hosted pages, as <code>#RRGGBB</code>. Null for Peal's own look.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage accentColor(Nullable<String> accentColor) {
             if (accentColor.isNull()) {
@@ -321,12 +406,19 @@ public final class Partner {
             return this;
         }
 
+        /**
+         * <p>The colour drawn as a line beside the logo on the hosted pages, as <code>#RRGGBB</code>. Null for Peal's own look.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage accentColor(String accentColor) {
             this.accentColor = Optional.ofNullable(accentColor);
             return this;
         }
 
+        /**
+         * <p>The colour drawn as a line beside the logo on the hosted pages, as <code>#RRGGBB</code>. Null for Peal's own look.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "accentColor", nulls = Nulls.SKIP)
         public _FinalStage accentColor(Optional<String> accentColor) {

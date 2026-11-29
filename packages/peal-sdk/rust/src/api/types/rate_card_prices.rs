@@ -1,7 +1,9 @@
 pub use crate::prelude::*;
 
+/// The prices, by currency: US dollars only.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct RateCardPrices {
+    /// The prices in US dollars.
     #[serde(default)]
     pub usd: Prices,
 }

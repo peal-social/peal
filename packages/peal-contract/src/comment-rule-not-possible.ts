@@ -6,13 +6,17 @@ import {
 } from "./comment-rule.ts";
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** The comment rule cannot answer. */
 export class CommentRuleNotPossible extends Schema.TaggedError<CommentRuleNotPossible>()(
   "CommentRuleNotPossible",
   {
     ...errorEnvelope,
-    channels: Schema.Array(ChannelCommentRuleSchema),
-    reason: CommentRuleRefusalSchema,
+    channels: Schema.Array(ChannelCommentRuleSchema).annotateKey({
+      description:
+        "For each channel of the rule, whether it can carry the reply and the private reply, and why not.",
+    }),
+    reason: CommentRuleRefusalSchema.annotateKey({
+      description: "Why the rule cannot answer.",
+    }),
   },
   {
     description:

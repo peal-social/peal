@@ -2,8 +2,11 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct ApprovalRequestDecision {
+    /// When the decision was made, in UTC (ISO 8601).
     #[serde(default)]
-    pub at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub at: DateTime<FixedOffset>,
+    /// Who decided.
     pub by: Reviewer,
 }
 
@@ -16,13 +19,13 @@ impl ApprovalRequestDecision {
 #[derive(Clone, PartialEq, Default, Debug)]
 #[non_exhaustive]
 pub struct ApprovalRequestDecisionBuilder {
-    at: Option<String>,
+    at: Option<DateTime<FixedOffset>>,
     by: Option<Reviewer>,
 }
 
 impl ApprovalRequestDecisionBuilder {
-    pub fn at(mut self, value: impl Into<String>) -> Self {
-        self.at = Some(value.into());
+    pub fn at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.at = Some(value);
         self
     }
 

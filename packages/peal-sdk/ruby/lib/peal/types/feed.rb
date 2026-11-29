@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A web feed (RSS 2.0, Atom 1.0 or JSON Feed 1.1) the workspace follows. Each item that appears in it after it was
+    # added becomes a draft or a post on a queue.
     class Feed < Internal::Types::Model
       field :attach_picture, -> { Internal::Types::Boolean }, optional: false, nullable: false, api_name: "attachPicture"
 

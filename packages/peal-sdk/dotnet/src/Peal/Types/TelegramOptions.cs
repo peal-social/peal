@@ -14,9 +14,15 @@ public record TelegramOptions : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// False sends a text alone without its link's preview; a part with media shows none whatever it says. Left out, the preview is shown.
+    /// </summary>
     [JsonPropertyName("linkPreview")]
     public bool? LinkPreview { get; set; }
 
+    /// <summary>
+    /// Sends the message with a notification that makes no sound.
+    /// </summary>
     [JsonPropertyName("silent")]
     public bool? Silent { get; set; }
 

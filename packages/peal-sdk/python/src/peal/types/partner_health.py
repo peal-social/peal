@@ -9,10 +9,29 @@ from .partner_health_account import PartnerHealthAccount
 
 
 class PartnerHealth(UniversalBaseModel):
-    account: typing.Optional[PartnerHealthAccount] = None
-    next: typing.Optional[str] = None
-    total: int
-    workspaces: typing.List[CustomerHealth]
+    """
+    A page of a partner's customers, each with what needs attention.
+    """
+
+    account: typing.Optional[PartnerHealthAccount] = pydantic.Field(default=None)
+    """
+    The partner account as a whole, on the first page only. Null on the others.
+    """
+
+    next: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    What to pass as `before` for the next page. Null on the last page.
+    """
+
+    total: int = pydantic.Field()
+    """
+    How many workspaces the partner owns.
+    """
+
+    workspaces: typing.List[CustomerHealth] = pydantic.Field()
+    """
+    The page's workspaces, each with what needs attention.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

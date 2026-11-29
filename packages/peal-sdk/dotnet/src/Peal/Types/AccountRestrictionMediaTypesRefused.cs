@@ -11,6 +11,9 @@ public record AccountRestrictionMediaTypesRefused : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The file types refused on this channel.
+    /// </summary>
     [JsonPropertyName("contentTypes")]
     public IEnumerable<MediaContentType> ContentTypes { get; set; } = new List<MediaContentType>();
 

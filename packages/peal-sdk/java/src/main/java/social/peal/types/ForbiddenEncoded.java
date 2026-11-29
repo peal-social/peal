@@ -56,36 +56,57 @@ public final class ForbiddenEncoded {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The kind of object, always <code>Forbidden</code>.
+     */
     @JsonProperty("_tag")
     public ForbiddenEncodedTag getTag() {
         return tag;
     }
 
+    /**
+     * @return The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.
+     */
     @JsonProperty("code")
     public Optional<String> getCode() {
         return code;
     }
 
+    /**
+     * @return One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+     */
     @JsonProperty("message")
     public Optional<String> getMessage() {
         return message;
     }
 
+    /**
+     * @return The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.
+     */
     @JsonProperty("requestId")
     public Optional<String> getRequestId() {
         return requestId;
     }
 
+    /**
+     * @return The permission the request takes, when one is missing (<code>missingScope</code>, <code>missingPermission</code>).
+     */
     @JsonProperty("permission")
     public Optional<Permission> getPermission() {
         return permission;
     }
 
+    /**
+     * @return Why the credentials were refused.
+     */
     @JsonProperty("reason")
     public Optional<ForbiddenReason> getReason() {
         return reason;
     }
 
+    /**
+     * @return The OAuth scope that carries <code>permission</code>, when the client lacks it (<code>missingScope</code>).
+     */
     @JsonProperty("scope")
     public Optional<String> getScope() {
         return scope;
@@ -128,6 +149,9 @@ public final class ForbiddenEncoded {
     }
 
     public interface TagStage {
+        /**
+         * <p>The kind of object, always <code>Forbidden</code>.</p>
+         */
         _FinalStage tag(@NotNull ForbiddenEncodedTag tag);
 
         Builder from(ForbiddenEncoded other);
@@ -140,26 +164,44 @@ public final class ForbiddenEncoded {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         _FinalStage code(Optional<String> code);
 
         _FinalStage code(String code);
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         _FinalStage message(Optional<String> message);
 
         _FinalStage message(String message);
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         _FinalStage requestId(Optional<String> requestId);
 
         _FinalStage requestId(String requestId);
 
+        /**
+         * <p>The permission the request takes, when one is missing (<code>missingScope</code>, <code>missingPermission</code>).</p>
+         */
         _FinalStage permission(Optional<Permission> permission);
 
         _FinalStage permission(Permission permission);
 
+        /**
+         * <p>Why the credentials were refused.</p>
+         */
         _FinalStage reason(Optional<ForbiddenReason> reason);
 
         _FinalStage reason(ForbiddenReason reason);
 
+        /**
+         * <p>The OAuth scope that carries <code>permission</code>, when the client lacks it (<code>missingScope</code>).</p>
+         */
         _FinalStage scope(Optional<String> scope);
 
         _FinalStage scope(String scope);
@@ -197,6 +239,10 @@ public final class ForbiddenEncoded {
             return this;
         }
 
+        /**
+         * <p>The kind of object, always <code>Forbidden</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("_tag")
         public _FinalStage tag(@NotNull ForbiddenEncodedTag tag) {
@@ -204,12 +250,19 @@ public final class ForbiddenEncoded {
             return this;
         }
 
+        /**
+         * <p>The OAuth scope that carries <code>permission</code>, when the client lacks it (<code>missingScope</code>).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage scope(String scope) {
             this.scope = Optional.ofNullable(scope);
             return this;
         }
 
+        /**
+         * <p>The OAuth scope that carries <code>permission</code>, when the client lacks it (<code>missingScope</code>).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "scope", nulls = Nulls.SKIP)
         public _FinalStage scope(Optional<String> scope) {
@@ -217,12 +270,19 @@ public final class ForbiddenEncoded {
             return this;
         }
 
+        /**
+         * <p>Why the credentials were refused.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reason(ForbiddenReason reason) {
             this.reason = Optional.ofNullable(reason);
             return this;
         }
 
+        /**
+         * <p>Why the credentials were refused.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "reason", nulls = Nulls.SKIP)
         public _FinalStage reason(Optional<ForbiddenReason> reason) {
@@ -230,12 +290,19 @@ public final class ForbiddenEncoded {
             return this;
         }
 
+        /**
+         * <p>The permission the request takes, when one is missing (<code>missingScope</code>, <code>missingPermission</code>).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage permission(Permission permission) {
             this.permission = Optional.ofNullable(permission);
             return this;
         }
 
+        /**
+         * <p>The permission the request takes, when one is missing (<code>missingScope</code>, <code>missingPermission</code>).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "permission", nulls = Nulls.SKIP)
         public _FinalStage permission(Optional<Permission> permission) {
@@ -243,12 +310,19 @@ public final class ForbiddenEncoded {
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage requestId(String requestId) {
             this.requestId = Optional.ofNullable(requestId);
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "requestId", nulls = Nulls.SKIP)
         public _FinalStage requestId(Optional<String> requestId) {
@@ -256,12 +330,19 @@ public final class ForbiddenEncoded {
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage message(String message) {
             this.message = Optional.ofNullable(message);
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "message", nulls = Nulls.SKIP)
         public _FinalStage message(Optional<String> message) {
@@ -269,12 +350,19 @@ public final class ForbiddenEncoded {
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(String code) {
             this.code = Optional.ofNullable(code);
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "code", nulls = Nulls.SKIP)
         public _FinalStage code(Optional<String> code) {

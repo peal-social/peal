@@ -2,20 +2,34 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The workspace's plan (`plan`) allows `allowed` of `limit`, across every workspace of its billing account, and holds `used`: nothing was changed. `planWithRoom` is `payAsYouGo` when a payment method gives room (as for a third connected account on the free tier), which an owner or an admin adds by ordering on the billing page (`billingUrl`); it is null when no plan holds that much. Removing some makes room too. A workspace holding more than its plan allows, as after a subscription ended, adds nothing until it is back within it.
+ */
 export interface PlanLimitReachedEncoded {
+    /** The kind of object, always `PlanLimitReached`. */
     _tag: PlanLimitReachedEncoded.Tag;
+    /** The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract. */
     code?: string | undefined;
+    /** One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it. */
     message?: string | undefined;
+    /** The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help. */
     requestId?: string | undefined;
+    /** How many of `limit` the plan allows; a count of bytes for `mediaStorage`. */
     allowed: number;
+    /** The workspace's billing page in the web app, where an owner or an admin orders a plan. */
     billingUrl: string;
+    /** What the plan allows no more of. */
     limit: Peal.PlanLimit;
+    /** The plan the workspace is on. */
     plan: Peal.Plan;
+    /** The plan with room for what was refused: `payAsYouGo` when a payment method gives room; null when no plan holds that much. */
     planWithRoom: Peal.PaidPlan | null;
+    /** How many the workspace holds now, counted as the limit counts them: more than `allowed` after a move to a smaller plan. */
     used: number;
 }
 
 export namespace PlanLimitReachedEncoded {
+    /** The kind of object, always `PlanLimitReached`. */
     export const Tag = {
             PlanLimitReached: "PlanLimitReached"
         } as const;

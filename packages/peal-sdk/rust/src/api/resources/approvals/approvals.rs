@@ -86,7 +86,7 @@ impl ApprovalsClient {
     ///         .approvals
     ///         .update_settings(
     ///             &ReviewSettings {
-    ///                 approval_policy: ApprovalPolicy::Never,
+    ///                 approval_policy: ApprovalPolicy::ContributorsAndApplications,
     ///             },
     ///             None,
     ///         )
@@ -161,6 +161,7 @@ impl ApprovalsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The id of the post.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -209,6 +210,7 @@ impl ApprovalsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The id of the post.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -232,8 +234,16 @@ impl ApprovalsClient {
     ///         .comment(
     ///             &"postId".to_string(),
     ///             &NewComment {
-    ///                 text: "text".to_string(),
-    ///                 anchor: None,
+    ///                 anchor: Some(NewCommentAnchor {
+    ///                     channel_id: "019a4c20-3d1e-7a42-8b6f-2c9d4e7a1b05".to_string(),
+    ///                     selection: Some(NewCommentAnchorSelection {
+    ///                         quote: "winter blend".to_string(),
+    ///                         start: 8,
+    ///                         ..Default::default()
+    ///                     }),
+    ///                     ..Default::default()
+    ///                 }),
+    ///                 text: "Can we say which days it is on sale?".to_string(),
     ///                 parent_id: None,
     ///             },
     ///             None,
@@ -270,6 +280,8 @@ impl ApprovalsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The id of the post.
+    /// * `comment_id` - The id of the comment that started the thread.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -329,6 +341,7 @@ impl ApprovalsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The id of the post.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -352,8 +365,9 @@ impl ApprovalsClient {
     ///         .approve(
     ///             &"postId".to_string(),
     ///             &ApprovalDecision {
-    ///                 approval_id: "approvalId".to_string(),
-    ///                 subject_hash: "subjectHash".to_string(),
+    ///                 approval_id: "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a".to_string(),
+    ///                 subject_hash: "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e"
+    ///                     .to_string(),
     ///             },
     ///             None,
     ///         )
@@ -389,6 +403,7 @@ impl ApprovalsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The id of the post.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -412,9 +427,10 @@ impl ApprovalsClient {
     ///         .request_changes(
     ///             &"postId".to_string(),
     ///             &ChangesRequest {
-    ///                 approval_id: "approvalId".to_string(),
-    ///                 subject_hash: "subjectHash".to_string(),
-    ///                 comment: "comment".to_string(),
+    ///                 approval_id: "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a".to_string(),
+    ///                 subject_hash: "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e"
+    ///                     .to_string(),
+    ///                 comment: "Please add the opening hours to the last line.".to_string(),
     ///             },
     ///             None,
     ///         )
@@ -450,6 +466,7 @@ impl ApprovalsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The id of the post.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -501,6 +518,7 @@ impl ApprovalsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The id of the post.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -524,8 +542,8 @@ impl ApprovalsClient {
     ///         .create_link(
     ///             &"postId".to_string(),
     ///             &NewReviewLink {
-    ///                 access: ReviewLinkAccess::View,
-    ///                 expires_in_hours: None,
+    ///                 access: ReviewLinkAccess::Comment,
+    ///                 expires_in_hours: Some(336),
     ///             },
     ///             None,
     ///         )
@@ -561,6 +579,7 @@ impl ApprovalsClient {
     ///
     /// # Arguments
     ///
+    /// * `link_id` - The id of the review link.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

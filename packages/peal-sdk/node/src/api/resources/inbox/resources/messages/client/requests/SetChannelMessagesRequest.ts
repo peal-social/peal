@@ -8,6 +8,8 @@
  *     }
  */
 export interface SetChannelMessagesRequest {
+    /** The id of the channel. */
     channelId: string;
+    /** `true` turns the channel's direct messages on; `false` turns them off and deletes the conversations Peal kept of the channel. */
     enabled: boolean;
 }

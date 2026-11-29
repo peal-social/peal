@@ -53,7 +53,7 @@ class RawApprovalsClient:
         Returns
         -------
         HttpResponse[ReviewSettings]
-            ReviewSettings
+            A workspace's review settings.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/approvals/settings",
@@ -143,6 +143,7 @@ class RawApprovalsClient:
         Parameters
         ----------
         approval_policy : ApprovalPolicy
+            Which of the workspace's posts wait for an approval before they are scheduled.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -150,7 +151,7 @@ class RawApprovalsClient:
         Returns
         -------
         HttpResponse[ReviewSettings]
-            ReviewSettings
+            A workspace's review settings.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/approvals/settings",
@@ -337,6 +338,7 @@ class RawApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -344,7 +346,7 @@ class RawApprovalsClient:
         Returns
         -------
         HttpResponse[PostReview]
-            PostReview
+            A post's review: its comments, oldest first, its approvals, newest first, and the post as each of its channels will receive it now, which is what the pending approval is for. Decide on what this answer shows, with the `id` and `subjectHash` of its pending approval.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/approvals/{encode_path_param(post_id)}",
@@ -440,12 +442,16 @@ class RawApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         text : str
+            The comment, in plain text: 1 to 2000 characters, without NUL characters.
 
         anchor : typing.Optional[NewCommentAnchor]
+            What the new thread is about: the post on one channel, or some words of its text there. Leave it out for a comment on the whole post, and for an answer.
 
         parent_id : typing.Optional[str]
+            The id of the comment that started the thread this one answers. Leave it out to start a thread.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -453,7 +459,7 @@ class RawApprovalsClient:
         Returns
         -------
         HttpResponse[ReviewComment]
-            ReviewComment
+            A comment on a post. A comment without a `parentId` starts a thread, and the others answer it. `text` is plain text: show it as text, never as markup.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -568,10 +574,13 @@ class RawApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         comment_id : str
+            The id of the comment that started the thread.
 
         resolved : bool
+            `true` resolves the thread, `false` reopens it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -579,7 +588,7 @@ class RawApprovalsClient:
         Returns
         -------
         HttpResponse[ReviewComment]
-            ReviewComment
+            A comment on a post. A comment without a `parentId` starts a thread, and the others answer it. `text` is plain text: show it as text, never as markup.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -695,10 +704,13 @@ class RawApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         approval_id : str
+            The `id` of the pending approval, as the review you read gave it.
 
         subject_hash : str
+            The `subjectHash` of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -706,7 +718,7 @@ class RawApprovalsClient:
         Returns
         -------
         HttpResponse[ApprovalOutcome]
-            ApprovalOutcome
+            What approving a post did: the post is scheduled, or, when `late`, back to draft and still approved.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -835,12 +847,16 @@ class RawApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         approval_id : str
+            The `id` of the pending approval, as the review you read gave it.
 
         subject_hash : str
+            The `subjectHash` of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.
 
         comment : str
+            What to change, kept as a comment on the post: plain text, 1 to 2000 characters, without NUL characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -848,7 +864,7 @@ class RawApprovalsClient:
         Returns
         -------
         HttpResponse[ChangesOutcome]
-            ChangesOutcome
+            What asking for changes did: the post is a draft again, with the comment.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -972,6 +988,7 @@ class RawApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1074,10 +1091,13 @@ class RawApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         access : ReviewLinkAccess
+            What whoever opens the link may do. An API key or an OAuth client may not make a link that approves.
 
         expires_in_hours : typing.Optional[int]
+            How many hours the link works, from 1 to 2160 (90 days). 336 (14 days) when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1085,7 +1105,7 @@ class RawApprovalsClient:
         Returns
         -------
         HttpResponse[CreatedReviewLink]
-            CreatedReviewLink
+            A review link just made, with its address: give it to whoever reviews the post. It is not shown again.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1197,6 +1217,7 @@ class RawApprovalsClient:
         Parameters
         ----------
         link_id : str
+            The id of the review link.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1204,7 +1225,7 @@ class RawApprovalsClient:
         Returns
         -------
         HttpResponse[ReviewLink]
-            ReviewLink
+            A link that shows one post to people without an account. Its address is given once, when it is made: Peal keeps only a hash of its token.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/approvals/links/{encode_path_param(link_id)}",
@@ -1304,7 +1325,7 @@ class AsyncRawApprovalsClient:
         Returns
         -------
         AsyncHttpResponse[ReviewSettings]
-            ReviewSettings
+            A workspace's review settings.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/approvals/settings",
@@ -1394,6 +1415,7 @@ class AsyncRawApprovalsClient:
         Parameters
         ----------
         approval_policy : ApprovalPolicy
+            Which of the workspace's posts wait for an approval before they are scheduled.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1401,7 +1423,7 @@ class AsyncRawApprovalsClient:
         Returns
         -------
         AsyncHttpResponse[ReviewSettings]
-            ReviewSettings
+            A workspace's review settings.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/approvals/settings",
@@ -1590,6 +1612,7 @@ class AsyncRawApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1597,7 +1620,7 @@ class AsyncRawApprovalsClient:
         Returns
         -------
         AsyncHttpResponse[PostReview]
-            PostReview
+            A post's review: its comments, oldest first, its approvals, newest first, and the post as each of its channels will receive it now, which is what the pending approval is for. Decide on what this answer shows, with the `id` and `subjectHash` of its pending approval.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/approvals/{encode_path_param(post_id)}",
@@ -1693,12 +1716,16 @@ class AsyncRawApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         text : str
+            The comment, in plain text: 1 to 2000 characters, without NUL characters.
 
         anchor : typing.Optional[NewCommentAnchor]
+            What the new thread is about: the post on one channel, or some words of its text there. Leave it out for a comment on the whole post, and for an answer.
 
         parent_id : typing.Optional[str]
+            The id of the comment that started the thread this one answers. Leave it out to start a thread.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1706,7 +1733,7 @@ class AsyncRawApprovalsClient:
         Returns
         -------
         AsyncHttpResponse[ReviewComment]
-            ReviewComment
+            A comment on a post. A comment without a `parentId` starts a thread, and the others answer it. `text` is plain text: show it as text, never as markup.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1821,10 +1848,13 @@ class AsyncRawApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         comment_id : str
+            The id of the comment that started the thread.
 
         resolved : bool
+            `true` resolves the thread, `false` reopens it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1832,7 +1862,7 @@ class AsyncRawApprovalsClient:
         Returns
         -------
         AsyncHttpResponse[ReviewComment]
-            ReviewComment
+            A comment on a post. A comment without a `parentId` starts a thread, and the others answer it. `text` is plain text: show it as text, never as markup.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1948,10 +1978,13 @@ class AsyncRawApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         approval_id : str
+            The `id` of the pending approval, as the review you read gave it.
 
         subject_hash : str
+            The `subjectHash` of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1959,7 +1992,7 @@ class AsyncRawApprovalsClient:
         Returns
         -------
         AsyncHttpResponse[ApprovalOutcome]
-            ApprovalOutcome
+            What approving a post did: the post is scheduled, or, when `late`, back to draft and still approved.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -2088,12 +2121,16 @@ class AsyncRawApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         approval_id : str
+            The `id` of the pending approval, as the review you read gave it.
 
         subject_hash : str
+            The `subjectHash` of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.
 
         comment : str
+            What to change, kept as a comment on the post: plain text, 1 to 2000 characters, without NUL characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2101,7 +2138,7 @@ class AsyncRawApprovalsClient:
         Returns
         -------
         AsyncHttpResponse[ChangesOutcome]
-            ChangesOutcome
+            What asking for changes did: the post is a draft again, with the comment.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -2225,6 +2262,7 @@ class AsyncRawApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2327,10 +2365,13 @@ class AsyncRawApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         access : ReviewLinkAccess
+            What whoever opens the link may do. An API key or an OAuth client may not make a link that approves.
 
         expires_in_hours : typing.Optional[int]
+            How many hours the link works, from 1 to 2160 (90 days). 336 (14 days) when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2338,7 +2379,7 @@ class AsyncRawApprovalsClient:
         Returns
         -------
         AsyncHttpResponse[CreatedReviewLink]
-            CreatedReviewLink
+            A review link just made, with its address: give it to whoever reviews the post. It is not shown again.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -2450,6 +2491,7 @@ class AsyncRawApprovalsClient:
         Parameters
         ----------
         link_id : str
+            The id of the review link.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2457,7 +2499,7 @@ class AsyncRawApprovalsClient:
         Returns
         -------
         AsyncHttpResponse[ReviewLink]
-            ReviewLink
+            A link that shows one post to people without an account. Its address is given once, when it is made: Peal keeps only a hash of its token.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/approvals/links/{encode_path_param(link_id)}",

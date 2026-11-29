@@ -1,45 +1,67 @@
 import { Schema } from "effect";
 
-/**
- * Why a workspace shows no figure: it requires two-step verification, and
- * the person's account does not have it on (`twoStepRequired`).
- */
 // One reason for now: a list of one would be written as a union of one.
 export const OverviewRefusalSchema = Schema.Literal("twoStepRequired").annotate(
-  { identifier: "OverviewRefusal" }
+  {
+    description:
+      "Why a workspace shows no figure. `twoStepRequired`: the workspace requires two-step verification, and the person's account does not have it on.",
+    identifier: "OverviewRefusal",
+  }
 );
 
 export type OverviewRefusal = typeof OverviewRefusalSchema.Type;
 
-/**
- * A workspace's posts that need someone: going out in the next 7 days,
- * waiting for an approval, and finished in the last 7 days with a channel
- * that failed (the outcomes `failed` and `partiallyPublished`) or one that
- * may have it live and must be checked (`unconfirmed`). `mayApprove` says
- * whether the caller may approve those that wait.
- */
 export const OverviewPostsSchema = Schema.Struct({
-  awaitingApproval: Schema.Int,
-  failedLast7Days: Schema.Int,
-  mayApprove: Schema.Boolean,
-  scheduledNext7Days: Schema.Int,
-  unconfirmedLast7Days: Schema.Int,
-}).annotate({ identifier: "OverviewPosts" });
+  awaitingApproval: Schema.Int.annotateKey({
+    description: "How many posts wait for an approval.",
+  }),
+  failedLast7Days: Schema.Int.annotateKey({
+    description:
+      "How many posts finished in the last 7 days with a channel that failed (the outcomes `failed` and `partiallyPublished`).",
+  }),
+  mayApprove: Schema.Boolean.annotateKey({
+    description: "Whether the caller may approve the posts that wait.",
+  }),
+  scheduledNext7Days: Schema.Int.annotateKey({
+    description: "How many posts go out in the next 7 days.",
+  }),
+  unconfirmedLast7Days: Schema.Int.annotateKey({
+    description:
+      "How many posts finished in the last 7 days with a channel that may have them live and must be checked (the outcome `unconfirmed`).",
+  }),
+}).annotate({
+  description: "A workspace's posts that need someone, counted.",
+  identifier: "OverviewPosts",
+});
 
 export type OverviewPosts = typeof OverviewPostsSchema.Type;
 
-/** A workspace's channels, those to reconnect, and those turned off. */
 export const OverviewChannelsSchema = Schema.Struct({
-  connected: Schema.Int,
-  off: Schema.Int,
-  toReconnect: Schema.Int,
-}).annotate({ identifier: "OverviewChannels" });
+  connected: Schema.Int.annotateKey({
+    description: "How many channels the workspace has connected.",
+  }),
+  off: Schema.Int.annotateKey({
+    description: "How many of them are turned off.",
+  }),
+  toReconnect: Schema.Int.annotateKey({
+    description: "How many of them must be reconnected.",
+  }),
+}).annotate({
+  description:
+    "A workspace's channels, those to reconnect, and those turned off, counted.",
+  identifier: "OverviewChannels",
+});
 
 export type OverviewChannels = typeof OverviewChannelsSchema.Type;
 
-/** The threads of a workspace's inbox with a comment waiting for an answer. */
 export const OverviewInboxSchema = Schema.Struct({
-  unanswered: Schema.Int,
-}).annotate({ identifier: "OverviewInbox" });
+  unanswered: Schema.Int.annotateKey({
+    description:
+      "How many threads of the inbox have a comment waiting for an answer.",
+  }),
+}).annotate({
+  description: "A workspace's inbox threads that wait for an answer, counted.",
+  identifier: "OverviewInbox",
+});
 
 export type OverviewInbox = typeof OverviewInboxSchema.Type;

@@ -105,7 +105,9 @@ export class LookupsClient {
      * @example
      *     await client.channels.lookups.run({
      *         channelId: "channelId",
-     *         name: "name"
+     *         name: "name",
+     *         language: "en",
+     *         regionCode: "US"
      *     })
      */
     public run(request: Peal.channels.LookupInput, requestOptions?: LookupsClient.RequestOptions): core.HttpResponsePromise<Peal.LookupResult> {

@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A rule that follows the workspace's own posts up once they have enough likes: a comment under the post, a repost
+    # of it, or both, once each.
     class FollowUpRule < Internal::Types::Model
       field :approval, -> { Peal::Types::FollowUpApprovalState }, optional: false, nullable: false
 

@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # Who asked: a member (`user`), or a key (`apiKey`). A connect link stands for whoever held the link's address, who
+    # is never named.
     class ActivityActor < Internal::Types::Model
       extend Peal::Internal::Types::Union
 

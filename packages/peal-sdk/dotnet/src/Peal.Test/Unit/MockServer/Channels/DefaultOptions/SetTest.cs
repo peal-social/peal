@@ -104,22 +104,16 @@ public class SetTest : BaseMockServerTest
         const string mockResponse = """
             {
               "options": {
-                "platform": "youtube",
-                "categoryId": "categoryId",
-                "containsSyntheticMedia": true,
-                "defaultLanguage": "defaultLanguage",
-                "embeddable": true,
-                "license": "youtube",
-                "madeForKids": true,
-                "notifySubscribers": true,
-                "privacy": "public",
-                "publicStatsViewable": true,
-                "recordingDate": "recordingDate",
-                "tags": [
-                  "tags"
+                "platform": "bluesky",
+                "contentLabel": "sexual",
+                "disableQuotes": true,
+                "languages": [
+                  "languages"
                 ],
-                "thumbnailMediaId": "thumbnailMediaId",
-                "title": "title"
+                "replies": "everyone",
+                "replyFollowers": true,
+                "replyFollowing": true,
+                "replyMentioned": true
               }
             }
             """;

@@ -4,10 +4,12 @@
  * @example
  *     {
  *         mediaId: "mediaId",
- *         altText: null
+ *         altText: "A barista pouring milk into a flat white on a wooden counter."
  *     }
  */
 export interface MediaDescription {
+    /** The media's id, as `media.list` answers it. */
     mediaId: string;
+    /** What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). Null, or only spaces, removes it. */
     altText: string | null;
 }

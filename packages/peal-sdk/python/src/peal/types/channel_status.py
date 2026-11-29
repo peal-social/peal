@@ -11,6 +11,10 @@ from ..core.serialization import FieldMetadata
 
 
 class ChannelStatus_Active(UniversalBaseModel):
+    """
+    Whether a channel posts. `active`: posts go out. `refreshNeeded`: the platform no longer accepts the channel's token, and someone must reconnect the account. `disabled`: the workspace turned the channel off, and nothing goes out on it.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["active"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "active"
@@ -26,6 +30,10 @@ class ChannelStatus_Active(UniversalBaseModel):
 
 
 class ChannelStatus_RefreshNeeded(UniversalBaseModel):
+    """
+    Whether a channel posts. `active`: posts go out. `refreshNeeded`: the platform no longer accepts the channel's token, and someone must reconnect the account. `disabled`: the workspace turned the channel off, and nothing goes out on it.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["refreshNeeded"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "refreshNeeded"
@@ -41,6 +49,10 @@ class ChannelStatus_RefreshNeeded(UniversalBaseModel):
 
 
 class ChannelStatus_Disabled(UniversalBaseModel):
+    """
+    Whether a channel posts. `active`: posts go out. `refreshNeeded`: the platform no longer accepts the channel's token, and someone must reconnect the account. `disabled`: the workspace turned the channel off, and nothing goes out on it.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["disabled"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "disabled"

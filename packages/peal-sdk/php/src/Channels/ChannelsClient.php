@@ -292,10 +292,10 @@ class ChannelsClient
      * ```php
      * $client->channels->connectSite(
      *     new ConnectSite([
-     *         'address' => 'address',
-     *         'applicationPassword' => 'applicationPassword',
+     *         'address' => 'https://blog.example.com',
+     *         'applicationPassword' => 'synthetic-app-password',
      *         'platform' => SitePlatform::Wordpress->value,
-     *         'userName' => 'userName',
+     *         'userName' => 'editor',
      *     ]),
      * );
      * ```
@@ -354,8 +354,9 @@ class ChannelsClient
      * ```php
      * $client->channels->connectSiteWithKey(
      *     new ConnectSiteWithKey([
-     *         'apiKey' => 'apiKey',
-     *         'platform' => KeySitePlatform::Devto->value,
+     *         'apiKey' => 'synthetic-hashnode-token',
+     *         'platform' => KeySitePlatform::Hashnode->value,
+     *         'publication' => 'blog.example.com',
      *     ]),
      * );
      * ```
@@ -477,7 +478,7 @@ class ChannelsClient
      * );
      * ```
      *
-     * @param value-of<OAuthSitePlatform> $platform
+     * @param value-of<OAuthSitePlatform> $platform The website's platform: `wordpressCom`.
      * @param StartSiteSignIn $request
      * @param ?array{
      *   baseUrl?: string,
@@ -533,12 +534,13 @@ class ChannelsClient
      * $client->channels->completeSiteSignIn(
      *     OAuthSitePlatform::WordpressCom->value,
      *     new SiteSignInCallback([
-     *         'state' => 'state',
+     *         'code' => 'code_synthetic_2d8f',
+     *         'state' => 'st_synthetic_6a1c',
      *     ]),
      * );
      * ```
      *
-     * @param value-of<OAuthSitePlatform> $platform
+     * @param value-of<OAuthSitePlatform> $platform The website's platform: `wordpressCom`.
      * @param SiteSignInCallback $request
      * @param ?array{
      *   baseUrl?: string,
@@ -593,11 +595,13 @@ class ChannelsClient
      * ```php
      * $client->channels->connect(
      *     Platform::X->value,
-     *     new ConnectChannel([]),
+     *     new ConnectChannel([
+     *         'instance' => 'mastodon.example',
+     *     ]),
      * );
      * ```
      *
-     * @param value-of<Platform> $platform
+     * @param value-of<Platform> $platform The platform of the account, one of `platforms` in `channels.platforms`.
      * @param ConnectChannel $request
      * @param ?array{
      *   baseUrl?: string,
@@ -653,12 +657,13 @@ class ChannelsClient
      * $client->channels->completeConnect(
      *     Platform::X->value,
      *     new ConnectCallback([
-     *         'state' => 'state',
+     *         'code' => 'code_synthetic_7c1e',
+     *         'state' => 'st_synthetic_4f2a',
      *     ]),
      * );
      * ```
      *
-     * @param value-of<Platform> $platform
+     * @param value-of<Platform> $platform The platform of the account, one of `platforms` in `channels.platforms`.
      * @param ConnectCallback $request
      * @param ?array{
      *   baseUrl?: string,
@@ -715,14 +720,14 @@ class ChannelsClient
      *     Platform::X->value,
      *     new ChooseAccounts([
      *         'accountIds' => [
-     *             'accountIds',
+     *             '100200300400500',
      *         ],
-     *         'selection' => 'selection',
+     *         'selection' => 'sel_synthetic_9b3d',
      *     ]),
      * );
      * ```
      *
-     * @param value-of<Platform> $platform
+     * @param value-of<Platform> $platform The platform of the account, one of `platforms` in `channels.platforms`.
      * @param ChooseAccounts $request
      * @param ?array{
      *   baseUrl?: string,
@@ -781,7 +786,7 @@ class ChannelsClient
      * );
      * ```
      *
-     * @param string $channelId
+     * @param string $channelId The channel's id, as `channels.list` answers it.
      * @param ReconnectChannelsRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -846,7 +851,7 @@ class ChannelsClient
      * );
      * ```
      *
-     * @param string $channelId
+     * @param string $channelId The channel's id, as `channels.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -897,7 +902,7 @@ class ChannelsClient
      * );
      * ```
      *
-     * @param string $channelId
+     * @param string $channelId The channel's id, as `channels.list` answers it.
      * @param ChannelUpdate $request
      * @param ?array{
      *   baseUrl?: string,
@@ -955,7 +960,7 @@ class ChannelsClient
      * );
      * ```
      *
-     * @param string $channelId
+     * @param string $channelId The channel's id, as `channels.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -1011,7 +1016,7 @@ class ChannelsClient
      * );
      * ```
      *
-     * @param string $channelId
+     * @param string $channelId The channel's id, as `channels.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

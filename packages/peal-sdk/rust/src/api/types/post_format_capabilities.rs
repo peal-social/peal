@@ -1,13 +1,18 @@
 pub use crate::prelude::*;
 
+/// A kind of post whose rules differ from a feed post's on its platform, chosen by the options' `format`: its images and videos, and whether the post's text goes out with it. The text, when sent, is limited as `text` says. A format takes no parts after the first.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct PostFormatCapabilities {
+    /// What the format is, in a sentence, in English.
     #[serde(default)]
     pub description: String,
+    /// What a post of this format takes of images and videos.
     #[serde(default)]
     pub media: MediaCapabilities,
+    /// The format's name, as the platform's options take it in `format`, such as `story`.
     #[serde(default)]
     pub name: String,
+    /// Whether the post's text goes out with this format. A story is sent without it.
     #[serde(rename = "sendsText")]
     #[serde(default)]
     pub sends_text: bool,

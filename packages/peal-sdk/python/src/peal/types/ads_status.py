@@ -9,8 +9,19 @@ from .ads_mode import AdsMode
 
 
 class AdsStatus(UniversalBaseModel):
-    mode: AdsMode
-    networks: typing.List[AdNetwork]
+    """
+    What this server offers of ads, and on which networks.
+    """
+
+    mode: AdsMode = pydantic.Field()
+    """
+    What the server offers of ads.
+    """
+
+    networks: typing.List[AdNetwork] = pydantic.Field()
+    """
+    The ad networks the server reaches.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

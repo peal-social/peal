@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A link that lets whoever owns a social account connect it to the workspace on a hosted page, without a Peal
+    # account. Its token is never shown again: only the address answered when it was created holds it.
     class ConnectLink < Internal::Types::Model
       field :channel_id, -> { String }, optional: false, nullable: true, api_name: "channelId"
 

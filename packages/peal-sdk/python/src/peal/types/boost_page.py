@@ -10,10 +10,23 @@ from .boost import Boost
 
 
 class BoostPage(UniversalBaseModel):
-    boosts: typing.List[Boost]
+    """
+    A page of the workspace's boosts.
+    """
+
+    boosts: typing.List[Boost] = pydantic.Field()
+    """
+    The page's boosts, newest first, 50 at most.
+    """
+
     next_cursor: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="nextCursor"), pydantic.Field(alias="nextCursor")
+        typing.Optional[str],
+        FieldMetadata(alias="nextCursor"),
+        pydantic.Field(alias="nextCursor", description="Pass it as `cursor` for the next page; null on the last one."),
     ] = None
+    """
+    Pass it as `cursor` for the next page; null on the last one.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

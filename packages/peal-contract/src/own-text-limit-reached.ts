@@ -1,19 +1,20 @@
 import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
+import { InstantSchema } from "./instant.ts";
 
-/**
- * The workspace sent its own text provider as many requests as a day
- * allows (UTC): none of Peal's assistant requests were spent.
- */
 export class OwnTextLimitReached extends Schema.TaggedError<OwnTextLimitReached>()(
   "OwnTextLimitReached",
   {
     ...errorEnvelope,
-    // How many requests a workspace's own text provider is sent each day.
-    dailyLimit: Schema.Int,
-    // Midnight UTC, when the day's count starts again.
-    resetsAt: Schema.DateTimeUtc,
+    dailyLimit: Schema.Int.annotateKey({
+      description:
+        "How many requests a workspace may send its own text provider each day.",
+    }),
+    resetsAt: InstantSchema.annotateKey({
+      description:
+        "When the day's count starts again, at midnight UTC (ISO 8601).",
+    }),
   },
   {
     description:

@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// Set when the row has more or fewer cells than the first line names, as a comma its text did not quote makes it. Such a row is not read at all, and `problems` is empty.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ImportRowResultUnreadableCells {
+    /// How many cells the first line names.
     #[serde(default)]
     pub expected: i64,
+    /// How many cells the row has.
     #[serde(default)]
     pub found: i64,
 }

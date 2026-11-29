@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * A limit on a post's text: at most `maximum`, counted in `unit`.
+ */
 class TextLimit extends JsonSerializableType
 {
     /**
-     * @var int $maximum
+     * @var int $maximum The most the text may hold, counted in `unit`.
      */
     #[JsonProperty('maximum')]
     public int $maximum;
 
     /**
-     * @var value-of<TextUnit> $unit
+     * @var value-of<TextUnit> $unit What `maximum` counts.
      */
     #[JsonProperty('unit')]
     public string $unit;

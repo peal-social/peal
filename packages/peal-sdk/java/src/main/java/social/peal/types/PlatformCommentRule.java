@@ -38,16 +38,25 @@ public final class PlatformCommentRule {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The platform.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return Whether a rule sends its private reply there.
+     */
     @JsonProperty("privateReply")
     public PlatformCommentRulePrivate getPrivateReply() {
         return privateReply;
     }
 
+    /**
+     * @return Whether a rule answers there.
+     */
     @JsonProperty("reply")
     public PlatformCommentRuleReply getReply() {
         return reply;
@@ -83,16 +92,25 @@ public final class PlatformCommentRule {
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The platform.</p>
+         */
         PrivateReplyStage platform(@NotNull Platform platform);
 
         Builder from(PlatformCommentRule other);
     }
 
     public interface PrivateReplyStage {
+        /**
+         * <p>Whether a rule sends its private reply there.</p>
+         */
         ReplyStage privateReply(@NotNull PlatformCommentRulePrivate privateReply);
     }
 
     public interface ReplyStage {
+        /**
+         * <p>Whether a rule answers there.</p>
+         */
         _FinalStage reply(@NotNull PlatformCommentRuleReply reply);
     }
 
@@ -124,6 +142,10 @@ public final class PlatformCommentRule {
             return this;
         }
 
+        /**
+         * <p>The platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public PrivateReplyStage platform(@NotNull Platform platform) {
@@ -131,6 +153,10 @@ public final class PlatformCommentRule {
             return this;
         }
 
+        /**
+         * <p>Whether a rule sends its private reply there.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("privateReply")
         public ReplyStage privateReply(@NotNull PlatformCommentRulePrivate privateReply) {
@@ -138,6 +164,10 @@ public final class PlatformCommentRule {
             return this;
         }
 
+        /**
+         * <p>Whether a rule answers there.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reply")
         public _FinalStage reply(@NotNull PlatformCommentRuleReply reply) {

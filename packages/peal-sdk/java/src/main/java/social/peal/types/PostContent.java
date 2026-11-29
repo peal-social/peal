@@ -53,21 +53,33 @@ public final class PostContent {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The parts after the first, in order, 24 at most: a thread or comments, depending on the platform. Left out, there are none; Peal always answers it. A post with parts is refused when it is scheduled on a platform that takes a post alone (<code>tooManyParts</code>). On Facebook Pages, Instagram, LinkedIn pages and YouTube, the one part after the first is a first comment, which the account posts under its post once it is live.
+     */
     @JsonProperty("followUps")
     public Optional<List<PostPart>> getFollowUps() {
         return followUps;
     }
 
+    /**
+     * @return The images and videos it shows, in order, 20 at most, each file once.
+     */
     @JsonProperty("media")
     public List<MediaAttachment> getMedia() {
         return media;
     }
 
+    /**
+     * @return The text, and optionally the media, it has instead on some of its channels, one override per channel at most.
+     */
     @JsonProperty("overrides")
     public List<TextOverride> getOverrides() {
         return overrides;
     }
 
+    /**
+     * @return A poll asked with the first part, on the platforms that take one. Left out or null, there is none; Peal answers it only on a post that has one.
+     */
     @JsonIgnore
     public Optional<Poll> getPoll() {
         if (poll == null) {
@@ -76,6 +88,9 @@ public final class PostContent {
         return poll;
     }
 
+    /**
+     * @return Its text, 65536 characters at most: plain text, with mentions and hashtags written as text. Each platform's own limit is checked when the post is scheduled.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -121,6 +136,9 @@ public final class PostContent {
     }
 
     public interface TextStage {
+        /**
+         * <p>Its text, 65536 characters at most: plain text, with mentions and hashtags written as text. Each platform's own limit is checked when the post is scheduled.</p>
+         */
         _FinalStage text(@NotNull String text);
 
         Builder from(PostContent other);
@@ -133,22 +151,34 @@ public final class PostContent {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The parts after the first, in order, 24 at most: a thread or comments, depending on the platform. Left out, there are none; Peal always answers it. A post with parts is refused when it is scheduled on a platform that takes a post alone (<code>tooManyParts</code>). On Facebook Pages, Instagram, LinkedIn pages and YouTube, the one part after the first is a first comment, which the account posts under its post once it is live.</p>
+         */
         _FinalStage followUps(Optional<List<PostPart>> followUps);
 
         _FinalStage followUps(List<PostPart> followUps);
 
+        /**
+         * <p>The images and videos it shows, in order, 20 at most, each file once.</p>
+         */
         _FinalStage media(List<MediaAttachment> media);
 
         _FinalStage addMedia(MediaAttachment media);
 
         _FinalStage addAllMedia(List<MediaAttachment> media);
 
+        /**
+         * <p>The text, and optionally the media, it has instead on some of its channels, one override per channel at most.</p>
+         */
         _FinalStage overrides(List<TextOverride> overrides);
 
         _FinalStage addOverrides(TextOverride overrides);
 
         _FinalStage addAllOverrides(List<TextOverride> overrides);
 
+        /**
+         * <p>A poll asked with the first part, on the platforms that take one. Left out or null, there is none; Peal answers it only on a post that has one.</p>
+         */
         _FinalStage poll(Optional<Poll> poll);
 
         _FinalStage poll(Poll poll);
@@ -182,6 +212,10 @@ public final class PostContent {
             return this;
         }
 
+        /**
+         * <p>Its text, 65536 characters at most: plain text, with mentions and hashtags written as text. Each platform's own limit is checked when the post is scheduled.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -189,6 +223,10 @@ public final class PostContent {
             return this;
         }
 
+        /**
+         * <p>A poll asked with the first part, on the platforms that take one. Left out or null, there is none; Peal answers it only on a post that has one.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage poll(Nullable<Poll> poll) {
             if (poll.isNull()) {
@@ -201,12 +239,19 @@ public final class PostContent {
             return this;
         }
 
+        /**
+         * <p>A poll asked with the first part, on the platforms that take one. Left out or null, there is none; Peal answers it only on a post that has one.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage poll(Poll poll) {
             this.poll = Optional.ofNullable(poll);
             return this;
         }
 
+        /**
+         * <p>A poll asked with the first part, on the platforms that take one. Left out or null, there is none; Peal answers it only on a post that has one.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "poll", nulls = Nulls.SKIP)
         public _FinalStage poll(Optional<Poll> poll) {
@@ -214,6 +259,10 @@ public final class PostContent {
             return this;
         }
 
+        /**
+         * <p>The text, and optionally the media, it has instead on some of its channels, one override per channel at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllOverrides(List<TextOverride> overrides) {
             if (overrides != null) {
@@ -222,12 +271,19 @@ public final class PostContent {
             return this;
         }
 
+        /**
+         * <p>The text, and optionally the media, it has instead on some of its channels, one override per channel at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addOverrides(TextOverride overrides) {
             this.overrides.add(overrides);
             return this;
         }
 
+        /**
+         * <p>The text, and optionally the media, it has instead on some of its channels, one override per channel at most.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "overrides", nulls = Nulls.SKIP)
         public _FinalStage overrides(List<TextOverride> overrides) {
@@ -238,6 +294,10 @@ public final class PostContent {
             return this;
         }
 
+        /**
+         * <p>The images and videos it shows, in order, 20 at most, each file once.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllMedia(List<MediaAttachment> media) {
             if (media != null) {
@@ -246,12 +306,19 @@ public final class PostContent {
             return this;
         }
 
+        /**
+         * <p>The images and videos it shows, in order, 20 at most, each file once.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addMedia(MediaAttachment media) {
             this.media.add(media);
             return this;
         }
 
+        /**
+         * <p>The images and videos it shows, in order, 20 at most, each file once.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "media", nulls = Nulls.SKIP)
         public _FinalStage media(List<MediaAttachment> media) {
@@ -262,12 +329,19 @@ public final class PostContent {
             return this;
         }
 
+        /**
+         * <p>The parts after the first, in order, 24 at most: a thread or comments, depending on the platform. Left out, there are none; Peal always answers it. A post with parts is refused when it is scheduled on a platform that takes a post alone (<code>tooManyParts</code>). On Facebook Pages, Instagram, LinkedIn pages and YouTube, the one part after the first is a first comment, which the account posts under its post once it is live.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage followUps(List<PostPart> followUps) {
             this.followUps = Optional.ofNullable(followUps);
             return this;
         }
 
+        /**
+         * <p>The parts after the first, in order, 24 at most: a thread or comments, depending on the platform. Left out, there are none; Peal always answers it. A post with parts is refused when it is scheduled on a platform that takes a post alone (<code>tooManyParts</code>). On Facebook Pages, Instagram, LinkedIn pages and YouTube, the one part after the first is a first comment, which the account posts under its post once it is live.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "followUps", nulls = Nulls.SKIP)
         public _FinalStage followUps(Optional<List<PostPart>> followUps) {

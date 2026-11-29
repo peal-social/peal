@@ -78,8 +78,8 @@ impl TagsClient {
     ///         .tags
     ///         .create(
     ///             &TagDetails {
-    ///                 colour: TagColour::Gray,
-    ///                 name: "name".to_string(),
+    ///                 colour: TagColour::Teal,
+    ///                 name: "Product launch".to_string(),
     ///             },
     ///             None,
     ///         )
@@ -114,6 +114,7 @@ impl TagsClient {
     ///
     /// # Arguments
     ///
+    /// * `tag_id` - The id of the tag.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -162,6 +163,7 @@ impl TagsClient {
     ///
     /// # Arguments
     ///
+    /// * `tag_id` - The id of the tag.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -186,8 +188,8 @@ impl TagsClient {
     ///         .update(
     ///             &"tagId".to_string(),
     ///             &TagDetails {
-    ///                 colour: TagColour::Gray,
-    ///                 name: "name".to_string(),
+    ///                 colour: TagColour::Teal,
+    ///                 name: "Product launch".to_string(),
     ///             },
     ///             None,
     ///         )

@@ -3,12 +3,13 @@ import { Schema } from "effect";
 import { errorEnvelope } from "./error-envelope.ts";
 import { ReviewLinkAccessSchema } from "./review-link-access.ts";
 
-/** The review link does not let its holders do this. */
 export class ReviewAccessDenied extends Schema.TaggedError<ReviewAccessDenied>()(
   "ReviewAccessDenied",
   {
     ...errorEnvelope,
-    needed: ReviewLinkAccessSchema,
+    needed: ReviewLinkAccessSchema.annotateKey({
+      description: "The access a link must have to do this.",
+    }),
   },
   {
     description:

@@ -2,21 +2,40 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A rule that follows the workspace's own posts up once they have enough likes: a comment under the post, a repost of it, or both, once each.
+ */
 export interface FollowUpRule {
+    /** Whether what the rule sends was approved. */
     approval: Peal.FollowUpApprovalState;
+    /** When it was approved, in UTC (ISO 8601); null unless approved. */
     approvedAt: string | null;
+    /** The id of the member who approved it; null unless approved, and once their account closed. */
     approvedBy: string | null;
+    /** What each channel it acts on can carry, kind by kind: its post's channels, or its channel. */
     channels: Peal.ChannelFollowUps[];
+    /** The id of the channel whose posts it acts on; null for a post's rule. */
     channelId: string | null;
+    /** The comment it publishes under the post; null for none. */
     comment: string | null;
+    /** When the rule was started, in UTC (ISO 8601). */
     createdAt: string;
+    /** Why it ended; null unless it did. */
     endedReason: Peal.FollowUpEndReason | null;
+    /** What it armed, newest first: its latest 20. */
     followUps: Peal.FollowUp[];
+    /** The rule's id. */
     id: string;
+    /** How many likes a post must have before the rule acts on it. */
     likes: number;
+    /** The id of the post it acts on; null for a channel's rule. */
     postId: string | null;
+    /** Whether it reposts the post. */
     repost: boolean;
+    /** The id of the member who started it; null for an API key, or once they left Peal. */
     startedBy: string | null;
+    /** How it was started: in the web app, with an API key or through an application. It acts as that. */
     startedVia: Peal.PostOrigin;
+    /** Whether the rule acts, or why not. */
     status: Peal.FollowUpRuleStatus;
 }

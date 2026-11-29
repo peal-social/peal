@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What a partner account used across the workspaces it holds, day by day (UTC), and per workspace. Counts only:
+    # nothing here is priced or limits anything.
     class PartnerUsageReport < Internal::Types::Model
       field :allowances, -> { Peal::Types::PlanAllowances }, optional: false, nullable: true
 

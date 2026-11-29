@@ -8,7 +8,10 @@ from .channel import Channel
 
 
 class ConnectOutcomeConnected(UniversalBaseModel):
-    channel: Channel
+    channel: Channel = pydantic.Field()
+    """
+    The channel the account became, or the one it reconnected.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What a follow-up rule armed on one channel a post went out on, and what became of it.
     class FollowUp < Internal::Types::Model
       field :armed_at, -> { String }, optional: false, nullable: false, api_name: "armedAt"
 

@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// What the platform takes of each file's alt text.
+/// </summary>
 [Serializable]
 public record MediaCapabilitiesAltText : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record MediaCapabilitiesAltText : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The longest alt text of one image or video, in code points.
+    /// </summary>
     [JsonPropertyName("maxLength")]
     public required int MaxLength { get; set; }
 
+    /// <summary>
+    /// Whether the platform shows the alt text. Null when Peal does not know.
+    /// </summary>
     [JsonPropertyName("shown")]
     public bool? Shown { get; set; }
 

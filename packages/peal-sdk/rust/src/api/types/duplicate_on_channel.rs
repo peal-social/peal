@@ -1,10 +1,13 @@
 pub use crate::prelude::*;
 
+/// A channel that already has the content, and the post that sends it.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct DuplicateOnChannel {
+    /// The id of the channel that already has the content.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// The id of the earliest post that sends the content to that channel within the window.
     #[serde(rename = "postId")]
     #[serde(default)]
     pub post_id: String,

@@ -31,11 +31,17 @@ public final class AnalyticsDashboardPrevious {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The first day of the range before.
+     */
     @JsonProperty("from")
     public String getFrom() {
         return from;
     }
 
+    /**
+     * @return The last day of the range before, included.
+     */
     @JsonProperty("to")
     public String getTo() {
         return to;
@@ -71,12 +77,18 @@ public final class AnalyticsDashboardPrevious {
     }
 
     public interface FromStage {
+        /**
+         * <p>The first day of the range before.</p>
+         */
         ToStage from(@NotNull String from);
 
         Builder from(AnalyticsDashboardPrevious other);
     }
 
     public interface ToStage {
+        /**
+         * <p>The last day of the range before, included.</p>
+         */
         _FinalStage to(@NotNull String to);
     }
 
@@ -105,6 +117,10 @@ public final class AnalyticsDashboardPrevious {
             return this;
         }
 
+        /**
+         * <p>The first day of the range before.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("from")
         public ToStage from(@NotNull String from) {
@@ -112,6 +128,10 @@ public final class AnalyticsDashboardPrevious {
             return this;
         }
 
+        /**
+         * <p>The last day of the range before, included.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("to")
         public _FinalStage to(@NotNull String to) {

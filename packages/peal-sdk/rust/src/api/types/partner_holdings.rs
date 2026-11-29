@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// What a partner holds now.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PartnerHoldings {
+    /// The channels connected across its home workspace and every workspace it owns, which its plan's channel limit counts.
     #[serde(default)]
     pub channels: i64,
+    /// The workspaces it owns, its home workspace left out.
     #[serde(default)]
     pub workspaces: i64,
 }

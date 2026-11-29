@@ -46,8 +46,10 @@ class RawDraftsClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            Where the page starts: the `nextCursor` of the page before. Left out, the first page.
 
         limit : typing.Optional[str]
+            How many drafts to answer, from 1 to 50. 20 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -55,7 +57,7 @@ class RawDraftsClient:
         Returns
         -------
         HttpResponse[DraftPage]
-            DraftPage
+            A page of drafts, newest first.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/posts/drafts",
@@ -159,20 +161,28 @@ class RawDraftsClient:
         Parameters
         ----------
         channel_ids : typing.Sequence[str]
+            The ids of the channels it is for so far, as `channels.list` answers them. May be empty.
 
         content : PostContent
+            What it says.
 
         channel_sets : typing.Optional[typing.Sequence[str]]
+            The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
 
         default_signatures : typing.Optional[bool]
+            True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
 
         options : typing.Optional[typing.Sequence[ChannelOptions]]
+            The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options. Left out, none: an update replaces them all.
 
         shorten_links : typing.Optional[bool]
+            True to send its links shortened, where the server has short links (`links.status`): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, a new draft takes the workspace's default (`byDefault`) when it is made, and keeps it; an update keeps the draft's own.
 
         signature_id : typing.Optional[str]
+            The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
 
         tag_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the workspace's tags to file it under, 10 at most, each once. Left out, a new draft has none and an update keeps those the draft has.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -180,7 +190,7 @@ class RawDraftsClient:
         Returns
         -------
         HttpResponse[Post]
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -297,6 +307,7 @@ class RawDraftsClient:
         Parameters
         ----------
         post_id : str
+            The draft's id, as `posts.drafts.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -406,8 +417,10 @@ class AsyncRawDraftsClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            Where the page starts: the `nextCursor` of the page before. Left out, the first page.
 
         limit : typing.Optional[str]
+            How many drafts to answer, from 1 to 50. 20 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -415,7 +428,7 @@ class AsyncRawDraftsClient:
         Returns
         -------
         AsyncHttpResponse[DraftPage]
-            DraftPage
+            A page of drafts, newest first.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/posts/drafts",
@@ -519,20 +532,28 @@ class AsyncRawDraftsClient:
         Parameters
         ----------
         channel_ids : typing.Sequence[str]
+            The ids of the channels it is for so far, as `channels.list` answers them. May be empty.
 
         content : PostContent
+            What it says.
 
         channel_sets : typing.Optional[typing.Sequence[str]]
+            The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
 
         default_signatures : typing.Optional[bool]
+            True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
 
         options : typing.Optional[typing.Sequence[ChannelOptions]]
+            The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options. Left out, none: an update replaces them all.
 
         shorten_links : typing.Optional[bool]
+            True to send its links shortened, where the server has short links (`links.status`): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, a new draft takes the workspace's default (`byDefault`) when it is made, and keeps it; an update keeps the draft's own.
 
         signature_id : typing.Optional[str]
+            The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
 
         tag_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the workspace's tags to file it under, 10 at most, each once. Left out, a new draft has none and an update keeps those the draft has.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -540,7 +561,7 @@ class AsyncRawDraftsClient:
         Returns
         -------
         AsyncHttpResponse[Post]
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -659,6 +680,7 @@ class AsyncRawDraftsClient:
         Parameters
         ----------
         post_id : str
+            The draft's id, as `posts.drafts.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.

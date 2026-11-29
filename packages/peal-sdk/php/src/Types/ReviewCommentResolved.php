@@ -3,25 +3,27 @@
 namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
+use DateTime;
 use Peal\Core\Json\JsonProperty;
+use Peal\Core\Types\Date;
 
 class ReviewCommentResolved extends JsonSerializableType
 {
     /**
-     * @var string $at
+     * @var DateTime $at When the thread was resolved, in UTC (ISO 8601).
      */
-    #[JsonProperty('at')]
-    public string $at;
+    #[JsonProperty('at'), Date(Date::TYPE_DATETIME)]
+    public DateTime $at;
 
     /**
-     * @var Reviewer $by
+     * @var Reviewer $by Who resolved the thread.
      */
     #[JsonProperty('by')]
     public Reviewer $by;
 
     /**
      * @param array{
-     *   at: string,
+     *   at: DateTime,
      *   by: Reviewer,
      * } $values
      */

@@ -2,21 +2,19 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** An address Peal does not read feeds at. */
 export class FeedAddressRefused extends Schema.TaggedError<FeedAddressRefused>()(
   "FeedAddressRefused",
   {
     ...errorEnvelope,
-    // Not an HTTPS address on the default port (`notHttps`), one with a
-    // user name or a password (`credentials`), too long or not an address
-    // (`malformed`), or one whose host is not on the public internet
-    // (`notPublic`).
     reason: Schema.Literals([
       "credentials",
       "malformed",
       "notHttps",
       "notPublic",
-    ]),
+    ]).annotateKey({
+      description:
+        "`notHttps`: not an HTTPS address on the default port. `credentials`: it holds a user name or a password. `malformed`: too long, or not an address. `notPublic`: its host is not on the public internet.",
+    }),
   },
   {
     description:

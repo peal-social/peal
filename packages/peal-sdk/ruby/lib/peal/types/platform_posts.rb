@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # How many posts went out on one platform.
     class PlatformPosts < Internal::Types::Model
       field :platform, -> { Peal::Types::Platform }, optional: false, nullable: false
 

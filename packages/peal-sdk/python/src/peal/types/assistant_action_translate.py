@@ -8,7 +8,10 @@ from .translation_language import TranslationLanguage
 
 
 class AssistantActionTranslate(UniversalBaseModel):
-    language: TranslationLanguage
+    language: TranslationLanguage = pydantic.Field()
+    """
+    The language to translate the post into.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

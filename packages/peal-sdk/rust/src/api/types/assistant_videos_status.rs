@@ -1,17 +1,23 @@
 pub use crate::prelude::*;
 
+/// Whether the workspace makes videos, with the provider it chose and its own key (the server's operator offers none), and how many it may still ask for today.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AssistantVideosStatus {
+    /// Whether the workspace makes videos: a provider and a model are chosen for `video`, and its key can be read. Clients hide them otherwise.
     #[serde(default)]
     pub available: bool,
+    /// How many the workspace may ask for each UTC day.
     #[serde(rename = "dailyLimit")]
     #[serde(default)]
     pub daily_limit: i64,
+    /// The longest description a video is made from, in UTF-16 code units.
     #[serde(rename = "maxPromptLength")]
     #[serde(default)]
     pub max_prompt_length: i64,
+    /// The provider chosen for videos, whose `video` offer says the aspects, lengths and first frames it takes, or null when none is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider: Option<AiProvider>,
+    /// How many the workspace may still ask for today. Midnight UTC starts the count again.
     #[serde(default)]
     pub remaining: i64,
 }

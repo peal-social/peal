@@ -2,8 +2,10 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct CommentSelectionLocated {
+    /// Where the words end now, just past their last character.
     #[serde(default)]
     pub end: i64,
+    /// Where the words start now.
     #[serde(default)]
     pub start: i64,
 }

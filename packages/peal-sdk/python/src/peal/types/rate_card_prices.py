@@ -8,7 +8,14 @@ from .prices import Prices
 
 
 class RateCardPrices(UniversalBaseModel):
-    usd: Prices
+    """
+    The prices, by currency: US dollars only.
+    """
+
+    usd: Prices = pydantic.Field()
+    """
+    The prices in US dollars.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

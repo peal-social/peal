@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A limit on a post's text: at most `maximum`, counted in `unit`.
+ */
 export interface TextLimit {
+    /** The most the text may hold, counted in `unit`. */
     maximum: number;
+    /** What `maximum` counts. */
     unit: Peal.TextUnit;
 }

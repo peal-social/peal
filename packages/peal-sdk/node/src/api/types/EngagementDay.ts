@@ -2,10 +2,18 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What a range's posts gained on one of its days: likes, reposts, replies and quotes. A count can go down, when people take a like back.
+ */
 export interface EngagementDay {
+    /** The day, on the range's calendar. */
     date: Peal.CalendarDay;
+    /** The likes the range's posts gained that day; negative when more were taken back. */
     likes: number;
+    /** The quotes the range's posts gained that day; negative when more were taken back. */
     quotes: number;
+    /** The replies the range's posts gained that day; negative when more were taken back. */
     replies: number;
+    /** The reposts the range's posts gained that day; negative when more were taken back. */
     reposts: number;
 }

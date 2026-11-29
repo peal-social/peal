@@ -17,9 +17,9 @@ public class ListTest : BaseMockServerTest
               "slideshows": [
                 {
                   "aspect": "square",
-                  "createdAt": "createdAt",
+                  "createdAt": "2024-01-15T09:30:00.000Z",
                   "durationSeconds": "Infinity",
-                  "finishedAt": "finishedAt",
+                  "finishedAt": "2024-01-15T09:30:00.000Z",
                   "id": "id",
                   "imageMediaIds": [
                     "imageMediaIds",
@@ -28,15 +28,15 @@ public class ListTest : BaseMockServerTest
                   "mediaId": "mediaId",
                   "reason": "unavailable",
                   "sandbox": true,
-                  "startedAt": "startedAt",
+                  "startedAt": "2024-01-15T09:30:00.000Z",
                   "status": "queued",
                   "voiceoverMediaId": "voiceoverMediaId"
                 },
                 {
                   "aspect": "square",
-                  "createdAt": "createdAt",
+                  "createdAt": "2024-01-15T09:30:00.000Z",
                   "durationSeconds": "Infinity",
-                  "finishedAt": "finishedAt",
+                  "finishedAt": "2024-01-15T09:30:00.000Z",
                   "id": "id",
                   "imageMediaIds": [
                     "imageMediaIds",
@@ -45,7 +45,7 @@ public class ListTest : BaseMockServerTest
                   "mediaId": "mediaId",
                   "reason": "unavailable",
                   "sandbox": true,
-                  "startedAt": "startedAt",
+                  "startedAt": "2024-01-15T09:30:00.000Z",
                   "status": "queued",
                   "voiceoverMediaId": "voiceoverMediaId"
                 }
@@ -78,20 +78,20 @@ public class ListTest : BaseMockServerTest
             {
               "slideshows": [
                 {
-                  "aspect": "square",
-                  "createdAt": "createdAt",
-                  "durationSeconds": "Infinity",
-                  "finishedAt": "finishedAt",
-                  "id": "id",
+                  "aspect": "portrait",
+                  "createdAt": "2026-11-18T14:02:00.000Z",
+                  "durationSeconds": 8,
+                  "finishedAt": "2026-11-18T14:03:10.000Z",
+                  "id": "019a7f56-7f80-7b92-8da3-1e2f3a4b5c6d",
                   "imageMediaIds": [
-                    "imageMediaIds"
+                    "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+                    "019a6c91-2b3c-7d4e-9f50-6b7c8d9e0f12"
                   ],
-                  "mediaId": "mediaId",
-                  "reason": "unavailable",
-                  "sandbox": true,
-                  "startedAt": "startedAt",
-                  "status": "queued",
-                  "voiceoverMediaId": "voiceoverMediaId"
+                  "mediaId": "019a7f57-8091-7ca3-9eb4-2f3a4b5c6d7e",
+                  "sandbox": false,
+                  "startedAt": "2026-11-18T14:02:05.000Z",
+                  "status": "succeeded",
+                  "voiceoverMediaId": "019a6c92-3c4d-7e5f-a061-7c8d9e0f1a23"
                 }
               ]
             }

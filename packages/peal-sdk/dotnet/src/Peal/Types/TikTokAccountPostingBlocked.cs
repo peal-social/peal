@@ -11,6 +11,9 @@ public record TikTokAccountPostingBlocked : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// Why the creator cannot post now.
+    /// </summary>
     [JsonPropertyName("reason")]
     public required TikTokBlock Reason { get; set; }
 

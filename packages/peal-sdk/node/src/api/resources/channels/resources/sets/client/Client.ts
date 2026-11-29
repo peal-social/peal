@@ -99,8 +99,14 @@ export class SetsClient {
      *
      * @example
      *     await client.channels.sets.create({
-     *         channelIds: ["channelIds"],
-     *         name: "name"
+     *         channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
+     *         name: "Social",
+     *         options: [{
+     *                 channelId: "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+     *                 options: {
+     *                     platform: "mastodon"
+     *                 }
+     *             }]
      *     })
      */
     public create(request: Peal.ChannelSetDetails, requestOptions?: SetsClient.RequestOptions): core.HttpResponsePromise<Peal.ChannelSet> {
@@ -168,8 +174,14 @@ export class SetsClient {
      *     await client.channels.sets.update({
      *         channelSetId: "channelSetId",
      *         body: {
-     *             channelIds: ["channelIds"],
-     *             name: "name"
+     *             channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
+     *             name: "Social",
+     *             options: [{
+     *                     channelId: "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+     *                     options: {
+     *                         platform: "mastodon"
+     *                     }
+     *                 }]
      *         }
      *     })
      */

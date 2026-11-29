@@ -36,11 +36,17 @@ public final class PlatformCapabilitiesOptions {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The rules between the options.
+     */
     @JsonProperty("constraints")
     public List<OptionConstraint> getConstraints() {
         return constraints;
     }
 
+    /**
+     * @return The options a post takes there, field by field.
+     */
     @JsonProperty("fields")
     public List<FieldDescription> getFields() {
         return fields;
@@ -91,6 +97,9 @@ public final class PlatformCapabilitiesOptions {
             return this;
         }
 
+        /**
+         * <p>The rules between the options.</p>
+         */
         @JsonSetter(value = "constraints", nulls = Nulls.SKIP)
         public Builder constraints(List<OptionConstraint> constraints) {
             this.constraints.clear();
@@ -112,6 +121,9 @@ public final class PlatformCapabilitiesOptions {
             return this;
         }
 
+        /**
+         * <p>The options a post takes there, field by field.</p>
+         */
         @JsonSetter(value = "fields", nulls = Nulls.SKIP)
         public Builder fields(List<FieldDescription> fields) {
             this.fields.clear();

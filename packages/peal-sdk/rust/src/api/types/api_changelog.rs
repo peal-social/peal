@@ -1,7 +1,9 @@
 pub use crate::prelude::*;
 
+/// ApiChangelog
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ApiChangelog {
+    /// The API's releases, newest first.
     #[serde(default)]
     pub entries: Vec<ApiChangelogEntry>,
 }

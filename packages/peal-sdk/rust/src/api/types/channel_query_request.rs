@@ -3,13 +3,17 @@ pub use crate::prelude::*;
 /// Query parameters for channel
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ChannelQueryRequest {
+    /// The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub days: Option<String>,
+    /// The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from: Option<CalendarDay>,
+    /// The IANA time zone the days run in, such as Europe/Paris.
     #[serde(rename = "timeZone")]
     #[serde(default)]
     pub time_zone: String,
+    /// The range's last day, YYYY-MM-DD, included.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to: Option<CalendarDay>,
 }

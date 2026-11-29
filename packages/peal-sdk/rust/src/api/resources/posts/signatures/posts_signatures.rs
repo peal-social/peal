@@ -78,8 +78,10 @@ impl SignaturesClient {
     ///         .signatures
     ///         .create(
     ///             &SignatureDetails {
-    ///                 name: "name".to_string(),
-    ///                 text: "text".to_string(),
+    ///                 is_default: Some(true),
+    ///                 name: "Shop footer".to_string(),
+    ///                 scope: Some(SignatureScope::workspace()),
+    ///                 text: "Harbour Coffee, 12 Quay Street. Open daily from 7am.".to_string(),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -115,6 +117,7 @@ impl SignaturesClient {
     ///
     /// # Arguments
     ///
+    /// * `signature_id` - The signature's id, as `posts.signatures.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -139,8 +142,10 @@ impl SignaturesClient {
     ///         .update(
     ///             &"signatureId".to_string(),
     ///             &SignatureDetails {
-    ///                 name: "name".to_string(),
-    ///                 text: "text".to_string(),
+    ///                 is_default: Some(true),
+    ///                 name: "Shop footer".to_string(),
+    ///                 scope: Some(SignatureScope::workspace()),
+    ///                 text: "Harbour Coffee, 12 Quay Street. Open daily from 7am.".to_string(),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -176,6 +181,7 @@ impl SignaturesClient {
     ///
     /// # Arguments
     ///
+    /// * `signature_id` - The signature's id, as `posts.signatures.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

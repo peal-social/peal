@@ -1,18 +1,25 @@
 pub use crate::prelude::*;
 
+/// The rule cannot answer, for `reason`: its keywords are none, more than 10 or longer than 60 characters (`keywords`), its reply is empty (`emptyReply`), it answers on no channel of the inbox (`noChannel`: a post's rule needs a post that went out), or (`channels`) no channel can carry its reply, or it is too long for one that could: `channels` says, for each channel, why not; its private reply is empty (`emptyPrivateReply`), or (`privateReply`) no channel that answers can carry it, or it is too long for one that could: each channel's `privateReply` says why not. Nothing was started or changed.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct CommentRuleNotPossibleEncoded {
+    /// The kind of object, always `CommentRuleNotPossible`.
     #[serde(rename = "_tag")]
     pub tag: CommentRuleNotPossibleEncodedTag,
+    /// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
     #[serde(rename = "requestId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// For each channel of the rule, whether it can carry the reply and the private reply, and why not.
     #[serde(default)]
     pub channels: Vec<ChannelCommentRule>,
+    /// Why the rule cannot answer.
     pub reason: CommentRuleRefusal,
 }
 

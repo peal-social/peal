@@ -82,61 +82,97 @@ public final class NewPost {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.
+     */
     @JsonIgnore
     public Optional<String> getIdempotencyKey() {
         return idempotencyKey;
     }
 
+    /**
+     * @return How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
+     */
     @JsonIgnore
     public Optional<String> getWait() {
         return wait;
     }
 
+    /**
+     * @return True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).
+     */
     @JsonProperty("allowDuplicate")
     public Optional<Boolean> getAllowDuplicate() {
         return allowDuplicate;
     }
 
+    /**
+     * @return The ids of the channels it goes to, as <code>channels.list</code> answers them. One at least, unless <code>channelSets</code> names some, or <code>when</code> adds it to a queue, whose channels it then goes to.
+     */
     @JsonProperty("channelIds")
     public List<String> getChannelIds() {
         return channelIds;
     }
 
+    /**
+     * @return The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
+     */
     @JsonProperty("channelSets")
     public Optional<List<String>> getChannelSets() {
         return channelSets;
     }
 
+    /**
+     * @return What it says.
+     */
     @JsonProperty("content")
     public PostContent getContent() {
         return content;
     }
 
+    /**
+     * @return True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
+     */
     @JsonProperty("defaultSignatures")
     public Optional<Boolean> getDefaultSignatures() {
         return defaultSignatures;
     }
 
+    /**
+     * @return The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.
+     */
     @JsonProperty("options")
     public Optional<List<ChannelOptions>> getOptions() {
         return options;
     }
 
+    /**
+     * @return True to send its links shortened, where the server has short links (<code>links.status</code>): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, the post takes the workspace's default (<code>byDefault</code>) when it is made, and keeps it.
+     */
     @JsonProperty("shortenLinks")
     public Optional<Boolean> getShortenLinks() {
         return shortenLinks;
     }
 
+    /**
+     * @return The id of a signature of the workspace to put under its text on every channel, as <code>posts.signatures.list</code> answers it.
+     */
     @JsonProperty("signatureId")
     public Optional<String> getSignatureId() {
         return signatureId;
     }
 
+    /**
+     * @return The ids of the workspace's tags to file it under, 10 at most, each once. Left out, none.
+     */
     @JsonProperty("tagIds")
     public Optional<List<String>> getTagIds() {
         return tagIds;
     }
 
+    /**
+     * @return When it goes out.
+     */
     @JsonProperty("when")
     public PostTiming getWhen() {
         return when;
@@ -195,12 +231,18 @@ public final class NewPost {
     }
 
     public interface ContentStage {
+        /**
+         * <p>What it says.</p>
+         */
         WhenStage content(@NotNull PostContent content);
 
         Builder from(NewPost other);
     }
 
     public interface WhenStage {
+        /**
+         * <p>When it goes out.</p>
+         */
         _FinalStage when(@NotNull PostTiming when);
     }
 
@@ -211,44 +253,74 @@ public final class NewPost {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.</p>
+         */
         _FinalStage idempotencyKey(Optional<String> idempotencyKey);
 
         _FinalStage idempotencyKey(String idempotencyKey);
 
+        /**
+         * <p>How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.</p>
+         */
         _FinalStage wait(Optional<String> wait);
 
         _FinalStage wait(String wait);
 
+        /**
+         * <p>True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).</p>
+         */
         _FinalStage allowDuplicate(Optional<Boolean> allowDuplicate);
 
         _FinalStage allowDuplicate(Boolean allowDuplicate);
 
+        /**
+         * <p>The ids of the channels it goes to, as <code>channels.list</code> answers them. One at least, unless <code>channelSets</code> names some, or <code>when</code> adds it to a queue, whose channels it then goes to.</p>
+         */
         _FinalStage channelIds(List<String> channelIds);
 
         _FinalStage addChannelIds(String channelIds);
 
         _FinalStage addAllChannelIds(List<String> channelIds);
 
+        /**
+         * <p>The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.</p>
+         */
         _FinalStage channelSets(Optional<List<String>> channelSets);
 
         _FinalStage channelSets(List<String> channelSets);
 
+        /**
+         * <p>True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.</p>
+         */
         _FinalStage defaultSignatures(Optional<Boolean> defaultSignatures);
 
         _FinalStage defaultSignatures(Boolean defaultSignatures);
 
+        /**
+         * <p>The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.</p>
+         */
         _FinalStage options(Optional<List<ChannelOptions>> options);
 
         _FinalStage options(List<ChannelOptions> options);
 
+        /**
+         * <p>True to send its links shortened, where the server has short links (<code>links.status</code>): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, the post takes the workspace's default (<code>byDefault</code>) when it is made, and keeps it.</p>
+         */
         _FinalStage shortenLinks(Optional<Boolean> shortenLinks);
 
         _FinalStage shortenLinks(Boolean shortenLinks);
 
+        /**
+         * <p>The id of a signature of the workspace to put under its text on every channel, as <code>posts.signatures.list</code> answers it.</p>
+         */
         _FinalStage signatureId(Optional<String> signatureId);
 
         _FinalStage signatureId(String signatureId);
 
+        /**
+         * <p>The ids of the workspace's tags to file it under, 10 at most, each once. Left out, none.</p>
+         */
         _FinalStage tagIds(Optional<List<String>> tagIds);
 
         _FinalStage tagIds(List<String> tagIds);
@@ -301,6 +373,10 @@ public final class NewPost {
             return this;
         }
 
+        /**
+         * <p>What it says.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("content")
         public WhenStage content(@NotNull PostContent content) {
@@ -308,6 +384,10 @@ public final class NewPost {
             return this;
         }
 
+        /**
+         * <p>When it goes out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("when")
         public _FinalStage when(@NotNull PostTiming when) {
@@ -315,12 +395,19 @@ public final class NewPost {
             return this;
         }
 
+        /**
+         * <p>The ids of the workspace's tags to file it under, 10 at most, each once. Left out, none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage tagIds(List<String> tagIds) {
             this.tagIds = Optional.ofNullable(tagIds);
             return this;
         }
 
+        /**
+         * <p>The ids of the workspace's tags to file it under, 10 at most, each once. Left out, none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "tagIds", nulls = Nulls.SKIP)
         public _FinalStage tagIds(Optional<List<String>> tagIds) {
@@ -328,12 +415,19 @@ public final class NewPost {
             return this;
         }
 
+        /**
+         * <p>The id of a signature of the workspace to put under its text on every channel, as <code>posts.signatures.list</code> answers it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage signatureId(String signatureId) {
             this.signatureId = Optional.ofNullable(signatureId);
             return this;
         }
 
+        /**
+         * <p>The id of a signature of the workspace to put under its text on every channel, as <code>posts.signatures.list</code> answers it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "signatureId", nulls = Nulls.SKIP)
         public _FinalStage signatureId(Optional<String> signatureId) {
@@ -341,12 +435,19 @@ public final class NewPost {
             return this;
         }
 
+        /**
+         * <p>True to send its links shortened, where the server has short links (<code>links.status</code>): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, the post takes the workspace's default (<code>byDefault</code>) when it is made, and keeps it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage shortenLinks(Boolean shortenLinks) {
             this.shortenLinks = Optional.ofNullable(shortenLinks);
             return this;
         }
 
+        /**
+         * <p>True to send its links shortened, where the server has short links (<code>links.status</code>): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, the post takes the workspace's default (<code>byDefault</code>) when it is made, and keeps it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "shortenLinks", nulls = Nulls.SKIP)
         public _FinalStage shortenLinks(Optional<Boolean> shortenLinks) {
@@ -354,12 +455,19 @@ public final class NewPost {
             return this;
         }
 
+        /**
+         * <p>The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage options(List<ChannelOptions> options) {
             this.options = Optional.ofNullable(options);
             return this;
         }
 
+        /**
+         * <p>The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "options", nulls = Nulls.SKIP)
         public _FinalStage options(Optional<List<ChannelOptions>> options) {
@@ -367,12 +475,19 @@ public final class NewPost {
             return this;
         }
 
+        /**
+         * <p>True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage defaultSignatures(Boolean defaultSignatures) {
             this.defaultSignatures = Optional.ofNullable(defaultSignatures);
             return this;
         }
 
+        /**
+         * <p>True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "defaultSignatures", nulls = Nulls.SKIP)
         public _FinalStage defaultSignatures(Optional<Boolean> defaultSignatures) {
@@ -380,12 +495,19 @@ public final class NewPost {
             return this;
         }
 
+        /**
+         * <p>The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelSets(List<String> channelSets) {
             this.channelSets = Optional.ofNullable(channelSets);
             return this;
         }
 
+        /**
+         * <p>The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelSets", nulls = Nulls.SKIP)
         public _FinalStage channelSets(Optional<List<String>> channelSets) {
@@ -393,6 +515,10 @@ public final class NewPost {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels it goes to, as <code>channels.list</code> answers them. One at least, unless <code>channelSets</code> names some, or <code>when</code> adds it to a queue, whose channels it then goes to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllChannelIds(List<String> channelIds) {
             if (channelIds != null) {
@@ -401,12 +527,19 @@ public final class NewPost {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels it goes to, as <code>channels.list</code> answers them. One at least, unless <code>channelSets</code> names some, or <code>when</code> adds it to a queue, whose channels it then goes to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addChannelIds(String channelIds) {
             this.channelIds.add(channelIds);
             return this;
         }
 
+        /**
+         * <p>The ids of the channels it goes to, as <code>channels.list</code> answers them. One at least, unless <code>channelSets</code> names some, or <code>when</code> adds it to a queue, whose channels it then goes to.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelIds", nulls = Nulls.SKIP)
         public _FinalStage channelIds(List<String> channelIds) {
@@ -417,12 +550,19 @@ public final class NewPost {
             return this;
         }
 
+        /**
+         * <p>True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage allowDuplicate(Boolean allowDuplicate) {
             this.allowDuplicate = Optional.ofNullable(allowDuplicate);
             return this;
         }
 
+        /**
+         * <p>True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "allowDuplicate", nulls = Nulls.SKIP)
         public _FinalStage allowDuplicate(Optional<Boolean> allowDuplicate) {
@@ -430,12 +570,19 @@ public final class NewPost {
             return this;
         }
 
+        /**
+         * <p>How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage wait(String wait) {
             this.wait = Optional.ofNullable(wait);
             return this;
         }
 
+        /**
+         * <p>How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "wait", nulls = Nulls.SKIP)
         public _FinalStage wait(Optional<String> wait) {
@@ -443,12 +590,19 @@ public final class NewPost {
             return this;
         }
 
+        /**
+         * <p>Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage idempotencyKey(String idempotencyKey) {
             this.idempotencyKey = Optional.ofNullable(idempotencyKey);
             return this;
         }
 
+        /**
+         * <p>Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.</p>
+         */
         @java.lang.Override
         public _FinalStage idempotencyKey(Optional<String> idempotencyKey) {
             this.idempotencyKey = idempotencyKey;

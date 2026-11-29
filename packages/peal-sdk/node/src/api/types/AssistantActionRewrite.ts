@@ -3,5 +3,6 @@
 import * as Peal from "../index.js";
 
 export interface AssistantActionRewrite {
+    /** The tone to rewrite the post in. */
     tone: Peal.AssistantTone;
 }

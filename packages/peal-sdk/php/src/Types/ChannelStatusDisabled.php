@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class ChannelStatusDisabled extends JsonSerializableType
 {
     /**
-     * @var bool $refreshNeeded
+     * @var bool $refreshNeeded Whether the channel's token stopped working while it was off. When true, turning the channel back on asks to reconnect it.
      */
     #[JsonProperty('refreshNeeded')]
     public bool $refreshNeeded;

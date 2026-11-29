@@ -11,9 +11,15 @@ public record PollCapabilitiesDurationMinutes : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The longest a poll stays open, in minutes.
+    /// </summary>
     [JsonPropertyName("maximum")]
     public required int Maximum { get; set; }
 
+    /// <summary>
+    /// The shortest a poll stays open, in minutes.
+    /// </summary>
     [JsonPropertyName("minimum")]
     public required int Minimum { get; set; }
 

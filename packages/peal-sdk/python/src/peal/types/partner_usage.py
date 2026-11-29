@@ -8,9 +8,24 @@ from .partner_usage_day import PartnerUsageDay
 
 
 class PartnerUsage(UniversalBaseModel):
-    channels: int
-    days: typing.List[PartnerUsageDay]
-    workspaces: int
+    """
+    What a partner account holds now, and what it held each of the last 35 days.
+    """
+
+    channels: int = pydantic.Field()
+    """
+    How many channels are connected across the partner's workspaces and its home workspace, which one plan holds together.
+    """
+
+    days: typing.List[PartnerUsageDay] = pydantic.Field()
+    """
+    What the partner held at the end of each of the last 35 days.
+    """
+
+    workspaces: int = pydantic.Field()
+    """
+    How many workspaces the partner owns.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

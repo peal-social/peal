@@ -3,5 +3,6 @@
 import * as Peal from "../index.js";
 
 export interface MediaStatusUploaded {
+    /** Why the file is not ready yet. */
     probe: Peal.ProbeState;
 }

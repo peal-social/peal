@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A page of the workspace's boosts.
+ */
 export interface BoostPage {
+    /** The page's boosts, newest first, 50 at most. */
     boosts: Peal.Boost[];
+    /** Pass it as `cursor` for the next page; null on the last one. */
     nextCursor: string | null;
 }

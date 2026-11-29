@@ -3,6 +3,8 @@
 import * as Peal from "../index.js";
 
 export interface PostWarningXNotBilled {
+    /** The ids of its channels on X that the billing account cannot pay for now. */
     channelIds: string[];
+    /** Why, as UsageAllowanceReached says it. */
     reason: Peal.AllowanceReason;
 }

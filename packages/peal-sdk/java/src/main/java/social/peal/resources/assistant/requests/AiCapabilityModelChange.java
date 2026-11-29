@@ -35,11 +35,17 @@ public final class AiCapabilityModelChange {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The model the provider is asked for, on one line, 200 characters at most. Every use needs one (AiModelRequired otherwise) but <code>composition</code>, which takes none: its model is always <code>edit</code>.
+     */
     @JsonProperty("model")
     public Optional<String> getModel() {
         return model;
     }
 
+    /**
+     * @return A provider the workspace connected that offers this use.
+     */
     @JsonProperty("provider")
     public AiProvider getProvider() {
         return provider;
@@ -75,6 +81,9 @@ public final class AiCapabilityModelChange {
     }
 
     public interface ProviderStage {
+        /**
+         * <p>A provider the workspace connected that offers this use.</p>
+         */
         _FinalStage provider(@NotNull AiProvider provider);
 
         Builder from(AiCapabilityModelChange other);
@@ -87,6 +96,9 @@ public final class AiCapabilityModelChange {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The model the provider is asked for, on one line, 200 characters at most. Every use needs one (AiModelRequired otherwise) but <code>composition</code>, which takes none: its model is always <code>edit</code>.</p>
+         */
         _FinalStage model(Optional<String> model);
 
         _FinalStage model(String model);
@@ -109,6 +121,10 @@ public final class AiCapabilityModelChange {
             return this;
         }
 
+        /**
+         * <p>A provider the workspace connected that offers this use.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("provider")
         public _FinalStage provider(@NotNull AiProvider provider) {
@@ -116,12 +132,19 @@ public final class AiCapabilityModelChange {
             return this;
         }
 
+        /**
+         * <p>The model the provider is asked for, on one line, 200 characters at most. Every use needs one (AiModelRequired otherwise) but <code>composition</code>, which takes none: its model is always <code>edit</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage model(String model) {
             this.model = Optional.ofNullable(model);
             return this;
         }
 
+        /**
+         * <p>The model the provider is asked for, on one line, 200 characters at most. Every use needs one (AiModelRequired otherwise) but <code>composition</code>, which takes none: its model is always <code>edit</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "model", nulls = Nulls.SKIP)
         public _FinalStage model(Optional<String> model) {

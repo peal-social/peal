@@ -19,14 +19,14 @@ public class ProvidersTest : BaseMockServerTest
                   "keySet": true,
                   "keyUnreadable": true,
                   "provider": "anthropic",
-                  "updatedAt": "updatedAt"
+                  "updatedAt": "2024-01-15T09:30:00.000Z"
                 },
                 {
                   "baseUrl": "baseUrl",
                   "keySet": true,
                   "keyUnreadable": true,
                   "provider": "anthropic",
-                  "updatedAt": "updatedAt"
+                  "updatedAt": "2024-01-15T09:30:00.000Z"
                 }
               ]
             }
@@ -57,11 +57,11 @@ public class ProvidersTest : BaseMockServerTest
             {
               "providers": [
                 {
-                  "baseUrl": "baseUrl",
+                  "baseUrl": "https://ai.example.com/v1",
                   "keySet": true,
-                  "keyUnreadable": true,
-                  "provider": "anthropic",
-                  "updatedAt": "updatedAt"
+                  "keyUnreadable": false,
+                  "provider": "openai-compatible",
+                  "updatedAt": "2026-11-02T16:40:00.000Z"
                 }
               ]
             }

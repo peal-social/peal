@@ -7,5 +7,6 @@
  *     }
  */
 export interface GetAbilitiesCommentsRequest {
+    /** The id of the channel. */
     channelId: string;
 }

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Who sees a LinkedIn post. `public`: anyone. `connections`: the member's connections, for a member's profile. `loggedIn`: anyone signed in to LinkedIn.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum LinkedInVisibility {

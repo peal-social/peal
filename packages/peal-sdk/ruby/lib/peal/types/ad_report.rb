@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # An ad account's ads over a range of days of its calendar, with what each did.
     class AdReport < Internal::Types::Model
       field :account, -> { Peal::Types::AdAccount }, optional: false, nullable: false
 

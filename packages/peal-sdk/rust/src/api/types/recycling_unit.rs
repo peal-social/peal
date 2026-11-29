@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What a recycling interval counts in.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RecyclingUnit {

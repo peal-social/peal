@@ -69,7 +69,10 @@ public class RunTest : BaseMockServerTest
     public async Task MockServerTest_2()
     {
         const string requestJson = """
-            {}
+            {
+              "language": "en",
+              "regionCode": "US"
+            }
             """;
 
         const string mockResponse = """
@@ -102,7 +105,13 @@ public class RunTest : BaseMockServerTest
             );
 
         var response = await Client.Channels.Lookups.RunAsync(
-            new LookupInput { ChannelId = "channelId", Name = "name" }
+            new LookupInput
+            {
+                ChannelId = "channelId",
+                Name = "name",
+                Language = "en",
+                RegionCode = "US",
+            }
         );
         JsonAssert.AreEqual(response, mockResponse);
     }

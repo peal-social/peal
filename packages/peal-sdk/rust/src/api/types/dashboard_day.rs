@@ -1,21 +1,30 @@
 pub use crate::prelude::*;
 
+/// One day of a dashboard: what the range's posts gained (a count can go down), the followers of the channels Peal had read by then, added up, and the views and reach the platforms counted for the accounts that day (a UTC day), null where none tells them.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct DashboardDay {
+    /// The day, on the range's calendar.
     #[serde(default)]
     pub date: CalendarDay,
+    /// The followers of the channels Peal had read by then, added up; null where it had read none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub followers: Option<i64>,
+    /// The likes the range's posts gained that day; negative when more were taken back.
     #[serde(default)]
     pub likes: i64,
+    /// The quotes the range's posts gained that day; negative when more were taken back.
     #[serde(default)]
     pub quotes: i64,
+    /// The reach the platforms counted for the accounts that UTC day; null where no platform tells it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reach: Option<i64>,
+    /// The replies the range's posts gained that day; negative when more were taken back.
     #[serde(default)]
     pub replies: i64,
+    /// The reposts the range's posts gained that day; negative when more were taken back.
     #[serde(default)]
     pub reposts: i64,
+    /// The views the platforms counted for the accounts that UTC day; null where no platform tells it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub views: Option<i64>,
 }

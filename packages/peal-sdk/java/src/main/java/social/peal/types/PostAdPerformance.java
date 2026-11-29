@@ -40,16 +40,25 @@ public final class PostAdPerformance {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The post's boosts made through Peal.
+     */
     @JsonProperty("boosts")
     public List<Boost> getBoosts() {
         return boosts;
     }
 
+    /**
+     * @return The post's organic counts, one entry per channel it went out on. Empty for someone who may not read analytics.
+     */
     @JsonProperty("organic")
     public List<OrganicCounts> getOrganic() {
         return organic;
     }
 
+    /**
+     * @return What the ads that promote the post did, one entry per ad account, as amounts of different currencies never add.
+     */
     @JsonProperty("paid")
     public List<PostAdPerformancePaidItem> getPaid() {
         return paid;
@@ -103,6 +112,9 @@ public final class PostAdPerformance {
             return this;
         }
 
+        /**
+         * <p>The post's boosts made through Peal.</p>
+         */
         @JsonSetter(value = "boosts", nulls = Nulls.SKIP)
         public Builder boosts(List<Boost> boosts) {
             this.boosts.clear();
@@ -124,6 +136,9 @@ public final class PostAdPerformance {
             return this;
         }
 
+        /**
+         * <p>The post's organic counts, one entry per channel it went out on. Empty for someone who may not read analytics.</p>
+         */
         @JsonSetter(value = "organic", nulls = Nulls.SKIP)
         public Builder organic(List<OrganicCounts> organic) {
             this.organic.clear();
@@ -145,6 +160,9 @@ public final class PostAdPerformance {
             return this;
         }
 
+        /**
+         * <p>What the ads that promote the post did, one entry per ad account, as amounts of different currencies never add.</p>
+         */
         @JsonSetter(value = "paid", nulls = Nulls.SKIP)
         public Builder paid(List<PostAdPerformancePaidItem> paid) {
             this.paid.clear();

@@ -14,9 +14,21 @@ class TelegramOptions(UniversalBaseModel):
     """
 
     link_preview: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="linkPreview"), pydantic.Field(alias="linkPreview")
+        typing.Optional[bool],
+        FieldMetadata(alias="linkPreview"),
+        pydantic.Field(
+            alias="linkPreview",
+            description="False sends a text alone without its link's preview; a part with media shows none whatever it says. Left out, the preview is shown.",
+        ),
     ] = None
-    silent: typing.Optional[bool] = None
+    """
+    False sends a text alone without its link's preview; a part with media shows none whatever it says. Left out, the preview is shown.
+    """
+
+    silent: typing.Optional[bool] = pydantic.Field(default=None)
+    """
+    Sends the message with a notification that makes no sound.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

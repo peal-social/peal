@@ -1,10 +1,13 @@
 pub use crate::prelude::*;
 
+/// A delivery a call did not send again, and why.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct WebhookRedeliverySkipped {
+    /// The id of the delivery that was not sent again.
     #[serde(rename = "deliveryId")]
     #[serde(default)]
     pub delivery_id: String,
+    /// Why it was not sent again.
     pub reason: WebhookRedeliverySkip,
 }
 

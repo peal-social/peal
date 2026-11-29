@@ -11,6 +11,9 @@ public record AccountRestrictionVideoDuration : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The longest video the account may post, in milliseconds.
+    /// </summary>
     [JsonPropertyName("maximumMs")]
     public required int MaximumMs { get; set; }
 

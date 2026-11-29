@@ -3,11 +3,18 @@
 import * as Peal from "../index.js";
 
 export interface ContentViolationSideSumTooLarge {
+    /** The id of the channel it is about. */
     channelId: string;
+    /** The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel. */
     part?: number | undefined;
+    /** The channel's platform. */
     platform: Peal.Platform;
+    /** The id of the image or video it is about. */
     mediaId: string;
+    /** The file's height, in pixels. */
     height: number;
+    /** The file's width, in pixels. */
     width: number;
+    /** The most the platform takes for width plus height, in pixels. */
     maximum: number;
 }

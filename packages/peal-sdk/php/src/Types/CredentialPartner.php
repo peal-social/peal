@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * The partner account a partner key belongs to.
+ */
 class CredentialPartner extends JsonSerializableType
 {
     /**
-     * @var string $id
+     * @var string $id The partner account's id.
      */
     #[JsonProperty('id')]
     public string $id;
 
     /**
-     * @var string $name
+     * @var string $name The partner account's name.
      */
     #[JsonProperty('name')]
     public string $name;

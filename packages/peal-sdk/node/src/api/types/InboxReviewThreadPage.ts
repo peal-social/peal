@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A page of the locations that have reviews.
+ */
 export interface InboxReviewThreadPage {
+    /** The locations on this page. */
     items: Peal.InboxReviewThread[];
+    /** Pass it as `cursor` for the next page. Null on the last one. */
     nextCursor: string | null;
 }

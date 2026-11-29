@@ -6,10 +6,13 @@ use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 use Peal\Core\Types\ArrayType;
 
+/**
+ * The slide video jobs the workspace asked for.
+ */
 class Slideshows extends JsonSerializableType
 {
     /**
-     * @var array<Slideshow> $slideshows
+     * @var array<Slideshow> $slideshows The jobs, newest first, 50 at most.
      */
     #[JsonProperty('slideshows'), ArrayType([Slideshow::class])]
     public array $slideshows;

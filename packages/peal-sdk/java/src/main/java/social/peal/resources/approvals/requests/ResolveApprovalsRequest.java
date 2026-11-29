@@ -27,6 +27,9 @@ public final class ResolveApprovalsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return <code>true</code> resolves the thread, <code>false</code> reopens it.
+     */
     @JsonProperty("resolved")
     public boolean getResolved() {
         return resolved;
@@ -62,6 +65,9 @@ public final class ResolveApprovalsRequest {
     }
 
     public interface ResolvedStage {
+        /**
+         * <p><code>true</code> resolves the thread, <code>false</code> reopens it.</p>
+         */
         _FinalStage resolved(boolean resolved);
 
         Builder from(ResolveApprovalsRequest other);
@@ -89,6 +95,10 @@ public final class ResolveApprovalsRequest {
             return this;
         }
 
+        /**
+         * <p><code>true</code> resolves the thread, <code>false</code> reopens it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("resolved")
         public _FinalStage resolved(boolean resolved) {

@@ -1,8 +1,11 @@
 pub use crate::prelude::*;
 
+/// A tag's name and colour, as a member writes them.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct TagDetails {
+    /// The tag's colour.
     pub colour: TagColour,
+    /// The tag's name: 40 characters at most, on one line, with no spaces at either end. No other tag of the workspace may have it, whatever its case.
     #[serde(default)]
     pub name: String,
 }

@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 
 import { ArticleSiteStatusSchema } from "./articles.ts";
+import { InstantSchema } from "./instant.ts";
 import {
   ChannelPlatformSchema,
   PlatformSchema,
@@ -82,19 +83,33 @@ export type WebhookEventType = typeof WebhookEventTypeSchema.Type;
 /** The version of every event's `data` so far. */
 export const webhookEventVersion = 1;
 
-/**
- * A post on one of its channels. `platform` is null once the channel was
- * disconnected.
- */
+// A field that holds one of Peal's ids, a lowercase UUID.
+const id = (description: string) =>
+  Schema.String.annotate({ format: "uuid" }).annotateKey({ description });
+
+// The `type` of a payload, which tells what its `data` holds.
+const eventType = <Type extends string>(type: Type) =>
+  Schema.Literal(type).annotateKey({
+    description: "The event's type, which says what `data` holds.",
+  });
+
 export const WebhookTargetSchema = Schema.Struct({
-  channelId: Schema.String,
-  platform: Schema.NullOr(PlatformSchema),
-  targetId: Schema.String,
-}).annotate({ identifier: "WebhookTarget" });
+  channelId: id("The channel's id."),
+  platform: Schema.NullOr(PlatformSchema).annotateKey({
+    description:
+      "The channel's platform. Null once the channel was disconnected.",
+  }),
+  targetId: id(
+    "The id of the post on this channel, as the post's `targets` name it."
+  ),
+}).annotate({
+  description:
+    "A post on one of its channels. `platform` is null once the channel was disconnected.",
+  identifier: "WebhookTarget",
+});
 
 export type WebhookTarget = typeof WebhookTargetSchema.Type;
 
-/** Why a file is not ready: it was refused, or could not be probed. */
 export const MediaFailureReasonSchema = Schema.Literals([
   // The stored file is not the size, or the type, the upload declared.
   "sizeMismatch",
@@ -109,25 +124,31 @@ export const MediaFailureReasonSchema = Schema.Literals([
   "tooManyPages",
   // This server has no probe for the file's kind.
   "unavailable",
-]).annotate({ identifier: "MediaFailureReason" });
+]).annotate({
+  description:
+    "Why a file is not ready. `sizeMismatch`, `typeMismatch`: the stored file is not the size, or the type, the upload declared. `unreadable`, `timedOut`, `tooLarge`, `toolFailed`: the probe could not read it, took too long, was served more bytes than Peal stores, or could not run. `tooManyPages`: a PDF document of more pages than any platform shows. `unavailable`: this server has no probe for the file's kind.",
+  identifier: "MediaFailureReason",
+});
 
 export type MediaFailureReason = typeof MediaFailureReasonSchema.Type;
 
-/**
- * Who decided on a post's approval, by kind only: a member, someone without
- * an account who came through a review link, or an application.
- */
 export const WebhookReviewPartySchema = Schema.Literals([
   "member",
   "visitor",
   "application",
-]).annotate({ identifier: "WebhookReviewParty" });
+]).annotate({
+  description:
+    "Who decided on a post's approval, by kind only. `member`: a member of the workspace; `visitor`: someone without an account who came through a review link; `application`: an application, through the API.",
+  identifier: "WebhookReviewParty",
+});
 
 export type WebhookReviewParty = typeof WebhookReviewPartySchema.Type;
 
-const workspace = { workspaceId: Schema.String };
+const workspace = {
+  workspaceId: id("The id of the workspace the event happened in."),
+};
 
-const post = { ...workspace, postId: Schema.String };
+const post = { ...workspace, postId: id("The post's id.") };
 
 // One post on one channel, in the round it was sent: 1, and one more for
 // each repost.
@@ -139,120 +160,175 @@ const postOnChannel = {
   ...post,
   ...WebhookTargetSchema.fields,
   parts: Schema.optionalKey(
-    Schema.Struct({ count: Schema.Int, live: Schema.Int }).annotate({
+    Schema.Struct({
+      count: Schema.Int.annotateKey({
+        description:
+          "How many parts the post has on the channel: 1 for a post alone.",
+      }),
+      live: Schema.Int.annotateKey({
+        description:
+          "How many of those parts are live. A post of several parts stops at the first part that fails or has no confirmed outcome.",
+      }),
+    }).annotate({
+      description:
+        "How many parts a post has on one channel, and how many of them are live.",
       identifier: "WebhookTargetParts",
     })
-  ),
-  round: Schema.Int,
+  ).annotateKey({
+    description:
+      "How many parts the post has on the channel, and how many are live. Left out of events from before posts had parts.",
+  }),
+  round: Schema.Int.annotateKey({
+    description:
+      "The round the post was sent in: 1, and one more for each repost.",
+  }),
 };
 
 const channel = {
   ...workspace,
-  channelId: Schema.String,
-  platform: ChannelPlatformSchema,
+  channelId: id("The channel's id."),
+  platform: ChannelPlatformSchema.annotateKey({
+    description: "The channel's platform.",
+  }),
 };
 
-const media = { ...workspace, mediaId: Schema.String };
+const media = { ...workspace, mediaId: id("The file's id.") };
 
-// An article on its website's channel: `platform` is null once the
-// channel was disconnected.
 const article = {
   ...workspace,
-  articleId: Schema.String,
-  channelId: Schema.String,
-  platform: Schema.NullOr(SitePlatformSchema),
+  articleId: id("The article's id."),
+  channelId: id("The id of the website's channel."),
+  platform: Schema.NullOr(SitePlatformSchema).annotateKey({
+    description:
+      "The website's platform. Null once the channel was disconnected.",
+  }),
 };
 
-/** Where a post ended on one channel, once it has its result there. */
 export const WebhookSettledTargetStatusSchema = Schema.Literals([
   "published",
   "failed",
   "unconfirmed",
   "cancelled",
-]).annotate({ identifier: "WebhookSettledTargetStatus" });
+]).annotate({
+  description:
+    "Where a post ended on one channel, once it has its result there. `published`: it went live; `failed`: it did not go out; `unconfirmed`: whether it went live is not known; `cancelled`: it was taken off the channel before it went out.",
+  identifier: "WebhookSettledTargetStatus",
+});
 
 export type WebhookSettledTargetStatus =
   typeof WebhookSettledTargetStatusSchema.Type;
 
-/**
- * A post's result on one of its channels: `permalink` its address there
- * when it went live and the platform gave one, `failureReason` why it did
- * not when it failed.
- */
 export const WebhookFinishedTargetSchema = Schema.Struct({
   ...WebhookTargetSchema.fields,
-  failureReason: Schema.NullOr(FailureReasonSchema),
-  permalink: Schema.NullOr(Schema.String),
-  status: WebhookSettledTargetStatusSchema,
-}).annotate({ identifier: "WebhookFinishedTarget" });
+  failureReason: Schema.NullOr(FailureReasonSchema).annotateKey({
+    description:
+      "Why the post did not go out on the channel, when it failed. Null otherwise.",
+  }),
+  permalink: Schema.NullOr(Schema.String).annotateKey({
+    description:
+      "The post's address on the platform, when it went live and the platform gave one. Null otherwise.",
+  }),
+  status: WebhookSettledTargetStatusSchema.annotateKey({
+    description: "Where the post ended on the channel.",
+  }),
+}).annotate({
+  description: "A post's result on one of its channels.",
+  identifier: "WebhookFinishedTarget",
+});
 
 export type WebhookFinishedTarget = typeof WebhookFinishedTargetSchema.Type;
 
 // A comment under a post that went live on a channel, by ids.
 const comment = {
   ...post,
-  channelId: Schema.String,
-  commentId: Schema.String,
-  threadId: Schema.String,
+  channelId: id("The id of the channel the post went live on."),
+  commentId: id("The comment's id in Peal's inbox."),
+  threadId: id("The id of the inbox thread the comment belongs to."),
 };
 
 // A review of a location a channel posts as, by ids: never what it says,
 // nor who wrote it, which the receiver reads through the API.
 const review = {
   ...workspace,
-  channelId: Schema.String,
-  reviewId: Schema.String,
-  threadId: Schema.String,
+  channelId: id("The id of the channel that posts as the location."),
+  reviewId: id("The review's id in Peal's inbox."),
+  threadId: id("The id of the inbox thread the review belongs to."),
 };
 
 // A direct message, by ids: never what it says, nor who sent it, which
 // the receiver reads through the API.
 const directMessage = {
   ...workspace,
-  channelId: Schema.String,
-  conversationId: Schema.String,
+  channelId: id("The id of the channel whose account has the conversation."),
+  conversationId: id("The conversation's id in Peal's inbox."),
 };
 
-// What every payload holds beside its type and data: the event's id (also
-// the `webhook-id` header, the same on every delivery of the event), when
-// it happened, the version of its data, and, for an event of a workspace a
-// partner owns, the partner's own id for that workspace as it was then:
-// null when the partner gave none, and for any other workspace. `sample`
-// is true on a made-up event a member sent to try the endpoint with its
-// type, whose ids name nothing: never act on one.
+// What every payload holds beside its type and data.
 const envelope = {
-  id: Schema.String,
-  sample: Schema.optionalKey(Schema.Literal(true)),
-  timestamp: Schema.DateTimeUtc,
-  version: Schema.Literal(webhookEventVersion),
-  workspaceExternalId: Schema.NullOr(Schema.String),
+  id: id(
+    "The event's id, also sent as the `webhook-id` header. It is the same on every delivery of the event, so a receiver deduplicates on it."
+  ),
+  sample: Schema.optionalKey(Schema.Literal(true)).annotateKey({
+    description:
+      "`true` on a made-up event a member sent to try the endpoint with its type. Its ids name nothing: never act on one. Left out of real events.",
+  }),
+  timestamp: InstantSchema.annotateKey({
+    description: "When the event happened, in UTC (ISO 8601).",
+  }),
+  version: Schema.Literal(webhookEventVersion).annotateKey({
+    description: `The version of the event's \`data\`: ${String(webhookEventVersion)} so far.`,
+  }),
+  workspaceExternalId: Schema.NullOr(Schema.String).annotateKey({
+    description:
+      "For a workspace a partner owns, the partner's own id for it, as it was when the event happened. Null when the partner gave none, and for any other workspace.",
+  }),
 };
 
-// What every boost event tells: the boost, the post it promotes, the ad
-// account that pays, its budget and what it commits against the monthly
-// ceiling, in the account's minor units, its end, where it stands
-// (`state`, a boost state) and why when it failed (`reason`, a boost
-// failure reason). Never who it is shown to: read the boost for that.
+// What every boost event tells. Never who it is shown to: read the boost
+// for that.
 const boost = {
   ...post,
-  adAccountId: Schema.String,
-  boostId: Schema.String,
-  budget: Schema.Struct({
-    amount: Schema.Int,
-    kind: Schema.Literals(["total", "daily"]),
+  adAccountId: Schema.String.annotateKey({
+    description: "The id of the ad account that pays for the boost.",
   }),
-  committed: Schema.Int,
-  currency: Schema.String,
-  endsAt: Schema.DateTimeUtc,
-  reason: Schema.NullOr(Schema.String),
-  state: Schema.String,
+  boostId: id("The boost's id."),
+  budget: Schema.Struct({
+    amount: Schema.Int.annotateKey({
+      description: "The budget, in the ad account's minor units.",
+    }),
+    kind: Schema.Literals(["total", "daily"]).annotateKey({
+      description:
+        "`total`: the budget is for the whole boost; `daily`: it is spent each day.",
+    }),
+  }).annotateKey({ description: "The boost's budget." }),
+  committed: Schema.Int.annotateKey({
+    description:
+      "What the boost commits against the monthly ad spend ceiling, in the ad account's minor units.",
+  }),
+  currency: Schema.String.annotateKey({
+    description: "The ad account's currency, which its amounts are in.",
+  }),
+  endsAt: InstantSchema.annotateKey({
+    description: "When the boost ends, in UTC (ISO 8601).",
+  }),
+  reason: Schema.NullOr(Schema.String).annotateKey({
+    description:
+      "Why the boost failed, as a boost failure reason, when it failed. Null otherwise.",
+  }),
+  state: Schema.String.annotateKey({
+    description:
+      "Where the boost stands, as a boost state (`active`, `paused`).",
+  }),
 };
 
 const boostPayload = <Type extends string>(type: Type) =>
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct(boost),
-    type: Schema.Literal(type),
+    data: Schema.Struct(boost).annotateKey({
+      description:
+        "The boost, the post it promotes, the ad account that pays, its budget, its end and where it stands.",
+    }),
+    type: eventType(type),
   });
 
 const boostPayloads = [
@@ -266,322 +342,441 @@ const boostPayloads = [
   boostPayload("boost.budget_reached"),
 ] as const;
 
+// A payload's `data`: what the event tells, by ids.
+const data = <Fields extends Schema.Struct.Fields>(
+  description: string,
+  fields: Fields
+) => Schema.Struct(fields).annotateKey({ description });
+
+const permalink = Schema.NullOr(Schema.String).annotateKey({
+  description:
+    "Its address on the platform, when the platform gave one. Null otherwise.",
+});
+
+const failedAt = InstantSchema.annotateKey({
+  description: "When it failed, in UTC (ISO 8601).",
+});
+
+const changeCode = Schema.String.annotateKey({
+  description: "Why it failed, as the change's `code` says it.",
+});
+
+const part = Schema.Int.annotateKey({
+  description: "The part of the post, counted from 0.",
+});
+
+const replyId = id("The reply's id in Peal's inbox.");
+
+const receivedAt = Schema.String.annotateKey({
+  description: "When Peal read it, in UTC (ISO 8601).",
+});
+
+const repliedAt = Schema.String.annotateKey({
+  description: "When the reply went out, in UTC (ISO 8601).",
+});
+
+const by = WebhookReviewPartySchema.annotateKey({
+  description: "Who decided, by kind only.",
+});
+
 /**
  * The body of a webhook request: `type` names what happened, and tells what
  * `data` holds. Ids, states, codes, instants and permalinks, never what a
  * post says or shows: read it through the API.
  */
 export const WebhookPayloadSchema = Schema.Union([
-  // A post was scheduled, or moved to another time: it goes out at
-  // `scheduledAt`, chosen in `timeZone`, on `targets`.
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct({
-      ...post,
-      scheduledAt: Schema.DateTimeUtc,
-      targets: Schema.Array(WebhookTargetSchema),
-      timeZone: Schema.String,
-    }),
-    type: Schema.Literal("post.scheduled"),
+    data: data(
+      "A post was scheduled, or moved to another time: it goes out at `scheduledAt`, chosen in `timeZone`, on `targets`.",
+      {
+        ...post,
+        scheduledAt: InstantSchema.annotateKey({
+          description: "When the post goes out, in UTC (ISO 8601).",
+        }),
+        targets: Schema.Array(WebhookTargetSchema).annotateKey({
+          description: "The channels the post goes out on.",
+        }),
+        timeZone: Schema.String.annotateKey({
+          description:
+            "The time zone the time was chosen in, as an IANA name (`Europe/Paris`).",
+        }),
+      }
+    ),
+    type: eventType("post.scheduled"),
   }),
-  // A scheduled post, or one that waited for an approval, was taken back
-  // to draft.
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct(post),
-    type: Schema.Literal("post.unscheduled"),
+    data: data(
+      "A scheduled post, or one that waited for an approval, was taken back to draft.",
+      post
+    ),
+    type: eventType("post.unscheduled"),
   }),
-  // The post went live on the channel. `permalink` is its address on the
-  // platform, when the platform gave one, or the member who confirmed it.
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct({
+    data: data("The post went live on the channel.", {
       ...postOnChannel,
-      permalink: Schema.NullOr(Schema.String),
-      publishedAt: Schema.DateTimeUtc,
+      permalink: Schema.NullOr(Schema.String).annotateKey({
+        description:
+          "The post's address on the platform, when the platform gave one or the member who confirmed it did. Null otherwise.",
+      }),
+      publishedAt: InstantSchema.annotateKey({
+        description: "When the post went live, in UTC (ISO 8601).",
+      }),
     }),
-    type: Schema.Literal("post.published"),
+    type: eventType("post.published"),
   }),
-  // The post did not go out on the channel.
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct({
+    data: data("The post did not go out on the channel.", {
       ...postOnChannel,
-      failedAt: Schema.DateTimeUtc,
-      reason: FailureReasonSchema,
+      failedAt,
+      reason: FailureReasonSchema.annotateKey({
+        description: "Why the post did not go out.",
+      }),
     }),
-    type: Schema.Literal("post.failed"),
+    type: eventType("post.failed"),
   }),
-  // Whether the post went live on the channel is not known: someone checks
-  // the platform, then confirms or reposts it.
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct({
-      ...postOnChannel,
-      attemptedAt: Schema.DateTimeUtc,
-      reason: UnconfirmedReasonSchema,
-    }),
-    type: Schema.Literal("post.unconfirmed"),
+    data: data(
+      "Whether the post went live on the channel is not known: someone checks the platform, then confirms or reposts it.",
+      {
+        ...postOnChannel,
+        attemptedAt: InstantSchema.annotateKey({
+          description: "When Peal tried to post, in UTC (ISO 8601).",
+        }),
+        reason: UnconfirmedReasonSchema.annotateKey({
+          description: "Why Peal cannot tell whether the post went out.",
+        }),
+      }
+    ),
+    type: eventType("post.unconfirmed"),
   }),
-  // The post was cancelled: `targets` are the channels it will not go out
-  // on. A channel taken off a post that still goes out on its others is
-  // told alone, the post staying scheduled there.
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct({
+    data: data(
+      "The post was cancelled: `targets` are the channels it will not go out on. A channel taken off a post that still goes out on its others is told alone, and the post stays scheduled there.",
+      {
+        ...post,
+        cancelledAt: InstantSchema.annotateKey({
+          description: "When the post was cancelled, in UTC (ISO 8601).",
+        }),
+        scope: Schema.optionalKey(
+          Schema.Literals(["post", "target"])
+        ).annotateKey({
+          description:
+            "What was cancelled. `post`: the post, on the channels it had not reached; `target`: one channel taken off a post that still goes out on its others. Left out of events made before it was told, which are about the post.",
+        }),
+        targets: Schema.Array(WebhookTargetSchema).annotateKey({
+          description: "The channels the post will not go out on.",
+        }),
+      }
+    ),
+    type: eventType("post.cancelled"),
+  }),
+  Schema.Struct({
+    ...envelope,
+    data: data(
+      "Every channel of the post has its result in the latest round: `outcome` is what they add up to. Told again when a repost ends, and when a member's confirmation changes the outcome.",
+      {
+        ...post,
+        finishedAt: InstantSchema.annotateKey({
+          description:
+            "When the last channel had its result, in UTC (ISO 8601).",
+        }),
+        outcome: PostOutcomeSchema.annotateKey({
+          description: "What the channels' results add up to.",
+        }),
+        round: Schema.Int.annotateKey({
+          description:
+            "The round the results are of: 1, and one more for each repost.",
+        }),
+        targets: Schema.Array(WebhookFinishedTargetSchema).annotateKey({
+          description: "The post's result on each of its channels.",
+        }),
+      }
+    ),
+    type: eventType("post.finished"),
+  }),
+  Schema.Struct({
+    ...envelope,
+    data: data(
+      "Peal deleted every part of the post from the channel's platform, at a member's request. The post stays `published` in Peal, and its target has its `removedAt`.",
+      {
+        ...post,
+        ...WebhookTargetSchema.fields,
+        alreadyGone: Schema.Boolean.annotateKey({
+          description:
+            "`true` when the platform no longer had the post, deleted there before.",
+        }),
+        removedAt: InstantSchema.annotateKey({
+          description:
+            "When Peal deleted the post from the platform, in UTC (ISO 8601).",
+        }),
+      }
+    ),
+    type: eventType("post.unpublished"),
+  }),
+  Schema.Struct({
+    ...envelope,
+    data: data(
+      "Peal could not delete the post from the channel's platform. The post may still be there, and a member may ask again.",
+      {
+        ...post,
+        ...WebhookTargetSchema.fields,
+        code: changeCode,
+        failedAt,
+      }
+    ),
+    type: eventType("post.unpublish_failed"),
+  }),
+  Schema.Struct({
+    ...envelope,
+    data: data(
+      "Peal replaced the text of one part of the post on the channel's platform, at a member's request. That part's text on the channel is the new one in Peal too, and the target has its `editedAt`. The text itself is never sent: read the post.",
+      {
+        ...post,
+        ...WebhookTargetSchema.fields,
+        editedAt: InstantSchema.annotateKey({
+          description: "When the text was replaced, in UTC (ISO 8601).",
+        }),
+        part,
+      }
+    ),
+    type: eventType("post.edited"),
+  }),
+  Schema.Struct({
+    ...envelope,
+    data: data(
+      "Peal could not edit one part of the post on the channel's platform, and Peal's text is unchanged. The post most likely says what it said before; after `unavailable` or `rateLimited` an answer may have been lost, and the platform may show the new text. A member may ask again.",
+      {
+        ...post,
+        ...WebhookTargetSchema.fields,
+        code: Schema.String.annotateKey({
+          description:
+            "Why it failed, as the change's `code` says it: `postGone` when the platform no longer has the post.",
+        }),
+        failedAt,
+        part,
+      }
+    ),
+    type: eventType("post.edit_failed"),
+  }),
+  Schema.Struct({
+    ...envelope,
+    data: data(
+      "Someone asked for the post to go out, in a workspace that asks for approvals. It waits, and no `post.scheduled` is sent until it is approved.",
+      {
+        ...post,
+        scheduledAt: InstantSchema.annotateKey({
+          description: "When the post is asked to go out, in UTC (ISO 8601).",
+        }),
+      }
+    ),
+    type: eventType("post.approval_requested"),
+  }),
+  Schema.Struct({
+    ...envelope,
+    data: data("The post was approved.", {
       ...post,
-      cancelledAt: Schema.DateTimeUtc,
-      // What was cancelled: `post`, the post (on these channels: those it
-      // had not reached), or `target`, one channel taken off a post that
-      // still goes out on its others. Absent on an event made before it
-      // was told, which is about the post.
-      scope: Schema.optionalKey(Schema.Literals(["post", "target"])),
-      targets: Schema.Array(WebhookTargetSchema),
+      by,
+      late: Schema.Boolean.annotateKey({
+        description:
+          "`true` when the post's time had passed: it is a draft again, and no `post.scheduled` follows.",
+      }),
     }),
-    type: Schema.Literal("post.cancelled"),
-  }),
-  // Every channel of the post has its result, in its latest `round` (1,
-  // and one more for each repost): `outcome` is what they add up to. Told
-  // again when a repost ends, and when a member's confirmation changes the
-  // outcome.
-  Schema.Struct({
-    ...envelope,
-    data: Schema.Struct({
-      ...post,
-      finishedAt: Schema.DateTimeUtc,
-      outcome: PostOutcomeSchema,
-      round: Schema.Int,
-      targets: Schema.Array(WebhookFinishedTargetSchema),
-    }),
-    type: Schema.Literal("post.finished"),
-  }),
-  // Peal deleted the post from the channel's platform, every part of it,
-  // at a member's request: it stays `published` in Peal, with the
-  // target's `removedAt`. `alreadyGone` when the platform had it no
-  // longer, deleted there before.
-  Schema.Struct({
-    ...envelope,
-    data: Schema.Struct({
-      ...post,
-      ...WebhookTargetSchema.fields,
-      alreadyGone: Schema.Boolean,
-      removedAt: Schema.DateTimeUtc,
-    }),
-    type: Schema.Literal("post.unpublished"),
-  }),
-  // Peal could not delete the post from the channel's platform: `code`
-  // says why (as the change's `code`); the post may still be there, and a
-  // member may ask again.
-  Schema.Struct({
-    ...envelope,
-    data: Schema.Struct({
-      ...post,
-      ...WebhookTargetSchema.fields,
-      code: Schema.String,
-      failedAt: Schema.DateTimeUtc,
-    }),
-    type: Schema.Literal("post.unpublish_failed"),
-  }),
-  // Peal replaced the text of the post's part at `part` (from 0) on the
-  // channel's platform, at a member's request: that part's text on the
-  // channel is the new one in Peal too, and the target has its
-  // `editedAt`. The text itself is never sent: read the post.
-  Schema.Struct({
-    ...envelope,
-    data: Schema.Struct({
-      ...post,
-      ...WebhookTargetSchema.fields,
-      editedAt: Schema.DateTimeUtc,
-      part: Schema.Int,
-    }),
-    type: Schema.Literal("post.edited"),
-  }),
-  // Peal could not edit the post's part on the channel's platform: `code`
-  // says why (as the change's `code`, `postGone` when the platform no
-  // longer has it); Peal's text is unchanged, and the post most likely
-  // says what it said before (after `unavailable` or `rateLimited`, an
-  // answer may have been lost, and the platform may show the new text);
-  // a member may ask again.
-  Schema.Struct({
-    ...envelope,
-    data: Schema.Struct({
-      ...post,
-      ...WebhookTargetSchema.fields,
-      code: Schema.String,
-      failedAt: Schema.DateTimeUtc,
-      part: Schema.Int,
-    }),
-    type: Schema.Literal("post.edit_failed"),
-  }),
-  // Someone asked for the post to go out at `scheduledAt`, in a workspace
-  // that asks for approvals: it waits, and no `post.scheduled` is sent
-  // until it is approved.
-  Schema.Struct({
-    ...envelope,
-    data: Schema.Struct({ ...post, scheduledAt: Schema.DateTimeUtc }),
-    type: Schema.Literal("post.approval_requested"),
-  }),
-  // The post was approved. `late` when its time had passed: it is a draft
-  // again, and no `post.scheduled` follows.
-  Schema.Struct({
-    ...envelope,
-    data: Schema.Struct({
-      ...post,
-      by: WebhookReviewPartySchema,
-      late: Schema.Boolean,
-    }),
-    type: Schema.Literal("post.approved"),
-  }),
-  // Changes were asked for: the post is a draft again. What was asked is
-  // a comment, read through the API.
-  Schema.Struct({
-    ...envelope,
-    data: Schema.Struct({ ...post, by: WebhookReviewPartySchema }),
-    type: Schema.Literal("post.changes_requested"),
-  }),
-  // An account was connected, or, `reconnected`, a channel the workspace
-  // had was authorized again.
-  Schema.Struct({
-    ...envelope,
-    data: Schema.Struct({ ...channel, reconnected: Schema.Boolean }),
-    type: Schema.Literal("channel.connected"),
+    type: eventType("post.approved"),
   }),
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct(channel),
-    type: Schema.Literal("channel.disconnected"),
+    data: data(
+      "Changes were asked for, and the post is a draft again. What was asked is a comment, read through the API.",
+      { ...post, by }
+    ),
+    type: eventType("post.changes_requested"),
   }),
-  // The channel's authorization stopped working: nothing is posted there
-  // until someone reconnects it.
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct(channel),
-    type: Schema.Literal("channel.reconnect_needed"),
+    data: data(
+      "An account was connected, or a channel the workspace had was authorized again.",
+      {
+        ...channel,
+        reconnected: Schema.Boolean.annotateKey({
+          description:
+            "`true` when a channel the workspace had was authorized again.",
+        }),
+      }
+    ),
+    type: eventType("channel.connected"),
   }),
-  // A member turned the channel off: nothing is posted there until it is
-  // turned back on.
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct(channel),
-    type: Schema.Literal("channel.disabled"),
+    data: data("A channel was disconnected.", channel),
+    type: eventType("channel.disconnected"),
   }),
-  // A member turned the channel back on.
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct(channel),
-    type: Schema.Literal("channel.enabled"),
+    data: data(
+      "The channel's authorization stopped working: nothing is posted there until someone reconnects it.",
+      channel
+    ),
+    type: eventType("channel.reconnect_needed"),
   }),
-  // The channel's authorization cannot be renewed and ends at `expiresAt`:
-  // reconnect it before then, or nothing is posted there after. Told once
-  // per expiry.
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct({ ...channel, expiresAt: Schema.DateTimeUtc }),
-    type: Schema.Literal("channel.expiring"),
+    data: data(
+      "A member turned the channel off: nothing is posted there until it is turned back on.",
+      channel
+    ),
+    type: eventType("channel.disabled"),
   }),
-  // An article went to its website: `platformPostId` is its id there,
-  // `siteStatus` what the site made of it (published, a draft, or
-  // scheduled there). Never what it says.
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct({
+    data: data("A member turned the channel back on.", channel),
+    type: eventType("channel.enabled"),
+  }),
+  Schema.Struct({
+    ...envelope,
+    data: data(
+      "The channel's authorization cannot be renewed and ends at `expiresAt`: reconnect it before then, or nothing is posted there after. Told once per expiry.",
+      {
+        ...channel,
+        expiresAt: InstantSchema.annotateKey({
+          description:
+            "When the channel's authorization ends, in UTC (ISO 8601).",
+        }),
+      }
+    ),
+    type: eventType("channel.expiring"),
+  }),
+  Schema.Struct({
+    ...envelope,
+    data: data("An article went to its website. Never what it says.", {
       ...article,
-      permalink: Schema.NullOr(Schema.String),
-      platformPostId: Schema.String,
-      publishedAt: Schema.DateTimeUtc,
-      siteStatus: ArticleSiteStatusSchema,
+      permalink: Schema.NullOr(Schema.String).annotateKey({
+        description:
+          "The article's address on the website, when the site gave one. Null otherwise.",
+      }),
+      platformPostId: Schema.String.annotateKey({
+        description: "The article's id on the website.",
+      }),
+      publishedAt: InstantSchema.annotateKey({
+        description: "When the article went to the website, in UTC (ISO 8601).",
+      }),
+      siteStatus: ArticleSiteStatusSchema.annotateKey({
+        description:
+          "What the site made of the article: published, a draft, or scheduled there.",
+      }),
     }),
-    type: Schema.Literal("article.published"),
+    type: eventType("article.published"),
   }),
-  // The article did not go to its website: `reason` says why, `code` is
-  // the site's own when it gave one.
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct({
+    data: data("The article did not go to its website.", {
       ...article,
-      code: Schema.NullOr(Schema.String),
-      failedAt: Schema.DateTimeUtc,
-      reason: FailureReasonSchema,
+      code: Schema.NullOr(Schema.String).annotateKey({
+        description:
+          "The site's own error code, when it gave one. Null otherwise.",
+      }),
+      failedAt,
+      reason: FailureReasonSchema.annotateKey({
+        description: "Why the article did not go to the website.",
+      }),
     }),
-    type: Schema.Literal("article.failed"),
+    type: eventType("article.failed"),
   }),
-  // The file was probed, and can go in posts.
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct({ ...media, contentType: Schema.String }),
-    type: Schema.Literal("media.ready"),
-  }),
-  // The file was refused, or could not be probed.
-  Schema.Struct({
-    ...envelope,
-    data: Schema.Struct({ ...media, reason: MediaFailureReasonSchema }),
-    type: Schema.Literal("media.failed"),
-  }),
-  // Peal read a comment for the first time under a post that went live.
-  // Ids only: what it says and who wrote it are read through the API.
-  Schema.Struct({
-    ...envelope,
-    data: Schema.Struct({ ...comment, receivedAt: Schema.String }),
-    type: Schema.Literal("comment.received"),
-  }),
-  // A reply to the comment went out from Peal, as the channel's account.
-  Schema.Struct({
-    ...envelope,
-    data: Schema.Struct({
-      ...comment,
-      permalink: Schema.NullOr(Schema.String),
-      repliedAt: Schema.String,
-      replyId: Schema.String,
+    data: data("The file was probed, and can go in posts.", {
+      ...media,
+      contentType: Schema.String.annotateKey({
+        description: "The file's media type (`image/png`).",
+      }),
     }),
-    type: Schema.Literal("comment.replied"),
+    type: eventType("media.ready"),
   }),
-  // Peal read a review of a location for the first time. Ids only: its
-  // stars, what it says and who wrote it are read through the API.
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct({ ...review, receivedAt: Schema.String }),
-    type: Schema.Literal("review.received"),
+    data: data("The file was refused, or could not be probed.", {
+      ...media,
+      reason: MediaFailureReasonSchema.annotateKey({
+        description: "Why the file is not ready.",
+      }),
+    }),
+    type: eventType("media.failed"),
   }),
-  // A reply to the review went out from Peal, as the location.
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct({
+    data: data(
+      "Peal read a comment for the first time under a post that went live. Ids only: what it says and who wrote it are read through the API.",
+      { ...comment, receivedAt }
+    ),
+    type: eventType("comment.received"),
+  }),
+  Schema.Struct({
+    ...envelope,
+    data: data(
+      "A reply to the comment went out from Peal, as the channel's account.",
+      { ...comment, permalink, repliedAt, replyId }
+    ),
+    type: eventType("comment.replied"),
+  }),
+  Schema.Struct({
+    ...envelope,
+    data: data(
+      "Peal read a review of a location for the first time. Ids only: its stars, what it says and who wrote it are read through the API.",
+      { ...review, receivedAt }
+    ),
+    type: eventType("review.received"),
+  }),
+  Schema.Struct({
+    ...envelope,
+    data: data("A reply to the review went out from Peal, as the location.", {
       ...review,
-      repliedAt: Schema.String,
-      replyId: Schema.String,
+      repliedAt,
+      replyId,
     }),
-    type: Schema.Literal("review.replied"),
+    type: eventType("review.replied"),
   }),
-  // Peal read a direct message someone sent to a channel's account. Ids
-  // only: what it says and who sent it are read through the API.
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct({
-      ...directMessage,
-      messageId: Schema.String,
-      receivedAt: Schema.String,
-    }),
-    type: Schema.Literal("message.received"),
+    data: data(
+      "Peal read a direct message someone sent to a channel's account. Ids only: what it says and who sent it are read through the API.",
+      {
+        ...directMessage,
+        messageId: id("The message's id in Peal's inbox."),
+        receivedAt,
+      }
+    ),
+    type: eventType("message.received"),
   }),
-  // A direct message went out from Peal, as the channel's account.
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct({
-      ...directMessage,
-      messageId: Schema.String,
-      sentAt: Schema.String,
-    }),
-    type: Schema.Literal("message.sent"),
+    data: data(
+      "A direct message went out from Peal, as the channel's account.",
+      {
+        ...directMessage,
+        messageId: id("The message's id in Peal's inbox."),
+        sentAt: Schema.String.annotateKey({
+          description: "When the message went out, in UTC (ISO 8601).",
+        }),
+      }
+    ),
+    type: eventType("message.sent"),
   }),
   // A boost of a published post changed: it started, was paused, resumed
   // or stopped by a member, ended, failed, could not be confirmed, or
   // used its whole budget.
   ...boostPayloads,
-  // A member asked for a test event on the endpoint.
   Schema.Struct({
     ...envelope,
-    data: Schema.Struct({ ...workspace, endpointId: Schema.String }),
-    type: Schema.Literal("webhook.test"),
+    data: data("A member asked for a test event on the endpoint.", {
+      ...workspace,
+      endpointId: id("The id of the endpoint the test was sent to."),
+    }),
+    type: eventType("webhook.test"),
   }),
 ]).annotate({ identifier: "WebhookPayload" });
 

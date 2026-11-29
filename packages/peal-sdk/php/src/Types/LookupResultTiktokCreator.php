@@ -9,13 +9,13 @@ use Peal\Core\Types\ArrayType;
 class LookupResultTiktokCreator extends JsonSerializableType
 {
     /**
-     * @var array<TikTokAccount> $items
+     * @var array<TikTokAccount> $items The items of this page.
      */
     #[JsonProperty('items'), ArrayType([TikTokAccount::class])]
     public array $items;
 
     /**
-     * @var ?string $nextCursor
+     * @var ?string $nextCursor Pass it as `cursor` for the next page. Null on the last page.
      */
     #[JsonProperty('nextCursor')]
     public ?string $nextCursor;

@@ -15,14 +15,14 @@ public class GetTest : BaseMockServerTest
         const string mockResponse = """
             {
               "aspect": "square",
-              "createdAt": "createdAt",
+              "createdAt": "2024-01-15T09:30:00.000Z",
               "durationSeconds": 1,
-              "finishedAt": "finishedAt",
+              "finishedAt": "2024-01-15T09:30:00.000Z",
               "id": "id",
               "imageMediaId": "imageMediaId",
               "mediaId": "mediaId",
               "reason": "unavailable",
-              "startedAt": "startedAt",
+              "startedAt": "2024-01-15T09:30:00.000Z",
               "status": "queued"
             }
             """;
@@ -52,16 +52,15 @@ public class GetTest : BaseMockServerTest
     {
         const string mockResponse = """
             {
-              "aspect": "square",
-              "createdAt": "createdAt",
-              "durationSeconds": 1,
-              "finishedAt": "finishedAt",
-              "id": "id",
-              "imageMediaId": "imageMediaId",
-              "mediaId": "mediaId",
-              "reason": "unavailable",
-              "startedAt": "startedAt",
-              "status": "queued"
+              "aspect": "portrait",
+              "createdAt": "2026-11-06T09:00:00.000Z",
+              "durationSeconds": 8,
+              "finishedAt": "2026-11-06T09:03:41.000Z",
+              "id": "019a5f73-4a0d-7e95-b2c1-8d6e3f7a9b20",
+              "imageMediaId": "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+              "mediaId": "019a5f77-0c3e-7f12-a8d4-2b5c9e1f6a83",
+              "startedAt": "2026-11-06T09:00:02.000Z",
+              "status": "succeeded"
             }
             """;
 

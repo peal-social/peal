@@ -32,11 +32,17 @@ public final class ImportCellProblem {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The cell's column.
+     */
     @JsonProperty("column")
     public ImportColumn getColumn() {
         return column;
     }
 
+    /**
+     * @return <code>missing</code>: the row needs the cell, and it is empty. <code>invalid</code>: what it holds is not valid for its column.
+     */
     @JsonProperty("problem")
     public ImportCellProblemProblem getProblem() {
         return problem;
@@ -72,12 +78,18 @@ public final class ImportCellProblem {
     }
 
     public interface ColumnStage {
+        /**
+         * <p>The cell's column.</p>
+         */
         ProblemStage column(@NotNull ImportColumn column);
 
         Builder from(ImportCellProblem other);
     }
 
     public interface ProblemStage {
+        /**
+         * <p><code>missing</code>: the row needs the cell, and it is empty. <code>invalid</code>: what it holds is not valid for its column.</p>
+         */
         _FinalStage problem(@NotNull ImportCellProblemProblem problem);
     }
 
@@ -106,6 +118,10 @@ public final class ImportCellProblem {
             return this;
         }
 
+        /**
+         * <p>The cell's column.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("column")
         public ProblemStage column(@NotNull ImportColumn column) {
@@ -113,6 +129,10 @@ public final class ImportCellProblem {
             return this;
         }
 
+        /**
+         * <p><code>missing</code>: the row needs the cell, and it is empty. <code>invalid</code>: what it holds is not valid for its column.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("problem")
         public _FinalStage problem(@NotNull ImportCellProblemProblem problem) {

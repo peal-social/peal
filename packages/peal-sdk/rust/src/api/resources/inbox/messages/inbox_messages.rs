@@ -17,6 +17,10 @@ impl MessagesClient {
     ///
     /// # Arguments
     ///
+    /// * `channel_id` - Lists only the conversations of this channel.
+    /// * `cursor` - The `nextCursor` of the previous page, for the next one. Left out, the first page.
+    /// * `limit` - How many conversations to answer, from 1 to 100. 30 when left out.
+    /// * `unread` - `true` lists only the conversations someone wrote in since a member last read them.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -79,6 +83,9 @@ impl MessagesClient {
     ///
     /// # Arguments
     ///
+    /// * `conversation_id` - The id of the conversation, as `inbox.messages.listConversations` answers it.
+    /// * `cursor` - The `nextCursor` of the previous page, for older messages. Left out, the latest.
+    /// * `limit` - How many messages to answer, from 1 to 100. 100 when left out.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -141,6 +148,7 @@ impl MessagesClient {
     ///
     /// # Arguments
     ///
+    /// * `conversation_id` - The id of the conversation, as `inbox.messages.listConversations` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -165,7 +173,7 @@ impl MessagesClient {
     ///         .send(
     ///             &"conversationId".to_string(),
     ///             &NewInboxMessage {
-    ///                 text: "text".to_string(),
+    ///                 text: "Hi Alex, the order ships tomorrow.".to_string(),
     ///             },
     ///             None,
     ///         )
@@ -227,8 +235,9 @@ impl MessagesClient {
     ///         .messages
     ///         .send_private_reply(
     ///             &NewInboxPrivateReply {
-    ///                 comment_id: "commentId".to_string(),
-    ///                 text: "text".to_string(),
+    ///                 comment_id: "019a4c30-4e5f-7a57-9b6c-0d5e7f2a8b4c".to_string(),
+    ///                 text: "Thanks for asking. Here is the link: https://example.com/tasting"
+    ///                     .to_string(),
     ///             },
     ///             None,
     ///         )
@@ -263,6 +272,7 @@ impl MessagesClient {
     ///
     /// # Arguments
     ///
+    /// * `private_reply_id` - The id of the private reply.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -315,6 +325,7 @@ impl MessagesClient {
     ///
     /// # Arguments
     ///
+    /// * `private_reply_id` - The id of the private reply.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -376,6 +387,7 @@ impl MessagesClient {
     ///
     /// # Arguments
     ///
+    /// * `conversation_id` - The id of the conversation, as `inbox.messages.listConversations` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -484,6 +496,7 @@ impl MessagesClient {
     ///
     /// # Arguments
     ///
+    /// * `channel_id` - The id of the channel.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -565,7 +578,7 @@ impl MessagesClient {
     ///         .set_application(
     ///             &SetApplicationMessagesRequest {
     ///                 allowed: true,
-    ///                 client_id: "clientId".to_string(),
+    ///                 client_id: "example-assistant".to_string(),
     ///             },
     ///             None,
     ///         )
@@ -599,6 +612,7 @@ impl MessagesClient {
     ///
     /// # Arguments
     ///
+    /// * `message_id` - The id of the message sent from Peal, as a conversation's `sent` lists it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

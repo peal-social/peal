@@ -11,43 +11,155 @@ from .media_kind import MediaKind
 
 
 class MediaFormat(UniversalBaseModel):
+    """
+    What a platform takes of one file type. A limit that is null is one the platform does not have, or that Peal does not check.
+    """
+
     content_type: typing_extensions.Annotated[
-        MediaContentType, FieldMetadata(alias="contentType"), pydantic.Field(alias="contentType")
+        MediaContentType,
+        FieldMetadata(alias="contentType"),
+        pydantic.Field(alias="contentType", description="The file type these limits are for."),
     ]
-    kind: MediaKind
+    """
+    The file type these limits are for.
+    """
+
+    kind: MediaKind = pydantic.Field()
+    """
+    What kind of file the type is.
+    """
+
     max_aspect_ratio: typing_extensions.Annotated[
-        typing.Optional[float], FieldMetadata(alias="maxAspectRatio"), pydantic.Field(alias="maxAspectRatio")
+        typing.Optional[float],
+        FieldMetadata(alias="maxAspectRatio"),
+        pydantic.Field(
+            alias="maxAspectRatio",
+            description="The widest the file may be: its width divided by its height, the bound included. Null when Peal checks no such limit.",
+        ),
     ] = None
+    """
+    The widest the file may be: its width divided by its height, the bound included. Null when Peal checks no such limit.
+    """
+
     max_byte_size: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="maxByteSize"), pydantic.Field(alias="maxByteSize")
+        typing.Optional[int],
+        FieldMetadata(alias="maxByteSize"),
+        pydantic.Field(
+            alias="maxByteSize",
+            description="The largest the file may be, in bytes. Null when Peal checks no such limit.",
+        ),
     ] = None
+    """
+    The largest the file may be, in bytes. Null when Peal checks no such limit.
+    """
+
     max_duration_ms: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="maxDurationMs"), pydantic.Field(alias="maxDurationMs")
+        typing.Optional[int],
+        FieldMetadata(alias="maxDurationMs"),
+        pydantic.Field(
+            alias="maxDurationMs",
+            description="The longest the file may play, in milliseconds. Null when Peal checks no such limit.",
+        ),
     ] = None
+    """
+    The longest the file may play, in milliseconds. Null when Peal checks no such limit.
+    """
+
     max_media_with: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="maxMediaWith"), pydantic.Field(alias="maxMediaWith")
+        typing.Optional[int],
+        FieldMetadata(alias="maxMediaWith"),
+        pydantic.Field(
+            alias="maxMediaWith",
+            description="The most files a post holding a file of this type may show. Null when Peal checks no such limit.",
+        ),
     ] = None
+    """
+    The most files a post holding a file of this type may show. Null when Peal checks no such limit.
+    """
+
     max_pixels: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="maxPixels"), pydantic.Field(alias="maxPixels")
+        typing.Optional[int],
+        FieldMetadata(alias="maxPixels"),
+        pydantic.Field(
+            alias="maxPixels",
+            description="The most pixels the file may have: its width times its height. Null when Peal checks no such limit.",
+        ),
     ] = None
+    """
+    The most pixels the file may have: its width times its height. Null when Peal checks no such limit.
+    """
+
     max_side: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="maxSide"), pydantic.Field(alias="maxSide")
+        typing.Optional[int],
+        FieldMetadata(alias="maxSide"),
+        pydantic.Field(
+            alias="maxSide",
+            description="The most pixels each of the width and the height may have. Null when Peal checks no such limit.",
+        ),
     ] = None
+    """
+    The most pixels each of the width and the height may have. Null when Peal checks no such limit.
+    """
+
     max_side_sum: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="maxSideSum"), pydantic.Field(alias="maxSideSum")
+        typing.Optional[int],
+        FieldMetadata(alias="maxSideSum"),
+        pydantic.Field(
+            alias="maxSideSum",
+            description="The most pixels the width and the height may have together. Left out where the platform has no such limit.",
+        ),
     ] = None
+    """
+    The most pixels the width and the height may have together. Left out where the platform has no such limit.
+    """
+
     min_aspect_ratio: typing_extensions.Annotated[
-        typing.Optional[float], FieldMetadata(alias="minAspectRatio"), pydantic.Field(alias="minAspectRatio")
+        typing.Optional[float],
+        FieldMetadata(alias="minAspectRatio"),
+        pydantic.Field(
+            alias="minAspectRatio",
+            description="The tallest the file may be: its width divided by its height, the bound included. Null when Peal checks no such limit.",
+        ),
     ] = None
+    """
+    The tallest the file may be: its width divided by its height, the bound included. Null when Peal checks no such limit.
+    """
+
     min_byte_size: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="minByteSize"), pydantic.Field(alias="minByteSize")
+        typing.Optional[int],
+        FieldMetadata(alias="minByteSize"),
+        pydantic.Field(
+            alias="minByteSize",
+            description="The smallest the file may be, in bytes. Null when Peal checks no such limit.",
+        ),
     ] = None
+    """
+    The smallest the file may be, in bytes. Null when Peal checks no such limit.
+    """
+
     min_duration_ms: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="minDurationMs"), pydantic.Field(alias="minDurationMs")
+        typing.Optional[int],
+        FieldMetadata(alias="minDurationMs"),
+        pydantic.Field(
+            alias="minDurationMs",
+            description="The shortest the file may play, in milliseconds. Null when Peal checks no such limit.",
+        ),
     ] = None
+    """
+    The shortest the file may play, in milliseconds. Null when Peal checks no such limit.
+    """
+
     min_side: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="minSide"), pydantic.Field(alias="minSide")
+        typing.Optional[int],
+        FieldMetadata(alias="minSide"),
+        pydantic.Field(
+            alias="minSide",
+            description="The fewest pixels each of the width and the height may have. Null when Peal checks no such limit.",
+        ),
     ] = None
+    """
+    The fewest pixels each of the width and the height may have. Null when Peal checks no such limit.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

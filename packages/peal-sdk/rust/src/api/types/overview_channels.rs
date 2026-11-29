@@ -1,11 +1,15 @@
 pub use crate::prelude::*;
 
+/// A workspace's channels, those to reconnect, and those turned off, counted.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct OverviewChannels {
+    /// How many channels the workspace has connected.
     #[serde(default)]
     pub connected: i64,
+    /// How many of them are turned off.
     #[serde(default)]
     pub off: i64,
+    /// How many of them must be reconnected.
     #[serde(rename = "toReconnect")]
     #[serde(default)]
     pub to_reconnect: i64,

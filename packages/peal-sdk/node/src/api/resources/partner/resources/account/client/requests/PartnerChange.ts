@@ -2,11 +2,18 @@
 
 /**
  * @example
- *     {}
+ *     {
+ *         accentColor: "#1D4ED8",
+ *         returnOrigins: ["https://app.example.com"]
+ *     }
  */
 export interface PartnerChange {
+    /** The accent colour, as `#RRGGBB`, with at least 3:1 contrast against white and against `#FAFAF9`. Null removes it. */
     accentColor?: string | null;
+    /** The logo's HTTPS address, 2048 characters at most, shown from there on the hosted pages. Null removes it. */
     logoUrl?: string | null;
+    /** The partner's name, which its customers read on the hosted pages: from 1 to 80 characters. */
     name?: string;
+    /** The origins a hosted page may send a customer back to, 20 at most, in place of the whole list. Each is an origin as browsers write it (`https://app.example.com`). */
     returnOrigins?: string[];
 }

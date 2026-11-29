@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The reply says nothing, or is longer than its platform takes, counted as the platform counts. Nothing was sent.
     class ReplyInvalidEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::ReplyInvalidEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

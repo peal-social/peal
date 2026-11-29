@@ -8,7 +8,14 @@ from .target_options import TargetOptions
 
 
 class ChannelDefaults(UniversalBaseModel):
-    options: typing.Optional[TargetOptions] = None
+    """
+    The default options of a channel, which a workspace's new posts take there when they give none.
+    """
+
+    options: typing.Optional[TargetOptions] = pydantic.Field(default=None)
+    """
+    The options new posts take on the channel when they give none there. Null when the channel has none.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -43,21 +43,33 @@ public final class AssistantActionWrite {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The language to write in. Left out, the subject's own language.
+     */
     @JsonProperty("language")
     public Optional<TranslationLanguage> getLanguage() {
         return language;
     }
 
+    /**
+     * @return Whether the post shows images or videos: the text is then held to the platform's limit for a caption, where it sets one (Telegram: 1,024 characters rather than 4,096). False when left out.
+     */
     @JsonProperty("media")
     public Optional<Boolean> getMedia() {
         return media;
     }
 
+    /**
+     * @return The platform whose limits the post must fit. Left out, none.
+     */
     @JsonProperty("platform")
     public Optional<Platform> getPlatform() {
         return platform;
     }
 
+    /**
+     * @return The tone to write in, when one is wanted.
+     */
     @JsonProperty("tone")
     public Optional<AssistantTone> getTone() {
         return tone;
@@ -117,6 +129,9 @@ public final class AssistantActionWrite {
             return this;
         }
 
+        /**
+         * <p>The language to write in. Left out, the subject's own language.</p>
+         */
         @JsonSetter(value = "language", nulls = Nulls.SKIP)
         public Builder language(Optional<TranslationLanguage> language) {
             this.language = language;
@@ -128,6 +143,9 @@ public final class AssistantActionWrite {
             return this;
         }
 
+        /**
+         * <p>Whether the post shows images or videos: the text is then held to the platform's limit for a caption, where it sets one (Telegram: 1,024 characters rather than 4,096). False when left out.</p>
+         */
         @JsonSetter(value = "media", nulls = Nulls.SKIP)
         public Builder media(Optional<Boolean> media) {
             this.media = media;
@@ -139,6 +157,9 @@ public final class AssistantActionWrite {
             return this;
         }
 
+        /**
+         * <p>The platform whose limits the post must fit. Left out, none.</p>
+         */
         @JsonSetter(value = "platform", nulls = Nulls.SKIP)
         public Builder platform(Optional<Platform> platform) {
             this.platform = platform;
@@ -150,6 +171,9 @@ public final class AssistantActionWrite {
             return this;
         }
 
+        /**
+         * <p>The tone to write in, when one is wanted.</p>
+         */
         @JsonSetter(value = "tone", nulls = Nulls.SKIP)
         public Builder tone(Optional<AssistantTone> tone) {
             this.tone = tone;

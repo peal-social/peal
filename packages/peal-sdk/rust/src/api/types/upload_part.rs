@@ -1,13 +1,17 @@
 pub use crate::prelude::*;
 
+/// One part of a file uploaded in parts, with its exact size.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct UploadPart {
+    /// The part's exact size, in bytes.
     #[serde(rename = "byteSize")]
     #[serde(default)]
     pub byte_size: i64,
+    /// The part's number, from 1. Part n holds the file's bytes from `(n - 1) × partSize`.
     #[serde(rename = "partNumber")]
     #[serde(default)]
     pub part_number: i64,
+    /// The request that sends this part.
     pub request: SignedRequest,
 }
 

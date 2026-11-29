@@ -38,11 +38,17 @@ public final class AdAuditPage {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The page's entries, newest first, 100 at most.
+     */
     @JsonProperty("entries")
     public List<AdAuditEntry> getEntries() {
         return entries;
     }
 
+    /**
+     * @return Pass it as <code>cursor</code> for the next page; null on the last one.
+     */
     @JsonIgnore
     public Optional<String> getNextCursor() {
         if (nextCursor == null) {
@@ -102,6 +108,9 @@ public final class AdAuditPage {
             return this;
         }
 
+        /**
+         * <p>The page's entries, newest first, 100 at most.</p>
+         */
         @JsonSetter(value = "entries", nulls = Nulls.SKIP)
         public Builder entries(List<AdAuditEntry> entries) {
             this.entries.clear();
@@ -123,6 +132,9 @@ public final class AdAuditPage {
             return this;
         }
 
+        /**
+         * <p>Pass it as <code>cursor</code> for the next page; null on the last one.</p>
+         */
         @JsonSetter(value = "nextCursor", nulls = Nulls.SKIP)
         public Builder nextCursor(Optional<String> nextCursor) {
             this.nextCursor = nextCursor;

@@ -41,16 +41,25 @@ public final class NewCustomerWorkspace {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.
+     */
     @JsonIgnore
     public Optional<String> getIdempotencyKey() {
         return idempotencyKey;
     }
 
+    /**
+     * @return The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. None when left out.
+     */
     @JsonProperty("externalId")
     public Optional<String> getExternalId() {
         return externalId;
     }
 
+    /**
+     * @return The workspace's name, from 1 to 120 characters.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
@@ -88,6 +97,9 @@ public final class NewCustomerWorkspace {
     }
 
     public interface NameStage {
+        /**
+         * <p>The workspace's name, from 1 to 120 characters.</p>
+         */
         _FinalStage name(@NotNull String name);
 
         Builder from(NewCustomerWorkspace other);
@@ -100,10 +112,16 @@ public final class NewCustomerWorkspace {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.</p>
+         */
         _FinalStage idempotencyKey(Optional<String> idempotencyKey);
 
         _FinalStage idempotencyKey(String idempotencyKey);
 
+        /**
+         * <p>The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. None when left out.</p>
+         */
         _FinalStage externalId(Optional<String> externalId);
 
         _FinalStage externalId(String externalId);
@@ -129,6 +147,10 @@ public final class NewCustomerWorkspace {
             return this;
         }
 
+        /**
+         * <p>The workspace's name, from 1 to 120 characters.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public _FinalStage name(@NotNull String name) {
@@ -136,12 +158,19 @@ public final class NewCustomerWorkspace {
             return this;
         }
 
+        /**
+         * <p>The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. None when left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage externalId(String externalId) {
             this.externalId = Optional.ofNullable(externalId);
             return this;
         }
 
+        /**
+         * <p>The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. None when left out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "externalId", nulls = Nulls.SKIP)
         public _FinalStage externalId(Optional<String> externalId) {
@@ -149,12 +178,19 @@ public final class NewCustomerWorkspace {
             return this;
         }
 
+        /**
+         * <p>Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage idempotencyKey(String idempotencyKey) {
             this.idempotencyKey = Optional.ofNullable(idempotencyKey);
             return this;
         }
 
+        /**
+         * <p>Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.</p>
+         */
         @java.lang.Override
         public _FinalStage idempotencyKey(Optional<String> idempotencyKey) {
             this.idempotencyKey = idempotencyKey;

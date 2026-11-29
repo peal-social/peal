@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A location's reviews whole: the reviews, the replies sent from Peal, and what its channel can do.
     class InboxReviewThreadDetail < Internal::Types::Model
       field :abilities, -> { Peal::Types::InboxReviewAbilities }, optional: false, nullable: false
 

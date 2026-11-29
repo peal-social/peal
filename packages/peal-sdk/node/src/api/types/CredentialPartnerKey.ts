@@ -3,11 +3,18 @@
 import * as Peal from "../index.js";
 
 export interface CredentialPartnerKey {
+    /** When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked. */
     expiresAt: string | null;
+    /** The key's id. */
     id: string;
+    /** The key's name. */
     name: string;
+    /** The partner account the key belongs to. */
     partner: Peal.CredentialPartner;
+    /** What the key may do in each workspace its partner owns. */
     permissions: Peal.Permission[];
+    /** What the key may do over the partner's workspaces. */
     scopes: Peal.PartnerScope[];
+    /** The key's first characters, to tell keys apart. */
     start: string;
 }

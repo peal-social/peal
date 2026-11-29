@@ -110,8 +110,8 @@ class InvitationsClient
      * ```php
      * $client->workspace->invitations->create(
      *     new NewInvitation([
-     *         'email' => 'email',
-     *         'role' => Role::Owner->value,
+     *         'email' => 'sam@example.com',
+     *         'role' => Role::Editor->value,
      *     ]),
      * );
      * ```
@@ -173,7 +173,7 @@ class InvitationsClient
      * );
      * ```
      *
-     * @param string $invitationId
+     * @param string $invitationId The invitation's id, as `workspace.invitations.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

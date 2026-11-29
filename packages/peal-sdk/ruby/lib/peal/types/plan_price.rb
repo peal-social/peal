@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A paid plan's prices, in cents of `Billing.currency`, excluding VAT.
     class PlanPrice < Internal::Types::Model
       field :month, -> { Integer }, optional: false, nullable: false
 

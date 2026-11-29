@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a slide video cannot be composed as asked. `imageNotFound`: a slide names no ready image of the workspace's library. `imageNotSupported`: a slide's image is not a JPEG or a PNG. `voiceoverNotFound`: `voiceoverMediaId` names no ready audio file of the library whose length is known. `tooLong`: the slides would last longer than a slide video may. `voiceoverTooLong`, `voiceoverTooShort`: fitted to the voice-over, each slide would last longer, or less, than a slide may. For an edit: `editInvalid`, the composition service's schema refuses it, it has merge fields, or it names a file at an address other than the library's (`peal:media/<mediaId>`) or, for a font, Google's font files; `mediaNotFound`, a library file it names is not ready; `mediaNotSupported`, a library file is of a kind its asset cannot take; `editTooLong`, a clip ends too late; `editTooLarge`, too many tracks or clips; `outputNotSupported`, it asks for an output Peal does not render. New reasons join the end of the list.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SlideshowRejection {

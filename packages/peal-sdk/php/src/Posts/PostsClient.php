@@ -11,6 +11,7 @@ use Peal\Posts\Requests\CalendarPostsRequest;
 use Peal\Types\Post;
 use Peal\Exceptions\PealException;
 use Peal\Exceptions\PealApiException;
+use Peal\Core\Json\JsonSerializer;
 use Peal\Core\Json\JsonApiRequest;
 use Peal\Environments;
 use Peal\Core\Client\HttpMethod;
@@ -101,8 +102,8 @@ class PostsClient
      * ```php
      * $client->posts->calendar(
      *     new CalendarPostsRequest([
-     *         'from' => 'from',
-     *         'to' => 'to',
+     *         'from' => new DateTime('2024-01-15T09:30:00Z'),
+     *         'to' => new DateTime('2024-01-15T09:30:00Z'),
      *     ]),
      * );
      * ```
@@ -124,8 +125,8 @@ class PostsClient
     {
         $options = array_merge($this->options, $options ?? []);
         $query = [];
-        $query['from'] = $request->from;
-        $query['to'] = $request->to;
+        $query['from'] = JsonSerializer::serializeDateTime($request->from);
+        $query['to'] = JsonSerializer::serializeDateTime($request->to);
         try {
             $response = $this->client->sendRequest(
                 new JsonApiRequest(
@@ -196,7 +197,7 @@ class PostsClient
             $query['cursor'] = $request->cursor;
         }
         if ($request->from != null) {
-            $query['from'] = $request->from;
+            $query['from'] = JsonSerializer::serializeDateTime($request->from);
         }
         if ($request->limit != null) {
             $query['limit'] = $request->limit;
@@ -226,7 +227,7 @@ class PostsClient
             $query['tagId'] = $request->tagId;
         }
         if ($request->to != null) {
-            $query['to'] = $request->to;
+            $query['to'] = JsonSerializer::serializeDateTime($request->to);
         }
         try {
             $response = $this->client->sendRequest(
@@ -266,13 +267,32 @@ class PostsClient
      * $client->posts->create(
      *     new NewPost([
      *         'channelIds' => [
-     *             'channelIds',
+     *             '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+     *             '019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45',
      *         ],
      *         'content' => new PostContent([
+     *             'followUps' => [
+     *                 new PostPart([
+     *                     'delaySeconds' => 1,
+     *                     'media' => [
+     *                         new MediaAttachment([
+     *                             'altText' => 'altText',
+     *                             'mediaId' => 'mediaId',
+     *                         ]),
+     *                     ],
+     *                     'overrides' => [
+     *                         new TextOverride([
+     *                             'channelId' => 'channelId',
+     *                             'text' => 'text',
+     *                         ]),
+     *                     ],
+     *                     'text' => 'text',
+     *                 ]),
+     *             ],
      *             'media' => [
      *                 new MediaAttachment([
-     *                     'altText' => 'altText',
-     *                     'mediaId' => 'mediaId',
+     *                     'altText' => 'A cup of coffee on a wooden counter',
+     *                     'mediaId' => '019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01',
      *                 ]),
      *             ],
      *             'overrides' => [
@@ -281,9 +301,15 @@ class PostsClient
      *                     'text' => 'text',
      *                 ]),
      *             ],
-     *             'text' => 'text',
+     *             'text' => 'Our winter blend is back on Friday. Come early for a free tasting! #coffee',
      *         ]),
-     *         'when' => PostTiming::now(new PostTimingNow([])),
+     *         'tagIds' => [
+     *             '019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03',
+     *         ],
+     *         'when' => PostTiming::at(new PostTimingAt([
+     *             'at' => new DateTime('2024-01-15T09:30:00Z'),
+     *             'timeZone' => 'timeZone',
+     *         ])),
      *     ]),
      * );
      * ```
@@ -355,13 +381,32 @@ class PostsClient
      *         'posts' => [
      *             new BulkPost([
      *                 'channelIds' => [
-     *                     'channelIds',
+     *                     '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+     *                     '019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45',
      *                 ],
      *                 'content' => new PostContent([
+     *                     'followUps' => [
+     *                         new PostPart([
+     *                             'delaySeconds' => 1,
+     *                             'media' => [
+     *                                 new MediaAttachment([
+     *                                     'altText' => 'altText',
+     *                                     'mediaId' => 'mediaId',
+     *                                 ]),
+     *                             ],
+     *                             'overrides' => [
+     *                                 new TextOverride([
+     *                                     'channelId' => 'channelId',
+     *                                     'text' => 'text',
+     *                                 ]),
+     *                             ],
+     *                             'text' => 'text',
+     *                         ]),
+     *                     ],
      *                     'media' => [
      *                         new MediaAttachment([
-     *                             'altText' => 'altText',
-     *                             'mediaId' => 'mediaId',
+     *                             'altText' => 'A cup of coffee on a wooden counter',
+     *                             'mediaId' => '019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01',
      *                         ]),
      *                     ],
      *                     'overrides' => [
@@ -370,9 +415,63 @@ class PostsClient
      *                             'text' => 'text',
      *                         ]),
      *                     ],
-     *                     'text' => 'text',
+     *                     'text' => 'Our winter blend is back on Friday. Come early for a free tasting! #coffee',
      *                 ]),
-     *                 'when' => PostTiming::now(new PostTimingNow([])),
+     *                 'tagIds' => [
+     *                     '019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03',
+     *                 ],
+     *                 'when' => PostTiming::at(new PostTimingAt([
+     *                     'at' => new DateTime('2024-01-15T09:30:00Z'),
+     *                     'timeZone' => 'timeZone',
+     *                 ])),
+     *                 'idempotencyKey' => 'winter-blend-friday',
+     *             ]),
+     *             new BulkPost([
+     *                 'channelIds' => [
+     *                     '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+     *                     '019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45',
+     *                 ],
+     *                 'content' => new PostContent([
+     *                     'followUps' => [
+     *                         new PostPart([
+     *                             'delaySeconds' => 1,
+     *                             'media' => [
+     *                                 new MediaAttachment([
+     *                                     'altText' => 'altText',
+     *                                     'mediaId' => 'mediaId',
+     *                                 ]),
+     *                             ],
+     *                             'overrides' => [
+     *                                 new TextOverride([
+     *                                     'channelId' => 'channelId',
+     *                                     'text' => 'text',
+     *                                 ]),
+     *                             ],
+     *                             'text' => 'text',
+     *                         ]),
+     *                     ],
+     *                     'media' => [
+     *                         new MediaAttachment([
+     *                             'altText' => 'A cup of coffee on a wooden counter',
+     *                             'mediaId' => '019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01',
+     *                         ]),
+     *                     ],
+     *                     'overrides' => [
+     *                         new TextOverride([
+     *                             'channelId' => 'channelId',
+     *                             'text' => 'text',
+     *                         ]),
+     *                     ],
+     *                     'text' => 'Our winter blend is back on Friday. Come early for a free tasting! #coffee',
+     *                 ]),
+     *                 'tagIds' => [
+     *                     '019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03',
+     *                 ],
+     *                 'when' => PostTiming::at(new PostTimingAt([
+     *                     'at' => new DateTime('2024-01-15T09:30:00Z'),
+     *                     'timeZone' => 'timeZone',
+     *                 ])),
+     *                 'idempotencyKey' => 'winter-blend-saturday',
      *             ]),
      *         ],
      *     ]),
@@ -438,7 +537,12 @@ class PostsClient
      * ```php
      * $client->posts->import(
      *     new PostImport([
-     *         'csv' => 'csv',
+     *         'csv' => <<<'EOT'
+     * text,channels,at,time_zone
+     * "Winter blend is back, come early!",019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34,2026-11-20 09:00,Europe/London
+     *
+     * EOT,
+     *         'dryRun' => true,
      *     ]),
      * );
      * ```
@@ -503,13 +607,32 @@ class PostsClient
      * $client->posts->validate(
      *     new PostToValidate([
      *         'channelIds' => [
-     *             'channelIds',
+     *             '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+     *             '019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45',
      *         ],
      *         'content' => new PostContent([
+     *             'followUps' => [
+     *                 new PostPart([
+     *                     'delaySeconds' => 1,
+     *                     'media' => [
+     *                         new MediaAttachment([
+     *                             'altText' => 'altText',
+     *                             'mediaId' => 'mediaId',
+     *                         ]),
+     *                     ],
+     *                     'overrides' => [
+     *                         new TextOverride([
+     *                             'channelId' => 'channelId',
+     *                             'text' => 'text',
+     *                         ]),
+     *                     ],
+     *                     'text' => 'text',
+     *                 ]),
+     *             ],
      *             'media' => [
      *                 new MediaAttachment([
-     *                     'altText' => 'altText',
-     *                     'mediaId' => 'mediaId',
+     *                     'altText' => 'A cup of coffee on a wooden counter',
+     *                     'mediaId' => '019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01',
      *                 ]),
      *             ],
      *             'overrides' => [
@@ -518,8 +641,12 @@ class PostsClient
      *                     'text' => 'text',
      *                 ]),
      *             ],
-     *             'text' => 'text',
+     *             'text' => 'Our winter blend is back on Friday. Come early for a free tasting! #coffee',
      *         ]),
+     *         'when' => PostTiming::at(new PostTimingAt([
+     *             'at' => new DateTime('2024-01-15T09:30:00Z'),
+     *             'timeZone' => 'timeZone',
+     *         ])),
      *     ]),
      * );
      * ```
@@ -581,7 +708,7 @@ class PostsClient
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The post's id, as `posts.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -636,9 +763,27 @@ class PostsClient
      *     new UpdatePostsRequest([
      *         'body' => new PostDraft([
      *             'channelIds' => [
-     *                 'channelIds',
+     *                 '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
      *             ],
      *             'content' => new PostContent([
+     *                 'followUps' => [
+     *                     new PostPart([
+     *                         'delaySeconds' => 1,
+     *                         'media' => [
+     *                             new MediaAttachment([
+     *                                 'altText' => 'altText',
+     *                                 'mediaId' => 'mediaId',
+     *                             ]),
+     *                         ],
+     *                         'overrides' => [
+     *                             new TextOverride([
+     *                                 'channelId' => 'channelId',
+     *                                 'text' => 'text',
+     *                             ]),
+     *                         ],
+     *                         'text' => 'text',
+     *                     ]),
+     *                 ],
      *                 'media' => [
      *                     new MediaAttachment([
      *                         'altText' => 'altText',
@@ -651,14 +796,14 @@ class PostsClient
      *                         'text' => 'text',
      *                     ]),
      *                 ],
-     *                 'text' => 'text',
+     *                 'text' => 'Draft: our opening hours over the holidays.',
      *             ]),
      *         ]),
      *     ]),
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The post's id, as `posts.list` answers it.
      * @param UpdatePostsRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -716,7 +861,7 @@ class PostsClient
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The post's id, as `posts.list` answers it.
      * @param OutcomePostsRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -777,7 +922,7 @@ class PostsClient
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The post's id, as `posts.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -831,13 +976,13 @@ class PostsClient
      *     'postId',
      *     new PostTags([
      *         'tagIds' => [
-     *             'tagIds',
+     *             '019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03',
      *         ],
      *     ]),
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The post's id, as `posts.list` answers it.
      * @param PostTags $request
      * @param ?array{
      *   baseUrl?: string,
@@ -894,7 +1039,7 @@ class PostsClient
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The post's id, as `posts.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -948,16 +1093,17 @@ class PostsClient
      * $client->posts->schedule(
      *     'postId',
      *     new SchedulePost([
-     *         'at' => 'at',
+     *         'at' => new DateTime('2026-11-20T09:00:00Z'),
      *         'channelIds' => [
-     *             'channelIds',
+     *             '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+     *             '019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45',
      *         ],
-     *         'timeZone' => 'timeZone',
+     *         'timeZone' => 'Europe/London',
      *     ]),
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The post's id, as `posts.list` answers it.
      * @param SchedulePost $request
      * @param ?array{
      *   baseUrl?: string,
@@ -1014,14 +1160,14 @@ class PostsClient
      *     'postId',
      *     new ReschedulePostsRequest([
      *         'body' => new PostSchedule([
-     *             'at' => 'at',
-     *             'timeZone' => 'timeZone',
+     *             'at' => new DateTime('2026-11-20T09:00:00Z'),
+     *             'timeZone' => 'Europe/London',
      *         ]),
      *     ]),
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The post's id, as `posts.list` answers it.
      * @param ReschedulePostsRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -1076,11 +1222,13 @@ class PostsClient
      * ```php
      * $client->posts->enqueue(
      *     'postId',
-     *     new QueuePost([]),
+     *     new QueuePost([
+     *         'queueId' => '019a5a12-3b4c-7d5e-8f60-7a8b9c0d1e2f',
+     *     ]),
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The post's id, as `posts.list` answers it.
      * @param QueuePost $request
      * @param ?array{
      *   baseUrl?: string,
@@ -1138,7 +1286,7 @@ class PostsClient
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The post's id, as `posts.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -1195,8 +1343,8 @@ class PostsClient
      * );
      * ```
      *
-     * @param string $postId
-     * @param string $targetId
+     * @param string $postId The post's id, as `posts.list` answers it.
+     * @param string $targetId The id of the post's target on one channel, from the post's `targets`.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -1253,8 +1401,8 @@ class PostsClient
      * );
      * ```
      *
-     * @param string $postId
-     * @param string $targetId
+     * @param string $postId The post's id, as `posts.list` answers it.
+     * @param string $targetId The id of the post's target on one channel, from the post's `targets`.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -1315,8 +1463,8 @@ class PostsClient
      * );
      * ```
      *
-     * @param string $postId
-     * @param string $targetId
+     * @param string $postId The post's id, as `posts.list` answers it.
+     * @param string $targetId The id of the post's target on one channel, from the post's `targets`.
      * @param ConfirmPostsRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -1375,8 +1523,8 @@ class PostsClient
      * );
      * ```
      *
-     * @param string $postId
-     * @param string $targetId
+     * @param string $postId The post's id, as `posts.list` answers it.
+     * @param string $targetId The id of the post's target on one channel, from the post's `targets`.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -1434,8 +1582,8 @@ class PostsClient
      * );
      * ```
      *
-     * @param string $postId
-     * @param string $targetId
+     * @param string $postId The post's id, as `posts.list` answers it.
+     * @param string $targetId The id of the post's target on one channel, from the post's `targets`.
      * @param UnpublishTargetPostsRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -1496,13 +1644,14 @@ class PostsClient
      *     'postId',
      *     'targetId',
      *     new LivePostEdit([
-     *         'text' => 'text',
+     *         'part' => 0,
+     *         'text' => 'Our winter blend is back on Friday. Free tasting from 8am! #coffee',
      *     ]),
      * );
      * ```
      *
-     * @param string $postId
-     * @param string $targetId
+     * @param string $postId The post's id, as `posts.list` answers it.
+     * @param string $targetId The id of the post's target on one channel, from the post's `targets`.
      * @param LivePostEdit $request
      * @param ?array{
      *   baseUrl?: string,
@@ -1565,7 +1714,7 @@ class PostsClient
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The post's id, as `posts.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -1621,7 +1770,7 @@ class PostsClient
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The post's id, as `posts.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -1676,7 +1825,7 @@ class PostsClient
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The post's id, as `posts.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

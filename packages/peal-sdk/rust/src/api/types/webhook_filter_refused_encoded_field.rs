@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// The filter refused.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum WebhookFilterRefusedEncodedField {

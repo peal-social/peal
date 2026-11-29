@@ -11,6 +11,9 @@ public record PostTimingQueue : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The id of the queue, as `automations.queues.list` answers it. Left out, the workspace's default queue.
+    /// </summary>
     [JsonPropertyName("queueId")]
     public string? QueueId { get; set; }
 

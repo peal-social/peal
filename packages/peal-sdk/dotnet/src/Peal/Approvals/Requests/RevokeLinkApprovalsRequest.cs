@@ -6,6 +6,9 @@ namespace Peal;
 [Serializable]
 public record RevokeLinkApprovalsRequest
 {
+    /// <summary>
+    /// The id of the review link.
+    /// </summary>
     [JsonIgnore]
     public required string LinkId { get; set; }
 

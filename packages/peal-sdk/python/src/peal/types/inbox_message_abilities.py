@@ -8,8 +8,19 @@ from .inbox_ability_standing import InboxAbilityStanding
 
 
 class InboxMessageAbilities(UniversalBaseModel):
-    read: InboxAbilityStanding
-    send: InboxAbilityStanding
+    """
+    What a channel can do with its direct messages: read its conversations, and answer one.
+    """
+
+    read: InboxAbilityStanding = pydantic.Field()
+    """
+    Whether Peal can read the channel's conversations.
+    """
+
+    send: InboxAbilityStanding = pydantic.Field()
+    """
+    Whether the account can answer a conversation from Peal.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

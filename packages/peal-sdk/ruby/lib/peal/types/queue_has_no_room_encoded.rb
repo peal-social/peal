@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The queue `queueId` has no slot for the post: it has no slot at all (`noSlots`), or every slot of the year to come
+    # is taken (`full`). Add slots to the queue, or choose a time. Nothing was made or moved.
     class QueueHasNoRoomEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::QueueHasNoRoomEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

@@ -69,10 +69,13 @@ class ApiKeysClient:
         Parameters
         ----------
         name : str
+            The key's name, from 1 to 32 characters.
 
         permissions : typing.Sequence[Permission]
+            What the key may do: one permission at least, and at most what the member creating it may do.
 
         expires_in_days : typing.Optional[int]
+            How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -80,7 +83,7 @@ class ApiKeysClient:
         Returns
         -------
         CreatedApiKey
-            CreatedApiKey
+            A new API key, with its secret, which is shown this once.
 
         Examples
         --------
@@ -91,8 +94,9 @@ class ApiKeysClient:
             token="YOUR_TOKEN",
         )
         client.workspace.api_keys.create(
-            name="name",
-            permissions=["activity:read"],
+            expires_in_days=90,
+            name="Order desk sync",
+            permissions=["post:read", "post:create", "post:schedule"],
         )
         """
         _response = self._raw_client.create(
@@ -107,6 +111,7 @@ class ApiKeysClient:
         Parameters
         ----------
         api_key_id : str
+            The key's id, as `workspace.apiKeys.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -195,10 +200,13 @@ class AsyncApiKeysClient:
         Parameters
         ----------
         name : str
+            The key's name, from 1 to 32 characters.
 
         permissions : typing.Sequence[Permission]
+            What the key may do: one permission at least, and at most what the member creating it may do.
 
         expires_in_days : typing.Optional[int]
+            How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -206,7 +214,7 @@ class AsyncApiKeysClient:
         Returns
         -------
         CreatedApiKey
-            CreatedApiKey
+            A new API key, with its secret, which is shown this once.
 
         Examples
         --------
@@ -222,8 +230,9 @@ class AsyncApiKeysClient:
 
         async def main() -> None:
             await client.workspace.api_keys.create(
-                name="name",
-                permissions=["activity:read"],
+                expires_in_days=90,
+                name="Order desk sync",
+                permissions=["post:read", "post:create", "post:schedule"],
             )
 
 
@@ -241,6 +250,7 @@ class AsyncApiKeysClient:
         Parameters
         ----------
         api_key_id : str
+            The key's id, as `workspace.apiKeys.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.

@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What a CSV import came to.
+ */
 export interface ImportResult {
+    /** How many posts it made, or answered again from an earlier request. */
     created: number;
+    /** Whether it only checked the file. */
     dryRun: boolean;
+    /** One result per row, in the file's order. */
     rows: Peal.ImportRowResult[];
 }

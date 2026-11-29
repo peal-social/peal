@@ -23,7 +23,7 @@ public class DescribeTest : BaseMockServerTest
               "byteSize": 1000000,
               "codec": "codec",
               "contentType": "image/gif",
-              "createdAt": "createdAt",
+              "createdAt": "2024-01-15T09:30:00.000Z",
               "dimensions": {
                 "height": 1,
                 "width": 1
@@ -36,7 +36,7 @@ public class DescribeTest : BaseMockServerTest
               "status": {
                 "_tag": "pending"
               },
-              "updatedAt": "updatedAt",
+              "updatedAt": "2024-01-15T09:30:00.000Z",
               "url": "url"
             }
             """;
@@ -67,31 +67,30 @@ public class DescribeTest : BaseMockServerTest
     public async Task MockServerTest_2()
     {
         const string requestJson = """
-            {}
+            {
+              "altText": "A barista pouring milk into a flat white on a wooden counter."
+            }
             """;
 
         const string mockResponse = """
             {
-              "aiGenerated": true,
-              "altText": "altText",
-              "byteSize": 1000000,
-              "codec": "codec",
-              "contentType": "image/gif",
-              "createdAt": "createdAt",
+              "aiGenerated": false,
+              "altText": "A barista pouring milk into a flat white on a wooden counter.",
+              "byteSize": 482133,
+              "contentType": "image/jpeg",
+              "createdAt": "2026-11-03T10:12:00.000Z",
               "dimensions": {
-                "height": 1,
-                "width": 1
+                "height": 1350,
+                "width": 1080
               },
-              "durationMs": 1,
-              "fileName": "fileName",
-              "id": "id",
+              "fileName": "flat-white.jpg",
+              "id": "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
               "kind": "image",
-              "pageCount": 1,
               "status": {
-                "_tag": "pending"
+                "_tag": "ready"
               },
-              "updatedAt": "updatedAt",
-              "url": "url"
+              "updatedAt": "2026-11-03T10:12:04.000Z",
+              "url": "https://media.example.com/media/019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52.jpg?signature=synthetic"
             }
             """;
 
@@ -112,7 +111,11 @@ public class DescribeTest : BaseMockServerTest
             );
 
         var response = await Client.Media.DescribeAsync(
-            new MediaDescription { MediaId = "mediaId", AltText = null }
+            new MediaDescription
+            {
+                MediaId = "mediaId",
+                AltText = "A barista pouring milk into a flat white on a wooden counter.",
+            }
         );
         JsonAssert.AreEqual(response, mockResponse);
     }

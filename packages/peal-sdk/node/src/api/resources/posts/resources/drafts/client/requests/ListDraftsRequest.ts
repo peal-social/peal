@@ -5,6 +5,8 @@
  *     {}
  */
 export interface ListDraftsRequest {
+    /** Where the page starts: the `nextCursor` of the page before. Left out, the first page. */
     cursor?: string;
+    /** How many drafts to answer, from 1 to 50. 20 when left out. */
     limit?: string;
 }

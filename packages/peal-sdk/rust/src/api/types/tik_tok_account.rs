@@ -1,8 +1,11 @@
 pub use crate::prelude::*;
 
+/// A TikTok channel's creator, as the composer shows them.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TikTokAccount {
+    /// Whether the creator can post now: `ready` with their settings, or `blocked` with the reason.
     pub posting: TikTokAccountPosting,
+    /// Whether this server can post photos to TikTok, which TikTok takes only from an address verified for the server's app.
     #[serde(rename = "takesPhotos")]
     #[serde(default)]
     pub takes_photos: bool,

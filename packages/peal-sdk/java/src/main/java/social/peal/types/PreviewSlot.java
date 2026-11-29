@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -24,23 +25,29 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = PreviewSlot.Builder.class)
 public final class PreviewSlot {
-    private final String at;
+    private final OffsetDateTime at;
 
     private final Optional<String> postId;
 
     private final Map<String, Object> additionalProperties;
 
-    private PreviewSlot(String at, Optional<String> postId, Map<String, Object> additionalProperties) {
+    private PreviewSlot(OffsetDateTime at, Optional<String> postId, Map<String, Object> additionalProperties) {
         this.at = at;
         this.postId = postId;
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When the slot comes, in UTC (ISO 8601).
+     */
     @JsonProperty("at")
-    public String getAt() {
+    public OffsetDateTime getAt() {
         return at;
     }
 
+    /**
+     * @return The id of the post that holds the slot. Null while it is free.
+     */
     @JsonIgnore
     public Optional<String> getPostId() {
         if (postId == null) {
@@ -85,7 +92,10 @@ public final class PreviewSlot {
     }
 
     public interface AtStage {
-        _FinalStage at(@NotNull String at);
+        /**
+         * <p>When the slot comes, in UTC (ISO 8601).</p>
+         */
+        _FinalStage at(@NotNull OffsetDateTime at);
 
         Builder from(PreviewSlot other);
     }
@@ -97,6 +107,9 @@ public final class PreviewSlot {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The id of the post that holds the slot. Null while it is free.</p>
+         */
         _FinalStage postId(Optional<String> postId);
 
         _FinalStage postId(String postId);
@@ -106,7 +119,7 @@ public final class PreviewSlot {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements AtStage, _FinalStage {
-        private String at;
+        private OffsetDateTime at;
 
         private Optional<String> postId = Optional.empty();
 
@@ -121,13 +134,21 @@ public final class PreviewSlot {
             return this;
         }
 
+        /**
+         * <p>When the slot comes, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("at")
-        public _FinalStage at(@NotNull String at) {
+        public _FinalStage at(@NotNull OffsetDateTime at) {
             this.at = Objects.requireNonNull(at, "at must not be null");
             return this;
         }
 
+        /**
+         * <p>The id of the post that holds the slot. Null while it is free.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage postId(Nullable<String> postId) {
             if (postId.isNull()) {
@@ -140,12 +161,19 @@ public final class PreviewSlot {
             return this;
         }
 
+        /**
+         * <p>The id of the post that holds the slot. Null while it is free.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage postId(String postId) {
             this.postId = Optional.ofNullable(postId);
             return this;
         }
 
+        /**
+         * <p>The id of the post that holds the slot. Null while it is free.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "postId", nulls = Nulls.SKIP)
         public _FinalStage postId(Optional<String> postId) {

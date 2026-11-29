@@ -13,6 +13,7 @@ var (
 )
 
 type ListLookupsRequest struct {
+	// The channel's id, as `channels.list` answers it.
 	ChannelID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -47,13 +48,21 @@ var (
 )
 
 type LookupInput struct {
-	ChannelID  string  `json:"-" url:"-"`
-	Name       string  `json:"-" url:"-"`
-	BoardID    *string `json:"boardId,omitempty" url:"-"`
-	Cursor     *string `json:"cursor,omitempty" url:"-"`
-	Language   *string `json:"language,omitempty" url:"-"`
-	Limit      *int    `json:"limit,omitempty" url:"-"`
+	// The channel's id, as `channels.list` answers it.
+	ChannelID string `json:"-" url:"-"`
+	// The lookup's name, as `channels.lookups.list` answers it.
+	Name string `json:"-" url:"-"`
+	// The id of the Pinterest board whose sections are listed, as `pinterestBoards` answers it: digits. `pinterestBoardSections` needs it.
+	BoardID *string `json:"boardId,omitempty" url:"-"`
+	// The page to read, as the page before named it in `nextCursor`. 512 characters at most. Left out, the first page.
+	Cursor *string `json:"cursor,omitempty" url:"-"`
+	// The language titles come in, as a BCP 47 tag such as "fr" or "pt-BR".
+	Language *string `json:"language,omitempty" url:"-"`
+	// How many items a page holds, from 1 to 50. 25 when left out.
+	Limit *int `json:"limit,omitempty" url:"-"`
+	// A country, as two capital letters (ISO 3166-1 alpha-2). "US" when left out.
 	RegionCode *string `json:"regionCode,omitempty" url:"-"`
+	// The name in a LinkedIn page's address (linkedin.com/company/<name>): 1 to 100 characters, without spaces, /, ? or #.
 	VanityName *string `json:"vanityName,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

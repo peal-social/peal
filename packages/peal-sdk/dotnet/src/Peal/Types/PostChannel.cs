@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A channel a page's posts go to, and its platform.
+/// </summary>
 [Serializable]
 public record PostChannel : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record PostChannel : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The channel's id, as `channels.list` answers it.
+    /// </summary>
     [JsonPropertyName("channelId")]
     public required string ChannelId { get; set; }
 
+    /// <summary>
+    /// The channel's platform.
+    /// </summary>
     [JsonPropertyName("platform")]
     public required Platform Platform { get; set; }
 

@@ -3,12 +3,16 @@ pub use crate::prelude::*;
 /// Query parameters for list
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct MediaListQueryRequest {
+    /// The `nextCursor` of the previous page, for the next one. Left out, the first page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
+    /// Only media of this kind. Left out, every kind.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<MediaKind>,
+    /// How many media to answer, from 1 to 100. 30 when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<String>,
+    /// Only media whose file name or description holds this text, whatever its case: 1 to 100 characters. A file added before Peal kept names is found by its description only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub q: Option<MediaQuery>,
 }

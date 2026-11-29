@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// `aspectNotOffered`: the provider does not make this aspect. `durationNotOffered`: it does not take this length, or takes none. `imageNotOffered`: it takes no first frame. `imageNotFound`: `imageMediaId` names no ready image of the workspace's library.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum VideoRequestRejectedEncodedReason {

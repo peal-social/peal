@@ -16,38 +16,140 @@ from .post_warning import PostWarning
 
 
 class Post(UniversalBaseModel):
+    """
+    A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
+    """
+
     author_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="authorId"), pydantic.Field(alias="authorId")
+        typing.Optional[str],
+        FieldMetadata(alias="authorId"),
+        pydantic.Field(alias="authorId", description="The id of the user who created it. Null when an API key did."),
     ] = None
-    content: PostContent
+    """
+    The id of the user who created it. Null when an API key did.
+    """
+
+    content: PostContent = pydantic.Field()
+    """
+    What it says.
+    """
+
     created_via: typing_extensions.Annotated[
-        typing.Optional[PostOrigin], FieldMetadata(alias="createdVia"), pydantic.Field(alias="createdVia")
+        typing.Optional[PostOrigin],
+        FieldMetadata(alias="createdVia"),
+        pydantic.Field(
+            alias="createdVia", description="How it was created. Null on a post from before Peal kept this."
+        ),
     ] = None
-    id: str
-    occurrence: typing.Optional[int] = None
-    outcome: typing.Optional[PostOutcome] = None
+    """
+    How it was created. Null on a post from before Peal kept this.
+    """
+
+    id: str = pydantic.Field()
+    """
+    The post's id.
+    """
+
+    occurrence: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    Its place among the posts of the recycling rule that made it, the source post being the first. Null unless a recycling rule made it.
+    """
+
+    outcome: typing.Optional[PostOutcome] = pydantic.Field(default=None)
+    """
+    How it ended. Null until its status is `finished`.
+    """
+
     queue_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="queueId"), pydantic.Field(alias="queueId")
+        typing.Optional[str],
+        FieldMetadata(alias="queueId"),
+        pydantic.Field(
+            alias="queueId",
+            description="The id of the queue that gave it its time. Null for a time chosen by hand, and once that queue is deleted. A post moved by hand keeps it, and holds the queue's slot only while it is on that slot's instant.",
+        ),
     ] = None
+    """
+    The id of the queue that gave it its time. Null for a time chosen by hand, and once that queue is deleted. A post moved by hand keeps it, and holds the queue's slot only while it is on that slot's instant.
+    """
+
     recycling_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="recyclingId"), pydantic.Field(alias="recyclingId")
+        typing.Optional[str],
+        FieldMetadata(alias="recyclingId"),
+        pydantic.Field(
+            alias="recyclingId", description="The id of the recycling rule that made it. Null for any other post."
+        ),
     ] = None
-    schedule: typing.Optional[PostSchedule] = None
+    """
+    The id of the recycling rule that made it. Null for any other post.
+    """
+
+    schedule: typing.Optional[PostSchedule] = pydantic.Field(default=None)
+    """
+    When it goes out. Null on a draft. A cancelled post keeps the time it had.
+    """
+
     scheduled_by: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="scheduledBy"), pydantic.Field(alias="scheduledBy")
+        typing.Optional[str],
+        FieldMetadata(alias="scheduledBy"),
+        pydantic.Field(
+            alias="scheduledBy",
+            description="The id of the user who last scheduled or moved it. Null on a draft, when an API key did, or on a post from before Peal kept this.",
+        ),
     ] = None
+    """
+    The id of the user who last scheduled or moved it. Null on a draft, when an API key did, or on a post from before Peal kept this.
+    """
+
     scheduled_via: typing_extensions.Annotated[
-        typing.Optional[PostOrigin], FieldMetadata(alias="scheduledVia"), pydantic.Field(alias="scheduledVia")
+        typing.Optional[PostOrigin],
+        FieldMetadata(alias="scheduledVia"),
+        pydantic.Field(
+            alias="scheduledVia",
+            description="How it was last scheduled or moved. Null on a draft, or on a post from before Peal kept this.",
+        ),
     ] = None
+    """
+    How it was last scheduled or moved. Null on a draft, or on a post from before Peal kept this.
+    """
+
     shorten_links: typing_extensions.Annotated[
-        bool, FieldMetadata(alias="shortenLinks"), pydantic.Field(alias="shortenLinks")
+        bool,
+        FieldMetadata(alias="shortenLinks"),
+        pydantic.Field(
+            alias="shortenLinks",
+            description="Whether its links go out shortened, where the server has short links: as its request said, or else the workspace's default when it was made.",
+        ),
     ]
-    status: PostStatus
+    """
+    Whether its links go out shortened, where the server has short links: as its request said, or else the workspace's default when it was made.
+    """
+
+    status: PostStatus = pydantic.Field()
+    """
+    Where the post is in its life.
+    """
+
     tag_ids: typing_extensions.Annotated[
-        typing.List[str], FieldMetadata(alias="tagIds"), pydantic.Field(alias="tagIds")
+        typing.List[str],
+        FieldMetadata(alias="tagIds"),
+        pydantic.Field(
+            alias="tagIds",
+            description="The ids of the workspace's tags it is filed under, as `posts.tags.list` answers them.",
+        ),
     ]
-    targets: typing.List[PostTarget]
-    warnings: typing.Optional[typing.List[PostWarning]] = None
+    """
+    The ids of the workspace's tags it is filed under, as `posts.tags.list` answers them.
+    """
+
+    targets: typing.List[PostTarget] = pydantic.Field()
+    """
+    One per channel it goes to, oldest first.
+    """
+
+    warnings: typing.Optional[typing.List[PostWarning]] = pydantic.Field(default=None)
+    """
+    What the request that made it should know of, on that request's answer only, such as channels of a set it named that are no longer connected, which the post was made without. Left out when there is nothing to say.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

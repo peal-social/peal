@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// Another workspace of the same billing account.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AccountWorkspace {
+    /// The workspace's name.
     #[serde(default)]
     pub name: String,
+    /// The workspace's id.
     #[serde(rename = "workspaceId")]
     #[serde(default)]
     pub workspace_id: String,

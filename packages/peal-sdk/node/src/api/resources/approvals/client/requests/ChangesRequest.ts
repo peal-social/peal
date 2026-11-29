@@ -4,14 +4,18 @@
  * @example
  *     {
  *         postId: "postId",
- *         approvalId: "approvalId",
- *         subjectHash: "subjectHash",
- *         comment: "comment"
+ *         approvalId: "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+ *         subjectHash: "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e",
+ *         comment: "Please add the opening hours to the last line."
  *     }
  */
 export interface ChangesRequest {
+    /** The id of the post. */
     postId: string;
+    /** The `id` of the pending approval, as the review you read gave it. */
     approvalId: string;
+    /** The `subjectHash` of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again. */
     subjectHash: string;
+    /** What to change, kept as a comment on the post: plain text, 1 to 2000 characters, without NUL characters. */
     comment: string;
 }

@@ -2,16 +2,14 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * The workspace's billing account is billed on another of its
- * workspaces, where plans are ordered.
- */
 export class BilledElsewhere extends Schema.TaggedError<BilledElsewhere>()(
   "BilledElsewhere",
   {
     ...errorEnvelope,
-    // The billing workspace of the account, where its plan is ordered.
-    billingWorkspaceId: Schema.String,
+    billingWorkspaceId: Schema.String.annotate({ format: "uuid" }).annotateKey({
+      description:
+        "The id of the workspace that bills the account, where its plan is ordered.",
+    }),
   },
   {
     description:

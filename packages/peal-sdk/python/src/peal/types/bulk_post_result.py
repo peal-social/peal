@@ -13,6 +13,10 @@ from .post_refusal import PostRefusal
 
 
 class BulkPostResult_Created(UniversalBaseModel):
+    """
+    What became of one post of a bulk request: `created`, with the post, or `refused`, with why.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["created"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "created"
@@ -31,6 +35,10 @@ class BulkPostResult_Created(UniversalBaseModel):
 
 
 class BulkPostResult_Refused(UniversalBaseModel):
+    """
+    What became of one post of a bulk request: `created`, with the post, or `refused`, with why.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["refused"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "refused"

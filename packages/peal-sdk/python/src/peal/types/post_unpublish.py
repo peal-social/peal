@@ -9,8 +9,19 @@ from .live_post_refused_target import LivePostRefusedTarget
 
 
 class PostUnpublish(UniversalBaseModel):
-    changes: typing.List[LivePostChange]
-    refused: typing.List[LivePostRefusedTarget]
+    """
+    What asking to unpublish a whole post made: a change on each channel where it can be, and why not on the others.
+    """
+
+    changes: typing.List[LivePostChange] = pydantic.Field()
+    """
+    The change made on each channel where it can be unpublished.
+    """
+
+    refused: typing.List[LivePostRefusedTarget] = pydantic.Field()
+    """
+    The channels where it cannot be, each with why.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

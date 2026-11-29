@@ -2,16 +2,14 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * The workspace makes no video: it chose no provider and model for
- * videos (`notSet`), or the key of the one it chose can no longer be read
- * (`keyUnreadable`) and must be typed again.
- */
 export class VideoUnavailable extends Schema.TaggedError<VideoUnavailable>()(
   "VideoUnavailable",
   {
     ...errorEnvelope,
-    reason: Schema.Literals(["notSet", "keyUnreadable"]),
+    reason: Schema.Literals(["notSet", "keyUnreadable"]).annotateKey({
+      description:
+        "`notSet`: no provider and model are chosen for videos. `keyUnreadable`: the chosen provider's key can no longer be read; connect the provider again with its key.",
+    }),
   },
   {
     description:

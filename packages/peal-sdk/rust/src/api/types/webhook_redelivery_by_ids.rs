@@ -1,8 +1,10 @@
 pub use crate::prelude::*;
 
+/// The deliveries to send again, by id.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 #[serde(transparent)]
 pub struct WebhookRedeliveryByIds {
+    /// The ids of the deliveries to send again, from 1 to 100.
     pub delivery_ids: Vec<String>,
 }
 

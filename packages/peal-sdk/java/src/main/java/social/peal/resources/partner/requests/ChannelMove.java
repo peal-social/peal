@@ -34,11 +34,17 @@ public final class ChannelMove {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.
+     */
     @JsonIgnore
     public Optional<String> getIdempotencyKey() {
         return idempotencyKey;
     }
 
+    /**
+     * @return The id of the workspace the channel goes to, which the partner owns.
+     */
     @JsonProperty("toWorkspaceId")
     public String getToWorkspaceId() {
         return toWorkspaceId;
@@ -74,6 +80,9 @@ public final class ChannelMove {
     }
 
     public interface ToWorkspaceIdStage {
+        /**
+         * <p>The id of the workspace the channel goes to, which the partner owns.</p>
+         */
         _FinalStage toWorkspaceId(@NotNull String toWorkspaceId);
 
         Builder from(ChannelMove other);
@@ -86,6 +95,9 @@ public final class ChannelMove {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.</p>
+         */
         _FinalStage idempotencyKey(Optional<String> idempotencyKey);
 
         _FinalStage idempotencyKey(String idempotencyKey);
@@ -108,6 +120,10 @@ public final class ChannelMove {
             return this;
         }
 
+        /**
+         * <p>The id of the workspace the channel goes to, which the partner owns.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("toWorkspaceId")
         public _FinalStage toWorkspaceId(@NotNull String toWorkspaceId) {
@@ -115,12 +131,19 @@ public final class ChannelMove {
             return this;
         }
 
+        /**
+         * <p>Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage idempotencyKey(String idempotencyKey) {
             this.idempotencyKey = Optional.ofNullable(idempotencyKey);
             return this;
         }
 
+        /**
+         * <p>Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.</p>
+         */
         @java.lang.Override
         public _FinalStage idempotencyKey(Optional<String> idempotencyKey) {
             this.idempotencyKey = idempotencyKey;

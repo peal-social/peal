@@ -15,15 +15,50 @@ from .platform import Platform
 
 
 class InboxConversationDetail(UniversalBaseModel):
-    abilities: InboxMessageAbilities
-    conversation: InboxConversation
-    messages: typing.List[InboxDirectMessage]
+    """
+    A conversation whole: a page of its messages, those sent from Peal, what its channel can do, and whether the account may answer.
+    """
+
+    abilities: InboxMessageAbilities = pydantic.Field()
+    """
+    What the conversation's channel can do with its messages.
+    """
+
+    conversation: InboxConversation = pydantic.Field()
+    """
+    The conversation.
+    """
+
+    messages: typing.List[InboxDirectMessage] = pydantic.Field()
+    """
+    A page of its messages as the platform gave them, oldest first: the latest, or those before `cursor`.
+    """
+
     next_cursor: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="nextCursor"), pydantic.Field(alias="nextCursor")
+        typing.Optional[str],
+        FieldMetadata(alias="nextCursor"),
+        pydantic.Field(
+            alias="nextCursor", description="Pass it as `cursor` for the page of older messages. Null on the oldest."
+        ),
     ] = None
-    platform: typing.Optional[Platform] = None
-    sent: typing.List[InboxOutgoingMessage]
-    window: InboxReplyWindow
+    """
+    Pass it as `cursor` for the page of older messages. Null on the oldest.
+    """
+
+    platform: typing.Optional[Platform] = pydantic.Field(default=None)
+    """
+    The channel's platform. Null once the channel was disconnected.
+    """
+
+    sent: typing.List[InboxOutgoingMessage] = pydantic.Field()
+    """
+    The messages sent from Peal, oldest first.
+    """
+
+    window: InboxReplyWindow = pydantic.Field()
+    """
+    Whether the account may answer, and until when.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

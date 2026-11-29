@@ -5,8 +5,12 @@
  *     {}
  */
 export interface ListWorkspacesAccountRequest {
+    /** The `next` of the page before, as it was answered, for the next page. The first page when left out. */
     before?: string;
+    /** Only the workspace with this external id, exactly. */
     externalId?: string;
+    /** How many workspaces to answer, from 1 to 100. 50 when left out. */
     limit?: string;
+    /** Only the workspaces whose name holds this text, whatever its case. */
     name?: string;
 }

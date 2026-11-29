@@ -8,7 +8,10 @@ from .article_violation_site_status_not_taken_status import ArticleViolationSite
 
 
 class ArticleViolationSiteStatusNotTaken(UniversalBaseModel):
-    status: ArticleViolationSiteStatusNotTakenStatus
+    status: ArticleViolationSiteStatusNotTakenStatus = pydantic.Field()
+    """
+    The `siteStatus` the site does not take.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

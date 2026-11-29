@@ -7,9 +7,20 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class OptionConstraintOnlyWith(UniversalBaseModel):
-    field: str
-    other: str
-    values: typing.List[str]
+    field: str = pydantic.Field()
+    """
+    The option the rule is about.
+    """
+
+    other: str = pydantic.Field()
+    """
+    The option whose value decides.
+    """
+
+    values: typing.List[str] = pydantic.Field()
+    """
+    The only values of `other` with which `field` is taken. An `other` left out counts as its `ifLeftOut`.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

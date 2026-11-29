@@ -1,12 +1,16 @@
 pub use crate::prelude::*;
 
+/// A meter's terms, per billing account and calendar month (UTC).
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct MeterTerms {
+    /// The units included with a payment method.
     #[serde(default)]
     pub allowance: i64,
+    /// The units included without a payment method: past them, the meter pauses.
     #[serde(rename = "allowanceWithout")]
     #[serde(default)]
     pub allowance_without: i64,
+    /// What may be spent past the allowance unless the account changes it, in cents. Null where there is no ceiling.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ceiling: Option<i64>,
 }

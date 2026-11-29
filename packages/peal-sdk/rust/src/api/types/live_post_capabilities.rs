@@ -1,14 +1,19 @@
 pub use crate::prelude::*;
 
+/// What Peal can do to a post once it is live on a platform: delete it, or replace its text.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct LivePostCapabilities {
+    /// Whether Peal can replace the text of a post once it is live there. Not offered yet.
     #[serde(default)]
     pub edit: bool,
+    /// Why `edit` is false, when Peal knows.
     #[serde(rename = "editBlockedBy")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub edit_blocked_by: Option<LivePostBlocker>,
+    /// Whether Peal can delete a post from the platform once it is live there, every part of it.
     #[serde(default)]
     pub unpublish: bool,
+    /// Why `unpublish` is false, when Peal knows.
     #[serde(rename = "unpublishBlockedBy")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unpublish_blocked_by: Option<LivePostBlocker>,

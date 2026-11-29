@@ -1,11 +1,15 @@
 pub use crate::prelude::*;
 
+/// What a bulk request came to.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct BulkResult {
+    /// How many posts it made, or answered again from an earlier request.
     #[serde(default)]
     pub created: i64,
+    /// One result per post, in the order sent.
     #[serde(default)]
     pub items: Vec<BulkPostResult>,
+    /// How many posts it refused.
     #[serde(default)]
     pub refused: i64,
 }

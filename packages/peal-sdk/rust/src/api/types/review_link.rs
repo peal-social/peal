@@ -1,25 +1,38 @@
 pub use crate::prelude::*;
 
+/// A link that shows one post to people without an account. Its address is given once, when it is made: Peal keeps only a hash of its token.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct ReviewLink {
+    /// What whoever opens the link may do.
     pub access: ReviewLinkAccess,
+    /// When the link was made, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// The user id of the member who made the link. Null when an API key did.
     #[serde(rename = "createdBy")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_by: Option<String>,
+    /// When the link stops working, in UTC (ISO 8601).
     #[serde(rename = "expiresAt")]
     #[serde(default)]
-    pub expires_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub expires_at: DateTime<FixedOffset>,
+    /// The review link's id.
     #[serde(default)]
     pub id: String,
+    /// The id of the post the link shows.
     #[serde(rename = "postId")]
     #[serde(default)]
     pub post_id: String,
+    /// When a member revoked the link, in UTC (ISO 8601). Null while it is not revoked.
     #[serde(rename = "revokedAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub revoked_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub revoked_at: Option<DateTime<FixedOffset>>,
+    /// Where the link stands.
     pub status: ReviewLinkStatus,
 }
 
@@ -33,12 +46,12 @@ impl ReviewLink {
 #[non_exhaustive]
 pub struct ReviewLinkBuilder {
     access: Option<ReviewLinkAccess>,
-    created_at: Option<String>,
+    created_at: Option<DateTime<FixedOffset>>,
     created_by: Option<String>,
-    expires_at: Option<String>,
+    expires_at: Option<DateTime<FixedOffset>>,
     id: Option<String>,
     post_id: Option<String>,
-    revoked_at: Option<String>,
+    revoked_at: Option<DateTime<FixedOffset>>,
     status: Option<ReviewLinkStatus>,
 }
 
@@ -48,8 +61,8 @@ impl ReviewLinkBuilder {
         self
     }
 
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 
@@ -58,8 +71,8 @@ impl ReviewLinkBuilder {
         self
     }
 
-    pub fn expires_at(mut self, value: impl Into<String>) -> Self {
-        self.expires_at = Some(value.into());
+    pub fn expires_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.expires_at = Some(value);
         self
     }
 
@@ -73,8 +86,8 @@ impl ReviewLinkBuilder {
         self
     }
 
-    pub fn revoked_at(mut self, value: impl Into<String>) -> Self {
-        self.revoked_at = Some(value.into());
+    pub fn revoked_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.revoked_at = Some(value);
         self
     }
 

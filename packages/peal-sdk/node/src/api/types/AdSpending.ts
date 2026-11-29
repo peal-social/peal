@@ -2,8 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * An ad account with what its boosts made through Peal commit this month, against its monthly ceiling.
+ */
 export interface AdSpending {
+    /** The ad account. */
     account: Peal.AdAccount;
-    /** An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it. */
+    /** What the account's boosts made through Peal commit in the current calendar month of its time zone, in its currency's minor units. Above `monthlyCeiling` when the ceiling was lowered under running boosts. */
     committedThisMonth: number;
 }

@@ -32,11 +32,17 @@ public final class InboxMessageAbilities {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether Peal can read the channel's conversations.
+     */
     @JsonProperty("read")
     public InboxAbilityStanding getRead() {
         return read;
     }
 
+    /**
+     * @return Whether the account can answer a conversation from Peal.
+     */
     @JsonProperty("send")
     public InboxAbilityStanding getSend() {
         return send;
@@ -72,12 +78,18 @@ public final class InboxMessageAbilities {
     }
 
     public interface ReadStage {
+        /**
+         * <p>Whether Peal can read the channel's conversations.</p>
+         */
         SendStage read(@NotNull InboxAbilityStanding read);
 
         Builder from(InboxMessageAbilities other);
     }
 
     public interface SendStage {
+        /**
+         * <p>Whether the account can answer a conversation from Peal.</p>
+         */
         _FinalStage send(@NotNull InboxAbilityStanding send);
     }
 
@@ -106,6 +118,10 @@ public final class InboxMessageAbilities {
             return this;
         }
 
+        /**
+         * <p>Whether Peal can read the channel's conversations.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("read")
         public SendStage read(@NotNull InboxAbilityStanding read) {
@@ -113,6 +129,10 @@ public final class InboxMessageAbilities {
             return this;
         }
 
+        /**
+         * <p>Whether the account can answer a conversation from Peal.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("send")
         public _FinalStage send(@NotNull InboxAbilityStanding send) {

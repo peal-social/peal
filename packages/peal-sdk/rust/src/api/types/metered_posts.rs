@@ -1,12 +1,17 @@
 pub use crate::prelude::*;
 
+/// A month's posts on a platform that bills the server for each post, and how many of them held a link.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct MeteredPosts {
+    /// The month, as its first day (UTC).
     #[serde(default)]
     pub month: CalendarDay,
+    /// The platform.
     pub platform: Platform,
+    /// How many posts went out on it that month.
     #[serde(default)]
     pub posts: i64,
+    /// How many of them held a link.
     #[serde(rename = "postsWithLinks")]
     #[serde(default)]
     pub posts_with_links: i64,

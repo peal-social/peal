@@ -33,11 +33,17 @@ public final class ListBoostsAdsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The <code>nextCursor</code> of the page before, for the next page.
+     */
     @JsonProperty("cursor")
     public Optional<String> getCursor() {
         return cursor;
     }
 
+    /**
+     * @return Only the boosts of this post: its id.
+     */
     @JsonProperty("postId")
     public Optional<String> getPostId() {
         return postId;
@@ -88,6 +94,9 @@ public final class ListBoostsAdsRequest {
             return this;
         }
 
+        /**
+         * <p>The <code>nextCursor</code> of the page before, for the next page.</p>
+         */
         @JsonSetter(value = "cursor", nulls = Nulls.SKIP)
         public Builder cursor(Optional<String> cursor) {
             this.cursor = cursor;
@@ -99,6 +108,9 @@ public final class ListBoostsAdsRequest {
             return this;
         }
 
+        /**
+         * <p>Only the boosts of this post: its id.</p>
+         */
         @JsonSetter(value = "postId", nulls = Nulls.SKIP)
         public Builder postId(Optional<String> postId) {
             this.postId = postId;

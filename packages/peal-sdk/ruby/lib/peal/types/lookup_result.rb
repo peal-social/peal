@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A page of what a lookup answered, tagged by the lookup's name. A lookup that reads one thing, as `tiktokCreator`,
+    # answers it as the only item.
     class LookupResult < Internal::Types::Model
       extend Peal::Internal::Types::Union
 

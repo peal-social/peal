@@ -10,13 +10,45 @@ from .too_many_feeds_encoded_tag import TooManyFeedsEncodedTag
 
 
 class TooManyFeedsEncoded(UniversalBaseModel):
-    tag: typing_extensions.Annotated[TooManyFeedsEncodedTag, FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")]
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The workspace follows `allowed` feeds, the most it may: delete one before adding another. Nothing was added.
+    """
+
+    tag: typing_extensions.Annotated[
+        TooManyFeedsEncodedTag,
+        FieldMetadata(alias="_tag"),
+        pydantic.Field(alias="_tag", description="The kind of object, always `TooManyFeeds`."),
+    ]
+    """
+    The kind of object, always `TooManyFeeds`.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    allowed: int
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    allowed: int = pydantic.Field()
+    """
+    How many feeds a workspace may keep, which it has reached.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -1,16 +1,19 @@
 import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
+import { InstantSchema } from "./instant.ts";
 
-/** The workspace asked for as many videos as a day allows (UTC). */
 export class VideoAllowanceReached extends Schema.TaggedError<VideoAllowanceReached>()(
   "VideoAllowanceReached",
   {
     ...errorEnvelope,
-    // How many videos a workspace may ask for each day.
-    dailyLimit: Schema.Int,
-    // Midnight UTC, when the day's count starts again.
-    resetsAt: Schema.DateTimeUtc,
+    dailyLimit: Schema.Int.annotateKey({
+      description: "How many videos a workspace may ask for each day.",
+    }),
+    resetsAt: InstantSchema.annotateKey({
+      description:
+        "When the day's count starts again, at midnight UTC (ISO 8601).",
+    }),
   },
   {
     description:

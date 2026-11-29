@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A draft as a member writes it: what it says, the channels it is for so far, and the options it has on some of
+    # them. Its text, media and options are checked against each platform's rules when it is scheduled.
     class PostDraft < Internal::Types::Model
       field :channel_ids, -> { Internal::Types::Array[String] }, optional: false, nullable: false, api_name: "channelIds"
 

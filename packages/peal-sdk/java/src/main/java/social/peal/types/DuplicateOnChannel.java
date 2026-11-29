@@ -31,11 +31,17 @@ public final class DuplicateOnChannel {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel that already has the content.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The id of the earliest post that sends the content to that channel within the window.
+     */
     @JsonProperty("postId")
     public String getPostId() {
         return postId;
@@ -71,12 +77,18 @@ public final class DuplicateOnChannel {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the channel that already has the content.</p>
+         */
         PostIdStage channelId(@NotNull String channelId);
 
         Builder from(DuplicateOnChannel other);
     }
 
     public interface PostIdStage {
+        /**
+         * <p>The id of the earliest post that sends the content to that channel within the window.</p>
+         */
         _FinalStage postId(@NotNull String postId);
     }
 
@@ -105,6 +117,10 @@ public final class DuplicateOnChannel {
             return this;
         }
 
+        /**
+         * <p>The id of the channel that already has the content.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public PostIdStage channelId(@NotNull String channelId) {
@@ -112,6 +128,10 @@ public final class DuplicateOnChannel {
             return this;
         }
 
+        /**
+         * <p>The id of the earliest post that sends the content to that channel within the window.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("postId")
         public _FinalStage postId(@NotNull String postId) {

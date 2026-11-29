@@ -1,22 +1,31 @@
 pub use crate::prelude::*;
 
+/// Someone who belongs to the workspace, with their role there.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct WorkspaceMember {
+    /// What removing the member or changing their role would revoke of the API keys they made. Only a reader who may manage members (member:update) gets it.
     #[serde(rename = "apiKeysAtStake")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub api_keys_at_stake: Option<ApiKeysAtStake>,
+    /// The member's email address.
     #[serde(default)]
     pub email: String,
+    /// When the member joined the workspace, in UTC (ISO 8601).
     #[serde(rename = "joinedAt")]
     #[serde(default)]
-    pub joined_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub joined_at: DateTime<FixedOffset>,
+    /// The member's name.
     #[serde(default)]
     pub name: String,
+    /// The member's role in the workspace: `owner`, `admin`, `editor`, `contributor` or `viewer`.
     #[serde(default)]
     pub role: String,
+    /// Whether the member's account has two-step verification on. Only a reader who may manage members (member:update) gets it.
     #[serde(rename = "twoStepEnabled")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub two_step_enabled: Option<bool>,
+    /// The id of the member's user account.
     #[serde(rename = "userId")]
     #[serde(default)]
     pub user_id: String,
@@ -33,7 +42,7 @@ impl WorkspaceMember {
 pub struct WorkspaceMemberBuilder {
     api_keys_at_stake: Option<ApiKeysAtStake>,
     email: Option<String>,
-    joined_at: Option<String>,
+    joined_at: Option<DateTime<FixedOffset>>,
     name: Option<String>,
     role: Option<String>,
     two_step_enabled: Option<bool>,
@@ -51,8 +60,8 @@ impl WorkspaceMemberBuilder {
         self
     }
 
-    pub fn joined_at(mut self, value: impl Into<String>) -> Self {
-        self.joined_at = Some(value.into());
+    pub fn joined_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.joined_at = Some(value);
         self
     }
 

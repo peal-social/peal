@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// When a post goes out: the instant, and the IANA time zone it was chosen in.
+/// </summary>
 [Serializable]
 public record PostSchedule : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record PostSchedule : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// When the post goes out, in UTC (ISO 8601). Sent to move a post, a time less than a minute ago publishes now.
+    /// </summary>
     [JsonPropertyName("at")]
-    public required string At { get; set; }
+    public required DateTime At { get; set; }
 
+    /// <summary>
+    /// The IANA time zone the time was chosen in, such as `Europe/Paris`, which calendars show the post in. An offset such as `+01:00` is refused.
+    /// </summary>
     [JsonPropertyName("timeZone")]
     public required string TimeZone { get; set; }
 

@@ -8,8 +8,19 @@ from .calendar_day import CalendarDay
 
 
 class ShortLinkDay(UniversalBaseModel):
-    clicks: int
-    day: CalendarDay
+    """
+    A day's clicks of one short link.
+    """
+
+    clicks: int = pydantic.Field()
+    """
+    The clicks counted that day.
+    """
+
+    day: CalendarDay = pydantic.Field()
+    """
+    The UTC day.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

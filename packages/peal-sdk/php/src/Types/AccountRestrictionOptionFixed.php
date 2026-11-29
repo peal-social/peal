@@ -8,13 +8,13 @@ use Peal\Core\Json\JsonProperty;
 class AccountRestrictionOptionFixed extends JsonSerializableType
 {
     /**
-     * @var string $field
+     * @var string $field The yes-or-no option fixed.
      */
     #[JsonProperty('field')]
     public string $field;
 
     /**
-     * @var bool $value
+     * @var bool $value The one value the option takes on this channel.
      */
     #[JsonProperty('value')]
     public bool $value;

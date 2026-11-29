@@ -31,11 +31,17 @@ public final class MovedChannel {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The channel in the workspace it went to, under its new id.
+     */
     @JsonProperty("channel")
     public Channel getChannel() {
         return channel;
     }
 
+    /**
+     * @return How many posts of the workspace it left still had it to go out on (awaiting approval, scheduled or being published). They fail there for this channel, as for a disconnected one, unless changed.
+     */
     @JsonProperty("postsLeft")
     public int getPostsLeft() {
         return postsLeft;
@@ -71,12 +77,18 @@ public final class MovedChannel {
     }
 
     public interface ChannelStage {
+        /**
+         * <p>The channel in the workspace it went to, under its new id.</p>
+         */
         PostsLeftStage channel(@NotNull Channel channel);
 
         Builder from(MovedChannel other);
     }
 
     public interface PostsLeftStage {
+        /**
+         * <p>How many posts of the workspace it left still had it to go out on (awaiting approval, scheduled or being published). They fail there for this channel, as for a disconnected one, unless changed.</p>
+         */
         _FinalStage postsLeft(int postsLeft);
     }
 
@@ -105,6 +117,10 @@ public final class MovedChannel {
             return this;
         }
 
+        /**
+         * <p>The channel in the workspace it went to, under its new id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channel")
         public PostsLeftStage channel(@NotNull Channel channel) {
@@ -112,6 +128,10 @@ public final class MovedChannel {
             return this;
         }
 
+        /**
+         * <p>How many posts of the workspace it left still had it to go out on (awaiting approval, scheduled or being published). They fail there for this channel, as for a disconnected one, unless changed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("postsLeft")
         public _FinalStage postsLeft(int postsLeft) {

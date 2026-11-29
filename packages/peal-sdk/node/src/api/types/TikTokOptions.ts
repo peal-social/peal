@@ -6,16 +6,28 @@ import * as Peal from "../index.js";
  * How a post goes out on a TikTok account. Scheduling needs `privacyLevel`; `videoCoverTimestampMs` is for a video, `photoTitle`, `autoAddMusic` and `photoCoverIndex` for photos.
  */
 export interface TikTokOptions {
+    /** Labels the post as AI-generated content. False when left out. */
     aiGenerated?: boolean | undefined;
+    /** For a photo post: adds the music TikTok recommends. False when left out. */
     autoAddMusic?: boolean | undefined;
+    /** A paid partnership with a third party, labelled "Paid partnership". Never with `privacyLevel` `SELF_ONLY`. */
     brandContent?: boolean | undefined;
+    /** Promotes the creator's own business, labelled "Promotional content". */
     brandOrganic?: boolean | undefined;
+    /** The creator says the post promotes a brand, a product or a service: `brandOrganic`, `brandContent` or both then say whose. */
     commercialContent?: boolean | undefined;
+    /** Turns comments off. Comments are off when left out, until the creator turns them on. */
     disableComment?: boolean | undefined;
+    /** Turns Duets off. Duets are off when left out, until the creator turns them on. */
     disableDuet?: boolean | undefined;
+    /** Turns Stitches off. Stitches are off when left out, until the creator turns them on. */
     disableStitch?: boolean | undefined;
+    /** For a photo post: the place of its cover among its photos, from 0. The first when left out. */
     photoCoverIndex?: number | undefined;
+    /** For a photo post: its title, 90 UTF-16 units at most. None when left out; the post's text is its description. */
     photoTitle?: string | undefined;
+    /** Who can see the post. Needed to schedule, with no default: the creator chooses. */
     privacyLevel?: Peal.TikTokPrivacyLevel | undefined;
+    /** For a video: the frame used as its cover, in milliseconds from its start, within the video. The first frame when left out. */
     videoCoverTimestampMs?: number | undefined;
 }

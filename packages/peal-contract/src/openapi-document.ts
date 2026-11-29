@@ -1,6 +1,9 @@
 import { HttpApi, OpenApi } from "effect/http-api";
 
 import { PublicApi } from "./api.ts";
+import { componentExamples } from "./component-examples.ts";
+import { docsLink } from "./docs-link.ts";
+import { finished, parameterDescriptions } from "./openapi-finish.ts";
 import { WebhookPayloadSchema } from "./webhook-events.ts";
 import type { WebhookEventType } from "./webhook-events.ts";
 
@@ -306,6 +309,30 @@ export const namespaceTags = new Map<string, NamespaceTag>([
   ],
 ]);
 
+/** The docs page each namespace's reference links to, where one explains it. */
+const namespaceDocs = new Map<string, OpenApi.OpenAPISpecExternalDocs>([
+  ["ads", docsLink("/developers/ads", "Ads through the API")],
+  ["analytics", docsLink("/guides/engage/analytics", "Analytics")],
+  ["approvals", docsLink("/guides/posts/review", "Review and approval")],
+  ["articles", docsLink("/guides/channels/websites", "Websites and articles")],
+  ["assistant", docsLink("/guides/posts/assistant", "The writing assistant")],
+  ["channels", docsLink("/guides/channels", "Connect channels")],
+  ["inbox", docsLink("/guides/engage/inbox", "Inbox")],
+  [
+    "links",
+    docsLink("/developers/posting/published#short-links", "Short links"),
+  ],
+  ["media", docsLink("/guides/media", "Images and videos")],
+  ["partner", docsLink("/developers/embedding", "Embedding Peal")],
+  ["posts", docsLink("/developers/posting", "Posting through the API")],
+  [
+    "system",
+    docsLink("/developers/conventions/versioning", "Versions and changes"),
+  ],
+  ["webhooks", docsLink("/developers/webhooks", "Webhooks")],
+  ["workspace", docsLink("/guides/workspace", "Workspace settings")],
+]);
+
 const methodNames: readonly OpenApi.OpenAPISpecMethodName[] = [
   "get",
   "put",
@@ -364,10 +391,18 @@ const byNamespace = (document: OpenApi.OpenAPISpec): OpenApi.OpenAPISpec => {
     paths,
     tags: seen.map((name) => {
       const shown = namespaceTags.get(name);
+      const externalDocs = namespaceDocs.get(name);
 
-      return shown === undefined
-        ? { name }
-        : { description: shown.description, name, "x-displayName": shown.name };
+      const tag =
+        shown === undefined
+          ? { name }
+          : {
+              description: shown.description,
+              name,
+              "x-displayName": shown.name,
+            };
+
+      return externalDocs === undefined ? tag : { ...tag, externalDocs };
     }),
   };
 };
@@ -379,13 +414,17 @@ const byNamespace = (document: OpenApi.OpenAPISpec): OpenApi.OpenAPISpec => {
  * (`appGroups`, `staffGroups`) are not in it.
  */
 export const openApiDocument = (): PealOpenApiDocument => ({
-  ...byNamespace(
-    OpenApi.fromApi(
-      PublicApi.annotate(
-        HttpApi.AdditionalSchemas,
-        payloads.map(({ schema }) => schema)
+  ...finished(
+    byNamespace(
+      OpenApi.fromApi(
+        PublicApi.annotate(
+          HttpApi.AdditionalSchemas,
+          payloads.map(({ schema }) => schema)
+        )
       )
-    )
+    ),
+    componentExamples,
+    parameterDescriptions(PublicApi)
   ),
   webhooks: webhooks(),
 });

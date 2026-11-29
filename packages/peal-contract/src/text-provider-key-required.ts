@@ -2,11 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * Saving the workspace's text provider without `apiKey`, while it has no
- * key stored that opens, or with another address than the one the stored
- * key was typed for. Nothing was saved.
- */
 export class TextProviderKeyRequired extends Schema.TaggedError<TextProviderKeyRequired>()(
   "TextProviderKeyRequired",
   { ...errorEnvelope },

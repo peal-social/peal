@@ -43,21 +43,33 @@ public final class LivePostCapabilities {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether Peal can replace the text of a post once it is live there. Not offered yet.
+     */
     @JsonProperty("edit")
     public boolean getEdit() {
         return edit;
     }
 
+    /**
+     * @return Why <code>edit</code> is false, when Peal knows.
+     */
     @JsonProperty("editBlockedBy")
     public Optional<LivePostBlocker> getEditBlockedBy() {
         return editBlockedBy;
     }
 
+    /**
+     * @return Whether Peal can delete a post from the platform once it is live there, every part of it.
+     */
     @JsonProperty("unpublish")
     public boolean getUnpublish() {
         return unpublish;
     }
 
+    /**
+     * @return Why <code>unpublish</code> is false, when Peal knows.
+     */
     @JsonProperty("unpublishBlockedBy")
     public Optional<LivePostBlocker> getUnpublishBlockedBy() {
         return unpublishBlockedBy;
@@ -96,12 +108,18 @@ public final class LivePostCapabilities {
     }
 
     public interface EditStage {
+        /**
+         * <p>Whether Peal can replace the text of a post once it is live there. Not offered yet.</p>
+         */
         UnpublishStage edit(boolean edit);
 
         Builder from(LivePostCapabilities other);
     }
 
     public interface UnpublishStage {
+        /**
+         * <p>Whether Peal can delete a post from the platform once it is live there, every part of it.</p>
+         */
         _FinalStage unpublish(boolean unpublish);
     }
 
@@ -112,10 +130,16 @@ public final class LivePostCapabilities {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Why <code>edit</code> is false, when Peal knows.</p>
+         */
         _FinalStage editBlockedBy(Optional<LivePostBlocker> editBlockedBy);
 
         _FinalStage editBlockedBy(LivePostBlocker editBlockedBy);
 
+        /**
+         * <p>Why <code>unpublish</code> is false, when Peal knows.</p>
+         */
         _FinalStage unpublishBlockedBy(Optional<LivePostBlocker> unpublishBlockedBy);
 
         _FinalStage unpublishBlockedBy(LivePostBlocker unpublishBlockedBy);
@@ -144,6 +168,10 @@ public final class LivePostCapabilities {
             return this;
         }
 
+        /**
+         * <p>Whether Peal can replace the text of a post once it is live there. Not offered yet.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("edit")
         public UnpublishStage edit(boolean edit) {
@@ -151,6 +179,10 @@ public final class LivePostCapabilities {
             return this;
         }
 
+        /**
+         * <p>Whether Peal can delete a post from the platform once it is live there, every part of it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("unpublish")
         public _FinalStage unpublish(boolean unpublish) {
@@ -158,12 +190,19 @@ public final class LivePostCapabilities {
             return this;
         }
 
+        /**
+         * <p>Why <code>unpublish</code> is false, when Peal knows.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage unpublishBlockedBy(LivePostBlocker unpublishBlockedBy) {
             this.unpublishBlockedBy = Optional.ofNullable(unpublishBlockedBy);
             return this;
         }
 
+        /**
+         * <p>Why <code>unpublish</code> is false, when Peal knows.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "unpublishBlockedBy", nulls = Nulls.SKIP)
         public _FinalStage unpublishBlockedBy(Optional<LivePostBlocker> unpublishBlockedBy) {
@@ -171,12 +210,19 @@ public final class LivePostCapabilities {
             return this;
         }
 
+        /**
+         * <p>Why <code>edit</code> is false, when Peal knows.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage editBlockedBy(LivePostBlocker editBlockedBy) {
             this.editBlockedBy = Optional.ofNullable(editBlockedBy);
             return this;
         }
 
+        /**
+         * <p>Why <code>edit</code> is false, when Peal knows.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "editBlockedBy", nulls = Nulls.SKIP)
         public _FinalStage editBlockedBy(Optional<LivePostBlocker> editBlockedBy) {

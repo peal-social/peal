@@ -167,7 +167,7 @@ func TestInboxCommentsReplyWithWireMock(
 	)
 	request := &inbox.NewInboxReply{
 		CommentID: "commentId",
-		Text:      "text",
+		Text:      "Yes, from Thursday morning.",
 	}
 	_, invocationErr := client.Inbox.Comments.Reply(
 		context.TODO(),

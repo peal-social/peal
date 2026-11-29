@@ -7,5 +7,6 @@
  *     }
  */
 export interface GetVideosRequest {
+    /** The video job's id, as creating it or `media.videos.list` answers it. */
     generationId: string;
 }

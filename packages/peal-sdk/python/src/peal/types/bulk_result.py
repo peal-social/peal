@@ -8,9 +8,24 @@ from .bulk_post_result import BulkPostResult
 
 
 class BulkResult(UniversalBaseModel):
-    created: int
-    items: typing.List[BulkPostResult]
-    refused: int
+    """
+    What a bulk request came to.
+    """
+
+    created: int = pydantic.Field()
+    """
+    How many posts it made, or answered again from an earlier request.
+    """
+
+    items: typing.List[BulkPostResult] = pydantic.Field()
+    """
+    One result per post, in the order sent.
+    """
+
+    refused: int = pydantic.Field()
+    """
+    How many posts it refused.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

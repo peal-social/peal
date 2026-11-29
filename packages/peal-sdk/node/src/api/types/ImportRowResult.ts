@@ -2,6 +2,9 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What became of one row of a CSV import. `created`: its post was made. `valid`: it was checked and not made (a dry run, or another row kept the file from being imported). `refused`: with what `posts.create` would have answered for it. `unreadable`: with the cells that could not be read.
+ */
 export type ImportRowResult = 
     | Peal.ImportRowResult.Created
     | Peal.ImportRowResult.Valid

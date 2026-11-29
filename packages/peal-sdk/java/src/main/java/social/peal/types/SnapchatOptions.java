@@ -29,6 +29,9 @@ public final class SnapchatOptions {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The Spotlight's language and country, as Snap's <code>locale</code> takes them: <code>en_US</code>. <code>en_US</code> when left out.
+     */
     @JsonProperty("locale")
     public Optional<String> getLocale() {
         return locale;
@@ -76,6 +79,9 @@ public final class SnapchatOptions {
             return this;
         }
 
+        /**
+         * <p>The Spotlight's language and country, as Snap's <code>locale</code> takes them: <code>en_US</code>. <code>en_US</code> when left out.</p>
+         */
         @JsonSetter(value = "locale", nulls = Nulls.SKIP)
         public Builder locale(Optional<String> locale) {
             this.locale = locale;

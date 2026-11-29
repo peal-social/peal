@@ -7,7 +7,10 @@ import * as Peal from "../../../../../../index.js";
  *     {}
  */
 export interface ListRecyclingRequest {
+    /** Where the page starts: the `nextCursor` of the page before. The first page when left out. */
     cursor?: string;
+    /** How many rules to answer, from 1 to 100. 50 when left out. */
     limit?: string;
+    /** Where a recycling rule is. `active`: it makes posts. `paused`: it makes none until it is set going again. `ended`: it makes no more, and `endedReason` says why. */
     status?: Peal.RecyclingStatus;
 }

@@ -31,11 +31,17 @@ public final class BulkPostResultRefused {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The post's place in the request, from 0.
+     */
     @JsonProperty("index")
     public int getIndex() {
         return index;
     }
 
+    /**
+     * @return What <code>posts.create</code> would have answered for it alone.
+     */
     @JsonProperty("refusal")
     public PostRefusal getRefusal() {
         return refusal;
@@ -71,12 +77,18 @@ public final class BulkPostResultRefused {
     }
 
     public interface IndexStage {
+        /**
+         * <p>The post's place in the request, from 0.</p>
+         */
         RefusalStage index(int index);
 
         Builder from(BulkPostResultRefused other);
     }
 
     public interface RefusalStage {
+        /**
+         * <p>What <code>posts.create</code> would have answered for it alone.</p>
+         */
         _FinalStage refusal(@NotNull PostRefusal refusal);
     }
 
@@ -105,6 +117,10 @@ public final class BulkPostResultRefused {
             return this;
         }
 
+        /**
+         * <p>The post's place in the request, from 0.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("index")
         public RefusalStage index(int index) {
@@ -112,6 +128,10 @@ public final class BulkPostResultRefused {
             return this;
         }
 
+        /**
+         * <p>What <code>posts.create</code> would have answered for it alone.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("refusal")
         public _FinalStage refusal(@NotNull PostRefusal refusal) {

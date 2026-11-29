@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The location's reply to a review, as the platform shows it, whoever wrote it.
     class InboxOwnerReply < Internal::Types::Model
       field :moderation, -> { Peal::Types::InboxOwnerReplyModeration }, optional: false, nullable: true
 

@@ -8,6 +8,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// Whether the creator can post now: `ready` with their settings, or `blocked` with the reason.
+/// </summary>
 [JsonConverter(typeof(TikTokAccountPosting.JsonConverter))]
 [Serializable]
 public record TikTokAccountPosting

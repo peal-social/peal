@@ -60,19 +60,25 @@ public class PlatformsTest : BaseMockServerTest
         const string mockResponse = """
             {
               "instagramConnections": [
-                "instagramLogin"
+                "instagramLogin",
+                "facebookLogin"
               ],
               "linkedinConnections": [
                 "linkedinProfile"
               ],
               "platforms": [
-                "x"
+                "bluesky",
+                "mastodon",
+                "instagram",
+                "linkedin"
               ],
               "chats": [
-                "discord"
+                "discord",
+                "telegram"
               ],
               "sites": [
-                "wordpress"
+                "wordpress",
+                "devto"
               ]
             }
             """;

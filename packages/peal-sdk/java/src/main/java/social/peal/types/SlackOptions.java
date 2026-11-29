@@ -29,6 +29,9 @@ public final class SlackOptions {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return True shows previews of the pages and the media the text links to. Left out, the message shows none.
+     */
     @JsonProperty("unfurlLinks")
     public Optional<Boolean> getUnfurlLinks() {
         return unfurlLinks;
@@ -76,6 +79,9 @@ public final class SlackOptions {
             return this;
         }
 
+        /**
+         * <p>True shows previews of the pages and the media the text links to. Left out, the message shows none.</p>
+         */
         @JsonSetter(value = "unfurlLinks", nulls = Nulls.SKIP)
         public Builder unfurlLinks(Optional<Boolean> unfurlLinks) {
             this.unfurlLinks = unfurlLinks;

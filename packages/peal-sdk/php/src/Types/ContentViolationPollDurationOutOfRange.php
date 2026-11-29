@@ -8,37 +8,37 @@ use Peal\Core\Json\JsonProperty;
 class ContentViolationPollDurationOutOfRange extends JsonSerializableType
 {
     /**
-     * @var string $channelId
+     * @var string $channelId The id of the channel it is about.
      */
     #[JsonProperty('channelId')]
     public string $channelId;
 
     /**
-     * @var ?int $part
+     * @var ?int $part The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
      */
     #[JsonProperty('part')]
     public ?int $part;
 
     /**
-     * @var value-of<Platform> $platform
+     * @var value-of<Platform> $platform The channel's platform.
      */
     #[JsonProperty('platform')]
     public string $platform;
 
     /**
-     * @var int $durationMinutes
+     * @var int $durationMinutes How many minutes the poll stays open.
      */
     #[JsonProperty('durationMinutes')]
     public int $durationMinutes;
 
     /**
-     * @var int $maximumMinutes
+     * @var int $maximumMinutes The longest the platform takes, in minutes.
      */
     #[JsonProperty('maximumMinutes')]
     public int $maximumMinutes;
 
     /**
-     * @var int $minimumMinutes
+     * @var int $minimumMinutes The shortest the platform takes, in minutes.
      */
     #[JsonProperty('minimumMinutes')]
     public int $minimumMinutes;

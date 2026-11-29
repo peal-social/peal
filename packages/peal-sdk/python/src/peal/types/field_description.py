@@ -12,29 +12,103 @@ from .lookup_name import LookupName
 
 
 class FieldDescription(UniversalBaseModel):
+    """
+    A field of a platform's options, or of a lookup's input. A property that is null does not apply to the field.
+    """
+
     content_types: typing_extensions.Annotated[
-        typing.List[str], FieldMetadata(alias="contentTypes"), pydantic.Field(alias="contentTypes")
+        typing.List[str],
+        FieldMetadata(alias="contentTypes"),
+        pydantic.Field(
+            alias="contentTypes",
+            description="The types of file a `media` field may name, as `image/jpeg`. Empty for any other type.",
+        ),
     ]
+    """
+    The types of file a `media` field may name, as `image/jpeg`. Empty for any other type.
+    """
+
     forbidden_characters: typing_extensions.Annotated[
-        typing.List[str], FieldMetadata(alias="forbiddenCharacters"), pydantic.Field(alias="forbiddenCharacters")
+        typing.List[str],
+        FieldMetadata(alias="forbiddenCharacters"),
+        pydantic.Field(alias="forbiddenCharacters", description="Characters refused anywhere in a text."),
     ]
+    """
+    Characters refused anywhere in a text.
+    """
+
     if_left_out: typing_extensions.Annotated[
-        typing.Optional[FieldDefault], FieldMetadata(alias="ifLeftOut"), pydantic.Field(alias="ifLeftOut")
+        typing.Optional[FieldDefault],
+        FieldMetadata(alias="ifLeftOut"),
+        pydantic.Field(
+            alias="ifLeftOut",
+            description="What the platform does when the field is left out. Null when it says nothing.",
+        ),
     ] = None
-    lookup: typing.Optional[LookupName] = None
+    """
+    What the platform does when the field is left out. Null when it says nothing.
+    """
+
+    lookup: typing.Optional[LookupName] = pydantic.Field(default=None)
+    """
+    The lookup that answers the values the field takes on an account. Null when there is none.
+    """
+
     max_byte_size: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="maxByteSize"), pydantic.Field(alias="maxByteSize")
+        typing.Optional[int],
+        FieldMetadata(alias="maxByteSize"),
+        pydantic.Field(alias="maxByteSize", description="The largest file a `media` field may name, in bytes."),
     ] = None
+    """
+    The largest file a `media` field may name, in bytes.
+    """
+
     max_length: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="maxLength"), pydantic.Field(alias="maxLength")
+        typing.Optional[int],
+        FieldMetadata(alias="maxLength"),
+        pydantic.Field(
+            alias="maxLength",
+            description="The longest text, in code points. For a `textList`, the length of all its texts together, as the platform counts them.",
+        ),
     ] = None
-    maximum: typing.Optional[int] = None
-    minimum: typing.Optional[int] = None
-    name: str
-    pattern: typing.Optional[str] = None
-    required: bool
-    type: FieldType
-    values: typing.List[str]
+    """
+    The longest text, in code points. For a `textList`, the length of all its texts together, as the platform counts them.
+    """
+
+    maximum: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    The largest whole number. For a `mentionList`, the most accounts it names; for a `textList`, the most texts it holds.
+    """
+
+    minimum: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    The smallest whole number.
+    """
+
+    name: str = pydantic.Field()
+    """
+    The field's name, as the options or the lookup's input write it.
+    """
+
+    pattern: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    A regular expression the whole text matches. For a `textList`, each of its texts matches it.
+    """
+
+    required: bool = pydantic.Field()
+    """
+    For an option, whether scheduling the post needs it (a draft may lack it). For a lookup's input, whether running the lookup needs it.
+    """
+
+    type: FieldType = pydantic.Field()
+    """
+    What the field holds.
+    """
+
+    values: typing.List[str] = pydantic.Field()
+    """
+    The values a `choice` field takes. Empty for any other type.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

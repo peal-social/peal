@@ -9,11 +9,30 @@ from ..core.serialization import FieldMetadata
 
 
 class LinkedInOrganization(UniversalBaseModel):
-    name: str
-    urn: str
+    """
+    A LinkedIn page a post can name: a mention takes its `name`, as it is, and its `urn`.
+    """
+
+    name: str = pydantic.Field()
+    """
+    The page's full name. A mention takes it exactly as it is.
+    """
+
+    urn: str = pydantic.Field()
+    """
+    The page's URN, `urn:li:organization:<id>`, which a mention takes.
+    """
+
     vanity_name: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="vanityName"), pydantic.Field(alias="vanityName")
+        typing.Optional[str],
+        FieldMetadata(alias="vanityName"),
+        pydantic.Field(
+            alias="vanityName", description="The name in the page's address. Null when LinkedIn gives none."
+        ),
     ] = None
+    """
+    The name in the page's address. Null when LinkedIn gives none.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Which of a workspace's posts wait for an approval before they are scheduled. `never`: none. `contributorsAndApplications`: those asked for by a member who may not schedule, or with an API key or an OAuth client such as the command line or an MCP client. `always`: every post, whoever asks.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ApprovalPolicy {

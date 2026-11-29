@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// Followers over a range: how many at its end, and how many more than at its start. `gained` counts from the first day Peal read the account when that is within the range, as Peal keeps followers from the day a channel is connected.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct FollowerChange {
+    /// How many followers there were at the range's end; null where Peal has read none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub current: Option<i64>,
+    /// How many more followers than at the range's start, fewer when negative; null where Peal has read none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gained: Option<i64>,
 }

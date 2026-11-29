@@ -32,7 +32,7 @@ public class CompleteConnectTest : BaseMockServerTest
                 "status": {
                   "_tag": "active"
                 },
-                "tokenExpiresAt": "tokenExpiresAt"
+                "tokenExpiresAt": "2024-01-15T09:30:00.000Z"
               }
             }
             """;
@@ -71,7 +71,8 @@ public class CompleteConnectTest : BaseMockServerTest
     {
         const string requestJson = """
             {
-              "state": "state"
+              "code": "code_synthetic_7c1e",
+              "state": "st_synthetic_4f2a"
             }
             """;
 
@@ -79,17 +80,15 @@ public class CompleteConnectTest : BaseMockServerTest
             {
               "_tag": "connected",
               "channel": {
-                "avatarUrl": "avatarUrl",
-                "connection": "instagramLogin",
-                "displayName": "displayName",
-                "handle": "handle",
-                "id": "id",
-                "label": "label",
-                "platform": "x",
+                "avatarUrl": "https://cdn.example.com/avatars/harbour-coffee.jpg",
+                "displayName": "Harbour Coffee",
+                "handle": "harbourcoffee.example.com",
+                "id": "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f10",
+                "label": "Main account",
+                "platform": "bluesky",
                 "status": {
                   "_tag": "active"
-                },
-                "tokenExpiresAt": "tokenExpiresAt"
+                }
               }
             }
             """;
@@ -111,7 +110,12 @@ public class CompleteConnectTest : BaseMockServerTest
             );
 
         var response = await Client.Channels.CompleteConnectAsync(
-            new ConnectCallback { Platform = Platform.X, State = "state" }
+            new ConnectCallback
+            {
+                Platform = Platform.X,
+                Code = "code_synthetic_7c1e",
+                State = "st_synthetic_4f2a",
+            }
         );
         JsonAssert.AreEqual(response, mockResponse);
     }

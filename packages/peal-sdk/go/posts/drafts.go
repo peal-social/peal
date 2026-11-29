@@ -11,6 +11,7 @@ var (
 )
 
 type DeleteDraftsRequest struct {
+	// The draft's id, as `posts.drafts.list` answers it.
 	PostID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -39,8 +40,10 @@ var (
 )
 
 type ListDraftsRequest struct {
+	// Where the page starts: the `nextCursor` of the page before. Left out, the first page.
 	Cursor *string `json:"-" url:"cursor,omitempty"`
-	Limit  *string `json:"-" url:"limit,omitempty"`
+	// How many drafts to answer, from 1 to 50. 20 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`

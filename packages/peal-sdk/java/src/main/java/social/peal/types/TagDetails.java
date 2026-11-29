@@ -31,11 +31,17 @@ public final class TagDetails {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The tag's colour.
+     */
     @JsonProperty("colour")
     public TagColour getColour() {
         return colour;
     }
 
+    /**
+     * @return The tag's name: 40 characters at most, on one line, with no spaces at either end. No other tag of the workspace may have it, whatever its case.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
@@ -71,12 +77,18 @@ public final class TagDetails {
     }
 
     public interface ColourStage {
+        /**
+         * <p>The tag's colour.</p>
+         */
         NameStage colour(@NotNull TagColour colour);
 
         Builder from(TagDetails other);
     }
 
     public interface NameStage {
+        /**
+         * <p>The tag's name: 40 characters at most, on one line, with no spaces at either end. No other tag of the workspace may have it, whatever its case.</p>
+         */
         _FinalStage name(@NotNull String name);
     }
 
@@ -105,6 +117,10 @@ public final class TagDetails {
             return this;
         }
 
+        /**
+         * <p>The tag's colour.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("colour")
         public NameStage colour(@NotNull TagColour colour) {
@@ -112,6 +128,10 @@ public final class TagDetails {
             return this;
         }
 
+        /**
+         * <p>The tag's name: 40 characters at most, on one line, with no spaces at either end. No other tag of the workspace may have it, whatever its case.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public _FinalStage name(@NotNull String name) {

@@ -2,18 +2,14 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * Slide videos are for workspaces whose billing account pays: this one has
- * no payment method (the free tier, or a trial without one). Only a server
- * that bills answers it.
- */
 export class CompositionNeedsPayment extends Schema.TaggedError<CompositionNeedsPayment>()(
   "CompositionNeedsPayment",
   {
     ...errorEnvelope,
-    // The billing page of the workspace, where an owner or an admin adds a
-    // payment method.
-    billingUrl: Schema.String,
+    billingUrl: Schema.String.annotate({ format: "uri" }).annotateKey({
+      description:
+        "The workspace's billing page in the web app, where an owner or an admin adds a payment method.",
+    }),
   },
   {
     description:

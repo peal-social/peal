@@ -81,11 +81,17 @@ public final class AnalyticsDashboard {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Followers at the end of the range, and their change over it.
+     */
     @JsonProperty("followers")
     public FollowerChange getFollowers() {
         return followers;
     }
 
+    /**
+     * @return Followers at the end of the range before, and their change over it.
+     */
     @JsonProperty("previousFollowers")
     public FollowerChange getPreviousFollowers() {
         return previousFollowers;
@@ -99,51 +105,81 @@ public final class AnalyticsDashboard {
         return previousKept;
     }
 
+    /**
+     * @return The totals of the posts published over the range before, of the same length.
+     */
     @JsonProperty("previousTotals")
     public DashboardTotals getPreviousTotals() {
         return previousTotals;
     }
 
+    /**
+     * @return The totals of the posts published over the range.
+     */
     @JsonProperty("totals")
     public DashboardTotals getTotals() {
         return totals;
     }
 
+    /**
+     * @return The same numbers, by channel.
+     */
     @JsonProperty("channels")
     public List<ChannelDashboard> getChannels() {
         return channels;
     }
 
+    /**
+     * @return Every day of the range, in order.
+     */
     @JsonProperty("days")
     public List<DashboardDay> getDays() {
         return days;
     }
 
+    /**
+     * @return The range's first day.
+     */
     @JsonProperty("from")
     public String getFrom() {
         return from;
     }
 
+    /**
+     * @return The same numbers, by platform.
+     */
     @JsonProperty("platforms")
     public List<PlatformDashboard> getPlatforms() {
         return platforms;
     }
 
+    /**
+     * @return The range before, of the same length, which the trend compares with.
+     */
     @JsonProperty("previous")
     public AnalyticsDashboardPrevious getPrevious() {
         return previous;
     }
 
+    /**
+     * @return The IANA time zone the days run in, such as Europe/Paris.
+     */
     @JsonProperty("timeZone")
     public String getTimeZone() {
         return timeZone;
     }
 
+    /**
+     * @return The range's last day, included.
+     */
     @JsonProperty("to")
     public String getTo() {
         return to;
     }
 
+    /**
+     * @return The posts with the most engagement, as many as <code>topPosts</code> asked: 5 unless said, 25 at most.
+     */
     @JsonProperty("topPosts")
     public List<TopPost> getTopPosts() {
         return topPosts;
@@ -204,12 +240,18 @@ public final class AnalyticsDashboard {
     }
 
     public interface FollowersStage {
+        /**
+         * <p>Followers at the end of the range, and their change over it.</p>
+         */
         PreviousFollowersStage followers(@NotNull FollowerChange followers);
 
         Builder from(AnalyticsDashboard other);
     }
 
     public interface PreviousFollowersStage {
+        /**
+         * <p>Followers at the end of the range before, and their change over it.</p>
+         */
         PreviousKeptStage previousFollowers(@NotNull FollowerChange previousFollowers);
     }
 
@@ -221,26 +263,44 @@ public final class AnalyticsDashboard {
     }
 
     public interface PreviousTotalsStage {
+        /**
+         * <p>The totals of the posts published over the range before, of the same length.</p>
+         */
         TotalsStage previousTotals(@NotNull DashboardTotals previousTotals);
     }
 
     public interface TotalsStage {
+        /**
+         * <p>The totals of the posts published over the range.</p>
+         */
         FromStage totals(@NotNull DashboardTotals totals);
     }
 
     public interface FromStage {
+        /**
+         * <p>The range's first day.</p>
+         */
         PreviousStage from(@NotNull String from);
     }
 
     public interface PreviousStage {
+        /**
+         * <p>The range before, of the same length, which the trend compares with.</p>
+         */
         TimeZoneStage previous(@NotNull AnalyticsDashboardPrevious previous);
     }
 
     public interface TimeZoneStage {
+        /**
+         * <p>The IANA time zone the days run in, such as Europe/Paris.</p>
+         */
         ToStage timeZone(@NotNull String timeZone);
     }
 
     public interface ToStage {
+        /**
+         * <p>The range's last day, included.</p>
+         */
         _FinalStage to(@NotNull String to);
     }
 
@@ -251,24 +311,36 @@ public final class AnalyticsDashboard {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The same numbers, by channel.</p>
+         */
         _FinalStage channels(List<ChannelDashboard> channels);
 
         _FinalStage addChannels(ChannelDashboard channels);
 
         _FinalStage addAllChannels(List<ChannelDashboard> channels);
 
+        /**
+         * <p>Every day of the range, in order.</p>
+         */
         _FinalStage days(List<DashboardDay> days);
 
         _FinalStage addDays(DashboardDay days);
 
         _FinalStage addAllDays(List<DashboardDay> days);
 
+        /**
+         * <p>The same numbers, by platform.</p>
+         */
         _FinalStage platforms(List<PlatformDashboard> platforms);
 
         _FinalStage addPlatforms(PlatformDashboard platforms);
 
         _FinalStage addAllPlatforms(List<PlatformDashboard> platforms);
 
+        /**
+         * <p>The posts with the most engagement, as many as <code>topPosts</code> asked: 5 unless said, 25 at most.</p>
+         */
         _FinalStage topPosts(List<TopPost> topPosts);
 
         _FinalStage addTopPosts(TopPost topPosts);
@@ -336,6 +408,10 @@ public final class AnalyticsDashboard {
             return this;
         }
 
+        /**
+         * <p>Followers at the end of the range, and their change over it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("followers")
         public PreviousFollowersStage followers(@NotNull FollowerChange followers) {
@@ -343,6 +419,10 @@ public final class AnalyticsDashboard {
             return this;
         }
 
+        /**
+         * <p>Followers at the end of the range before, and their change over it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("previousFollowers")
         public PreviousKeptStage previousFollowers(@NotNull FollowerChange previousFollowers) {
@@ -361,6 +441,10 @@ public final class AnalyticsDashboard {
             return this;
         }
 
+        /**
+         * <p>The totals of the posts published over the range before, of the same length.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("previousTotals")
         public TotalsStage previousTotals(@NotNull DashboardTotals previousTotals) {
@@ -368,6 +452,10 @@ public final class AnalyticsDashboard {
             return this;
         }
 
+        /**
+         * <p>The totals of the posts published over the range.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("totals")
         public FromStage totals(@NotNull DashboardTotals totals) {
@@ -375,6 +463,10 @@ public final class AnalyticsDashboard {
             return this;
         }
 
+        /**
+         * <p>The range's first day.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("from")
         public PreviousStage from(@NotNull String from) {
@@ -382,6 +474,10 @@ public final class AnalyticsDashboard {
             return this;
         }
 
+        /**
+         * <p>The range before, of the same length, which the trend compares with.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("previous")
         public TimeZoneStage previous(@NotNull AnalyticsDashboardPrevious previous) {
@@ -389,6 +485,10 @@ public final class AnalyticsDashboard {
             return this;
         }
 
+        /**
+         * <p>The IANA time zone the days run in, such as Europe/Paris.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("timeZone")
         public ToStage timeZone(@NotNull String timeZone) {
@@ -396,6 +496,10 @@ public final class AnalyticsDashboard {
             return this;
         }
 
+        /**
+         * <p>The range's last day, included.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("to")
         public _FinalStage to(@NotNull String to) {
@@ -403,6 +507,10 @@ public final class AnalyticsDashboard {
             return this;
         }
 
+        /**
+         * <p>The posts with the most engagement, as many as <code>topPosts</code> asked: 5 unless said, 25 at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllTopPosts(List<TopPost> topPosts) {
             if (topPosts != null) {
@@ -411,12 +519,19 @@ public final class AnalyticsDashboard {
             return this;
         }
 
+        /**
+         * <p>The posts with the most engagement, as many as <code>topPosts</code> asked: 5 unless said, 25 at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addTopPosts(TopPost topPosts) {
             this.topPosts.add(topPosts);
             return this;
         }
 
+        /**
+         * <p>The posts with the most engagement, as many as <code>topPosts</code> asked: 5 unless said, 25 at most.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "topPosts", nulls = Nulls.SKIP)
         public _FinalStage topPosts(List<TopPost> topPosts) {
@@ -427,6 +542,10 @@ public final class AnalyticsDashboard {
             return this;
         }
 
+        /**
+         * <p>The same numbers, by platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllPlatforms(List<PlatformDashboard> platforms) {
             if (platforms != null) {
@@ -435,12 +554,19 @@ public final class AnalyticsDashboard {
             return this;
         }
 
+        /**
+         * <p>The same numbers, by platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addPlatforms(PlatformDashboard platforms) {
             this.platforms.add(platforms);
             return this;
         }
 
+        /**
+         * <p>The same numbers, by platform.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "platforms", nulls = Nulls.SKIP)
         public _FinalStage platforms(List<PlatformDashboard> platforms) {
@@ -451,6 +577,10 @@ public final class AnalyticsDashboard {
             return this;
         }
 
+        /**
+         * <p>Every day of the range, in order.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllDays(List<DashboardDay> days) {
             if (days != null) {
@@ -459,12 +589,19 @@ public final class AnalyticsDashboard {
             return this;
         }
 
+        /**
+         * <p>Every day of the range, in order.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addDays(DashboardDay days) {
             this.days.add(days);
             return this;
         }
 
+        /**
+         * <p>Every day of the range, in order.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "days", nulls = Nulls.SKIP)
         public _FinalStage days(List<DashboardDay> days) {
@@ -475,6 +612,10 @@ public final class AnalyticsDashboard {
             return this;
         }
 
+        /**
+         * <p>The same numbers, by channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllChannels(List<ChannelDashboard> channels) {
             if (channels != null) {
@@ -483,12 +624,19 @@ public final class AnalyticsDashboard {
             return this;
         }
 
+        /**
+         * <p>The same numbers, by channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addChannels(ChannelDashboard channels) {
             this.channels.add(channels);
             return this;
         }
 
+        /**
+         * <p>The same numbers, by channel.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channels", nulls = Nulls.SKIP)
         public _FinalStage channels(List<ChannelDashboard> channels) {

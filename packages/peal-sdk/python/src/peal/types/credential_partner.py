@@ -7,8 +7,19 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class CredentialPartner(UniversalBaseModel):
-    id: str
-    name: str
+    """
+    The partner account a partner key belongs to.
+    """
+
+    id: str = pydantic.Field()
+    """
+    The partner account's id.
+    """
+
+    name: str = pydantic.Field()
+    """
+    The partner account's name.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

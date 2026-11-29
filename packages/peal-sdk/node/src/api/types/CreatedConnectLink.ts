@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A connect link just created, with the address that opens it.
+ */
 export interface CreatedConnectLink {
+    /** The link, as `channels.connectLinks.get` answers it. */
     link: Peal.ConnectLink;
+    /** The address to hand to the account's owner, shown this once: it holds the link's token, of which Peal keeps only a digest. */
     url: string;
 }

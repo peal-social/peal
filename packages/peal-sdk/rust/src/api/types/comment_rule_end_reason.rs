@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a comment rule ended. `stopped`: a member stopped it. `starterGone`: whoever started it can no longer answer comments. `channelGone`: its channel was disconnected.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CommentRuleEndReason {

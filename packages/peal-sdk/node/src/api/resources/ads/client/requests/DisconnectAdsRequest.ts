@@ -7,5 +7,6 @@
  *     }
  */
 export interface DisconnectAdsRequest {
+    /** The sign-in's id, as `listConnections` answers it. */
     connectionId: string;
 }

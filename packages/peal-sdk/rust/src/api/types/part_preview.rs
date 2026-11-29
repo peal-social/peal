@@ -1,19 +1,27 @@
 pub use crate::prelude::*;
 
+/// What a part of a post after its first would be on a channel, counted as the platform counts it.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PartPreview {
+    /// How many hashtags it holds.
     #[serde(default)]
     pub hashtags: LimitedCount,
+    /// How many different links it holds.
     #[serde(default)]
     pub links: LimitedCount,
+    /// How many images and videos the channel receives with it.
     #[serde(default)]
     pub media: LimitedCount,
+    /// How many mentions it holds.
     #[serde(default)]
     pub mentions: LimitedCount,
+    /// The part's place, from 1: the place a violation of this part names.
     #[serde(default)]
     pub part: i64,
+    /// The text the channel receives for the part.
     #[serde(default)]
     pub text: String,
+    /// Its length against each of the platform's limits, one per limit: Bluesky counts graphemes and bytes. None where the format the options choose sends no text.
     #[serde(rename = "textCounts")]
     #[serde(default)]
     pub text_counts: Vec<TextCount>,

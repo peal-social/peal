@@ -5,8 +5,12 @@
  *     {}
  */
 export interface ListActivityRequest {
+    /** Only what one member (their user id) or one API key (its id) asked for. */
     actor?: string;
+    /** The `nextCursor` of the page before, for the next page. The first page when left out. */
     cursor?: string;
+    /** How many events to answer, from 1 to 100. 30 when left out. */
     limit?: string;
+    /** Only the events of this operation, as `operation` names it (`posts.schedule`). */
     operation?: string;
 }

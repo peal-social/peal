@@ -1,25 +1,34 @@
 pub use crate::prelude::*;
 
+/// An ad of an ad account as last read from its network, with what it did over the report's days.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct Ad {
+    /// The id at the network of the ad set the ad is in.
     #[serde(rename = "adSetExternalId")]
     #[serde(default)]
     pub ad_set_external_id: String,
+    /// The id at the network of the ad's campaign.
     #[serde(rename = "campaignExternalId")]
     #[serde(default)]
     pub campaign_external_id: String,
+    /// The ad's id at its network.
     #[serde(rename = "externalId")]
     #[serde(default)]
     pub external_id: String,
+    /// The ad's name at its network.
     #[serde(default)]
     pub name: String,
+    /// The id of the workspace's own post the ad promotes; null when it promotes something else.
     #[serde(rename = "postId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub post_id: Option<String>,
+    /// The ad's status, as its network writes it.
     #[serde(rename = "rawStatus")]
     #[serde(default)]
     pub raw_status: String,
+    /// Whether the ad runs, in Peal's words.
     pub status: AdObjectStatus,
+    /// What the ad did over the report's days.
     #[serde(default)]
     pub totals: PaidTotals,
 }

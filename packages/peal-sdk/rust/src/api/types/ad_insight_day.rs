@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// What an ad account's ads did on one day of its calendar.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AdInsightDay {
+    /// The day, on the account's calendar.
     #[serde(default)]
     pub day: CalendarDay,
+    /// What the account's ads, or its campaigns on Google Ads, did that day.
     #[serde(default)]
     pub totals: PaidTotals,
 }

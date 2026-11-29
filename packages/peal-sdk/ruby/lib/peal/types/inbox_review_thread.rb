@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The reviews of one location, the account a Google Business Profile channel posts as.
     class InboxReviewThread < Internal::Types::Model
       field :average_rating, -> { Peal::Types::InboxReviewThreadAverageRating }, optional: false, nullable: true, api_name: "averageRating"
 

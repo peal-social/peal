@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # One request that asked to change something in the workspace, as its activity log keeps it. Metadata only: never
+    # what the request or its answer carried.
     class ActivityEvent < Internal::Types::Model
       field :actor, -> { Peal::Types::ActivityActor }, optional: false, nullable: false
 

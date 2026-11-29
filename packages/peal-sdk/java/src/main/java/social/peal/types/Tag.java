@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -21,7 +22,7 @@ import social.peal.core.ObjectMappers;
 public final class Tag {
     private final TagColour colour;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final String id;
 
@@ -29,7 +30,12 @@ public final class Tag {
 
     private final Map<String, Object> additionalProperties;
 
-    private Tag(TagColour colour, String createdAt, String id, String name, Map<String, Object> additionalProperties) {
+    private Tag(
+            TagColour colour,
+            OffsetDateTime createdAt,
+            String id,
+            String name,
+            Map<String, Object> additionalProperties) {
         this.colour = colour;
         this.createdAt = createdAt;
         this.id = id;
@@ -37,21 +43,33 @@ public final class Tag {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The tag's colour.
+     */
     @JsonProperty("colour")
     public TagColour getColour() {
         return colour;
     }
 
+    /**
+     * @return When the tag was created, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return The tag's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The tag's name. No other tag of the workspace has it, whatever its case.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
@@ -90,20 +108,32 @@ public final class Tag {
     }
 
     public interface ColourStage {
+        /**
+         * <p>The tag's colour.</p>
+         */
         CreatedAtStage colour(@NotNull TagColour colour);
 
         Builder from(Tag other);
     }
 
     public interface CreatedAtStage {
-        IdStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the tag was created, in UTC (ISO 8601).</p>
+         */
+        IdStage createdAt(@NotNull OffsetDateTime createdAt);
     }
 
     public interface IdStage {
+        /**
+         * <p>The tag's id.</p>
+         */
         NameStage id(@NotNull String id);
     }
 
     public interface NameStage {
+        /**
+         * <p>The tag's name. No other tag of the workspace has it, whatever its case.</p>
+         */
         _FinalStage name(@NotNull String name);
     }
 
@@ -119,7 +149,7 @@ public final class Tag {
     public static final class Builder implements ColourStage, CreatedAtStage, IdStage, NameStage, _FinalStage {
         private TagColour colour;
 
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String id;
 
@@ -138,6 +168,10 @@ public final class Tag {
             return this;
         }
 
+        /**
+         * <p>The tag's colour.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("colour")
         public CreatedAtStage colour(@NotNull TagColour colour) {
@@ -145,13 +179,21 @@ public final class Tag {
             return this;
         }
 
+        /**
+         * <p>When the tag was created, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public IdStage createdAt(@NotNull String createdAt) {
+        public IdStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The tag's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public NameStage id(@NotNull String id) {
@@ -159,6 +201,10 @@ public final class Tag {
             return this;
         }
 
+        /**
+         * <p>The tag's name. No other tag of the workspace has it, whatever its case.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public _FinalStage name(@NotNull String name) {

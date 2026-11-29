@@ -51,7 +51,7 @@ public class PlatformsTest : BaseMockServerTest
             [
               {
                 "comment": "available",
-                "platform": "x",
+                "platform": "bluesky",
                 "repost": "available"
               }
             ]

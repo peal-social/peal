@@ -8,27 +8,27 @@ use Peal\Inbox\Comments\Types\ListThreadsCommentsRequestUnanswered;
 class ListThreadsCommentsRequest extends JsonSerializableType
 {
     /**
-     * @var ?string $channelId
+     * @var ?string $channelId Lists only the threads of this channel.
      */
     public ?string $channelId;
 
     /**
-     * @var ?string $cursor
+     * @var ?string $cursor The `nextCursor` of the previous page, for the next one. Left out, the first page.
      */
     public ?string $cursor;
 
     /**
-     * @var ?string $limit
+     * @var ?string $limit How many threads to answer, from 1 to 100. 30 when left out.
      */
     public ?string $limit;
 
     /**
-     * @var ?string $postId
+     * @var ?string $postId Lists only the threads of this post.
      */
     public ?string $postId;
 
     /**
-     * @var ?value-of<ListThreadsCommentsRequestUnanswered> $unanswered
+     * @var ?value-of<ListThreadsCommentsRequestUnanswered> $unanswered `true` lists only the threads with a comment waiting for an answer.
      */
     public ?string $unanswered;
 

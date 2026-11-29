@@ -1,14 +1,5 @@
 import { Schema } from "effect";
 
-/**
- * The AI providers Peal knows by name, for the writing assistant, the
- * agent, and the images, videos and audio it makes: each speaks its own
- * API, or the chat completions API, which the server's adapter for it
- * sends. What each one offers is `aiProviders`' to say: ElevenLabs and
- * fal write no text, and Shotstack composes videos alone. `openai-compatible` is any other endpoint that
- * serves `/chat/completions` with a strict JSON schema. New providers
- * join the end of the list.
- */
 export const AiProviderIdSchema = Schema.Literals([
   "anthropic",
   "openai",
@@ -25,15 +16,14 @@ export const AiProviderIdSchema = Schema.Literals([
   "elevenlabs",
   "fal",
   "shotstack",
-]).annotate({ identifier: "AiProvider" });
+]).annotate({
+  description:
+    "An AI provider Peal knows by name, for the writing assistant, the agent, and the images, videos and audio it makes. Each speaks its own API, or the chat completions API. ElevenLabs and fal write no text, and Shotstack only composes videos. `openai-compatible` is any other endpoint that serves `/chat/completions` with a strict JSON schema. New providers join the end of the list.",
+  identifier: "AiProvider",
+});
 
 export type AiProviderId = typeof AiProviderIdSchema.Type;
 
-/**
- * The providers Peal makes images with: each speaks its own images API,
- * which the server's adapter for it sends. `openai-compatible` is any
- * other endpoint that serves `/images/generations`.
- */
 export const AiImageProviderIdSchema = Schema.Literals([
   "openai",
   "google",
@@ -41,7 +31,11 @@ export const AiImageProviderIdSchema = Schema.Literals([
   "togetherai",
   "openai-compatible",
   "fal",
-]).annotate({ identifier: "AiImageProvider" });
+]).annotate({
+  description:
+    "A provider Peal makes images with, each through its own images API. `openai-compatible` is any other endpoint that serves `/images/generations`.",
+  identifier: "AiImageProvider",
+});
 
 export type AiImageProviderId = typeof AiImageProviderIdSchema.Type;
 
@@ -101,16 +95,6 @@ export const AiCompositionProviderIdSchema = Schema.Literals([
 
 export type AiCompositionProviderId = typeof AiCompositionProviderIdSchema.Type;
 
-/**
- * What a workspace asks of its AI providers, one provider and model each:
- * `text`, the writing assistant's and the agent's language model,
- * `image`, the images it makes, `video`, the videos it makes, `speech`,
- * the voice-overs it makes, `transcription`, the transcripts of its
- * audio and videos, and `composition`, the slide videos composed from its
- * own files: no AI, as the service renders what it is given and takes no
- * model, but chosen as the others are. New uses join the end of the list;
- * a client meets a use it does not know as one to leave alone.
- */
 export const AiCapabilitySchema = Schema.Literals([
   "text",
   "image",
@@ -119,6 +103,8 @@ export const AiCapabilitySchema = Schema.Literals([
   "transcription",
   "composition",
 ]).annotate({
+  description:
+    "What a workspace asks of its AI providers, one provider and model each. `text`: the writing assistant's and the agent's language model. `image`: the images it makes. `video`: the videos it makes. `speech`: the voice-overs it makes. `transcription`: the transcripts of its audio and videos. `composition`: the slide videos composed from its own files, by a service that renders what it is given and takes no model. New uses join the end of the list; a client leaves alone a use it does not know.",
   identifier: "AiCapability",
 });
 

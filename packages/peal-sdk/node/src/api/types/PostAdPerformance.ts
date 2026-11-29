@@ -2,9 +2,15 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A published post's organic counts and paid numbers side by side, never summed: paid numbers are part of what a platform counts on the post.
+ */
 export interface PostAdPerformance {
+    /** The post's boosts made through Peal. */
     boosts: Peal.Boost[];
+    /** The post's organic counts, one entry per channel it went out on. Empty for someone who may not read analytics. */
     organic: Peal.OrganicCounts[];
+    /** What the ads that promote the post did, one entry per ad account, as amounts of different currencies never add. */
     paid: PostAdPerformance.Paid.Item[];
 }
 
@@ -13,8 +19,11 @@ export namespace PostAdPerformance {
 
     export namespace Paid {
         export interface Item {
+            /** The ad account the ads are on. */
             account: Peal.AdAccount;
+            /** How many of the account's ads promote the post. */
             ads: number;
+            /** What those ads did, in the account's currency. */
             totals: Peal.PaidTotals;
         }
     }

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a private reply failed, or why its outcome is not known. Failed, and the person received nothing: `channelUnavailable`, `reconnectNeeded`, `rateLimited`, `platformUnavailable`, `commentGone` (the platform no longer takes the comment for a private reply), `alreadyAnswered` (the platform says the comment had its one private reply, sent from elsewhere), `refused` (the person takes no message from the account, the Page's messages are off, or the app may not write to them yet), `windowClosed` (the platform's seven days had passed), `notSent` (its outcome was unknown, and a member found it never went out). Unconfirmed, until a member checks: `noResponse`, `interrupted`, `adapterFailure`.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum InboxPrivateReplyReason {

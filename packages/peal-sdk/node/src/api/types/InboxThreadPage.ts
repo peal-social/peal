@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A page of the inbox's threads.
+ */
 export interface InboxThreadPage {
+    /** The threads on this page. */
     items: Peal.InboxThread[];
+    /** Pass it as `cursor` for the next page. Null on the last one. */
     nextCursor: string | null;
 }

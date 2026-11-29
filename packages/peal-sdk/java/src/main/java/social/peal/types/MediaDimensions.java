@@ -30,11 +30,17 @@ public final class MediaDimensions {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The height as displayed, in pixels.
+     */
     @JsonProperty("height")
     public int getHeight() {
         return height;
     }
 
+    /**
+     * @return The width as displayed, in pixels.
+     */
     @JsonProperty("width")
     public int getWidth() {
         return width;
@@ -70,12 +76,18 @@ public final class MediaDimensions {
     }
 
     public interface HeightStage {
+        /**
+         * <p>The height as displayed, in pixels.</p>
+         */
         WidthStage height(int height);
 
         Builder from(MediaDimensions other);
     }
 
     public interface WidthStage {
+        /**
+         * <p>The width as displayed, in pixels.</p>
+         */
         _FinalStage width(int width);
     }
 
@@ -104,6 +116,10 @@ public final class MediaDimensions {
             return this;
         }
 
+        /**
+         * <p>The height as displayed, in pixels.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("height")
         public WidthStage height(int height) {
@@ -111,6 +127,10 @@ public final class MediaDimensions {
             return this;
         }
 
+        /**
+         * <p>The width as displayed, in pixels.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("width")
         public _FinalStage width(int width) {

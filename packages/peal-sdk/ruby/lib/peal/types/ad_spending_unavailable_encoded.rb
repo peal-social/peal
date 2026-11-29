@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # This server offers ads for reading only: its operator has not turned spending on. Nothing was spent or changed.
     class AdSpendingUnavailableEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

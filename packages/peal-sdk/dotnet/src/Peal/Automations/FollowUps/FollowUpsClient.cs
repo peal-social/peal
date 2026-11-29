@@ -1149,7 +1149,15 @@ public partial class FollowUpsClient : IFollowUpsClient
     /// Starts a rule on a post (`postId`) or on every post a channel publishes from now on (`channelId`), exactly one of them, that waits for `likes` likes (1 to 1,000,000) and then publishes `comment`, reposts (`repost`), or both. A rule acts on the workspace's own posts only, from the channel's own account: once a post it acts on has `likes` likes on a channel, as analytics last counted them (hourly for two days, then daily: a rule never asks a platform for more, nor makes a paid read happen), it publishes its `comment` under the post, as the account's own reply after the post's last part, and reposts it when `repost` is set, once each, within 7 days of the post going live there. A post is followed up once of each kind whatever rules act on it, and a channel carries 10 follow-ups a UTC day at most: those past it wait for the next day, within their window. Comments go out on Bluesky, Mastodon and X (a post X bills, and only where the server sends X threads), reposts on Bluesky (a channel connected before Peal asked for it must be connected again) and Mastodon; LinkedIn's terms forbid both, and elsewhere `channels` says why not. Nothing likes, follows or messages anyone. It acts as whoever started it, with what they may do then: where the approval policy holds their posts it waits for a member who approves posts to approve it, and it ends when they can no longer publish. What each did is in `followUps`. A post that already went out is armed at once, while its window lasts. It is refused when no channel it acts on can carry what it asks, or when its comment is longer than a channel that could carry it takes (FollowUpNotPossible, with each channel's reasons). A post or a channel has one rule going on at a time (FollowUpRuleTaken), and a workspace 100 active or paused. It publishes again, in public, without anyone being asked each time. Needs post:schedule, or post:create where posts wait for an approval; never staff acting as a member.
     /// </summary>
     /// <example><code>
-    /// await client.Automations.FollowUps.CreateAsync(new NewFollowUpRule { Likes = 1 });
+    /// await client.Automations.FollowUps.CreateAsync(
+    ///     new NewFollowUpRule
+    ///     {
+    ///         Comment = "Thank you all for reading! The winter blend is in shops this week.",
+    ///         Likes = 50,
+    ///         PostId = "019a8e47-1b2c-7d53-a4e6-3c9d5b8f0e27",
+    ///         Repost = true,
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<FollowUpRule> CreateAsync(
         NewFollowUpRule request,
@@ -1214,7 +1222,14 @@ public partial class FollowUpsClient : IFollowUpsClient
     /// Changes a rule's `likes`, its `comment` (null takes it away) or whether it reposts, or pauses it (`paused` true) or sets it going again (false); what it leaves out stays. A follow-up that went out stays as it is; one armed sends what the rule says when it goes. Where the approval policy holds the posts of whoever changes what the rule sends, it waits for an approval again. A paused rule sends nothing, and what it armed expires with its window. An ended rule changes no more (FollowUpRuleEnded). Needs post:schedule, or to be the rule's starter acting as they started it: in the web app, through the same application or with the same API key.
     /// </summary>
     /// <example><code>
-    /// await client.Automations.FollowUps.UpdateAsync(new FollowUpRuleChange { RuleId = "ruleId" });
+    /// await client.Automations.FollowUps.UpdateAsync(
+    ///     new FollowUpRuleChange
+    ///     {
+    ///         RuleId = "ruleId",
+    ///         Likes = 100,
+    ///         Paused = false,
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<FollowUpRule> UpdateAsync(
         FollowUpRuleChange request,

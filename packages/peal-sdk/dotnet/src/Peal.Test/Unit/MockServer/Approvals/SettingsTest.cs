@@ -40,7 +40,7 @@ public class SettingsTest : BaseMockServerTest
     {
         const string mockResponse = """
             {
-              "approvalPolicy": "never"
+              "approvalPolicy": "contributorsAndApplications"
             }
             """;
 

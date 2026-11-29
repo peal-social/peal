@@ -4,11 +4,14 @@
  * @example
  *     {
  *         reviewId: "reviewId",
- *         text: "text"
+ *         text: "Thank you, Jordan. See you soon!"
  *     }
  */
 export interface NewInboxReviewReply {
+    /** The id of the review, as a thread's `reviews` lists it. */
     reviewId: string;
+    /** Any text of your choosing, 1 to 255 characters, new for each reply. Sent again within 24 hours with the same review and text, it answers the reply the first request made and sends no other. */
     "idempotency-key"?: string;
+    /** The reply, in plain text: 1 to 4096 characters without a NUL character, and 4096 UTF-8 bytes at most, as Google counts. */
     text: string;
 }

@@ -1,11 +1,15 @@
 pub use crate::prelude::*;
 
+/// How a post was created or scheduled: through what, and which one.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct PostOrigin {
+    /// The API key's id (`apiKey`) or the OAuth client's (`application`). Null for `web`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
+    /// What the key or the application was called at the time. Null when it had no name, and for `web`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// What the request came through.
     pub via: PostOriginVia,
 }
 

@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The UTC days clicks were counted over, both included.
+ */
 export interface ShortLinkPeriod {
+    /** The first UTC day clicks were counted on. */
     from: Peal.CalendarDay;
+    /** The last UTC day clicks were counted on, included. */
     to: Peal.CalendarDay;
 }

@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A new partner key, with its secret, which is shown this once.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct CreatedPartnerKey {
+    /// The secret, shown this once: send it as `Authorization: Bearer <key>`.
     #[serde(default)]
     pub key: String,
+    /// The key, as listed.
     #[serde(rename = "partnerKey")]
     #[serde(default)]
     pub partner_key: PartnerKey,

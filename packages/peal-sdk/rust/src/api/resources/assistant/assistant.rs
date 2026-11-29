@@ -85,7 +85,7 @@ impl AssistantClient {
     ///                         tone: AssistantTone::Professional,
     ///                     },
     ///                 },
-    ///                 text: "text".to_string(),
+    ///                 text: "Our winter menu is available from Monday in every shop.".to_string(),
     ///             },
     ///             None,
     ///         )
@@ -189,10 +189,10 @@ impl AssistantClient {
     ///         .assistant
     ///         .set_image_provider(
     ///             &ImageProviderChange {
-    ///                 model: "model".to_string(),
-    ///                 api_key: None,
-    ///                 base_url: None,
-    ///                 provider: None,
+    ///                 api_key: Some("sk-synthetic-image-key".to_string()),
+    ///                 base_url: Some("https://images.example.com/v1".to_string()),
+    ///                 model: "example-image-model".to_string(),
+    ///                 provider: Some(AiImageProvider::OpenaiCompatible),
     ///             },
     ///             None,
     ///         )
@@ -342,11 +342,11 @@ impl AssistantClient {
     ///         .assistant
     ///         .set_text_provider(
     ///             &TextProviderChange {
-    ///                 model: "model".to_string(),
-    ///                 api_key: None,
-    ///                 base_url: None,
-    ///                 kind: None,
-    ///                 provider: None,
+    ///                 api_key: Some("sk-synthetic-text-key".to_string()),
+    ///                 base_url: Some("https://text.example.com/v1".to_string()),
+    ///                 kind: Some(TextProviderKind::OpenaiCompatible),
+    ///                 model: "example-text-model".to_string(),
+    ///                 provider: Some(AiProvider::OpenaiCompatible),
     ///             },
     ///             None,
     ///         )
@@ -522,6 +522,7 @@ impl AssistantClient {
     ///
     /// # Arguments
     ///
+    /// * `provider` - The provider, by its name in Peal's catalogue.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -545,6 +546,8 @@ impl AssistantClient {
     ///         .connect_provider(
     ///             &AiProvider::Anthropic,
     ///             &AiProviderConnectionChange {
+    ///                 api_key: Some("sk-synthetic-provider-key".to_string()),
+    ///                 base_url: Some("https://ai.example.com/v1".to_string()),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -580,6 +583,7 @@ impl AssistantClient {
     ///
     /// # Arguments
     ///
+    /// * `provider` - The provider, by its name in Peal's catalogue.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -631,6 +635,7 @@ impl AssistantClient {
     ///
     /// # Arguments
     ///
+    /// * `provider` - The provider, by its name in Peal's catalogue.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -654,6 +659,7 @@ impl AssistantClient {
     ///         .test_provider(
     ///             &AiProvider::Anthropic,
     ///             &AiProviderTest {
+    ///                 model: Some("example-text-model".to_string()),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -731,6 +737,7 @@ impl AssistantClient {
     ///
     /// # Arguments
     ///
+    /// * `capability` - The use to choose a provider and a model for.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -754,8 +761,8 @@ impl AssistantClient {
     ///         .set_model(
     ///             &AiCapability::Text,
     ///             &AiCapabilityModelChange {
-    ///                 provider: AiProvider::Anthropic,
-    ///                 model: None,
+    ///                 model: Some("example-text-model".to_string()),
+    ///                 provider: AiProvider::OpenaiCompatible,
     ///             },
     ///             None,
     ///         )
@@ -790,6 +797,7 @@ impl AssistantClient {
     ///
     /// # Arguments
     ///
+    /// * `capability` - The use to choose a provider and a model for.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

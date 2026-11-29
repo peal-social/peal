@@ -14,7 +14,9 @@ import * as Peal from "../../../../index.js";
  *     }
  */
 export interface ConfirmPostsRequest {
+    /** The post's id, as `posts.list` answers it. */
     postId: string;
+    /** The id of the post's target on one channel, from the post's `targets`. */
     targetId: string;
     body: Peal.TargetConfirmation;
 }

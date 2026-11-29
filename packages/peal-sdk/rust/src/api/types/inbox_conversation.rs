@@ -1,27 +1,42 @@
 pub use crate::prelude::*;
 
+/// A private conversation of a channel's account with other accounts.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct InboxConversation {
+    /// The id of the channel whose account is in the conversation.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// The conversation's id.
     #[serde(default)]
     pub id: String,
+    /// When someone other than the account last wrote, in UTC (ISO 8601). Null when nobody did in the messages Peal keeps.
     #[serde(rename = "lastIncomingAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_incoming_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub last_incoming_at: Option<DateTime<FixedOffset>>,
+    /// When the latest message was sent, in UTC (ISO 8601).
     #[serde(rename = "lastMessageAt")]
     #[serde(default)]
-    pub last_message_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub last_message_at: DateTime<FixedOffset>,
+    /// How many of its messages Peal keeps, from anyone.
     #[serde(default)]
     pub messages: i64,
+    /// The other accounts in the conversation.
     #[serde(default)]
     pub participants: Vec<InboxParticipant>,
+    /// When a member last read or answered the conversation, in UTC (ISO 8601). Null if nobody did.
     #[serde(rename = "readAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub read_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub read_at: Option<DateTime<FixedOffset>>,
+    /// Whether the account has yet to accept the conversation on the platform. Answering accepts it.
     #[serde(default)]
     pub request: bool,
+    /// Whether someone wrote since a member last read or answered it.
     #[serde(default)]
     pub unread: bool,
 }
@@ -37,11 +52,11 @@ impl InboxConversation {
 pub struct InboxConversationBuilder {
     channel_id: Option<String>,
     id: Option<String>,
-    last_incoming_at: Option<String>,
-    last_message_at: Option<String>,
+    last_incoming_at: Option<DateTime<FixedOffset>>,
+    last_message_at: Option<DateTime<FixedOffset>>,
     messages: Option<i64>,
     participants: Option<Vec<InboxParticipant>>,
-    read_at: Option<String>,
+    read_at: Option<DateTime<FixedOffset>>,
     request: Option<bool>,
     unread: Option<bool>,
 }
@@ -57,13 +72,13 @@ impl InboxConversationBuilder {
         self
     }
 
-    pub fn last_incoming_at(mut self, value: impl Into<String>) -> Self {
-        self.last_incoming_at = Some(value.into());
+    pub fn last_incoming_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.last_incoming_at = Some(value);
         self
     }
 
-    pub fn last_message_at(mut self, value: impl Into<String>) -> Self {
-        self.last_message_at = Some(value.into());
+    pub fn last_message_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.last_message_at = Some(value);
         self
     }
 
@@ -77,8 +92,8 @@ impl InboxConversationBuilder {
         self
     }
 
-    pub fn read_at(mut self, value: impl Into<String>) -> Self {
-        self.read_at = Some(value.into());
+    pub fn read_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.read_at = Some(value);
         self
     }
 

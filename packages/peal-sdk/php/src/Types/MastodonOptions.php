@@ -6,36 +6,36 @@ use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
 /**
- * How a post goes out on a Mastodon account, on every part of a thread. Scheduling needs none of them; a content warning counts in the text's limit.
+ * How a post goes out on a Mastodon account, on every part of a thread: its status is the post's text. Scheduling needs none of them; a content warning counts in the text's limit.
  */
 class MastodonOptions extends JsonSerializableType
 {
     /**
-     * @var ?string $contentWarning
+     * @var ?string $contentWarning A warning shown before the text, which is folded behind it: one line of 500 characters at most, counted in the text's limit.
      */
     #[JsonProperty('contentWarning')]
     public ?string $contentWarning;
 
     /**
-     * @var ?string $language
+     * @var ?string $language The language of the text: an ISO 639-1 code, two or three lower-case letters, as "fr". The account's default posting language when left out.
      */
     #[JsonProperty('language')]
     public ?string $language;
 
     /**
-     * @var ?value-of<MastodonQuotePolicy> $quotePolicy
+     * @var ?value-of<MastodonQuotePolicy> $quotePolicy Who may quote the post, taken only with `visibility` `public` or `unlisted`. The account's own default when left out. Servers before Mastodon 4.5 ignore it.
      */
     #[JsonProperty('quotePolicy')]
     public ?string $quotePolicy;
 
     /**
-     * @var ?bool $sensitive
+     * @var ?bool $sensitive Marks the post and its media as sensitive. The account's default when left out; a content warning marks it sensitive whatever this says.
      */
     #[JsonProperty('sensitive')]
     public ?bool $sensitive;
 
     /**
-     * @var ?value-of<MastodonVisibility> $visibility
+     * @var ?value-of<MastodonVisibility> $visibility Who sees the post. The account's own default when left out.
      */
     #[JsonProperty('visibility')]
     public ?string $visibility;

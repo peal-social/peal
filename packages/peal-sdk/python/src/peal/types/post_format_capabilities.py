@@ -10,10 +10,36 @@ from .media_capabilities import MediaCapabilities
 
 
 class PostFormatCapabilities(UniversalBaseModel):
-    description: str
-    media: MediaCapabilities
-    name: str
-    sends_text: typing_extensions.Annotated[bool, FieldMetadata(alias="sendsText"), pydantic.Field(alias="sendsText")]
+    """
+    A kind of post whose rules differ from a feed post's on its platform, chosen by the options' `format`: its images and videos, and whether the post's text goes out with it. The text, when sent, is limited as `text` says. A format takes no parts after the first.
+    """
+
+    description: str = pydantic.Field()
+    """
+    What the format is, in a sentence, in English.
+    """
+
+    media: MediaCapabilities = pydantic.Field()
+    """
+    What a post of this format takes of images and videos.
+    """
+
+    name: str = pydantic.Field()
+    """
+    The format's name, as the platform's options take it in `format`, such as `story`.
+    """
+
+    sends_text: typing_extensions.Annotated[
+        bool,
+        FieldMetadata(alias="sendsText"),
+        pydantic.Field(
+            alias="sendsText",
+            description="Whether the post's text goes out with this format. A story is sent without it.",
+        ),
+    ]
+    """
+    Whether the post's text goes out with this format. A story is sent without it.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

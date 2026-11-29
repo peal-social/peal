@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// What is priced in one currency: the account ladder and each meter.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct Prices {
+    /// The graduated ladder of connected accounts, from a billing account's first.
     #[serde(default)]
     pub accounts: PricesAccounts,
+    /// The price of each unit past a meter's allowance.
     #[serde(default)]
     pub meters: PricesMeters,
 }

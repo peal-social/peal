@@ -12,12 +12,38 @@ from .platform import Platform
 
 
 class ChannelCommentRule(UniversalBaseModel):
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
-    platform: Platform
-    private_reply: typing_extensions.Annotated[
-        CommentRulePrivateAbility, FieldMetadata(alias="privateReply"), pydantic.Field(alias="privateReply")
+    """
+    What a channel can carry of a comment rule.
+    """
+
+    channel_id: typing_extensions.Annotated[
+        str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId", description="The channel's id.")
     ]
-    reply: CommentRuleAbility
+    """
+    The channel's id.
+    """
+
+    platform: Platform = pydantic.Field()
+    """
+    The channel's platform.
+    """
+
+    private_reply: typing_extensions.Annotated[
+        CommentRulePrivateAbility,
+        FieldMetadata(alias="privateReply"),
+        pydantic.Field(
+            alias="privateReply",
+            description="Whether the channel can carry the rule's private reply, whether the rule has one or not.",
+        ),
+    ]
+    """
+    Whether the channel can carry the rule's private reply, whether the rule has one or not.
+    """
+
+    reply: CommentRuleAbility = pydantic.Field()
+    """
+    Whether the channel can carry the rule's public reply.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

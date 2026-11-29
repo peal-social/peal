@@ -31,11 +31,17 @@ public final class LinkedInMention {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The page's full name, exactly as the <code>linkedinOrganizations</code> lookup answers it, 200 UTF-16 code units at most.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return The page's URN, <code>urn:li:organization:&lt;id&gt;</code>, 64 characters at most.
+     */
     @JsonProperty("urn")
     public String getUrn() {
         return urn;
@@ -71,12 +77,18 @@ public final class LinkedInMention {
     }
 
     public interface NameStage {
+        /**
+         * <p>The page's full name, exactly as the <code>linkedinOrganizations</code> lookup answers it, 200 UTF-16 code units at most.</p>
+         */
         UrnStage name(@NotNull String name);
 
         Builder from(LinkedInMention other);
     }
 
     public interface UrnStage {
+        /**
+         * <p>The page's URN, <code>urn:li:organization:&lt;id&gt;</code>, 64 characters at most.</p>
+         */
         _FinalStage urn(@NotNull String urn);
     }
 
@@ -105,6 +117,10 @@ public final class LinkedInMention {
             return this;
         }
 
+        /**
+         * <p>The page's full name, exactly as the <code>linkedinOrganizations</code> lookup answers it, 200 UTF-16 code units at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public UrnStage name(@NotNull String name) {
@@ -112,6 +128,10 @@ public final class LinkedInMention {
             return this;
         }
 
+        /**
+         * <p>The page's URN, <code>urn:li:organization:&lt;id&gt;</code>, 64 characters at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("urn")
         public _FinalStage urn(@NotNull String urn) {

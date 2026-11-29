@@ -6,6 +6,9 @@ namespace Peal.Inbox;
 [Serializable]
 public record WithdrawReplyReviewsRequest
 {
+    /// <summary>
+    /// The id of the review, as a thread's `reviews` lists it.
+    /// </summary>
     [JsonIgnore]
     public required string ReviewId { get; set; }
 

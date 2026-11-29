@@ -36,23 +36,23 @@ public class SummaryTest : BaseMockServerTest
               ],
               "days": [
                 {
-                  "date": "date",
+                  "date": "2023-01-15",
                   "likes": 1,
                   "quotes": 1,
                   "replies": 1,
                   "reposts": 1
                 },
                 {
-                  "date": "date",
+                  "date": "2023-01-15",
                   "likes": 1,
                   "quotes": 1,
                   "replies": 1,
                   "reposts": 1
                 }
               ],
-              "from": "from",
+              "from": "2023-01-15",
               "timeZone": "timeZone",
-              "to": "to",
+              "to": "2023-01-15",
               "topPosts": [
                 {
                   "channelId": "channelId",
@@ -69,7 +69,7 @@ public class SummaryTest : BaseMockServerTest
                   },
                   "permalink": "permalink",
                   "postId": "postId",
-                  "publishedAt": "publishedAt",
+                  "publishedAt": "2024-01-15T09:30:00.000Z",
                   "targetId": "targetId"
                 },
                 {
@@ -87,7 +87,7 @@ public class SummaryTest : BaseMockServerTest
                   },
                   "permalink": "permalink",
                   "postId": "postId",
-                  "publishedAt": "publishedAt",
+                  "publishedAt": "2024-01-15T09:30:00.000Z",
                   "targetId": "targetId"
                 }
               ],
@@ -107,9 +107,9 @@ public class SummaryTest : BaseMockServerTest
                 WireMock
                     .RequestBuilders.Request.Create()
                     .WithPath("/api/v1/analytics/summary")
-                    .WithParam("from", "from")
+                    .WithParam("from", "2023-01-15")
                     .WithParam("timeZone", "timeZone")
-                    .WithParam("to", "to")
+                    .WithParam("to", "2023-01-15")
                     .UsingGet()
             )
             .RespondWith(
@@ -122,9 +122,9 @@ public class SummaryTest : BaseMockServerTest
         var response = await Client.Analytics.SummaryAsync(
             new SummaryAnalyticsRequest
             {
-                From = "from",
+                From = new DateOnly(2023, 1, 15),
                 TimeZone = "timeZone",
-                To = "to",
+                To = new DateOnly(2023, 1, 15),
             }
         );
         JsonAssert.AreEqual(response, mockResponse);
@@ -137,49 +137,60 @@ public class SummaryTest : BaseMockServerTest
             {
               "channels": [
                 {
-                  "impressions": 1,
-                  "likes": 1,
-                  "posts": 1,
-                  "quotes": 1,
-                  "replies": 1,
-                  "reposts": 1,
-                  "channelId": "channelId"
+                  "impressions": 24800,
+                  "likes": 902,
+                  "posts": 18,
+                  "quotes": 14,
+                  "replies": 141,
+                  "reposts": 127,
+                  "channelId": "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d"
                 }
               ],
               "days": [
                 {
-                  "date": "date",
-                  "likes": 1,
+                  "date": "2026-11-28",
+                  "likes": 41,
                   "quotes": 1,
-                  "replies": 1,
-                  "reposts": 1
+                  "replies": 6,
+                  "reposts": 5
+                },
+                {
+                  "date": "2026-11-29",
+                  "likes": 37,
+                  "quotes": 0,
+                  "replies": 4,
+                  "reposts": 3
                 }
               ],
-              "from": "from",
-              "timeZone": "timeZone",
-              "to": "to",
+              "from": "2026-11-28",
+              "timeZone": "Europe/Paris",
+              "to": "2026-11-29",
               "topPosts": [
                 {
-                  "channelId": "channelId",
-                  "engagement": 1,
+                  "channelId": "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+                  "engagement": 260,
                   "metrics": {
-                    "likes": 1,
-                    "replies": 1,
-                    "reposts": 1
+                    "clicks": 38,
+                    "impressions": 5120,
+                    "likes": 214,
+                    "reach": 3960,
+                    "replies": 27,
+                    "reposts": 19,
+                    "saves": 11
                   },
-                  "permalink": "permalink",
-                  "postId": "postId",
-                  "publishedAt": "publishedAt",
-                  "targetId": "targetId"
+                  "permalink": "https://example.com/harbourcoffee/posts/1029",
+                  "postId": "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
+                  "publishedAt": "2026-11-12T08:30:00.000Z",
+                  "targetId": "019a5c34-9fa0-7b21-83d4-e5f6a7b8c9d0"
                 }
               ],
               "totals": {
-                "impressions": 1,
-                "likes": 1,
-                "posts": 1,
-                "quotes": 1,
-                "replies": 1,
-                "reposts": 1
+                "impressions": 24800,
+                "likes": 902,
+                "posts": 18,
+                "quotes": 14,
+                "replies": 141,
+                "reposts": 127
               }
             }
             """;
@@ -189,9 +200,9 @@ public class SummaryTest : BaseMockServerTest
                 WireMock
                     .RequestBuilders.Request.Create()
                     .WithPath("/api/v1/analytics/summary")
-                    .WithParam("from", "from")
+                    .WithParam("from", "2026-11-29")
                     .WithParam("timeZone", "timeZone")
-                    .WithParam("to", "to")
+                    .WithParam("to", "2026-11-29")
                     .UsingGet()
             )
             .RespondWith(
@@ -204,9 +215,9 @@ public class SummaryTest : BaseMockServerTest
         var response = await Client.Analytics.SummaryAsync(
             new SummaryAnalyticsRequest
             {
-                From = "from",
+                From = new DateOnly(2026, 11, 29),
                 TimeZone = "timeZone",
-                To = "to",
+                To = new DateOnly(2026, 11, 29),
             }
         );
         JsonAssert.AreEqual(response, mockResponse);

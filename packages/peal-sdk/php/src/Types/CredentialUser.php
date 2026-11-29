@@ -8,19 +8,19 @@ use Peal\Core\Json\JsonProperty;
 class CredentialUser extends JsonSerializableType
 {
     /**
-     * @var ?CredentialApplication $application
+     * @var ?CredentialApplication $application The OAuth client the token was issued to. Null in a session of the person's own.
      */
     #[JsonProperty('application')]
     public ?CredentialApplication $application;
 
     /**
-     * @var ?string $impersonatedBy
+     * @var ?string $impersonatedBy The user id of the staff member acting as the person, in a session they opened as them. Null otherwise.
      */
     #[JsonProperty('impersonatedBy')]
     public ?string $impersonatedBy;
 
     /**
-     * @var string $userId
+     * @var string $userId The person's user id.
      */
     #[JsonProperty('userId')]
     public string $userId;

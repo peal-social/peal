@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a reshuffle stopped before every waiting post was on its slot. `planLimit`: a month the plan has no room in. `full`: no slot left within the coming year. `changed`: while it ran, the queue's timetable was saved, the queue deleted, or a post added to it on a slot it had not reached yet.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ReshuffleStop {

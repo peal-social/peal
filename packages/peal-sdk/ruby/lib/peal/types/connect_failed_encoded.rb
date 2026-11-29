@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The account was not connected; `reason` says why. Nothing was saved.
     class ConnectFailedEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::ConnectFailedEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

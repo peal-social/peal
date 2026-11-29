@@ -14,12 +14,12 @@ public class ListTest : BaseMockServerTest
         const string mockResponse = """
             [
               {
-                "createdAt": "createdAt",
+                "createdAt": "2024-01-15T09:30:00.000Z",
                 "createdBy": {
                   "id": "id",
                   "name": "name"
                 },
-                "expiresAt": "expiresAt",
+                "expiresAt": "2024-01-15T09:30:00.000Z",
                 "id": "id",
                 "name": "name",
                 "permissions": [
@@ -29,12 +29,12 @@ public class ListTest : BaseMockServerTest
                 "start": "start"
               },
               {
-                "createdAt": "createdAt",
+                "createdAt": "2024-01-15T09:30:00.000Z",
                 "createdBy": {
                   "id": "id",
                   "name": "name"
                 },
-                "expiresAt": "expiresAt",
+                "expiresAt": "2024-01-15T09:30:00.000Z",
                 "id": "id",
                 "name": "name",
                 "permissions": [
@@ -70,18 +70,20 @@ public class ListTest : BaseMockServerTest
         const string mockResponse = """
             [
               {
-                "createdAt": "createdAt",
+                "createdAt": "2026-11-04T10:00:00.000Z",
                 "createdBy": {
-                  "id": "id",
-                  "name": "name"
+                  "id": "7c1e9a42-3b5d-4f86-a0c2-9d4e6b8f1a37",
+                  "name": "Ada Moreau"
                 },
-                "expiresAt": "expiresAt",
-                "id": "id",
-                "name": "name",
+                "expiresAt": "2027-02-02T10:00:00.000Z",
+                "id": "019a5f2e-8c1d-7a3b-9e4f-6a7b8c9d0e1f",
+                "name": "Order desk sync",
                 "permissions": [
-                  "activity:read"
+                  "post:read",
+                  "post:create",
+                  "post:schedule"
                 ],
-                "start": "start"
+                "start": "peal_k3Xq"
               }
             ]
             """;

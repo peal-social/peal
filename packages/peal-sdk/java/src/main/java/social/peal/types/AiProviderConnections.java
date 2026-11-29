@@ -30,6 +30,9 @@ public final class AiProviderConnections {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The connected providers, in the catalogue's order.
+     */
     @JsonProperty("providers")
     public List<AiProviderConnection> getProviders() {
         return providers;
@@ -77,6 +80,9 @@ public final class AiProviderConnections {
             return this;
         }
 
+        /**
+         * <p>The connected providers, in the catalogue's order.</p>
+         */
         @JsonSetter(value = "providers", nulls = Nulls.SKIP)
         public Builder providers(List<AiProviderConnection> providers) {
             this.providers.clear();

@@ -13,7 +13,9 @@ import { ArticleStateConflict } from "./article-state-conflict.ts";
 import { ArticleStateNameSchema } from "./article-state-name.ts";
 import { Authentication } from "./authentication.ts";
 import { ChannelNotFound } from "./channel-not-found.ts";
+import { docsLink } from "./docs-link.ts";
 import { Forbidden } from "./forbidden.ts";
+import { InstantSchema } from "./instant.ts";
 import { InvalidTimeZone } from "./invalid-time-zone.ts";
 import { PlanLimitReached } from "./plan-limit-reached.ts";
 import { PlatformUnreachable } from "./platform-unreachable.ts";
@@ -39,18 +41,13 @@ export const maxArticlePageSize = 100;
 
 export const defaultArticlePageSize = 50;
 
-/**
- * What the site makes of an article when Peal sends it: a post `publish`ed
- * at once, a `draft` to finish on the site, or a post scheduled on the
- * site (`future`), which the site publishes itself at the article's time;
- * Peal then sends it as soon as it is scheduled.
- */
 export const ArticleSiteStatusSchema = Schema.Literals([
   "publish",
   "draft",
   "future",
 ]).annotate({
-  description: "What the site makes of the article when Peal sends it.",
+  description:
+    "What the site makes of the article when Peal sends it. `publish`: a post published at once. `draft`: a draft to finish on the site. `future`: a post scheduled on the site, which the site publishes itself at the article's time; Peal then sends it as soon as it is scheduled.",
   identifier: "ArticleSiteStatus",
 });
 
@@ -58,19 +55,17 @@ export type ArticleSiteStatus = typeof ArticleSiteStatusSchema.Type;
 
 /**
  * An article's body: the document of the web app's rich-text editor, in
- * its JSON (a ProseMirror document). `content` holds its blocks, each with
- * a `type`: `paragraph` and `heading` (`attrs.level` 2, 3 or 4) of inline
- * `text` (with `marks`: `bold`, `italic`, `strike`, `code`, `link` with
- * `attrs.href` on http, https or mailto) and `hardBreak`; `bulletList` and
- * `orderedList` (`attrs.start`) of `listItem`s; `blockquote`;
- * `horizontalRule`; `codeBlock` of plain text; `image` with
- * `attrs.mediaId`, a file of the workspace's library, and `attrs.alt`.
- * Anything else is refused (ArticleRejected `bodyInvalid`); the server
- * writes the site's HTML from the document alone.
+ * its JSON (a ProseMirror document). The server writes the site's HTML
+ * from the document alone.
  */
 export const ArticleBodySchema = Schema.Struct({
-  content: Schema.Array(Schema.Unknown),
-  type: Schema.Literal("doc"),
+  content: Schema.Array(Schema.Unknown).annotateKey({
+    description:
+      "The document's blocks, each with a `type`: `paragraph` and `heading` (`attrs.level` 2, 3 or 4) of inline `text` (with `marks`: `bold`, `italic`, `strike`, `code`, and `link` with `attrs.href` on http, https or mailto) and `hardBreak`; `bulletList` and `orderedList` (`attrs.start`) of `listItem`s; `blockquote`; `horizontalRule`; `codeBlock` of plain text; `image` with `attrs.mediaId`, a file of the workspace's library, and `attrs.alt`. Anything else is refused (ArticleRejected `bodyInvalid`).",
+  }),
+  type: Schema.Literal("doc").annotateKey({
+    description: "Always `doc`.",
+  }),
 }).annotate({
   description:
     "The rich-text editor's document: blocks of paragraphs, headings, lists, quotes, rules, code and images.",
@@ -83,123 +78,218 @@ const termsSchema = Schema.Array(
   Schema.String.check(Schema.isMaxLength(maxArticleTermLength))
 ).check(Schema.isMaxLength(maxArticleTerms));
 
-/** What an article says, and how it lands on the site. */
+const mediaIdSchema = Schema.String.annotate({ format: "uuid" });
+
 export const ArticleInputSchema = Schema.Struct({
-  body: ArticleBodySchema,
-  // Names, as the site shows them: found there whatever their case, or
-  // made (a category by a user who may manage them).
-  categories: Schema.optionalKey(termsSchema),
-  // A file of the workspace's library: the post's featured image.
-  coverMediaId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  body: ArticleBodySchema.annotateKey({ description: "The article's body." }),
+  categories: Schema.optionalKey(termsSchema).annotateKey({
+    description: `The categories' names, as the site shows them: ${String(maxArticleTerms)} at most, of ${String(maxArticleTermLength)} characters each. The site finds each whatever its case, or makes it (a category, when the account may manage them).`,
+  }),
+  coverMediaId: Schema.optionalKey(Schema.NullOr(mediaIdSchema)).annotateKey({
+    description:
+      "The id of an image of the workspace's library, the post's featured image on the site. Null or left out, none.",
+  }),
   excerpt: Schema.optionalKey(
     Schema.NullOr(
       Schema.String.check(Schema.isMaxLength(maxArticleExcerptLength))
     )
-  ),
-  // `publish` unless told.
-  siteStatus: Schema.optionalKey(ArticleSiteStatusSchema),
-  tags: Schema.optionalKey(termsSchema),
-  title: Schema.String.check(Schema.isMaxLength(maxArticleTitleLength)),
-}).annotate({ identifier: "ArticleInput" });
+  ).annotateKey({
+    description: `A short summary the site shows with the post, as plain text, ${String(maxArticleExcerptLength)} characters at most. Null or left out, none.`,
+  }),
+  siteStatus: Schema.optionalKey(ArticleSiteStatusSchema).annotateKey({
+    description:
+      "What the site makes of the article when Peal sends it. `publish` when left out.",
+  }),
+  tags: Schema.optionalKey(termsSchema).annotateKey({
+    description: `The tags' names, as the site shows them: ${String(maxArticleTerms)} at most, of ${String(maxArticleTermLength)} characters each, within what the site takes. The site finds each whatever its case, or makes it.`,
+  }),
+  title: Schema.String.check(
+    Schema.isMaxLength(maxArticleTitleLength)
+  ).annotateKey({
+    description: `The article's title, as plain text, ${String(maxArticleTitleLength)} characters at most, or fewer when the site takes fewer. It may be blank while a draft.`,
+  }),
+}).annotate({
+  description: "What an article says, and how it lands on the site.",
+  identifier: "ArticleInput",
+});
 
 export type ArticleInput = typeof ArticleInputSchema.Type;
 
-/**
- * When an article goes out: at `at`, or now when it is left out, with the
- * IANA time zone it is scheduled in.
- */
+const timeZoneSchema = Schema.String.annotateKey({
+  description:
+    "The IANA time zone the article is scheduled in, such as `Europe/Paris` (InvalidTimeZone otherwise).",
+});
+
 export const ArticleTimeSchema = Schema.Struct({
-  at: Schema.optionalKey(Schema.DateTimeUtc),
-  timeZone: Schema.String,
-}).annotate({ identifier: "ArticleTime" });
+  at: Schema.optionalKey(InstantSchema).annotateKey({
+    description:
+      "When Peal sends the article, in UTC (ISO 8601); it must not have passed. Left out, now.",
+  }),
+  timeZone: timeZoneSchema,
+}).annotate({
+  description:
+    "When an article goes out: at `at`, or now when it is left out, with the time zone it is scheduled in.",
+  identifier: "ArticleTime",
+});
 
 export type ArticleTime = typeof ArticleTimeSchema.Type;
 
-/** A new article, for one of the workspace's websites. */
 export const NewArticleSchema = Schema.Struct({
   ...ArticleInputSchema.fields,
-  // The website's channel.
-  channelId: Schema.String,
-  // Scheduled at once when given; a draft otherwise.
-  schedule: Schema.optionalKey(ArticleTimeSchema),
-}).annotate({ identifier: "NewArticle" });
+  channelId: Schema.String.annotate({ format: "uuid" }).annotateKey({
+    description:
+      "The id of the website's channel, as `channels.list` answers it: a channel connected with `connectSite`.",
+  }),
+  schedule: Schema.optionalKey(ArticleTimeSchema).annotateKey({
+    description:
+      "When to send it: given, the article is scheduled at once; left out, it is a draft.",
+  }),
+}).annotate({
+  description: "A new article, for one of the workspace's websites.",
+  identifier: "NewArticle",
+});
 
 export type NewArticle = typeof NewArticleSchema.Type;
 
 const scheduledFields = {
-  scheduledAt: Schema.DateTimeUtc,
-  timeZone: Schema.String,
+  scheduledAt: InstantSchema.annotateKey({
+    description: "When Peal sends the article, in UTC (ISO 8601).",
+  }),
+  timeZone: Schema.String.annotateKey({
+    description: "The IANA time zone the article is scheduled in.",
+  }),
 };
 
-/**
- * Where an article stands: a `draft`; `scheduled` (Peal sends it at
- * `scheduledAt`, or at once for a site that publishes it itself);
- * `publishing`; `published` on the site, under its id there
- * (`platformPostId`), `removedAt` once Peal moved it to the site's trash,
- * `editedAt` once Peal sent it again; `failed` and why; `unconfirmed`
- * when it may be on the site, which a member checks.
- */
 export const ArticleStateSchema = Schema.Union([
   Schema.TaggedStruct("draft", {}),
   Schema.TaggedStruct("scheduled", scheduledFields),
   Schema.TaggedStruct("publishing", {
     ...scheduledFields,
-    since: Schema.DateTimeUtc,
+    since: InstantSchema.annotateKey({
+      description: "When Peal started sending it, in UTC (ISO 8601).",
+    }),
   }),
   Schema.TaggedStruct("published", {
     ...scheduledFields,
-    editedAt: Schema.NullOr(Schema.DateTimeUtc),
-    permalink: Schema.NullOr(Schema.String),
-    platformPostId: Schema.String,
-    publishedAt: Schema.DateTimeUtc,
-    removedAt: Schema.NullOr(Schema.DateTimeUtc),
+    editedAt: Schema.NullOr(InstantSchema).annotateKey({
+      description:
+        "When Peal last sent it to the site again, in UTC (ISO 8601), or null.",
+    }),
+    permalink: Schema.NullOr(
+      Schema.String.annotate({ format: "uri" })
+    ).annotateKey({
+      description:
+        "The post's address on the site, or null when the site gave none.",
+    }),
+    platformPostId: Schema.String.annotateKey({
+      description: "The post's id on the site.",
+    }),
+    publishedAt: InstantSchema.annotateKey({
+      description: "When it was published, in UTC (ISO 8601).",
+    }),
+    removedAt: Schema.NullOr(InstantSchema).annotateKey({
+      description:
+        "When Peal moved it to the site's trash, in UTC (ISO 8601), or null.",
+    }),
   }),
   Schema.TaggedStruct("failed", {
     ...scheduledFields,
-    // The site's own code, for support.
-    code: Schema.NullOr(Schema.String),
-    failedAt: Schema.DateTimeUtc,
-    reason: FailureReasonSchema,
+    code: Schema.NullOr(Schema.String).annotateKey({
+      description: "The site's own error code, for support, or null.",
+    }),
+    failedAt: InstantSchema.annotateKey({
+      description: "When it failed, in UTC (ISO 8601).",
+    }),
+    reason: FailureReasonSchema.annotateKey({
+      description: "Why it failed.",
+    }),
   }),
   Schema.TaggedStruct("unconfirmed", {
     ...scheduledFields,
-    attemptedAt: Schema.DateTimeUtc,
-    reason: UnconfirmedReasonSchema,
+    attemptedAt: InstantSchema.annotateKey({
+      description: "When Peal last tried to send it, in UTC (ISO 8601).",
+    }),
+    reason: UnconfirmedReasonSchema.annotateKey({
+      description: "Why Peal cannot tell whether it reached the site.",
+    }),
   }),
-]).annotate({ identifier: "ArticleState" });
+]).annotate({
+  description:
+    "Where an article stands. `draft`. `scheduled`: Peal sends it at `scheduledAt`, or at once for a site that publishes it itself. `publishing`: Peal is sending it. `published`: on the site, under its id there (`platformPostId`). `failed`, and why. `unconfirmed`: it may be on the site, which a member checks; Peal never sends it again on its own.",
+  identifier: "ArticleState",
+});
 
 export type ArticleState = typeof ArticleStateSchema.Type;
 
-/** An article of the workspace. */
 export const ArticleSchema = Schema.Struct({
-  // The member who wrote it; null for an API key.
-  authorId: Schema.NullOr(Schema.String),
-  body: ArticleBodySchema,
-  categories: Schema.Array(Schema.String),
-  channelId: Schema.String,
-  coverMediaId: Schema.NullOr(Schema.String),
-  createdAt: Schema.DateTimeUtc,
-  excerpt: Schema.NullOr(Schema.String),
-  id: Schema.String,
-  siteStatus: ArticleSiteStatusSchema,
-  state: ArticleStateSchema,
-  tags: Schema.Array(Schema.String),
-  title: Schema.String,
-  updatedAt: Schema.DateTimeUtc,
-}).annotate({ identifier: "Article" });
+  authorId: Schema.NullOr(
+    Schema.String.annotate({ format: "uuid" })
+  ).annotateKey({
+    description:
+      "The user id of the member who wrote it, or null when an API key did.",
+  }),
+  body: ArticleBodySchema.annotateKey({ description: "The article's body." }),
+  categories: Schema.Array(Schema.String).annotateKey({
+    description: "The categories' names, as the site shows them.",
+  }),
+  channelId: Schema.String.annotate({ format: "uuid" }).annotateKey({
+    description: "The id of the website's channel.",
+  }),
+  coverMediaId: Schema.NullOr(mediaIdSchema).annotateKey({
+    description:
+      "The id of the image of the library that is the post's featured image, or null.",
+  }),
+  createdAt: InstantSchema.annotateKey({
+    description: "When the article was created, in UTC (ISO 8601).",
+  }),
+  excerpt: Schema.NullOr(Schema.String).annotateKey({
+    description: "The short summary the site shows with the post, or null.",
+  }),
+  id: Schema.String.annotate({ format: "uuid" }).annotateKey({
+    description: "The article's id.",
+  }),
+  siteStatus: ArticleSiteStatusSchema.annotateKey({
+    description: "What the site makes of the article when Peal sends it.",
+  }),
+  state: ArticleStateSchema.annotateKey({
+    description: "Where the article stands.",
+  }),
+  tags: Schema.Array(Schema.String).annotateKey({
+    description: "The tags' names, as the site shows them.",
+  }),
+  title: Schema.String.annotateKey({ description: "The article's title." }),
+  updatedAt: InstantSchema.annotateKey({
+    description: "When the article last changed, in UTC (ISO 8601).",
+  }),
+}).annotate({
+  description:
+    "An article of the workspace: a post for one of its websites, with a title, a body, an excerpt, tags, categories and a cover.",
+  identifier: "Article",
+});
 
 export type Article = typeof ArticleSchema.Type;
 
-/** A page of articles, newest first. */
 export const ArticlePageSchema = Schema.Struct({
-  items: Schema.Array(ArticleSchema),
-  // Pass as `cursor` for the next page; null on the last.
-  nextCursor: Schema.NullOr(Schema.String),
-}).annotate({ identifier: "ArticlePage" });
+  items: Schema.Array(ArticleSchema).annotateKey({
+    description: "The page's articles, newest first.",
+  }),
+  nextCursor: Schema.NullOr(Schema.String).annotateKey({
+    description:
+      "The cursor of the next page, to pass as `cursor`. Null on the last page.",
+  }),
+}).annotate({
+  description: "A page of the workspace's articles, newest first.",
+  identifier: "ArticlePage",
+});
 
 export type ArticlePage = typeof ArticlePageSchema.Type;
 
-const article = { articleId: Schema.String };
+const article = {
+  articleId: Schema.String.annotate({
+    description: "The article's id, as `articles.list` answers it.",
+    format: "uuid",
+  }),
+};
 
 const writeErrors = [
   Forbidden,
@@ -231,13 +321,25 @@ export class ArticlesApi extends HttpApiGroup.make("articles")
       headers: workspaceHeaders,
 
       query: {
-        cursor: Schema.optionalKey(Schema.String),
+        cursor: Schema.optionalKey(
+          Schema.String.annotate({
+            description:
+              "The `nextCursor` of the previous page, for the next one. Left out, the first page.",
+          })
+        ),
+        // A query parameter of a named or a number schema keeps a
+        // description given with `annotateKey` alone.
         limit: Schema.optionalKey(
           Schema.Int.check(
             Schema.isBetween({ maximum: maxArticlePageSize, minimum: 1 })
           )
-        ),
-        status: Schema.optionalKey(ArticleStateNameSchema),
+        ).annotateKey({
+          description: `How many articles to answer, from 1 to ${String(maxArticlePageSize)}. ${String(defaultArticlePageSize)} when left out.`,
+        }),
+        status: Schema.optionalKey(ArticleStateNameSchema).annotateKey({
+          description:
+            "Only the articles in this state. Left out, all of them.",
+        }),
       },
       success: ArticlePageSchema,
     }).annotateMerge(
@@ -265,6 +367,10 @@ export class ArticlesApi extends HttpApiGroup.make("articles")
       success: ArticleSchema,
     }).annotateMerge(
       OpenApi.annotations({
+        externalDocs: docsLink(
+          "/guides/channels/websites#articles",
+          "Write an article"
+        ),
         description:
           "Writes an article for one of the workspace's websites (a channel connected with connectSite): a draft, or scheduled at once with `schedule`. A scheduled article is checked as the site would take it (ArticleRejected lists every violation); its images are files of the workspace's library, ready (UnknownMedia otherwise), the cover an image. Refused (ArticleRejected `approvalRequired`) while your posts need an approval, which articles cannot have yet, and (PlanLimitReached) while the workspace holds more channels or members than its plan allows. Needs post:create, and post:schedule with `schedule`.",
         summary: "Create an article",
@@ -302,6 +408,10 @@ export class ArticlesApi extends HttpApiGroup.make("articles")
       success: ArticleSchema,
     }).annotateMerge(
       OpenApi.annotations({
+        externalDocs: docsLink(
+          "/guides/channels/websites#send",
+          "Send an article"
+        ),
         description:
           "Schedules a draft, moves a scheduled article, or schedules one that failed again: Peal sends it at `at`, or now without it, and the site makes it what `siteStatus` says. With `future`, the site publishes it at `at`, which must be ahead, and Peal sends it at once. Everything is checked as the site would take it. What goes out is public, and cannot be taken back from Peal but by unpublishing it. Refused (ArticleRejected `approvalRequired`) while your posts need an approval, which articles cannot have yet, and (PlanLimitReached) while the workspace holds more channels or members than its plan allows. Needs post:schedule.",
         summary: "Schedule an article",
@@ -326,6 +436,10 @@ export class ArticlesApi extends HttpApiGroup.make("articles")
       success: ArticleSchema,
     }).annotateMerge(
       OpenApi.annotations({
+        externalDocs: docsLink(
+          "/guides/channels/websites#lost-answer",
+          "When the site's answer is lost"
+        ),
         description:
           "Sends a failed article again now, or one that was unconfirmed once a member checked it is not on the site: Peal never sends an unconfirmed article again on its own. Refused (ArticleRejected `approvalRequired`) while your posts need an approval, which articles cannot have yet, and (PlanLimitReached) while the workspace holds more channels or members than its plan allows. Needs post:schedule.",
         summary: "Send an article again",
@@ -338,6 +452,10 @@ export class ArticlesApi extends HttpApiGroup.make("articles")
       success: ArticleSchema,
     }).annotateMerge(
       OpenApi.annotations({
+        externalDocs: docsLink(
+          "/guides/channels/websites#on-site",
+          "Once it's on the site"
+        ),
         description:
           "Moves the article's post to the site's trash, where the site keeps it for a while (30 days by default on WordPress) before deleting it; it stays published in Peal, with `removedAt`. Needs post:publish; an OAuth client needs the scope workspace:publish.",
         summary: "Unpublish an article",
@@ -351,6 +469,10 @@ export class ArticlesApi extends HttpApiGroup.make("articles")
       success: ArticleSchema,
     }).annotateMerge(
       OpenApi.annotations({
+        externalDocs: docsLink(
+          "/guides/channels/websites#on-site",
+          "Once it's on the site"
+        ),
         description:
           "Replaces what the article's post says on the site (title, body, excerpt, tags, categories, cover), at once: the site keeps its status and its date, and files it has already are not sent again; a cover or an excerpt removed is removed there. Refused (ArticleRejected `approvalRequired`) while your posts need an approval, which articles cannot have yet, and (PlanLimitReached) while the workspace holds more channels or members than its plan allows. Needs post:publish; an OAuth client needs the scope workspace:publish.",
         summary: "Update an article on its site",

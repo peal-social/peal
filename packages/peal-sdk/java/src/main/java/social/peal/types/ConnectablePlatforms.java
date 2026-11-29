@@ -49,26 +49,41 @@ public final class ConnectablePlatforms {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ways this server connects Instagram accounts, the one it prefers first. Empty when Instagram is not among <code>platforms</code>.
+     */
     @JsonProperty("instagramConnections")
     public List<InstagramConnection> getInstagramConnections() {
         return instagramConnections;
     }
 
+    /**
+     * @return What this server connects on LinkedIn: profiles, pages, or both. Empty when LinkedIn is not among <code>platforms</code>.
+     */
     @JsonProperty("linkedinConnections")
     public List<LinkedInConnection> getLinkedinConnections() {
         return linkedinConnections;
     }
 
+    /**
+     * @return The platforms with a sign-in page, in Peal's order: start one with <code>channels.connect</code>. The chats are in <code>chats</code>.
+     */
     @JsonProperty("platforms")
     public List<Platform> getPlatforms() {
         return platforms;
     }
 
+    /**
+     * @return The chats this server connects, each with a secret its member pastes (<code>channels.connectChat</code>), without a sign-in page.
+     */
     @JsonProperty("chats")
     public Optional<List<ChatPlatform>> getChats() {
         return chats;
     }
 
+    /**
+     * @return The websites this server connects: those by address, those by key, and WordPress.com when the server has its sign-in app.
+     */
     @JsonProperty("sites")
     public Optional<List<SitePlatform>> getSites() {
         return sites;
@@ -133,6 +148,9 @@ public final class ConnectablePlatforms {
             return this;
         }
 
+        /**
+         * <p>The ways this server connects Instagram accounts, the one it prefers first. Empty when Instagram is not among <code>platforms</code>.</p>
+         */
         @JsonSetter(value = "instagramConnections", nulls = Nulls.SKIP)
         public Builder instagramConnections(List<InstagramConnection> instagramConnections) {
             this.instagramConnections.clear();
@@ -154,6 +172,9 @@ public final class ConnectablePlatforms {
             return this;
         }
 
+        /**
+         * <p>What this server connects on LinkedIn: profiles, pages, or both. Empty when LinkedIn is not among <code>platforms</code>.</p>
+         */
         @JsonSetter(value = "linkedinConnections", nulls = Nulls.SKIP)
         public Builder linkedinConnections(List<LinkedInConnection> linkedinConnections) {
             this.linkedinConnections.clear();
@@ -175,6 +196,9 @@ public final class ConnectablePlatforms {
             return this;
         }
 
+        /**
+         * <p>The platforms with a sign-in page, in Peal's order: start one with <code>channels.connect</code>. The chats are in <code>chats</code>.</p>
+         */
         @JsonSetter(value = "platforms", nulls = Nulls.SKIP)
         public Builder platforms(List<Platform> platforms) {
             this.platforms.clear();
@@ -196,6 +220,9 @@ public final class ConnectablePlatforms {
             return this;
         }
 
+        /**
+         * <p>The chats this server connects, each with a secret its member pastes (<code>channels.connectChat</code>), without a sign-in page.</p>
+         */
         @JsonSetter(value = "chats", nulls = Nulls.SKIP)
         public Builder chats(Optional<List<ChatPlatform>> chats) {
             this.chats = chats;
@@ -207,6 +234,9 @@ public final class ConnectablePlatforms {
             return this;
         }
 
+        /**
+         * <p>The websites this server connects: those by address, those by key, and WordPress.com when the server has its sign-in app.</p>
+         */
         @JsonSetter(value = "sites", nulls = Nulls.SKIP)
         public Builder sites(Optional<List<SitePlatform>> sites) {
             this.sites = sites;

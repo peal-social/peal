@@ -1,5 +1,6 @@
 //! Core client infrastructure
 
+pub mod flexible_datetime;
 mod http_client;
 pub mod number_serializers;
 mod oauth_token_provider;

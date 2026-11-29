@@ -5,10 +5,15 @@ import * as Peal from "../../../../../../index.js";
 /**
  * @example
  *     {
- *         ruleId: "ruleId"
+ *         ruleId: "ruleId",
+ *         variants: [{
+ *                 text: "Back for the spring, at the same address."
+ *             }]
  *     }
  */
 export interface RecyclingResume {
+    /** The recycling rule's id, as `automations.recycling.list` answers it. */
     ruleId: string;
+    /** The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. Left out, the rule keeps its own. */
     variants?: Peal.RecyclingVariant[];
 }

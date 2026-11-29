@@ -48,26 +48,41 @@ public final class ListThreadsCommentsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Lists only the threads of this channel.
+     */
     @JsonProperty("channelId")
     public Optional<String> getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The <code>nextCursor</code> of the previous page, for the next one. Left out, the first page.
+     */
     @JsonProperty("cursor")
     public Optional<String> getCursor() {
         return cursor;
     }
 
+    /**
+     * @return How many threads to answer, from 1 to 100. 30 when left out.
+     */
     @JsonProperty("limit")
     public Optional<String> getLimit() {
         return limit;
     }
 
+    /**
+     * @return Lists only the threads of this post.
+     */
     @JsonProperty("postId")
     public Optional<String> getPostId() {
         return postId;
     }
 
+    /**
+     * @return <code>true</code> lists only the threads with a comment waiting for an answer.
+     */
     @JsonProperty("unanswered")
     public Optional<ListThreadsCommentsRequestUnanswered> getUnanswered() {
         return unanswered;
@@ -131,6 +146,9 @@ public final class ListThreadsCommentsRequest {
             return this;
         }
 
+        /**
+         * <p>Lists only the threads of this channel.</p>
+         */
         @JsonSetter(value = "channelId", nulls = Nulls.SKIP)
         public Builder channelId(Optional<String> channelId) {
             this.channelId = channelId;
@@ -142,6 +160,9 @@ public final class ListThreadsCommentsRequest {
             return this;
         }
 
+        /**
+         * <p>The <code>nextCursor</code> of the previous page, for the next one. Left out, the first page.</p>
+         */
         @JsonSetter(value = "cursor", nulls = Nulls.SKIP)
         public Builder cursor(Optional<String> cursor) {
             this.cursor = cursor;
@@ -153,6 +174,9 @@ public final class ListThreadsCommentsRequest {
             return this;
         }
 
+        /**
+         * <p>How many threads to answer, from 1 to 100. 30 when left out.</p>
+         */
         @JsonSetter(value = "limit", nulls = Nulls.SKIP)
         public Builder limit(Optional<String> limit) {
             this.limit = limit;
@@ -164,6 +188,9 @@ public final class ListThreadsCommentsRequest {
             return this;
         }
 
+        /**
+         * <p>Lists only the threads of this post.</p>
+         */
         @JsonSetter(value = "postId", nulls = Nulls.SKIP)
         public Builder postId(Optional<String> postId) {
             this.postId = postId;
@@ -175,6 +202,9 @@ public final class ListThreadsCommentsRequest {
             return this;
         }
 
+        /**
+         * <p><code>true</code> lists only the threads with a comment waiting for an answer.</p>
+         */
         @JsonSetter(value = "unanswered", nulls = Nulls.SKIP)
         public Builder unanswered(Optional<ListThreadsCommentsRequestUnanswered> unanswered) {
             this.unanswered = unanswered;

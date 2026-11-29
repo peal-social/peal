@@ -1,43 +1,67 @@
 pub use crate::prelude::*;
 
+/// Where a workspace is told what happens in it. It never shows its signing secret, which is shown once, when it is created or rotated.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct WebhookEndpoint {
+    /// The ids of the channels it hears about, as saved. Empty for every channel. An event about no channel (a file, a boost) reaches it whatever it lists.
     #[serde(rename = "channelIds")]
     #[serde(default)]
     pub channel_ids: Vec<String>,
+    /// When the endpoint was created, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// What the endpoint is for. Empty when none was given.
     #[serde(default)]
     pub description: String,
+    /// When the endpoint was turned off, in UTC (ISO 8601). Null while it is on.
     #[serde(rename = "disabledAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub disabled_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub disabled_at: Option<DateTime<FixedOffset>>,
+    /// Why the endpoint was turned off. Null while it is on.
     #[serde(rename = "disabledReason")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub disabled_reason: Option<WebhookDisabledReason>,
+    /// Whether the endpoint is on. Off, it is sent nothing, and events that happen meanwhile are not kept for it.
     #[serde(default)]
     pub enabled: bool,
+    /// The events the endpoint subscribes to.
     #[serde(rename = "eventTypes")]
     #[serde(default)]
     pub event_types: Vec<SubscribableWebhookEventType>,
+    /// Since when every attempt has failed, in UTC (ISO 8601). Null once one succeeded.
     #[serde(rename = "failingSince")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub failing_since: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub failing_since: Option<DateTime<FixedOffset>>,
+    /// The names of the headers its deliveries carry beside Peal's own. Their values are never shown: send them again to change them.
     #[serde(rename = "headerNames")]
     #[serde(default)]
     pub header_names: Vec<String>,
+    /// The endpoint's id.
     #[serde(default)]
     pub id: String,
+    /// Until when the secret before the last rotation still signs deliveries beside the current one, in UTC (ISO 8601). Null when only the current one does.
     #[serde(rename = "previousSecretExpiresAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub previous_secret_expires_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub previous_secret_expires_at: Option<DateTime<FixedOffset>>,
+    /// What the endpoint hears.
     pub scope: WebhookEndpointScope,
+    /// When the endpoint was last changed, in UTC (ISO 8601).
     #[serde(rename = "updatedAt")]
     #[serde(default)]
-    pub updated_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub updated_at: DateTime<FixedOffset>,
+    /// The HTTPS address Peal sends the events to.
     #[serde(default)]
     pub url: String,
+    /// The ids of the workspaces a `partner` endpoint hears, as saved. Empty for every one it hears, and always empty on an endpoint of the `workspace` scope.
     #[serde(rename = "workspaceIds")]
     #[serde(default)]
     pub workspace_ids: Vec<String>,
@@ -53,18 +77,18 @@ impl WebhookEndpoint {
 #[non_exhaustive]
 pub struct WebhookEndpointBuilder {
     channel_ids: Option<Vec<String>>,
-    created_at: Option<String>,
+    created_at: Option<DateTime<FixedOffset>>,
     description: Option<String>,
-    disabled_at: Option<String>,
+    disabled_at: Option<DateTime<FixedOffset>>,
     disabled_reason: Option<WebhookDisabledReason>,
     enabled: Option<bool>,
     event_types: Option<Vec<SubscribableWebhookEventType>>,
-    failing_since: Option<String>,
+    failing_since: Option<DateTime<FixedOffset>>,
     header_names: Option<Vec<String>>,
     id: Option<String>,
-    previous_secret_expires_at: Option<String>,
+    previous_secret_expires_at: Option<DateTime<FixedOffset>>,
     scope: Option<WebhookEndpointScope>,
-    updated_at: Option<String>,
+    updated_at: Option<DateTime<FixedOffset>>,
     url: Option<String>,
     workspace_ids: Option<Vec<String>>,
 }
@@ -75,8 +99,8 @@ impl WebhookEndpointBuilder {
         self
     }
 
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 
@@ -85,8 +109,8 @@ impl WebhookEndpointBuilder {
         self
     }
 
-    pub fn disabled_at(mut self, value: impl Into<String>) -> Self {
-        self.disabled_at = Some(value.into());
+    pub fn disabled_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.disabled_at = Some(value);
         self
     }
 
@@ -105,8 +129,8 @@ impl WebhookEndpointBuilder {
         self
     }
 
-    pub fn failing_since(mut self, value: impl Into<String>) -> Self {
-        self.failing_since = Some(value.into());
+    pub fn failing_since(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.failing_since = Some(value);
         self
     }
 
@@ -120,8 +144,8 @@ impl WebhookEndpointBuilder {
         self
     }
 
-    pub fn previous_secret_expires_at(mut self, value: impl Into<String>) -> Self {
-        self.previous_secret_expires_at = Some(value.into());
+    pub fn previous_secret_expires_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.previous_secret_expires_at = Some(value);
         self
     }
 
@@ -130,8 +154,8 @@ impl WebhookEndpointBuilder {
         self
     }
 
-    pub fn updated_at(mut self, value: impl Into<String>) -> Self {
-        self.updated_at = Some(value.into());
+    pub fn updated_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.updated_at = Some(value);
         self
     }
 

@@ -2,25 +2,40 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A line of the ads audit trail: a decision about spending or a change to a boost, with who made it and the amounts.
+ */
 export interface AdAuditEntry {
+    /** The id of the ad account the entry is about; null when it is about none. */
     accountId: string | null;
+    /** What happened. */
     action: Peal.AdAuditAction;
+    /** The amounts the entry records, by name (`ceiling`, `previousCeiling`, `budget`, `committed`), in the minor units of `currency`. */
     amounts: Record<string, number>;
+    /** When it happened, in UTC (ISO 8601). */
     at: string;
+    /** The id of the boost the entry is about; null when it is about none. */
     boostId: string | null;
+    /** Who did it: a member, or an API key. Null for what Peal's own jobs found (a start confirmed, an end, a failure), and once the member's account is closed. */
     by: AdAuditEntry.By | null;
+    /** The currency of `amounts`, an ISO 4217 code in capitals; null when the entry gives none. */
     currency: string | null;
+    /** The entry's id. */
     id: string;
 }
 
 export namespace AdAuditEntry {
     export interface By {
+        /** The id of the user or of the API key. */
         id: string;
+        /** `user` for a member, `apiKey` for an API key. */
         kind: By.Kind;
+        /** The client id of the application that acted for the member, when one did; null otherwise. */
         viaClient: string | null;
     }
 
     export namespace By {
+        /** `user` for a member, `apiKey` for an API key. */
         export const Kind = {
                 User: "user",
                 ApiKey: "apiKey"

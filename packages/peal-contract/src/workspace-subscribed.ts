@@ -1,32 +1,31 @@
 import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
+import { InstantSchema } from "./instant.ts";
 
-/** A subscription a deletion would cancel. */
 export const SubscriptionToCancelSchema = Schema.Struct({
-  // When the period paid for ends, null when billing does not know yet.
-  paidUntil: Schema.NullOr(Schema.DateTimeUtc),
-  // The plan it buys, null when billing does not know yet.
-  plan: Schema.NullOr(Schema.String),
-  // The workspace it bills.
-  workspaceId: Schema.String,
-});
+  paidUntil: Schema.NullOr(InstantSchema).annotateKey({
+    description:
+      "When the period paid for ends, in UTC (ISO 8601); null when billing does not know yet.",
+  }),
+  plan: Schema.NullOr(Schema.String).annotateKey({
+    description: "The plan it buys; null when billing does not know yet.",
+  }),
+  workspaceId: Schema.String.annotate({ format: "uuid" }).annotateKey({
+    description: "The id of the workspace it bills.",
+  }),
+}).annotate({ description: "A subscription a deletion would cancel." });
 
 export type SubscriptionToCancel = typeof SubscriptionToCancelSchema.Type;
 
-/**
- * A workspace the deletion would erase has a subscription Stripe may still
- * bill, and the deletion did not say to cancel it: nothing was deleted.
- * Show the person every subscription listed, then send the deletion again
- * with `cancelSubscriptions: true` once they agreed.
- */
 export class WorkspaceSubscribed extends Schema.TaggedError<WorkspaceSubscribed>()(
   "WorkspaceSubscribed",
   {
     ...errorEnvelope,
-    // Every subscription the deletion would cancel, in each workspace it
-    // would erase.
-    subscriptions: Schema.Array(SubscriptionToCancelSchema),
+    subscriptions: Schema.Array(SubscriptionToCancelSchema).annotateKey({
+      description:
+        "Every subscription the deletion would cancel, in each workspace it would erase.",
+    }),
   },
   {
     description:

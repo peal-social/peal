@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A plan a workspace can be on, and what it allows.
+ */
 export interface PlanOffer {
+    /** What the plan allows the billing account. */
     allowances: Peal.PlanAllowances;
+    /** The plan. */
     plan: Peal.Plan;
+    /** The plan's prices. Null for `free` and `payAsYouGo`, which the rate card prices. */
     price: Peal.PlanPrice | null;
 }

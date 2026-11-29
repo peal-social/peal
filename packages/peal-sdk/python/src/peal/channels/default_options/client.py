@@ -34,6 +34,7 @@ class DefaultOptionsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -41,7 +42,7 @@ class DefaultOptionsClient:
         Returns
         -------
         ChannelDefaults
-            ChannelDefaults
+            The default options of a channel, which a workspace's new posts take there when they give none.
 
         Examples
         --------
@@ -67,8 +68,10 @@ class DefaultOptionsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         options : TargetOptions
+            The options to keep, of the channel's own platform. They may be unfinished, as a draft's may be.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -76,7 +79,7 @@ class DefaultOptionsClient:
         Returns
         -------
         ChannelDefaults
-            ChannelDefaults
+            The default options of a channel, which a workspace's new posts take there when they give none.
 
         Examples
         --------
@@ -101,6 +104,7 @@ class DefaultOptionsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -147,6 +151,7 @@ class AsyncDefaultOptionsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -154,7 +159,7 @@ class AsyncDefaultOptionsClient:
         Returns
         -------
         ChannelDefaults
-            ChannelDefaults
+            The default options of a channel, which a workspace's new posts take there when they give none.
 
         Examples
         --------
@@ -188,8 +193,10 @@ class AsyncDefaultOptionsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         options : TargetOptions
+            The options to keep, of the channel's own platform. They may be unfinished, as a draft's may be.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -197,7 +204,7 @@ class AsyncDefaultOptionsClient:
         Returns
         -------
         ChannelDefaults
-            ChannelDefaults
+            The default options of a channel, which a workspace's new posts take there when they give none.
 
         Examples
         --------
@@ -230,6 +237,7 @@ class AsyncDefaultOptionsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.

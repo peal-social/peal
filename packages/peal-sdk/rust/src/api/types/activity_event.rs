@@ -1,30 +1,43 @@
 pub use crate::prelude::*;
 
+/// One request that asked to change something in the workspace, as its activity log keeps it. Metadata only: never what the request or its answer carried.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ActivityEvent {
+    /// Who asked.
     pub actor: ActivityActor,
+    /// The key or the OAuth client the request came through. Null for a person in the web app, and on an event whose member closed their account since.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub application: Option<ActivityApplication>,
+    /// The error's `code` when the request was refused or failed. Null when it succeeded.
     #[serde(rename = "errorCode")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_code: Option<String>,
+    /// The event's id.
     #[serde(default)]
     pub id: String,
+    /// Whether staff acting as the member asked.
     #[serde(default)]
     pub impersonated: bool,
+    /// The ids the request's path named, by name (`postId`, `channelId`).
     #[serde(rename = "objectIds")]
     #[serde(default)]
     pub object_ids: HashMap<String, String>,
+    /// When the request was made, in UTC (ISO 8601).
     #[serde(rename = "occurredAt")]
     #[serde(default)]
-    pub occurred_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub occurred_at: DateTime<FixedOffset>,
+    /// What was asked: the endpoint, as `group.endpoint` (`posts.schedule`), the MCP tool, as `mcp.<tool>` (`mcp.create_draft`), or the sign-in service's route, as `auth:<path>` (`auth:/organization/remove-member`).
     #[serde(default)]
     pub operation: String,
+    /// The request's id, as its `X-Request-Id` header gave it. Null when it had none.
     #[serde(rename = "requestId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// The HTTP status answered. Null when there is none, as for an MCP tool call.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<i64>,
+    /// How the request authenticated.
     pub via: ActivityVia,
 }
 
@@ -43,7 +56,7 @@ pub struct ActivityEventBuilder {
     id: Option<String>,
     impersonated: Option<bool>,
     object_ids: Option<HashMap<String, String>>,
-    occurred_at: Option<String>,
+    occurred_at: Option<DateTime<FixedOffset>>,
     operation: Option<String>,
     request_id: Option<String>,
     status: Option<i64>,
@@ -81,8 +94,8 @@ impl ActivityEventBuilder {
         self
     }
 
-    pub fn occurred_at(mut self, value: impl Into<String>) -> Self {
-        self.occurred_at = Some(value.into());
+    pub fn occurred_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.occurred_at = Some(value);
         self
     }
 

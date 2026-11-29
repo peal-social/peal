@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # An ad of an ad account as last read from its network, with what it did over the report's days.
     class Ad < Internal::Types::Model
       field :ad_set_external_id, -> { String }, optional: false, nullable: false, api_name: "adSetExternalId"
 

@@ -11,20 +11,72 @@ from .paid_totals import PaidTotals
 
 
 class Ad(UniversalBaseModel):
+    """
+    An ad of an ad account as last read from its network, with what it did over the report's days.
+    """
+
     ad_set_external_id: typing_extensions.Annotated[
-        str, FieldMetadata(alias="adSetExternalId"), pydantic.Field(alias="adSetExternalId")
+        str,
+        FieldMetadata(alias="adSetExternalId"),
+        pydantic.Field(alias="adSetExternalId", description="The id at the network of the ad set the ad is in."),
     ]
+    """
+    The id at the network of the ad set the ad is in.
+    """
+
     campaign_external_id: typing_extensions.Annotated[
-        str, FieldMetadata(alias="campaignExternalId"), pydantic.Field(alias="campaignExternalId")
+        str,
+        FieldMetadata(alias="campaignExternalId"),
+        pydantic.Field(alias="campaignExternalId", description="The id at the network of the ad's campaign."),
     ]
-    external_id: typing_extensions.Annotated[str, FieldMetadata(alias="externalId"), pydantic.Field(alias="externalId")]
-    name: str
+    """
+    The id at the network of the ad's campaign.
+    """
+
+    external_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="externalId"),
+        pydantic.Field(alias="externalId", description="The ad's id at its network."),
+    ]
+    """
+    The ad's id at its network.
+    """
+
+    name: str = pydantic.Field()
+    """
+    The ad's name at its network.
+    """
+
     post_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="postId"), pydantic.Field(alias="postId")
+        typing.Optional[str],
+        FieldMetadata(alias="postId"),
+        pydantic.Field(
+            alias="postId",
+            description="The id of the workspace's own post the ad promotes; null when it promotes something else.",
+        ),
     ] = None
-    raw_status: typing_extensions.Annotated[str, FieldMetadata(alias="rawStatus"), pydantic.Field(alias="rawStatus")]
-    status: AdObjectStatus
-    totals: PaidTotals
+    """
+    The id of the workspace's own post the ad promotes; null when it promotes something else.
+    """
+
+    raw_status: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="rawStatus"),
+        pydantic.Field(alias="rawStatus", description="The ad's status, as its network writes it."),
+    ]
+    """
+    The ad's status, as its network writes it.
+    """
+
+    status: AdObjectStatus = pydantic.Field()
+    """
+    Whether the ad runs, in Peal's words.
+    """
+
+    totals: PaidTotals = pydantic.Field()
+    """
+    What the ad did over the report's days.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

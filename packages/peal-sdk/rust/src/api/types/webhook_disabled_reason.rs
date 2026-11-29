@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why an endpoint is off. `manual`: a member turned it off; `failing`: every attempt failed for 5 days; `gone`: the receiver answered 410 Gone.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum WebhookDisabledReason {

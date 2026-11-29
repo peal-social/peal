@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// The UTC days clicks were counted over, both included.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ShortLinkPeriod {
+    /// The first UTC day clicks were counted on.
     #[serde(default)]
     pub from: CalendarDay,
+    /// The last UTC day clicks were counted on, included.
     #[serde(default)]
     pub to: CalendarDay,
 }

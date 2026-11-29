@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why an uploaded file is not ready yet. `pending`: it has not been probed yet. `unavailable`: the server has no probe for its kind (a video, on a server without ffprobe); it stays uploaded until a server with the probe completes it again. `unreadable`: the file is damaged, or in another format. `timedOut`: reading it took too long. `toolFailed`: the probing program failed. `tooLarge`: the store served more bytes than declared. `tooManyPages`: a document of more than 300 pages, which no platform shows. Completing the upload again probes the file again, but for `tooLarge`, `tooManyPages` and an `unreadable` image or document, which only a new upload fixes.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ProbeState {

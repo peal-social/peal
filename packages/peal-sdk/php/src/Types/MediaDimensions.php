@@ -8,13 +8,13 @@ use Peal\Core\Json\JsonProperty;
 class MediaDimensions extends JsonSerializableType
 {
     /**
-     * @var int $height
+     * @var int $height The height as displayed, in pixels.
      */
     #[JsonProperty('height')]
     public int $height;
 
     /**
-     * @var int $width
+     * @var int $width The width as displayed, in pixels.
      */
     #[JsonProperty('width')]
     public int $width;

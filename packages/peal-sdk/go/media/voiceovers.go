@@ -14,7 +14,9 @@ var (
 )
 
 type VoiceoverRequest struct {
-	Text  string  `json:"text" url:"-"`
+	// What is said, as plain text, sent to the provider as it is: 1 to 4000 characters (AssistantInputRejected otherwise).
+	Text string `json:"text" url:"-"`
+	// The voice that speaks, as the provider names it: one its `speech` offer suggests, or another it knows. One line, 200 characters at most. Left out, the provider's default voice.
 	Voice *string `json:"voice,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

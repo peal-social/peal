@@ -32,7 +32,7 @@ public final class AdMoney {
     }
 
     /**
-     * @return An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.
+     * @return The amount, a whole number of the currency's minor units: cents for EUR and USD.
      */
     @JsonProperty("amount")
     public long getAmount() {
@@ -40,7 +40,7 @@ public final class AdMoney {
     }
 
     /**
-     * @return An ISO 4217 currency code, in capitals: <code>EUR</code>, <code>USD</code>.
+     * @return The amount's currency, an ISO 4217 code in capitals.
      */
     @JsonProperty("currency")
     public String getCurrency() {
@@ -78,7 +78,7 @@ public final class AdMoney {
 
     public interface AmountStage {
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The amount, a whole number of the currency's minor units: cents for EUR and USD.</p>
          */
         CurrencyStage amount(long amount);
 
@@ -87,7 +87,7 @@ public final class AdMoney {
 
     public interface CurrencyStage {
         /**
-         * <p>An ISO 4217 currency code, in capitals: <code>EUR</code>, <code>USD</code>.</p>
+         * <p>The amount's currency, an ISO 4217 code in capitals.</p>
          */
         _FinalStage currency(@NotNull String currency);
     }
@@ -118,7 +118,7 @@ public final class AdMoney {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The amount, a whole number of the currency's minor units: cents for EUR and USD.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -129,7 +129,7 @@ public final class AdMoney {
         }
 
         /**
-         * <p>An ISO 4217 currency code, in capitals: <code>EUR</code>, <code>USD</code>.</p>
+         * <p>The amount's currency, an ISO 4217 code in capitals.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override

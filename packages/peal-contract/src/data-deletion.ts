@@ -7,6 +7,7 @@ import {
 } from "effect/http-api";
 
 import { DataDeletionNotFound } from "./data-deletion-not-found.ts";
+import { InstantSchema } from "./instant.ts";
 import { MetaAppNotConfigured } from "./meta-app-not-configured.ts";
 import { SignedRequestRefused } from "./signed-request-refused.ts";
 
@@ -50,9 +51,9 @@ export const DataDeletionStatusSchema = Schema.Struct({
   app: MetaAppSchema,
   // How many connected accounts were deleted.
   channelsDeleted: Schema.Int,
-  completedAt: Schema.DateTimeUtc,
+  completedAt: InstantSchema,
   confirmationCode: Schema.String,
-  requestedAt: Schema.DateTimeUtc,
+  requestedAt: InstantSchema,
   // Peal deletes the data when the request comes, so a request it knows is
   // done.
   status: Schema.Literal("completed"),

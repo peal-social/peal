@@ -10,6 +10,7 @@ import (
 	os "os"
 	testing "testing"
 
+	peal "github.com/peal-social/peal/packages/peal-sdk/go"
 	automations "github.com/peal-social/peal/packages/peal-sdk/go/automations"
 	client "github.com/peal-social/peal/packages/peal-sdk/go/client"
 	option "github.com/peal-social/peal/packages/peal-sdk/go/option"
@@ -114,9 +115,16 @@ func TestAutomationsCommentRulesCreateWithWireMock(
 	)
 	request := &automations.NewCommentRule{
 		Keywords: []string{
-			"keywords",
+			"menu",
+			"price",
 		},
-		Reply: "reply",
+		PostID: peal.String(
+			"019a4c21-5e8f-7b13-9a2c-6d1e3f8b4c07",
+		),
+		PrivateReply: peal.String(
+			"Here is our full menu: https://example.com/menu",
+		),
+		Reply: "Thanks! We sent you the menu in a private message.",
 	}
 	_, invocationErr := client.Automations.CommentRules.Create(
 		context.TODO(),
@@ -217,6 +225,9 @@ func TestAutomationsCommentRulesUpdateWithWireMock(
 	)
 	request := &automations.CommentRuleChange{
 		RuleID: "ruleId",
+		Paused: peal.Bool(
+			true,
+		),
 	}
 	_, invocationErr := client.Automations.CommentRules.Update(
 		context.TODO(),

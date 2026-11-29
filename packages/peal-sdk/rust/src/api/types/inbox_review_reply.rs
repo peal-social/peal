@@ -1,26 +1,39 @@
 pub use crate::prelude::*;
 
+/// A public answer to a review, sent from Peal as the location. A review holds one reply on the platform: a new one replaces it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct InboxReviewReply {
+    /// The user id of the member who wrote it. Null for an API key, and once their account is closed.
     #[serde(rename = "authorId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub author_id: Option<String>,
+    /// When the reply was written, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// The reply's id.
     #[serde(default)]
     pub id: String,
+    /// Why it failed or is unconfirmed. Null otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<InboxReviewReplyReason>,
+    /// The id of the review it answers.
     #[serde(rename = "reviewId")]
     #[serde(default)]
     pub review_id: String,
+    /// When it was sent, failed, left unconfirmed or withdrawn, in UTC (ISO 8601). Null while it is on its way.
     #[serde(rename = "settledAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub settled_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub settled_at: Option<DateTime<FixedOffset>>,
+    /// Where the reply stands.
     pub status: InboxReplyStatus,
+    /// The reply, in plain text.
     #[serde(default)]
     pub text: String,
+    /// The id of the location's thread.
     #[serde(rename = "threadId")]
     #[serde(default)]
     pub thread_id: String,
@@ -36,11 +49,11 @@ impl InboxReviewReply {
 #[non_exhaustive]
 pub struct InboxReviewReplyBuilder {
     author_id: Option<String>,
-    created_at: Option<String>,
+    created_at: Option<DateTime<FixedOffset>>,
     id: Option<String>,
     reason: Option<InboxReviewReplyReason>,
     review_id: Option<String>,
-    settled_at: Option<String>,
+    settled_at: Option<DateTime<FixedOffset>>,
     status: Option<InboxReplyStatus>,
     text: Option<String>,
     thread_id: Option<String>,
@@ -52,8 +65,8 @@ impl InboxReviewReplyBuilder {
         self
     }
 
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 
@@ -72,8 +85,8 @@ impl InboxReviewReplyBuilder {
         self
     }
 
-    pub fn settled_at(mut self, value: impl Into<String>) -> Self {
-        self.settled_at = Some(value.into());
+    pub fn settled_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.settled_at = Some(value);
         self
     }
 

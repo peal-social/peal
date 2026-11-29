@@ -78,7 +78,7 @@ impl AccountClient {
     ///         .account
     ///         .open(
     ///             &OpenPartner {
-    ///                 name: "name".to_string(),
+    ///                 name: "Brightloop".to_string(),
     ///             },
     ///             None,
     ///         )
@@ -180,6 +180,8 @@ impl AccountClient {
     ///         .account
     ///         .update(
     ///             &PartnerChange {
+    ///                 accent_color: Some("#1D4ED8".to_string()),
+    ///                 return_origins: Some(vec!["https://app.example.com".to_string()]),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -285,10 +287,14 @@ impl AccountClient {
     ///         .account
     ///         .create_key(
     ///             &NewPartnerKey {
-    ///                 name: "name".to_string(),
-    ///                 permissions: vec![Permission::ActivityRead],
-    ///                 scopes: vec![PartnerScope::WorkspacesRead],
-    ///                 expires_in_days: None,
+    ///                 expires_in_days: Some(365),
+    ///                 name: "Production backend".to_string(),
+    ///                 permissions: vec![
+    ///                     Permission::ChannelRead,
+    ///                     Permission::PostCreate,
+    ///                     Permission::PostSchedule,
+    ///                 ],
+    ///                 scopes: vec![PartnerScope::WorkspacesRead, PartnerScope::WorkspacesWrite],
     ///             },
     ///             None,
     ///         )
@@ -323,6 +329,7 @@ impl AccountClient {
     ///
     /// # Arguments
     ///
+    /// * `partner_key_id` - The key's id, as `partner.account.listKeys` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -375,6 +382,8 @@ impl AccountClient {
     ///
     /// # Arguments
     ///
+    /// * `before` - The `next` of the page before, as it was answered, for the next page. The first page when left out.
+    /// * `limit` - How many workspaces to answer, from 1 to 100. 50 when left out.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -435,6 +444,10 @@ impl AccountClient {
     ///
     /// # Arguments
     ///
+    /// * `before` - The `next` of the page before, as it was answered, for the next page. The first page when left out.
+    /// * `external_id` - Only the workspace with this external id, exactly.
+    /// * `limit` - How many workspaces to answer, from 1 to 100. 50 when left out.
+    /// * `name` - Only the workspaces whose name holds this text, whatever its case.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

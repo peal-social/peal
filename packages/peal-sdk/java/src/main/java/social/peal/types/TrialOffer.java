@@ -34,16 +34,25 @@ public final class TrialOffer {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether the member asking may start it for this workspace now. Always false: no new trial is offered.
+     */
     @JsonProperty("available")
     public boolean getAvailable() {
         return available;
     }
 
+    /**
+     * @return How many days the trial lasts.
+     */
     @JsonProperty("days")
     public int getDays() {
         return days;
     }
 
+    /**
+     * @return The plan the trial is of.
+     */
     @JsonProperty("plan")
     public PaidPlan getPlan() {
         return plan;
@@ -79,16 +88,25 @@ public final class TrialOffer {
     }
 
     public interface AvailableStage {
+        /**
+         * <p>Whether the member asking may start it for this workspace now. Always false: no new trial is offered.</p>
+         */
         DaysStage available(boolean available);
 
         Builder from(TrialOffer other);
     }
 
     public interface DaysStage {
+        /**
+         * <p>How many days the trial lasts.</p>
+         */
         PlanStage days(int days);
     }
 
     public interface PlanStage {
+        /**
+         * <p>The plan the trial is of.</p>
+         */
         _FinalStage plan(@NotNull PaidPlan plan);
     }
 
@@ -120,6 +138,10 @@ public final class TrialOffer {
             return this;
         }
 
+        /**
+         * <p>Whether the member asking may start it for this workspace now. Always false: no new trial is offered.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("available")
         public DaysStage available(boolean available) {
@@ -127,6 +149,10 @@ public final class TrialOffer {
             return this;
         }
 
+        /**
+         * <p>How many days the trial lasts.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("days")
         public PlanStage days(int days) {
@@ -134,6 +160,10 @@ public final class TrialOffer {
             return this;
         }
 
+        /**
+         * <p>The plan the trial is of.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("plan")
         public _FinalStage plan(@NotNull PaidPlan plan) {

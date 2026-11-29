@@ -53,26 +53,41 @@ public final class SlideshowRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The video's aspect.
+     */
     @JsonProperty("aspect")
     public ImageAspect getAspect() {
         return aspect;
     }
 
+    /**
+     * @return How long each slide shows, in whole seconds, from 2 to 10. Left out, the voice-over's length shared between the slides when there is one, else 4.
+     */
     @JsonProperty("secondsPerSlide")
     public Optional<Integer> getSecondsPerSlide() {
         return secondsPerSlide;
     }
 
+    /**
+     * @return The slides, in the order they show, 2 to 10.
+     */
     @JsonProperty("slides")
     public List<Slide> getSlides() {
         return slides;
     }
 
+    /**
+     * @return How each slide gives way to the next. Left out, <code>fade</code>.
+     */
     @JsonProperty("transition")
     public Optional<SlideTransition> getTransition() {
         return transition;
     }
 
+    /**
+     * @return The id of a ready audio file of the workspace's library that plays from the first slide, cut at the last one's end. Left out, none.
+     */
     @JsonProperty("voiceoverMediaId")
     public Optional<String> getVoiceoverMediaId() {
         return voiceoverMediaId;
@@ -112,6 +127,9 @@ public final class SlideshowRequest {
     }
 
     public interface AspectStage {
+        /**
+         * <p>The video's aspect.</p>
+         */
         _FinalStage aspect(@NotNull ImageAspect aspect);
 
         Builder from(SlideshowRequest other);
@@ -124,20 +142,32 @@ public final class SlideshowRequest {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>How long each slide shows, in whole seconds, from 2 to 10. Left out, the voice-over's length shared between the slides when there is one, else 4.</p>
+         */
         _FinalStage secondsPerSlide(Optional<Integer> secondsPerSlide);
 
         _FinalStage secondsPerSlide(Integer secondsPerSlide);
 
+        /**
+         * <p>The slides, in the order they show, 2 to 10.</p>
+         */
         _FinalStage slides(List<Slide> slides);
 
         _FinalStage addSlides(Slide slides);
 
         _FinalStage addAllSlides(List<Slide> slides);
 
+        /**
+         * <p>How each slide gives way to the next. Left out, <code>fade</code>.</p>
+         */
         _FinalStage transition(Optional<SlideTransition> transition);
 
         _FinalStage transition(SlideTransition transition);
 
+        /**
+         * <p>The id of a ready audio file of the workspace's library that plays from the first slide, cut at the last one's end. Left out, none.</p>
+         */
         _FinalStage voiceoverMediaId(Optional<String> voiceoverMediaId);
 
         _FinalStage voiceoverMediaId(String voiceoverMediaId);
@@ -169,6 +199,10 @@ public final class SlideshowRequest {
             return this;
         }
 
+        /**
+         * <p>The video's aspect.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("aspect")
         public _FinalStage aspect(@NotNull ImageAspect aspect) {
@@ -176,12 +210,19 @@ public final class SlideshowRequest {
             return this;
         }
 
+        /**
+         * <p>The id of a ready audio file of the workspace's library that plays from the first slide, cut at the last one's end. Left out, none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage voiceoverMediaId(String voiceoverMediaId) {
             this.voiceoverMediaId = Optional.ofNullable(voiceoverMediaId);
             return this;
         }
 
+        /**
+         * <p>The id of a ready audio file of the workspace's library that plays from the first slide, cut at the last one's end. Left out, none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "voiceoverMediaId", nulls = Nulls.SKIP)
         public _FinalStage voiceoverMediaId(Optional<String> voiceoverMediaId) {
@@ -189,12 +230,19 @@ public final class SlideshowRequest {
             return this;
         }
 
+        /**
+         * <p>How each slide gives way to the next. Left out, <code>fade</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage transition(SlideTransition transition) {
             this.transition = Optional.ofNullable(transition);
             return this;
         }
 
+        /**
+         * <p>How each slide gives way to the next. Left out, <code>fade</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "transition", nulls = Nulls.SKIP)
         public _FinalStage transition(Optional<SlideTransition> transition) {
@@ -202,6 +250,10 @@ public final class SlideshowRequest {
             return this;
         }
 
+        /**
+         * <p>The slides, in the order they show, 2 to 10.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllSlides(List<Slide> slides) {
             if (slides != null) {
@@ -210,12 +262,19 @@ public final class SlideshowRequest {
             return this;
         }
 
+        /**
+         * <p>The slides, in the order they show, 2 to 10.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addSlides(Slide slides) {
             this.slides.add(slides);
             return this;
         }
 
+        /**
+         * <p>The slides, in the order they show, 2 to 10.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "slides", nulls = Nulls.SKIP)
         public _FinalStage slides(List<Slide> slides) {
@@ -226,12 +285,19 @@ public final class SlideshowRequest {
             return this;
         }
 
+        /**
+         * <p>How long each slide shows, in whole seconds, from 2 to 10. Left out, the voice-over's length shared between the slides when there is one, else 4.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage secondsPerSlide(Integer secondsPerSlide) {
             this.secondsPerSlide = Optional.ofNullable(secondsPerSlide);
             return this;
         }
 
+        /**
+         * <p>How long each slide shows, in whole seconds, from 2 to 10. Left out, the voice-over's length shared between the slides when there is one, else 4.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "secondsPerSlide", nulls = Nulls.SKIP)
         public _FinalStage secondsPerSlide(Optional<Integer> secondsPerSlide) {

@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class OpenPartner extends JsonSerializableType
 {
     /**
-     * @var string $name
+     * @var string $name The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
      */
     #[JsonProperty('name')]
     public string $name;

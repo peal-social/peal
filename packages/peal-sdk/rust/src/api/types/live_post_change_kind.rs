@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What a change of a live post does. `unpublish`: deletes it from the platform. `edit`: replaces the text of one of its parts. More kinds may be added.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum LivePostChangeKind {

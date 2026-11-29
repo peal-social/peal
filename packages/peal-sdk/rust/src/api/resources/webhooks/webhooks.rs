@@ -80,12 +80,19 @@ impl WebhooksClient {
     ///         .webhooks
     ///         .create(
     ///             &NewWebhookEndpoint {
-    ///                 event_types: vec![SubscribableWebhookEventType::PostScheduled],
-    ///                 url: "url".to_string(),
+    ///                 description: Some("Order desk".to_string()),
+    ///                 event_types: vec![
+    ///                     SubscribableWebhookEventType::PostPublished,
+    ///                     SubscribableWebhookEventType::PostFailed,
+    ///                 ],
+    ///                 headers: Some(vec![WebhookHeader {
+    ///                     name: "X-Gateway-Token".to_string(),
+    ///                     value: "synthetic-gateway-token".to_string(),
+    ///                     ..Default::default()
+    ///                 }]),
+    ///                 url: "https://hooks.example.com/peal".to_string(),
     ///                 channel_ids: None,
-    ///                 description: None,
     ///                 enabled: None,
-    ///                 headers: None,
     ///                 scope: None,
     ///                 workspace_ids: None,
     ///             },
@@ -122,6 +129,13 @@ impl WebhooksClient {
     ///
     /// # Arguments
     ///
+    /// * `cursor` - The `nextCursor` of the page before, for the next page. The first page when left out.
+    /// * `limit` - How many deliveries to answer, from 1 to 100. 30 when left out.
+    /// * `event_type` - Only the deliveries of this event type.
+    /// * `status` - Only the deliveries in this status.
+    /// * `endpoint_id` - Only the deliveries to this endpoint.
+    /// * `since` - Only the deliveries made at or after this instant, in UTC (ISO 8601).
+    /// * `until` - Only the deliveries made before this instant, in UTC (ISO 8601).
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -174,8 +188,8 @@ impl WebhooksClient {
                     .serialize("eventType", request.event_type.clone())
                     .serialize("status", request.status.clone())
                     .string("endpointId", request.endpoint_id.clone())
-                    .string("since", request.since.clone())
-                    .string("until", request.until.clone())
+                    .datetime("since", request.since.clone())
+                    .datetime("until", request.until.clone())
                     .build(),
                 options,
             )
@@ -244,6 +258,7 @@ impl WebhooksClient {
     ///
     /// # Arguments
     ///
+    /// * `endpoint_id` - The endpoint's id, as `webhooks.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -292,6 +307,7 @@ impl WebhooksClient {
     ///
     /// # Arguments
     ///
+    /// * `endpoint_id` - The endpoint's id, as `webhooks.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -343,6 +359,7 @@ impl WebhooksClient {
     ///
     /// # Arguments
     ///
+    /// * `endpoint_id` - The endpoint's id, as `webhooks.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -366,6 +383,12 @@ impl WebhooksClient {
     ///         .update(
     ///             &"endpointId".to_string(),
     ///             &WebhookEndpointChange {
+    ///                 channel_ids: Some(vec!["019a8f10-2c3d-7e4f-8a5b-6c7d8e9f0a1b".to_string()]),
+    ///                 event_types: Some(vec![
+    ///                     SubscribableWebhookEventType::PostPublished,
+    ///                     SubscribableWebhookEventType::PostFailed,
+    ///                     SubscribableWebhookEventType::PostUnconfirmed,
+    ///                 ]),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -402,6 +425,7 @@ impl WebhooksClient {
     ///
     /// # Arguments
     ///
+    /// * `endpoint_id` - The endpoint's id, as `webhooks.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -454,6 +478,8 @@ impl WebhooksClient {
     ///
     /// # Arguments
     ///
+    /// * `endpoint_id` - The endpoint's id, as `webhooks.list` answers it.
+    /// * `event_type` - Send a sample of this event type in place of `webhook.test`.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -515,6 +541,11 @@ impl WebhooksClient {
     ///
     /// # Arguments
     ///
+    /// * `endpoint_id` - The endpoint's id, as `webhooks.list` answers it.
+    /// * `cursor` - The `nextCursor` of the page before, for the next page. The first page when left out.
+    /// * `limit` - How many deliveries to answer, from 1 to 100. 30 when left out.
+    /// * `event_type` - Only the deliveries of this event type.
+    /// * `status` - Only the deliveries in this status.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -578,6 +609,8 @@ impl WebhooksClient {
     ///
     /// # Arguments
     ///
+    /// * `endpoint_id` - The endpoint's id, as `webhooks.list` answers it.
+    /// * `delivery_id` - The delivery's id, as the endpoint's deliveries answer it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

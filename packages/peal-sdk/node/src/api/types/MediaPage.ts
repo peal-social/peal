@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A page of the workspace's media, newest first.
+ */
 export interface MediaPage {
+    /** The page's media, newest first. */
     items: Peal.Media[];
+    /** The cursor of the next page, to pass as `cursor`. Null on the last page. */
     nextCursor: string | null;
 }

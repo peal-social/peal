@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The post is past reviewing: it was published or is going out (`published`), or was cancelled.
     class PostNotReviewableEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

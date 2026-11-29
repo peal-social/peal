@@ -5,28 +5,54 @@ import * as Peal from "../../../../index.js";
 /**
  * @example
  *     {
- *         channelIds: ["channelIds"],
+ *         channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
  *         content: {
+ *             followUps: [{
+ *                     delaySeconds: 1,
+ *                     media: [{
+ *                             altText: "altText",
+ *                             mediaId: "mediaId"
+ *                         }],
+ *                     overrides: [{
+ *                             channelId: "channelId",
+ *                             text: "text"
+ *                         }],
+ *                     text: "text"
+ *                 }],
  *             media: [{
- *                     altText: "altText",
- *                     mediaId: "mediaId"
+ *                     altText: "A cup of coffee on a wooden counter",
+ *                     mediaId: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
  *                 }],
  *             overrides: [{
  *                     channelId: "channelId",
  *                     text: "text"
  *                 }],
- *             text: "text"
+ *             text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
+ *         },
+ *         when: {
+ *             _tag: "at",
+ *             at: "2024-01-15T09:30:00Z",
+ *             timeZone: "timeZone"
  *         }
  *     }
  */
 export interface PostToValidate {
+    /** True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost). */
     allowDuplicate?: boolean;
+    /** The ids of the channels it goes to, as `channels.list` answers them. */
     channelIds: string[];
+    /** The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none. */
     channelSets?: string[];
+    /** What it says. */
     content: Peal.PostContent;
+    /** True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it. */
     defaultSignatures?: boolean;
+    /** The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options. */
     options?: Peal.ChannelOptions[];
+    /** As `posts.create` takes it. The check counts the text as written, which a short address never makes longer. */
     shortenLinks?: boolean;
+    /** The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it. */
     signatureId?: string;
+    /** When it would go out. Left out, as for a draft, neither the time nor the plan's room is checked. */
     when?: Peal.PostTiming;
 }

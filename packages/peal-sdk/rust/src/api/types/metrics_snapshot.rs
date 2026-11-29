@@ -1,10 +1,14 @@
 pub use crate::prelude::*;
 
+/// A post's counts as read at one moment.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct MetricsSnapshot {
+    /// When the counts were read, in UTC (ISO 8601).
     #[serde(rename = "collectedAt")]
     #[serde(default)]
-    pub collected_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub collected_at: DateTime<FixedOffset>,
+    /// The counts as read then.
     #[serde(default)]
     pub metrics: PostMetrics,
 }
@@ -18,13 +22,13 @@ impl MetricsSnapshot {
 #[derive(Clone, PartialEq, Default, Debug)]
 #[non_exhaustive]
 pub struct MetricsSnapshotBuilder {
-    collected_at: Option<String>,
+    collected_at: Option<DateTime<FixedOffset>>,
     metrics: Option<PostMetrics>,
 }
 
 impl MetricsSnapshotBuilder {
-    pub fn collected_at(mut self, value: impl Into<String>) -> Self {
-        self.collected_at = Some(value.into());
+    pub fn collected_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.collected_at = Some(value);
         self
     }
 

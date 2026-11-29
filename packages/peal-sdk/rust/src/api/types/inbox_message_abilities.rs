@@ -1,8 +1,11 @@
 pub use crate::prelude::*;
 
+/// What a channel can do with its direct messages: read its conversations, and answer one.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct InboxMessageAbilities {
+    /// Whether Peal can read the channel's conversations.
     pub read: InboxAbilityStanding,
+    /// Whether the account can answer a conversation from Peal.
     pub send: InboxAbilityStanding,
 }
 

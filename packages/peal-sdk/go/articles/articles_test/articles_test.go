@@ -114,11 +114,54 @@ func TestArticlesCreateWithWireMock(
 	)
 	request := &peal.NewArticle{
 		Body: &peal.ArticleBody{
-			Content: []any{},
-			Type:    peal.ArticleBodyTypeDoc,
+			Content: []any{
+				map[string]any{
+					"attrs": map[string]any{
+						"level": 2,
+					},
+					"content": []any{
+						map[string]any{
+							"text": "Our winter menu",
+							"type": "text",
+						},
+					},
+					"type": "heading",
+				},
+				map[string]any{
+					"content": []any{
+						map[string]any{
+							"text": "Three new drinks arrive at Harbour Coffee this week.",
+							"type": "text",
+						},
+					},
+					"type": "paragraph",
+				},
+			},
+			Type: peal.ArticleBodyTypeDoc,
 		},
-		Title:     "title",
-		ChannelID: "channelId",
+		Categories: []string{
+			"News",
+		},
+		CoverMediaID: peal.String(
+			"019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+		),
+		Excerpt: peal.String(
+			"Three new drinks for the cold months.",
+		),
+		Tags: []string{
+			"winter",
+			"menu",
+		},
+		Title:     "Our winter menu is here",
+		ChannelID: "019a3c90-6f15-7b2d-9e48-c1a7d3f05b62",
+		Schedule: &peal.ArticleTime{
+			At: peal.Time(
+				peal.MustParseDateTime(
+					"2026-11-12T08:00:00Z",
+				),
+			),
+			TimeZone: "Europe/Paris",
+		},
 	}
 	_, invocationErr := client.Articles.Create(
 		context.TODO(),
@@ -199,10 +242,46 @@ func TestArticlesUpdateWithWireMock(
 		ArticleID: "articleId",
 		Body: &peal.ArticleInput{
 			Body: &peal.ArticleBody{
-				Content: []any{},
-				Type:    peal.ArticleBodyTypeDoc,
+				Content: []any{
+					map[string]any{
+						"attrs": map[string]any{
+							"level": 2,
+						},
+						"content": []any{
+							map[string]any{
+								"text": "Our winter menu",
+								"type": "text",
+							},
+						},
+						"type": "heading",
+					},
+					map[string]any{
+						"content": []any{
+							map[string]any{
+								"text": "Three new drinks arrive at Harbour Coffee this week.",
+								"type": "text",
+							},
+						},
+						"type": "paragraph",
+					},
+				},
+				Type: peal.ArticleBodyTypeDoc,
 			},
-			Title: "title",
+			Categories: []string{
+				"News",
+			},
+			CoverMediaID: peal.String(
+				"019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+			),
+			Excerpt: peal.String(
+				"Three new drinks for the cold months.",
+			),
+			SiteStatus: peal.ArticleSiteStatusPublish.Ptr(),
+			Tags: []string{
+				"winter",
+				"menu",
+			},
+			Title: "Our winter menu is here",
 		},
 	}
 	_, invocationErr := client.Articles.Update(
@@ -231,7 +310,12 @@ func TestArticlesScheduleWithWireMock(
 	request := &peal.ScheduleArticlesRequest{
 		ArticleID: "articleId",
 		Body: &peal.ArticleTime{
-			TimeZone: "timeZone",
+			At: peal.Time(
+				peal.MustParseDateTime(
+					"2026-11-12T08:00:00Z",
+				),
+			),
+			TimeZone: "Europe/Paris",
 		},
 	}
 	_, invocationErr := client.Articles.Schedule(
@@ -339,10 +423,46 @@ func TestArticlesUpdateOnSiteWithWireMock(
 		ArticleID: "articleId",
 		Body: &peal.ArticleInput{
 			Body: &peal.ArticleBody{
-				Content: []any{},
-				Type:    peal.ArticleBodyTypeDoc,
+				Content: []any{
+					map[string]any{
+						"attrs": map[string]any{
+							"level": 2,
+						},
+						"content": []any{
+							map[string]any{
+								"text": "Our winter menu",
+								"type": "text",
+							},
+						},
+						"type": "heading",
+					},
+					map[string]any{
+						"content": []any{
+							map[string]any{
+								"text": "Three new drinks arrive at Harbour Coffee this week.",
+								"type": "text",
+							},
+						},
+						"type": "paragraph",
+					},
+				},
+				Type: peal.ArticleBodyTypeDoc,
 			},
-			Title: "title",
+			Categories: []string{
+				"News",
+			},
+			CoverMediaID: peal.String(
+				"019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+			),
+			Excerpt: peal.String(
+				"Three new drinks for the cold months.",
+			),
+			SiteStatus: peal.ArticleSiteStatusPublish.Ptr(),
+			Tags: []string{
+				"winter",
+				"menu",
+			},
+			Title: "Our winter menu is here",
 		},
 	}
 	_, invocationErr := client.Articles.UpdateOnSite(

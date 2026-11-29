@@ -212,28 +212,28 @@ public class MediaClient {
     }
 
     /**
-     * Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+     * Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
      */
     public MediaUsage usage(String mediaId) {
         return this.rawClient.usage(mediaId).body();
     }
 
     /**
-     * Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+     * Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
      */
     public MediaUsage usage(String mediaId, RequestOptions requestOptions) {
         return this.rawClient.usage(mediaId, requestOptions).body();
     }
 
     /**
-     * Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+     * Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
      */
     public MediaUsage usage(String mediaId, UsageMediaRequest request) {
         return this.rawClient.usage(mediaId, request).body();
     }
 
     /**
-     * Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+     * Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
      */
     public MediaUsage usage(String mediaId, UsageMediaRequest request, RequestOptions requestOptions) {
         return this.rawClient.usage(mediaId, request, requestOptions).body();

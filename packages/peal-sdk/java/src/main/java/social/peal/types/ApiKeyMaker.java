@@ -31,11 +31,17 @@ public final class ApiKeyMaker {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The member's user id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The name the member goes by.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
@@ -71,12 +77,18 @@ public final class ApiKeyMaker {
     }
 
     public interface IdStage {
+        /**
+         * <p>The member's user id.</p>
+         */
         NameStage id(@NotNull String id);
 
         Builder from(ApiKeyMaker other);
     }
 
     public interface NameStage {
+        /**
+         * <p>The name the member goes by.</p>
+         */
         _FinalStage name(@NotNull String name);
     }
 
@@ -105,6 +117,10 @@ public final class ApiKeyMaker {
             return this;
         }
 
+        /**
+         * <p>The member's user id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public NameStage id(@NotNull String id) {
@@ -112,6 +128,10 @@ public final class ApiKeyMaker {
             return this;
         }
 
+        /**
+         * <p>The name the member goes by.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public _FinalStage name(@NotNull String name) {

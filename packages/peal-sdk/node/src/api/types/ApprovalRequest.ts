@@ -2,22 +2,37 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A request for a post to go out at a time, in a workspace where it needs an approval first, and what was decided: the record of who approved what, and when.
+ */
 export interface ApprovalRequest {
+    /** Who decided, and when. Null until someone approves the post or asks for changes. */
     decision: ApprovalRequest.Decision | null;
+    /** The approval request's id. Send it back as `approvalId` to decide. */
     id: string;
+    /** The id of the post the approval is for. */
     postId: string;
+    /** When the approval was asked for, in UTC (ISO 8601). */
     requestedAt: string;
+    /** The user id of the member who asked. Null when an API key did, and to whoever reads through a review link. */
     requestedBy: string | null;
+    /** The name of the member who asked. Null when an API key did, or when Peal no longer knows the member. */
     requestedByName: string | null;
+    /** How whoever asked reached Peal. */
     requestedVia: Peal.ApprovalOrigin;
+    /** The time asked for, with the time zone it was chosen in. */
     schedule: Peal.PostSchedule;
+    /** Where the request stands. */
     status: Peal.ApprovalStatus;
+    /** A fingerprint (SHA-256, in hex) of what the post said when the approval was asked for: its text, its media and their alt text, its channels and its options on each. Send it back with `id` to decide. */
     subjectHash: string;
 }
 
 export namespace ApprovalRequest {
     export interface Decision {
+        /** When the decision was made, in UTC (ISO 8601). */
         at: string;
+        /** Who decided. */
         by: Peal.Reviewer;
     }
 }

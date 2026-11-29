@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// An offer to hand a workspace to another payer, not yet taken.
+/// </summary>
 [Serializable]
 public record BillingTransfer : IJsonOnDeserialized
 {
@@ -11,15 +14,27 @@ public record BillingTransfer : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// When the offer lapses, 7 days after it was made, in UTC (ISO 8601).
+    /// </summary>
     [JsonPropertyName("expiresAt")]
-    public required string ExpiresAt { get; set; }
+    public required DateTime ExpiresAt { get; set; }
 
+    /// <summary>
+    /// When the offer was made, in UTC (ISO 8601).
+    /// </summary>
     [JsonPropertyName("offeredAt")]
-    public required string OfferedAt { get; set; }
+    public required DateTime OfferedAt { get; set; }
 
+    /// <summary>
+    /// The user id of the payer who made the offer.
+    /// </summary>
     [JsonPropertyName("offeredBy")]
     public required string OfferedBy { get; set; }
 
+    /// <summary>
+    /// The user id of the other owner of the workspace, who becomes its payer by accepting.
+    /// </summary>
     [JsonPropertyName("toUserId")]
     public required string ToUserId { get; set; }
 

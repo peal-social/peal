@@ -5,33 +5,33 @@ import { errorEnvelope } from "./error-envelope.ts";
 /** How many problems an `InvalidRequest` lists at most. */
 export const maxRequestIssues = 20;
 
-/**
- * One thing wrong with a request: where, as a path from the part of the
- * request that holds it (`path`, `query`, `headers` or `body`) down to the
- * value, and what was expected there.
- */
 export const RequestIssueSchema = Schema.Struct({
-  message: Schema.String,
-  path: Schema.Array(Schema.Union([Schema.String, Schema.Number])),
-}).annotate({ identifier: "RequestIssue" });
+  message: Schema.String.annotateKey({
+    description: "What was expected at that place, in English.",
+  }),
+  path: Schema.Array(Schema.Union([Schema.String, Schema.Number])).annotateKey({
+    description:
+      "Where the problem is: the part of the request that holds it (`path`, `query`, `headers` or `body`), then each field name or array index down to the value.",
+  }),
+}).annotate({
+  description:
+    "One thing wrong with a request: where it is, and what was expected there.",
+  identifier: "RequestIssue",
+});
 
 export type RequestIssue = typeof RequestIssueSchema.Type;
 
-/**
- * The request could not be read as its endpoint describes it: a field is
- * missing or of another type, an id is malformed, the body is not JSON.
- * Nothing was done. Every endpoint answers it, to any caller.
- */
 export class InvalidRequest extends Schema.TaggedError<InvalidRequest>()(
   "InvalidRequest",
   {
     ...errorEnvelope,
-    // The first problem's place, dotted (`body.targets.0.channelId`), for a
-    // client that shows one.
-    field: Schema.optionalKey(Schema.String),
-    // The problems found, `maxRequestIssues` at most. Reading a request
-    // may stop at its first problem: fixing what is listed can show more.
-    issues: Schema.Array(RequestIssueSchema),
+    field: Schema.optionalKey(Schema.String).annotateKey({
+      description:
+        "The first problem's place, dotted (`body.targets.0.channelId`), for a client that shows one.",
+    }),
+    issues: Schema.Array(RequestIssueSchema).annotateKey({
+      description: `The problems found, ${String(maxRequestIssues)} at most. Reading a request may stop at its first problem, so fixing what is listed can show more.`,
+    }),
   },
   {
     description:

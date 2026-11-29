@@ -131,8 +131,10 @@ class RawTagsClient:
         Parameters
         ----------
         colour : TagColour
+            The tag's colour.
 
         name : str
+            The tag's name: 40 characters at most, on one line, with no spaces at either end. No other tag of the workspace may have it, whatever its case.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -140,7 +142,7 @@ class RawTagsClient:
         Returns
         -------
         HttpResponse[Tag]
-            Tag
+            A label a workspace files its posts under. Tags stay inside Peal: nothing of a tag goes out with a post.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -247,6 +249,7 @@ class RawTagsClient:
         Parameters
         ----------
         tag_id : str
+            The id of the tag.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -336,10 +339,13 @@ class RawTagsClient:
         Parameters
         ----------
         tag_id : str
+            The id of the tag.
 
         colour : TagColour
+            The tag's colour.
 
         name : str
+            The tag's name: 40 characters at most, on one line, with no spaces at either end. No other tag of the workspace may have it, whatever its case.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -347,7 +353,7 @@ class RawTagsClient:
         Returns
         -------
         HttpResponse[Tag]
-            Tag
+            A label a workspace files its posts under. Tags stay inside Peal: nothing of a tag goes out with a post.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -559,8 +565,10 @@ class AsyncRawTagsClient:
         Parameters
         ----------
         colour : TagColour
+            The tag's colour.
 
         name : str
+            The tag's name: 40 characters at most, on one line, with no spaces at either end. No other tag of the workspace may have it, whatever its case.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -568,7 +576,7 @@ class AsyncRawTagsClient:
         Returns
         -------
         AsyncHttpResponse[Tag]
-            Tag
+            A label a workspace files its posts under. Tags stay inside Peal: nothing of a tag goes out with a post.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -677,6 +685,7 @@ class AsyncRawTagsClient:
         Parameters
         ----------
         tag_id : str
+            The id of the tag.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -766,10 +775,13 @@ class AsyncRawTagsClient:
         Parameters
         ----------
         tag_id : str
+            The id of the tag.
 
         colour : TagColour
+            The tag's colour.
 
         name : str
+            The tag's name: 40 characters at most, on one line, with no spaces at either end. No other tag of the workspace may have it, whatever its case.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -777,7 +789,7 @@ class AsyncRawTagsClient:
         Returns
         -------
         AsyncHttpResponse[Tag]
-            Tag
+            A label a workspace files its posts under. Tags stay inside Peal: nothing of a tag goes out with a post.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}

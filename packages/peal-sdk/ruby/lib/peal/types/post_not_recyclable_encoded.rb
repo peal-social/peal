@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The post cannot repeat, for `reason`: it is a draft, waits for an approval or was cancelled; another rule repeats
+    # it already (stop that one first); a rule made it; or none of its channels is connected any more.
     class PostNotRecyclableEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

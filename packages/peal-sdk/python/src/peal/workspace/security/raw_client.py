@@ -35,7 +35,7 @@ class RawSecurityClient:
         Returns
         -------
         HttpResponse[WorkspaceSecurity]
-            WorkspaceSecurity
+            What a workspace requires of its members to reach it.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/workspace/security",
@@ -135,7 +135,7 @@ class AsyncRawSecurityClient:
         Returns
         -------
         AsyncHttpResponse[WorkspaceSecurity]
-            WorkspaceSecurity
+            What a workspace requires of its members to reach it.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/workspace/security",

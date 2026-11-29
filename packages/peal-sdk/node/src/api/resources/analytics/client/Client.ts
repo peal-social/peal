@@ -44,9 +44,9 @@ export class AnalyticsClient {
      *
      * @example
      *     await client.analytics.summary({
-     *         from: "from",
+     *         from: "2026-11-29",
      *         timeZone: "timeZone",
-     *         to: "to"
+     *         to: "2026-11-29"
      *     })
      */
     public summary(request: Peal.SummaryAnalyticsRequest, requestOptions?: AnalyticsClient.RequestOptions): core.HttpResponsePromise<Peal.AnalyticsSummary> {
@@ -113,7 +113,9 @@ export class AnalyticsClient {
      *
      * @example
      *     await client.analytics.dashboard({
-     *         timeZone: "timeZone"
+     *         from: "2026-11-29",
+     *         timeZone: "timeZone",
+     *         to: "2026-11-29"
      *     })
      */
     public dashboard(request: Peal.DashboardAnalyticsRequest, requestOptions?: AnalyticsClient.RequestOptions): core.HttpResponsePromise<Peal.AnalyticsDashboard> {
@@ -124,9 +126,9 @@ export class AnalyticsClient {
         const { days, "from": from_, timeZone, to, topPosts } = request;
         const _queryParams: Record<string, unknown> = {
             days,
-            from: from_,
+            from: from_ != null ? from_ : undefined,
             timeZone,
-            to,
+            to: to != null ? to : undefined,
             topPosts
         };
         const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
@@ -183,7 +185,9 @@ export class AnalyticsClient {
      * @example
      *     await client.analytics.channel({
      *         channelId: "channelId",
-     *         timeZone: "timeZone"
+     *         from: "2026-11-29",
+     *         timeZone: "timeZone",
+     *         to: "2026-11-29"
      *     })
      */
     public channel(request: Peal.ChannelAnalyticsRequest, requestOptions?: AnalyticsClient.RequestOptions): core.HttpResponsePromise<Peal.ChannelSeries> {
@@ -194,9 +198,9 @@ export class AnalyticsClient {
         const { channelId, days, "from": from_, timeZone, to } = request;
         const _queryParams: Record<string, unknown> = {
             days,
-            from: from_,
+            from: from_ != null ? from_ : undefined,
             timeZone,
-            to
+            to: to != null ? to : undefined
         };
         const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
         let _headers: core.Fetcher.Args["headers"] = mergeHeaders(_authRequest.headers, this._options?.headers, mergeOnlyDefinedHeaders({ "Peal-Version": requestOptions?.pealVersion ?? "2026-11-09", "Peal-Workspace": requestOptions?.workspace ?? this._options?.workspace }), requestOptions?.headers);
@@ -254,9 +258,9 @@ export class AnalyticsClient {
         const { days, "from": from_, timeZone, to, format, kind } = request;
         const _queryParams: Record<string, unknown> = {
             days,
-            from: from_,
+            from: from_ != null ? from_ : undefined,
             timeZone,
-            to,
+            to: to != null ? to : undefined,
             format: format != null ? format : undefined,
             kind
         };

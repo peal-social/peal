@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where a feed is. `active`: Peal reads it. `paused`: a member paused it. `stopped`: Peal stopped it, and `stopReason` says why.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FeedStatus {

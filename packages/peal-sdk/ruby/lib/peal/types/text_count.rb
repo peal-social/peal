@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A text's length in one of the units a platform counts in, and its limit.
     class TextCount < Internal::Types::Model
       field :length, -> { Integer }, optional: false, nullable: false
 

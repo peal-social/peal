@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a comment is not taken. `text`: its text is empty once cleaned, or too long. `name`: the same for the name given. `parent`: it answers a comment that started no thread of the post. `anchor`: it is about a channel the post does not go to, or it is an answer, which has no anchor. `selection`: the words it quotes are not in the text where it says.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CommentProblem {

@@ -48,6 +48,7 @@ class RawSlideshowsClient:
         Parameters
         ----------
         status : typing.Optional[SlideshowStatus]
+            Only the jobs in this status.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -55,7 +56,7 @@ class RawSlideshowsClient:
         Returns
         -------
         HttpResponse[Slideshows]
-            Slideshows
+            The slide video jobs the workspace asked for.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/media/slideshows",
@@ -155,14 +156,19 @@ class RawSlideshowsClient:
         Parameters
         ----------
         aspect : ImageAspect
+            The video's aspect.
 
         slides : typing.Sequence[Slide]
+            The slides, in the order they show, 2 to 10.
 
         seconds_per_slide : typing.Optional[int]
+            How long each slide shows, in whole seconds, from 2 to 10. Left out, the voice-over's length shared between the slides when there is one, else 4.
 
         transition : typing.Optional[SlideTransition]
+            How each slide gives way to the next. Left out, `fade`.
 
         voiceover_media_id : typing.Optional[str]
+            The id of a ready audio file of the workspace's library that plays from the first slide, cut at the last one's end. Left out, none.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -170,7 +176,7 @@ class RawSlideshowsClient:
         Returns
         -------
         HttpResponse[Slideshow]
-            Slideshow
+            A slide video the workspace asked for, a job the composition service runs, and where it stands.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -309,6 +315,7 @@ class RawSlideshowsClient:
         Parameters
         ----------
         edit : typing.Dict[str, typing.Any]
+            The edit, a JSON object in the composition service's Edit format (https://shotstack.io/docs/api/#tocs_edit). The server checks it against that service's schema and Peal's rules.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -316,7 +323,7 @@ class RawSlideshowsClient:
         Returns
         -------
         HttpResponse[Slideshow]
-            Slideshow
+            A slide video the workspace asked for, a job the composition service runs, and where it stands.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -449,6 +456,7 @@ class RawSlideshowsClient:
         Parameters
         ----------
         slideshow_id : str
+            The job's id, as `media.slideshows.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -456,7 +464,7 @@ class RawSlideshowsClient:
         Returns
         -------
         HttpResponse[Slideshow]
-            Slideshow
+            A slide video the workspace asked for, a job the composition service runs, and where it stands.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/media/slideshows/{encode_path_param(slideshow_id)}",
@@ -554,6 +562,7 @@ class AsyncRawSlideshowsClient:
         Parameters
         ----------
         status : typing.Optional[SlideshowStatus]
+            Only the jobs in this status.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -561,7 +570,7 @@ class AsyncRawSlideshowsClient:
         Returns
         -------
         AsyncHttpResponse[Slideshows]
-            Slideshows
+            The slide video jobs the workspace asked for.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/media/slideshows",
@@ -661,14 +670,19 @@ class AsyncRawSlideshowsClient:
         Parameters
         ----------
         aspect : ImageAspect
+            The video's aspect.
 
         slides : typing.Sequence[Slide]
+            The slides, in the order they show, 2 to 10.
 
         seconds_per_slide : typing.Optional[int]
+            How long each slide shows, in whole seconds, from 2 to 10. Left out, the voice-over's length shared between the slides when there is one, else 4.
 
         transition : typing.Optional[SlideTransition]
+            How each slide gives way to the next. Left out, `fade`.
 
         voiceover_media_id : typing.Optional[str]
+            The id of a ready audio file of the workspace's library that plays from the first slide, cut at the last one's end. Left out, none.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -676,7 +690,7 @@ class AsyncRawSlideshowsClient:
         Returns
         -------
         AsyncHttpResponse[Slideshow]
-            Slideshow
+            A slide video the workspace asked for, a job the composition service runs, and where it stands.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -815,6 +829,7 @@ class AsyncRawSlideshowsClient:
         Parameters
         ----------
         edit : typing.Dict[str, typing.Any]
+            The edit, a JSON object in the composition service's Edit format (https://shotstack.io/docs/api/#tocs_edit). The server checks it against that service's schema and Peal's rules.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -822,7 +837,7 @@ class AsyncRawSlideshowsClient:
         Returns
         -------
         AsyncHttpResponse[Slideshow]
-            Slideshow
+            A slide video the workspace asked for, a job the composition service runs, and where it stands.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -955,6 +970,7 @@ class AsyncRawSlideshowsClient:
         Parameters
         ----------
         slideshow_id : str
+            The job's id, as `media.slideshows.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -962,7 +978,7 @@ class AsyncRawSlideshowsClient:
         Returns
         -------
         AsyncHttpResponse[Slideshow]
-            Slideshow
+            A slide video the workspace asked for, a job the composition service runs, and where it stands.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/media/slideshows/{encode_path_param(slideshow_id)}",

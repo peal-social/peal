@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// `thread`: replies, each to the part before it, which follow the rules of a post there, text and media. `comment`: comments the account posts under its post once it is live, text alone.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FollowUpCapabilitiesKind {

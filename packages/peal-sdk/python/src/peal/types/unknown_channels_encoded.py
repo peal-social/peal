@@ -10,17 +10,52 @@ from .unknown_channels_encoded_tag import UnknownChannelsEncodedTag
 
 
 class UnknownChannelsEncoded(UniversalBaseModel):
+    """
+    Some channels asked for are not connected to the workspace: `channelIds` lists them.
+    """
+
     tag: typing_extensions.Annotated[
-        UnknownChannelsEncodedTag, FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
+        UnknownChannelsEncodedTag,
+        FieldMetadata(alias="_tag"),
+        pydantic.Field(alias="_tag", description="The kind of object, always `UnknownChannels`."),
     ]
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The kind of object, always `UnknownChannels`.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
     channel_ids: typing_extensions.Annotated[
-        typing.List[str], FieldMetadata(alias="channelIds"), pydantic.Field(alias="channelIds")
+        typing.List[str],
+        FieldMetadata(alias="channelIds"),
+        pydantic.Field(
+            alias="channelIds",
+            description="The channel ids the request named that are not connected to the workspace, as it wrote them.",
+        ),
     ]
+    """
+    The channel ids the request named that are not connected to the workspace, as it wrote them.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

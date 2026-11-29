@@ -2,6 +2,9 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What a member found on the platform for an unconfirmed post: `published`, live there, or `notPublished`, not there.
+ */
 export type TargetConfirmation = 
     | Peal.TargetConfirmation.Published
     | Peal.TargetConfirmation.NotPublished;

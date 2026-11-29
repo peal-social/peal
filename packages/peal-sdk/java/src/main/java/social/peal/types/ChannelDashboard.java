@@ -59,11 +59,17 @@ public final class ChannelDashboard {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Followers at the end of the range, and their change over it.
+     */
     @JsonProperty("followers")
     public FollowerChange getFollowers() {
         return followers;
     }
 
+    /**
+     * @return Followers at the end of the range before, and their change over it.
+     */
     @JsonProperty("previousFollowers")
     public FollowerChange getPreviousFollowers() {
         return previousFollowers;
@@ -77,21 +83,33 @@ public final class ChannelDashboard {
         return previousKept;
     }
 
+    /**
+     * @return The totals of the posts published over the range before, of the same length.
+     */
     @JsonProperty("previousTotals")
     public DashboardTotals getPreviousTotals() {
         return previousTotals;
     }
 
+    /**
+     * @return The totals of the posts published over the range.
+     */
     @JsonProperty("totals")
     public DashboardTotals getTotals() {
         return totals;
     }
 
+    /**
+     * @return The channel's id, as <code>channels.list</code> answers it.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The channel's platform; null for a channel that left the workspace before Peal noted it.
+     */
     @JsonIgnore
     public Optional<Platform> getPlatform() {
         if (platform == null) {
@@ -149,12 +167,18 @@ public final class ChannelDashboard {
     }
 
     public interface FollowersStage {
+        /**
+         * <p>Followers at the end of the range, and their change over it.</p>
+         */
         PreviousFollowersStage followers(@NotNull FollowerChange followers);
 
         Builder from(ChannelDashboard other);
     }
 
     public interface PreviousFollowersStage {
+        /**
+         * <p>Followers at the end of the range before, and their change over it.</p>
+         */
         PreviousKeptStage previousFollowers(@NotNull FollowerChange previousFollowers);
     }
 
@@ -166,14 +190,23 @@ public final class ChannelDashboard {
     }
 
     public interface PreviousTotalsStage {
+        /**
+         * <p>The totals of the posts published over the range before, of the same length.</p>
+         */
         TotalsStage previousTotals(@NotNull DashboardTotals previousTotals);
     }
 
     public interface TotalsStage {
+        /**
+         * <p>The totals of the posts published over the range.</p>
+         */
         ChannelIdStage totals(@NotNull DashboardTotals totals);
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         */
         _FinalStage channelId(@NotNull String channelId);
     }
 
@@ -184,6 +217,9 @@ public final class ChannelDashboard {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The channel's platform; null for a channel that left the workspace before Peal noted it.</p>
+         */
         _FinalStage platform(Optional<Platform> platform);
 
         _FinalStage platform(Platform platform);
@@ -230,6 +266,10 @@ public final class ChannelDashboard {
             return this;
         }
 
+        /**
+         * <p>Followers at the end of the range, and their change over it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("followers")
         public PreviousFollowersStage followers(@NotNull FollowerChange followers) {
@@ -237,6 +277,10 @@ public final class ChannelDashboard {
             return this;
         }
 
+        /**
+         * <p>Followers at the end of the range before, and their change over it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("previousFollowers")
         public PreviousKeptStage previousFollowers(@NotNull FollowerChange previousFollowers) {
@@ -255,6 +299,10 @@ public final class ChannelDashboard {
             return this;
         }
 
+        /**
+         * <p>The totals of the posts published over the range before, of the same length.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("previousTotals")
         public TotalsStage previousTotals(@NotNull DashboardTotals previousTotals) {
@@ -262,6 +310,10 @@ public final class ChannelDashboard {
             return this;
         }
 
+        /**
+         * <p>The totals of the posts published over the range.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("totals")
         public ChannelIdStage totals(@NotNull DashboardTotals totals) {
@@ -269,6 +321,10 @@ public final class ChannelDashboard {
             return this;
         }
 
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public _FinalStage channelId(@NotNull String channelId) {
@@ -276,6 +332,10 @@ public final class ChannelDashboard {
             return this;
         }
 
+        /**
+         * <p>The channel's platform; null for a channel that left the workspace before Peal noted it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage platform(Nullable<Platform> platform) {
             if (platform.isNull()) {
@@ -288,12 +348,19 @@ public final class ChannelDashboard {
             return this;
         }
 
+        /**
+         * <p>The channel's platform; null for a channel that left the workspace before Peal noted it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage platform(Platform platform) {
             this.platform = Optional.ofNullable(platform);
             return this;
         }
 
+        /**
+         * <p>The channel's platform; null for a channel that left the workspace before Peal noted it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "platform", nulls = Nulls.SKIP)
         public _FinalStage platform(Optional<Platform> platform) {

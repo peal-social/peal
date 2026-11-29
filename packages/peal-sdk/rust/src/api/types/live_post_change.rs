@@ -1,28 +1,42 @@
 pub use crate::prelude::*;
 
+/// A change asked of a post that is live on one channel: `unpublish` deletes every part of it from the platform, the last part of a thread first; `edit` replaces the text of one part. It never holds an edit's text.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct LivePostChange {
+    /// True when the platform no longer had a part, as when it was deleted there before. Left out until a part was found so.
     #[serde(rename = "alreadyGone")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub already_gone: Option<bool>,
+    /// Why it failed: `unavailable`, `rateLimited`, `channelUnavailable`, or the platform's own code, such as `postGone` when the platform no longer has the post. Null unless its status is `failed`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// When it ended, done or failed, in UTC (ISO 8601). Null while it is pending.
     #[serde(rename = "finishedAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub finished_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub finished_at: Option<DateTime<FixedOffset>>,
+    /// The change's id.
     #[serde(default)]
     pub id: String,
+    /// What the change does.
     pub kind: LivePostChangeKind,
+    /// How many parts are still to delete, or to edit: 0 once done. An edit has 1 until it is done.
     #[serde(rename = "partsLeft")]
     #[serde(default)]
     pub parts_left: i64,
+    /// The post's id.
     #[serde(rename = "postId")]
     #[serde(default)]
     pub post_id: String,
+    /// When the change was asked for, in UTC (ISO 8601).
     #[serde(rename = "requestedAt")]
     #[serde(default)]
-    pub requested_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub requested_at: DateTime<FixedOffset>,
+    /// Where the change stands.
     pub status: LivePostChangeStatus,
+    /// The id of the post's target on the channel it changes.
     #[serde(rename = "targetId")]
     #[serde(default)]
     pub target_id: String,
@@ -39,12 +53,12 @@ impl LivePostChange {
 pub struct LivePostChangeBuilder {
     already_gone: Option<bool>,
     code: Option<String>,
-    finished_at: Option<String>,
+    finished_at: Option<DateTime<FixedOffset>>,
     id: Option<String>,
     kind: Option<LivePostChangeKind>,
     parts_left: Option<i64>,
     post_id: Option<String>,
-    requested_at: Option<String>,
+    requested_at: Option<DateTime<FixedOffset>>,
     status: Option<LivePostChangeStatus>,
     target_id: Option<String>,
 }
@@ -60,8 +74,8 @@ impl LivePostChangeBuilder {
         self
     }
 
-    pub fn finished_at(mut self, value: impl Into<String>) -> Self {
-        self.finished_at = Some(value.into());
+    pub fn finished_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.finished_at = Some(value);
         self
     }
 
@@ -85,8 +99,8 @@ impl LivePostChangeBuilder {
         self
     }
 
-    pub fn requested_at(mut self, value: impl Into<String>) -> Self {
-        self.requested_at = Some(value.into());
+    pub fn requested_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.requested_at = Some(value);
         self
     }
 

@@ -41,16 +41,25 @@ public final class PostWarningChannelsDropped {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ids of the channels left out, which are no longer connected.
+     */
     @JsonProperty("channelIds")
     public List<String> getChannelIds() {
         return channelIds;
     }
 
+    /**
+     * @return The id of the channel set they belong to.
+     */
     @JsonProperty("channelSetId")
     public String getChannelSetId() {
         return channelSetId;
     }
 
+    /**
+     * @return The channel set's name.
+     */
     @JsonProperty("channelSetName")
     public String getChannelSetName() {
         return channelSetName;
@@ -88,12 +97,18 @@ public final class PostWarningChannelsDropped {
     }
 
     public interface ChannelSetIdStage {
+        /**
+         * <p>The id of the channel set they belong to.</p>
+         */
         ChannelSetNameStage channelSetId(@NotNull String channelSetId);
 
         Builder from(PostWarningChannelsDropped other);
     }
 
     public interface ChannelSetNameStage {
+        /**
+         * <p>The channel set's name.</p>
+         */
         _FinalStage channelSetName(@NotNull String channelSetName);
     }
 
@@ -104,6 +119,9 @@ public final class PostWarningChannelsDropped {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The ids of the channels left out, which are no longer connected.</p>
+         */
         _FinalStage channelIds(List<String> channelIds);
 
         _FinalStage addChannelIds(String channelIds);
@@ -131,6 +149,10 @@ public final class PostWarningChannelsDropped {
             return this;
         }
 
+        /**
+         * <p>The id of the channel set they belong to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelSetId")
         public ChannelSetNameStage channelSetId(@NotNull String channelSetId) {
@@ -138,6 +160,10 @@ public final class PostWarningChannelsDropped {
             return this;
         }
 
+        /**
+         * <p>The channel set's name.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelSetName")
         public _FinalStage channelSetName(@NotNull String channelSetName) {
@@ -145,6 +171,10 @@ public final class PostWarningChannelsDropped {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels left out, which are no longer connected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllChannelIds(List<String> channelIds) {
             if (channelIds != null) {
@@ -153,12 +183,19 @@ public final class PostWarningChannelsDropped {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels left out, which are no longer connected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addChannelIds(String channelIds) {
             this.channelIds.add(channelIds);
             return this;
         }
 
+        /**
+         * <p>The ids of the channels left out, which are no longer connected.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelIds", nulls = Nulls.SKIP)
         public _FinalStage channelIds(List<String> channelIds) {

@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A plan a workspace can be on, and what it allows.
     class PlanOffer < Internal::Types::Model
       field :allowances, -> { Peal::Types::PlanAllowances }, optional: false, nullable: false
 

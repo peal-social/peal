@@ -11,11 +11,30 @@ from .post_channel import PostChannel
 
 
 class PostPage(UniversalBaseModel):
-    channels: typing.List[PostChannel]
-    items: typing.List[Post]
+    """
+    A page of posts, in the order asked.
+    """
+
+    channels: typing.List[PostChannel] = pydantic.Field()
+    """
+    The channels the page's posts go to that are still connected, with their platforms, so a client names each target without another call.
+    """
+
+    items: typing.List[Post] = pydantic.Field()
+    """
+    The posts of the page, in the order asked.
+    """
+
     next_cursor: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="nextCursor"), pydantic.Field(alias="nextCursor")
+        typing.Optional[str],
+        FieldMetadata(alias="nextCursor"),
+        pydantic.Field(
+            alias="nextCursor", description="The cursor of the next page, to send as `cursor`. Null on the last page."
+        ),
     ] = None
+    """
+    The cursor of the next page, to send as `cursor`. Null on the last page.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

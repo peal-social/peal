@@ -7,5 +7,6 @@
  *     }
  */
 export interface WithdrawReplyCommentsRequest {
+    /** The id of the reply, as a thread's `replies` lists it. */
     replyId: string;
 }

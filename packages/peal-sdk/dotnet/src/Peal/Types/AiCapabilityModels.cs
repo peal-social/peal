@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// What the workspace uses for each use, chosen or not.
+/// </summary>
 [Serializable]
 public record AiCapabilityModels : IJsonOnDeserialized
 {
@@ -11,6 +14,9 @@ public record AiCapabilityModels : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// Every use, chosen or not, in the order `AiCapability` lists them.
+    /// </summary>
     [JsonPropertyName("models")]
     public IEnumerable<AiCapabilityModel> Models { get; set; } = new List<AiCapabilityModel>();
 

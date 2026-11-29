@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class MediaStatusRejected extends JsonSerializableType
 {
     /**
-     * @var value-of<RejectionReason> $reason
+     * @var value-of<RejectionReason> $reason Why the stored file was refused.
      */
     #[JsonProperty('reason')]
     public string $reason;

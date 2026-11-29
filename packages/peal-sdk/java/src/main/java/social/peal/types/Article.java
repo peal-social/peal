@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -36,7 +37,7 @@ public final class Article {
 
     private final Optional<String> coverMediaId;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final Optional<String> excerpt;
 
@@ -50,7 +51,7 @@ public final class Article {
 
     private final String title;
 
-    private final String updatedAt;
+    private final OffsetDateTime updatedAt;
 
     private final Map<String, Object> additionalProperties;
 
@@ -60,14 +61,14 @@ public final class Article {
             List<String> categories,
             String channelId,
             Optional<String> coverMediaId,
-            String createdAt,
+            OffsetDateTime createdAt,
             Optional<String> excerpt,
             String id,
             ArticleSiteStatus siteStatus,
             ArticleState state,
             List<String> tags,
             String title,
-            String updatedAt,
+            OffsetDateTime updatedAt,
             Map<String, Object> additionalProperties) {
         this.authorId = authorId;
         this.body = body;
@@ -85,6 +86,9 @@ public final class Article {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The user id of the member who wrote it, or null when an API key did.
+     */
     @JsonIgnore
     public Optional<String> getAuthorId() {
         if (authorId == null) {
@@ -93,21 +97,33 @@ public final class Article {
         return authorId;
     }
 
+    /**
+     * @return The article's body.
+     */
     @JsonProperty("body")
     public ArticleBody getBody() {
         return body;
     }
 
+    /**
+     * @return The categories' names, as the site shows them.
+     */
     @JsonProperty("categories")
     public List<String> getCategories() {
         return categories;
     }
 
+    /**
+     * @return The id of the website's channel.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The id of the image of the library that is the post's featured image, or null.
+     */
     @JsonIgnore
     public Optional<String> getCoverMediaId() {
         if (coverMediaId == null) {
@@ -116,11 +132,17 @@ public final class Article {
         return coverMediaId;
     }
 
+    /**
+     * @return When the article was created, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return The short summary the site shows with the post, or null.
+     */
     @JsonIgnore
     public Optional<String> getExcerpt() {
         if (excerpt == null) {
@@ -129,33 +151,51 @@ public final class Article {
         return excerpt;
     }
 
+    /**
+     * @return The article's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return What the site makes of the article when Peal sends it.
+     */
     @JsonProperty("siteStatus")
     public ArticleSiteStatus getSiteStatus() {
         return siteStatus;
     }
 
+    /**
+     * @return Where the article stands.
+     */
     @JsonProperty("state")
     public ArticleState getState() {
         return state;
     }
 
+    /**
+     * @return The tags' names, as the site shows them.
+     */
     @JsonProperty("tags")
     public List<String> getTags() {
         return tags;
     }
 
+    /**
+     * @return The article's title.
+     */
     @JsonProperty("title")
     public String getTitle() {
         return title;
     }
 
+    /**
+     * @return When the article last changed, in UTC (ISO 8601).
+     */
     @JsonProperty("updatedAt")
-    public String getUpdatedAt() {
+    public OffsetDateTime getUpdatedAt() {
         return updatedAt;
     }
 
@@ -232,37 +272,61 @@ public final class Article {
     }
 
     public interface BodyStage {
+        /**
+         * <p>The article's body.</p>
+         */
         ChannelIdStage body(@NotNull ArticleBody body);
 
         Builder from(Article other);
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the website's channel.</p>
+         */
         CreatedAtStage channelId(@NotNull String channelId);
     }
 
     public interface CreatedAtStage {
-        IdStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the article was created, in UTC (ISO 8601).</p>
+         */
+        IdStage createdAt(@NotNull OffsetDateTime createdAt);
     }
 
     public interface IdStage {
+        /**
+         * <p>The article's id.</p>
+         */
         SiteStatusStage id(@NotNull String id);
     }
 
     public interface SiteStatusStage {
+        /**
+         * <p>What the site makes of the article when Peal sends it.</p>
+         */
         StateStage siteStatus(@NotNull ArticleSiteStatus siteStatus);
     }
 
     public interface StateStage {
+        /**
+         * <p>Where the article stands.</p>
+         */
         TitleStage state(@NotNull ArticleState state);
     }
 
     public interface TitleStage {
+        /**
+         * <p>The article's title.</p>
+         */
         UpdatedAtStage title(@NotNull String title);
     }
 
     public interface UpdatedAtStage {
-        _FinalStage updatedAt(@NotNull String updatedAt);
+        /**
+         * <p>When the article last changed, in UTC (ISO 8601).</p>
+         */
+        _FinalStage updatedAt(@NotNull OffsetDateTime updatedAt);
     }
 
     public interface _FinalStage {
@@ -272,30 +336,45 @@ public final class Article {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The user id of the member who wrote it, or null when an API key did.</p>
+         */
         _FinalStage authorId(Optional<String> authorId);
 
         _FinalStage authorId(String authorId);
 
         _FinalStage authorId(Nullable<String> authorId);
 
+        /**
+         * <p>The categories' names, as the site shows them.</p>
+         */
         _FinalStage categories(List<String> categories);
 
         _FinalStage addCategories(String categories);
 
         _FinalStage addAllCategories(List<String> categories);
 
+        /**
+         * <p>The id of the image of the library that is the post's featured image, or null.</p>
+         */
         _FinalStage coverMediaId(Optional<String> coverMediaId);
 
         _FinalStage coverMediaId(String coverMediaId);
 
         _FinalStage coverMediaId(Nullable<String> coverMediaId);
 
+        /**
+         * <p>The short summary the site shows with the post, or null.</p>
+         */
         _FinalStage excerpt(Optional<String> excerpt);
 
         _FinalStage excerpt(String excerpt);
 
         _FinalStage excerpt(Nullable<String> excerpt);
 
+        /**
+         * <p>The tags' names, as the site shows them.</p>
+         */
         _FinalStage tags(List<String> tags);
 
         _FinalStage addTags(String tags);
@@ -318,7 +397,7 @@ public final class Article {
 
         private String channelId;
 
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String id;
 
@@ -328,7 +407,7 @@ public final class Article {
 
         private String title;
 
-        private String updatedAt;
+        private OffsetDateTime updatedAt;
 
         private List<String> tags = new ArrayList<>();
 
@@ -362,6 +441,10 @@ public final class Article {
             return this;
         }
 
+        /**
+         * <p>The article's body.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("body")
         public ChannelIdStage body(@NotNull ArticleBody body) {
@@ -369,6 +452,10 @@ public final class Article {
             return this;
         }
 
+        /**
+         * <p>The id of the website's channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public CreatedAtStage channelId(@NotNull String channelId) {
@@ -376,13 +463,21 @@ public final class Article {
             return this;
         }
 
+        /**
+         * <p>When the article was created, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public IdStage createdAt(@NotNull String createdAt) {
+        public IdStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The article's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public SiteStatusStage id(@NotNull String id) {
@@ -390,6 +485,10 @@ public final class Article {
             return this;
         }
 
+        /**
+         * <p>What the site makes of the article when Peal sends it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("siteStatus")
         public StateStage siteStatus(@NotNull ArticleSiteStatus siteStatus) {
@@ -397,6 +496,10 @@ public final class Article {
             return this;
         }
 
+        /**
+         * <p>Where the article stands.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("state")
         public TitleStage state(@NotNull ArticleState state) {
@@ -404,6 +507,10 @@ public final class Article {
             return this;
         }
 
+        /**
+         * <p>The article's title.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("title")
         public UpdatedAtStage title(@NotNull String title) {
@@ -411,13 +518,21 @@ public final class Article {
             return this;
         }
 
+        /**
+         * <p>When the article last changed, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("updatedAt")
-        public _FinalStage updatedAt(@NotNull String updatedAt) {
+        public _FinalStage updatedAt(@NotNull OffsetDateTime updatedAt) {
             this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The tags' names, as the site shows them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllTags(List<String> tags) {
             if (tags != null) {
@@ -426,12 +541,19 @@ public final class Article {
             return this;
         }
 
+        /**
+         * <p>The tags' names, as the site shows them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addTags(String tags) {
             this.tags.add(tags);
             return this;
         }
 
+        /**
+         * <p>The tags' names, as the site shows them.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "tags", nulls = Nulls.SKIP)
         public _FinalStage tags(List<String> tags) {
@@ -442,6 +564,10 @@ public final class Article {
             return this;
         }
 
+        /**
+         * <p>The short summary the site shows with the post, or null.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage excerpt(Nullable<String> excerpt) {
             if (excerpt.isNull()) {
@@ -454,12 +580,19 @@ public final class Article {
             return this;
         }
 
+        /**
+         * <p>The short summary the site shows with the post, or null.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage excerpt(String excerpt) {
             this.excerpt = Optional.ofNullable(excerpt);
             return this;
         }
 
+        /**
+         * <p>The short summary the site shows with the post, or null.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "excerpt", nulls = Nulls.SKIP)
         public _FinalStage excerpt(Optional<String> excerpt) {
@@ -467,6 +600,10 @@ public final class Article {
             return this;
         }
 
+        /**
+         * <p>The id of the image of the library that is the post's featured image, or null.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage coverMediaId(Nullable<String> coverMediaId) {
             if (coverMediaId.isNull()) {
@@ -479,12 +616,19 @@ public final class Article {
             return this;
         }
 
+        /**
+         * <p>The id of the image of the library that is the post's featured image, or null.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage coverMediaId(String coverMediaId) {
             this.coverMediaId = Optional.ofNullable(coverMediaId);
             return this;
         }
 
+        /**
+         * <p>The id of the image of the library that is the post's featured image, or null.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "coverMediaId", nulls = Nulls.SKIP)
         public _FinalStage coverMediaId(Optional<String> coverMediaId) {
@@ -492,6 +636,10 @@ public final class Article {
             return this;
         }
 
+        /**
+         * <p>The categories' names, as the site shows them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllCategories(List<String> categories) {
             if (categories != null) {
@@ -500,12 +648,19 @@ public final class Article {
             return this;
         }
 
+        /**
+         * <p>The categories' names, as the site shows them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addCategories(String categories) {
             this.categories.add(categories);
             return this;
         }
 
+        /**
+         * <p>The categories' names, as the site shows them.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "categories", nulls = Nulls.SKIP)
         public _FinalStage categories(List<String> categories) {
@@ -516,6 +671,10 @@ public final class Article {
             return this;
         }
 
+        /**
+         * <p>The user id of the member who wrote it, or null when an API key did.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage authorId(Nullable<String> authorId) {
             if (authorId.isNull()) {
@@ -528,12 +687,19 @@ public final class Article {
             return this;
         }
 
+        /**
+         * <p>The user id of the member who wrote it, or null when an API key did.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage authorId(String authorId) {
             this.authorId = Optional.ofNullable(authorId);
             return this;
         }
 
+        /**
+         * <p>The user id of the member who wrote it, or null when an API key did.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "authorId", nulls = Nulls.SKIP)
         public _FinalStage authorId(Optional<String> authorId) {

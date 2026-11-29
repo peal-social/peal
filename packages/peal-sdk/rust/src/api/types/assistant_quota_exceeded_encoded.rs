@@ -1,28 +1,38 @@
 pub use crate::prelude::*;
 
+/// The workspace used every assistant request it has today. Try again after `resetsAt`, or, on a server that bills, move to `planWithRoom`, which allows more, on the billing page (`billingUrl`).
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AssistantQuotaExceededEncoded {
+    /// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
     #[serde(rename = "requestId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// The workspace's billing page in the web app; null on a server that does not bill, where the operator sets the allowance.
     #[serde(rename = "billingUrl")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub billing_url: Option<String>,
+    /// How many assistant requests the workspace may send each day.
     #[serde(rename = "dailyLimit")]
     #[serde(default)]
     pub daily_limit: i64,
+    /// The plan the workspace is on; null on a server that does not bill.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan: Option<Plan>,
+    /// The smallest larger plan that allows more requests a day; null on the largest plan and on a server that does not bill.
     #[serde(rename = "planWithRoom")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan_with_room: Option<PaidPlan>,
+    /// When the workspace's requests count from zero again, at midnight UTC (ISO 8601).
     #[serde(rename = "resetsAt")]
     #[serde(default)]
-    pub resets_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub resets_at: DateTime<FixedOffset>,
 }
 
 impl AssistantQuotaExceededEncoded {
@@ -41,7 +51,7 @@ pub struct AssistantQuotaExceededEncodedBuilder {
     daily_limit: Option<i64>,
     plan: Option<Plan>,
     plan_with_room: Option<PaidPlan>,
-    resets_at: Option<String>,
+    resets_at: Option<DateTime<FixedOffset>>,
 }
 
 impl AssistantQuotaExceededEncodedBuilder {
@@ -80,8 +90,8 @@ impl AssistantQuotaExceededEncodedBuilder {
         self
     }
 
-    pub fn resets_at(mut self, value: impl Into<String>) -> Self {
-        self.resets_at = Some(value.into());
+    pub fn resets_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.resets_at = Some(value);
         self
     }
 

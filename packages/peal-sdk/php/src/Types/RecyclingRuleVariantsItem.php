@@ -9,13 +9,13 @@ use Peal\Core\Types\ArrayType;
 class RecyclingRuleVariantsItem extends JsonSerializableType
 {
     /**
-     * @var array<TextOverride> $overrides
+     * @var array<TextOverride> $overrides The post's texts by channel, in place of the source's. The media, the later parts and the options stay the source's. Empty for none.
      */
     #[JsonProperty('overrides'), ArrayType([TextOverride::class])]
     public array $overrides;
 
     /**
-     * @var string $text
+     * @var string $text The text the post says in place of the source's first part.
      */
     #[JsonProperty('text')]
     public string $text;

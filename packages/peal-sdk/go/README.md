@@ -53,13 +53,32 @@ func do() error {
     )
     request := &peal.NewPost{
         ChannelIDs: []string{
-            "channelIds",
+            "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+            "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
         },
         Content: &peal.PostContent{
+            FollowUps: []*peal.PostPart{
+                &peal.PostPart{
+                    DelaySeconds: 1,
+                    Media: []*peal.MediaAttachment{
+                        &peal.MediaAttachment{
+                            AltText: "altText",
+                            MediaID: "mediaId",
+                        },
+                    },
+                    Overrides: []*peal.TextOverride{
+                        &peal.TextOverride{
+                            ChannelID: "channelId",
+                            Text: "text",
+                        },
+                    },
+                    Text: "text",
+                },
+            },
             Media: []*peal.MediaAttachment{
                 &peal.MediaAttachment{
-                    AltText: "altText",
-                    MediaID: "mediaId",
+                    AltText: "A cup of coffee on a wooden counter",
+                    MediaID: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
                 },
             },
             Overrides: []*peal.TextOverride{
@@ -68,10 +87,18 @@ func do() error {
                     Text: "text",
                 },
             },
-            Text: "text",
+            Text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee",
+        },
+        TagIDs: []string{
+            "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03",
         },
         When: &peal.PostTiming{
-            Now: &peal.PostTimingNow{},
+            At: &peal.PostTimingAt{
+                At: peal.MustParseDateTime(
+                    "2024-01-15T09:30:00Z",
+                ),
+                TimeZone: "timeZone",
+            },
         },
     }
     _, err := client.Posts.Create(

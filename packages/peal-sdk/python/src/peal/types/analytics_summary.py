@@ -14,15 +14,54 @@ from .top_post import TopPost
 
 
 class AnalyticsSummary(UniversalBaseModel):
-    channels: typing.List[ChannelMetrics]
-    days: typing.List[EngagementDay]
-    from_: typing_extensions.Annotated[CalendarDay, FieldMetadata(alias="from"), pydantic.Field(alias="from")]
-    time_zone: typing_extensions.Annotated[str, FieldMetadata(alias="timeZone"), pydantic.Field(alias="timeZone")]
-    to: CalendarDay
-    top_posts: typing_extensions.Annotated[
-        typing.List[TopPost], FieldMetadata(alias="topPosts"), pydantic.Field(alias="topPosts")
+    """
+    The workspace's posts published over a range of days, in a time zone: their latest counts, in all and by channel, what they gained each day, and the five people did the most with.
+    """
+
+    channels: typing.List[ChannelMetrics] = pydantic.Field()
+    """
+    The latest counts of the range's posts, by channel.
+    """
+
+    days: typing.List[EngagementDay] = pydantic.Field()
+    """
+    Every day of the range, in order.
+    """
+
+    from_: typing_extensions.Annotated[
+        CalendarDay, FieldMetadata(alias="from"), pydantic.Field(alias="from", description="The range's first day.")
     ]
-    totals: MetricTotals
+    """
+    The range's first day.
+    """
+
+    time_zone: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="timeZone"),
+        pydantic.Field(alias="timeZone", description="The IANA time zone the days run in, such as Europe/Paris."),
+    ]
+    """
+    The IANA time zone the days run in, such as Europe/Paris.
+    """
+
+    to: CalendarDay = pydantic.Field()
+    """
+    The range's last day, included.
+    """
+
+    top_posts: typing_extensions.Annotated[
+        typing.List[TopPost],
+        FieldMetadata(alias="topPosts"),
+        pydantic.Field(alias="topPosts", description="The five posts of the range with the most engagement."),
+    ]
+    """
+    The five posts of the range with the most engagement.
+    """
+
+    totals: MetricTotals = pydantic.Field()
+    """
+    The latest counts of all the range's posts, added up.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

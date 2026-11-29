@@ -9,13 +9,13 @@ use Peal\Core\Types\ArrayType;
 class OptionConstraintNeedsOneOf extends JsonSerializableType
 {
     /**
-     * @var string $field
+     * @var string $field The yes-or-no option the rule is about.
      */
     #[JsonProperty('field')]
     public string $field;
 
     /**
-     * @var array<string> $oneOf
+     * @var array<string> $oneOf The yes-or-no options one of which must be true while `field` is true.
      */
     #[JsonProperty('oneOf'), ArrayType(['string'])]
     public array $oneOf;

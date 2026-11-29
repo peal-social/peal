@@ -1,16 +1,23 @@
 pub use crate::prelude::*;
 
+/// An offer to hand a workspace to another payer, not yet taken.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct BillingTransfer {
+    /// When the offer lapses, 7 days after it was made, in UTC (ISO 8601).
     #[serde(rename = "expiresAt")]
     #[serde(default)]
-    pub expires_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub expires_at: DateTime<FixedOffset>,
+    /// When the offer was made, in UTC (ISO 8601).
     #[serde(rename = "offeredAt")]
     #[serde(default)]
-    pub offered_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub offered_at: DateTime<FixedOffset>,
+    /// The user id of the payer who made the offer.
     #[serde(rename = "offeredBy")]
     #[serde(default)]
     pub offered_by: String,
+    /// The user id of the other owner of the workspace, who becomes its payer by accepting.
     #[serde(rename = "toUserId")]
     #[serde(default)]
     pub to_user_id: String,
@@ -25,20 +32,20 @@ impl BillingTransfer {
 #[derive(Clone, PartialEq, Default, Debug)]
 #[non_exhaustive]
 pub struct BillingTransferBuilder {
-    expires_at: Option<String>,
-    offered_at: Option<String>,
+    expires_at: Option<DateTime<FixedOffset>>,
+    offered_at: Option<DateTime<FixedOffset>>,
     offered_by: Option<String>,
     to_user_id: Option<String>,
 }
 
 impl BillingTransferBuilder {
-    pub fn expires_at(mut self, value: impl Into<String>) -> Self {
-        self.expires_at = Some(value.into());
+    pub fn expires_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.expires_at = Some(value);
         self
     }
 
-    pub fn offered_at(mut self, value: impl Into<String>) -> Self {
-        self.offered_at = Some(value.into());
+    pub fn offered_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.offered_at = Some(value);
         self
     }
 

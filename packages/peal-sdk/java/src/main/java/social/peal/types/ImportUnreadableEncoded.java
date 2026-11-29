@@ -55,26 +55,41 @@ public final class ImportUnreadableEncoded {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The kind of object, always <code>ImportUnreadable</code>.
+     */
     @JsonProperty("_tag")
     public ImportUnreadableEncodedTag getTag() {
         return tag;
     }
 
+    /**
+     * @return The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.
+     */
     @JsonProperty("code")
     public Optional<String> getCode() {
         return code;
     }
 
+    /**
+     * @return One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+     */
     @JsonProperty("message")
     public Optional<String> getMessage() {
         return message;
     }
 
+    /**
+     * @return The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.
+     */
     @JsonProperty("requestId")
     public Optional<String> getRequestId() {
         return requestId;
     }
 
+    /**
+     * @return The column the problem is about, as the file names it; null when it is about no column.
+     */
     @JsonIgnore
     public Optional<String> getColumn() {
         if (column == null) {
@@ -83,6 +98,9 @@ public final class ImportUnreadableEncoded {
         return column;
     }
 
+    /**
+     * @return Why the file cannot be read.
+     */
     @JsonProperty("problem")
     public ImportProblem getProblem() {
         return problem;
@@ -129,12 +147,18 @@ public final class ImportUnreadableEncoded {
     }
 
     public interface TagStage {
+        /**
+         * <p>The kind of object, always <code>ImportUnreadable</code>.</p>
+         */
         ProblemStage tag(@NotNull ImportUnreadableEncodedTag tag);
 
         Builder from(ImportUnreadableEncoded other);
     }
 
     public interface ProblemStage {
+        /**
+         * <p>Why the file cannot be read.</p>
+         */
         _FinalStage problem(@NotNull ImportProblem problem);
     }
 
@@ -145,18 +169,30 @@ public final class ImportUnreadableEncoded {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         _FinalStage code(Optional<String> code);
 
         _FinalStage code(String code);
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         _FinalStage message(Optional<String> message);
 
         _FinalStage message(String message);
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         _FinalStage requestId(Optional<String> requestId);
 
         _FinalStage requestId(String requestId);
 
+        /**
+         * <p>The column the problem is about, as the file names it; null when it is about no column.</p>
+         */
         _FinalStage column(Optional<String> column);
 
         _FinalStage column(String column);
@@ -193,6 +229,10 @@ public final class ImportUnreadableEncoded {
             return this;
         }
 
+        /**
+         * <p>The kind of object, always <code>ImportUnreadable</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("_tag")
         public ProblemStage tag(@NotNull ImportUnreadableEncodedTag tag) {
@@ -200,6 +240,10 @@ public final class ImportUnreadableEncoded {
             return this;
         }
 
+        /**
+         * <p>Why the file cannot be read.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("problem")
         public _FinalStage problem(@NotNull ImportProblem problem) {
@@ -207,6 +251,10 @@ public final class ImportUnreadableEncoded {
             return this;
         }
 
+        /**
+         * <p>The column the problem is about, as the file names it; null when it is about no column.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage column(Nullable<String> column) {
             if (column.isNull()) {
@@ -219,12 +267,19 @@ public final class ImportUnreadableEncoded {
             return this;
         }
 
+        /**
+         * <p>The column the problem is about, as the file names it; null when it is about no column.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage column(String column) {
             this.column = Optional.ofNullable(column);
             return this;
         }
 
+        /**
+         * <p>The column the problem is about, as the file names it; null when it is about no column.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "column", nulls = Nulls.SKIP)
         public _FinalStage column(Optional<String> column) {
@@ -232,12 +287,19 @@ public final class ImportUnreadableEncoded {
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage requestId(String requestId) {
             this.requestId = Optional.ofNullable(requestId);
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "requestId", nulls = Nulls.SKIP)
         public _FinalStage requestId(Optional<String> requestId) {
@@ -245,12 +307,19 @@ public final class ImportUnreadableEncoded {
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage message(String message) {
             this.message = Optional.ofNullable(message);
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "message", nulls = Nulls.SKIP)
         public _FinalStage message(Optional<String> message) {
@@ -258,12 +327,19 @@ public final class ImportUnreadableEncoded {
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(String code) {
             this.code = Optional.ofNullable(code);
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "code", nulls = Nulls.SKIP)
         public _FinalStage code(Optional<String> code) {

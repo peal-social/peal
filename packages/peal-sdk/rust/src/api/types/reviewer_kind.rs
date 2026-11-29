@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Who a reviewer is. `member`: a member of the workspace. `apiKey`: an API key of the workspace. `visitor`: someone without an account who came through a review link.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ReviewerKind {

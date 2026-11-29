@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why the platform could not be asked about the account. `disabled`: the channel is turned off. `disconnected`: it was disconnected meanwhile. `platformUnreachable`: the platform did not answer. `rateLimited`: the platform asked to slow down. `reconnect`: the account must be reconnected.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AccountUnreadReason {

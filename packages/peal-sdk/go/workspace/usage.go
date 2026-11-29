@@ -13,8 +13,10 @@ var (
 )
 
 type GetUsageRequest struct {
-	From *pealsdkgo.CalendarDay `json:"-" url:"from,omitempty"`
-	To   *pealsdkgo.CalendarDay `json:"-" url:"to,omitempty"`
+	// The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
+	From *pealsdkgo.CalendarDay `json:"-" url:"from,omitempty" format:"date"`
+	// The last day of the period, in UTC. The period holds 92 days at most, both ends included.
+	To *pealsdkgo.CalendarDay `json:"-" url:"to,omitempty" format:"date"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -51,10 +53,14 @@ var (
 )
 
 type PartnerUsageRequest struct {
-	Before *string                `json:"-" url:"before,omitempty"`
-	From   *pealsdkgo.CalendarDay `json:"-" url:"from,omitempty"`
-	Limit  *string                `json:"-" url:"limit,omitempty"`
-	To     *pealsdkgo.CalendarDay `json:"-" url:"to,omitempty"`
+	// The `next` of the page before, as it was answered, for the next page. The first page when left out.
+	Before *string `json:"-" url:"before,omitempty"`
+	// The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
+	From *pealsdkgo.CalendarDay `json:"-" url:"from,omitempty" format:"date"`
+	// How many workspaces to answer, from 1 to 100. 50 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
+	// The last day of the period, in UTC. The period holds 92 days at most, both ends included.
+	To *pealsdkgo.CalendarDay `json:"-" url:"to,omitempty" format:"date"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`

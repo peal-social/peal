@@ -32,6 +32,9 @@ public final class MediaDescription {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). Null, or only spaces, removes it.
+     */
     @JsonIgnore
     public Optional<String> getAltText() {
         if (altText == null) {
@@ -88,6 +91,9 @@ public final class MediaDescription {
             return this;
         }
 
+        /**
+         * <p>What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). Null, or only spaces, removes it.</p>
+         */
         @JsonSetter(value = "altText", nulls = Nulls.SKIP)
         public Builder altText(Optional<String> altText) {
             this.altText = altText;

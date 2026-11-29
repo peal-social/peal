@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What an audit entry records: an ad account connected or disconnected, its spending turned on or off, its monthly ceiling changed, or a boost asked for (`boostRequested`), started, left unconfirmed, failed, paused, resumed, stopped or ended.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AdAuditAction {

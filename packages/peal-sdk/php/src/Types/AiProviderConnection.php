@@ -4,38 +4,43 @@ namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
+use DateTime;
+use Peal\Core\Types\Date;
 
+/**
+ * A provider the workspace connected with a key of its own: where it is reached, and that its key is kept. The key is never shown. What the workspace uses it for is `assistant.models`' to say.
+ */
 class AiProviderConnection extends JsonSerializableType
 {
     /**
-     * @var string $baseUrl
+     * @var string $baseUrl Where the provider is reached: its own address, or the one the workspace gave, such as a proxy's. Each use's address follows from it.
      */
     #[JsonProperty('baseUrl')]
     public string $baseUrl;
 
     /**
-     * @var bool $keySet
+     * @var bool $keySet Always true: a key is stored. Peal never shows it again.
      */
     #[JsonProperty('keySet')]
     public bool $keySet;
 
     /**
-     * @var bool $keyUnreadable
+     * @var bool $keyUnreadable Whether the stored key can no longer be read (the server's keys changed). It must then be typed again.
      */
     #[JsonProperty('keyUnreadable')]
     public bool $keyUnreadable;
 
     /**
-     * @var value-of<AiProvider> $provider
+     * @var value-of<AiProvider> $provider The provider.
      */
     #[JsonProperty('provider')]
     public string $provider;
 
     /**
-     * @var string $updatedAt
+     * @var DateTime $updatedAt When the settings were last saved, in UTC (ISO 8601).
      */
-    #[JsonProperty('updatedAt')]
-    public string $updatedAt;
+    #[JsonProperty('updatedAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $updatedAt;
 
     /**
      * @param array{
@@ -43,7 +48,7 @@ class AiProviderConnection extends JsonSerializableType
      *   keySet: bool,
      *   keyUnreadable: bool,
      *   provider: value-of<AiProvider>,
-     *   updatedAt: string,
+     *   updatedAt: DateTime,
      * } $values
      */
     public function __construct(

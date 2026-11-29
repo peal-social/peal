@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** The workspace already has a channel set of this name. */
 export class ChannelSetNameTaken extends Schema.TaggedError<ChannelSetNameTaken>()(
   "ChannelSetNameTaken",
   { ...errorEnvelope },

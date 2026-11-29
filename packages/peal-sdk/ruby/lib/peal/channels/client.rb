@@ -170,10 +170,10 @@ module Peal
       #
       # @example
       #   client.channels.connect_site(
-      #     address: "address",
-      #     application_password: "applicationPassword",
+      #     address: "https://blog.example.com",
+      #     application_password: "synthetic-app-password",
       #     platform: "wordpress",
-      #     user_name: "userName"
+      #     user_name: "editor"
       #   )
       #
       # @return [Peal::Types::Channel]
@@ -230,8 +230,9 @@ module Peal
       #
       # @example
       #   client.channels.connect_site_with_key(
-      #     api_key: "apiKey",
-      #     platform: "devto"
+      #     api_key: "synthetic-hashnode-token",
+      #     platform: "hashnode",
+      #     publication: "blog.example.com"
       #   )
       #
       # @return [Peal::Types::Channel]
@@ -392,7 +393,8 @@ module Peal
       # @example
       #   client.channels.complete_site_sign_in(
       #     platform: "wordpressCom",
-      #     state: "state"
+      #     code: "code_synthetic_2d8f",
+      #     state: "st_synthetic_6a1c"
       #   )
       #
       # @return [Peal::Types::Channel]
@@ -447,7 +449,10 @@ module Peal
       # @option params [Peal::Types::Platform] :platform
       #
       # @example
-      #   client.channels.connect(platform: "x")
+      #   client.channels.connect(
+      #     platform: "x",
+      #     instance: "mastodon.example"
+      #   )
       #
       # @return [Peal::Types::Authorization]
       def connect(request_options: {}, **params)
@@ -500,7 +505,8 @@ module Peal
       # @example
       #   client.channels.complete_connect(
       #     platform: "x",
-      #     state: "state"
+      #     code: "code_synthetic_7c1e",
+      #     state: "st_synthetic_4f2a"
       #   )
       #
       # @return [Peal::Types::ConnectOutcome]
@@ -554,8 +560,8 @@ module Peal
       # @example
       #   client.channels.choose_accounts(
       #     platform: "x",
-      #     account_ids: ["accountIds"],
-      #     selection: "selection"
+      #     account_ids: ["100200300400500"],
+      #     selection: "sel_synthetic_9b3d"
       #   )
       #
       # @return [Array[Peal::Types::Channel]]

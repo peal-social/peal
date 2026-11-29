@@ -10,9 +10,24 @@ from .plan_price import PlanPrice
 
 
 class PlanOffer(UniversalBaseModel):
-    allowances: PlanAllowances
-    plan: Plan
-    price: typing.Optional[PlanPrice] = None
+    """
+    A plan a workspace can be on, and what it allows.
+    """
+
+    allowances: PlanAllowances = pydantic.Field()
+    """
+    What the plan allows the billing account.
+    """
+
+    plan: Plan = pydantic.Field()
+    """
+    The plan.
+    """
+
+    price: typing.Optional[PlanPrice] = pydantic.Field(default=None)
+    """
+    The plan's prices. Null for `free` and `payAsYouGo`, which the rate card prices.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

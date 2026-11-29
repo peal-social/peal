@@ -54,21 +54,33 @@ public final class AssistantSlideshowsStatus {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether slide videos can be composed: a service is chosen for <code>composition</code> and its key can be read. Clients hide them otherwise. It stays true without a payment method, when <code>paymentMethodRequired</code> says a request would be refused.
+     */
     @JsonProperty("available")
     public boolean getAvailable() {
         return available;
     }
 
+    /**
+     * @return How many the workspace may ask for each UTC day.
+     */
     @JsonProperty("dailyLimit")
     public int getDailyLimit() {
         return dailyLimit;
     }
 
+    /**
+     * @return On a server that bills, whether the billing account needs a payment method first (CompositionNeedsPayment), so clients offer the upgrade instead. False elsewhere.
+     */
     @JsonProperty("paymentMethodRequired")
     public boolean getPaymentMethodRequired() {
         return paymentMethodRequired;
     }
 
+    /**
+     * @return The service chosen for <code>composition</code>, or null when none is.
+     */
     @JsonIgnore
     public Optional<AiProvider> getProvider() {
         if (provider == null) {
@@ -77,11 +89,17 @@ public final class AssistantSlideshowsStatus {
         return provider;
     }
 
+    /**
+     * @return How many the workspace may still ask for today. Midnight UTC starts the count again.
+     */
     @JsonProperty("remaining")
     public int getRemaining() {
         return remaining;
     }
 
+    /**
+     * @return Whether the chosen service's connection is its sandbox, which watermarks every video.
+     */
     @JsonProperty("sandbox")
     public boolean getSandbox() {
         return sandbox;
@@ -134,24 +152,39 @@ public final class AssistantSlideshowsStatus {
     }
 
     public interface AvailableStage {
+        /**
+         * <p>Whether slide videos can be composed: a service is chosen for <code>composition</code> and its key can be read. Clients hide them otherwise. It stays true without a payment method, when <code>paymentMethodRequired</code> says a request would be refused.</p>
+         */
         DailyLimitStage available(boolean available);
 
         Builder from(AssistantSlideshowsStatus other);
     }
 
     public interface DailyLimitStage {
+        /**
+         * <p>How many the workspace may ask for each UTC day.</p>
+         */
         PaymentMethodRequiredStage dailyLimit(int dailyLimit);
     }
 
     public interface PaymentMethodRequiredStage {
+        /**
+         * <p>On a server that bills, whether the billing account needs a payment method first (CompositionNeedsPayment), so clients offer the upgrade instead. False elsewhere.</p>
+         */
         RemainingStage paymentMethodRequired(boolean paymentMethodRequired);
     }
 
     public interface RemainingStage {
+        /**
+         * <p>How many the workspace may still ask for today. Midnight UTC starts the count again.</p>
+         */
         SandboxStage remaining(int remaining);
     }
 
     public interface SandboxStage {
+        /**
+         * <p>Whether the chosen service's connection is its sandbox, which watermarks every video.</p>
+         */
         _FinalStage sandbox(boolean sandbox);
     }
 
@@ -162,6 +195,9 @@ public final class AssistantSlideshowsStatus {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The service chosen for <code>composition</code>, or null when none is.</p>
+         */
         _FinalStage provider(Optional<AiProvider> provider);
 
         _FinalStage provider(AiProvider provider);
@@ -204,6 +240,10 @@ public final class AssistantSlideshowsStatus {
             return this;
         }
 
+        /**
+         * <p>Whether slide videos can be composed: a service is chosen for <code>composition</code> and its key can be read. Clients hide them otherwise. It stays true without a payment method, when <code>paymentMethodRequired</code> says a request would be refused.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("available")
         public DailyLimitStage available(boolean available) {
@@ -211,6 +251,10 @@ public final class AssistantSlideshowsStatus {
             return this;
         }
 
+        /**
+         * <p>How many the workspace may ask for each UTC day.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("dailyLimit")
         public PaymentMethodRequiredStage dailyLimit(int dailyLimit) {
@@ -218,6 +262,10 @@ public final class AssistantSlideshowsStatus {
             return this;
         }
 
+        /**
+         * <p>On a server that bills, whether the billing account needs a payment method first (CompositionNeedsPayment), so clients offer the upgrade instead. False elsewhere.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("paymentMethodRequired")
         public RemainingStage paymentMethodRequired(boolean paymentMethodRequired) {
@@ -225,6 +273,10 @@ public final class AssistantSlideshowsStatus {
             return this;
         }
 
+        /**
+         * <p>How many the workspace may still ask for today. Midnight UTC starts the count again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("remaining")
         public SandboxStage remaining(int remaining) {
@@ -232,6 +284,10 @@ public final class AssistantSlideshowsStatus {
             return this;
         }
 
+        /**
+         * <p>Whether the chosen service's connection is its sandbox, which watermarks every video.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("sandbox")
         public _FinalStage sandbox(boolean sandbox) {
@@ -239,6 +295,10 @@ public final class AssistantSlideshowsStatus {
             return this;
         }
 
+        /**
+         * <p>The service chosen for <code>composition</code>, or null when none is.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage provider(Nullable<AiProvider> provider) {
             if (provider.isNull()) {
@@ -251,12 +311,19 @@ public final class AssistantSlideshowsStatus {
             return this;
         }
 
+        /**
+         * <p>The service chosen for <code>composition</code>, or null when none is.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage provider(AiProvider provider) {
             this.provider = Optional.ofNullable(provider);
             return this;
         }
 
+        /**
+         * <p>The service chosen for <code>composition</code>, or null when none is.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "provider", nulls = Nulls.SKIP)
         public _FinalStage provider(Optional<AiProvider> provider) {

@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What approving a post did: the post is scheduled, or, when `late`, back to draft and still approved.
+ */
 export interface ApprovalOutcome {
+    /** The approval request, now `approved`. */
     approval: Peal.ApprovalRequest;
+    /** Whether the approval came after the time asked for, by more than a minute. When true, nothing was published: the post is back to draft, still approved, for a member to give it a new time. */
     late: boolean;
 }

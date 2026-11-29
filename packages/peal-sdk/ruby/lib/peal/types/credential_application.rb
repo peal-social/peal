@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The OAuth client a token was issued to, with what the person allowed it.
     class CredentialApplication < Internal::Types::Model
       field :binding, -> { Peal::Types::CredentialBinding }, optional: false, nullable: false
 

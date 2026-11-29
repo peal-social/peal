@@ -1,11 +1,15 @@
 pub use crate::prelude::*;
 
+/// The trial a workspace could start once, without a payment method. No new trial is offered: the free accounts replace it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct TrialOffer {
+    /// Whether the member asking may start it for this workspace now. Always false: no new trial is offered.
     #[serde(default)]
     pub available: bool,
+    /// How many days the trial lasts.
     #[serde(default)]
     pub days: i64,
+    /// The plan the trial is of.
     pub plan: PaidPlan,
 }
 

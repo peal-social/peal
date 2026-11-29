@@ -86,7 +86,18 @@ func (c *Client) SetDefault(
 //
 // Example:
 //
-//	request := &peal.ListLinksRequest{}
+//	request := &peal.ListLinksRequest{
+//	    From: peal.Time(
+//	        peal.MustParseDate(
+//	            "2026-11-29",
+//	        ),
+//	    ),
+//	    To: peal.Time(
+//	        peal.MustParseDate(
+//	            "2026-11-29",
+//	        ),
+//	    ),
+//	}
 //	_, err := client.Links.List(
 //	    context.TODO(),
 //	    request,
@@ -113,6 +124,16 @@ func (c *Client) List(
 //
 //	request := &peal.GetLinksRequest{
 //	    LinkID: "linkId",
+//	    From: peal.Time(
+//	        peal.MustParseDate(
+//	            "2026-11-29",
+//	        ),
+//	    ),
+//	    To: peal.Time(
+//	        peal.MustParseDate(
+//	            "2026-11-29",
+//	        ),
+//	    ),
 //	}
 //	_, err := client.Links.Get(
 //	    context.TODO(),

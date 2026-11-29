@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What a partner account holds now, and what it held each of the last 35 days.
+ */
 export interface PartnerUsage {
+    /** How many channels are connected across the partner's workspaces and its home workspace, which one plan holds together. */
     channels: number;
+    /** What the partner held at the end of each of the last 35 days. */
     days: Peal.PartnerUsageDay[];
+    /** How many workspaces the partner owns. */
     workspaces: number;
 }

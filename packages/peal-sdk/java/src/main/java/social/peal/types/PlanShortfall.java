@@ -55,26 +55,41 @@ public final class PlanShortfall {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many of <code>limit</code> the plan allows, across every workspace of its billing account.
+     */
     @JsonProperty("allowed")
     public long getAllowed() {
         return allowed;
     }
 
+    /**
+     * @return The workspace's billing page in the web app, where an owner or an admin orders a plan.
+     */
     @JsonProperty("billingUrl")
     public String getBillingUrl() {
         return billingUrl;
     }
 
+    /**
+     * @return The limit the post would pass.
+     */
     @JsonProperty("limit")
     public PlanLimit getLimit() {
         return limit;
     }
 
+    /**
+     * @return The workspace's plan.
+     */
     @JsonProperty("plan")
     public Plan getPlan() {
         return plan;
     }
 
+    /**
+     * @return The plan with room for the post: <code>payAsYouGo</code> when a payment method gives room. Null when no plan holds that much.
+     */
     @JsonIgnore
     public Optional<PaidPlan> getPlanWithRoom() {
         if (planWithRoom == null) {
@@ -83,6 +98,9 @@ public final class PlanShortfall {
         return planWithRoom;
     }
 
+    /**
+     * @return How many the workspace holds now, counted as the limit counts them.
+     */
     @JsonProperty("used")
     public long getUsed() {
         return used;
@@ -129,24 +147,39 @@ public final class PlanShortfall {
     }
 
     public interface AllowedStage {
+        /**
+         * <p>How many of <code>limit</code> the plan allows, across every workspace of its billing account.</p>
+         */
         BillingUrlStage allowed(long allowed);
 
         Builder from(PlanShortfall other);
     }
 
     public interface BillingUrlStage {
+        /**
+         * <p>The workspace's billing page in the web app, where an owner or an admin orders a plan.</p>
+         */
         LimitStage billingUrl(@NotNull String billingUrl);
     }
 
     public interface LimitStage {
+        /**
+         * <p>The limit the post would pass.</p>
+         */
         PlanStage limit(@NotNull PlanLimit limit);
     }
 
     public interface PlanStage {
+        /**
+         * <p>The workspace's plan.</p>
+         */
         UsedStage plan(@NotNull Plan plan);
     }
 
     public interface UsedStage {
+        /**
+         * <p>How many the workspace holds now, counted as the limit counts them.</p>
+         */
         _FinalStage used(long used);
     }
 
@@ -157,6 +190,9 @@ public final class PlanShortfall {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The plan with room for the post: <code>payAsYouGo</code> when a payment method gives room. Null when no plan holds that much.</p>
+         */
         _FinalStage planWithRoom(Optional<PaidPlan> planWithRoom);
 
         _FinalStage planWithRoom(PaidPlan planWithRoom);
@@ -194,6 +230,10 @@ public final class PlanShortfall {
             return this;
         }
 
+        /**
+         * <p>How many of <code>limit</code> the plan allows, across every workspace of its billing account.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("allowed")
         public BillingUrlStage allowed(long allowed) {
@@ -201,6 +241,10 @@ public final class PlanShortfall {
             return this;
         }
 
+        /**
+         * <p>The workspace's billing page in the web app, where an owner or an admin orders a plan.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("billingUrl")
         public LimitStage billingUrl(@NotNull String billingUrl) {
@@ -208,6 +252,10 @@ public final class PlanShortfall {
             return this;
         }
 
+        /**
+         * <p>The limit the post would pass.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("limit")
         public PlanStage limit(@NotNull PlanLimit limit) {
@@ -215,6 +263,10 @@ public final class PlanShortfall {
             return this;
         }
 
+        /**
+         * <p>The workspace's plan.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("plan")
         public UsedStage plan(@NotNull Plan plan) {
@@ -222,6 +274,10 @@ public final class PlanShortfall {
             return this;
         }
 
+        /**
+         * <p>How many the workspace holds now, counted as the limit counts them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("used")
         public _FinalStage used(long used) {
@@ -229,6 +285,10 @@ public final class PlanShortfall {
             return this;
         }
 
+        /**
+         * <p>The plan with room for the post: <code>payAsYouGo</code> when a payment method gives room. Null when no plan holds that much.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage planWithRoom(Nullable<PaidPlan> planWithRoom) {
             if (planWithRoom.isNull()) {
@@ -241,12 +301,19 @@ public final class PlanShortfall {
             return this;
         }
 
+        /**
+         * <p>The plan with room for the post: <code>payAsYouGo</code> when a payment method gives room. Null when no plan holds that much.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage planWithRoom(PaidPlan planWithRoom) {
             this.planWithRoom = Optional.ofNullable(planWithRoom);
             return this;
         }
 
+        /**
+         * <p>The plan with room for the post: <code>payAsYouGo</code> when a payment method gives room. Null when no plan holds that much.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "planWithRoom", nulls = Nulls.SKIP)
         public _FinalStage planWithRoom(Optional<PaidPlan> planWithRoom) {

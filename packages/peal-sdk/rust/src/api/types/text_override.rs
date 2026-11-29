@@ -1,12 +1,16 @@
 pub use crate::prelude::*;
 
+/// What a part of a post has on one of its channels instead of its own: its text there and, when `media` is given, the files it shows there. Each channel is checked on the media it receives.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct TextOverride {
+    /// The channel's id, as `channels.list` answers it. The post must go to it.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// The images and videos the part shows on this channel instead of its own, in order, 20 at most, each file once. An empty list shows none there. Left out, the channel shows the part's own media, and Peal answers it only on an override that gives some.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub media: Option<Vec<MediaAttachment>>,
+    /// The text the part has on this channel, 65536 characters at most, never empty. To give a channel media alone, send the post's text here: it then stays the channel's text when the post's text changes.
     #[serde(default)]
     pub text: String,
 }

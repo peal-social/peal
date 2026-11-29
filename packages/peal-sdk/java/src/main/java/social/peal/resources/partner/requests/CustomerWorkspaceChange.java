@@ -36,6 +36,9 @@ public final class CustomerWorkspaceChange {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. Null removes it.
+     */
     @JsonIgnore
     public Optional<String> getExternalId() {
         if (externalId == null) {
@@ -44,6 +47,9 @@ public final class CustomerWorkspaceChange {
         return externalId;
     }
 
+    /**
+     * @return The workspace's name, from 1 to 120 characters.
+     */
     @JsonProperty("name")
     public Optional<String> getName() {
         return name;
@@ -100,6 +106,9 @@ public final class CustomerWorkspaceChange {
             return this;
         }
 
+        /**
+         * <p>The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. Null removes it.</p>
+         */
         @JsonSetter(value = "externalId", nulls = Nulls.SKIP)
         public Builder externalId(Optional<String> externalId) {
             this.externalId = externalId;
@@ -122,6 +131,9 @@ public final class CustomerWorkspaceChange {
             return this;
         }
 
+        /**
+         * <p>The workspace's name, from 1 to 120 characters.</p>
+         */
         @JsonSetter(value = "name", nulls = Nulls.SKIP)
         public Builder name(Optional<String> name) {
             this.name = name;

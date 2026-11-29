@@ -14,6 +14,10 @@ from .tik_tok_block import TikTokBlock
 
 
 class AccountStanding_Unrestricted(UniversalBaseModel):
+    """
+    What is known of a channel's account beyond its platform's rules. `unrestricted`: the platform asks accounts nothing Peal reads. `read`: the platform answered, with what the account restricts and, when it cannot post now, why. `unread`: the platform could not be asked now; its rules still hold, and the account's are checked when a post is scheduled.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["unrestricted"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "unrestricted"
@@ -29,6 +33,10 @@ class AccountStanding_Unrestricted(UniversalBaseModel):
 
 
 class AccountStanding_Read(UniversalBaseModel):
+    """
+    What is known of a channel's account beyond its platform's rules. `unrestricted`: the platform asks accounts nothing Peal reads. `read`: the platform answered, with what the account restricts and, when it cannot post now, why. `unread`: the platform could not be asked now; its rules still hold, and the account's are checked when a post is scheduled.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["read"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "read"
@@ -46,6 +54,10 @@ class AccountStanding_Read(UniversalBaseModel):
 
 
 class AccountStanding_Unread(UniversalBaseModel):
+    """
+    What is known of a channel's account beyond its platform's rules. `unrestricted`: the platform asks accounts nothing Peal reads. `read`: the platform answered, with what the account restricts and, when it cannot post now, why. `unread`: the platform could not be asked now; its rules still hold, and the account's are checked when a post is scheduled.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["unread"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "unread"

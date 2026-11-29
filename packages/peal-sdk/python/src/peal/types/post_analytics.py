@@ -10,8 +10,21 @@ from .target_metrics import TargetMetrics
 
 
 class PostAnalytics(UniversalBaseModel):
-    post_id: typing_extensions.Annotated[str, FieldMetadata(alias="postId"), pydantic.Field(alias="postId")]
-    targets: typing.List[TargetMetrics]
+    """
+    What analytics read of a post, channel by channel.
+    """
+
+    post_id: typing_extensions.Annotated[
+        str, FieldMetadata(alias="postId"), pydantic.Field(alias="postId", description="The post's id.")
+    ]
+    """
+    The post's id.
+    """
+
+    targets: typing.List[TargetMetrics] = pydantic.Field()
+    """
+    One entry per channel the post went live on, in the order it did. Empty while the post is not published, or its counts were not read yet.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

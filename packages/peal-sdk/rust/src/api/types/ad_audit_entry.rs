@@ -1,22 +1,32 @@
 pub use crate::prelude::*;
 
+/// A line of the ads audit trail: a decision about spending or a change to a boost, with who made it and the amounts.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AdAuditEntry {
+    /// The id of the ad account the entry is about; null when it is about none.
     #[serde(rename = "accountId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub account_id: Option<String>,
+    /// What happened.
     pub action: AdAuditAction,
+    /// The amounts the entry records, by name (`ceiling`, `previousCeiling`, `budget`, `committed`), in the minor units of `currency`.
     #[serde(default)]
     pub amounts: HashMap<String, i64>,
+    /// When it happened, in UTC (ISO 8601).
     #[serde(default)]
-    pub at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub at: DateTime<FixedOffset>,
+    /// The id of the boost the entry is about; null when it is about none.
     #[serde(rename = "boostId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub boost_id: Option<String>,
+    /// Who did it: a member, or an API key. Null for what Peal's own jobs found (a start confirmed, an end, a failure), and once the member's account is closed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by: Option<AdAuditEntryBy>,
+    /// The currency of `amounts`, an ISO 4217 code in capitals; null when the entry gives none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub currency: Option<String>,
+    /// The entry's id.
     #[serde(default)]
     pub id: String,
 }
@@ -33,7 +43,7 @@ pub struct AdAuditEntryBuilder {
     account_id: Option<String>,
     action: Option<AdAuditAction>,
     amounts: Option<HashMap<String, i64>>,
-    at: Option<String>,
+    at: Option<DateTime<FixedOffset>>,
     boost_id: Option<String>,
     by: Option<AdAuditEntryBy>,
     currency: Option<String>,
@@ -56,8 +66,8 @@ impl AdAuditEntryBuilder {
         self
     }
 
-    pub fn at(mut self, value: impl Into<String>) -> Self {
-        self.at = Some(value.into());
+    pub fn at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.at = Some(value);
         self
     }
 

@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * Something a workspace holds more of than its plan allows: `used` of `limit`, where the plan allows `allowed`.
+ */
 export interface Excess {
+    /** How much of it the plan allows. */
     allowed: number;
+    /** The limit. */
     limit: Peal.HeldLimit;
+    /** How much of it the workspace holds. */
     used: number;
 }

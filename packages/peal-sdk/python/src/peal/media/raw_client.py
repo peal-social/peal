@@ -51,12 +51,16 @@ class RawMediaClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            The `nextCursor` of the previous page, for the next one. Left out, the first page.
 
         kind : typing.Optional[MediaKind]
+            Only media of this kind. Left out, every kind.
 
         limit : typing.Optional[str]
+            How many media to answer, from 1 to 100. 30 when left out.
 
         q : typing.Optional[MediaQuery]
+            Only media whose file name or description holds this text, whatever its case: 1 to 100 characters. A file added before Peal kept names is found by its description only.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -64,7 +68,7 @@ class RawMediaClient:
         Returns
         -------
         HttpResponse[MediaPage]
-            MediaPage
+            A page of the workspace's media, newest first.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/media",
@@ -177,12 +181,16 @@ class RawMediaClient:
         Parameters
         ----------
         byte_size : int
+            The file's exact size, in bytes: the signed requests take this size only. Images up to 16 MiB, videos up to 1 GiB, documents and audio up to 100 MiB (MediaTooLarge).
 
         content_type : str
+            The file's content type, one of `MediaContentType`'s (UnsupportedMediaType otherwise). The signed requests take this type only.
 
         alt_text : typing.Optional[str]
+            What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.
 
         file_name : typing.Optional[str]
+            What the file is called on the device it comes from, so members find it in the library. Peal keeps its last segment, without any folder, on one line without control characters, and cuts it at 255 characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -190,7 +198,7 @@ class RawMediaClient:
         Returns
         -------
         HttpResponse[PreparedUpload]
-            PreparedUpload
+            The pending media, and how to send its file.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -330,8 +338,10 @@ class RawMediaClient:
         Parameters
         ----------
         url : str
+            The file's address: an HTTPS URL anyone can fetch, without credentials, 2048 characters at most.
 
         alt_text : typing.Optional[str]
+            What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -339,7 +349,7 @@ class RawMediaClient:
         Returns
         -------
         HttpResponse[Media]
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -471,6 +481,7 @@ class RawMediaClient:
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -478,7 +489,7 @@ class RawMediaClient:
         Returns
         -------
         HttpResponse[Media]
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/media/{encode_path_param(media_id)}",
@@ -577,6 +588,7 @@ class RawMediaClient:
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -692,8 +704,10 @@ class RawMediaClient:
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         alt_text : typing.Optional[str]
+            What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). Null, or only spaces, removes it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -701,7 +715,7 @@ class RawMediaClient:
         Returns
         -------
         HttpResponse[Media]
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -823,6 +837,7 @@ class RawMediaClient:
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -830,7 +845,7 @@ class RawMediaClient:
         Returns
         -------
         HttpResponse[Media]
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -962,11 +977,12 @@ class RawMediaClient:
         self, media_id: str, *, request_options: typing.Optional[RequestOptions] = None
     ) -> HttpResponse[MediaUsage]:
         """
-        Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+        Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
 
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -974,7 +990,7 @@ class RawMediaClient:
         Returns
         -------
         HttpResponse[MediaUsage]
-            MediaUsage
+            The posts and articles that show a media, by what deleting it would do to them.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/media/{encode_path_param(media_id)}/usage",
@@ -1075,12 +1091,16 @@ class AsyncRawMediaClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            The `nextCursor` of the previous page, for the next one. Left out, the first page.
 
         kind : typing.Optional[MediaKind]
+            Only media of this kind. Left out, every kind.
 
         limit : typing.Optional[str]
+            How many media to answer, from 1 to 100. 30 when left out.
 
         q : typing.Optional[MediaQuery]
+            Only media whose file name or description holds this text, whatever its case: 1 to 100 characters. A file added before Peal kept names is found by its description only.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1088,7 +1108,7 @@ class AsyncRawMediaClient:
         Returns
         -------
         AsyncHttpResponse[MediaPage]
-            MediaPage
+            A page of the workspace's media, newest first.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/media",
@@ -1201,12 +1221,16 @@ class AsyncRawMediaClient:
         Parameters
         ----------
         byte_size : int
+            The file's exact size, in bytes: the signed requests take this size only. Images up to 16 MiB, videos up to 1 GiB, documents and audio up to 100 MiB (MediaTooLarge).
 
         content_type : str
+            The file's content type, one of `MediaContentType`'s (UnsupportedMediaType otherwise). The signed requests take this type only.
 
         alt_text : typing.Optional[str]
+            What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.
 
         file_name : typing.Optional[str]
+            What the file is called on the device it comes from, so members find it in the library. Peal keeps its last segment, without any folder, on one line without control characters, and cuts it at 255 characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1214,7 +1238,7 @@ class AsyncRawMediaClient:
         Returns
         -------
         AsyncHttpResponse[PreparedUpload]
-            PreparedUpload
+            The pending media, and how to send its file.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1354,8 +1378,10 @@ class AsyncRawMediaClient:
         Parameters
         ----------
         url : str
+            The file's address: an HTTPS URL anyone can fetch, without credentials, 2048 characters at most.
 
         alt_text : typing.Optional[str]
+            What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1363,7 +1389,7 @@ class AsyncRawMediaClient:
         Returns
         -------
         AsyncHttpResponse[Media]
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1497,6 +1523,7 @@ class AsyncRawMediaClient:
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1504,7 +1531,7 @@ class AsyncRawMediaClient:
         Returns
         -------
         AsyncHttpResponse[Media]
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/media/{encode_path_param(media_id)}",
@@ -1605,6 +1632,7 @@ class AsyncRawMediaClient:
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1720,8 +1748,10 @@ class AsyncRawMediaClient:
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         alt_text : typing.Optional[str]
+            What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). Null, or only spaces, removes it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1729,7 +1759,7 @@ class AsyncRawMediaClient:
         Returns
         -------
         AsyncHttpResponse[Media]
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1851,6 +1881,7 @@ class AsyncRawMediaClient:
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1858,7 +1889,7 @@ class AsyncRawMediaClient:
         Returns
         -------
         AsyncHttpResponse[Media]
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1990,11 +2021,12 @@ class AsyncRawMediaClient:
         self, media_id: str, *, request_options: typing.Optional[RequestOptions] = None
     ) -> AsyncHttpResponse[MediaUsage]:
         """
-        Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+        Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
 
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2002,7 +2034,7 @@ class AsyncRawMediaClient:
         Returns
         -------
         AsyncHttpResponse[MediaUsage]
-            MediaUsage
+            The posts and articles that show a media, by what deleting it would do to them.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/media/{encode_path_param(media_id)}/usage",

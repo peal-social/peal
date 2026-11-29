@@ -1870,7 +1870,11 @@ public partial class MessagesClient : IMessagesClient
     /// </summary>
     /// <example><code>
     /// await client.Inbox.Messages.SendAsync(
-    ///     new NewInboxMessage { ConversationId = "conversationId", Text = "text" }
+    ///     new NewInboxMessage
+    ///     {
+    ///         ConversationId = "conversationId",
+    ///         Text = "Hi Alex, the order ships tomorrow.",
+    ///     }
     /// );
     /// </code></example>
     public WithRawResponseTask<InboxOutgoingMessage> SendAsync(
@@ -1889,7 +1893,11 @@ public partial class MessagesClient : IMessagesClient
     /// </summary>
     /// <example><code>
     /// await client.Inbox.Messages.SendPrivateReplyAsync(
-    ///     new NewInboxPrivateReply { CommentId = "commentId", Text = "text" }
+    ///     new NewInboxPrivateReply
+    ///     {
+    ///         CommentId = "019a4c30-4e5f-7a57-9b6c-0d5e7f2a8b4c",
+    ///         Text = "Thanks for asking. Here is the link: https://example.com/tasting",
+    ///     }
     /// );
     /// </code></example>
     public WithRawResponseTask<InboxPrivateReply> SendPrivateReplyAsync(
@@ -2000,7 +2008,7 @@ public partial class MessagesClient : IMessagesClient
     /// </summary>
     /// <example><code>
     /// await client.Inbox.Messages.SetApplicationAsync(
-    ///     new SetApplicationMessagesRequest { Allowed = true, ClientId = "clientId" }
+    ///     new SetApplicationMessagesRequest { Allowed = true, ClientId = "example-assistant" }
     /// );
     /// </code></example>
     public WithRawResponseTask<InboxMessageSettings> SetApplicationAsync(

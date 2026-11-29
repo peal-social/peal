@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The subscription that buys the workspace its plan.
     class BillingSubscription < Internal::Types::Model
       field :cancel_at_period_end, -> { Internal::Types::Boolean }, optional: false, nullable: false, api_name: "cancelAtPeriodEnd"
 

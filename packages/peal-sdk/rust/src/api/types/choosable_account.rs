@@ -1,18 +1,24 @@
 pub use crate::prelude::*;
 
+/// An account a sign-in reached, which the member may choose to connect: a Facebook Page, or an Instagram account linked to one.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ChoosableAccount {
+    /// The account's id on the platform. `channels.chooseAccounts` takes it in `accountIds`.
     #[serde(rename = "accountId")]
     #[serde(default)]
     pub account_id: String,
+    /// The address of the account's picture, as the platform serves it. Null when there is none.
     #[serde(rename = "avatarUrl")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub avatar_url: Option<String>,
+    /// Whether the workspace has a channel for the account already. Choosing it reconnects that channel.
     #[serde(default)]
     pub connected: bool,
+    /// The account's name, when the platform shows one besides the handle. Null otherwise.
     #[serde(rename = "displayName")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
+    /// The account's handle on its platform.
     #[serde(default)]
     pub handle: String,
 }

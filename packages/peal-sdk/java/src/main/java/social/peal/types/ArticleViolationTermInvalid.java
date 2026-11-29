@@ -29,6 +29,9 @@ public final class ArticleViolationTermInvalid {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The field at fault: <code>categories</code> or <code>tags</code>.
+     */
     @JsonProperty("field")
     public ArticleViolationTermInvalidField getField() {
         return field;
@@ -64,6 +67,9 @@ public final class ArticleViolationTermInvalid {
     }
 
     public interface FieldStage {
+        /**
+         * <p>The field at fault: <code>categories</code> or <code>tags</code>.</p>
+         */
         _FinalStage field(@NotNull ArticleViolationTermInvalidField field);
 
         Builder from(ArticleViolationTermInvalid other);
@@ -91,6 +97,10 @@ public final class ArticleViolationTermInvalid {
             return this;
         }
 
+        /**
+         * <p>The field at fault: <code>categories</code> or <code>tags</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("field")
         public _FinalStage field(@NotNull ArticleViolationTermInvalidField field) {

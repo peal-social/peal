@@ -38,16 +38,25 @@ public final class CredentialApplication {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Which workspace the token acts in.
+     */
     @JsonProperty("binding")
     public CredentialBinding getBinding() {
         return binding;
     }
 
+    /**
+     * @return The OAuth client's <code>client_id</code>.
+     */
     @JsonProperty("clientId")
     public String getClientId() {
         return clientId;
     }
 
+    /**
+     * @return The scopes the person allowed the client.
+     */
     @JsonProperty("scopes")
     public List<String> getScopes() {
         return scopes;
@@ -83,12 +92,18 @@ public final class CredentialApplication {
     }
 
     public interface BindingStage {
+        /**
+         * <p>Which workspace the token acts in.</p>
+         */
         ClientIdStage binding(@NotNull CredentialBinding binding);
 
         Builder from(CredentialApplication other);
     }
 
     public interface ClientIdStage {
+        /**
+         * <p>The OAuth client's <code>client_id</code>.</p>
+         */
         _FinalStage clientId(@NotNull String clientId);
     }
 
@@ -99,6 +114,9 @@ public final class CredentialApplication {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The scopes the person allowed the client.</p>
+         */
         _FinalStage scopes(List<String> scopes);
 
         _FinalStage addScopes(String scopes);
@@ -126,6 +144,10 @@ public final class CredentialApplication {
             return this;
         }
 
+        /**
+         * <p>Which workspace the token acts in.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("binding")
         public ClientIdStage binding(@NotNull CredentialBinding binding) {
@@ -133,6 +155,10 @@ public final class CredentialApplication {
             return this;
         }
 
+        /**
+         * <p>The OAuth client's <code>client_id</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("clientId")
         public _FinalStage clientId(@NotNull String clientId) {
@@ -140,6 +166,10 @@ public final class CredentialApplication {
             return this;
         }
 
+        /**
+         * <p>The scopes the person allowed the client.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllScopes(List<String> scopes) {
             if (scopes != null) {
@@ -148,12 +178,19 @@ public final class CredentialApplication {
             return this;
         }
 
+        /**
+         * <p>The scopes the person allowed the client.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addScopes(String scopes) {
             this.scopes.add(scopes);
             return this;
         }
 
+        /**
+         * <p>The scopes the person allowed the client.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "scopes", nulls = Nulls.SKIP)
         public _FinalStage scopes(List<String> scopes) {

@@ -56,36 +56,57 @@ public final class ContentViolationSideSumTooLarge {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel it is about.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+     */
     @JsonProperty("part")
     public Optional<Integer> getPart() {
         return part;
     }
 
+    /**
+     * @return The channel's platform.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return The id of the image or video it is about.
+     */
     @JsonProperty("mediaId")
     public String getMediaId() {
         return mediaId;
     }
 
+    /**
+     * @return The file's height, in pixels.
+     */
     @JsonProperty("height")
     public int getHeight() {
         return height;
     }
 
+    /**
+     * @return The file's width, in pixels.
+     */
     @JsonProperty("width")
     public int getWidth() {
         return width;
     }
 
+    /**
+     * @return The most the platform takes for width plus height, in pixels.
+     */
     @JsonProperty("maximum")
     public int getMaximum() {
         return maximum;
@@ -128,28 +149,46 @@ public final class ContentViolationSideSumTooLarge {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the channel it is about.</p>
+         */
         PlatformStage channelId(@NotNull String channelId);
 
         Builder from(ContentViolationSideSumTooLarge other);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The channel's platform.</p>
+         */
         MediaIdStage platform(@NotNull Platform platform);
     }
 
     public interface MediaIdStage {
+        /**
+         * <p>The id of the image or video it is about.</p>
+         */
         HeightStage mediaId(@NotNull String mediaId);
     }
 
     public interface HeightStage {
+        /**
+         * <p>The file's height, in pixels.</p>
+         */
         WidthStage height(int height);
     }
 
     public interface WidthStage {
+        /**
+         * <p>The file's width, in pixels.</p>
+         */
         MaximumStage width(int width);
     }
 
     public interface MaximumStage {
+        /**
+         * <p>The most the platform takes for width plus height, in pixels.</p>
+         */
         _FinalStage maximum(int maximum);
     }
 
@@ -160,6 +199,9 @@ public final class ContentViolationSideSumTooLarge {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         */
         _FinalStage part(Optional<Integer> part);
 
         _FinalStage part(Integer part);
@@ -198,6 +240,10 @@ public final class ContentViolationSideSumTooLarge {
             return this;
         }
 
+        /**
+         * <p>The id of the channel it is about.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public PlatformStage channelId(@NotNull String channelId) {
@@ -205,6 +251,10 @@ public final class ContentViolationSideSumTooLarge {
             return this;
         }
 
+        /**
+         * <p>The channel's platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public MediaIdStage platform(@NotNull Platform platform) {
@@ -212,6 +262,10 @@ public final class ContentViolationSideSumTooLarge {
             return this;
         }
 
+        /**
+         * <p>The id of the image or video it is about.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("mediaId")
         public HeightStage mediaId(@NotNull String mediaId) {
@@ -219,6 +273,10 @@ public final class ContentViolationSideSumTooLarge {
             return this;
         }
 
+        /**
+         * <p>The file's height, in pixels.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("height")
         public WidthStage height(int height) {
@@ -226,6 +284,10 @@ public final class ContentViolationSideSumTooLarge {
             return this;
         }
 
+        /**
+         * <p>The file's width, in pixels.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("width")
         public MaximumStage width(int width) {
@@ -233,6 +295,10 @@ public final class ContentViolationSideSumTooLarge {
             return this;
         }
 
+        /**
+         * <p>The most the platform takes for width plus height, in pixels.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maximum")
         public _FinalStage maximum(int maximum) {
@@ -240,12 +306,19 @@ public final class ContentViolationSideSumTooLarge {
             return this;
         }
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage part(Integer part) {
             this.part = Optional.ofNullable(part);
             return this;
         }
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "part", nulls = Nulls.SKIP)
         public _FinalStage part(Optional<Integer> part) {

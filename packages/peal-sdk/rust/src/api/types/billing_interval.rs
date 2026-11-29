@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// How often a subscription is paid for: each `month`, or each `year`. `year` is legacy: only the plans priced by tiers of connected channels had it.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum BillingInterval {

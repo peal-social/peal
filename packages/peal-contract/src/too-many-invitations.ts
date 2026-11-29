@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** The workspace has as many invitations pending as it may. */
 export class TooManyInvitations extends Schema.TaggedError<TooManyInvitations>()(
   "TooManyInvitations",
   { ...errorEnvelope },

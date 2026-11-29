@@ -139,7 +139,7 @@ public class ImportTest : BaseMockServerTest
                     "queueId": "queueId",
                     "recyclingId": "recyclingId",
                     "schedule": {
-                      "at": "at",
+                      "at": "2024-01-15T09:30:00.000Z",
                       "timeZone": "timeZone"
                     },
                     "scheduledBy": "scheduledBy",
@@ -158,7 +158,7 @@ public class ImportTest : BaseMockServerTest
                       {
                         "channelId": "channelId",
                         "dropped": true,
-                        "editedAt": "editedAt",
+                        "editedAt": "2024-01-15T09:30:00.000Z",
                         "failureReason": "contentRejected",
                         "id": "id",
                         "keptPrivate": true,
@@ -188,20 +188,20 @@ public class ImportTest : BaseMockServerTest
                               "index": 1,
                               "permalink": "permalink",
                               "platformPostId": "platformPostId",
-                              "publishedAt": "publishedAt"
+                              "publishedAt": "2024-01-15T09:30:00.000Z"
                             },
                             {
                               "index": 1,
                               "permalink": "permalink",
                               "platformPostId": "platformPostId",
-                              "publishedAt": "publishedAt"
+                              "publishedAt": "2024-01-15T09:30:00.000Z"
                             }
                           ]
                         },
-                        "permalink": "permalink",
-                        "publishedAt": "publishedAt",
-                        "removedAt": "removedAt",
                         "partsLeftOut": true,
+                        "permalink": "permalink",
+                        "publishedAt": "2024-01-15T09:30:00.000Z",
+                        "removedAt": "2024-01-15T09:30:00.000Z",
                         "round": 1,
                         "status": "pending",
                         "thumbnailNotSet": true,
@@ -210,7 +210,7 @@ public class ImportTest : BaseMockServerTest
                       {
                         "channelId": "channelId",
                         "dropped": true,
-                        "editedAt": "editedAt",
+                        "editedAt": "2024-01-15T09:30:00.000Z",
                         "failureReason": "contentRejected",
                         "id": "id",
                         "keptPrivate": true,
@@ -240,20 +240,20 @@ public class ImportTest : BaseMockServerTest
                               "index": 1,
                               "permalink": "permalink",
                               "platformPostId": "platformPostId",
-                              "publishedAt": "publishedAt"
+                              "publishedAt": "2024-01-15T09:30:00.000Z"
                             },
                             {
                               "index": 1,
                               "permalink": "permalink",
                               "platformPostId": "platformPostId",
-                              "publishedAt": "publishedAt"
+                              "publishedAt": "2024-01-15T09:30:00.000Z"
                             }
                           ]
                         },
-                        "permalink": "permalink",
-                        "publishedAt": "publishedAt",
-                        "removedAt": "removedAt",
                         "partsLeftOut": true,
+                        "permalink": "permalink",
+                        "publishedAt": "2024-01-15T09:30:00.000Z",
+                        "removedAt": "2024-01-15T09:30:00.000Z",
                         "round": 1,
                         "status": "pending",
                         "thumbnailNotSet": true,
@@ -400,7 +400,7 @@ public class ImportTest : BaseMockServerTest
                     "queueId": "queueId",
                     "recyclingId": "recyclingId",
                     "schedule": {
-                      "at": "at",
+                      "at": "2024-01-15T09:30:00.000Z",
                       "timeZone": "timeZone"
                     },
                     "scheduledBy": "scheduledBy",
@@ -419,7 +419,7 @@ public class ImportTest : BaseMockServerTest
                       {
                         "channelId": "channelId",
                         "dropped": true,
-                        "editedAt": "editedAt",
+                        "editedAt": "2024-01-15T09:30:00.000Z",
                         "failureReason": "contentRejected",
                         "id": "id",
                         "keptPrivate": true,
@@ -449,20 +449,20 @@ public class ImportTest : BaseMockServerTest
                               "index": 1,
                               "permalink": "permalink",
                               "platformPostId": "platformPostId",
-                              "publishedAt": "publishedAt"
+                              "publishedAt": "2024-01-15T09:30:00.000Z"
                             },
                             {
                               "index": 1,
                               "permalink": "permalink",
                               "platformPostId": "platformPostId",
-                              "publishedAt": "publishedAt"
+                              "publishedAt": "2024-01-15T09:30:00.000Z"
                             }
                           ]
                         },
-                        "permalink": "permalink",
-                        "publishedAt": "publishedAt",
-                        "removedAt": "removedAt",
                         "partsLeftOut": true,
+                        "permalink": "permalink",
+                        "publishedAt": "2024-01-15T09:30:00.000Z",
+                        "removedAt": "2024-01-15T09:30:00.000Z",
                         "round": 1,
                         "status": "pending",
                         "thumbnailNotSet": true,
@@ -471,7 +471,7 @@ public class ImportTest : BaseMockServerTest
                       {
                         "channelId": "channelId",
                         "dropped": true,
-                        "editedAt": "editedAt",
+                        "editedAt": "2024-01-15T09:30:00.000Z",
                         "failureReason": "contentRejected",
                         "id": "id",
                         "keptPrivate": true,
@@ -501,20 +501,20 @@ public class ImportTest : BaseMockServerTest
                               "index": 1,
                               "permalink": "permalink",
                               "platformPostId": "platformPostId",
-                              "publishedAt": "publishedAt"
+                              "publishedAt": "2024-01-15T09:30:00.000Z"
                             },
                             {
                               "index": 1,
                               "permalink": "permalink",
                               "platformPostId": "platformPostId",
-                              "publishedAt": "publishedAt"
+                              "publishedAt": "2024-01-15T09:30:00.000Z"
                             }
                           ]
                         },
-                        "permalink": "permalink",
-                        "publishedAt": "publishedAt",
-                        "removedAt": "removedAt",
                         "partsLeftOut": true,
+                        "permalink": "permalink",
+                        "publishedAt": "2024-01-15T09:30:00.000Z",
+                        "removedAt": "2024-01-15T09:30:00.000Z",
                         "round": 1,
                         "status": "pending",
                         "thumbnailNotSet": true,
@@ -576,58 +576,18 @@ public class ImportTest : BaseMockServerTest
     {
         const string requestJson = """
             {
-              "csv": "csv"
+              "csv": "text,channels,at,time_zone\n\"Winter blend is back, come early!\",019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34,2026-11-20 09:00,Europe/London\n",
+              "dryRun": true
             }
             """;
 
         const string mockResponse = """
             {
-              "created": 1,
+              "created": 0,
               "dryRun": true,
               "rows": [
                 {
-                  "_tag": "created",
-                  "post": {
-                    "content": {
-                      "media": [
-                        {
-                          "altText": "altText",
-                          "mediaId": "mediaId"
-                        }
-                      ],
-                      "overrides": [
-                        {
-                          "channelId": "channelId",
-                          "text": "text"
-                        }
-                      ],
-                      "text": "text"
-                    },
-                    "id": "id",
-                    "shortenLinks": true,
-                    "status": "draft",
-                    "tagIds": [
-                      "tagIds"
-                    ],
-                    "targets": [
-                      {
-                        "channelId": "channelId",
-                        "id": "id",
-                        "parts": {
-                          "count": 1,
-                          "live": [
-                            {
-                              "index": 1,
-                              "publishedAt": "publishedAt"
-                            }
-                          ]
-                        },
-                        "round": 1,
-                        "status": "pending"
-                      }
-                    ]
-                  },
-                  "replayed": true,
+                  "_tag": "valid",
                   "row": 1
                 }
               ]
@@ -650,7 +610,14 @@ public class ImportTest : BaseMockServerTest
                     .WithBody(mockResponse)
             );
 
-        var response = await Client.Posts.ImportAsync(new PostImport { Csv = "csv" });
+        var response = await Client.Posts.ImportAsync(
+            new PostImport
+            {
+                Csv =
+                    "text,channels,at,time_zone\n\"Winter blend is back, come early!\",019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34,2026-11-20 09:00,Europe/London\n",
+                DryRun = true,
+            }
+        );
         JsonAssert.AreEqual(response, mockResponse);
     }
 }

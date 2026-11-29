@@ -38,11 +38,17 @@ public final class InboxThreadPage {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The threads on this page.
+     */
     @JsonProperty("items")
     public List<InboxThread> getItems() {
         return items;
     }
 
+    /**
+     * @return Pass it as <code>cursor</code> for the next page. Null on the last one.
+     */
     @JsonIgnore
     public Optional<String> getNextCursor() {
         if (nextCursor == null) {
@@ -102,6 +108,9 @@ public final class InboxThreadPage {
             return this;
         }
 
+        /**
+         * <p>The threads on this page.</p>
+         */
         @JsonSetter(value = "items", nulls = Nulls.SKIP)
         public Builder items(List<InboxThread> items) {
             this.items.clear();
@@ -123,6 +132,9 @@ public final class InboxThreadPage {
             return this;
         }
 
+        /**
+         * <p>Pass it as <code>cursor</code> for the next page. Null on the last one.</p>
+         */
         @JsonSetter(value = "nextCursor", nulls = Nulls.SKIP)
         public Builder nextCursor(Optional<String> nextCursor) {
             this.nextCursor = nextCursor;

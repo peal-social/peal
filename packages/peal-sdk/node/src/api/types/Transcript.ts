@@ -2,14 +2,24 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What was said in a file of the media library, as the provider wrote it.
+ */
 export interface Transcript {
+    /** Whether the transcript is now the file's description: it was asked for, and short enough for one. */
     descriptionSaved: boolean;
+    /** How long the audio lasts, in seconds, or null when the provider does not say. */
     durationSeconds: Transcript.DurationSeconds | null;
+    /** The language spoken, as the provider names it, or null when it does not say. */
     language: string | null;
+    /** What is said in the file, as the provider wrote it. */
     text: string;
 }
 
 export namespace Transcript {
+    /**
+     * How long the audio lasts, in seconds, or null when the provider does not say.
+     */
     export type DurationSeconds = 
         | number
         | Peal.NonFiniteNumber;

@@ -20,15 +20,15 @@ public class GetTest : BaseMockServerTest
                 "channelIds"
               ],
               "channelSetId": "channelSetId",
-              "createdAt": "createdAt",
-              "failingSince": "failingSince",
+              "createdAt": "2024-01-15T09:30:00.000Z",
+              "failingSince": "2024-01-15T09:30:00.000Z",
               "id": "id",
-              "lastCheckedAt": "lastCheckedAt",
+              "lastCheckedAt": "2024-01-15T09:30:00.000Z",
               "lastFailure": "timeout",
               "mode": "draft",
-              "nextCheckAt": "nextCheckAt",
+              "nextCheckAt": "2024-01-15T09:30:00.000Z",
               "queueId": "queueId",
-              "since": "since",
+              "since": "2024-01-15T09:30:00.000Z",
               "startedBy": "startedBy",
               "startedVia": {
                 "id": "id",
@@ -36,11 +36,11 @@ public class GetTest : BaseMockServerTest
                 "via": "web"
               },
               "status": "active",
-              "statusAt": "statusAt",
+              "statusAt": "2024-01-15T09:30:00.000Z",
               "stopReason": "unreachable",
               "template": "template",
               "title": "title",
-              "updatedAt": "updatedAt",
+              "updatedAt": "2024-01-15T09:30:00.000Z",
               "url": "url"
             }
             """;
@@ -72,31 +72,24 @@ public class GetTest : BaseMockServerTest
             {
               "attachPicture": true,
               "channelIds": [
-                "channelIds"
+                "019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e01",
+                "019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e02"
               ],
-              "channelSetId": "channelSetId",
-              "createdAt": "createdAt",
-              "failingSince": "failingSince",
-              "id": "id",
-              "lastCheckedAt": "lastCheckedAt",
-              "lastFailure": "timeout",
+              "createdAt": "2026-10-05T08:30:00.000Z",
+              "id": "019a5b21-8c3d-7f42-9d5e-6e9b3c7f2a14",
+              "lastCheckedAt": "2026-11-20T14:04:00.000Z",
               "mode": "draft",
-              "nextCheckAt": "nextCheckAt",
-              "queueId": "queueId",
-              "since": "since",
-              "startedBy": "startedBy",
+              "nextCheckAt": "2026-11-20T15:04:00.000Z",
+              "since": "2026-10-05T08:30:00.000Z",
+              "startedBy": "5b8e2c1a-7d4f-4e9b-a3c6-1f2e8d7b9a40",
               "startedVia": {
-                "id": "id",
-                "name": "name",
                 "via": "web"
               },
               "status": "active",
-              "statusAt": "statusAt",
-              "stopReason": "unreachable",
-              "template": "template",
-              "title": "title",
-              "updatedAt": "updatedAt",
-              "url": "url"
+              "template": "New on the blog: {title}\n\n{link}",
+              "title": "Harbour Coffee journal",
+              "updatedAt": "2026-11-20T14:04:00.000Z",
+              "url": "https://blog.example.com/feed.xml"
             }
             """;
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import typing
 
 import pydantic
@@ -21,7 +22,9 @@ class TooManyRequestsErrorBody_OwnTextLimitReached(UniversalBaseModel):
         typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
     ] = None
     daily_limit: typing_extensions.Annotated[int, FieldMetadata(alias="dailyLimit"), pydantic.Field(alias="dailyLimit")]
-    resets_at: typing_extensions.Annotated[str, FieldMetadata(alias="resetsAt"), pydantic.Field(alias="resetsAt")]
+    resets_at: typing_extensions.Annotated[
+        dt.datetime, FieldMetadata(alias="resetsAt"), pydantic.Field(alias="resetsAt")
+    ]
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

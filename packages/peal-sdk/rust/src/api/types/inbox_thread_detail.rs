@@ -1,14 +1,20 @@
 pub use crate::prelude::*;
 
+/// A thread whole: its comments, the replies sent from Peal, and what its channel can do.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct InboxThreadDetail {
+    /// What the thread's channel can do about its comments.
     pub abilities: InboxAbilities,
+    /// The thread's comments, oldest first.
     #[serde(default)]
     pub comments: Vec<InboxComment>,
+    /// The channel's platform. Null once the channel was disconnected.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platform: Option<Platform>,
+    /// The replies sent from Peal, oldest first.
     #[serde(default)]
     pub replies: Vec<InboxReply>,
+    /// The thread.
     #[serde(default)]
     pub thread: InboxThread,
 }

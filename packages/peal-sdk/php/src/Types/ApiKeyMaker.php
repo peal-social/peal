@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * The member who made an API key.
+ */
 class ApiKeyMaker extends JsonSerializableType
 {
     /**
-     * @var string $id
+     * @var string $id The member's user id.
      */
     #[JsonProperty('id')]
     public string $id;
 
     /**
-     * @var string $name
+     * @var string $name The name the member goes by.
      */
     #[JsonProperty('name')]
     public string $name;

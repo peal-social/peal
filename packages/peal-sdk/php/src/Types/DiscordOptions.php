@@ -11,25 +11,25 @@ use Peal\Core\Json\JsonProperty;
 class DiscordOptions extends JsonSerializableType
 {
     /**
-     * @var ?bool $mentions
+     * @var ?bool $mentions Notifies whoever the text mentions: people, roles and `@everyone`. Left out, the message notifies nobody it mentions.
      */
     #[JsonProperty('mentions')]
     public ?bool $mentions;
 
     /**
-     * @var ?bool $silent
+     * @var ?bool $silent Sends the message without a notification.
      */
     #[JsonProperty('silent')]
     public ?bool $silent;
 
     /**
-     * @var ?bool $suppressEmbeds
+     * @var ?bool $suppressEmbeds Shows no embed for the text's links.
      */
     #[JsonProperty('suppressEmbeds')]
     public ?bool $suppressEmbeds;
 
     /**
-     * @var ?string $threadName
+     * @var ?string $threadName The title of the forum post the first part opens: one line of 1 to 100 characters. A forum or media channel needs it; any other channel refuses it.
      */
     #[JsonProperty('threadName')]
     public ?string $threadName;

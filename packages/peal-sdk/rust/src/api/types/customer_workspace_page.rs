@@ -1,11 +1,15 @@
 pub use crate::prelude::*;
 
+/// A page of the workspaces a partner owns, newest first.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct CustomerWorkspacePage {
+    /// What to pass as `before` for the next page. Null on the last page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
+    /// How many workspaces the filters find in all.
     #[serde(default)]
     pub total: i64,
+    /// The page's workspaces, newest first.
     #[serde(default)]
     pub workspaces: Vec<CustomerWorkspace>,
 }

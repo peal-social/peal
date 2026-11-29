@@ -2,7 +2,9 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct NewReviewLink {
+    /// What whoever opens the link may do. An API key or an OAuth client may not make a link that approves.
     pub access: ReviewLinkAccess,
+    /// How many hours the link works, from 1 to 2160 (90 days). 336 (14 days) when left out.
     #[serde(rename = "expiresInHours")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expires_in_hours: Option<i64>,

@@ -1,19 +1,27 @@
 pub use crate::prelude::*;
 
+/// A conversation whole: a page of its messages, those sent from Peal, what its channel can do, and whether the account may answer.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct InboxConversationDetail {
+    /// What the conversation's channel can do with its messages.
     pub abilities: InboxMessageAbilities,
+    /// The conversation.
     #[serde(default)]
     pub conversation: InboxConversation,
+    /// A page of its messages as the platform gave them, oldest first: the latest, or those before `cursor`.
     #[serde(default)]
     pub messages: Vec<InboxDirectMessage>,
+    /// Pass it as `cursor` for the page of older messages. Null on the oldest.
     #[serde(rename = "nextCursor")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
+    /// The channel's platform. Null once the channel was disconnected.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platform: Option<Platform>,
+    /// The messages sent from Peal, oldest first.
     #[serde(default)]
     pub sent: Vec<InboxOutgoingMessage>,
+    /// Whether the account may answer, and until when.
     #[serde(default)]
     pub window: InboxReplyWindow,
 }

@@ -22,7 +22,7 @@ public class UpdateTest : BaseMockServerTest
 
         const string mockResponse = """
             {
-              "createdAt": "createdAt",
+              "createdAt": "2024-01-15T09:30:00.000Z",
               "id": "id",
               "isDefault": true,
               "name": "name",
@@ -70,21 +70,25 @@ public class UpdateTest : BaseMockServerTest
     {
         const string requestJson = """
             {
-              "name": "name",
-              "text": "text"
+              "isDefault": true,
+              "name": "Shop footer",
+              "scope": {
+                "_tag": "workspace"
+              },
+              "text": "Harbour Coffee, 12 Quay Street. Open daily from 7am."
             }
             """;
 
         const string mockResponse = """
             {
-              "createdAt": "createdAt",
-              "id": "id",
+              "createdAt": "2026-11-04T16:20:00.000Z",
+              "id": "019a5b23-4c5d-7e6f-9a70-8b9c0d1e2f3a",
               "isDefault": true,
-              "name": "name",
+              "name": "Shop footer",
               "scope": {
                 "_tag": "workspace"
               },
-              "text": "text"
+              "text": "Harbour Coffee, 12 Quay Street. Open daily from 7am."
             }
             """;
 
@@ -108,7 +112,15 @@ public class UpdateTest : BaseMockServerTest
             new UpdateSignaturesRequest
             {
                 SignatureId = "signatureId",
-                Body = new SignatureDetails { Name = "name", Text = "text" },
+                Body = new SignatureDetails
+                {
+                    IsDefault = true,
+                    Name = "Shop footer",
+                    Scope = new SignatureScope(
+                        new SignatureScope.Workspace(new SignatureScopeWorkspace())
+                    ),
+                    Text = "Harbour Coffee, 12 Quay Street. Open daily from 7am.",
+                },
             }
         );
         JsonAssert.AreEqual(response, mockResponse);

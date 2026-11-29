@@ -6,6 +6,9 @@ namespace Peal;
 [Serializable]
 public record PostPerformanceAdsRequest
 {
+    /// <summary>
+    /// The published post's id.
+    /// </summary>
     [JsonIgnore]
     public required string PostId { get; set; }
 

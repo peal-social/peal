@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A page of the workspace's recycling rules, oldest first.
+ */
 export interface RecyclingRulePage {
+    /** The rules of this page, oldest first. */
     items: Peal.RecyclingRule[];
+    /** Pass it as `cursor` for the next page; null on the last page. */
     nextCursor: string | null;
 }

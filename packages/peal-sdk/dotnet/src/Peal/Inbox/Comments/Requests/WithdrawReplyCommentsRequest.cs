@@ -6,6 +6,9 @@ namespace Peal.Inbox;
 [Serializable]
 public record WithdrawReplyCommentsRequest
 {
+    /// <summary>
+    /// The id of the reply, as a thread's `replies` lists it.
+    /// </summary>
     [JsonIgnore]
     public required string ReplyId { get; set; }
 

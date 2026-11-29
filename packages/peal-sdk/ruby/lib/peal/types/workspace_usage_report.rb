@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What a workspace used against its plan, now and day by day (UTC). Counts only: nothing here is priced or limits
+    # anything.
     class WorkspaceUsageReport < Internal::Types::Model
       field :allowances, -> { Peal::Types::PlanAllowances }, optional: false, nullable: true
 

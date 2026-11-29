@@ -50,7 +50,7 @@ class PartnerClient:
         Returns
         -------
         PartnerOverview
-            PartnerOverview
+            A partner account, with what it holds.
 
         Examples
         --------
@@ -78,8 +78,10 @@ class PartnerClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -87,7 +89,7 @@ class PartnerClient:
         Returns
         -------
         PartnerHealth
-            PartnerHealth
+            A page of a partner's customers, each with what needs attention.
 
         Examples
         --------
@@ -117,12 +119,16 @@ class PartnerClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         external_id : typing.Optional[str]
+            Only the workspace with this external id, exactly.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         name : typing.Optional[str]
+            Only the workspaces whose name holds this text, whatever its case.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -130,7 +136,7 @@ class PartnerClient:
         Returns
         -------
         CustomerWorkspacePage
-            CustomerWorkspacePage
+            A page of the workspaces a partner owns, newest first.
 
         Examples
         --------
@@ -161,10 +167,13 @@ class PartnerClient:
         Parameters
         ----------
         name : str
+            The workspace's name, from 1 to 120 characters.
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.
 
         external_id : typing.Optional[str]
+            The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. None when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -172,7 +181,7 @@ class PartnerClient:
         Returns
         -------
         CustomerWorkspace
-            CustomerWorkspace
+            A workspace a partner owns: one of its customers.
 
         Examples
         --------
@@ -183,7 +192,8 @@ class PartnerClient:
             token="YOUR_TOKEN",
         )
         client.partner.create_workspace(
-            name="name",
+            external_id="cust_4821",
+            name="Harbour Coffee",
         )
         """
         _response = self._raw_client.create_workspace(
@@ -200,6 +210,7 @@ class PartnerClient:
         Parameters
         ----------
         workspace_id : str
+            The workspace's id, as `partner.listWorkspaces` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -207,7 +218,7 @@ class PartnerClient:
         Returns
         -------
         CustomerWorkspace
-            CustomerWorkspace
+            A workspace a partner owns: one of its customers.
 
         Examples
         --------
@@ -231,6 +242,7 @@ class PartnerClient:
         Parameters
         ----------
         workspace_id : str
+            The workspace's id, as `partner.listWorkspaces` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -268,10 +280,13 @@ class PartnerClient:
         Parameters
         ----------
         workspace_id : str
+            The workspace's id, as `partner.listWorkspaces` answers it.
 
         external_id : typing.Optional[str]
+            The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. Null removes it.
 
         name : typing.Optional[str]
+            The workspace's name, from 1 to 120 characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -279,7 +294,7 @@ class PartnerClient:
         Returns
         -------
         CustomerWorkspace
-            CustomerWorkspace
+            A workspace a partner owns: one of its customers.
 
         Examples
         --------
@@ -291,6 +306,7 @@ class PartnerClient:
         )
         client.partner.update_workspace(
             workspace_id="workspaceId",
+            name="Harbour Coffee Roasters",
         )
         """
         _response = self._raw_client.update_workspace(
@@ -313,12 +329,16 @@ class PartnerClient:
         Parameters
         ----------
         workspace_id : str
+            The workspace's id, as `partner.listWorkspaces` answers it.
 
         channel_id : str
+            The id of the channel to move, in that workspace.
 
         to_workspace_id : str
+            The id of the workspace the channel goes to, which the partner owns.
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -326,7 +346,7 @@ class PartnerClient:
         Returns
         -------
         MovedChannel
-            MovedChannel
+            A channel moved, and what it left behind.
 
         Examples
         --------
@@ -339,7 +359,7 @@ class PartnerClient:
         client.partner.move_channel(
             workspace_id="workspaceId",
             channel_id="channelId",
-            to_workspace_id="toWorkspaceId",
+            to_workspace_id="3d6f9b2e-4a7c-4e1d-8f3b-5c7e9a1d3f6b",
         )
         """
         _response = self._raw_client.move_channel(
@@ -398,7 +418,7 @@ class AsyncPartnerClient:
         Returns
         -------
         PartnerOverview
-            PartnerOverview
+            A partner account, with what it holds.
 
         Examples
         --------
@@ -434,8 +454,10 @@ class AsyncPartnerClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -443,7 +465,7 @@ class AsyncPartnerClient:
         Returns
         -------
         PartnerHealth
-            PartnerHealth
+            A page of a partner's customers, each with what needs attention.
 
         Examples
         --------
@@ -481,12 +503,16 @@ class AsyncPartnerClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         external_id : typing.Optional[str]
+            Only the workspace with this external id, exactly.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         name : typing.Optional[str]
+            Only the workspaces whose name holds this text, whatever its case.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -494,7 +520,7 @@ class AsyncPartnerClient:
         Returns
         -------
         CustomerWorkspacePage
-            CustomerWorkspacePage
+            A page of the workspaces a partner owns, newest first.
 
         Examples
         --------
@@ -533,10 +559,13 @@ class AsyncPartnerClient:
         Parameters
         ----------
         name : str
+            The workspace's name, from 1 to 120 characters.
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.
 
         external_id : typing.Optional[str]
+            The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. None when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -544,7 +573,7 @@ class AsyncPartnerClient:
         Returns
         -------
         CustomerWorkspace
-            CustomerWorkspace
+            A workspace a partner owns: one of its customers.
 
         Examples
         --------
@@ -560,7 +589,8 @@ class AsyncPartnerClient:
 
         async def main() -> None:
             await client.partner.create_workspace(
-                name="name",
+                external_id="cust_4821",
+                name="Harbour Coffee",
             )
 
 
@@ -580,6 +610,7 @@ class AsyncPartnerClient:
         Parameters
         ----------
         workspace_id : str
+            The workspace's id, as `partner.listWorkspaces` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -587,7 +618,7 @@ class AsyncPartnerClient:
         Returns
         -------
         CustomerWorkspace
-            CustomerWorkspace
+            A workspace a partner owns: one of its customers.
 
         Examples
         --------
@@ -621,6 +652,7 @@ class AsyncPartnerClient:
         Parameters
         ----------
         workspace_id : str
+            The workspace's id, as `partner.listWorkspaces` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -666,10 +698,13 @@ class AsyncPartnerClient:
         Parameters
         ----------
         workspace_id : str
+            The workspace's id, as `partner.listWorkspaces` answers it.
 
         external_id : typing.Optional[str]
+            The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. Null removes it.
 
         name : typing.Optional[str]
+            The workspace's name, from 1 to 120 characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -677,7 +712,7 @@ class AsyncPartnerClient:
         Returns
         -------
         CustomerWorkspace
-            CustomerWorkspace
+            A workspace a partner owns: one of its customers.
 
         Examples
         --------
@@ -694,6 +729,7 @@ class AsyncPartnerClient:
         async def main() -> None:
             await client.partner.update_workspace(
                 workspace_id="workspaceId",
+                name="Harbour Coffee Roasters",
             )
 
 
@@ -719,12 +755,16 @@ class AsyncPartnerClient:
         Parameters
         ----------
         workspace_id : str
+            The workspace's id, as `partner.listWorkspaces` answers it.
 
         channel_id : str
+            The id of the channel to move, in that workspace.
 
         to_workspace_id : str
+            The id of the workspace the channel goes to, which the partner owns.
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -732,7 +772,7 @@ class AsyncPartnerClient:
         Returns
         -------
         MovedChannel
-            MovedChannel
+            A channel moved, and what it left behind.
 
         Examples
         --------
@@ -750,7 +790,7 @@ class AsyncPartnerClient:
             await client.partner.move_channel(
                 workspace_id="workspaceId",
                 channel_id="channelId",
-                to_workspace_id="toWorkspaceId",
+                to_workspace_id="3d6f9b2e-4a7c-4e1d-8f3b-5c7e9a1d3f6b",
             )
 
 

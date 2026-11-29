@@ -31,11 +31,17 @@ public final class NewCommentAnchorSelection {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The words the thread is about, as the post's text on the channel holds them: 1 to 500 characters.
+     */
     @JsonProperty("quote")
     public String getQuote() {
         return quote;
     }
 
+    /**
+     * @return Where the words start in the post's text on the channel, in UTF-16 code units from 0. The text must hold <code>quote</code> there.
+     */
     @JsonProperty("start")
     public int getStart() {
         return start;
@@ -71,12 +77,18 @@ public final class NewCommentAnchorSelection {
     }
 
     public interface QuoteStage {
+        /**
+         * <p>The words the thread is about, as the post's text on the channel holds them: 1 to 500 characters.</p>
+         */
         StartStage quote(@NotNull String quote);
 
         Builder from(NewCommentAnchorSelection other);
     }
 
     public interface StartStage {
+        /**
+         * <p>Where the words start in the post's text on the channel, in UTF-16 code units from 0. The text must hold <code>quote</code> there.</p>
+         */
         _FinalStage start(int start);
     }
 
@@ -105,6 +117,10 @@ public final class NewCommentAnchorSelection {
             return this;
         }
 
+        /**
+         * <p>The words the thread is about, as the post's text on the channel holds them: 1 to 500 characters.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("quote")
         public StartStage quote(@NotNull String quote) {
@@ -112,6 +128,10 @@ public final class NewCommentAnchorSelection {
             return this;
         }
 
+        /**
+         * <p>Where the words start in the post's text on the channel, in UTF-16 code units from 0. The text must hold <code>quote</code> there.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("start")
         public _FinalStage start(int start) {

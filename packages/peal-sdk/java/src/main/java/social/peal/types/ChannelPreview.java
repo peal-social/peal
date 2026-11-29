@@ -74,56 +74,89 @@ public final class ChannelPreview {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The channel's id, as <code>channels.list</code> answers it.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return How many hashtags it holds.
+     */
     @JsonProperty("hashtags")
     public LimitedCount getHashtags() {
         return hashtags;
     }
 
+    /**
+     * @return How many different links it holds.
+     */
     @JsonProperty("links")
     public LimitedCount getLinks() {
         return links;
     }
 
+    /**
+     * @return How many images and videos the channel receives with it.
+     */
     @JsonProperty("media")
     public LimitedCount getMedia() {
         return media;
     }
 
+    /**
+     * @return How many mentions it holds.
+     */
     @JsonProperty("mentions")
     public LimitedCount getMentions() {
         return mentions;
     }
 
+    /**
+     * @return The parts after the first, in order; none for a post alone. They are previewed whether or not the platform takes parts: where it takes none, <code>violations</code> holds <code>tooManyParts</code>.
+     */
     @JsonProperty("parts")
     public List<PartPreview> getParts() {
         return parts;
     }
 
+    /**
+     * @return The channel's platform.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return The text the channel receives for the first part: its override there, or the post's own, signatures included.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
     }
 
+    /**
+     * @return Its length against each of the platform's limits, one per limit: Bluesky counts graphemes and bytes. None where the format the options choose sends no text.
+     */
     @JsonProperty("textCounts")
     public List<TextCount> getTextCounts() {
         return textCounts;
     }
 
+    /**
+     * @return True when the post has text for the channel and its format (a story) goes out without it: a note, not a violation. Left out otherwise.
+     */
     @JsonProperty("textNotSent")
     public Optional<Boolean> getTextNotSent() {
         return textNotSent;
     }
 
+    /**
+     * @return Everything the platform, or the account, would refuse on this channel; a violation of a later part names it by <code>part</code>.
+     */
     @JsonProperty("violations")
     public List<ContentViolation> getViolations() {
         return violations;
@@ -180,32 +213,53 @@ public final class ChannelPreview {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         */
         HashtagsStage channelId(@NotNull String channelId);
 
         Builder from(ChannelPreview other);
     }
 
     public interface HashtagsStage {
+        /**
+         * <p>How many hashtags it holds.</p>
+         */
         LinksStage hashtags(@NotNull LimitedCount hashtags);
     }
 
     public interface LinksStage {
+        /**
+         * <p>How many different links it holds.</p>
+         */
         MediaStage links(@NotNull LimitedCount links);
     }
 
     public interface MediaStage {
+        /**
+         * <p>How many images and videos the channel receives with it.</p>
+         */
         MentionsStage media(@NotNull LimitedCount media);
     }
 
     public interface MentionsStage {
+        /**
+         * <p>How many mentions it holds.</p>
+         */
         PlatformStage mentions(@NotNull LimitedCount mentions);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The channel's platform.</p>
+         */
         TextStage platform(@NotNull Platform platform);
     }
 
     public interface TextStage {
+        /**
+         * <p>The text the channel receives for the first part: its override there, or the post's own, signatures included.</p>
+         */
         _FinalStage text(@NotNull String text);
     }
 
@@ -216,22 +270,34 @@ public final class ChannelPreview {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The parts after the first, in order; none for a post alone. They are previewed whether or not the platform takes parts: where it takes none, <code>violations</code> holds <code>tooManyParts</code>.</p>
+         */
         _FinalStage parts(List<PartPreview> parts);
 
         _FinalStage addParts(PartPreview parts);
 
         _FinalStage addAllParts(List<PartPreview> parts);
 
+        /**
+         * <p>Its length against each of the platform's limits, one per limit: Bluesky counts graphemes and bytes. None where the format the options choose sends no text.</p>
+         */
         _FinalStage textCounts(List<TextCount> textCounts);
 
         _FinalStage addTextCounts(TextCount textCounts);
 
         _FinalStage addAllTextCounts(List<TextCount> textCounts);
 
+        /**
+         * <p>True when the post has text for the channel and its format (a story) goes out without it: a note, not a violation. Left out otherwise.</p>
+         */
         _FinalStage textNotSent(Optional<Boolean> textNotSent);
 
         _FinalStage textNotSent(Boolean textNotSent);
 
+        /**
+         * <p>Everything the platform, or the account, would refuse on this channel; a violation of a later part names it by <code>part</code>.</p>
+         */
         _FinalStage violations(List<ContentViolation> violations);
 
         _FinalStage addViolations(ContentViolation violations);
@@ -291,6 +357,10 @@ public final class ChannelPreview {
             return this;
         }
 
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public HashtagsStage channelId(@NotNull String channelId) {
@@ -298,6 +368,10 @@ public final class ChannelPreview {
             return this;
         }
 
+        /**
+         * <p>How many hashtags it holds.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("hashtags")
         public LinksStage hashtags(@NotNull LimitedCount hashtags) {
@@ -305,6 +379,10 @@ public final class ChannelPreview {
             return this;
         }
 
+        /**
+         * <p>How many different links it holds.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("links")
         public MediaStage links(@NotNull LimitedCount links) {
@@ -312,6 +390,10 @@ public final class ChannelPreview {
             return this;
         }
 
+        /**
+         * <p>How many images and videos the channel receives with it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("media")
         public MentionsStage media(@NotNull LimitedCount media) {
@@ -319,6 +401,10 @@ public final class ChannelPreview {
             return this;
         }
 
+        /**
+         * <p>How many mentions it holds.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("mentions")
         public PlatformStage mentions(@NotNull LimitedCount mentions) {
@@ -326,6 +412,10 @@ public final class ChannelPreview {
             return this;
         }
 
+        /**
+         * <p>The channel's platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public TextStage platform(@NotNull Platform platform) {
@@ -333,6 +423,10 @@ public final class ChannelPreview {
             return this;
         }
 
+        /**
+         * <p>The text the channel receives for the first part: its override there, or the post's own, signatures included.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -340,6 +434,10 @@ public final class ChannelPreview {
             return this;
         }
 
+        /**
+         * <p>Everything the platform, or the account, would refuse on this channel; a violation of a later part names it by <code>part</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllViolations(List<ContentViolation> violations) {
             if (violations != null) {
@@ -348,12 +446,19 @@ public final class ChannelPreview {
             return this;
         }
 
+        /**
+         * <p>Everything the platform, or the account, would refuse on this channel; a violation of a later part names it by <code>part</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addViolations(ContentViolation violations) {
             this.violations.add(violations);
             return this;
         }
 
+        /**
+         * <p>Everything the platform, or the account, would refuse on this channel; a violation of a later part names it by <code>part</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "violations", nulls = Nulls.SKIP)
         public _FinalStage violations(List<ContentViolation> violations) {
@@ -364,12 +469,19 @@ public final class ChannelPreview {
             return this;
         }
 
+        /**
+         * <p>True when the post has text for the channel and its format (a story) goes out without it: a note, not a violation. Left out otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage textNotSent(Boolean textNotSent) {
             this.textNotSent = Optional.ofNullable(textNotSent);
             return this;
         }
 
+        /**
+         * <p>True when the post has text for the channel and its format (a story) goes out without it: a note, not a violation. Left out otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "textNotSent", nulls = Nulls.SKIP)
         public _FinalStage textNotSent(Optional<Boolean> textNotSent) {
@@ -377,6 +489,10 @@ public final class ChannelPreview {
             return this;
         }
 
+        /**
+         * <p>Its length against each of the platform's limits, one per limit: Bluesky counts graphemes and bytes. None where the format the options choose sends no text.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllTextCounts(List<TextCount> textCounts) {
             if (textCounts != null) {
@@ -385,12 +501,19 @@ public final class ChannelPreview {
             return this;
         }
 
+        /**
+         * <p>Its length against each of the platform's limits, one per limit: Bluesky counts graphemes and bytes. None where the format the options choose sends no text.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addTextCounts(TextCount textCounts) {
             this.textCounts.add(textCounts);
             return this;
         }
 
+        /**
+         * <p>Its length against each of the platform's limits, one per limit: Bluesky counts graphemes and bytes. None where the format the options choose sends no text.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "textCounts", nulls = Nulls.SKIP)
         public _FinalStage textCounts(List<TextCount> textCounts) {
@@ -401,6 +524,10 @@ public final class ChannelPreview {
             return this;
         }
 
+        /**
+         * <p>The parts after the first, in order; none for a post alone. They are previewed whether or not the platform takes parts: where it takes none, <code>violations</code> holds <code>tooManyParts</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllParts(List<PartPreview> parts) {
             if (parts != null) {
@@ -409,12 +536,19 @@ public final class ChannelPreview {
             return this;
         }
 
+        /**
+         * <p>The parts after the first, in order; none for a post alone. They are previewed whether or not the platform takes parts: where it takes none, <code>violations</code> holds <code>tooManyParts</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addParts(PartPreview parts) {
             this.parts.add(parts);
             return this;
         }
 
+        /**
+         * <p>The parts after the first, in order; none for a post alone. They are previewed whether or not the platform takes parts: where it takes none, <code>violations</code> holds <code>tooManyParts</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "parts", nulls = Nulls.SKIP)
         public _FinalStage parts(List<PartPreview> parts) {

@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A feed just added, and how many items it already held.
+ */
 export interface CreatedFeed {
+    /** The feed just added. */
     feed: Peal.Feed;
+    /** How many items the feed held when it was added. Peal records them as seen and never makes posts from them. */
     seen: number;
 }

@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A boost with the journal of the requests Peal sent the ad network for it.
+ */
 export interface BoostDetail {
+    /** The boost. */
     boost: Peal.Boost;
+    /** The requests Peal sent the network for it, oldest first. */
     steps: Peal.BoostStep[];
 }

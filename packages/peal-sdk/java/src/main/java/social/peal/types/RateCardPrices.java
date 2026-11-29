@@ -28,6 +28,9 @@ public final class RateCardPrices {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The prices in US dollars.
+     */
     @JsonProperty("usd")
     public Prices getUsd() {
         return usd;
@@ -63,6 +66,9 @@ public final class RateCardPrices {
     }
 
     public interface UsdStage {
+        /**
+         * <p>The prices in US dollars.</p>
+         */
         _FinalStage usd(@NotNull Prices usd);
 
         Builder from(RateCardPrices other);
@@ -90,6 +96,10 @@ public final class RateCardPrices {
             return this;
         }
 
+        /**
+         * <p>The prices in US dollars.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("usd")
         public _FinalStage usd(@NotNull Prices usd) {

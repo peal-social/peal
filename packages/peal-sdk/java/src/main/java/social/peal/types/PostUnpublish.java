@@ -36,11 +36,17 @@ public final class PostUnpublish {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The change made on each channel where it can be unpublished.
+     */
     @JsonProperty("changes")
     public List<LivePostChange> getChanges() {
         return changes;
     }
 
+    /**
+     * @return The channels where it cannot be, each with why.
+     */
     @JsonProperty("refused")
     public List<LivePostRefusedTarget> getRefused() {
         return refused;
@@ -91,6 +97,9 @@ public final class PostUnpublish {
             return this;
         }
 
+        /**
+         * <p>The change made on each channel where it can be unpublished.</p>
+         */
         @JsonSetter(value = "changes", nulls = Nulls.SKIP)
         public Builder changes(List<LivePostChange> changes) {
             this.changes.clear();
@@ -112,6 +121,9 @@ public final class PostUnpublish {
             return this;
         }
 
+        /**
+         * <p>The channels where it cannot be, each with why.</p>
+         */
         @JsonSetter(value = "refused", nulls = Nulls.SKIP)
         public Builder refused(List<LivePostRefusedTarget> refused) {
             this.refused.clear();

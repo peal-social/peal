@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * How a post was created or scheduled: through what, and which one.
+ */
 export interface PostOrigin {
+    /** The API key's id (`apiKey`) or the OAuth client's (`application`). Null for `web`. */
     id: string | null;
+    /** What the key or the application was called at the time. Null when it had no name, and for `web`. */
     name: string | null;
+    /** What the request came through. */
     via: Peal.PostOriginVia;
 }

@@ -31,11 +31,17 @@ public final class CreatedApiKey {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The key, as listed.
+     */
     @JsonProperty("apiKey")
     public ApiKey getApiKey() {
         return apiKey;
     }
 
+    /**
+     * @return The secret, shown this once: send it as <code>Authorization: Bearer &lt;key&gt;</code>.
+     */
     @JsonProperty("key")
     public String getKey() {
         return key;
@@ -71,12 +77,18 @@ public final class CreatedApiKey {
     }
 
     public interface ApiKeyStage {
+        /**
+         * <p>The key, as listed.</p>
+         */
         KeyStage apiKey(@NotNull ApiKey apiKey);
 
         Builder from(CreatedApiKey other);
     }
 
     public interface KeyStage {
+        /**
+         * <p>The secret, shown this once: send it as <code>Authorization: Bearer &lt;key&gt;</code>.</p>
+         */
         _FinalStage key(@NotNull String key);
     }
 
@@ -105,6 +117,10 @@ public final class CreatedApiKey {
             return this;
         }
 
+        /**
+         * <p>The key, as listed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("apiKey")
         public KeyStage apiKey(@NotNull ApiKey apiKey) {
@@ -112,6 +128,10 @@ public final class CreatedApiKey {
             return this;
         }
 
+        /**
+         * <p>The secret, shown this once: send it as <code>Authorization: Bearer &lt;key&gt;</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("key")
         public _FinalStage key(@NotNull String key) {

@@ -2,6 +2,9 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What the assistant offers, for the person to accept or discard: a `text` that replaces the post's, or `hashtags` to add to it. Nothing of it is saved.
+ */
 export type Suggestion = 
     | Peal.Suggestion.Text
     | Peal.Suggestion.Hashtags;

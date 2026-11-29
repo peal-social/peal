@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// The graduated ladder of connected accounts, from a billing account's first.
+/// </summary>
 [Serializable]
 public record PricesAccounts : IJsonOnDeserialized
 {
@@ -11,6 +14,9 @@ public record PricesAccounts : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The ladder's bands, from the first account.
+    /// </summary>
     [JsonPropertyName("bands")]
     public IEnumerable<AccountBand> Bands { get; set; } = new List<AccountBand>();
 

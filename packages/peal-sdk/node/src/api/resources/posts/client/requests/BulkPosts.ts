@@ -6,25 +6,75 @@ import * as Peal from "../../../../index.js";
  * @example
  *     {
  *         posts: [{
- *                 channelIds: ["channelIds"],
+ *                 channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
  *                 content: {
+ *                     followUps: [{
+ *                             delaySeconds: 1,
+ *                             media: [{
+ *                                     altText: "altText",
+ *                                     mediaId: "mediaId"
+ *                                 }],
+ *                             overrides: [{
+ *                                     channelId: "channelId",
+ *                                     text: "text"
+ *                                 }],
+ *                             text: "text"
+ *                         }],
  *                     media: [{
- *                             altText: "altText",
- *                             mediaId: "mediaId"
+ *                             altText: "A cup of coffee on a wooden counter",
+ *                             mediaId: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
  *                         }],
  *                     overrides: [{
  *                             channelId: "channelId",
  *                             text: "text"
  *                         }],
- *                     text: "text"
+ *                     text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
  *                 },
+ *                 tagIds: ["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"],
  *                 when: {
- *                     _tag: "now"
- *                 }
+ *                     _tag: "at",
+ *                     at: "2024-01-15T09:30:00Z",
+ *                     timeZone: "timeZone"
+ *                 },
+ *                 idempotencyKey: "winter-blend-friday"
+ *             }, {
+ *                 channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
+ *                 content: {
+ *                     followUps: [{
+ *                             delaySeconds: 1,
+ *                             media: [{
+ *                                     altText: "altText",
+ *                                     mediaId: "mediaId"
+ *                                 }],
+ *                             overrides: [{
+ *                                     channelId: "channelId",
+ *                                     text: "text"
+ *                                 }],
+ *                             text: "text"
+ *                         }],
+ *                     media: [{
+ *                             altText: "A cup of coffee on a wooden counter",
+ *                             mediaId: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
+ *                         }],
+ *                     overrides: [{
+ *                             channelId: "channelId",
+ *                             text: "text"
+ *                         }],
+ *                     text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
+ *                 },
+ *                 tagIds: ["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"],
+ *                 when: {
+ *                     _tag: "at",
+ *                     at: "2024-01-15T09:30:00Z",
+ *                     timeZone: "timeZone"
+ *                 },
+ *                 idempotencyKey: "winter-blend-saturday"
  *             }]
  *     }
  */
 export interface BulkPosts {
+    /** Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made. */
     "idempotency-key"?: string;
+    /** The posts to create, 1 to 50, taken in order. */
     posts: Peal.BulkPost[];
 }

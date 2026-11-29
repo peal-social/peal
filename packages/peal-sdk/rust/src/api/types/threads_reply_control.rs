@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Who may reply to a Threads post: everyone, the accounts the author follows, the accounts the post mentions, the author of the post replied to, or the author's followers.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ThreadsReplyControl {

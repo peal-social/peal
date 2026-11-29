@@ -6,13 +6,20 @@ import * as Peal from "../../../../index.js";
  * @example
  *     {
  *         channelId: "channelId",
- *         timeZone: "timeZone"
+ *         from: "2026-11-29",
+ *         timeZone: "timeZone",
+ *         to: "2026-11-29"
  *     }
  */
 export interface ChannelAnalyticsRequest {
+    /** The channel's id, as `channels.list` answers it. */
     channelId: string;
+    /** The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`. */
     days?: string;
+    /** The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included. */
     from?: Peal.CalendarDay;
+    /** The IANA time zone the days run in, such as Europe/Paris. */
     timeZone: string;
+    /** The range's last day, YYYY-MM-DD, included. */
     to?: Peal.CalendarDay;
 }

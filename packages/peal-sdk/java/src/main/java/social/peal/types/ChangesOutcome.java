@@ -31,11 +31,17 @@ public final class ChangesOutcome {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The approval request, now <code>changesRequested</code>.
+     */
     @JsonProperty("approval")
     public ApprovalRequest getApproval() {
         return approval;
     }
 
+    /**
+     * @return The comment that says what to change.
+     */
     @JsonProperty("comment")
     public ReviewComment getComment() {
         return comment;
@@ -71,12 +77,18 @@ public final class ChangesOutcome {
     }
 
     public interface ApprovalStage {
+        /**
+         * <p>The approval request, now <code>changesRequested</code>.</p>
+         */
         CommentStage approval(@NotNull ApprovalRequest approval);
 
         Builder from(ChangesOutcome other);
     }
 
     public interface CommentStage {
+        /**
+         * <p>The comment that says what to change.</p>
+         */
         _FinalStage comment(@NotNull ReviewComment comment);
     }
 
@@ -105,6 +117,10 @@ public final class ChangesOutcome {
             return this;
         }
 
+        /**
+         * <p>The approval request, now <code>changesRequested</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("approval")
         public CommentStage approval(@NotNull ApprovalRequest approval) {
@@ -112,6 +128,10 @@ public final class ChangesOutcome {
             return this;
         }
 
+        /**
+         * <p>The comment that says what to change.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("comment")
         public _FinalStage comment(@NotNull ReviewComment comment) {

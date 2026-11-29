@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where an approval request stands. `pending`: it waits for a decision. `approved`. `changesRequested`: the post went back to draft. `withdrawn`: the post stopped waiting though nobody decided (taken back to draft, cancelled, or scheduled by someone who may).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ApprovalStatus {

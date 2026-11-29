@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A conversation whole: a page of its messages, those sent from Peal, what its channel can do, and whether the
+    # account may answer.
     class InboxConversationDetail < Internal::Types::Model
       field :abilities, -> { Peal::Types::InboxMessageAbilities }, optional: false, nullable: false
 

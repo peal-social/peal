@@ -10,19 +10,52 @@ from .meter_terms import MeterTerms
 
 
 class RateCardMeters(UniversalBaseModel):
+    """
+    Each meter's allowances and ceiling.
+    """
+
     assistant_images: typing_extensions.Annotated[
-        MeterTerms, FieldMetadata(alias="assistantImages"), pydantic.Field(alias="assistantImages")
+        MeterTerms,
+        FieldMetadata(alias="assistantImages"),
+        pydantic.Field(alias="assistantImages", description="The terms of the writing assistant's images."),
     ]
+    """
+    The terms of the writing assistant's images.
+    """
+
     assistant_requests: typing_extensions.Annotated[
-        MeterTerms, FieldMetadata(alias="assistantRequests"), pydantic.Field(alias="assistantRequests")
+        MeterTerms,
+        FieldMetadata(alias="assistantRequests"),
+        pydantic.Field(alias="assistantRequests", description="The terms of the writing assistant's requests."),
     ]
+    """
+    The terms of the writing assistant's requests.
+    """
+
     managed_ads: typing_extensions.Annotated[
-        MeterTerms, FieldMetadata(alias="managedAds"), pydantic.Field(alias="managedAds")
+        MeterTerms,
+        FieldMetadata(alias="managedAds"),
+        pydantic.Field(alias="managedAds", description="The terms of managed ads."),
     ]
+    """
+    The terms of managed ads.
+    """
+
     outbound_messages: typing_extensions.Annotated[
-        MeterTerms, FieldMetadata(alias="outboundMessages"), pydantic.Field(alias="outboundMessages")
+        MeterTerms,
+        FieldMetadata(alias="outboundMessages"),
+        pydantic.Field(alias="outboundMessages", description="The terms of inbox messages sent."),
     ]
-    x_api: typing_extensions.Annotated[MeterTerms, FieldMetadata(alias="xApi"), pydantic.Field(alias="xApi")]
+    """
+    The terms of inbox messages sent.
+    """
+
+    x_api: typing_extensions.Annotated[
+        MeterTerms, FieldMetadata(alias="xApi"), pydantic.Field(alias="xApi", description="The terms of X's API calls.")
+    ]
+    """
+    The terms of X's API calls.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

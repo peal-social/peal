@@ -87,6 +87,10 @@ impl ConnectLinksClient {
     ///         .connect_links
     ///         .create(
     ///             &NewConnectLink {
+    ///                 expires_in_hours: Some(72),
+    ///                 locale: Some(ConnectLinkLocale::En),
+    ///                 platforms: Some(vec![Platform::Instagram, Platform::Facebook]),
+    ///                 return_url: Some("https://app.example.com/settings/social".to_string()),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -122,6 +126,7 @@ impl ConnectLinksClient {
     ///
     /// # Arguments
     ///
+    /// * `link_id` - The connect link's id, as `channels.connectLinks.create` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -174,6 +179,7 @@ impl ConnectLinksClient {
     ///
     /// # Arguments
     ///
+    /// * `link_id` - The connect link's id, as `channels.connectLinks.create` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

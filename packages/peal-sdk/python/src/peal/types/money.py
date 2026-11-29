@@ -7,8 +7,19 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class Money(UniversalBaseModel):
-    amount: int
-    currency: str
+    """
+    An amount of money, in the currency's smallest unit (cents).
+    """
+
+    amount: int = pydantic.Field()
+    """
+    The amount, in the currency's smallest unit (cents).
+    """
+
+    currency: str = pydantic.Field()
+    """
+    The currency, as an ISO 4217 code (`usd`).
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

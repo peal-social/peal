@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * A cell of a CSV row that cannot be read, and why.
+ */
 class ImportCellProblem extends JsonSerializableType
 {
     /**
-     * @var value-of<ImportColumn> $column
+     * @var value-of<ImportColumn> $column The cell's column.
      */
     #[JsonProperty('column')]
     public string $column;
 
     /**
-     * @var value-of<ImportCellProblemProblem> $problem
+     * @var value-of<ImportCellProblemProblem> $problem `missing`: the row needs the cell, and it is empty. `invalid`: what it holds is not valid for its column.
      */
     #[JsonProperty('problem')]
     public string $problem;

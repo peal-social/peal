@@ -35,11 +35,17 @@ public final class RecyclingVariant {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The post's texts by channel, in place of the source's. The media, the later parts and the options stay the source's. None when left out.
+     */
     @JsonProperty("overrides")
     public Optional<List<TextOverride>> getOverrides() {
         return overrides;
     }
 
+    /**
+     * @return The text the post says in place of the source's first part. 65536 characters at most.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -75,6 +81,9 @@ public final class RecyclingVariant {
     }
 
     public interface TextStage {
+        /**
+         * <p>The text the post says in place of the source's first part. 65536 characters at most.</p>
+         */
         _FinalStage text(@NotNull String text);
 
         Builder from(RecyclingVariant other);
@@ -87,6 +96,9 @@ public final class RecyclingVariant {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The post's texts by channel, in place of the source's. The media, the later parts and the options stay the source's. None when left out.</p>
+         */
         _FinalStage overrides(Optional<List<TextOverride>> overrides);
 
         _FinalStage overrides(List<TextOverride> overrides);
@@ -109,6 +121,10 @@ public final class RecyclingVariant {
             return this;
         }
 
+        /**
+         * <p>The text the post says in place of the source's first part. 65536 characters at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -116,12 +132,19 @@ public final class RecyclingVariant {
             return this;
         }
 
+        /**
+         * <p>The post's texts by channel, in place of the source's. The media, the later parts and the options stay the source's. None when left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage overrides(List<TextOverride> overrides) {
             this.overrides = Optional.ofNullable(overrides);
             return this;
         }
 
+        /**
+         * <p>The post's texts by channel, in place of the source's. The media, the later parts and the options stay the source's. None when left out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "overrides", nulls = Nulls.SKIP)
         public _FinalStage overrides(Optional<List<TextOverride>> overrides) {

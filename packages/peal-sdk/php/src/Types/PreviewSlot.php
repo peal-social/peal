@@ -3,25 +3,30 @@
 namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
+use DateTime;
 use Peal\Core\Json\JsonProperty;
+use Peal\Core\Types\Date;
 
+/**
+ * A coming slot of a queue, and the post that holds it, if one does.
+ */
 class PreviewSlot extends JsonSerializableType
 {
     /**
-     * @var string $at
+     * @var DateTime $at When the slot comes, in UTC (ISO 8601).
      */
-    #[JsonProperty('at')]
-    public string $at;
+    #[JsonProperty('at'), Date(Date::TYPE_DATETIME)]
+    public DateTime $at;
 
     /**
-     * @var ?string $postId
+     * @var ?string $postId The id of the post that holds the slot. Null while it is free.
      */
     #[JsonProperty('postId')]
     public ?string $postId;
 
     /**
      * @param array{
-     *   at: string,
+     *   at: DateTime,
      *   postId?: ?string,
      * } $values
      */

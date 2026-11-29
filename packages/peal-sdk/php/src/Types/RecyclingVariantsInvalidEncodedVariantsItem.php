@@ -9,13 +9,13 @@ use Peal\Core\Types\ArrayType;
 class RecyclingVariantsInvalidEncodedVariantsItem extends JsonSerializableType
 {
     /**
-     * @var int $variant
+     * @var int $variant The variant's place in the list, from 1.
      */
     #[JsonProperty('variant')]
     public int $variant;
 
     /**
-     * @var array<ContentViolation> $violations
+     * @var array<ContentViolation> $violations Every rule the post breaks with this variant, as scheduling it would answer them.
      */
     #[JsonProperty('violations'), ArrayType([ContentViolation::class])]
     public array $violations;

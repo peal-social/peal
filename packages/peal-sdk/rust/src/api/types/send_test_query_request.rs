@@ -3,6 +3,7 @@ pub use crate::prelude::*;
 /// Query parameters for sendTest
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct SendTestQueryRequest {
+    /// Send a sample of this event type in place of `webhook.test`.
     #[serde(rename = "eventType")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_type: Option<SubscribableWebhookEventType>,

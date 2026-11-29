@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// A tag's colour: the name of a colour in the palette, which each client draws with its own theme.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TagColour {

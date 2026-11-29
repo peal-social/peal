@@ -31,11 +31,17 @@ public final class PlatformPosts {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The platform.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return How many posts went out on it.
+     */
     @JsonProperty("posts")
     public int getPosts() {
         return posts;
@@ -71,12 +77,18 @@ public final class PlatformPosts {
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The platform.</p>
+         */
         PostsStage platform(@NotNull Platform platform);
 
         Builder from(PlatformPosts other);
     }
 
     public interface PostsStage {
+        /**
+         * <p>How many posts went out on it.</p>
+         */
         _FinalStage posts(int posts);
     }
 
@@ -105,6 +117,10 @@ public final class PlatformPosts {
             return this;
         }
 
+        /**
+         * <p>The platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public PostsStage platform(@NotNull Platform platform) {
@@ -112,6 +128,10 @@ public final class PlatformPosts {
             return this;
         }
 
+        /**
+         * <p>How many posts went out on it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("posts")
         public _FinalStage posts(int posts) {

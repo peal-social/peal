@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// The shape of an image or a video the assistant makes: `square`, `landscape` (wider than tall) or `portrait` (taller than wide).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ImageAspect {

@@ -3,22 +3,33 @@ pub use crate::prelude::*;
 /// Query parameters for searchDeliveries
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct SearchDeliveriesQueryRequest {
+    /// The `nextCursor` of the page before, for the next page. The first page when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
+    /// How many deliveries to answer, from 1 to 100. 30 when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<String>,
+    /// Only the deliveries of this event type.
     #[serde(rename = "eventType")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_type: Option<WebhookEventType>,
+    /// Only the deliveries in this status.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<WebhookDeliveryStatus>,
+    /// Only the deliveries to this endpoint.
     #[serde(rename = "endpointId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub endpoint_id: Option<String>,
+    /// Only the deliveries made at or after this instant, in UTC (ISO 8601).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub since: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub since: Option<DateTime<FixedOffset>>,
+    /// Only the deliveries made before this instant, in UTC (ISO 8601).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub until: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub until: Option<DateTime<FixedOffset>>,
 }
 
 impl SearchDeliveriesQueryRequest {
@@ -35,8 +46,8 @@ pub struct SearchDeliveriesQueryRequestBuilder {
     event_type: Option<WebhookEventType>,
     status: Option<WebhookDeliveryStatus>,
     endpoint_id: Option<String>,
-    since: Option<String>,
-    until: Option<String>,
+    since: Option<DateTime<FixedOffset>>,
+    until: Option<DateTime<FixedOffset>>,
 }
 
 impl SearchDeliveriesQueryRequestBuilder {
@@ -65,13 +76,13 @@ impl SearchDeliveriesQueryRequestBuilder {
         self
     }
 
-    pub fn since(mut self, value: impl Into<String>) -> Self {
-        self.since = Some(value.into());
+    pub fn since(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.since = Some(value);
         self
     }
 
-    pub fn until(mut self, value: impl Into<String>) -> Self {
-        self.until = Some(value.into());
+    pub fn until(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.until = Some(value);
         self
     }
 

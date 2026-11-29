@@ -4,9 +4,10 @@ require_relative "../../peal"
 
 module Peal
   module Types
-    # How a post goes out on a Bluesky account. Scheduling needs none of them; `replies` limited needs one of
-    # `replyFollowers`, `replyFollowing` and `replyMentioned`, and the two gates (`replies`, `disableQuotes`) a channel
-    # connected since Peal asks for their scopes.
+    # How a post goes out on a Bluesky account: its record's text is the post's text. Who may reply is the thread's; the
+    # others apply to every part. Scheduling needs none of them; `replies` `limited` needs one of `replyFollowers`,
+    # `replyFollowing` and `replyMentioned`, and the two gates (`replies`, `disableQuotes`) a channel connected since
+    # Peal asks for their scopes.
     class BlueskyOptions < Internal::Types::Model
       field :content_label, -> { Peal::Types::BlueskyContentLabel }, optional: true, nullable: false, api_name: "contentLabel"
 

@@ -9,8 +9,19 @@ from .weekday import Weekday
 
 
 class QueueSlot(UniversalBaseModel):
-    day: Weekday
-    time: SlotTime
+    """
+    A time of the queue's week: a weekday and a wall-clock time.
+    """
+
+    day: Weekday = pydantic.Field()
+    """
+    The slot's day.
+    """
+
+    time: SlotTime = pydantic.Field()
+    """
+    The slot's time of day, on the clock of the queue's time zone. A time daylight saving skips moves to the moment the clocks jump, and a time it repeats happens once.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

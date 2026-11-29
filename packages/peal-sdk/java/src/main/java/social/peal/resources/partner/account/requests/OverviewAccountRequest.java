@@ -33,11 +33,17 @@ public final class OverviewAccountRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The <code>next</code> of the page before, as it was answered, for the next page. The first page when left out.
+     */
     @JsonProperty("before")
     public Optional<String> getBefore() {
         return before;
     }
 
+    /**
+     * @return How many workspaces to answer, from 1 to 100. 50 when left out.
+     */
     @JsonProperty("limit")
     public Optional<String> getLimit() {
         return limit;
@@ -88,6 +94,9 @@ public final class OverviewAccountRequest {
             return this;
         }
 
+        /**
+         * <p>The <code>next</code> of the page before, as it was answered, for the next page. The first page when left out.</p>
+         */
         @JsonSetter(value = "before", nulls = Nulls.SKIP)
         public Builder before(Optional<String> before) {
             this.before = before;
@@ -99,6 +108,9 @@ public final class OverviewAccountRequest {
             return this;
         }
 
+        /**
+         * <p>How many workspaces to answer, from 1 to 100. 50 when left out.</p>
+         */
         @JsonSetter(value = "limit", nulls = Nulls.SKIP)
         public Builder limit(Optional<String> limit) {
             this.limit = limit;

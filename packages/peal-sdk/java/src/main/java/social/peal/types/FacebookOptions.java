@@ -33,11 +33,17 @@ public final class FacebookOptions {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return <code>story</code>: one image or video, shown for 24 hours, sent without the post's text. <code>reel</code>: one vertical video. A feed post when left out or <code>feed</code>.
+     */
     @JsonProperty("format")
     public Optional<FacebookFormat> getFormat() {
         return format;
     }
 
+    /**
+     * @return A video's title, on one line, 255 characters at most: for a post of a video or a reel only.
+     */
     @JsonProperty("videoTitle")
     public Optional<String> getVideoTitle() {
         return videoTitle;
@@ -88,6 +94,9 @@ public final class FacebookOptions {
             return this;
         }
 
+        /**
+         * <p><code>story</code>: one image or video, shown for 24 hours, sent without the post's text. <code>reel</code>: one vertical video. A feed post when left out or <code>feed</code>.</p>
+         */
         @JsonSetter(value = "format", nulls = Nulls.SKIP)
         public Builder format(Optional<FacebookFormat> format) {
             this.format = format;
@@ -99,6 +108,9 @@ public final class FacebookOptions {
             return this;
         }
 
+        /**
+         * <p>A video's title, on one line, 255 characters at most: for a post of a video or a reel only.</p>
+         */
         @JsonSetter(value = "videoTitle", nulls = Nulls.SKIP)
         public Builder videoTitle(Optional<String> videoTitle) {
             this.videoTitle = videoTitle;

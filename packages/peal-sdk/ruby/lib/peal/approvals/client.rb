@@ -63,7 +63,7 @@ module Peal
       # @option request_options [Integer] :timeout_in_seconds
       #
       # @example
-      #   client.approvals.update_settings(approval_policy: "never")
+      #   client.approvals.update_settings(approval_policy: "contributorsAndApplications")
       #
       # @return [Peal::Types::ReviewSettings]
       def update_settings(request_options: {}, **params)
@@ -190,7 +190,14 @@ module Peal
       # @example
       #   client.approvals.comment(
       #     post_id: "postId",
-      #     text: "text"
+      #     anchor: {
+      #       channelId: "019a4c20-3d1e-7a42-8b6f-2c9d4e7a1b05",
+      #       selection: {
+      #         quote: "winter blend",
+      #         start: 8
+      #       }
+      #     },
+      #     text: "Can we say which days it is on sale?"
       #   )
       #
       # @return [Peal::Types::ReviewComment]
@@ -300,8 +307,8 @@ module Peal
       # @example
       #   client.approvals.approve(
       #     post_id: "postId",
-      #     approval_id: "approvalId",
-      #     subject_hash: "subjectHash"
+      #     approval_id: "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+      #     subject_hash: "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e"
       #   )
       #
       # @return [Peal::Types::ApprovalOutcome]
@@ -353,9 +360,9 @@ module Peal
       # @example
       #   client.approvals.request_changes(
       #     post_id: "postId",
-      #     approval_id: "approvalId",
-      #     subject_hash: "subjectHash",
-      #     comment: "comment"
+      #     approval_id: "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+      #     subject_hash: "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e",
+      #     comment: "Please add the opening hours to the last line."
       #   )
       #
       # @return [Peal::Types::ChangesOutcome]
@@ -453,7 +460,8 @@ module Peal
       # @example
       #   client.approvals.create_link(
       #     post_id: "postId",
-      #     access: "view"
+      #     access: "comment",
+      #     expires_in_hours: 336
       #   )
       #
       # @return [Peal::Types::CreatedReviewLink]

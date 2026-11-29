@@ -35,11 +35,17 @@ public final class AccountBand {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What each account of the band costs a month, in cents excluding tax.
+     */
     @JsonProperty("monthly")
     public int getMonthly() {
         return monthly;
     }
 
+    /**
+     * @return The last account the band holds, counted from a billing account's first. Null for no end.
+     */
     @JsonIgnore
     public Optional<Integer> getUpTo() {
         if (upTo == null) {
@@ -84,6 +90,9 @@ public final class AccountBand {
     }
 
     public interface MonthlyStage {
+        /**
+         * <p>What each account of the band costs a month, in cents excluding tax.</p>
+         */
         _FinalStage monthly(int monthly);
 
         Builder from(AccountBand other);
@@ -96,6 +105,9 @@ public final class AccountBand {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The last account the band holds, counted from a billing account's first. Null for no end.</p>
+         */
         _FinalStage upTo(Optional<Integer> upTo);
 
         _FinalStage upTo(Integer upTo);
@@ -120,6 +132,10 @@ public final class AccountBand {
             return this;
         }
 
+        /**
+         * <p>What each account of the band costs a month, in cents excluding tax.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("monthly")
         public _FinalStage monthly(int monthly) {
@@ -127,6 +143,10 @@ public final class AccountBand {
             return this;
         }
 
+        /**
+         * <p>The last account the band holds, counted from a billing account's first. Null for no end.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage upTo(Nullable<Integer> upTo) {
             if (upTo.isNull()) {
@@ -139,12 +159,19 @@ public final class AccountBand {
             return this;
         }
 
+        /**
+         * <p>The last account the band holds, counted from a billing account's first. Null for no end.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage upTo(Integer upTo) {
             this.upTo = Optional.ofNullable(upTo);
             return this;
         }
 
+        /**
+         * <p>The last account the band holds, counted from a billing account's first. Null for no end.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "upTo", nulls = Nulls.SKIP)
         public _FinalStage upTo(Optional<Integer> upTo) {

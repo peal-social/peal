@@ -50,21 +50,33 @@ public final class AssistantTranscriptionsStatus {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether the workspace makes transcripts: a provider and a model are chosen for <code>transcription</code>, and its key can be read. Clients hide them otherwise.
+     */
     @JsonProperty("available")
     public boolean getAvailable() {
         return available;
     }
 
+    /**
+     * @return How many the workspace may ask for each UTC day.
+     */
     @JsonProperty("dailyLimit")
     public int getDailyLimit() {
         return dailyLimit;
     }
 
+    /**
+     * @return The largest file a transcript is made of, in bytes.
+     */
     @JsonProperty("maxBytes")
     public int getMaxBytes() {
         return maxBytes;
     }
 
+    /**
+     * @return The provider chosen for transcripts, or null when none is.
+     */
     @JsonIgnore
     public Optional<AiProvider> getProvider() {
         if (provider == null) {
@@ -73,6 +85,9 @@ public final class AssistantTranscriptionsStatus {
         return provider;
     }
 
+    /**
+     * @return How many the workspace may still ask for today. Midnight UTC starts the count again.
+     */
     @JsonProperty("remaining")
     public int getRemaining() {
         return remaining;
@@ -118,20 +133,32 @@ public final class AssistantTranscriptionsStatus {
     }
 
     public interface AvailableStage {
+        /**
+         * <p>Whether the workspace makes transcripts: a provider and a model are chosen for <code>transcription</code>, and its key can be read. Clients hide them otherwise.</p>
+         */
         DailyLimitStage available(boolean available);
 
         Builder from(AssistantTranscriptionsStatus other);
     }
 
     public interface DailyLimitStage {
+        /**
+         * <p>How many the workspace may ask for each UTC day.</p>
+         */
         MaxBytesStage dailyLimit(int dailyLimit);
     }
 
     public interface MaxBytesStage {
+        /**
+         * <p>The largest file a transcript is made of, in bytes.</p>
+         */
         RemainingStage maxBytes(int maxBytes);
     }
 
     public interface RemainingStage {
+        /**
+         * <p>How many the workspace may still ask for today. Midnight UTC starts the count again.</p>
+         */
         _FinalStage remaining(int remaining);
     }
 
@@ -142,6 +169,9 @@ public final class AssistantTranscriptionsStatus {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The provider chosen for transcripts, or null when none is.</p>
+         */
         _FinalStage provider(Optional<AiProvider> provider);
 
         _FinalStage provider(AiProvider provider);
@@ -176,6 +206,10 @@ public final class AssistantTranscriptionsStatus {
             return this;
         }
 
+        /**
+         * <p>Whether the workspace makes transcripts: a provider and a model are chosen for <code>transcription</code>, and its key can be read. Clients hide them otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("available")
         public DailyLimitStage available(boolean available) {
@@ -183,6 +217,10 @@ public final class AssistantTranscriptionsStatus {
             return this;
         }
 
+        /**
+         * <p>How many the workspace may ask for each UTC day.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("dailyLimit")
         public MaxBytesStage dailyLimit(int dailyLimit) {
@@ -190,6 +228,10 @@ public final class AssistantTranscriptionsStatus {
             return this;
         }
 
+        /**
+         * <p>The largest file a transcript is made of, in bytes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maxBytes")
         public RemainingStage maxBytes(int maxBytes) {
@@ -197,6 +239,10 @@ public final class AssistantTranscriptionsStatus {
             return this;
         }
 
+        /**
+         * <p>How many the workspace may still ask for today. Midnight UTC starts the count again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("remaining")
         public _FinalStage remaining(int remaining) {
@@ -204,6 +250,10 @@ public final class AssistantTranscriptionsStatus {
             return this;
         }
 
+        /**
+         * <p>The provider chosen for transcripts, or null when none is.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage provider(Nullable<AiProvider> provider) {
             if (provider.isNull()) {
@@ -216,12 +266,19 @@ public final class AssistantTranscriptionsStatus {
             return this;
         }
 
+        /**
+         * <p>The provider chosen for transcripts, or null when none is.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage provider(AiProvider provider) {
             this.provider = Optional.ofNullable(provider);
             return this;
         }
 
+        /**
+         * <p>The provider chosen for transcripts, or null when none is.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "provider", nulls = Nulls.SKIP)
         public _FinalStage provider(Optional<AiProvider> provider) {

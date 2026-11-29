@@ -1,26 +1,37 @@
 pub use crate::prelude::*;
 
+/// The workspace's plan (`plan`) allows `allowed` of `limit`, across every workspace of its billing account, and holds `used`: nothing was changed. `planWithRoom` is `payAsYouGo` when a payment method gives room (as for a third connected account on the free tier), which an owner or an admin adds by ordering on the billing page (`billingUrl`); it is null when no plan holds that much. Removing some makes room too. A workspace holding more than its plan allows, as after a subscription ended, adds nothing until it is back within it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct PlanLimitReachedEncoded {
+    /// The kind of object, always `PlanLimitReached`.
     #[serde(rename = "_tag")]
     pub tag: PlanLimitReachedEncodedTag,
+    /// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
     #[serde(rename = "requestId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// How many of `limit` the plan allows; a count of bytes for `mediaStorage`.
     #[serde(default)]
     pub allowed: i64,
+    /// The workspace's billing page in the web app, where an owner or an admin orders a plan.
     #[serde(rename = "billingUrl")]
     #[serde(default)]
     pub billing_url: String,
+    /// What the plan allows no more of.
     pub limit: PlanLimit,
+    /// The plan the workspace is on.
     pub plan: Plan,
+    /// The plan with room for what was refused: `payAsYouGo` when a payment method gives room; null when no plan holds that much.
     #[serde(rename = "planWithRoom")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan_with_room: Option<PaidPlan>,
+    /// How many the workspace holds now, counted as the limit counts them: more than `allowed` after a move to a smaller plan.
     #[serde(default)]
     pub used: i64,
 }

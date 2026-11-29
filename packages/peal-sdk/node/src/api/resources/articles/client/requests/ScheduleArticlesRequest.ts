@@ -7,11 +7,13 @@ import * as Peal from "../../../../index.js";
  *     {
  *         articleId: "articleId",
  *         body: {
- *             timeZone: "timeZone"
+ *             at: "2026-11-12T08:00:00Z",
+ *             timeZone: "Europe/Paris"
  *         }
  *     }
  */
 export interface ScheduleArticlesRequest {
+    /** The article's id, as `articles.list` answers it. */
     articleId: string;
     body: Peal.ArticleTime;
 }

@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The post has as many working review links as it may: revoke one first. `limit` is how many.
     class TooManyReviewLinksEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

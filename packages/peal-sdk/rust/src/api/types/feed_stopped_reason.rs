@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a feed stopped. `unreachable`: it could not be read for 7 days. `notAFeed`: its address gave something that is not a feed for 7 days. `gone`: its site answered that it is gone (HTTP 410). `starterGone`: whoever added it can no longer make its posts. `queueGone`: its queue was deleted.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FeedStoppedReason {

@@ -19,11 +19,17 @@ var (
 )
 
 type NewRecyclingRule struct {
-	Count    *int                          `json:"count,omitempty" url:"-"`
-	Every    *pealsdkgo.RecyclingInterval  `json:"every" url:"-"`
-	PostID   string                        `json:"postId" url:"-"`
-	QueueID  *string                       `json:"queueId,omitempty" url:"-"`
-	Until    *pealsdkgo.CalendarDay        `json:"until,omitempty" url:"-"`
+	// How many posts it makes in all, the source counted: from 2 to 100. Left out, the rule ends on `until`, or after 100 posts.
+	Count *int `json:"count,omitempty" url:"-"`
+	// How long it waits from one post to the next.
+	Every *pealsdkgo.RecyclingInterval `json:"every" url:"-"`
+	// The id of the post to repeat: scheduled, publishing or already out.
+	PostID string `json:"postId" url:"-"`
+	// The id of the queue it places its posts on, at its first free slot from each due time. Left out, each post goes out at its due time.
+	QueueID *string `json:"queueId,omitempty" url:"-"`
+	// The last day it makes a post on, as YYYY-MM-DD in the source's time zone.
+	Until *pealsdkgo.CalendarDay `json:"until,omitempty" url:"-" format:"date"`
+	// The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. None when left out.
 	Variants []*pealsdkgo.RecyclingVariant `json:"variants,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -82,12 +88,18 @@ func (n *NewRecyclingRule) SetVariants(variants []*pealsdkgo.RecyclingVariant) {
 }
 
 func (n *NewRecyclingRule) UnmarshalJSON(data []byte) error {
-	type unmarshaler NewRecyclingRule
-	var body unmarshaler
+	type embed NewRecyclingRule
+	var body = struct {
+		embed
+		Until *internal.Date `json:"until,omitempty"`
+	}{
+		embed: embed(*n),
+	}
 	if err := json.Unmarshal(data, &body); err != nil {
 		return err
 	}
-	*n = NewRecyclingRule(body)
+	*n = NewRecyclingRule(body.embed)
+	n.Until = body.Until.TimePtr()
 	return nil
 }
 
@@ -95,8 +107,10 @@ func (n *NewRecyclingRule) MarshalJSON() ([]byte, error) {
 	type embed NewRecyclingRule
 	var marshaler = struct {
 		embed
+		Until *internal.Date `json:"until,omitempty"`
 	}{
 		embed: embed(*n),
+		Until: internal.NewOptionalDate(n.Until),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, n.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -107,6 +121,7 @@ var (
 )
 
 type DeleteRecyclingRequest struct {
+	// The recycling rule's id, as `automations.recycling.list` answers it.
 	RuleID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -134,6 +149,7 @@ var (
 )
 
 type GetRecyclingRequest struct {
+	// The recycling rule's id, as `automations.recycling.list` answers it.
 	RuleID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -163,8 +179,11 @@ var (
 )
 
 type ListRecyclingRequest struct {
-	Cursor *string                    `json:"-" url:"cursor,omitempty"`
-	Limit  *string                    `json:"-" url:"limit,omitempty"`
+	// Where the page starts: the `nextCursor` of the page before. The first page when left out.
+	Cursor *string `json:"-" url:"cursor,omitempty"`
+	// How many rules to answer, from 1 to 100. 50 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
+	// Where a recycling rule is. `active`: it makes posts. `paused`: it makes none until it is set going again. `ended`: it makes no more, and `endedReason` says why.
 	Status *pealsdkgo.RecyclingStatus `json:"-" url:"status,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -207,7 +226,9 @@ var (
 )
 
 type RecyclingResume struct {
-	RuleID   string                        `json:"-" url:"-"`
+	// The recycling rule's id, as `automations.recycling.list` answers it.
+	RuleID string `json:"-" url:"-"`
+	// The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. Left out, the rule keeps its own.
 	Variants []*pealsdkgo.RecyclingVariant `json:"variants,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -267,10 +288,15 @@ var (
 )
 
 type RecyclingRuleChange struct {
-	RuleID   string                        `json:"-" url:"-"`
-	Count    *int                          `json:"count,omitempty" url:"-"`
-	Paused   *bool                         `json:"paused,omitempty" url:"-"`
-	Until    *pealsdkgo.CalendarDay        `json:"until,omitempty" url:"-"`
+	// The recycling rule's id, as `automations.recycling.list` answers it.
+	RuleID string `json:"-" url:"-"`
+	// How many posts it makes in all, the source counted: from 2 to 100. Null takes the count away.
+	Count *int `json:"count,omitempty" url:"-"`
+	// True pauses the rule; false sets a paused rule going again.
+	Paused *bool `json:"paused,omitempty" url:"-"`
+	// The last day it makes a post on, as YYYY-MM-DD in the source's time zone. Null takes it away.
+	Until *pealsdkgo.CalendarDay `json:"until,omitempty" url:"-" format:"date"`
+	// The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. An empty array takes them away.
 	Variants []*pealsdkgo.RecyclingVariant `json:"variants,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -322,12 +348,18 @@ func (r *RecyclingRuleChange) SetVariants(variants []*pealsdkgo.RecyclingVariant
 }
 
 func (r *RecyclingRuleChange) UnmarshalJSON(data []byte) error {
-	type unmarshaler RecyclingRuleChange
-	var body unmarshaler
+	type embed RecyclingRuleChange
+	var body = struct {
+		embed
+		Until *internal.Date `json:"until,omitempty"`
+	}{
+		embed: embed(*r),
+	}
 	if err := json.Unmarshal(data, &body); err != nil {
 		return err
 	}
-	*r = RecyclingRuleChange(body)
+	*r = RecyclingRuleChange(body.embed)
+	r.Until = body.Until.TimePtr()
 	return nil
 }
 
@@ -335,8 +367,10 @@ func (r *RecyclingRuleChange) MarshalJSON() ([]byte, error) {
 	type embed RecyclingRuleChange
 	var marshaler = struct {
 		embed
+		Until *internal.Date `json:"until,omitempty"`
 	}{
 		embed: embed(*r),
+		Until: internal.NewOptionalDate(r.Until),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, r.explicitFields)
 	return json.Marshal(explicitMarshaler)

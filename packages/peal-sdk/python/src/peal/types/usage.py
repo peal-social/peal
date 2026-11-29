@@ -10,17 +10,46 @@ from .period_usage import PeriodUsage
 
 
 class Usage(UniversalBaseModel):
+    """
+    How much of each limit the workspace uses now.
+    """
+
     assistant_requests: typing_extensions.Annotated[
-        PeriodUsage, FieldMetadata(alias="assistantRequests"), pydantic.Field(alias="assistantRequests")
+        PeriodUsage,
+        FieldMetadata(alias="assistantRequests"),
+        pydantic.Field(alias="assistantRequests", description="The writing assistant's requests today (UTC)."),
     ]
-    channels: int
+    """
+    The writing assistant's requests today (UTC).
+    """
+
+    channels: int = pydantic.Field()
+    """
+    The channels connected.
+    """
+
     media_storage: typing_extensions.Annotated[
-        int, FieldMetadata(alias="mediaStorage"), pydantic.Field(alias="mediaStorage")
+        int,
+        FieldMetadata(alias="mediaStorage"),
+        pydantic.Field(alias="mediaStorage", description="The bytes of media stored, uploads in progress included."),
     ]
-    members: int
+    """
+    The bytes of media stored, uploads in progress included.
+    """
+
+    members: int = pydantic.Field()
+    """
+    The workspace's members.
+    """
+
     scheduled_posts: typing_extensions.Annotated[
-        PeriodUsage, FieldMetadata(alias="scheduledPosts"), pydantic.Field(alias="scheduledPosts")
+        PeriodUsage,
+        FieldMetadata(alias="scheduledPosts"),
+        pydantic.Field(alias="scheduledPosts", description="The posts going out this month (UTC)."),
     ]
+    """
+    The posts going out this month (UTC).
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

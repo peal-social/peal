@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class ArticleViolationSiteStatusNotTaken extends JsonSerializableType
 {
     /**
-     * @var value-of<ArticleViolationSiteStatusNotTakenStatus> $status
+     * @var value-of<ArticleViolationSiteStatusNotTakenStatus> $status The `siteStatus` the site does not take.
      */
     #[JsonProperty('status')]
     public string $status;

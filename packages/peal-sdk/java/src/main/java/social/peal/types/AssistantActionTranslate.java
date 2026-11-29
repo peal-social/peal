@@ -28,6 +28,9 @@ public final class AssistantActionTranslate {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The language to translate the post into.
+     */
     @JsonProperty("language")
     public TranslationLanguage getLanguage() {
         return language;
@@ -63,6 +66,9 @@ public final class AssistantActionTranslate {
     }
 
     public interface LanguageStage {
+        /**
+         * <p>The language to translate the post into.</p>
+         */
         _FinalStage language(@NotNull TranslationLanguage language);
 
         Builder from(AssistantActionTranslate other);
@@ -90,6 +96,10 @@ public final class AssistantActionTranslate {
             return this;
         }
 
+        /**
+         * <p>The language to translate the post into.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("language")
         public _FinalStage language(@NotNull TranslationLanguage language) {

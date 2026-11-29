@@ -1,6 +1,6 @@
 # Reference
 ## posts
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L58-L92">calendar</a>(...) -> typing.List[Post]</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L59-L101">calendar</a>(...) -> typing.List[Post]</code></summary>
 <dl>
 <dd>
 
@@ -29,6 +29,7 @@ Lists the posts scheduled from `from` (included) to `to` (excluded), at most 62 
 ```python
 from peal import Peal
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
@@ -36,8 +37,8 @@ client = Peal(
 )
 
 client.posts.calendar(
-    from_="from",
-    to="to",
+    from_=datetime.datetime.fromisoformat("2024-01-15T09:30:00+00:00"),
+    to=datetime.datetime.fromisoformat("2024-01-15T09:30:00+00:00"),
 )
 
 ```
@@ -54,7 +55,7 @@ client.posts.calendar(
 <dl>
 <dd>
 
-**from:** `str` 
+**from:** `datetime.datetime` — The start of the range, included, in UTC (ISO 8601). At most 62 days before `to`.
     
 </dd>
 </dl>
@@ -62,7 +63,7 @@ client.posts.calendar(
 <dl>
 <dd>
 
-**to:** `str` 
+**to:** `datetime.datetime` — The end of the range, excluded, in UTC (ISO 8601). After `from`, 62 days at most.
     
 </dd>
 </dl>
@@ -82,7 +83,7 @@ client.posts.calendar(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L94-L185">list</a>(...) -> PostPage</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L103-L209">list</a>(...) -> PostPage</code></summary>
 <dl>
 <dd>
 
@@ -133,7 +134,7 @@ client.posts.list()
 <dl>
 <dd>
 
-**author_id:** `typing.Optional[str]` 
+**author_id:** `typing.Optional[str]` — Only the posts this user created, by the user's id.
     
 </dd>
 </dl>
@@ -141,7 +142,7 @@ client.posts.list()
 <dl>
 <dd>
 
-**channel_id:** `typing.Optional[str]` 
+**channel_id:** `typing.Optional[str]` — Only the posts with a target on this channel. The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -149,7 +150,7 @@ client.posts.list()
 <dl>
 <dd>
 
-**created_via:** `typing.Optional[PostOriginVia]` 
+**created_via:** `typing.Optional[PostOriginVia]` — Only the posts created this way: `web`, `apiKey` or `application`.
     
 </dd>
 </dl>
@@ -157,7 +158,7 @@ client.posts.list()
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — Where the page starts: the `nextCursor` of the page before, sent with the same filters and sort. Left out, the first page.
     
 </dd>
 </dl>
@@ -165,7 +166,7 @@ client.posts.list()
 <dl>
 <dd>
 
-**from:** `typing.Optional[str]` 
+**from:** `typing.Optional[datetime.datetime]` — Only the posts scheduled at or after this instant, in UTC (ISO 8601). Leaves out posts without a time.
     
 </dd>
 </dl>
@@ -173,7 +174,7 @@ client.posts.list()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many posts to answer, from 1 to 100. 20 when left out.
     
 </dd>
 </dl>
@@ -181,7 +182,7 @@ client.posts.list()
 <dl>
 <dd>
 
-**outcome:** `typing.Optional[PostOutcome]` 
+**outcome:** `typing.Optional[PostOutcome]` — Only the finished posts that ended this way.
     
 </dd>
 </dl>
@@ -189,7 +190,7 @@ client.posts.list()
 <dl>
 <dd>
 
-**platform:** `typing.Optional[Platform]` 
+**platform:** `typing.Optional[Platform]` — Only the posts with a target on a connected channel of this platform.
     
 </dd>
 </dl>
@@ -197,7 +198,7 @@ client.posts.list()
 <dl>
 <dd>
 
-**queue_id:** `typing.Optional[str]` 
+**queue_id:** `typing.Optional[str]` — Only the posts this queue placed, by the queue's id.
     
 </dd>
 </dl>
@@ -205,7 +206,7 @@ client.posts.list()
 <dl>
 <dd>
 
-**recycling_id:** `typing.Optional[str]` 
+**recycling_id:** `typing.Optional[str]` — Only the posts this recycling rule made, by the rule's id.
     
 </dd>
 </dl>
@@ -213,7 +214,7 @@ client.posts.list()
 <dl>
 <dd>
 
-**removed:** `typing.Optional[ListPostsRequestRemoved]` 
+**removed:** `typing.Optional[ListPostsRequestRemoved]` — `true`: only the posts Peal deleted from at least one channel's platform. `false`: only the posts deleted from none.
     
 </dd>
 </dl>
@@ -221,7 +222,7 @@ client.posts.list()
 <dl>
 <dd>
 
-**sort:** `typing.Optional[PostSort]` 
+**sort:** `typing.Optional[PostSort]` — How the posts are ordered. `createdDesc` when left out.
     
 </dd>
 </dl>
@@ -229,7 +230,7 @@ client.posts.list()
 <dl>
 <dd>
 
-**status:** `typing.Optional[PostStatus]` 
+**status:** `typing.Optional[PostStatus]` — Only the posts in this status.
     
 </dd>
 </dl>
@@ -237,7 +238,7 @@ client.posts.list()
 <dl>
 <dd>
 
-**tag_id:** `typing.Optional[str]` 
+**tag_id:** `typing.Optional[str]` — Only the posts filed under this tag, by the tag's id, as `posts.tags.list` answers it.
     
 </dd>
 </dl>
@@ -245,7 +246,7 @@ client.posts.list()
 <dl>
 <dd>
 
-**to:** `typing.Optional[str]` 
+**to:** `typing.Optional[datetime.datetime]` — Only the posts scheduled before this instant, excluded, in UTC (ISO 8601). Leaves out posts without a time.
     
 </dd>
 </dl>
@@ -265,7 +266,7 @@ client.posts.list()
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L187-L290">create</a>(...) -> Post</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L211-L356">create</a>(...) -> Post</code></summary>
 <dl>
 <dd>
 
@@ -292,8 +293,9 @@ Creates a post and sends it to some of the workspace's channels in one call: `wh
 <dd>
 
 ```python
-from peal import Peal, PostContent, MediaAttachment, TextOverride, PostTiming_Now
+from peal import Peal, PostContent, PostPart, MediaAttachment, TextOverride, PostTiming_At
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
@@ -302,13 +304,32 @@ client = Peal(
 
 client.posts.create(
     channel_ids=[
-        "channelIds"
+        "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+        "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"
     ],
     content=PostContent(
+        follow_ups=[
+            PostPart(
+                delay_seconds=1,
+                media=[
+                    MediaAttachment(
+                        alt_text="altText",
+                        media_id="mediaId",
+                    )
+                ],
+                overrides=[
+                    TextOverride(
+                        channel_id="channelId",
+                        text="text",
+                    )
+                ],
+                text="text",
+            )
+        ],
         media=[
             MediaAttachment(
-                alt_text="altText",
-                media_id="mediaId",
+                alt_text="A cup of coffee on a wooden counter",
+                media_id="019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
             )
         ],
         overrides=[
@@ -317,9 +338,15 @@ client.posts.create(
                 text="text",
             )
         ],
-        text="text",
+        text="Our winter blend is back on Friday. Come early for a free tasting! #coffee",
     ),
-    when=PostTiming_Now(),
+    tag_ids=[
+        "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"
+    ],
+    when=PostTiming_At(
+        at=datetime.datetime.fromisoformat("2024-01-15T09:30:00+00:00"),
+        time_zone="timeZone",
+    ),
 )
 
 ```
@@ -336,7 +363,7 @@ client.posts.create(
 <dl>
 <dd>
 
-**channel_ids:** `typing.List[str]` 
+**channel_ids:** `typing.List[str]` — The ids of the channels it goes to, as `channels.list` answers them. One at least, unless `channelSets` names some, or `when` adds it to a queue, whose channels it then goes to.
     
 </dd>
 </dl>
@@ -344,7 +371,7 @@ client.posts.create(
 <dl>
 <dd>
 
-**content:** `PostContent` 
+**content:** `PostContent` — What it says.
     
 </dd>
 </dl>
@@ -352,7 +379,7 @@ client.posts.create(
 <dl>
 <dd>
 
-**when:** `PostTiming` 
+**when:** `PostTiming` — When it goes out.
     
 </dd>
 </dl>
@@ -360,7 +387,7 @@ client.posts.create(
 <dl>
 <dd>
 
-**wait:** `typing.Optional[str]` 
+**wait:** `typing.Optional[str]` — How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
     
 </dd>
 </dl>
@@ -368,7 +395,7 @@ client.posts.create(
 <dl>
 <dd>
 
-**idempotency_key:** `typing.Optional[str]` 
+**idempotency_key:** `typing.Optional[str]` — Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.
     
 </dd>
 </dl>
@@ -376,7 +403,7 @@ client.posts.create(
 <dl>
 <dd>
 
-**allow_duplicate:** `typing.Optional[bool]` 
+**allow_duplicate:** `typing.Optional[bool]` — True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).
     
 </dd>
 </dl>
@@ -384,7 +411,7 @@ client.posts.create(
 <dl>
 <dd>
 
-**channel_sets:** `typing.Optional[typing.List[str]]` 
+**channel_sets:** `typing.Optional[typing.List[str]]` — The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
     
 </dd>
 </dl>
@@ -392,7 +419,7 @@ client.posts.create(
 <dl>
 <dd>
 
-**default_signatures:** `typing.Optional[bool]` 
+**default_signatures:** `typing.Optional[bool]` — True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
     
 </dd>
 </dl>
@@ -400,7 +427,7 @@ client.posts.create(
 <dl>
 <dd>
 
-**options:** `typing.Optional[typing.List[ChannelOptions]]` 
+**options:** `typing.Optional[typing.List[ChannelOptions]]` — The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.
     
 </dd>
 </dl>
@@ -408,7 +435,7 @@ client.posts.create(
 <dl>
 <dd>
 
-**shorten_links:** `typing.Optional[bool]` 
+**shorten_links:** `typing.Optional[bool]` — True to send its links shortened, where the server has short links (`links.status`): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, the post takes the workspace's default (`byDefault`) when it is made, and keeps it.
     
 </dd>
 </dl>
@@ -416,7 +443,7 @@ client.posts.create(
 <dl>
 <dd>
 
-**signature_id:** `typing.Optional[str]` 
+**signature_id:** `typing.Optional[str]` — The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
     
 </dd>
 </dl>
@@ -424,7 +451,7 @@ client.posts.create(
 <dl>
 <dd>
 
-**tag_ids:** `typing.Optional[typing.List[str]]` 
+**tag_ids:** `typing.Optional[typing.List[str]]` — The ids of the workspace's tags to file it under, 10 at most, each once. Left out, none.
     
 </dd>
 </dl>
@@ -444,7 +471,7 @@ client.posts.create(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L292-L356">bulk</a>(...) -> BulkResult</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L358-L502">bulk</a>(...) -> BulkResult</code></summary>
 <dl>
 <dd>
 
@@ -471,8 +498,9 @@ Creates and sends up to 50 posts in one request, each as `create` would: one pos
 <dd>
 
 ```python
-from peal import Peal, BulkPost, PostContent, MediaAttachment, TextOverride, PostTiming_Now
+from peal import Peal, BulkPost, PostContent, PostPart, MediaAttachment, TextOverride, PostTiming_At
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
@@ -483,13 +511,32 @@ client.posts.bulk(
     posts=[
         BulkPost(
             channel_ids=[
-                "channelIds"
+                "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"
             ],
             content=PostContent(
+                follow_ups=[
+                    PostPart(
+                        delay_seconds=1,
+                        media=[
+                            MediaAttachment(
+                                alt_text="altText",
+                                media_id="mediaId",
+                            )
+                        ],
+                        overrides=[
+                            TextOverride(
+                                channel_id="channelId",
+                                text="text",
+                            )
+                        ],
+                        text="text",
+                    )
+                ],
                 media=[
                     MediaAttachment(
-                        alt_text="altText",
-                        media_id="mediaId",
+                        alt_text="A cup of coffee on a wooden counter",
+                        media_id="019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
                     )
                 ],
                 overrides=[
@@ -498,9 +545,63 @@ client.posts.bulk(
                         text="text",
                     )
                 ],
-                text="text",
+                text="Our winter blend is back on Friday. Come early for a free tasting! #coffee",
             ),
-            when=PostTiming_Now(),
+            tag_ids=[
+                "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"
+            ],
+            when=PostTiming_At(
+                at=datetime.datetime.fromisoformat("2024-01-15T09:30:00+00:00"),
+                time_zone="timeZone",
+            ),
+            idempotency_key="winter-blend-friday",
+        ),
+        BulkPost(
+            channel_ids=[
+                "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"
+            ],
+            content=PostContent(
+                follow_ups=[
+                    PostPart(
+                        delay_seconds=1,
+                        media=[
+                            MediaAttachment(
+                                alt_text="altText",
+                                media_id="mediaId",
+                            )
+                        ],
+                        overrides=[
+                            TextOverride(
+                                channel_id="channelId",
+                                text="text",
+                            )
+                        ],
+                        text="text",
+                    )
+                ],
+                media=[
+                    MediaAttachment(
+                        alt_text="A cup of coffee on a wooden counter",
+                        media_id="019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+                    )
+                ],
+                overrides=[
+                    TextOverride(
+                        channel_id="channelId",
+                        text="text",
+                    )
+                ],
+                text="Our winter blend is back on Friday. Come early for a free tasting! #coffee",
+            ),
+            tag_ids=[
+                "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"
+            ],
+            when=PostTiming_At(
+                at=datetime.datetime.fromisoformat("2024-01-15T09:30:00+00:00"),
+                time_zone="timeZone",
+            ),
+            idempotency_key="winter-blend-saturday",
         )
     ],
 )
@@ -519,7 +620,7 @@ client.posts.bulk(
 <dl>
 <dd>
 
-**posts:** `typing.List[BulkPost]` 
+**posts:** `typing.List[BulkPost]` — The posts to create, 1 to 50, taken in order.
     
 </dd>
 </dl>
@@ -527,7 +628,7 @@ client.posts.bulk(
 <dl>
 <dd>
 
-**idempotency_key:** `typing.Optional[str]` 
+**idempotency_key:** `typing.Optional[str]` — Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.
     
 </dd>
 </dl>
@@ -583,7 +684,8 @@ client = Peal(
 )
 
 client.posts.import_(
-    csv="csv",
+    csv="text,channels,at,time_zone\n\"Winter blend is back, come early!\",019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34,2026-11-20 09:00,Europe/London\n",
+    dry_run=True,
 )
 
 ```
@@ -600,7 +702,7 @@ client.posts.import_(
 <dl>
 <dd>
 
-**csv:** `str` 
+**csv:** `str` — The CSV file, as text, 1000000 characters at most and 100 rows under its first line, which names the columns.
     
 </dd>
 </dl>
@@ -608,7 +710,7 @@ client.posts.import_(
 <dl>
 <dd>
 
-**idempotency_key:** `typing.Optional[str]` 
+**idempotency_key:** `typing.Optional[str]` — Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.
     
 </dd>
 </dl>
@@ -616,7 +718,7 @@ client.posts.import_(
 <dl>
 <dd>
 
-**dry_run:** `typing.Optional[bool]` 
+**dry_run:** `typing.Optional[bool]` — True to check the file and make nothing. Left out, false.
     
 </dd>
 </dl>
@@ -636,7 +738,7 @@ client.posts.import_(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L402-L486">validate</a>(...) -> PostValidation</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L552-L681">validate</a>(...) -> PostValidation</code></summary>
 <dl>
 <dd>
 
@@ -663,8 +765,9 @@ Checks a post without making it, and changes nothing: send what `create` takes, 
 <dd>
 
 ```python
-from peal import Peal, PostContent, MediaAttachment, TextOverride
+from peal import Peal, PostContent, PostPart, MediaAttachment, TextOverride, PostTiming_At
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
@@ -673,13 +776,32 @@ client = Peal(
 
 client.posts.validate(
     channel_ids=[
-        "channelIds"
+        "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+        "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"
     ],
     content=PostContent(
+        follow_ups=[
+            PostPart(
+                delay_seconds=1,
+                media=[
+                    MediaAttachment(
+                        alt_text="altText",
+                        media_id="mediaId",
+                    )
+                ],
+                overrides=[
+                    TextOverride(
+                        channel_id="channelId",
+                        text="text",
+                    )
+                ],
+                text="text",
+            )
+        ],
         media=[
             MediaAttachment(
-                alt_text="altText",
-                media_id="mediaId",
+                alt_text="A cup of coffee on a wooden counter",
+                media_id="019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
             )
         ],
         overrides=[
@@ -688,7 +810,11 @@ client.posts.validate(
                 text="text",
             )
         ],
-        text="text",
+        text="Our winter blend is back on Friday. Come early for a free tasting! #coffee",
+    ),
+    when=PostTiming_At(
+        at=datetime.datetime.fromisoformat("2024-01-15T09:30:00+00:00"),
+        time_zone="timeZone",
     ),
 )
 
@@ -706,7 +832,7 @@ client.posts.validate(
 <dl>
 <dd>
 
-**channel_ids:** `typing.List[str]` 
+**channel_ids:** `typing.List[str]` — The ids of the channels it goes to, as `channels.list` answers them.
     
 </dd>
 </dl>
@@ -714,7 +840,7 @@ client.posts.validate(
 <dl>
 <dd>
 
-**content:** `PostContent` 
+**content:** `PostContent` — What it says.
     
 </dd>
 </dl>
@@ -722,7 +848,7 @@ client.posts.validate(
 <dl>
 <dd>
 
-**allow_duplicate:** `typing.Optional[bool]` 
+**allow_duplicate:** `typing.Optional[bool]` — True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).
     
 </dd>
 </dl>
@@ -730,7 +856,7 @@ client.posts.validate(
 <dl>
 <dd>
 
-**channel_sets:** `typing.Optional[typing.List[str]]` 
+**channel_sets:** `typing.Optional[typing.List[str]]` — The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
     
 </dd>
 </dl>
@@ -738,7 +864,7 @@ client.posts.validate(
 <dl>
 <dd>
 
-**default_signatures:** `typing.Optional[bool]` 
+**default_signatures:** `typing.Optional[bool]` — True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
     
 </dd>
 </dl>
@@ -746,7 +872,7 @@ client.posts.validate(
 <dl>
 <dd>
 
-**options:** `typing.Optional[typing.List[ChannelOptions]]` 
+**options:** `typing.Optional[typing.List[ChannelOptions]]` — The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.
     
 </dd>
 </dl>
@@ -754,7 +880,7 @@ client.posts.validate(
 <dl>
 <dd>
 
-**shorten_links:** `typing.Optional[bool]` 
+**shorten_links:** `typing.Optional[bool]` — As `posts.create` takes it. The check counts the text as written, which a short address never makes longer.
     
 </dd>
 </dl>
@@ -762,7 +888,7 @@ client.posts.validate(
 <dl>
 <dd>
 
-**signature_id:** `typing.Optional[str]` 
+**signature_id:** `typing.Optional[str]` — The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
     
 </dd>
 </dl>
@@ -770,7 +896,7 @@ client.posts.validate(
 <dl>
 <dd>
 
-**when:** `typing.Optional[PostTiming]` 
+**when:** `typing.Optional[PostTiming]` — When it would go out. Left out, as for a draft, neither the time nor the plan's room is checked.
     
 </dd>
 </dl>
@@ -790,7 +916,7 @@ client.posts.validate(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L488-L517">get</a>(...) -> Post</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L683-L713">get</a>(...) -> Post</code></summary>
 <dl>
 <dd>
 
@@ -843,7 +969,7 @@ client.posts.get(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -863,7 +989,7 @@ client.posts.get(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L519-L604">update</a>(...) -> Post</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L715-L827">update</a>(...) -> Post</code></summary>
 <dl>
 <dd>
 
@@ -890,7 +1016,7 @@ Replaces a draft's content, channels and options: options left out are removed. 
 <dd>
 
 ```python
-from peal import Peal, PostContent, MediaAttachment, TextOverride
+from peal import Peal, PostContent, PostPart, MediaAttachment, TextOverride
 from peal.environment import PealEnvironment
 
 client = Peal(
@@ -901,9 +1027,27 @@ client = Peal(
 client.posts.update(
     post_id="postId",
     channel_ids=[
-        "channelIds"
+        "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34"
     ],
     content=PostContent(
+        follow_ups=[
+            PostPart(
+                delay_seconds=1,
+                media=[
+                    MediaAttachment(
+                        alt_text="altText",
+                        media_id="mediaId",
+                    )
+                ],
+                overrides=[
+                    TextOverride(
+                        channel_id="channelId",
+                        text="text",
+                    )
+                ],
+                text="text",
+            )
+        ],
         media=[
             MediaAttachment(
                 alt_text="altText",
@@ -916,7 +1060,7 @@ client.posts.update(
                 text="text",
             )
         ],
-        text="text",
+        text="Draft: our opening hours over the holidays.",
     ),
 )
 
@@ -934,7 +1078,7 @@ client.posts.update(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -962,7 +1106,7 @@ client.posts.update(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L606-L643">outcome</a>(...) -> Post</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L829-L868">outcome</a>(...) -> Post</code></summary>
 <dl>
 <dd>
 
@@ -1015,7 +1159,7 @@ client.posts.outcome(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1023,7 +1167,7 @@ client.posts.outcome(
 <dl>
 <dd>
 
-**wait:** `typing.Optional[str]` 
+**wait:** `typing.Optional[str]` — How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
     
 </dd>
 </dl>
@@ -1043,7 +1187,7 @@ client.posts.outcome(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L645-L676">attempts</a>(...) -> typing.List[PublicationAttempt]</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L870-L902">attempts</a>(...) -> typing.List[PublicationAttempt]</code></summary>
 <dl>
 <dd>
 
@@ -1096,7 +1240,7 @@ client.posts.attempts(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1116,7 +1260,7 @@ client.posts.attempts(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L678-L712">set_tags</a>(...) -> Post</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L904-L940">set_tags</a>(...) -> Post</code></summary>
 <dl>
 <dd>
 
@@ -1154,7 +1298,7 @@ client = Peal(
 client.posts.set_tags(
     post_id="postId",
     tag_ids=[
-        "tagIds"
+        "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"
     ],
 )
 
@@ -1172,7 +1316,7 @@ client.posts.set_tags(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1180,7 +1324,7 @@ client.posts.set_tags(
 <dl>
 <dd>
 
-**tag_ids:** `typing.List[str]` 
+**tag_ids:** `typing.List[str]` — The ids of the workspace's tags to file it under, 10 at most, each once. An empty list takes them all off.
     
 </dd>
 </dl>
@@ -1200,7 +1344,7 @@ client.posts.set_tags(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L714-L743">duplicate</a>(...) -> Post</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L942-L972">duplicate</a>(...) -> Post</code></summary>
 <dl>
 <dd>
 
@@ -1253,7 +1397,7 @@ client.posts.duplicate(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1273,7 +1417,7 @@ client.posts.duplicate(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L745-L793">schedule</a>(...) -> Post</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L974-L1033">schedule</a>(...) -> Post</code></summary>
 <dl>
 <dd>
 
@@ -1302,6 +1446,7 @@ Schedules a draft on some of the workspace's channels at an instant, kept with t
 ```python
 from peal import Peal
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
@@ -1310,11 +1455,12 @@ client = Peal(
 
 client.posts.schedule(
     post_id="postId",
-    at="at",
+    at=datetime.datetime.fromisoformat("2026-11-20T09:00:00+00:00"),
     channel_ids=[
-        "channelIds"
+        "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+        "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"
     ],
-    time_zone="timeZone",
+    time_zone="Europe/London",
 )
 
 ```
@@ -1331,7 +1477,7 @@ client.posts.schedule(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1339,7 +1485,7 @@ client.posts.schedule(
 <dl>
 <dd>
 
-**at:** `str` 
+**at:** `datetime.datetime` — When the post goes out, in UTC (ISO 8601). A time less than a minute ago publishes now.
     
 </dd>
 </dl>
@@ -1347,7 +1493,7 @@ client.posts.schedule(
 <dl>
 <dd>
 
-**channel_ids:** `typing.List[str]` 
+**channel_ids:** `typing.List[str]` — The ids of the channels it goes to, one at least, as `channels.list` answers them.
     
 </dd>
 </dl>
@@ -1355,7 +1501,7 @@ client.posts.schedule(
 <dl>
 <dd>
 
-**time_zone:** `str` 
+**time_zone:** `str` — The IANA time zone the time was chosen in, such as `Europe/Paris`, which calendars show the post in. An offset such as `+01:00` is refused.
     
 </dd>
 </dl>
@@ -1375,7 +1521,7 @@ client.posts.schedule(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L795-L832">reschedule</a>(...) -> Post</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L1035-L1079">reschedule</a>(...) -> Post</code></summary>
 <dl>
 <dd>
 
@@ -1404,6 +1550,7 @@ Moves a scheduled post, or one awaiting approval, to another instant, or schedul
 ```python
 from peal import Peal
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
@@ -1412,8 +1559,8 @@ client = Peal(
 
 client.posts.reschedule(
     post_id="postId",
-    at="at",
-    time_zone="timeZone",
+    at=datetime.datetime.fromisoformat("2026-11-20T09:00:00+00:00"),
+    time_zone="Europe/London",
 )
 
 ```
@@ -1430,7 +1577,7 @@ client.posts.reschedule(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1458,7 +1605,7 @@ client.posts.reschedule(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L834-L876">enqueue</a>(...) -> Post</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L1081-L1127">enqueue</a>(...) -> Post</code></summary>
 <dl>
 <dd>
 
@@ -1495,6 +1642,7 @@ client = Peal(
 
 client.posts.enqueue(
     post_id="postId",
+    queue_id="019a5a12-3b4c-7d5e-8f60-7a8b9c0d1e2f",
 )
 
 ```
@@ -1511,7 +1659,7 @@ client.posts.enqueue(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1519,7 +1667,7 @@ client.posts.enqueue(
 <dl>
 <dd>
 
-**channel_ids:** `typing.Optional[typing.List[str]]` 
+**channel_ids:** `typing.Optional[typing.List[str]]` — The ids of the channels a draft goes to, one at least. Left out, the draft's own channels or, when it has none, the queue's and its channel set's. A scheduled post keeps its channels.
     
 </dd>
 </dl>
@@ -1527,7 +1675,7 @@ client.posts.enqueue(
 <dl>
 <dd>
 
-**queue_id:** `typing.Optional[str]` 
+**queue_id:** `typing.Optional[str]` — The id of the queue, as `automations.queues.list` answers it. Left out, the workspace's default queue.
     
 </dd>
 </dl>
@@ -1547,7 +1695,7 @@ client.posts.enqueue(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L878-L907">unschedule</a>(...) -> Post</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L1129-L1159">unschedule</a>(...) -> Post</code></summary>
 <dl>
 <dd>
 
@@ -1600,7 +1748,7 @@ client.posts.unschedule(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1620,7 +1768,7 @@ client.posts.unschedule(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L909-L941">repost</a>(...) -> Post</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L1161-L1195">repost</a>(...) -> Post</code></summary>
 <dl>
 <dd>
 
@@ -1674,7 +1822,7 @@ client.posts.repost(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1682,7 +1830,7 @@ client.posts.repost(
 <dl>
 <dd>
 
-**target_id:** `str` 
+**target_id:** `str` — The id of the post's target on one channel, from the post's `targets`.
     
 </dd>
 </dl>
@@ -1702,7 +1850,7 @@ client.posts.repost(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L943-L977">remove_target</a>(...) -> Post</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L1197-L1233">remove_target</a>(...) -> Post</code></summary>
 <dl>
 <dd>
 
@@ -1756,7 +1904,7 @@ client.posts.remove_target(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1764,7 +1912,7 @@ client.posts.remove_target(
 <dl>
 <dd>
 
-**target_id:** `str` 
+**target_id:** `str` — The id of the post's target on one channel, from the post's `targets`.
     
 </dd>
 </dl>
@@ -1784,7 +1932,7 @@ client.posts.remove_target(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L979-L1021">confirm</a>(...) -> Post</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L1235-L1279">confirm</a>(...) -> Post</code></summary>
 <dl>
 <dd>
 
@@ -1841,7 +1989,7 @@ client.posts.confirm(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1849,7 +1997,7 @@ client.posts.confirm(
 <dl>
 <dd>
 
-**target_id:** `str` 
+**target_id:** `str` — The id of the post's target on one channel, from the post's `targets`.
     
 </dd>
 </dl>
@@ -1877,7 +2025,7 @@ client.posts.confirm(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L1023-L1057">leave_out_rest</a>(...) -> Post</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L1281-L1317">leave_out_rest</a>(...) -> Post</code></summary>
 <dl>
 <dd>
 
@@ -1931,7 +2079,7 @@ client.posts.leave_out_rest(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1939,7 +2087,7 @@ client.posts.leave_out_rest(
 <dl>
 <dd>
 
-**target_id:** `str` 
+**target_id:** `str` — The id of the post's target on one channel, from the post's `targets`.
     
 </dd>
 </dl>
@@ -1959,7 +2107,7 @@ client.posts.leave_out_rest(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L1059-L1100">unpublish_target</a>(...) -> LivePostChange</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L1319-L1363">unpublish_target</a>(...) -> LivePostChange</code></summary>
 <dl>
 <dd>
 
@@ -2013,7 +2161,7 @@ client.posts.unpublish_target(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -2021,7 +2169,7 @@ client.posts.unpublish_target(
 <dl>
 <dd>
 
-**target_id:** `str` 
+**target_id:** `str` — The id of the post's target on one channel, from the post's `targets`.
     
 </dd>
 </dl>
@@ -2029,7 +2177,7 @@ client.posts.unpublish_target(
 <dl>
 <dd>
 
-**wait:** `typing.Optional[str]` 
+**wait:** `typing.Optional[str]` — How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
     
 </dd>
 </dl>
@@ -2049,7 +2197,7 @@ client.posts.unpublish_target(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L1102-L1152">edit_target</a>(...) -> LivePostChange</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L1365-L1421">edit_target</a>(...) -> LivePostChange</code></summary>
 <dl>
 <dd>
 
@@ -2087,7 +2235,8 @@ client = Peal(
 client.posts.edit_target(
     post_id="postId",
     target_id="targetId",
-    text="text",
+    part=0,
+    text="Our winter blend is back on Friday. Free tasting from 8am! #coffee",
 )
 
 ```
@@ -2104,7 +2253,7 @@ client.posts.edit_target(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -2112,7 +2261,7 @@ client.posts.edit_target(
 <dl>
 <dd>
 
-**target_id:** `str` 
+**target_id:** `str` — The id of the post's target on one channel, from the post's `targets`.
     
 </dd>
 </dl>
@@ -2120,7 +2269,7 @@ client.posts.edit_target(
 <dl>
 <dd>
 
-**text:** `str` 
+**text:** `str` — The part's new text on that channel, never empty, 65536 characters at most. It is checked as the channel's text is when a post is scheduled.
     
 </dd>
 </dl>
@@ -2128,7 +2277,7 @@ client.posts.edit_target(
 <dl>
 <dd>
 
-**wait:** `typing.Optional[str]` 
+**wait:** `typing.Optional[str]` — How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
     
 </dd>
 </dl>
@@ -2136,7 +2285,7 @@ client.posts.edit_target(
 <dl>
 <dd>
 
-**part:** `typing.Optional[int]` 
+**part:** `typing.Optional[int]` — The place of the part to edit, from 0 (the post itself). Left out, 0.
     
 </dd>
 </dl>
@@ -2156,7 +2305,7 @@ client.posts.edit_target(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L1154-L1183">unpublish</a>(...) -> PostUnpublish</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L1423-L1453">unpublish</a>(...) -> PostUnpublish</code></summary>
 <dl>
 <dd>
 
@@ -2209,7 +2358,7 @@ client.posts.unpublish(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -2229,7 +2378,7 @@ client.posts.unpublish(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L1185-L1214">changes</a>(...) -> LivePostChanges</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L1455-L1485">changes</a>(...) -> LivePostChanges</code></summary>
 <dl>
 <dd>
 
@@ -2282,7 +2431,7 @@ client.posts.changes(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -2302,7 +2451,7 @@ client.posts.changes(
 </dl>
 </details>
 
-<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L1216-L1245">cancel</a>(...) -> Post</code></summary>
+<details><summary><code>client.posts.<a href="src/peal/posts/client.py#L1487-L1517">cancel</a>(...) -> Post</code></summary>
 <dl>
 <dd>
 
@@ -2355,7 +2504,7 @@ client.posts.cancel(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -2439,7 +2588,7 @@ client.approvals.settings()
 </dl>
 </details>
 
-<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L66-L97">update_settings</a>(...) -> ReviewSettings</code></summary>
+<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L66-L98">update_settings</a>(...) -> ReviewSettings</code></summary>
 <dl>
 <dd>
 
@@ -2475,7 +2624,7 @@ client = Peal(
 )
 
 client.approvals.update_settings(
-    approval_policy="never",
+    approval_policy="contributorsAndApplications",
 )
 
 ```
@@ -2512,7 +2661,7 @@ client.approvals.update_settings(
 </dl>
 </details>
 
-<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L99-L124">list</a>() -> typing.List[ApprovalRequest]</code></summary>
+<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L100-L125">list</a>() -> typing.List[ApprovalRequest]</code></summary>
 <dl>
 <dd>
 
@@ -2575,7 +2724,7 @@ client.approvals.list()
 </dl>
 </details>
 
-<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L126-L155">get</a>(...) -> PostReview</code></summary>
+<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L127-L157">get</a>(...) -> PostReview</code></summary>
 <dl>
 <dd>
 
@@ -2628,7 +2777,7 @@ client.approvals.get(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The id of the post.
     
 </dd>
 </dl>
@@ -2648,7 +2797,7 @@ client.approvals.get(
 </dl>
 </details>
 
-<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L157-L203">comment</a>(...) -> ReviewComment</code></summary>
+<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L159-L217">comment</a>(...) -> ReviewComment</code></summary>
 <dl>
 <dd>
 
@@ -2677,6 +2826,7 @@ Comments on a post, starts a thread about one of its channels or some words of i
 ```python
 from peal import Peal
 from peal.environment import PealEnvironment
+from peal.approvals import NewCommentAnchor, NewCommentAnchorSelection
 
 client = Peal(
     token="<token>",
@@ -2685,7 +2835,14 @@ client = Peal(
 
 client.approvals.comment(
     post_id="postId",
-    text="text",
+    anchor=NewCommentAnchor(
+        channel_id="019a4c20-3d1e-7a42-8b6f-2c9d4e7a1b05",
+        selection=NewCommentAnchorSelection(
+            quote="winter blend",
+            start=8,
+        ),
+    ),
+    text="Can we say which days it is on sale?",
 )
 
 ```
@@ -2702,7 +2859,7 @@ client.approvals.comment(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The id of the post.
     
 </dd>
 </dl>
@@ -2710,7 +2867,7 @@ client.approvals.comment(
 <dl>
 <dd>
 
-**text:** `str` 
+**text:** `str` — The comment, in plain text: 1 to 2000 characters, without NUL characters.
     
 </dd>
 </dl>
@@ -2718,7 +2875,7 @@ client.approvals.comment(
 <dl>
 <dd>
 
-**anchor:** `typing.Optional[NewCommentAnchor]` 
+**anchor:** `typing.Optional[NewCommentAnchor]` — What the new thread is about: the post on one channel, or some words of its text there. Leave it out for a comment on the whole post, and for an answer.
     
 </dd>
 </dl>
@@ -2726,7 +2883,7 @@ client.approvals.comment(
 <dl>
 <dd>
 
-**parent_id:** `typing.Optional[str]` 
+**parent_id:** `typing.Optional[str]` — The id of the comment that started the thread this one answers. Leave it out to start a thread.
     
 </dd>
 </dl>
@@ -2746,7 +2903,7 @@ client.approvals.comment(
 </dl>
 </details>
 
-<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L205-L242">resolve</a>(...) -> ReviewComment</code></summary>
+<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L219-L259">resolve</a>(...) -> ReviewComment</code></summary>
 <dl>
 <dd>
 
@@ -2801,7 +2958,7 @@ client.approvals.resolve(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The id of the post.
     
 </dd>
 </dl>
@@ -2809,7 +2966,7 @@ client.approvals.resolve(
 <dl>
 <dd>
 
-**comment_id:** `str` 
+**comment_id:** `str` — The id of the comment that started the thread.
     
 </dd>
 </dl>
@@ -2817,7 +2974,7 @@ client.approvals.resolve(
 <dl>
 <dd>
 
-**resolved:** `bool` 
+**resolved:** `bool` — `true` resolves the thread, `false` reopens it.
     
 </dd>
 </dl>
@@ -2837,7 +2994,7 @@ client.approvals.resolve(
 </dl>
 </details>
 
-<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L244-L288">approve</a>(...) -> ApprovalOutcome</code></summary>
+<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L261-L308">approve</a>(...) -> ApprovalOutcome</code></summary>
 <dl>
 <dd>
 
@@ -2874,8 +3031,8 @@ client = Peal(
 
 client.approvals.approve(
     post_id="postId",
-    approval_id="approvalId",
-    subject_hash="subjectHash",
+    approval_id="019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+    subject_hash="9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e",
 )
 
 ```
@@ -2892,7 +3049,7 @@ client.approvals.approve(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The id of the post.
     
 </dd>
 </dl>
@@ -2900,7 +3057,7 @@ client.approvals.approve(
 <dl>
 <dd>
 
-**approval_id:** `str` 
+**approval_id:** `str` — The `id` of the pending approval, as the review you read gave it.
     
 </dd>
 </dl>
@@ -2908,7 +3065,7 @@ client.approvals.approve(
 <dl>
 <dd>
 
-**subject_hash:** `str` 
+**subject_hash:** `str` — The `subjectHash` of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.
     
 </dd>
 </dl>
@@ -2928,7 +3085,7 @@ client.approvals.approve(
 </dl>
 </details>
 
-<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L290-L342">request_changes</a>(...) -> ChangesOutcome</code></summary>
+<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L310-L366">request_changes</a>(...) -> ChangesOutcome</code></summary>
 <dl>
 <dd>
 
@@ -2965,9 +3122,9 @@ client = Peal(
 
 client.approvals.request_changes(
     post_id="postId",
-    approval_id="approvalId",
-    subject_hash="subjectHash",
-    comment="comment",
+    approval_id="019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+    subject_hash="9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e",
+    comment="Please add the opening hours to the last line.",
 )
 
 ```
@@ -2984,7 +3141,7 @@ client.approvals.request_changes(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The id of the post.
     
 </dd>
 </dl>
@@ -2992,7 +3149,7 @@ client.approvals.request_changes(
 <dl>
 <dd>
 
-**approval_id:** `str` 
+**approval_id:** `str` — The `id` of the pending approval, as the review you read gave it.
     
 </dd>
 </dl>
@@ -3000,7 +3157,7 @@ client.approvals.request_changes(
 <dl>
 <dd>
 
-**subject_hash:** `str` 
+**subject_hash:** `str` — The `subjectHash` of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.
     
 </dd>
 </dl>
@@ -3008,7 +3165,7 @@ client.approvals.request_changes(
 <dl>
 <dd>
 
-**comment:** `str` 
+**comment:** `str` — What to change, kept as a comment on the post: plain text, 1 to 2000 characters, without NUL characters.
     
 </dd>
 </dl>
@@ -3028,7 +3185,7 @@ client.approvals.request_changes(
 </dl>
 </details>
 
-<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L344-L375">list_links</a>(...) -> typing.List[ReviewLink]</code></summary>
+<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L368-L400">list_links</a>(...) -> typing.List[ReviewLink]</code></summary>
 <dl>
 <dd>
 
@@ -3081,7 +3238,7 @@ client.approvals.list_links(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The id of the post.
     
 </dd>
 </dl>
@@ -3101,7 +3258,7 @@ client.approvals.list_links(
 </dl>
 </details>
 
-<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L377-L420">create_link</a>(...) -> CreatedReviewLink</code></summary>
+<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L402-L449">create_link</a>(...) -> CreatedReviewLink</code></summary>
 <dl>
 <dd>
 
@@ -3138,7 +3295,8 @@ client = Peal(
 
 client.approvals.create_link(
     post_id="postId",
-    access="view",
+    access="comment",
+    expires_in_hours=336,
 )
 
 ```
@@ -3155,7 +3313,7 @@ client.approvals.create_link(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The id of the post.
     
 </dd>
 </dl>
@@ -3163,7 +3321,7 @@ client.approvals.create_link(
 <dl>
 <dd>
 
-**access:** `ReviewLinkAccess` 
+**access:** `ReviewLinkAccess` — What whoever opens the link may do. An API key or an OAuth client may not make a link that approves.
     
 </dd>
 </dl>
@@ -3171,7 +3329,7 @@ client.approvals.create_link(
 <dl>
 <dd>
 
-**expires_in_hours:** `typing.Optional[int]` 
+**expires_in_hours:** `typing.Optional[int]` — How many hours the link works, from 1 to 2160 (90 days). 336 (14 days) when left out.
     
 </dd>
 </dl>
@@ -3191,7 +3349,7 @@ client.approvals.create_link(
 </dl>
 </details>
 
-<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L422-L451">revoke_link</a>(...) -> ReviewLink</code></summary>
+<details><summary><code>client.approvals.<a href="src/peal/approvals/client.py#L451-L481">revoke_link</a>(...) -> ReviewLink</code></summary>
 <dl>
 <dd>
 
@@ -3244,7 +3402,7 @@ client.approvals.revoke_link(
 <dl>
 <dd>
 
-**link_id:** `str` 
+**link_id:** `str` — The id of the review link.
     
 </dd>
 </dl>
@@ -3328,7 +3486,7 @@ client.channels.list()
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L85-L131">find</a>(...) -> ChannelPage</code></summary>
+<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L85-L136">find</a>(...) -> ChannelPage</code></summary>
 <dl>
 <dd>
 
@@ -3379,7 +3537,7 @@ client.channels.find()
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — The page to read, as the page before named it in `nextCursor`, with the same filters. Left out, the first page.
     
 </dd>
 </dl>
@@ -3387,7 +3545,7 @@ client.channels.find()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many channels to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -3395,7 +3553,7 @@ client.channels.find()
 <dl>
 <dd>
 
-**platform:** `typing.Optional[Platform]` 
+**platform:** `typing.Optional[Platform]` — Only the channels of this platform.
     
 </dd>
 </dl>
@@ -3403,7 +3561,7 @@ client.channels.find()
 <dl>
 <dd>
 
-**q:** `typing.Optional[str]` 
+**q:** `typing.Optional[str]` — Only the channels whose handle, name on the platform or name in the workspace holds this text, whatever its case. 1 to 100 characters.
     
 </dd>
 </dl>
@@ -3411,7 +3569,7 @@ client.channels.find()
 <dl>
 <dd>
 
-**status:** `typing.Optional[ChannelStatusName]` 
+**status:** `typing.Optional[ChannelStatusName]` — Only the channels in this status.
     
 </dd>
 </dl>
@@ -3431,7 +3589,7 @@ client.channels.find()
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L133-L158">platforms</a>() -> ConnectablePlatforms</code></summary>
+<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L138-L163">platforms</a>() -> ConnectablePlatforms</code></summary>
 <dl>
 <dd>
 
@@ -3494,7 +3652,7 @@ client.channels.platforms()
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L160-L212">connect_site</a>(...) -> Channel</code></summary>
+<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L165-L221">connect_site</a>(...) -> Channel</code></summary>
 <dl>
 <dd>
 
@@ -3530,10 +3688,10 @@ client = Peal(
 )
 
 client.channels.connect_site(
-    address="address",
-    application_password="applicationPassword",
+    address="https://blog.example.com",
+    application_password="synthetic-app-password",
     platform="wordpress",
-    user_name="userName",
+    user_name="editor",
 )
 
 ```
@@ -3550,7 +3708,7 @@ client.channels.connect_site(
 <dl>
 <dd>
 
-**address:** `str` 
+**address:** `str` — The site's address as a visitor types it: its home page, on HTTPS. 2048 characters at most.
     
 </dd>
 </dl>
@@ -3558,7 +3716,7 @@ client.channels.connect_site(
 <dl>
 <dd>
 
-**application_password:** `str` 
+**application_password:** `str` — An application password made for Peal on the user's profile page, 200 characters at most. Peal keeps it encrypted and never shows it again.
     
 </dd>
 </dl>
@@ -3566,7 +3724,7 @@ client.channels.connect_site(
 <dl>
 <dd>
 
-**platform:** `SitePlatform` 
+**platform:** `SitePlatform` — The kind of website: `wordpress`.
     
 </dd>
 </dl>
@@ -3574,7 +3732,7 @@ client.channels.connect_site(
 <dl>
 <dd>
 
-**user_name:** `str` 
+**user_name:** `str` — The login name of the user Peal publishes as, 200 characters at most.
     
 </dd>
 </dl>
@@ -3594,7 +3752,7 @@ client.channels.connect_site(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L214-L257">connect_site_with_key</a>(...) -> Channel</code></summary>
+<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L223-L270">connect_site_with_key</a>(...) -> Channel</code></summary>
 <dl>
 <dd>
 
@@ -3630,8 +3788,9 @@ client = Peal(
 )
 
 client.channels.connect_site_with_key(
-    api_key="apiKey",
-    platform="devto",
+    api_key="synthetic-hashnode-token",
+    platform="hashnode",
+    publication="blog.example.com",
 )
 
 ```
@@ -3648,7 +3807,7 @@ client.channels.connect_site_with_key(
 <dl>
 <dd>
 
-**api_key:** `str` 
+**api_key:** `str` — The key the member made for Peal: a DEV API key, or a Hashnode personal access token. 200 characters at most. Peal keeps it encrypted and never shows it again.
     
 </dd>
 </dl>
@@ -3656,7 +3815,7 @@ client.channels.connect_site_with_key(
 <dl>
 <dd>
 
-**platform:** `KeySitePlatform` 
+**platform:** `KeySitePlatform` — The publishing platform: `devto` or `hashnode`.
     
 </dd>
 </dl>
@@ -3664,7 +3823,7 @@ client.channels.connect_site_with_key(
 <dl>
 <dd>
 
-**publication:** `typing.Optional[str]` 
+**publication:** `typing.Optional[str]` — Hashnode: the address of the publication to publish to, such as blog.example.com. Left out, the only publication the token's member has.
     
 </dd>
 </dl>
@@ -3684,7 +3843,7 @@ client.channels.connect_site_with_key(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L259-L290">connect_chat</a>(...) -> Channel</code></summary>
+<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L272-L303">connect_chat</a>(...) -> Channel</code></summary>
 <dl>
 <dd>
 
@@ -3759,7 +3918,7 @@ client.channels.connect_chat(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L292-L331">start_site_sign_in</a>(...) -> Authorization</code></summary>
+<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L305-L346">start_site_sign_in</a>(...) -> Authorization</code></summary>
 <dl>
 <dd>
 
@@ -3812,7 +3971,7 @@ client.channels.start_site_sign_in(
 <dl>
 <dd>
 
-**platform:** `OAuthSitePlatform` 
+**platform:** `OAuthSitePlatform` — The website's platform: `wordpressCom`.
     
 </dd>
 </dl>
@@ -3820,7 +3979,7 @@ client.channels.start_site_sign_in(
 <dl>
 <dd>
 
-**channel_id:** `typing.Optional[str]` 
+**channel_id:** `typing.Optional[str]` — The id of the channel to reconnect, as `channels.list` answers it. The sign-in must reach that channel's site again. Left out, the sign-in connects a new site.
     
 </dd>
 </dl>
@@ -3840,7 +3999,7 @@ client.channels.start_site_sign_in(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L333-L379">complete_site_sign_in</a>(...) -> Channel</code></summary>
+<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L348-L399">complete_site_sign_in</a>(...) -> Channel</code></summary>
 <dl>
 <dd>
 
@@ -3877,7 +4036,8 @@ client = Peal(
 
 client.channels.complete_site_sign_in(
     platform="wordpressCom",
-    state="state",
+    code="code_synthetic_2d8f",
+    state="st_synthetic_6a1c",
 )
 
 ```
@@ -3894,7 +4054,7 @@ client.channels.complete_site_sign_in(
 <dl>
 <dd>
 
-**platform:** `OAuthSitePlatform` 
+**platform:** `OAuthSitePlatform` — The website's platform: `wordpressCom`.
     
 </dd>
 </dl>
@@ -3902,7 +4062,7 @@ client.channels.complete_site_sign_in(
 <dl>
 <dd>
 
-**state:** `str` 
+**state:** `str` — The `state` query parameter, which names the sign-in. 1 to 256 characters.
     
 </dd>
 </dl>
@@ -3910,7 +4070,7 @@ client.channels.complete_site_sign_in(
 <dl>
 <dd>
 
-**code:** `typing.Optional[str]` 
+**code:** `typing.Optional[str]` — The `code` query parameter the platform added, when the sign-in went through. 2048 characters at most.
     
 </dd>
 </dl>
@@ -3918,7 +4078,7 @@ client.channels.complete_site_sign_in(
 <dl>
 <dd>
 
-**error:** `typing.Optional[str]` 
+**error:** `typing.Optional[str]` — The `error` query parameter the platform added, when the sign-in did not go through. 256 characters at most.
     
 </dd>
 </dl>
@@ -3938,7 +4098,7 @@ client.channels.complete_site_sign_in(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L381-L426">connect</a>(...) -> Authorization</code></summary>
+<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L401-L451">connect</a>(...) -> Authorization</code></summary>
 <dl>
 <dd>
 
@@ -3975,6 +4135,7 @@ client = Peal(
 
 client.channels.connect(
     platform="x",
+    instance="mastodon.example",
 )
 
 ```
@@ -3991,7 +4152,7 @@ client.channels.connect(
 <dl>
 <dd>
 
-**platform:** `Platform` 
+**platform:** `Platform` — The platform of the account, one of `platforms` in `channels.platforms`.
     
 </dd>
 </dl>
@@ -3999,7 +4160,7 @@ client.channels.connect(
 <dl>
 <dd>
 
-**connection:** `typing.Optional[ChannelConnection]` 
+**connection:** `typing.Optional[ChannelConnection]` — The way in, on the platforms that have several. On Instagram: Instagram Login, Facebook Login or Meta's Unified login. On LinkedIn: the member's profile or the pages they administer. Left out, the server's first way for the platform (`instagramConnections`, `linkedinConnections` in `channels.platforms`). Ignored on other platforms.
     
 </dd>
 </dl>
@@ -4007,7 +4168,7 @@ client.channels.connect(
 <dl>
 <dd>
 
-**handle:** `typing.Optional[str]` 
+**handle:** `typing.Optional[str]` — Bluesky: the account's handle, such as "harbour.bsky.social", its DID, or its server's address, so the sign-in page knows it. 256 characters at most.
     
 </dd>
 </dl>
@@ -4015,7 +4176,7 @@ client.channels.connect(
 <dl>
 <dd>
 
-**instance:** `typing.Optional[str]` 
+**instance:** `typing.Optional[str]` — Mastodon: the instance the account lives on, as "mastodon.example" or "https://mastodon.example". 256 characters at most.
     
 </dd>
 </dl>
@@ -4035,7 +4196,7 @@ client.channels.connect(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L428-L477">complete_connect</a>(...) -> ConnectOutcome</code></summary>
+<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L453-L508">complete_connect</a>(...) -> ConnectOutcome</code></summary>
 <dl>
 <dd>
 
@@ -4072,7 +4233,8 @@ client = Peal(
 
 client.channels.complete_connect(
     platform="x",
-    state="state",
+    code="code_synthetic_7c1e",
+    state="st_synthetic_4f2a",
 )
 
 ```
@@ -4089,7 +4251,7 @@ client.channels.complete_connect(
 <dl>
 <dd>
 
-**platform:** `Platform` 
+**platform:** `Platform` — The platform of the account, one of `platforms` in `channels.platforms`.
     
 </dd>
 </dl>
@@ -4097,7 +4259,7 @@ client.channels.complete_connect(
 <dl>
 <dd>
 
-**state:** `str` 
+**state:** `str` — The `state` query parameter, which names the connection. 1 to 256 characters.
     
 </dd>
 </dl>
@@ -4105,7 +4267,7 @@ client.channels.complete_connect(
 <dl>
 <dd>
 
-**code:** `typing.Optional[str]` 
+**code:** `typing.Optional[str]` — The `code` query parameter the platform added, when the sign-in went through. 2048 characters at most.
     
 </dd>
 </dl>
@@ -4113,7 +4275,7 @@ client.channels.complete_connect(
 <dl>
 <dd>
 
-**error:** `typing.Optional[str]` 
+**error:** `typing.Optional[str]` — The `error` query parameter the platform added, when the sign-in did not go through. 256 characters at most.
     
 </dd>
 </dl>
@@ -4121,7 +4283,7 @@ client.channels.complete_connect(
 <dl>
 <dd>
 
-**iss:** `typing.Optional[str]` 
+**iss:** `typing.Optional[str]` — The `iss` query parameter, the issuer Bluesky adds. 2048 characters at most.
     
 </dd>
 </dl>
@@ -4141,7 +4303,7 @@ client.channels.complete_connect(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L479-L523">choose_accounts</a>(...) -> typing.List[Channel]</code></summary>
+<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L510-L557">choose_accounts</a>(...) -> typing.List[Channel]</code></summary>
 <dl>
 <dd>
 
@@ -4179,9 +4341,9 @@ client = Peal(
 client.channels.choose_accounts(
     platform="x",
     account_ids=[
-        "accountIds"
+        "100200300400500"
     ],
-    selection="selection",
+    selection="sel_synthetic_9b3d",
 )
 
 ```
@@ -4198,7 +4360,7 @@ client.channels.choose_accounts(
 <dl>
 <dd>
 
-**platform:** `Platform` 
+**platform:** `Platform` — The platform of the account, one of `platforms` in `channels.platforms`.
     
 </dd>
 </dl>
@@ -4206,7 +4368,7 @@ client.channels.choose_accounts(
 <dl>
 <dd>
 
-**account_ids:** `typing.List[str]` 
+**account_ids:** `typing.List[str]` — The `accountId` of each account to connect, from 1 to 100 of those the sign-in listed.
     
 </dd>
 </dl>
@@ -4214,7 +4376,7 @@ client.channels.choose_accounts(
 <dl>
 <dd>
 
-**selection:** `str` 
+**selection:** `str` — The `selection` the completed sign-in answered.
     
 </dd>
 </dl>
@@ -4234,7 +4396,7 @@ client.channels.choose_accounts(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L525-L567">reconnect</a>(...) -> Authorization</code></summary>
+<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L559-L604">reconnect</a>(...) -> Authorization</code></summary>
 <dl>
 <dd>
 
@@ -4287,7 +4449,7 @@ client.channels.reconnect(
 <dl>
 <dd>
 
-**channel_id:** `str` 
+**channel_id:** `str` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -4295,7 +4457,7 @@ client.channels.reconnect(
 <dl>
 <dd>
 
-**messages:** `typing.Optional[ReconnectChannelsRequestMessages]` 
+**messages:** `typing.Optional[ReconnectChannelsRequestMessages]` — `true` also asks the account for its direct messages, where the platform asks for them apart. `false` when left out.
     
 </dd>
 </dl>
@@ -4303,7 +4465,7 @@ client.channels.reconnect(
 <dl>
 <dd>
 
-**reposts:** `typing.Optional[ReconnectChannelsRequestReposts]` 
+**reposts:** `typing.Optional[ReconnectChannelsRequestReposts]` — `true` also asks to repost the account's own posts, where the platform asks for that apart (Bluesky). `false` when left out.
     
 </dd>
 </dl>
@@ -4323,7 +4485,7 @@ client.channels.reconnect(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L569-L597">disconnect</a>(...)</code></summary>
+<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L606-L635">disconnect</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -4376,7 +4538,7 @@ client.channels.disconnect(
 <dl>
 <dd>
 
-**channel_id:** `str` 
+**channel_id:** `str` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -4396,7 +4558,7 @@ client.channels.disconnect(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L599-L636">update</a>(...) -> Channel</code></summary>
+<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L637-L676">update</a>(...) -> Channel</code></summary>
 <dl>
 <dd>
 
@@ -4450,7 +4612,7 @@ client.channels.update(
 <dl>
 <dd>
 
-**channel_id:** `str` 
+**channel_id:** `str` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -4458,7 +4620,7 @@ client.channels.update(
 <dl>
 <dd>
 
-**label:** `typing.Optional[str]` 
+**label:** `typing.Optional[str]` — The name the workspace calls the channel by: 60 characters at most, on one line, with no spaces at either end. Null takes the name away.
     
 </dd>
 </dl>
@@ -4478,7 +4640,7 @@ client.channels.update(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L638-L667">disable</a>(...) -> Channel</code></summary>
+<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L678-L708">disable</a>(...) -> Channel</code></summary>
 <dl>
 <dd>
 
@@ -4531,7 +4693,7 @@ client.channels.disable(
 <dl>
 <dd>
 
-**channel_id:** `str` 
+**channel_id:** `str` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -4551,7 +4713,7 @@ client.channels.disable(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L669-L698">enable</a>(...) -> Channel</code></summary>
+<details><summary><code>client.channels.<a href="src/peal/channels/client.py#L710-L740">enable</a>(...) -> Channel</code></summary>
 <dl>
 <dd>
 
@@ -4604,7 +4766,7 @@ client.channels.enable(
 <dl>
 <dd>
 
-**channel_id:** `str` 
+**channel_id:** `str` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -4625,7 +4787,7 @@ client.channels.enable(
 </details>
 
 ## media
-<details><summary><code>client.media.<a href="src/peal/media/client.py#L48-L89">list</a>(...) -> MediaPage</code></summary>
+<details><summary><code>client.media.<a href="src/peal/media/client.py#L48-L93">list</a>(...) -> MediaPage</code></summary>
 <dl>
 <dd>
 
@@ -4676,7 +4838,7 @@ client.media.list()
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — The `nextCursor` of the previous page, for the next one. Left out, the first page.
     
 </dd>
 </dl>
@@ -4684,7 +4846,7 @@ client.media.list()
 <dl>
 <dd>
 
-**kind:** `typing.Optional[MediaKind]` 
+**kind:** `typing.Optional[MediaKind]` — Only media of this kind. Left out, every kind.
     
 </dd>
 </dl>
@@ -4692,7 +4854,7 @@ client.media.list()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many media to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -4700,7 +4862,7 @@ client.media.list()
 <dl>
 <dd>
 
-**q:** `typing.Optional[MediaQuery]` 
+**q:** `typing.Optional[MediaQuery]` — Only media whose file name or description holds this text, whatever its case: 1 to 100 characters. A file added before Peal kept names is found by its description only.
     
 </dd>
 </dl>
@@ -4720,7 +4882,7 @@ client.media.list()
 </dl>
 </details>
 
-<details><summary><code>client.media.<a href="src/peal/media/client.py#L91-L141">create</a>(...) -> PreparedUpload</code></summary>
+<details><summary><code>client.media.<a href="src/peal/media/client.py#L95-L150">create</a>(...) -> PreparedUpload</code></summary>
 <dl>
 <dd>
 
@@ -4756,8 +4918,9 @@ client = Peal(
 )
 
 client.media.create(
-    byte_size=1000000,
-    content_type="contentType",
+    byte_size=24117248,
+    content_type="video/mp4",
+    file_name="opening-day.mp4",
 )
 
 ```
@@ -4774,7 +4937,7 @@ client.media.create(
 <dl>
 <dd>
 
-**byte_size:** `int` 
+**byte_size:** `int` — The file's exact size, in bytes: the signed requests take this size only. Images up to 16 MiB, videos up to 1 GiB, documents and audio up to 100 MiB (MediaTooLarge).
     
 </dd>
 </dl>
@@ -4782,7 +4945,7 @@ client.media.create(
 <dl>
 <dd>
 
-**content_type:** `str` 
+**content_type:** `str` — The file's content type, one of `MediaContentType`'s (UnsupportedMediaType otherwise). The signed requests take this type only.
     
 </dd>
 </dl>
@@ -4790,7 +4953,7 @@ client.media.create(
 <dl>
 <dd>
 
-**alt_text:** `typing.Optional[str]` 
+**alt_text:** `typing.Optional[str]` — What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.
     
 </dd>
 </dl>
@@ -4798,7 +4961,7 @@ client.media.create(
 <dl>
 <dd>
 
-**file_name:** `typing.Optional[str]` 
+**file_name:** `typing.Optional[str]` — What the file is called on the device it comes from, so members find it in the library. Peal keeps its last segment, without any folder, on one line without control characters, and cuts it at 255 characters.
     
 </dd>
 </dl>
@@ -4818,7 +4981,7 @@ client.media.create(
 </dl>
 </details>
 
-<details><summary><code>client.media.<a href="src/peal/media/client.py#L143-L180">import_from_url</a>(...) -> Media</code></summary>
+<details><summary><code>client.media.<a href="src/peal/media/client.py#L152-L192">import_from_url</a>(...) -> Media</code></summary>
 <dl>
 <dd>
 
@@ -4854,7 +5017,8 @@ client = Peal(
 )
 
 client.media.import_from_url(
-    url="url",
+    alt_text="The shop front of Harbour Coffee at dawn.",
+    url="https://files.example.com/photos/shop-front.jpg",
 )
 
 ```
@@ -4871,7 +5035,7 @@ client.media.import_from_url(
 <dl>
 <dd>
 
-**url:** `str` 
+**url:** `str` — The file's address: an HTTPS URL anyone can fetch, without credentials, 2048 characters at most.
     
 </dd>
 </dl>
@@ -4879,7 +5043,7 @@ client.media.import_from_url(
 <dl>
 <dd>
 
-**alt_text:** `typing.Optional[str]` 
+**alt_text:** `typing.Optional[str]` — What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.
     
 </dd>
 </dl>
@@ -4899,7 +5063,7 @@ client.media.import_from_url(
 </dl>
 </details>
 
-<details><summary><code>client.media.<a href="src/peal/media/client.py#L182-L211">get</a>(...) -> Media</code></summary>
+<details><summary><code>client.media.<a href="src/peal/media/client.py#L194-L224">get</a>(...) -> Media</code></summary>
 <dl>
 <dd>
 
@@ -4952,7 +5116,7 @@ client.media.get(
 <dl>
 <dd>
 
-**media_id:** `str` 
+**media_id:** `str` — The media's id, as `media.list` answers it.
     
 </dd>
 </dl>
@@ -4972,7 +5136,7 @@ client.media.get(
 </dl>
 </details>
 
-<details><summary><code>client.media.<a href="src/peal/media/client.py#L213-L241">delete</a>(...)</code></summary>
+<details><summary><code>client.media.<a href="src/peal/media/client.py#L226-L255">delete</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -5025,7 +5189,7 @@ client.media.delete(
 <dl>
 <dd>
 
-**media_id:** `str` 
+**media_id:** `str` — The media's id, as `media.list` answers it.
     
 </dd>
 </dl>
@@ -5045,7 +5209,7 @@ client.media.delete(
 </dl>
 </details>
 
-<details><summary><code>client.media.<a href="src/peal/media/client.py#L243-L280">describe</a>(...) -> Media</code></summary>
+<details><summary><code>client.media.<a href="src/peal/media/client.py#L257-L297">describe</a>(...) -> Media</code></summary>
 <dl>
 <dd>
 
@@ -5082,7 +5246,7 @@ client = Peal(
 
 client.media.describe(
     media_id="mediaId",
-    alt_text=None,
+    alt_text="A barista pouring milk into a flat white on a wooden counter.",
 )
 
 ```
@@ -5099,7 +5263,7 @@ client.media.describe(
 <dl>
 <dd>
 
-**media_id:** `str` 
+**media_id:** `str` — The media's id, as `media.list` answers it.
     
 </dd>
 </dl>
@@ -5107,7 +5271,7 @@ client.media.describe(
 <dl>
 <dd>
 
-**alt_text:** `typing.Optional[str]` 
+**alt_text:** `typing.Optional[str]` — What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). Null, or only spaces, removes it.
     
 </dd>
 </dl>
@@ -5127,7 +5291,7 @@ client.media.describe(
 </dl>
 </details>
 
-<details><summary><code>client.media.<a href="src/peal/media/client.py#L282-L311">complete</a>(...) -> Media</code></summary>
+<details><summary><code>client.media.<a href="src/peal/media/client.py#L299-L329">complete</a>(...) -> Media</code></summary>
 <dl>
 <dd>
 
@@ -5180,7 +5344,7 @@ client.media.complete(
 <dl>
 <dd>
 
-**media_id:** `str` 
+**media_id:** `str` — The media's id, as `media.list` answers it.
     
 </dd>
 </dl>
@@ -5200,7 +5364,7 @@ client.media.complete(
 </dl>
 </details>
 
-<details><summary><code>client.media.<a href="src/peal/media/client.py#L313-L342">usage</a>(...) -> MediaUsage</code></summary>
+<details><summary><code>client.media.<a href="src/peal/media/client.py#L331-L361">usage</a>(...) -> MediaUsage</code></summary>
 <dl>
 <dd>
 
@@ -5212,7 +5376,7 @@ client.media.complete(
 <dl>
 <dd>
 
-Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
 </dd>
 </dl>
 </dd>
@@ -5253,7 +5417,7 @@ client.media.usage(
 <dl>
 <dd>
 
-**media_id:** `str` 
+**media_id:** `str` — The media's id, as `media.list` answers it.
     
 </dd>
 </dl>
@@ -5274,7 +5438,7 @@ client.media.usage(
 </details>
 
 ## analytics
-<details><summary><code>client.analytics.<a href="src/peal/analytics/client.py#L33-L75">summary</a>(...) -> AnalyticsSummary</code></summary>
+<details><summary><code>client.analytics.<a href="src/peal/analytics/client.py#L33-L84">summary</a>(...) -> AnalyticsSummary</code></summary>
 <dl>
 <dd>
 
@@ -5303,6 +5467,7 @@ Sums up the posts published from `from` to `to`, both included and at most 366 d
 ```python
 from peal import Peal
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
@@ -5310,9 +5475,9 @@ client = Peal(
 )
 
 client.analytics.summary(
-    from_="from",
+    from_=datetime.date.fromisoformat("2026-11-29"),
     time_zone="timeZone",
-    to="to",
+    to=datetime.date.fromisoformat("2026-11-29"),
 )
 
 ```
@@ -5329,7 +5494,7 @@ client.analytics.summary(
 <dl>
 <dd>
 
-**from:** `CalendarDay` 
+**from:** `CalendarDay` — The range's first day, YYYY-MM-DD: at most 366 days before `to`, both included.
     
 </dd>
 </dl>
@@ -5337,7 +5502,7 @@ client.analytics.summary(
 <dl>
 <dd>
 
-**time_zone:** `str` 
+**time_zone:** `str` — The IANA time zone the days run in, such as Europe/Paris.
     
 </dd>
 </dl>
@@ -5345,7 +5510,7 @@ client.analytics.summary(
 <dl>
 <dd>
 
-**to:** `CalendarDay` 
+**to:** `CalendarDay` — The range's last day, YYYY-MM-DD, included.
     
 </dd>
 </dl>
@@ -5365,7 +5530,7 @@ client.analytics.summary(
 </dl>
 </details>
 
-<details><summary><code>client.analytics.<a href="src/peal/analytics/client.py#L77-L125">dashboard</a>(...) -> AnalyticsDashboard</code></summary>
+<details><summary><code>client.analytics.<a href="src/peal/analytics/client.py#L86-L147">dashboard</a>(...) -> AnalyticsDashboard</code></summary>
 <dl>
 <dd>
 
@@ -5394,6 +5559,7 @@ Answers a workspace's analytics over a range in one call: the totals of the post
 ```python
 from peal import Peal
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
@@ -5401,7 +5567,9 @@ client = Peal(
 )
 
 client.analytics.dashboard(
+    from_=datetime.date.fromisoformat("2026-11-29"),
     time_zone="timeZone",
+    to=datetime.date.fromisoformat("2026-11-29"),
 )
 
 ```
@@ -5418,7 +5586,7 @@ client.analytics.dashboard(
 <dl>
 <dd>
 
-**time_zone:** `str` 
+**time_zone:** `str` — The IANA time zone the days run in, such as Europe/Paris.
     
 </dd>
 </dl>
@@ -5426,7 +5594,7 @@ client.analytics.dashboard(
 <dl>
 <dd>
 
-**days:** `typing.Optional[str]` 
+**days:** `typing.Optional[str]` — The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
     
 </dd>
 </dl>
@@ -5434,7 +5602,7 @@ client.analytics.dashboard(
 <dl>
 <dd>
 
-**from:** `typing.Optional[CalendarDay]` 
+**from:** `typing.Optional[CalendarDay]` — The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
     
 </dd>
 </dl>
@@ -5442,7 +5610,7 @@ client.analytics.dashboard(
 <dl>
 <dd>
 
-**to:** `typing.Optional[CalendarDay]` 
+**to:** `typing.Optional[CalendarDay]` — The range's last day, YYYY-MM-DD, included.
     
 </dd>
 </dl>
@@ -5450,7 +5618,7 @@ client.analytics.dashboard(
 <dl>
 <dd>
 
-**top_posts:** `typing.Optional[str]` 
+**top_posts:** `typing.Optional[str]` — How many posts to rank, from 0 to 25. 5 when left out.
     
 </dd>
 </dl>
@@ -5470,7 +5638,7 @@ client.analytics.dashboard(
 </dl>
 </details>
 
-<details><summary><code>client.analytics.<a href="src/peal/analytics/client.py#L127-L176">channel</a>(...) -> ChannelSeries</code></summary>
+<details><summary><code>client.analytics.<a href="src/peal/analytics/client.py#L149-L211">channel</a>(...) -> ChannelSeries</code></summary>
 <dl>
 <dd>
 
@@ -5499,6 +5667,7 @@ Answers one channel's numbers day by day: its followers, the accounts it follows
 ```python
 from peal import Peal
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
@@ -5507,7 +5676,9 @@ client = Peal(
 
 client.analytics.channel(
     channel_id="channelId",
+    from_=datetime.date.fromisoformat("2026-11-29"),
     time_zone="timeZone",
+    to=datetime.date.fromisoformat("2026-11-29"),
 )
 
 ```
@@ -5524,7 +5695,7 @@ client.analytics.channel(
 <dl>
 <dd>
 
-**channel_id:** `str` 
+**channel_id:** `str` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -5532,7 +5703,7 @@ client.analytics.channel(
 <dl>
 <dd>
 
-**time_zone:** `str` 
+**time_zone:** `str` — The IANA time zone the days run in, such as Europe/Paris.
     
 </dd>
 </dl>
@@ -5540,7 +5711,7 @@ client.analytics.channel(
 <dl>
 <dd>
 
-**days:** `typing.Optional[str]` 
+**days:** `typing.Optional[str]` — The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
     
 </dd>
 </dl>
@@ -5548,7 +5719,7 @@ client.analytics.channel(
 <dl>
 <dd>
 
-**from:** `typing.Optional[CalendarDay]` 
+**from:** `typing.Optional[CalendarDay]` — The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
     
 </dd>
 </dl>
@@ -5556,7 +5727,7 @@ client.analytics.channel(
 <dl>
 <dd>
 
-**to:** `typing.Optional[CalendarDay]` 
+**to:** `typing.Optional[CalendarDay]` — The range's last day, YYYY-MM-DD, included.
     
 </dd>
 </dl>
@@ -5576,7 +5747,7 @@ client.analytics.channel(
 </dl>
 </details>
 
-<details><summary><code>client.analytics.<a href="src/peal/analytics/client.py#L178-L236">export</a>(...) -> typing.Iterator[bytes]</code></summary>
+<details><summary><code>client.analytics.<a href="src/peal/analytics/client.py#L213-L277">export</a>(...) -> typing.Iterator[bytes]</code></summary>
 <dl>
 <dd>
 
@@ -5630,7 +5801,7 @@ client.analytics.export(
 <dl>
 <dd>
 
-**time_zone:** `str` 
+**time_zone:** `str` — The IANA time zone the days run in, such as Europe/Paris.
     
 </dd>
 </dl>
@@ -5638,7 +5809,7 @@ client.analytics.export(
 <dl>
 <dd>
 
-**kind:** `AnalyticsExportKind` 
+**kind:** `AnalyticsExportKind` — What the file lists: `posts`, each post published in the range on each channel with its latest counts; `accounts`, each channel's account day by day.
     
 </dd>
 </dl>
@@ -5646,7 +5817,7 @@ client.analytics.export(
 <dl>
 <dd>
 
-**days:** `typing.Optional[str]` 
+**days:** `typing.Optional[str]` — The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
     
 </dd>
 </dl>
@@ -5654,7 +5825,7 @@ client.analytics.export(
 <dl>
 <dd>
 
-**from:** `typing.Optional[CalendarDay]` 
+**from:** `typing.Optional[CalendarDay]` — The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
     
 </dd>
 </dl>
@@ -5662,7 +5833,7 @@ client.analytics.export(
 <dl>
 <dd>
 
-**to:** `typing.Optional[CalendarDay]` 
+**to:** `typing.Optional[CalendarDay]` — The range's last day, YYYY-MM-DD, included.
     
 </dd>
 </dl>
@@ -5670,7 +5841,7 @@ client.analytics.export(
 <dl>
 <dd>
 
-**format:** `typing.Optional[AnalyticsExportFormat]` 
+**format:** `typing.Optional[AnalyticsExportFormat]` — How the file is written: `csv` (the default), RFC 4180 with a header line first, or `json`, one JSON object a line.
     
 </dd>
 </dl>
@@ -5690,7 +5861,7 @@ client.analytics.export(
 </dl>
 </details>
 
-<details><summary><code>client.analytics.<a href="src/peal/analytics/client.py#L238-L281">best_times</a>(...) -> BestTimes</code></summary>
+<details><summary><code>client.analytics.<a href="src/peal/analytics/client.py#L279-L325">best_times</a>(...) -> BestTimes</code></summary>
 <dl>
 <dd>
 
@@ -5744,7 +5915,7 @@ client.analytics.best_times(
 <dl>
 <dd>
 
-**channel_id:** `str` 
+**channel_id:** `str` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -5752,7 +5923,7 @@ client.analytics.best_times(
 <dl>
 <dd>
 
-**time_zone:** `str` 
+**time_zone:** `str` — The IANA time zone the days run in, such as Europe/Paris.
     
 </dd>
 </dl>
@@ -5760,7 +5931,7 @@ client.analytics.best_times(
 <dl>
 <dd>
 
-**days:** `typing.Optional[str]` 
+**days:** `typing.Optional[str]` — How many days ending today to read: 30, 90 or 180. 90 when left out.
     
 </dd>
 </dl>
@@ -5780,7 +5951,7 @@ client.analytics.best_times(
 </dl>
 </details>
 
-<details><summary><code>client.analytics.<a href="src/peal/analytics/client.py#L283-L312">post</a>(...) -> PostAnalytics</code></summary>
+<details><summary><code>client.analytics.<a href="src/peal/analytics/client.py#L327-L357">post</a>(...) -> PostAnalytics</code></summary>
 <dl>
 <dd>
 
@@ -5833,7 +6004,7 @@ client.analytics.post(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The post's id.
     
 </dd>
 </dl>
@@ -5854,7 +6025,7 @@ client.analytics.post(
 </details>
 
 ## ads
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L50-L75">status</a>() -> AdsStatus</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L51-L76">status</a>() -> AdsStatus</code></summary>
 <dl>
 <dd>
 
@@ -5917,7 +6088,7 @@ client.ads.status()
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L77-L102">list_connections</a>() -> typing.List[AdConnection]</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L78-L103">list_connections</a>() -> typing.List[AdConnection]</code></summary>
 <dl>
 <dd>
 
@@ -5980,7 +6151,7 @@ client.ads.list_connections()
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L104-L133">connect</a>(...) -> AdSignIn</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L105-L135">connect</a>(...) -> AdSignIn</code></summary>
 <dl>
 <dd>
 
@@ -6033,7 +6204,7 @@ client.ads.connect(
 <dl>
 <dd>
 
-**network:** `AdNetwork` 
+**network:** `AdNetwork` — The ad network to sign in to.
     
 </dd>
 </dl>
@@ -6053,7 +6224,7 @@ client.ads.connect(
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L135-L181">complete_connect</a>(...) -> AdSignInResult</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L137-L188">complete_connect</a>(...) -> AdSignInResult</code></summary>
 <dl>
 <dd>
 
@@ -6090,7 +6261,8 @@ client = Peal(
 
 client.ads.complete_connect(
     network="meta",
-    state="state",
+    code="synthetic-authorization-code",
+    state="synthetic-state",
 )
 
 ```
@@ -6107,7 +6279,7 @@ client.ads.complete_connect(
 <dl>
 <dd>
 
-**network:** `AdNetwork` 
+**network:** `AdNetwork` — The ad network to sign in to.
     
 </dd>
 </dl>
@@ -6115,7 +6287,7 @@ client.ads.complete_connect(
 <dl>
 <dd>
 
-**state:** `str` 
+**state:** `str` — The `state` the network's page sent back.
     
 </dd>
 </dl>
@@ -6123,7 +6295,7 @@ client.ads.complete_connect(
 <dl>
 <dd>
 
-**code:** `typing.Optional[str]` 
+**code:** `typing.Optional[str]` — The `code` the network's page sent back, when the person allowed Peal.
     
 </dd>
 </dl>
@@ -6131,7 +6303,7 @@ client.ads.complete_connect(
 <dl>
 <dd>
 
-**error:** `typing.Optional[str]` 
+**error:** `typing.Optional[str]` — The `error` the network's page sent back, when the person refused or the sign-in failed.
     
 </dd>
 </dl>
@@ -6151,7 +6323,7 @@ client.ads.complete_connect(
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L183-L214">reachable_accounts</a>(...) -> typing.List[ReachableAdAccount]</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L190-L222">reachable_accounts</a>(...) -> typing.List[ReachableAdAccount]</code></summary>
 <dl>
 <dd>
 
@@ -6204,7 +6376,7 @@ client.ads.reachable_accounts(
 <dl>
 <dd>
 
-**connection_id:** `str` 
+**connection_id:** `str` — The sign-in's id, as `listConnections` answers it.
     
 </dd>
 </dl>
@@ -6224,7 +6396,7 @@ client.ads.reachable_accounts(
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L216-L256">connect_accounts</a>(...) -> typing.List[AdAccount]</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L224-L266">connect_accounts</a>(...) -> typing.List[AdAccount]</code></summary>
 <dl>
 <dd>
 
@@ -6262,7 +6434,7 @@ client = Peal(
 client.ads.connect_accounts(
     connection_id="connectionId",
     external_ids=[
-        "externalIds"
+        "act_4815162342"
     ],
 )
 
@@ -6280,7 +6452,7 @@ client.ads.connect_accounts(
 <dl>
 <dd>
 
-**connection_id:** `str` 
+**connection_id:** `str` — The sign-in's id, as `listConnections` answers it.
     
 </dd>
 </dl>
@@ -6288,7 +6460,7 @@ client.ads.connect_accounts(
 <dl>
 <dd>
 
-**external_ids:** `typing.List[str]` 
+**external_ids:** `typing.List[str]` — The ids at the network of the accounts to connect, as `reachableAccounts` answers them (`externalId`): 1 to 25.
     
 </dd>
 </dl>
@@ -6308,7 +6480,7 @@ client.ads.connect_accounts(
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L258-L286">disconnect</a>(...)</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L268-L297">disconnect</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -6361,7 +6533,7 @@ client.ads.disconnect(
 <dl>
 <dd>
 
-**connection_id:** `str` 
+**connection_id:** `str` — The sign-in's id, as `listConnections` answers it.
     
 </dd>
 </dl>
@@ -6381,7 +6553,7 @@ client.ads.disconnect(
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L288-L313">list_accounts</a>() -> typing.List[AdAccount]</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L299-L324">list_accounts</a>() -> typing.List[AdAccount]</code></summary>
 <dl>
 <dd>
 
@@ -6444,7 +6616,7 @@ client.ads.list_accounts()
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L315-L344">get_account</a>(...) -> AdSpending</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L326-L356">get_account</a>(...) -> AdSpending</code></summary>
 <dl>
 <dd>
 
@@ -6497,7 +6669,7 @@ client.ads.get_account(
 <dl>
 <dd>
 
-**account_id:** `str` 
+**account_id:** `str` — The ad account's id in Peal, as `listAccounts` answers it.
     
 </dd>
 </dl>
@@ -6517,7 +6689,7 @@ client.ads.get_account(
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L346-L374">remove_account</a>(...)</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L358-L387">remove_account</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -6570,7 +6742,7 @@ client.ads.remove_account(
 <dl>
 <dd>
 
-**account_id:** `str` 
+**account_id:** `str` — The ad account's id in Peal, as `listAccounts` answers it.
     
 </dd>
 </dl>
@@ -6590,7 +6762,7 @@ client.ads.remove_account(
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L376-L419">set_spending</a>(...) -> AdSpending</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L389-L439">set_spending</a>(...) -> AdSpending</code></summary>
 <dl>
 <dd>
 
@@ -6617,7 +6789,7 @@ Decides whether an ad account may spend through Peal, and how much: `enabled` wi
 <dd>
 
 ```python
-from peal import Peal
+from peal import Peal, AdMoney
 from peal.environment import PealEnvironment
 
 client = Peal(
@@ -6628,6 +6800,10 @@ client = Peal(
 client.ads.set_spending(
     account_id="accountId",
     enabled=True,
+    monthly_ceiling=AdMoney(
+        amount=50000,
+        currency="EUR",
+    ),
 )
 
 ```
@@ -6644,7 +6820,7 @@ client.ads.set_spending(
 <dl>
 <dd>
 
-**account_id:** `str` 
+**account_id:** `str` — The ad account's id in Peal, as `listAccounts` answers it.
     
 </dd>
 </dl>
@@ -6652,7 +6828,7 @@ client.ads.set_spending(
 <dl>
 <dd>
 
-**enabled:** `bool` 
+**enabled:** `bool` — Whether the account may spend through Peal.
     
 </dd>
 </dl>
@@ -6660,7 +6836,7 @@ client.ads.set_spending(
 <dl>
 <dd>
 
-**monthly_ceiling:** `typing.Optional[AdMoney]` 
+**monthly_ceiling:** `typing.Optional[AdMoney]` — The most the account's boosts may commit in one calendar month of its time zone: `amount` in minor units, and `currency`, which must be the account's. Required to turn spending on.
     
 </dd>
 </dl>
@@ -6680,7 +6856,7 @@ client.ads.set_spending(
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L421-L461">list_campaigns</a>(...) -> AdCampaignReport</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L441-L492">list_campaigns</a>(...) -> AdCampaignReport</code></summary>
 <dl>
 <dd>
 
@@ -6709,6 +6885,7 @@ Lists an ad account's campaigns as last read from its network (every hour on Met
 ```python
 from peal import Peal
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
@@ -6717,6 +6894,8 @@ client = Peal(
 
 client.ads.list_campaigns(
     account_id="accountId",
+    from_=datetime.date.fromisoformat("2026-11-29"),
+    to=datetime.date.fromisoformat("2026-11-29"),
 )
 
 ```
@@ -6733,7 +6912,7 @@ client.ads.list_campaigns(
 <dl>
 <dd>
 
-**account_id:** `str` 
+**account_id:** `str` — The ad account's id in Peal, as `listAccounts` answers it.
     
 </dd>
 </dl>
@@ -6741,7 +6920,7 @@ client.ads.list_campaigns(
 <dl>
 <dd>
 
-**from:** `typing.Optional[CalendarDay]` 
+**from:** `typing.Optional[CalendarDay]` — The first day, YYYY-MM-DD on the account's calendar. With `to`, at most 366 days, both included; the last 30 days when left out.
     
 </dd>
 </dl>
@@ -6749,7 +6928,7 @@ client.ads.list_campaigns(
 <dl>
 <dd>
 
-**to:** `typing.Optional[CalendarDay]` 
+**to:** `typing.Optional[CalendarDay]` — The last day, YYYY-MM-DD on the account's calendar, included.
     
 </dd>
 </dl>
@@ -6769,7 +6948,7 @@ client.ads.list_campaigns(
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L463-L508">list_ads</a>(...) -> AdReport</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L494-L551">list_ads</a>(...) -> AdReport</code></summary>
 <dl>
 <dd>
 
@@ -6798,6 +6977,7 @@ Lists an ad account's ads as last read, those of one campaign with `campaignId` 
 ```python
 from peal import Peal
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
@@ -6806,6 +6986,8 @@ client = Peal(
 
 client.ads.list_ads(
     account_id="accountId",
+    from_=datetime.date.fromisoformat("2026-11-29"),
+    to=datetime.date.fromisoformat("2026-11-29"),
 )
 
 ```
@@ -6822,7 +7004,7 @@ client.ads.list_ads(
 <dl>
 <dd>
 
-**account_id:** `str` 
+**account_id:** `str` — The ad account's id in Peal, as `listAccounts` answers it.
     
 </dd>
 </dl>
@@ -6830,7 +7012,7 @@ client.ads.list_ads(
 <dl>
 <dd>
 
-**from:** `typing.Optional[CalendarDay]` 
+**from:** `typing.Optional[CalendarDay]` — The first day, YYYY-MM-DD on the account's calendar. With `to`, at most 366 days, both included; the last 30 days when left out.
     
 </dd>
 </dl>
@@ -6838,7 +7020,7 @@ client.ads.list_ads(
 <dl>
 <dd>
 
-**to:** `typing.Optional[CalendarDay]` 
+**to:** `typing.Optional[CalendarDay]` — The last day, YYYY-MM-DD on the account's calendar, included.
     
 </dd>
 </dl>
@@ -6846,7 +7028,7 @@ client.ads.list_ads(
 <dl>
 <dd>
 
-**campaign_id:** `typing.Optional[str]` 
+**campaign_id:** `typing.Optional[str]` — Only the ads of this campaign: its id at the network, as `listCampaigns` answers it (`externalId`).
     
 </dd>
 </dl>
@@ -6866,7 +7048,7 @@ client.ads.list_ads(
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L510-L550">list_insights</a>(...) -> AdInsightReport</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L553-L604">list_insights</a>(...) -> AdInsightReport</code></summary>
 <dl>
 <dd>
 
@@ -6895,6 +7077,7 @@ Sums what an ad account's ads, or its campaigns on Google Ads, did each day: spe
 ```python
 from peal import Peal
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
@@ -6903,6 +7086,8 @@ client = Peal(
 
 client.ads.list_insights(
     account_id="accountId",
+    from_=datetime.date.fromisoformat("2026-11-29"),
+    to=datetime.date.fromisoformat("2026-11-29"),
 )
 
 ```
@@ -6919,7 +7104,7 @@ client.ads.list_insights(
 <dl>
 <dd>
 
-**account_id:** `str` 
+**account_id:** `str` — The ad account's id in Peal, as `listAccounts` answers it.
     
 </dd>
 </dl>
@@ -6927,7 +7112,7 @@ client.ads.list_insights(
 <dl>
 <dd>
 
-**from:** `typing.Optional[CalendarDay]` 
+**from:** `typing.Optional[CalendarDay]` — The first day, YYYY-MM-DD on the account's calendar. With `to`, at most 366 days, both included; the last 30 days when left out.
     
 </dd>
 </dl>
@@ -6935,7 +7120,7 @@ client.ads.list_insights(
 <dl>
 <dd>
 
-**to:** `typing.Optional[CalendarDay]` 
+**to:** `typing.Optional[CalendarDay]` — The last day, YYYY-MM-DD on the account's calendar, included.
     
 </dd>
 </dl>
@@ -6955,7 +7140,7 @@ client.ads.list_insights(
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L552-L583">post_performance</a>(...) -> PostAdPerformance</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L606-L638">post_performance</a>(...) -> PostAdPerformance</code></summary>
 <dl>
 <dd>
 
@@ -7008,7 +7193,7 @@ client.ads.post_performance(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The published post's id.
     
 </dd>
 </dl>
@@ -7028,7 +7213,7 @@ client.ads.post_performance(
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L585-L677">quote_boost</a>(...) -> BoostQuote</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L640-L751">quote_boost</a>(...) -> BoostQuote</code></summary>
 <dl>
 <dd>
 
@@ -7057,6 +7242,7 @@ Checks a boost as `createBoost` would, and says what it would commit and the roo
 ```python
 from peal import Peal, BoostAudience, BoostBudget
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
@@ -7064,23 +7250,27 @@ client = Peal(
 )
 
 client.ads.quote_boost(
-    account_id="accountId",
+    account_id="019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
     audience=BoostAudience(
-        age_max=1,
-        age_min=1,
+        age_max=45,
+        age_min=25,
         countries=[
-            "countries"
+            "FR",
+            "BE"
         ],
     ),
+    beneficiary="Harbour Coffee",
     budget=BoostBudget(
-        amount=1000000,
+        amount=5000,
         kind="total",
     ),
-    channel_id="channelId",
-    currency="currency",
-    ends_at="endsAt",
-    post_id="postId",
+    channel_id="019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+    currency="EUR",
+    ends_at=datetime.datetime.fromisoformat("2026-12-06T09:00:00+00:00"),
+    payer="Harbour Coffee",
+    post_id="019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
     special_ad_category="none",
+    starts_at=datetime.datetime.fromisoformat("2026-11-30T09:00:00+00:00"),
 )
 
 ```
@@ -7117,7 +7307,7 @@ client.ads.quote_boost(
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L679-L714">list_boosts</a>(...) -> BoostPage</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L753-L790">list_boosts</a>(...) -> BoostPage</code></summary>
 <dl>
 <dd>
 
@@ -7168,7 +7358,7 @@ client.ads.list_boosts()
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — The `nextCursor` of the page before, for the next page.
     
 </dd>
 </dl>
@@ -7176,7 +7366,7 @@ client.ads.list_boosts()
 <dl>
 <dd>
 
-**post_id:** `typing.Optional[str]` 
+**post_id:** `typing.Optional[str]` — Only the boosts of this post: its id.
     
 </dd>
 </dl>
@@ -7196,7 +7386,7 @@ client.ads.list_boosts()
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L716-L813">create_boost</a>(...) -> Boost</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L792-L909">create_boost</a>(...) -> Boost</code></summary>
 <dl>
 <dd>
 
@@ -7225,6 +7415,7 @@ client.ads.list_boosts()
 ```python
 from peal import Peal, BoostAudience, BoostBudget
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
@@ -7233,23 +7424,27 @@ client = Peal(
 
 client.ads.create_boost(
     idempotency_key="idempotency-key",
-    account_id="accountId",
+    account_id="019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
     audience=BoostAudience(
-        age_max=1,
-        age_min=1,
+        age_max=45,
+        age_min=25,
         countries=[
-            "countries"
+            "FR",
+            "BE"
         ],
     ),
+    beneficiary="Harbour Coffee",
     budget=BoostBudget(
-        amount=1000000,
+        amount=5000,
         kind="total",
     ),
-    channel_id="channelId",
-    currency="currency",
-    ends_at="endsAt",
-    post_id="postId",
+    channel_id="019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+    currency="EUR",
+    ends_at=datetime.datetime.fromisoformat("2026-12-06T09:00:00+00:00"),
+    payer="Harbour Coffee",
+    post_id="019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
     special_ad_category="none",
+    starts_at=datetime.datetime.fromisoformat("2026-11-30T09:00:00+00:00"),
 )
 
 ```
@@ -7266,7 +7461,7 @@ client.ads.create_boost(
 <dl>
 <dd>
 
-**idempotency_key:** `str` 
+**idempotency_key:** `str` — A key of 1 to 255 characters you choose for this boost. The same key with the same request answers the boost it made, and never makes another.
     
 </dd>
 </dl>
@@ -7294,7 +7489,7 @@ client.ads.create_boost(
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L815-L844">get_boost</a>(...) -> BoostDetail</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L911-L941">get_boost</a>(...) -> BoostDetail</code></summary>
 <dl>
 <dd>
 
@@ -7347,7 +7542,7 @@ client.ads.get_boost(
 <dl>
 <dd>
 
-**boost_id:** `str` 
+**boost_id:** `str` — The boost's id, as `listBoosts` answers it.
     
 </dd>
 </dl>
@@ -7367,7 +7562,7 @@ client.ads.get_boost(
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L846-L875">pause_boost</a>(...) -> Boost</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L943-L973">pause_boost</a>(...) -> Boost</code></summary>
 <dl>
 <dd>
 
@@ -7420,7 +7615,7 @@ client.ads.pause_boost(
 <dl>
 <dd>
 
-**boost_id:** `str` 
+**boost_id:** `str` — The boost's id, as `listBoosts` answers it.
     
 </dd>
 </dl>
@@ -7440,7 +7635,7 @@ client.ads.pause_boost(
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L877-L906">resume_boost</a>(...) -> Boost</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L975-L1005">resume_boost</a>(...) -> Boost</code></summary>
 <dl>
 <dd>
 
@@ -7493,7 +7688,7 @@ client.ads.resume_boost(
 <dl>
 <dd>
 
-**boost_id:** `str` 
+**boost_id:** `str` — The boost's id, as `listBoosts` answers it.
     
 </dd>
 </dl>
@@ -7513,7 +7708,7 @@ client.ads.resume_boost(
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L908-L937">stop_boost</a>(...) -> Boost</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L1007-L1037">stop_boost</a>(...) -> Boost</code></summary>
 <dl>
 <dd>
 
@@ -7566,7 +7761,7 @@ client.ads.stop_boost(
 <dl>
 <dd>
 
-**boost_id:** `str` 
+**boost_id:** `str` — The boost's id, as `listBoosts` answers it.
     
 </dd>
 </dl>
@@ -7586,7 +7781,7 @@ client.ads.stop_boost(
 </dl>
 </details>
 
-<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L939-L968">audit_trail</a>(...) -> AdAuditPage</code></summary>
+<details><summary><code>client.ads.<a href="src/peal/ads/client.py#L1039-L1069">audit_trail</a>(...) -> AdAuditPage</code></summary>
 <dl>
 <dd>
 
@@ -7637,7 +7832,7 @@ client.ads.audit_trail()
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — The `nextCursor` of the page before, for the next page.
     
 </dd>
 </dl>
@@ -7658,7 +7853,7 @@ client.ads.audit_trail()
 </details>
 
 ## articles
-<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L34-L72">list</a>(...) -> ArticlePage</code></summary>
+<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L35-L76">list</a>(...) -> ArticlePage</code></summary>
 <dl>
 <dd>
 
@@ -7709,7 +7904,7 @@ client.articles.list()
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — The `nextCursor` of the previous page, for the next one. Left out, the first page.
     
 </dd>
 </dl>
@@ -7717,7 +7912,7 @@ client.articles.list()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many articles to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -7725,7 +7920,7 @@ client.articles.list()
 <dl>
 <dd>
 
-**status:** `typing.Optional[ArticleStateName]` 
+**status:** `typing.Optional[ArticleStateName]` — Only the articles in this state. Left out, all of them.
     
 </dd>
 </dl>
@@ -7745,7 +7940,7 @@ client.articles.list()
 </dl>
 </details>
 
-<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L74-L148">create</a>(...) -> Article</code></summary>
+<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L78-L188">create</a>(...) -> Article</code></summary>
 <dl>
 <dd>
 
@@ -7772,8 +7967,9 @@ Writes an article for one of the workspace's websites (a channel connected with 
 <dd>
 
 ```python
-from peal import Peal, ArticleBody
+from peal import Peal, ArticleBody, ArticleTime
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
@@ -7782,11 +7978,27 @@ client = Peal(
 
 client.articles.create(
     body=ArticleBody(
-        content=[],
+        content=[
+            {"content": [{"text": "Our winter menu", "type": "text"}], "type": "heading", "attrs": {"level": 2}},
+            {"content": [{"text": "Three new drinks arrive at Harbour Coffee this week.", "type": "text"}], "type": "paragraph"}
+        ],
         type="doc",
     ),
-    title="title",
-    channel_id="channelId",
+    categories=[
+        "News"
+    ],
+    cover_media_id="019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+    excerpt="Three new drinks for the cold months.",
+    tags=[
+        "winter",
+        "menu"
+    ],
+    title="Our winter menu is here",
+    channel_id="019a3c90-6f15-7b2d-9e48-c1a7d3f05b62",
+    schedule=ArticleTime(
+        at=datetime.datetime.fromisoformat("2026-11-12T08:00:00+00:00"),
+        time_zone="Europe/Paris",
+    ),
 )
 
 ```
@@ -7803,7 +8015,7 @@ client.articles.create(
 <dl>
 <dd>
 
-**body:** `ArticleBody` 
+**body:** `ArticleBody` — The article's body.
     
 </dd>
 </dl>
@@ -7811,7 +8023,7 @@ client.articles.create(
 <dl>
 <dd>
 
-**title:** `str` 
+**title:** `str` — The article's title, as plain text, 500 characters at most, or fewer when the site takes fewer. It may be blank while a draft.
     
 </dd>
 </dl>
@@ -7819,7 +8031,7 @@ client.articles.create(
 <dl>
 <dd>
 
-**channel_id:** `str` 
+**channel_id:** `str` — The id of the website's channel, as `channels.list` answers it: a channel connected with `connectSite`.
     
 </dd>
 </dl>
@@ -7827,7 +8039,7 @@ client.articles.create(
 <dl>
 <dd>
 
-**categories:** `typing.Optional[typing.List[str]]` 
+**categories:** `typing.Optional[typing.List[str]]` — The categories' names, as the site shows them: 20 at most, of 200 characters each. The site finds each whatever its case, or makes it (a category, when the account may manage them).
     
 </dd>
 </dl>
@@ -7835,7 +8047,7 @@ client.articles.create(
 <dl>
 <dd>
 
-**cover_media_id:** `typing.Optional[str]` 
+**cover_media_id:** `typing.Optional[str]` — The id of an image of the workspace's library, the post's featured image on the site. Null or left out, none.
     
 </dd>
 </dl>
@@ -7843,7 +8055,7 @@ client.articles.create(
 <dl>
 <dd>
 
-**excerpt:** `typing.Optional[str]` 
+**excerpt:** `typing.Optional[str]` — A short summary the site shows with the post, as plain text, 1000 characters at most. Null or left out, none.
     
 </dd>
 </dl>
@@ -7851,7 +8063,7 @@ client.articles.create(
 <dl>
 <dd>
 
-**site_status:** `typing.Optional[ArticleSiteStatus]` 
+**site_status:** `typing.Optional[ArticleSiteStatus]` — What the site makes of the article when Peal sends it. `publish` when left out.
     
 </dd>
 </dl>
@@ -7859,7 +8071,7 @@ client.articles.create(
 <dl>
 <dd>
 
-**tags:** `typing.Optional[typing.List[str]]` 
+**tags:** `typing.Optional[typing.List[str]]` — The tags' names, as the site shows them: 20 at most, of 200 characters each, within what the site takes. The site finds each whatever its case, or makes it.
     
 </dd>
 </dl>
@@ -7867,7 +8079,7 @@ client.articles.create(
 <dl>
 <dd>
 
-**schedule:** `typing.Optional[ArticleTime]` 
+**schedule:** `typing.Optional[ArticleTime]` — When to send it: given, the article is scheduled at once; left out, it is a draft.
     
 </dd>
 </dl>
@@ -7887,7 +8099,7 @@ client.articles.create(
 </dl>
 </details>
 
-<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L150-L179">get</a>(...) -> Article</code></summary>
+<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L190-L220">get</a>(...) -> Article</code></summary>
 <dl>
 <dd>
 
@@ -7940,7 +8152,7 @@ client.articles.get(
 <dl>
 <dd>
 
-**article_id:** `str` 
+**article_id:** `str` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -7960,7 +8172,7 @@ client.articles.get(
 </dl>
 </details>
 
-<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L181-L209">delete</a>(...)</code></summary>
+<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L222-L251">delete</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -8013,7 +8225,7 @@ client.articles.delete(
 <dl>
 <dd>
 
-**article_id:** `str` 
+**article_id:** `str` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -8033,7 +8245,7 @@ client.articles.delete(
 </dl>
 </details>
 
-<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L211-L281">update</a>(...) -> Article</code></summary>
+<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L253-L351">update</a>(...) -> Article</code></summary>
 <dl>
 <dd>
 
@@ -8071,10 +8283,23 @@ client = Peal(
 client.articles.update(
     article_id="articleId",
     body=ArticleBody(
-        content=[],
+        content=[
+            {"content": [{"text": "Our winter menu", "type": "text"}], "type": "heading", "attrs": {"level": 2}},
+            {"content": [{"text": "Three new drinks arrive at Harbour Coffee this week.", "type": "text"}], "type": "paragraph"}
+        ],
         type="doc",
     ),
-    title="title",
+    categories=[
+        "News"
+    ],
+    cover_media_id="019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+    excerpt="Three new drinks for the cold months.",
+    site_status="publish",
+    tags=[
+        "winter",
+        "menu"
+    ],
+    title="Our winter menu is here",
 )
 
 ```
@@ -8091,7 +8316,7 @@ client.articles.update(
 <dl>
 <dd>
 
-**article_id:** `str` 
+**article_id:** `str` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -8119,7 +8344,7 @@ client.articles.update(
 </dl>
 </details>
 
-<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L283-L324">schedule</a>(...) -> Article</code></summary>
+<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L353-L402">schedule</a>(...) -> Article</code></summary>
 <dl>
 <dd>
 
@@ -8148,6 +8373,7 @@ Schedules a draft, moves a scheduled article, or schedules one that failed again
 ```python
 from peal import Peal
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
@@ -8156,7 +8382,8 @@ client = Peal(
 
 client.articles.schedule(
     article_id="articleId",
-    time_zone="timeZone",
+    at=datetime.datetime.fromisoformat("2026-11-12T08:00:00+00:00"),
+    time_zone="Europe/Paris",
 )
 
 ```
@@ -8173,7 +8400,7 @@ client.articles.schedule(
 <dl>
 <dd>
 
-**article_id:** `str` 
+**article_id:** `str` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -8201,7 +8428,7 @@ client.articles.schedule(
 </dl>
 </details>
 
-<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L326-L355">unschedule</a>(...) -> Article</code></summary>
+<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L404-L434">unschedule</a>(...) -> Article</code></summary>
 <dl>
 <dd>
 
@@ -8254,7 +8481,7 @@ client.articles.unschedule(
 <dl>
 <dd>
 
-**article_id:** `str` 
+**article_id:** `str` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -8274,7 +8501,7 @@ client.articles.unschedule(
 </dl>
 </details>
 
-<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L357-L386">retry</a>(...) -> Article</code></summary>
+<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L436-L466">retry</a>(...) -> Article</code></summary>
 <dl>
 <dd>
 
@@ -8327,7 +8554,7 @@ client.articles.retry(
 <dl>
 <dd>
 
-**article_id:** `str` 
+**article_id:** `str` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -8347,7 +8574,7 @@ client.articles.retry(
 </dl>
 </details>
 
-<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L388-L417">unpublish</a>(...) -> Article</code></summary>
+<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L468-L498">unpublish</a>(...) -> Article</code></summary>
 <dl>
 <dd>
 
@@ -8400,7 +8627,7 @@ client.articles.unpublish(
 <dl>
 <dd>
 
-**article_id:** `str` 
+**article_id:** `str` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -8420,7 +8647,7 @@ client.articles.unpublish(
 </dl>
 </details>
 
-<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L419-L489">update_on_site</a>(...) -> Article</code></summary>
+<details><summary><code>client.articles.<a href="src/peal/articles/client.py#L500-L598">update_on_site</a>(...) -> Article</code></summary>
 <dl>
 <dd>
 
@@ -8458,10 +8685,23 @@ client = Peal(
 client.articles.update_on_site(
     article_id="articleId",
     body=ArticleBody(
-        content=[],
+        content=[
+            {"content": [{"text": "Our winter menu", "type": "text"}], "type": "heading", "attrs": {"level": 2}},
+            {"content": [{"text": "Three new drinks arrive at Harbour Coffee this week.", "type": "text"}], "type": "paragraph"}
+        ],
         type="doc",
     ),
-    title="title",
+    categories=[
+        "News"
+    ],
+    cover_media_id="019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+    excerpt="Three new drinks for the cold months.",
+    site_status="publish",
+    tags=[
+        "winter",
+        "menu"
+    ],
+    title="Our winter menu is here",
 )
 
 ```
@@ -8478,7 +8718,7 @@ client.articles.update_on_site(
 <dl>
 <dd>
 
-**article_id:** `str` 
+**article_id:** `str` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -8570,7 +8810,7 @@ client.links.status()
 </dl>
 </details>
 
-<details><summary><code>client.links.<a href="src/peal/links/client.py#L59-L90">set_default</a>(...) -> ShortLinkStatus</code></summary>
+<details><summary><code>client.links.<a href="src/peal/links/client.py#L59-L91">set_default</a>(...) -> ShortLinkStatus</code></summary>
 <dl>
 <dd>
 
@@ -8623,7 +8863,7 @@ client.links.set_default(
 <dl>
 <dd>
 
-**by_default:** `bool` 
+**by_default:** `bool` — Whether new posts ask for short links unless they say not (`shortenLinks`).
     
 </dd>
 </dl>
@@ -8643,7 +8883,7 @@ client.links.set_default(
 </dl>
 </details>
 
-<details><summary><code>client.links.<a href="src/peal/links/client.py#L92-L147">list</a>(...) -> ShortLinkPage</code></summary>
+<details><summary><code>client.links.<a href="src/peal/links/client.py#L93-L163">list</a>(...) -> ShortLinkPage</code></summary>
 <dl>
 <dd>
 
@@ -8672,13 +8912,17 @@ Lists the workspace's short links, newest first, 50 a page unless `limit` (at mo
 ```python
 from peal import Peal
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
     environment=PealEnvironment.DEFAULT,
 )
 
-client.links.list()
+client.links.list(
+    from_=datetime.date.fromisoformat("2026-11-29"),
+    to=datetime.date.fromisoformat("2026-11-29"),
+)
 
 ```
 </dd>
@@ -8694,7 +8938,7 @@ client.links.list()
 <dl>
 <dd>
 
-**channel_id:** `typing.Optional[str]` 
+**channel_id:** `typing.Optional[str]` — Only the short links of this channel: its id.
     
 </dd>
 </dl>
@@ -8702,7 +8946,7 @@ client.links.list()
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — The `nextCursor` of the page before, for the next page.
     
 </dd>
 </dl>
@@ -8710,7 +8954,7 @@ client.links.list()
 <dl>
 <dd>
 
-**from:** `typing.Optional[CalendarDay]` 
+**from:** `typing.Optional[CalendarDay]` — The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
     
 </dd>
 </dl>
@@ -8718,7 +8962,7 @@ client.links.list()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many links to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -8726,7 +8970,7 @@ client.links.list()
 <dl>
 <dd>
 
-**post_id:** `typing.Optional[str]` 
+**post_id:** `typing.Optional[str]` — Only the short links of this post: its id.
     
 </dd>
 </dl>
@@ -8734,7 +8978,7 @@ client.links.list()
 <dl>
 <dd>
 
-**to:** `typing.Optional[CalendarDay]` 
+**to:** `typing.Optional[CalendarDay]` — The last UTC day to count clicks on, YYYY-MM-DD, included.
     
 </dd>
 </dl>
@@ -8754,7 +8998,7 @@ client.links.list()
 </dl>
 </details>
 
-<details><summary><code>client.links.<a href="src/peal/links/client.py#L149-L189">get</a>(...) -> ShortLinkReport</code></summary>
+<details><summary><code>client.links.<a href="src/peal/links/client.py#L165-L216">get</a>(...) -> ShortLinkReport</code></summary>
 <dl>
 <dd>
 
@@ -8783,6 +9027,7 @@ Answers one short link with its clicks each day from `from` to `to` (UTC days, b
 ```python
 from peal import Peal
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
@@ -8791,6 +9036,8 @@ client = Peal(
 
 client.links.get(
     link_id="linkId",
+    from_=datetime.date.fromisoformat("2026-11-29"),
+    to=datetime.date.fromisoformat("2026-11-29"),
 )
 
 ```
@@ -8807,7 +9054,7 @@ client.links.get(
 <dl>
 <dd>
 
-**link_id:** `str` 
+**link_id:** `str` — The short link's id, as `links.list` answers it.
     
 </dd>
 </dl>
@@ -8815,7 +9062,7 @@ client.links.get(
 <dl>
 <dd>
 
-**from:** `typing.Optional[CalendarDay]` 
+**from:** `typing.Optional[CalendarDay]` — The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
     
 </dd>
 </dl>
@@ -8823,7 +9070,7 @@ client.links.get(
 <dl>
 <dd>
 
-**to:** `typing.Optional[CalendarDay]` 
+**to:** `typing.Optional[CalendarDay]` — The last UTC day to count clicks on, YYYY-MM-DD, included.
     
 </dd>
 </dl>
@@ -8844,7 +9091,7 @@ client.links.get(
 </details>
 
 ## webhooks
-<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L40-L65">list</a>() -> typing.List[WebhookEndpoint]</code></summary>
+<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L41-L66">list</a>() -> typing.List[WebhookEndpoint]</code></summary>
 <dl>
 <dd>
 
@@ -8907,7 +9154,7 @@ client.webhooks.list()
 </dl>
 </details>
 
-<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L67-L133">create</a>(...) -> WebhookEndpointSecret</code></summary>
+<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L68-L149">create</a>(...) -> WebhookEndpointSecret</code></summary>
 <dl>
 <dd>
 
@@ -8934,7 +9181,7 @@ Adds a webhook endpoint to the workspace, and answers with its signing secret, w
 <dd>
 
 ```python
-from peal import Peal
+from peal import Peal, WebhookHeader
 from peal.environment import PealEnvironment
 
 client = Peal(
@@ -8943,10 +9190,18 @@ client = Peal(
 )
 
 client.webhooks.create(
+    description="Order desk",
     event_types=[
-        "post.scheduled"
+        "post.published",
+        "post.failed"
     ],
-    url="url",
+    headers=[
+        WebhookHeader(
+            name="X-Gateway-Token",
+            value="synthetic-gateway-token",
+        )
+    ],
+    url="https://hooks.example.com/peal",
 )
 
 ```
@@ -8963,7 +9218,7 @@ client.webhooks.create(
 <dl>
 <dd>
 
-**event_types:** `typing.List[SubscribableWebhookEventType]` 
+**event_types:** `typing.List[SubscribableWebhookEventType]` — The events the endpoint subscribes to: one at least.
     
 </dd>
 </dl>
@@ -8971,7 +9226,7 @@ client.webhooks.create(
 <dl>
 <dd>
 
-**url:** `str` 
+**url:** `str` — The HTTPS address Peal sends the events to, 2048 characters at most: on the default port, on a public host, without credentials. Peal follows no redirect from it.
     
 </dd>
 </dl>
@@ -8979,7 +9234,7 @@ client.webhooks.create(
 <dl>
 <dd>
 
-**channel_ids:** `typing.Optional[typing.List[str]]` 
+**channel_ids:** `typing.Optional[typing.List[str]]` — The ids of the channels the endpoint hears about, 50 at most. Every channel when left out or empty. An event about no channel (a file, a boost) reaches it whatever it lists.
     
 </dd>
 </dl>
@@ -8987,7 +9242,7 @@ client.webhooks.create(
 <dl>
 <dd>
 
-**description:** `typing.Optional[str]` 
+**description:** `typing.Optional[str]` — What the endpoint is for, 200 characters at most. Empty when left out.
     
 </dd>
 </dl>
@@ -8995,7 +9250,7 @@ client.webhooks.create(
 <dl>
 <dd>
 
-**enabled:** `typing.Optional[bool]` 
+**enabled:** `typing.Optional[bool]` — Whether the endpoint is on. On when left out.
     
 </dd>
 </dl>
@@ -9003,7 +9258,7 @@ client.webhooks.create(
 <dl>
 <dd>
 
-**headers:** `typing.Optional[typing.List[WebhookHeader]]` 
+**headers:** `typing.Optional[typing.List[WebhookHeader]]` — Headers every delivery carries beside Peal's own, 5 at most, each name once whatever its case. None when left out.
     
 </dd>
 </dl>
@@ -9011,7 +9266,7 @@ client.webhooks.create(
 <dl>
 <dd>
 
-**scope:** `typing.Optional[WebhookEndpointScope]` 
+**scope:** `typing.Optional[WebhookEndpointScope]` — What the endpoint hears. `workspace` when left out; `partner` only in a partner account's home workspace.
     
 </dd>
 </dl>
@@ -9019,7 +9274,7 @@ client.webhooks.create(
 <dl>
 <dd>
 
-**workspace_ids:** `typing.Optional[typing.List[str]]` 
+**workspace_ids:** `typing.Optional[typing.List[str]]` — The ids of the workspaces a `partner` endpoint hears, 200 at most, its home workspace only if listed. Every one when left out or empty. Refused on any other scope.
     
 </dd>
 </dl>
@@ -9039,7 +9294,7 @@ client.webhooks.create(
 </dl>
 </details>
 
-<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L135-L194">search_deliveries</a>(...) -> WebhookDeliveryPage</code></summary>
+<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L151-L217">search_deliveries</a>(...) -> WebhookDeliveryPage</code></summary>
 <dl>
 <dd>
 
@@ -9090,7 +9345,7 @@ client.webhooks.search_deliveries()
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — The `nextCursor` of the page before, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -9098,7 +9353,7 @@ client.webhooks.search_deliveries()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many deliveries to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -9106,7 +9361,7 @@ client.webhooks.search_deliveries()
 <dl>
 <dd>
 
-**event_type:** `typing.Optional[WebhookEventType]` 
+**event_type:** `typing.Optional[WebhookEventType]` — Only the deliveries of this event type.
     
 </dd>
 </dl>
@@ -9114,7 +9369,7 @@ client.webhooks.search_deliveries()
 <dl>
 <dd>
 
-**status:** `typing.Optional[WebhookDeliveryStatus]` 
+**status:** `typing.Optional[WebhookDeliveryStatus]` — Only the deliveries in this status.
     
 </dd>
 </dl>
@@ -9122,7 +9377,7 @@ client.webhooks.search_deliveries()
 <dl>
 <dd>
 
-**endpoint_id:** `typing.Optional[str]` 
+**endpoint_id:** `typing.Optional[str]` — Only the deliveries to this endpoint.
     
 </dd>
 </dl>
@@ -9130,7 +9385,7 @@ client.webhooks.search_deliveries()
 <dl>
 <dd>
 
-**since:** `typing.Optional[str]` 
+**since:** `typing.Optional[datetime.datetime]` — Only the deliveries made at or after this instant, in UTC (ISO 8601).
     
 </dd>
 </dl>
@@ -9138,7 +9393,7 @@ client.webhooks.search_deliveries()
 <dl>
 <dd>
 
-**until:** `typing.Optional[str]` 
+**until:** `typing.Optional[datetime.datetime]` — Only the deliveries made before this instant, in UTC (ISO 8601).
     
 </dd>
 </dl>
@@ -9158,7 +9413,7 @@ client.webhooks.search_deliveries()
 </dl>
 </details>
 
-<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L196-L229">redeliver_many</a>(...) -> WebhookBulkRedelivery</code></summary>
+<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L219-L252">redeliver_many</a>(...) -> WebhookBulkRedelivery</code></summary>
 <dl>
 <dd>
 
@@ -9235,7 +9490,7 @@ client.webhooks.redeliver_many(
 </dl>
 </details>
 
-<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L231-L260">get</a>(...) -> WebhookEndpoint</code></summary>
+<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L254-L284">get</a>(...) -> WebhookEndpoint</code></summary>
 <dl>
 <dd>
 
@@ -9288,7 +9543,7 @@ client.webhooks.get(
 <dl>
 <dd>
 
-**endpoint_id:** `str` 
+**endpoint_id:** `str` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -9308,7 +9563,7 @@ client.webhooks.get(
 </dl>
 </details>
 
-<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L262-L290">delete</a>(...)</code></summary>
+<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L286-L315">delete</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -9361,7 +9616,7 @@ client.webhooks.delete(
 <dl>
 <dd>
 
-**endpoint_id:** `str` 
+**endpoint_id:** `str` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -9381,7 +9636,7 @@ client.webhooks.delete(
 </dl>
 </details>
 
-<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L292-L357">update</a>(...) -> WebhookEndpoint</code></summary>
+<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L317-L392">update</a>(...) -> WebhookEndpoint</code></summary>
 <dl>
 <dd>
 
@@ -9418,6 +9673,14 @@ client = Peal(
 
 client.webhooks.update(
     endpoint_id="endpointId",
+    channel_ids=[
+        "019a8f10-2c3d-7e4f-8a5b-6c7d8e9f0a1b"
+    ],
+    event_types=[
+        "post.published",
+        "post.failed",
+        "post.unconfirmed"
+    ],
 )
 
 ```
@@ -9434,7 +9697,7 @@ client.webhooks.update(
 <dl>
 <dd>
 
-**endpoint_id:** `str` 
+**endpoint_id:** `str` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -9442,7 +9705,7 @@ client.webhooks.update(
 <dl>
 <dd>
 
-**channel_ids:** `typing.Optional[typing.List[str]]` 
+**channel_ids:** `typing.Optional[typing.List[str]]` — The ids of the channels the endpoint hears about, 50 at most. Empty for every channel again.
     
 </dd>
 </dl>
@@ -9450,7 +9713,7 @@ client.webhooks.update(
 <dl>
 <dd>
 
-**description:** `typing.Optional[str]` 
+**description:** `typing.Optional[str]` — What the endpoint is for, 200 characters at most.
     
 </dd>
 </dl>
@@ -9458,7 +9721,7 @@ client.webhooks.update(
 <dl>
 <dd>
 
-**enabled:** `typing.Optional[bool]` 
+**enabled:** `typing.Optional[bool]` — Whether the endpoint is on. Turned off, it is sent nothing and its pending deliveries fail; turned back on, it forgets the failures that turned it off.
     
 </dd>
 </dl>
@@ -9466,7 +9729,7 @@ client.webhooks.update(
 <dl>
 <dd>
 
-**event_types:** `typing.Optional[typing.List[SubscribableWebhookEventType]]` 
+**event_types:** `typing.Optional[typing.List[SubscribableWebhookEventType]]` — The events the endpoint subscribes to: one at least.
     
 </dd>
 </dl>
@@ -9474,7 +9737,7 @@ client.webhooks.update(
 <dl>
 <dd>
 
-**headers:** `typing.Optional[typing.List[WebhookHeaderChange]]` 
+**headers:** `typing.Optional[typing.List[WebhookHeaderChange]]` — The whole list of headers, 5 at most, in place of those the endpoint had: `[]` removes them, and leaving it out keeps them.
     
 </dd>
 </dl>
@@ -9482,7 +9745,7 @@ client.webhooks.update(
 <dl>
 <dd>
 
-**url:** `typing.Optional[str]` 
+**url:** `typing.Optional[str]` — The HTTPS address Peal sends the events to, 2048 characters at most: on the default port, on a public host, without credentials. Peal follows no redirect from it. On another origin, on an endpoint with headers, `headers` must come with it, each with its `value`, or `[]`.
     
 </dd>
 </dl>
@@ -9490,7 +9753,7 @@ client.webhooks.update(
 <dl>
 <dd>
 
-**workspace_ids:** `typing.Optional[typing.List[str]]` 
+**workspace_ids:** `typing.Optional[typing.List[str]]` — The ids of the workspaces the endpoint hears, 200 at most. Empty for every one again. Only for an endpoint of the `partner` scope (422 `WebhookFilterRefused` on any other).
     
 </dd>
 </dl>
@@ -9510,7 +9773,7 @@ client.webhooks.update(
 </dl>
 </details>
 
-<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L359-L390">rotate_secret</a>(...) -> WebhookEndpointSecret</code></summary>
+<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L394-L426">rotate_secret</a>(...) -> WebhookEndpointSecret</code></summary>
 <dl>
 <dd>
 
@@ -9563,7 +9826,7 @@ client.webhooks.rotate_secret(
 <dl>
 <dd>
 
-**endpoint_id:** `str` 
+**endpoint_id:** `str` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -9583,7 +9846,7 @@ client.webhooks.rotate_secret(
 </dl>
 </details>
 
-<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L392-L429">send_test</a>(...) -> WebhookDelivery</code></summary>
+<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L428-L467">send_test</a>(...) -> WebhookDelivery</code></summary>
 <dl>
 <dd>
 
@@ -9636,7 +9899,7 @@ client.webhooks.send_test(
 <dl>
 <dd>
 
-**endpoint_id:** `str` 
+**endpoint_id:** `str` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -9644,7 +9907,7 @@ client.webhooks.send_test(
 <dl>
 <dd>
 
-**event_type:** `typing.Optional[SubscribableWebhookEventType]` 
+**event_type:** `typing.Optional[SubscribableWebhookEventType]` — Send a sample of this event type in place of `webhook.test`.
     
 </dd>
 </dl>
@@ -9664,7 +9927,7 @@ client.webhooks.send_test(
 </dl>
 </details>
 
-<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L431-L484">list_deliveries</a>(...) -> WebhookDeliveryPage</code></summary>
+<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L469-L527">list_deliveries</a>(...) -> WebhookDeliveryPage</code></summary>
 <dl>
 <dd>
 
@@ -9717,7 +9980,7 @@ client.webhooks.list_deliveries(
 <dl>
 <dd>
 
-**endpoint_id:** `str` 
+**endpoint_id:** `str` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -9725,7 +9988,7 @@ client.webhooks.list_deliveries(
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — The `nextCursor` of the page before, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -9733,7 +9996,7 @@ client.webhooks.list_deliveries(
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many deliveries to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -9741,7 +10004,7 @@ client.webhooks.list_deliveries(
 <dl>
 <dd>
 
-**event_type:** `typing.Optional[WebhookEventType]` 
+**event_type:** `typing.Optional[WebhookEventType]` — Only the deliveries of this event type.
     
 </dd>
 </dl>
@@ -9749,7 +10012,7 @@ client.webhooks.list_deliveries(
 <dl>
 <dd>
 
-**status:** `typing.Optional[WebhookDeliveryStatus]` 
+**status:** `typing.Optional[WebhookDeliveryStatus]` — Only the deliveries in this status.
     
 </dd>
 </dl>
@@ -9769,7 +10032,7 @@ client.webhooks.list_deliveries(
 </dl>
 </details>
 
-<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L486-L520">redeliver</a>(...) -> WebhookDelivery</code></summary>
+<details><summary><code>client.webhooks.<a href="src/peal/webhooks/client.py#L529-L565">redeliver</a>(...) -> WebhookDelivery</code></summary>
 <dl>
 <dd>
 
@@ -9823,7 +10086,7 @@ client.webhooks.redeliver(
 <dl>
 <dd>
 
-**endpoint_id:** `str` 
+**endpoint_id:** `str` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -9831,7 +10094,7 @@ client.webhooks.redeliver(
 <dl>
 <dd>
 
-**delivery_id:** `str` 
+**delivery_id:** `str` — The delivery's id, as the endpoint's deliveries answer it.
     
 </dd>
 </dl>
@@ -9915,7 +10178,7 @@ client.assistant.status()
 </dl>
 </details>
 
-<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L70-L106">suggest</a>(...) -> Suggestion</code></summary>
+<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L70-L108">suggest</a>(...) -> Suggestion</code></summary>
 <dl>
 <dd>
 
@@ -9954,7 +10217,7 @@ client.assistant.suggest(
     action=AssistantAction_Rewrite(
         tone="professional",
     ),
-    text="text",
+    text="Our winter menu is available from Monday in every shop.",
 )
 
 ```
@@ -9971,7 +10234,7 @@ client.assistant.suggest(
 <dl>
 <dd>
 
-**action:** `AssistantAction` 
+**action:** `AssistantAction` — What the assistant does with the text.
     
 </dd>
 </dl>
@@ -9979,7 +10242,7 @@ client.assistant.suggest(
 <dl>
 <dd>
 
-**text:** `str` 
+**text:** `str` — The post's text, as plain text, or for `write` the post's subject. At most the status's `maxTextLength` characters (AssistantInputRejected otherwise).
     
 </dd>
 </dl>
@@ -9999,7 +10262,7 @@ client.assistant.suggest(
 </dl>
 </details>
 
-<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L108-L133">image_provider</a>() -> ImageProviderSetting</code></summary>
+<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L110-L135">image_provider</a>() -> ImageProviderSetting</code></summary>
 <dl>
 <dd>
 
@@ -10062,7 +10325,7 @@ client.assistant.image_provider()
 </dl>
 </details>
 
-<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L135-L180">set_image_provider</a>(...) -> ImageProvider</code></summary>
+<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L137-L189">set_image_provider</a>(...) -> ImageProvider</code></summary>
 <dl>
 <dd>
 
@@ -10098,7 +10361,10 @@ client = Peal(
 )
 
 client.assistant.set_image_provider(
-    model="model",
+    api_key="sk-synthetic-image-key",
+    base_url="https://images.example.com/v1",
+    model="example-image-model",
+    provider="openai-compatible",
 )
 
 ```
@@ -10115,7 +10381,7 @@ client.assistant.set_image_provider(
 <dl>
 <dd>
 
-**model:** `str` 
+**model:** `str` — The model the provider is asked for, on one line, 200 characters at most.
     
 </dd>
 </dl>
@@ -10123,7 +10389,7 @@ client.assistant.set_image_provider(
 <dl>
 <dd>
 
-**api_key:** `typing.Optional[str]` 
+**api_key:** `typing.Optional[str]` — The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
     
 </dd>
 </dl>
@@ -10131,7 +10397,7 @@ client.assistant.set_image_provider(
 <dl>
 <dd>
 
-**base_url:** `typing.Optional[str]` 
+**base_url:** `typing.Optional[str]` — The API's base address, public HTTPS, 2048 characters at most: for `openai-compatible`, the one `/images/generations` follows, such as `https://images.example.com/v1`. Left out, the provider's own address; `openai-compatible` has none, and needs it.
     
 </dd>
 </dl>
@@ -10139,7 +10405,7 @@ client.assistant.set_image_provider(
 <dl>
 <dd>
 
-**provider:** `typing.Optional[AiImageProvider]` 
+**provider:** `typing.Optional[AiImageProvider]` — The provider by name, which sets the API it speaks and its default address. `openai-compatible` when left out.
     
 </dd>
 </dl>
@@ -10159,7 +10425,7 @@ client.assistant.set_image_provider(
 </dl>
 </details>
 
-<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L182-L206">remove_image_provider</a>()</code></summary>
+<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L191-L215">remove_image_provider</a>()</code></summary>
 <dl>
 <dd>
 
@@ -10222,7 +10488,7 @@ client.assistant.remove_image_provider()
 </dl>
 </details>
 
-<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L208-L233">text_provider</a>() -> TextProviderSetting</code></summary>
+<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L217-L242">text_provider</a>() -> TextProviderSetting</code></summary>
 <dl>
 <dd>
 
@@ -10285,7 +10551,7 @@ client.assistant.text_provider()
 </dl>
 </details>
 
-<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L235-L288">set_text_provider</a>(...) -> TextProvider</code></summary>
+<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L244-L306">set_text_provider</a>(...) -> TextProvider</code></summary>
 <dl>
 <dd>
 
@@ -10321,7 +10587,11 @@ client = Peal(
 )
 
 client.assistant.set_text_provider(
-    model="model",
+    api_key="sk-synthetic-text-key",
+    base_url="https://text.example.com/v1",
+    kind="openai-compatible",
+    model="example-text-model",
+    provider="openai-compatible",
 )
 
 ```
@@ -10338,7 +10608,7 @@ client.assistant.set_text_provider(
 <dl>
 <dd>
 
-**model:** `str` 
+**model:** `str` — The model the provider is asked for, on one line, 200 characters at most.
     
 </dd>
 </dl>
@@ -10346,7 +10616,7 @@ client.assistant.set_text_provider(
 <dl>
 <dd>
 
-**api_key:** `typing.Optional[str]` 
+**api_key:** `typing.Optional[str]` — The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
     
 </dd>
 </dl>
@@ -10354,7 +10624,7 @@ client.assistant.set_text_provider(
 <dl>
 <dd>
 
-**base_url:** `typing.Optional[str]` 
+**base_url:** `typing.Optional[str]` — The API's base address, public HTTPS, 2048 characters at most: `https://api.anthropic.com` for Anthropic, which `/v1/messages` follows; for an OpenAI-compatible endpoint, the one `/chat/completions` follows, such as `https://text.example.com/v1`. Left out, the provider's own address; `openai-compatible` has none, and needs it.
     
 </dd>
 </dl>
@@ -10362,7 +10632,7 @@ client.assistant.set_text_provider(
 <dl>
 <dd>
 
-**kind:** `typing.Optional[TextProviderKind]` 
+**kind:** `typing.Optional[TextProviderKind]` — The API it speaks, read only when `provider` is left out: `anthropic` names Anthropic, `openai-compatible` (or nothing) another endpoint.
     
 </dd>
 </dl>
@@ -10370,7 +10640,7 @@ client.assistant.set_text_provider(
 <dl>
 <dd>
 
-**provider:** `typing.Optional[AiProvider]` 
+**provider:** `typing.Optional[AiProvider]` — The provider by name, which sets the API it speaks and its default address. Left out, `kind` says it.
     
 </dd>
 </dl>
@@ -10390,7 +10660,7 @@ client.assistant.set_text_provider(
 </dl>
 </details>
 
-<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L290-L314">remove_text_provider</a>()</code></summary>
+<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L308-L332">remove_text_provider</a>()</code></summary>
 <dl>
 <dd>
 
@@ -10453,7 +10723,7 @@ client.assistant.remove_text_provider()
 </dl>
 </details>
 
-<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L316-L340">test_text_provider</a>()</code></summary>
+<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L334-L358">test_text_provider</a>()</code></summary>
 <dl>
 <dd>
 
@@ -10516,7 +10786,7 @@ client.assistant.test_text_provider()
 </dl>
 </details>
 
-<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L342-L367">providers</a>() -> AiProviderConnections</code></summary>
+<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L360-L385">providers</a>() -> AiProviderConnections</code></summary>
 <dl>
 <dd>
 
@@ -10579,7 +10849,7 @@ client.assistant.providers()
 </dl>
 </details>
 
-<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L369-L411">connect_provider</a>(...) -> AiProviderConnection</code></summary>
+<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L387-L434">connect_provider</a>(...) -> AiProviderConnection</code></summary>
 <dl>
 <dd>
 
@@ -10616,6 +10886,8 @@ client = Peal(
 
 client.assistant.connect_provider(
     provider="anthropic",
+    api_key="sk-synthetic-provider-key",
+    base_url="https://ai.example.com/v1",
 )
 
 ```
@@ -10632,7 +10904,7 @@ client.assistant.connect_provider(
 <dl>
 <dd>
 
-**provider:** `AiProvider` 
+**provider:** `AiProvider` — The provider, by its name in Peal's catalogue.
     
 </dd>
 </dl>
@@ -10640,7 +10912,7 @@ client.assistant.connect_provider(
 <dl>
 <dd>
 
-**api_key:** `typing.Optional[str]` 
+**api_key:** `typing.Optional[str]` — The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored for this provider that can be read and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
     
 </dd>
 </dl>
@@ -10648,7 +10920,7 @@ client.assistant.connect_provider(
 <dl>
 <dd>
 
-**base_url:** `typing.Optional[str]` 
+**base_url:** `typing.Optional[str]` — Where the provider is reached, public HTTPS, 2048 characters at most. Left out, its own address; `openai-compatible` has none, and needs the one `/chat/completions` and `/images/generations` follow, such as `https://ai.example.com/v1`.
     
 </dd>
 </dl>
@@ -10668,7 +10940,7 @@ client.assistant.connect_provider(
 </dl>
 </details>
 
-<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L413-L443">disconnect_provider</a>(...)</code></summary>
+<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L436-L467">disconnect_provider</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -10721,7 +10993,7 @@ client.assistant.disconnect_provider(
 <dl>
 <dd>
 
-**provider:** `AiProvider` 
+**provider:** `AiProvider` — The provider, by its name in Peal's catalogue.
     
 </dd>
 </dl>
@@ -10741,7 +11013,7 @@ client.assistant.disconnect_provider(
 </dl>
 </details>
 
-<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L445-L481">test_provider</a>(...)</code></summary>
+<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L469-L508">test_provider</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -10778,6 +11050,7 @@ client = Peal(
 
 client.assistant.test_provider(
     provider="anthropic",
+    model="example-text-model",
 )
 
 ```
@@ -10794,7 +11067,7 @@ client.assistant.test_provider(
 <dl>
 <dd>
 
-**provider:** `AiProvider` 
+**provider:** `AiProvider` — The provider, by its name in Peal's catalogue.
     
 </dd>
 </dl>
@@ -10802,7 +11075,7 @@ client.assistant.test_provider(
 <dl>
 <dd>
 
-**model:** `typing.Optional[str]` 
+**model:** `typing.Optional[str]` — The model to ask, on one line, 200 characters at most. Left out, the one the workspace's text is written with when this provider writes it, else the first Peal suggests.
     
 </dd>
 </dl>
@@ -10822,7 +11095,7 @@ client.assistant.test_provider(
 </dl>
 </details>
 
-<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L483-L508">models</a>() -> AiCapabilityModels</code></summary>
+<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L510-L535">models</a>() -> AiCapabilityModels</code></summary>
 <dl>
 <dd>
 
@@ -10885,7 +11158,7 @@ client.assistant.models()
 </dl>
 </details>
 
-<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L510-L553">set_model</a>(...) -> AiCapabilityModel</code></summary>
+<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L537-L584">set_model</a>(...) -> AiCapabilityModel</code></summary>
 <dl>
 <dd>
 
@@ -10922,7 +11195,8 @@ client = Peal(
 
 client.assistant.set_model(
     capability="text",
-    provider="anthropic",
+    model="example-text-model",
+    provider="openai-compatible",
 )
 
 ```
@@ -10939,7 +11213,7 @@ client.assistant.set_model(
 <dl>
 <dd>
 
-**capability:** `AiCapability` 
+**capability:** `AiCapability` — The use to choose a provider and a model for.
     
 </dd>
 </dl>
@@ -10947,7 +11221,7 @@ client.assistant.set_model(
 <dl>
 <dd>
 
-**provider:** `AiProvider` 
+**provider:** `AiProvider` — A provider the workspace connected that offers this use.
     
 </dd>
 </dl>
@@ -10955,7 +11229,7 @@ client.assistant.set_model(
 <dl>
 <dd>
 
-**model:** `typing.Optional[str]` 
+**model:** `typing.Optional[str]` — The model the provider is asked for, on one line, 200 characters at most. Every use needs one (AiModelRequired otherwise) but `composition`, which takes none: its model is always `edit`.
     
 </dd>
 </dl>
@@ -10975,7 +11249,7 @@ client.assistant.set_model(
 </dl>
 </details>
 
-<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L555-L583">unset_model</a>(...)</code></summary>
+<details><summary><code>client.assistant.<a href="src/peal/assistant/client.py#L586-L615">unset_model</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -11028,7 +11302,7 @@ client.assistant.unset_model(
 <dl>
 <dd>
 
-**capability:** `AiCapability` 
+**capability:** `AiCapability` — The use to choose a provider and a model for.
     
 </dd>
 </dl>
@@ -11112,7 +11386,7 @@ client.partner.get()
 </dl>
 </details>
 
-<details><summary><code>client.partner.<a href="src/peal/partner/client.py#L68-L103">overview</a>(...) -> PartnerHealth</code></summary>
+<details><summary><code>client.partner.<a href="src/peal/partner/client.py#L68-L105">overview</a>(...) -> PartnerHealth</code></summary>
 <dl>
 <dd>
 
@@ -11163,7 +11437,7 @@ client.partner.overview()
 <dl>
 <dd>
 
-**before:** `typing.Optional[str]` 
+**before:** `typing.Optional[str]` — The `next` of the page before, as it was answered, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -11171,7 +11445,7 @@ client.partner.overview()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many workspaces to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -11191,7 +11465,7 @@ client.partner.overview()
 </dl>
 </details>
 
-<details><summary><code>client.partner.<a href="src/peal/partner/client.py#L105-L148">list_workspaces</a>(...) -> CustomerWorkspacePage</code></summary>
+<details><summary><code>client.partner.<a href="src/peal/partner/client.py#L107-L154">list_workspaces</a>(...) -> CustomerWorkspacePage</code></summary>
 <dl>
 <dd>
 
@@ -11242,7 +11516,7 @@ client.partner.list_workspaces()
 <dl>
 <dd>
 
-**before:** `typing.Optional[str]` 
+**before:** `typing.Optional[str]` — The `next` of the page before, as it was answered, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -11250,7 +11524,7 @@ client.partner.list_workspaces()
 <dl>
 <dd>
 
-**external_id:** `typing.Optional[str]` 
+**external_id:** `typing.Optional[str]` — Only the workspace with this external id, exactly.
     
 </dd>
 </dl>
@@ -11258,7 +11532,7 @@ client.partner.list_workspaces()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many workspaces to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -11266,7 +11540,7 @@ client.partner.list_workspaces()
 <dl>
 <dd>
 
-**name:** `typing.Optional[str]` 
+**name:** `typing.Optional[str]` — Only the workspaces whose name holds this text, whatever its case.
     
 </dd>
 </dl>
@@ -11286,7 +11560,7 @@ client.partner.list_workspaces()
 </dl>
 </details>
 
-<details><summary><code>client.partner.<a href="src/peal/partner/client.py#L150-L192">create_workspace</a>(...) -> CustomerWorkspace</code></summary>
+<details><summary><code>client.partner.<a href="src/peal/partner/client.py#L156-L202">create_workspace</a>(...) -> CustomerWorkspace</code></summary>
 <dl>
 <dd>
 
@@ -11322,7 +11596,8 @@ client = Peal(
 )
 
 client.partner.create_workspace(
-    name="name",
+    external_id="cust_4821",
+    name="Harbour Coffee",
 )
 
 ```
@@ -11339,7 +11614,7 @@ client.partner.create_workspace(
 <dl>
 <dd>
 
-**name:** `str` 
+**name:** `str` — The workspace's name, from 1 to 120 characters.
     
 </dd>
 </dl>
@@ -11347,7 +11622,7 @@ client.partner.create_workspace(
 <dl>
 <dd>
 
-**idempotency_key:** `typing.Optional[str]` 
+**idempotency_key:** `typing.Optional[str]` — Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.
     
 </dd>
 </dl>
@@ -11355,7 +11630,7 @@ client.partner.create_workspace(
 <dl>
 <dd>
 
-**external_id:** `typing.Optional[str]` 
+**external_id:** `typing.Optional[str]` — The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. None when left out.
     
 </dd>
 </dl>
@@ -11375,7 +11650,7 @@ client.partner.create_workspace(
 </dl>
 </details>
 
-<details><summary><code>client.partner.<a href="src/peal/partner/client.py#L194-L225">get_workspace</a>(...) -> CustomerWorkspace</code></summary>
+<details><summary><code>client.partner.<a href="src/peal/partner/client.py#L204-L236">get_workspace</a>(...) -> CustomerWorkspace</code></summary>
 <dl>
 <dd>
 
@@ -11428,7 +11703,7 @@ client.partner.get_workspace(
 <dl>
 <dd>
 
-**workspace_id:** `str` 
+**workspace_id:** `str` — The workspace's id, as `partner.listWorkspaces` answers it.
     
 </dd>
 </dl>
@@ -11448,7 +11723,7 @@ client.partner.get_workspace(
 </dl>
 </details>
 
-<details><summary><code>client.partner.<a href="src/peal/partner/client.py#L227-L255">delete_workspace</a>(...)</code></summary>
+<details><summary><code>client.partner.<a href="src/peal/partner/client.py#L238-L267">delete_workspace</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -11501,7 +11776,7 @@ client.partner.delete_workspace(
 <dl>
 <dd>
 
-**workspace_id:** `str` 
+**workspace_id:** `str` — The workspace's id, as `partner.listWorkspaces` answers it.
     
 </dd>
 </dl>
@@ -11521,7 +11796,7 @@ client.partner.delete_workspace(
 </dl>
 </details>
 
-<details><summary><code>client.partner.<a href="src/peal/partner/client.py#L257-L299">update_workspace</a>(...) -> CustomerWorkspace</code></summary>
+<details><summary><code>client.partner.<a href="src/peal/partner/client.py#L269-L315">update_workspace</a>(...) -> CustomerWorkspace</code></summary>
 <dl>
 <dd>
 
@@ -11558,6 +11833,7 @@ client = Peal(
 
 client.partner.update_workspace(
     workspace_id="workspaceId",
+    name="Harbour Coffee Roasters",
 )
 
 ```
@@ -11574,7 +11850,7 @@ client.partner.update_workspace(
 <dl>
 <dd>
 
-**workspace_id:** `str` 
+**workspace_id:** `str` — The workspace's id, as `partner.listWorkspaces` answers it.
     
 </dd>
 </dl>
@@ -11582,7 +11858,7 @@ client.partner.update_workspace(
 <dl>
 <dd>
 
-**external_id:** `typing.Optional[str]` 
+**external_id:** `typing.Optional[str]` — The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. Null removes it.
     
 </dd>
 </dl>
@@ -11590,7 +11866,7 @@ client.partner.update_workspace(
 <dl>
 <dd>
 
-**name:** `typing.Optional[str]` 
+**name:** `typing.Optional[str]` — The workspace's name, from 1 to 120 characters.
     
 </dd>
 </dl>
@@ -11610,7 +11886,7 @@ client.partner.update_workspace(
 </dl>
 </details>
 
-<details><summary><code>client.partner.<a href="src/peal/partner/client.py#L301-L352">move_channel</a>(...) -> MovedChannel</code></summary>
+<details><summary><code>client.partner.<a href="src/peal/partner/client.py#L317-L372">move_channel</a>(...) -> MovedChannel</code></summary>
 <dl>
 <dd>
 
@@ -11648,7 +11924,7 @@ client = Peal(
 client.partner.move_channel(
     workspace_id="workspaceId",
     channel_id="channelId",
-    to_workspace_id="toWorkspaceId",
+    to_workspace_id="3d6f9b2e-4a7c-4e1d-8f3b-5c7e9a1d3f6b",
 )
 
 ```
@@ -11665,7 +11941,7 @@ client.partner.move_channel(
 <dl>
 <dd>
 
-**workspace_id:** `str` 
+**workspace_id:** `str` — The workspace's id, as `partner.listWorkspaces` answers it.
     
 </dd>
 </dl>
@@ -11673,7 +11949,7 @@ client.partner.move_channel(
 <dl>
 <dd>
 
-**channel_id:** `str` 
+**channel_id:** `str` — The id of the channel to move, in that workspace.
     
 </dd>
 </dl>
@@ -11681,7 +11957,7 @@ client.partner.move_channel(
 <dl>
 <dd>
 
-**to_workspace_id:** `str` 
+**to_workspace_id:** `str` — The id of the workspace the channel goes to, which the partner owns.
     
 </dd>
 </dl>
@@ -11689,7 +11965,7 @@ client.partner.move_channel(
 <dl>
 <dd>
 
-**idempotency_key:** `typing.Optional[str]` 
+**idempotency_key:** `typing.Optional[str]` — Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.
     
 </dd>
 </dl>
@@ -11964,7 +12240,7 @@ client.system.changelog()
 </details>
 
 ## Automations CommentRules
-<details><summary><code>client.automations.comment_rules.<a href="src/peal/automations/comment_rules/client.py#L32-L70">list</a>(...) -> CommentRulePage</code></summary>
+<details><summary><code>client.automations.comment_rules.<a href="src/peal/automations/comment_rules/client.py#L32-L73">list</a>(...) -> CommentRulePage</code></summary>
 <dl>
 <dd>
 
@@ -12015,7 +12291,7 @@ client.automations.comment_rules.list()
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — The `nextCursor` of the previous page, for the next one. Left out, the first page.
     
 </dd>
 </dl>
@@ -12023,7 +12299,7 @@ client.automations.comment_rules.list()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many comment rules to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -12031,7 +12307,7 @@ client.automations.comment_rules.list()
 <dl>
 <dd>
 
-**status:** `typing.Optional[CommentRuleStatus]` 
+**status:** `typing.Optional[CommentRuleStatus]` — Lists only the rules in this status.
     
 </dd>
 </dl>
@@ -12051,7 +12327,7 @@ client.automations.comment_rules.list()
 </dl>
 </details>
 
-<details><summary><code>client.automations.comment_rules.<a href="src/peal/automations/comment_rules/client.py#L72-L126">create</a>(...) -> CommentRule</code></summary>
+<details><summary><code>client.automations.comment_rules.<a href="src/peal/automations/comment_rules/client.py#L75-L136">create</a>(...) -> CommentRule</code></summary>
 <dl>
 <dd>
 
@@ -12088,9 +12364,12 @@ client = Peal(
 
 client.automations.comment_rules.create(
     keywords=[
-        "keywords"
+        "menu",
+        "price"
     ],
-    reply="reply",
+    post_id="019a4c21-5e8f-7b13-9a2c-6d1e3f8b4c07",
+    private_reply="Here is our full menu: https://example.com/menu",
+    reply="Thanks! We sent you the menu in a private message.",
 )
 
 ```
@@ -12107,7 +12386,7 @@ client.automations.comment_rules.create(
 <dl>
 <dd>
 
-**keywords:** `typing.List[str]` 
+**keywords:** `typing.List[str]` — The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.
     
 </dd>
 </dl>
@@ -12115,7 +12394,7 @@ client.automations.comment_rules.create(
 <dl>
 <dd>
 
-**reply:** `str` 
+**reply:** `str` — The public reply the rule sends. Plain text, 5000 characters at most, not empty, and no longer than each platform takes.
     
 </dd>
 </dl>
@@ -12123,7 +12402,7 @@ client.automations.comment_rules.create(
 <dl>
 <dd>
 
-**channel_id:** `typing.Optional[str]` 
+**channel_id:** `typing.Optional[str]` — The id of the channel whose posts' comments the rule answers. Give exactly one of `channelId` and `postId`.
     
 </dd>
 </dl>
@@ -12131,7 +12410,7 @@ client.automations.comment_rules.create(
 <dl>
 <dd>
 
-**post_id:** `typing.Optional[str]` 
+**post_id:** `typing.Optional[str]` — The id of a post that went out, whose comments the rule answers on the channels the post is for. Give exactly one of `channelId` and `postId`.
     
 </dd>
 </dl>
@@ -12139,7 +12418,7 @@ client.automations.comment_rules.create(
 <dl>
 <dd>
 
-**private_reply:** `typing.Optional[str]` 
+**private_reply:** `typing.Optional[str]` — The one private message sent to the author of each comment the rule answers, after its public reply is out: on Instagram and Facebook Pages, within 7 days of the comment, on the channels whose messages are on. Plain text, 5000 characters at most, not empty. Left out, the rule answers in public only.
     
 </dd>
 </dl>
@@ -12159,7 +12438,7 @@ client.automations.comment_rules.create(
 </dl>
 </details>
 
-<details><summary><code>client.automations.comment_rules.<a href="src/peal/automations/comment_rules/client.py#L128-L153">platforms</a>() -> typing.List[PlatformCommentRule]</code></summary>
+<details><summary><code>client.automations.comment_rules.<a href="src/peal/automations/comment_rules/client.py#L138-L163">platforms</a>() -> typing.List[PlatformCommentRule]</code></summary>
 <dl>
 <dd>
 
@@ -12222,7 +12501,7 @@ client.automations.comment_rules.platforms()
 </dl>
 </details>
 
-<details><summary><code>client.automations.comment_rules.<a href="src/peal/automations/comment_rules/client.py#L155-L184">get</a>(...) -> CommentRule</code></summary>
+<details><summary><code>client.automations.comment_rules.<a href="src/peal/automations/comment_rules/client.py#L165-L195">get</a>(...) -> CommentRule</code></summary>
 <dl>
 <dd>
 
@@ -12275,7 +12554,7 @@ client.automations.comment_rules.get(
 <dl>
 <dd>
 
-**rule_id:** `str` 
+**rule_id:** `str` — The id of the comment rule.
     
 </dd>
 </dl>
@@ -12295,7 +12574,7 @@ client.automations.comment_rules.get(
 </dl>
 </details>
 
-<details><summary><code>client.automations.comment_rules.<a href="src/peal/automations/comment_rules/client.py#L186-L214">delete</a>(...)</code></summary>
+<details><summary><code>client.automations.comment_rules.<a href="src/peal/automations/comment_rules/client.py#L197-L226">delete</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -12348,7 +12627,7 @@ client.automations.comment_rules.delete(
 <dl>
 <dd>
 
-**rule_id:** `str` 
+**rule_id:** `str` — The id of the comment rule.
     
 </dd>
 </dl>
@@ -12368,7 +12647,7 @@ client.automations.comment_rules.delete(
 </dl>
 </details>
 
-<details><summary><code>client.automations.comment_rules.<a href="src/peal/automations/comment_rules/client.py#L216-L269">update</a>(...) -> CommentRule</code></summary>
+<details><summary><code>client.automations.comment_rules.<a href="src/peal/automations/comment_rules/client.py#L228-L287">update</a>(...) -> CommentRule</code></summary>
 <dl>
 <dd>
 
@@ -12405,6 +12684,7 @@ client = Peal(
 
 client.automations.comment_rules.update(
     rule_id="ruleId",
+    paused=True,
 )
 
 ```
@@ -12421,7 +12701,7 @@ client.automations.comment_rules.update(
 <dl>
 <dd>
 
-**rule_id:** `str` 
+**rule_id:** `str` — The id of the comment rule.
     
 </dd>
 </dl>
@@ -12429,7 +12709,7 @@ client.automations.comment_rules.update(
 <dl>
 <dd>
 
-**keywords:** `typing.Optional[typing.List[str]]` 
+**keywords:** `typing.Optional[typing.List[str]]` — The rule's new keywords. The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.
     
 </dd>
 </dl>
@@ -12437,7 +12717,7 @@ client.automations.comment_rules.update(
 <dl>
 <dd>
 
-**paused:** `typing.Optional[bool]` 
+**paused:** `typing.Optional[bool]` — `true` pauses the rule; `false` sets it going again.
     
 </dd>
 </dl>
@@ -12445,7 +12725,7 @@ client.automations.comment_rules.update(
 <dl>
 <dd>
 
-**private_reply:** `typing.Optional[str]` 
+**private_reply:** `typing.Optional[str]` — The rule's new private reply, 5000 characters at most, not empty. Null takes it off.
     
 </dd>
 </dl>
@@ -12453,7 +12733,7 @@ client.automations.comment_rules.update(
 <dl>
 <dd>
 
-**reply:** `typing.Optional[str]` 
+**reply:** `typing.Optional[str]` — The rule's new public reply, 5000 characters at most, not empty.
     
 </dd>
 </dl>
@@ -12537,7 +12817,7 @@ client.automations.queues.list()
 </dl>
 </details>
 
-<details><summary><code>client.automations.queues.<a href="src/peal/automations/queues/client.py#L59-L123">create</a>(...) -> Queue</code></summary>
+<details><summary><code>client.automations.queues.<a href="src/peal/automations/queues/client.py#L59-L142">create</a>(...) -> Queue</code></summary>
 <dl>
 <dd>
 
@@ -12573,14 +12853,27 @@ client = Peal(
 )
 
 client.automations.queues.create(
-    name="name",
+    channel_ids=[
+        "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+        "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"
+    ],
+    is_default=True,
+    name="Weekday mornings",
     slots=[
         QueueSlot(
             day="monday",
-            time="time",
+            time="09:30",
+        ),
+        QueueSlot(
+            day="wednesday",
+            time="09:30",
+        ),
+        QueueSlot(
+            day="friday",
+            time="11:00",
         )
     ],
-    time_zone="timeZone",
+    time_zone="Europe/London",
 )
 
 ```
@@ -12617,7 +12910,7 @@ client.automations.queues.create(
 </dl>
 </details>
 
-<details><summary><code>client.automations.queues.<a href="src/peal/automations/queues/client.py#L125-L154">get</a>(...) -> Queue</code></summary>
+<details><summary><code>client.automations.queues.<a href="src/peal/automations/queues/client.py#L144-L174">get</a>(...) -> Queue</code></summary>
 <dl>
 <dd>
 
@@ -12670,7 +12963,7 @@ client.automations.queues.get(
 <dl>
 <dd>
 
-**queue_id:** `str` 
+**queue_id:** `str` — The queue's id, as `automations.queues.list` answers it.
     
 </dd>
 </dl>
@@ -12690,7 +12983,7 @@ client.automations.queues.get(
 </dl>
 </details>
 
-<details><summary><code>client.automations.queues.<a href="src/peal/automations/queues/client.py#L156-L225">update</a>(...) -> Queue</code></summary>
+<details><summary><code>client.automations.queues.<a href="src/peal/automations/queues/client.py#L176-L265">update</a>(...) -> Queue</code></summary>
 <dl>
 <dd>
 
@@ -12727,14 +13020,27 @@ client = Peal(
 
 client.automations.queues.update(
     queue_id="queueId",
-    name="name",
+    channel_ids=[
+        "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+        "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"
+    ],
+    is_default=True,
+    name="Weekday mornings",
     slots=[
         QueueSlot(
             day="monday",
-            time="time",
+            time="09:30",
+        ),
+        QueueSlot(
+            day="wednesday",
+            time="09:30",
+        ),
+        QueueSlot(
+            day="friday",
+            time="11:00",
         )
     ],
-    time_zone="timeZone",
+    time_zone="Europe/London",
 )
 
 ```
@@ -12751,7 +13057,7 @@ client.automations.queues.update(
 <dl>
 <dd>
 
-**queue_id:** `str` 
+**queue_id:** `str` — The queue's id, as `automations.queues.list` answers it.
     
 </dd>
 </dl>
@@ -12779,7 +13085,7 @@ client.automations.queues.update(
 </dl>
 </details>
 
-<details><summary><code>client.automations.queues.<a href="src/peal/automations/queues/client.py#L227-L255">delete</a>(...)</code></summary>
+<details><summary><code>client.automations.queues.<a href="src/peal/automations/queues/client.py#L267-L296">delete</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -12832,7 +13138,7 @@ client.automations.queues.delete(
 <dl>
 <dd>
 
-**queue_id:** `str` 
+**queue_id:** `str` — The queue's id, as `automations.queues.list` answers it.
     
 </dd>
 </dl>
@@ -12852,7 +13158,7 @@ client.automations.queues.delete(
 </dl>
 </details>
 
-<details><summary><code>client.automations.queues.<a href="src/peal/automations/queues/client.py#L257-L294">slots</a>(...) -> QueuePreview</code></summary>
+<details><summary><code>client.automations.queues.<a href="src/peal/automations/queues/client.py#L298-L337">slots</a>(...) -> QueuePreview</code></summary>
 <dl>
 <dd>
 
@@ -12905,7 +13211,7 @@ client.automations.queues.slots(
 <dl>
 <dd>
 
-**queue_id:** `str` 
+**queue_id:** `str` — The queue's id, as `automations.queues.list` answers it.
     
 </dd>
 </dl>
@@ -12913,7 +13219,7 @@ client.automations.queues.slots(
 <dl>
 <dd>
 
-**count:** `typing.Optional[str]` 
+**count:** `typing.Optional[str]` — How many slots to list, from 1 to 50. 10 when left out.
     
 </dd>
 </dl>
@@ -12933,7 +13239,7 @@ client.automations.queues.slots(
 </dl>
 </details>
 
-<details><summary><code>client.automations.queues.<a href="src/peal/automations/queues/client.py#L296-L325">reshuffle</a>(...) -> QueueReshuffle</code></summary>
+<details><summary><code>client.automations.queues.<a href="src/peal/automations/queues/client.py#L339-L369">reshuffle</a>(...) -> QueueReshuffle</code></summary>
 <dl>
 <dd>
 
@@ -12986,7 +13292,7 @@ client.automations.queues.reshuffle(
 <dl>
 <dd>
 
-**queue_id:** `str` 
+**queue_id:** `str` — The queue's id, as `automations.queues.list` answers it.
     
 </dd>
 </dl>
@@ -13007,7 +13313,7 @@ client.automations.queues.reshuffle(
 </details>
 
 ## Automations Recycling
-<details><summary><code>client.automations.recycling.<a href="src/peal/automations/recycling/client.py#L34-L72">list</a>(...) -> RecyclingRulePage</code></summary>
+<details><summary><code>client.automations.recycling.<a href="src/peal/automations/recycling/client.py#L34-L75">list</a>(...) -> RecyclingRulePage</code></summary>
 <dl>
 <dd>
 
@@ -13058,7 +13364,7 @@ client.automations.recycling.list()
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — Where the page starts: the `nextCursor` of the page before. The first page when left out.
     
 </dd>
 </dl>
@@ -13066,7 +13372,7 @@ client.automations.recycling.list()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many rules to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -13074,7 +13380,7 @@ client.automations.recycling.list()
 <dl>
 <dd>
 
-**status:** `typing.Optional[RecyclingStatus]` 
+**status:** `typing.Optional[RecyclingStatus]` — Where a recycling rule is. `active`: it makes posts. `paused`: it makes none until it is set going again. `ended`: it makes no more, and `endedReason` says why.
     
 </dd>
 </dl>
@@ -13094,7 +13400,7 @@ client.automations.recycling.list()
 </dl>
 </details>
 
-<details><summary><code>client.automations.recycling.<a href="src/peal/automations/recycling/client.py#L74-L135">create</a>(...) -> RecyclingRule</code></summary>
+<details><summary><code>client.automations.recycling.<a href="src/peal/automations/recycling/client.py#L77-L150">create</a>(...) -> RecyclingRule</code></summary>
 <dl>
 <dd>
 
@@ -13121,7 +13427,7 @@ Starts a rule that repeats a post that is scheduled, publishing or went out (del
 <dd>
 
 ```python
-from peal import Peal, RecyclingInterval
+from peal import Peal, RecyclingInterval, RecyclingVariant
 from peal.environment import PealEnvironment
 
 client = Peal(
@@ -13130,11 +13436,17 @@ client = Peal(
 )
 
 client.automations.recycling.create(
+    count=6,
     every=RecyclingInterval(
-        count=1,
-        unit="days",
+        count=2,
+        unit="weeks",
     ),
-    post_id="postId",
+    post_id="019a6c55-0f1a-7d2b-e4f5-0a6b2c7d9e74",
+    variants=[
+        RecyclingVariant(
+            text="Open all summer, as before.",
+        )
+    ],
 )
 
 ```
@@ -13151,7 +13463,7 @@ client.automations.recycling.create(
 <dl>
 <dd>
 
-**every:** `RecyclingInterval` 
+**every:** `RecyclingInterval` — How long it waits from one post to the next.
     
 </dd>
 </dl>
@@ -13159,7 +13471,7 @@ client.automations.recycling.create(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The id of the post to repeat: scheduled, publishing or already out.
     
 </dd>
 </dl>
@@ -13167,7 +13479,7 @@ client.automations.recycling.create(
 <dl>
 <dd>
 
-**count:** `typing.Optional[int]` 
+**count:** `typing.Optional[int]` — How many posts it makes in all, the source counted: from 2 to 100. Left out, the rule ends on `until`, or after 100 posts.
     
 </dd>
 </dl>
@@ -13175,7 +13487,7 @@ client.automations.recycling.create(
 <dl>
 <dd>
 
-**queue_id:** `typing.Optional[str]` 
+**queue_id:** `typing.Optional[str]` — The id of the queue it places its posts on, at its first free slot from each due time. Left out, each post goes out at its due time.
     
 </dd>
 </dl>
@@ -13183,7 +13495,7 @@ client.automations.recycling.create(
 <dl>
 <dd>
 
-**until:** `typing.Optional[CalendarDay]` 
+**until:** `typing.Optional[CalendarDay]` — The last day it makes a post on, as YYYY-MM-DD in the source's time zone.
     
 </dd>
 </dl>
@@ -13191,7 +13503,7 @@ client.automations.recycling.create(
 <dl>
 <dd>
 
-**variants:** `typing.Optional[typing.List[RecyclingVariant]]` 
+**variants:** `typing.Optional[typing.List[RecyclingVariant]]` — The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. None when left out.
     
 </dd>
 </dl>
@@ -13211,7 +13523,7 @@ client.automations.recycling.create(
 </dl>
 </details>
 
-<details><summary><code>client.automations.recycling.<a href="src/peal/automations/recycling/client.py#L137-L166">get</a>(...) -> RecyclingRule</code></summary>
+<details><summary><code>client.automations.recycling.<a href="src/peal/automations/recycling/client.py#L152-L182">get</a>(...) -> RecyclingRule</code></summary>
 <dl>
 <dd>
 
@@ -13264,7 +13576,7 @@ client.automations.recycling.get(
 <dl>
 <dd>
 
-**rule_id:** `str` 
+**rule_id:** `str` — The recycling rule's id, as `automations.recycling.list` answers it.
     
 </dd>
 </dl>
@@ -13284,7 +13596,7 @@ client.automations.recycling.get(
 </dl>
 </details>
 
-<details><summary><code>client.automations.recycling.<a href="src/peal/automations/recycling/client.py#L168-L196">delete</a>(...)</code></summary>
+<details><summary><code>client.automations.recycling.<a href="src/peal/automations/recycling/client.py#L184-L213">delete</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -13337,7 +13649,7 @@ client.automations.recycling.delete(
 <dl>
 <dd>
 
-**rule_id:** `str` 
+**rule_id:** `str` — The recycling rule's id, as `automations.recycling.list` answers it.
     
 </dd>
 </dl>
@@ -13357,7 +13669,7 @@ client.automations.recycling.delete(
 </dl>
 </details>
 
-<details><summary><code>client.automations.recycling.<a href="src/peal/automations/recycling/client.py#L198-L246">update</a>(...) -> RecyclingRule</code></summary>
+<details><summary><code>client.automations.recycling.<a href="src/peal/automations/recycling/client.py#L215-L273">update</a>(...) -> RecyclingRule</code></summary>
 <dl>
 <dd>
 
@@ -13386,6 +13698,7 @@ Changes a rule's variants, its `count` or `until` (null takes it away), or pause
 ```python
 from peal import Peal
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
@@ -13394,6 +13707,7 @@ client = Peal(
 
 client.automations.recycling.update(
     rule_id="ruleId",
+    until=datetime.date.fromisoformat("2027-03-31"),
 )
 
 ```
@@ -13410,7 +13724,7 @@ client.automations.recycling.update(
 <dl>
 <dd>
 
-**rule_id:** `str` 
+**rule_id:** `str` — The recycling rule's id, as `automations.recycling.list` answers it.
     
 </dd>
 </dl>
@@ -13418,7 +13732,7 @@ client.automations.recycling.update(
 <dl>
 <dd>
 
-**count:** `typing.Optional[int]` 
+**count:** `typing.Optional[int]` — How many posts it makes in all, the source counted: from 2 to 100. Null takes the count away.
     
 </dd>
 </dl>
@@ -13426,7 +13740,7 @@ client.automations.recycling.update(
 <dl>
 <dd>
 
-**paused:** `typing.Optional[bool]` 
+**paused:** `typing.Optional[bool]` — True pauses the rule; false sets a paused rule going again.
     
 </dd>
 </dl>
@@ -13434,7 +13748,7 @@ client.automations.recycling.update(
 <dl>
 <dd>
 
-**until:** `typing.Optional[CalendarDay]` 
+**until:** `typing.Optional[CalendarDay]` — The last day it makes a post on, as YYYY-MM-DD in the source's time zone. Null takes it away.
     
 </dd>
 </dl>
@@ -13442,7 +13756,7 @@ client.automations.recycling.update(
 <dl>
 <dd>
 
-**variants:** `typing.Optional[typing.List[RecyclingVariant]]` 
+**variants:** `typing.Optional[typing.List[RecyclingVariant]]` — The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. An empty array takes them away.
     
 </dd>
 </dl>
@@ -13462,7 +13776,7 @@ client.automations.recycling.update(
 </dl>
 </details>
 
-<details><summary><code>client.automations.recycling.<a href="src/peal/automations/recycling/client.py#L248-L285">resume</a>(...) -> RecyclingRule</code></summary>
+<details><summary><code>client.automations.recycling.<a href="src/peal/automations/recycling/client.py#L275-L319">resume</a>(...) -> RecyclingRule</code></summary>
 <dl>
 <dd>
 
@@ -13489,7 +13803,7 @@ Sets a paused rule going again, or one that ended for a reason that can be put r
 <dd>
 
 ```python
-from peal import Peal
+from peal import Peal, RecyclingVariant
 from peal.environment import PealEnvironment
 
 client = Peal(
@@ -13499,6 +13813,11 @@ client = Peal(
 
 client.automations.recycling.resume(
     rule_id="ruleId",
+    variants=[
+        RecyclingVariant(
+            text="Back for the spring, at the same address.",
+        )
+    ],
 )
 
 ```
@@ -13515,7 +13834,7 @@ client.automations.recycling.resume(
 <dl>
 <dd>
 
-**rule_id:** `str` 
+**rule_id:** `str` — The recycling rule's id, as `automations.recycling.list` answers it.
     
 </dd>
 </dl>
@@ -13523,7 +13842,7 @@ client.automations.recycling.resume(
 <dl>
 <dd>
 
-**variants:** `typing.Optional[typing.List[RecyclingVariant]]` 
+**variants:** `typing.Optional[typing.List[RecyclingVariant]]` — The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. Left out, the rule keeps its own.
     
 </dd>
 </dl>
@@ -13544,7 +13863,7 @@ client.automations.recycling.resume(
 </details>
 
 ## Automations FollowUps
-<details><summary><code>client.automations.follow_ups.<a href="src/peal/automations/follow_ups/client.py#L32-L75">list</a>(...) -> FollowUpRulePage</code></summary>
+<details><summary><code>client.automations.follow_ups.<a href="src/peal/automations/follow_ups/client.py#L32-L79">list</a>(...) -> FollowUpRulePage</code></summary>
 <dl>
 <dd>
 
@@ -13595,7 +13914,7 @@ client.automations.follow_ups.list()
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — Where the page starts: the `nextCursor` of the page before. The first page when left out.
     
 </dd>
 </dl>
@@ -13603,7 +13922,7 @@ client.automations.follow_ups.list()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many rules to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -13611,7 +13930,7 @@ client.automations.follow_ups.list()
 <dl>
 <dd>
 
-**post_id:** `typing.Optional[str]` 
+**post_id:** `typing.Optional[str]` — Answers only the rules of this post.
     
 </dd>
 </dl>
@@ -13619,7 +13938,7 @@ client.automations.follow_ups.list()
 <dl>
 <dd>
 
-**status:** `typing.Optional[FollowUpRuleStatus]` 
+**status:** `typing.Optional[FollowUpRuleStatus]` — Where a follow-up rule is. `active`: it acts. `paused`: it sends nothing until it is set going again. `ended`: it acts no more, and `endedReason` says why.
     
 </dd>
 </dl>
@@ -13639,7 +13958,7 @@ client.automations.follow_ups.list()
 </dl>
 </details>
 
-<details><summary><code>client.automations.follow_ups.<a href="src/peal/automations/follow_ups/client.py#L77-L130">create</a>(...) -> FollowUpRule</code></summary>
+<details><summary><code>client.automations.follow_ups.<a href="src/peal/automations/follow_ups/client.py#L81-L142">create</a>(...) -> FollowUpRule</code></summary>
 <dl>
 <dd>
 
@@ -13675,7 +13994,10 @@ client = Peal(
 )
 
 client.automations.follow_ups.create(
-    likes=1,
+    comment="Thank you all for reading! The winter blend is in shops this week.",
+    likes=50,
+    post_id="019a8e47-1b2c-7d53-a4e6-3c9d5b8f0e27",
+    repost=True,
 )
 
 ```
@@ -13692,7 +14014,7 @@ client.automations.follow_ups.create(
 <dl>
 <dd>
 
-**likes:** `int` 
+**likes:** `int` — How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.
     
 </dd>
 </dl>
@@ -13700,7 +14022,7 @@ client.automations.follow_ups.create(
 <dl>
 <dd>
 
-**channel_id:** `typing.Optional[str]` 
+**channel_id:** `typing.Optional[str]` — The id of the channel whose posts, published from now on, it acts on. Give it or `postId`, not both.
     
 </dd>
 </dl>
@@ -13708,7 +14030,7 @@ client.automations.follow_ups.create(
 <dl>
 <dd>
 
-**comment:** `typing.Optional[str]` 
+**comment:** `typing.Optional[str]` — The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. No comment when left out.
     
 </dd>
 </dl>
@@ -13716,7 +14038,7 @@ client.automations.follow_ups.create(
 <dl>
 <dd>
 
-**post_id:** `typing.Optional[str]` 
+**post_id:** `typing.Optional[str]` — The id of the post it acts on, on each of its channels that can carry it. Give it or `channelId`, not both.
     
 </dd>
 </dl>
@@ -13724,7 +14046,7 @@ client.automations.follow_ups.create(
 <dl>
 <dd>
 
-**repost:** `typing.Optional[bool]` 
+**repost:** `typing.Optional[bool]` — Whether it reposts the post. False when left out.
     
 </dd>
 </dl>
@@ -13744,7 +14066,7 @@ client.automations.follow_ups.create(
 </dl>
 </details>
 
-<details><summary><code>client.automations.follow_ups.<a href="src/peal/automations/follow_ups/client.py#L132-L157">platforms</a>() -> typing.List[PlatformFollowUps]</code></summary>
+<details><summary><code>client.automations.follow_ups.<a href="src/peal/automations/follow_ups/client.py#L144-L169">platforms</a>() -> typing.List[PlatformFollowUps]</code></summary>
 <dl>
 <dd>
 
@@ -13807,7 +14129,7 @@ client.automations.follow_ups.platforms()
 </dl>
 </details>
 
-<details><summary><code>client.automations.follow_ups.<a href="src/peal/automations/follow_ups/client.py#L159-L188">get</a>(...) -> FollowUpRule</code></summary>
+<details><summary><code>client.automations.follow_ups.<a href="src/peal/automations/follow_ups/client.py#L171-L201">get</a>(...) -> FollowUpRule</code></summary>
 <dl>
 <dd>
 
@@ -13860,7 +14182,7 @@ client.automations.follow_ups.get(
 <dl>
 <dd>
 
-**rule_id:** `str` 
+**rule_id:** `str` — The follow-up rule's id, as `automations.followUps.list` answers it.
     
 </dd>
 </dl>
@@ -13880,7 +14202,7 @@ client.automations.follow_ups.get(
 </dl>
 </details>
 
-<details><summary><code>client.automations.follow_ups.<a href="src/peal/automations/follow_ups/client.py#L190-L218">delete</a>(...)</code></summary>
+<details><summary><code>client.automations.follow_ups.<a href="src/peal/automations/follow_ups/client.py#L203-L232">delete</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -13933,7 +14255,7 @@ client.automations.follow_ups.delete(
 <dl>
 <dd>
 
-**rule_id:** `str` 
+**rule_id:** `str` — The follow-up rule's id, as `automations.followUps.list` answers it.
     
 </dd>
 </dl>
@@ -13953,7 +14275,7 @@ client.automations.follow_ups.delete(
 </dl>
 </details>
 
-<details><summary><code>client.automations.follow_ups.<a href="src/peal/automations/follow_ups/client.py#L220-L268">update</a>(...) -> FollowUpRule</code></summary>
+<details><summary><code>client.automations.follow_ups.<a href="src/peal/automations/follow_ups/client.py#L234-L289">update</a>(...) -> FollowUpRule</code></summary>
 <dl>
 <dd>
 
@@ -13990,6 +14312,8 @@ client = Peal(
 
 client.automations.follow_ups.update(
     rule_id="ruleId",
+    likes=100,
+    paused=False,
 )
 
 ```
@@ -14006,7 +14330,7 @@ client.automations.follow_ups.update(
 <dl>
 <dd>
 
-**rule_id:** `str` 
+**rule_id:** `str` — The follow-up rule's id, as `automations.followUps.list` answers it.
     
 </dd>
 </dl>
@@ -14014,7 +14338,7 @@ client.automations.follow_ups.update(
 <dl>
 <dd>
 
-**comment:** `typing.Optional[str]` 
+**comment:** `typing.Optional[str]` — The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. Null takes the comment away.
     
 </dd>
 </dl>
@@ -14022,7 +14346,7 @@ client.automations.follow_ups.update(
 <dl>
 <dd>
 
-**likes:** `typing.Optional[int]` 
+**likes:** `typing.Optional[int]` — How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.
     
 </dd>
 </dl>
@@ -14030,7 +14354,7 @@ client.automations.follow_ups.update(
 <dl>
 <dd>
 
-**paused:** `typing.Optional[bool]` 
+**paused:** `typing.Optional[bool]` — True pauses the rule; false sets a paused rule going again.
     
 </dd>
 </dl>
@@ -14038,7 +14362,7 @@ client.automations.follow_ups.update(
 <dl>
 <dd>
 
-**repost:** `typing.Optional[bool]` 
+**repost:** `typing.Optional[bool]` — Whether it reposts the post.
     
 </dd>
 </dl>
@@ -14058,7 +14382,7 @@ client.automations.follow_ups.update(
 </dl>
 </details>
 
-<details><summary><code>client.automations.follow_ups.<a href="src/peal/automations/follow_ups/client.py#L270-L299">approve</a>(...) -> FollowUpRule</code></summary>
+<details><summary><code>client.automations.follow_ups.<a href="src/peal/automations/follow_ups/client.py#L291-L321">approve</a>(...) -> FollowUpRule</code></summary>
 <dl>
 <dd>
 
@@ -14111,7 +14435,7 @@ client.automations.follow_ups.approve(
 <dl>
 <dd>
 
-**rule_id:** `str` 
+**rule_id:** `str` — The follow-up rule's id, as `automations.followUps.list` answers it.
     
 </dd>
 </dl>
@@ -14132,7 +14456,7 @@ client.automations.follow_ups.approve(
 </details>
 
 ## Automations Feeds
-<details><summary><code>client.automations.feeds.<a href="src/peal/automations/feeds/client.py#L35-L70">list</a>(...) -> FeedPage</code></summary>
+<details><summary><code>client.automations.feeds.<a href="src/peal/automations/feeds/client.py#L35-L72">list</a>(...) -> FeedPage</code></summary>
 <dl>
 <dd>
 
@@ -14183,7 +14507,7 @@ client.automations.feeds.list()
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — Where the page starts: the `nextCursor` of the page before. The first page when left out.
     
 </dd>
 </dl>
@@ -14191,7 +14515,7 @@ client.automations.feeds.list()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many feeds to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -14211,7 +14535,7 @@ client.automations.feeds.list()
 </dl>
 </details>
 
-<details><summary><code>client.automations.feeds.<a href="src/peal/automations/feeds/client.py#L72-L133">create</a>(...) -> CreatedFeed</code></summary>
+<details><summary><code>client.automations.feeds.<a href="src/peal/automations/feeds/client.py#L74-L148">create</a>(...) -> CreatedFeed</code></summary>
 <dl>
 <dd>
 
@@ -14247,7 +14571,13 @@ client = Peal(
 )
 
 client.automations.feeds.create(
-    url="url",
+    attach_picture=True,
+    channel_ids=[
+        "019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e01",
+        "019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e02"
+    ],
+    template="New on the blog: {title}\n\n{link}",
+    url="https://blog.example.com/feed.xml",
 )
 
 ```
@@ -14264,7 +14594,7 @@ client.automations.feeds.create(
 <dl>
 <dd>
 
-**url:** `str` 
+**url:** `str` — The feed's address: a public HTTPS address, 2048 characters at most.
     
 </dd>
 </dl>
@@ -14272,7 +14602,7 @@ client.automations.feeds.create(
 <dl>
 <dd>
 
-**attach_picture:** `typing.Optional[bool]` 
+**attach_picture:** `typing.Optional[bool]` — Whether each item's picture is imported into the media library and attached to its post. False when left out. Whoever adds the feed needs media:upload.
     
 </dd>
 </dl>
@@ -14280,7 +14610,7 @@ client.automations.feeds.create(
 <dl>
 <dd>
 
-**channel_ids:** `typing.Optional[typing.List[str]]` 
+**channel_ids:** `typing.Optional[typing.List[str]]` — The ids of the channels its posts are for, as `channels.list` answers them. None when left out.
     
 </dd>
 </dl>
@@ -14288,7 +14618,7 @@ client.automations.feeds.create(
 <dl>
 <dd>
 
-**channel_set_id:** `typing.Optional[str]` 
+**channel_set_id:** `typing.Optional[str]` — The id of a channel set whose channels its posts are for too.
     
 </dd>
 </dl>
@@ -14296,7 +14626,7 @@ client.automations.feeds.create(
 <dl>
 <dd>
 
-**mode:** `typing.Optional[FeedMode]` 
+**mode:** `typing.Optional[FeedMode]` — Whether its items become drafts or posts on a queue. `draft` when left out.
     
 </dd>
 </dl>
@@ -14304,7 +14634,7 @@ client.automations.feeds.create(
 <dl>
 <dd>
 
-**queue_id:** `typing.Optional[str]` 
+**queue_id:** `typing.Optional[str]` — The id of the queue its posts go on, for `queue`. The workspace's default queue when left out.
     
 </dd>
 </dl>
@@ -14312,7 +14642,7 @@ client.automations.feeds.create(
 <dl>
 <dd>
 
-**template:** `typing.Optional[str]` 
+**template:** `typing.Optional[str]` — What the feed's posts say: 1000 characters at most and not blank, where `{title}`, `{link}` and `{summary}` are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
     
 </dd>
 </dl>
@@ -14332,7 +14662,7 @@ client.automations.feeds.create(
 </dl>
 </details>
 
-<details><summary><code>client.automations.feeds.<a href="src/peal/automations/feeds/client.py#L135-L172">preview</a>(...) -> FeedPreview</code></summary>
+<details><summary><code>client.automations.feeds.<a href="src/peal/automations/feeds/client.py#L150-L190">preview</a>(...) -> FeedPreview</code></summary>
 <dl>
 <dd>
 
@@ -14368,7 +14698,8 @@ client = Peal(
 )
 
 client.automations.feeds.preview(
-    url="url",
+    template="New on the blog: {title}\n\n{link}",
+    url="https://blog.example.com/feed.xml",
 )
 
 ```
@@ -14385,7 +14716,7 @@ client.automations.feeds.preview(
 <dl>
 <dd>
 
-**url:** `str` 
+**url:** `str` — The feed's address: a public HTTPS address, 2048 characters at most.
     
 </dd>
 </dl>
@@ -14393,7 +14724,7 @@ client.automations.feeds.preview(
 <dl>
 <dd>
 
-**template:** `typing.Optional[str]` 
+**template:** `typing.Optional[str]` — What the feed's posts say: 1000 characters at most and not blank, where `{title}`, `{link}` and `{summary}` are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
     
 </dd>
 </dl>
@@ -14413,7 +14744,7 @@ client.automations.feeds.preview(
 </dl>
 </details>
 
-<details><summary><code>client.automations.feeds.<a href="src/peal/automations/feeds/client.py#L174-L203">get</a>(...) -> Feed</code></summary>
+<details><summary><code>client.automations.feeds.<a href="src/peal/automations/feeds/client.py#L192-L222">get</a>(...) -> Feed</code></summary>
 <dl>
 <dd>
 
@@ -14466,7 +14797,7 @@ client.automations.feeds.get(
 <dl>
 <dd>
 
-**feed_id:** `str` 
+**feed_id:** `str` — The feed's id, as `automations.feeds.list` answers it.
     
 </dd>
 </dl>
@@ -14486,7 +14817,7 @@ client.automations.feeds.get(
 </dl>
 </details>
 
-<details><summary><code>client.automations.feeds.<a href="src/peal/automations/feeds/client.py#L205-L233">delete</a>(...)</code></summary>
+<details><summary><code>client.automations.feeds.<a href="src/peal/automations/feeds/client.py#L224-L253">delete</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -14539,7 +14870,7 @@ client.automations.feeds.delete(
 <dl>
 <dd>
 
-**feed_id:** `str` 
+**feed_id:** `str` — The feed's id, as `automations.feeds.list` answers it.
     
 </dd>
 </dl>
@@ -14559,7 +14890,7 @@ client.automations.feeds.delete(
 </dl>
 </details>
 
-<details><summary><code>client.automations.feeds.<a href="src/peal/automations/feeds/client.py#L235-L304">update</a>(...) -> Feed</code></summary>
+<details><summary><code>client.automations.feeds.<a href="src/peal/automations/feeds/client.py#L255-L334">update</a>(...) -> Feed</code></summary>
 <dl>
 <dd>
 
@@ -14596,6 +14927,7 @@ client = Peal(
 
 client.automations.feeds.update(
     feed_id="feedId",
+    status="paused",
 )
 
 ```
@@ -14612,7 +14944,7 @@ client.automations.feeds.update(
 <dl>
 <dd>
 
-**feed_id:** `str` 
+**feed_id:** `str` — The feed's id, as `automations.feeds.list` answers it.
     
 </dd>
 </dl>
@@ -14620,7 +14952,7 @@ client.automations.feeds.update(
 <dl>
 <dd>
 
-**attach_picture:** `typing.Optional[bool]` 
+**attach_picture:** `typing.Optional[bool]` — Whether each item's picture is imported into the media library and attached to its post.
     
 </dd>
 </dl>
@@ -14628,7 +14960,7 @@ client.automations.feeds.update(
 <dl>
 <dd>
 
-**channel_ids:** `typing.Optional[typing.List[str]]` 
+**channel_ids:** `typing.Optional[typing.List[str]]` — The ids of the channels its posts are for, in place of those it had.
     
 </dd>
 </dl>
@@ -14636,7 +14968,7 @@ client.automations.feeds.update(
 <dl>
 <dd>
 
-**channel_set_id:** `typing.Optional[str]` 
+**channel_set_id:** `typing.Optional[str]` — The id of a channel set whose channels its posts are for too, or null for none.
     
 </dd>
 </dl>
@@ -14644,7 +14976,7 @@ client.automations.feeds.update(
 <dl>
 <dd>
 
-**mode:** `typing.Optional[FeedMode]` 
+**mode:** `typing.Optional[FeedMode]` — Whether its items become drafts or posts on a queue.
     
 </dd>
 </dl>
@@ -14652,7 +14984,7 @@ client.automations.feeds.update(
 <dl>
 <dd>
 
-**queue_id:** `typing.Optional[str]` 
+**queue_id:** `typing.Optional[str]` — The id of the queue its posts go on, or null for the workspace's default queue.
     
 </dd>
 </dl>
@@ -14660,7 +14992,7 @@ client.automations.feeds.update(
 <dl>
 <dd>
 
-**status:** `typing.Optional[FeedChangeStatus]` 
+**status:** `typing.Optional[FeedChangeStatus]` — `paused` pauses the feed. `active` sets a paused or stopped feed going again: Peal reads it at once, and the items it holds then never become posts.
     
 </dd>
 </dl>
@@ -14668,7 +15000,7 @@ client.automations.feeds.update(
 <dl>
 <dd>
 
-**template:** `typing.Optional[str]` 
+**template:** `typing.Optional[str]` — What the feed's posts say: 1000 characters at most and not blank, where `{title}`, `{link}` and `{summary}` are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
     
 </dd>
 </dl>
@@ -14676,7 +15008,7 @@ client.automations.feeds.update(
 <dl>
 <dd>
 
-**url:** `typing.Optional[str]` 
+**url:** `typing.Optional[str]` — The feed's address: a public HTTPS address, 2048 characters at most. Peal reads a new address at once, and the items it holds then never become posts.
     
 </dd>
 </dl>
@@ -14696,7 +15028,7 @@ client.automations.feeds.update(
 </dl>
 </details>
 
-<details><summary><code>client.automations.feeds.<a href="src/peal/automations/feeds/client.py#L306-L335">items</a>(...) -> FeedItems</code></summary>
+<details><summary><code>client.automations.feeds.<a href="src/peal/automations/feeds/client.py#L336-L366">items</a>(...) -> FeedItems</code></summary>
 <dl>
 <dd>
 
@@ -14749,7 +15081,7 @@ client.automations.feeds.items(
 <dl>
 <dd>
 
-**feed_id:** `str` 
+**feed_id:** `str` — The feed's id, as `automations.feeds.list` answers it.
     
 </dd>
 </dl>
@@ -14833,7 +15165,7 @@ client.channels.capabilities.platforms()
 </dl>
 </details>
 
-<details><summary><code>client.channels.capabilities.<a href="src/peal/channels/capabilities/client.py#L56-L85">get</a>(...) -> ChannelCapabilities</code></summary>
+<details><summary><code>client.channels.capabilities.<a href="src/peal/channels/capabilities/client.py#L56-L86">get</a>(...) -> ChannelCapabilities</code></summary>
 <dl>
 <dd>
 
@@ -14886,7 +15218,7 @@ client.channels.capabilities.get(
 <dl>
 <dd>
 
-**channel_id:** `str` 
+**channel_id:** `str` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -14907,7 +15239,7 @@ client.channels.capabilities.get(
 </details>
 
 ## Channels DefaultOptions
-<details><summary><code>client.channels.default_options.<a href="src/peal/channels/default_options/client.py#L30-L59">get</a>(...) -> ChannelDefaults</code></summary>
+<details><summary><code>client.channels.default_options.<a href="src/peal/channels/default_options/client.py#L30-L60">get</a>(...) -> ChannelDefaults</code></summary>
 <dl>
 <dd>
 
@@ -14960,7 +15292,7 @@ client.channels.default_options.get(
 <dl>
 <dd>
 
-**channel_id:** `str` 
+**channel_id:** `str` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -14980,7 +15312,7 @@ client.channels.default_options.get(
 </dl>
 </details>
 
-<details><summary><code>client.channels.default_options.<a href="src/peal/channels/default_options/client.py#L61-L95">set</a>(...) -> ChannelDefaults</code></summary>
+<details><summary><code>client.channels.default_options.<a href="src/peal/channels/default_options/client.py#L62-L98">set</a>(...) -> ChannelDefaults</code></summary>
 <dl>
 <dd>
 
@@ -15034,7 +15366,7 @@ client.channels.default_options.set(
 <dl>
 <dd>
 
-**channel_id:** `str` 
+**channel_id:** `str` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -15042,7 +15374,7 @@ client.channels.default_options.set(
 <dl>
 <dd>
 
-**options:** `TargetOptions` 
+**options:** `TargetOptions` — The options to keep, of the channel's own platform. They may be unfinished, as a draft's may be.
     
 </dd>
 </dl>
@@ -15062,7 +15394,7 @@ client.channels.default_options.set(
 </dl>
 </details>
 
-<details><summary><code>client.channels.default_options.<a href="src/peal/channels/default_options/client.py#L97-L125">clear</a>(...)</code></summary>
+<details><summary><code>client.channels.default_options.<a href="src/peal/channels/default_options/client.py#L100-L129">clear</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -15115,7 +15447,7 @@ client.channels.default_options.clear(
 <dl>
 <dd>
 
-**channel_id:** `str` 
+**channel_id:** `str` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -15136,7 +15468,7 @@ client.channels.default_options.clear(
 </details>
 
 ## Channels Lookups
-<details><summary><code>client.channels.lookups.<a href="src/peal/channels/lookups/client.py#L30-L61">list</a>(...) -> typing.List[LookupDescription]</code></summary>
+<details><summary><code>client.channels.lookups.<a href="src/peal/channels/lookups/client.py#L30-L62">list</a>(...) -> typing.List[LookupDescription]</code></summary>
 <dl>
 <dd>
 
@@ -15189,7 +15521,7 @@ client.channels.lookups.list(
 <dl>
 <dd>
 
-**channel_id:** `str` 
+**channel_id:** `str` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -15209,7 +15541,7 @@ client.channels.lookups.list(
 </dl>
 </details>
 
-<details><summary><code>client.channels.lookups.<a href="src/peal/channels/lookups/client.py#L63-L129">run</a>(...) -> LookupResult</code></summary>
+<details><summary><code>client.channels.lookups.<a href="src/peal/channels/lookups/client.py#L64-L140">run</a>(...) -> LookupResult</code></summary>
 <dl>
 <dd>
 
@@ -15247,6 +15579,8 @@ client = Peal(
 client.channels.lookups.run(
     channel_id="channelId",
     name="name",
+    language="en",
+    region_code="US",
 )
 
 ```
@@ -15263,7 +15597,7 @@ client.channels.lookups.run(
 <dl>
 <dd>
 
-**channel_id:** `str` 
+**channel_id:** `str` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -15271,7 +15605,7 @@ client.channels.lookups.run(
 <dl>
 <dd>
 
-**name:** `str` 
+**name:** `str` — The lookup's name, as `channels.lookups.list` answers it.
     
 </dd>
 </dl>
@@ -15279,7 +15613,7 @@ client.channels.lookups.run(
 <dl>
 <dd>
 
-**board_id:** `typing.Optional[str]` 
+**board_id:** `typing.Optional[str]` — The id of the Pinterest board whose sections are listed, as `pinterestBoards` answers it: digits. `pinterestBoardSections` needs it.
     
 </dd>
 </dl>
@@ -15287,7 +15621,7 @@ client.channels.lookups.run(
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — The page to read, as the page before named it in `nextCursor`. 512 characters at most. Left out, the first page.
     
 </dd>
 </dl>
@@ -15295,7 +15629,7 @@ client.channels.lookups.run(
 <dl>
 <dd>
 
-**language:** `typing.Optional[str]` 
+**language:** `typing.Optional[str]` — The language titles come in, as a BCP 47 tag such as "fr" or "pt-BR".
     
 </dd>
 </dl>
@@ -15303,7 +15637,7 @@ client.channels.lookups.run(
 <dl>
 <dd>
 
-**limit:** `typing.Optional[int]` 
+**limit:** `typing.Optional[int]` — How many items a page holds, from 1 to 50. 25 when left out.
     
 </dd>
 </dl>
@@ -15311,7 +15645,7 @@ client.channels.lookups.run(
 <dl>
 <dd>
 
-**region_code:** `typing.Optional[str]` 
+**region_code:** `typing.Optional[str]` — A country, as two capital letters (ISO 3166-1 alpha-2). "US" when left out.
     
 </dd>
 </dl>
@@ -15319,7 +15653,7 @@ client.channels.lookups.run(
 <dl>
 <dd>
 
-**vanity_name:** `typing.Optional[str]` 
+**vanity_name:** `typing.Optional[str]` — The name in a LinkedIn page's address (linkedin.com/company/<name>): 1 to 100 characters, without spaces, /, ? or #.
     
 </dd>
 </dl>
@@ -15403,7 +15737,7 @@ client.channels.sets.list()
 </dl>
 </details>
 
-<details><summary><code>client.channels.sets.<a href="src/peal/channels/sets/client.py#L57-L100">create</a>(...) -> ChannelSet</code></summary>
+<details><summary><code>client.channels.sets.<a href="src/peal/channels/sets/client.py#L57-L112">create</a>(...) -> ChannelSet</code></summary>
 <dl>
 <dd>
 
@@ -15430,7 +15764,7 @@ Saves a selection of the workspace's channels under a name no other set of the w
 <dd>
 
 ```python
-from peal import Peal
+from peal import Peal, ChannelOptions, TargetOptions_Mastodon
 from peal.environment import PealEnvironment
 
 client = Peal(
@@ -15440,9 +15774,16 @@ client = Peal(
 
 client.channels.sets.create(
     channel_ids=[
-        "channelIds"
+        "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+        "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"
     ],
-    name="name",
+    name="Social",
+    options=[
+        ChannelOptions(
+            channel_id="019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+            options=TargetOptions_Mastodon(),
+        )
+    ],
 )
 
 ```
@@ -15479,7 +15820,7 @@ client.channels.sets.create(
 </dl>
 </details>
 
-<details><summary><code>client.channels.sets.<a href="src/peal/channels/sets/client.py#L102-L149">update</a>(...) -> ChannelSet</code></summary>
+<details><summary><code>client.channels.sets.<a href="src/peal/channels/sets/client.py#L114-L174">update</a>(...) -> ChannelSet</code></summary>
 <dl>
 <dd>
 
@@ -15506,7 +15847,7 @@ Replaces a set's name, channels and options: every channel must be connected now
 <dd>
 
 ```python
-from peal import Peal
+from peal import Peal, ChannelOptions, TargetOptions_Mastodon
 from peal.environment import PealEnvironment
 
 client = Peal(
@@ -15517,9 +15858,16 @@ client = Peal(
 client.channels.sets.update(
     channel_set_id="channelSetId",
     channel_ids=[
-        "channelIds"
+        "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+        "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"
     ],
-    name="name",
+    name="Social",
+    options=[
+        ChannelOptions(
+            channel_id="019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+            options=TargetOptions_Mastodon(),
+        )
+    ],
 )
 
 ```
@@ -15536,7 +15884,7 @@ client.channels.sets.update(
 <dl>
 <dd>
 
-**channel_set_id:** `str` 
+**channel_set_id:** `str` — The channel set's id, as `channels.sets.list` answers it.
     
 </dd>
 </dl>
@@ -15564,7 +15912,7 @@ client.channels.sets.update(
 </dl>
 </details>
 
-<details><summary><code>client.channels.sets.<a href="src/peal/channels/sets/client.py#L151-L179">delete</a>(...)</code></summary>
+<details><summary><code>client.channels.sets.<a href="src/peal/channels/sets/client.py#L176-L205">delete</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -15617,7 +15965,7 @@ client.channels.sets.delete(
 <dl>
 <dd>
 
-**channel_set_id:** `str` 
+**channel_set_id:** `str` — The channel set's id, as `channels.sets.list` answers it.
     
 </dd>
 </dl>
@@ -15701,7 +16049,7 @@ client.channels.connect_links.list()
 </dl>
 </details>
 
-<details><summary><code>client.channels.connect_links.<a href="src/peal/channels/connect_links/client.py#L60-L119">create</a>(...) -> CreatedConnectLink</code></summary>
+<details><summary><code>client.channels.connect_links.<a href="src/peal/channels/connect_links/client.py#L60-L131">create</a>(...) -> CreatedConnectLink</code></summary>
 <dl>
 <dd>
 
@@ -15736,7 +16084,15 @@ client = Peal(
     environment=PealEnvironment.DEFAULT,
 )
 
-client.channels.connect_links.create()
+client.channels.connect_links.create(
+    expires_in_hours=72,
+    locale="en",
+    platforms=[
+        "instagram",
+        "facebook"
+    ],
+    return_url="https://app.example.com/settings/social",
+)
 
 ```
 </dd>
@@ -15752,7 +16108,7 @@ client.channels.connect_links.create()
 <dl>
 <dd>
 
-**channel_id:** `typing.Optional[str]` 
+**channel_id:** `typing.Optional[str]` — The id of a channel to reconnect, as `channels.list` answers it, instead of connecting a new account: only a sign-in to the channel's own account goes through.
     
 </dd>
 </dl>
@@ -15760,7 +16116,7 @@ client.channels.connect_links.create()
 <dl>
 <dd>
 
-**connection:** `typing.Optional[ChannelConnection]` 
+**connection:** `typing.Optional[ChannelConnection]` — The way in, on the platforms that have several: for Instagram, Instagram Login or Facebook Login; for LinkedIn, the member's profile or the company pages they manage. Left out, the server's first. With several platforms, it applies to the one it belongs to.
     
 </dd>
 </dl>
@@ -15768,7 +16124,7 @@ client.channels.connect_links.create()
 <dl>
 <dd>
 
-**expires_in_hours:** `typing.Optional[int]` 
+**expires_in_hours:** `typing.Optional[int]` — How long the link works, in hours, from 1 to 720. 168 when left out.
     
 </dd>
 </dl>
@@ -15776,7 +16132,7 @@ client.channels.connect_links.create()
 <dl>
 <dd>
 
-**locale:** `typing.Optional[ConnectLinkLocale]` 
+**locale:** `typing.Optional[ConnectLinkLocale]` — The language the hosted page opens in. Left out, the visitor's own.
     
 </dd>
 </dl>
@@ -15784,7 +16140,7 @@ client.channels.connect_links.create()
 <dl>
 <dd>
 
-**platform:** `typing.Optional[Platform]` 
+**platform:** `typing.Optional[Platform]` — The platform the link connects. Give it or `platforms`, never both.
     
 </dd>
 </dl>
@@ -15792,7 +16148,7 @@ client.channels.connect_links.create()
 <dl>
 <dd>
 
-**platforms:** `typing.Optional[typing.List[Platform]]` 
+**platforms:** `typing.Optional[typing.List[Platform]]` — Several platforms the link connects, each once, in the order its page offers them. Give it or `platform`, never both; only one with `channelId`.
     
 </dd>
 </dl>
@@ -15800,7 +16156,7 @@ client.channels.connect_links.create()
 <dl>
 <dd>
 
-**return_url:** `typing.Optional[str]` 
+**return_url:** `typing.Optional[str]` — Where the hosted page sends people once done, 2048 characters at most. Its origin must be one the workspace's partner account registered.
     
 </dd>
 </dl>
@@ -15820,7 +16176,7 @@ client.channels.connect_links.create()
 </dl>
 </details>
 
-<details><summary><code>client.channels.connect_links.<a href="src/peal/channels/connect_links/client.py#L121-L150">get</a>(...) -> ConnectLink</code></summary>
+<details><summary><code>client.channels.connect_links.<a href="src/peal/channels/connect_links/client.py#L133-L163">get</a>(...) -> ConnectLink</code></summary>
 <dl>
 <dd>
 
@@ -15873,7 +16229,7 @@ client.channels.connect_links.get(
 <dl>
 <dd>
 
-**link_id:** `str` 
+**link_id:** `str` — The connect link's id, as `channels.connectLinks.create` answers it.
     
 </dd>
 </dl>
@@ -15893,7 +16249,7 @@ client.channels.connect_links.get(
 </dl>
 </details>
 
-<details><summary><code>client.channels.connect_links.<a href="src/peal/channels/connect_links/client.py#L152-L181">revoke</a>(...) -> ConnectLink</code></summary>
+<details><summary><code>client.channels.connect_links.<a href="src/peal/channels/connect_links/client.py#L165-L195">revoke</a>(...) -> ConnectLink</code></summary>
 <dl>
 <dd>
 
@@ -15946,7 +16302,7 @@ client.channels.connect_links.revoke(
 <dl>
 <dd>
 
-**link_id:** `str` 
+**link_id:** `str` — The connect link's id, as `channels.connectLinks.create` answers it.
     
 </dd>
 </dl>
@@ -15967,7 +16323,7 @@ client.channels.connect_links.revoke(
 </details>
 
 ## Channels TiktokCreator
-<details><summary><code>client.channels.tiktok_creator.<a href="src/peal/channels/tiktok_creator/client.py#L26-L55">get</a>(...) -> TikTokAccount</code></summary>
+<details><summary><code>client.channels.tiktok_creator.<a href="src/peal/channels/tiktok_creator/client.py#L26-L56">get</a>(...) -> TikTokAccount</code></summary>
 <dl>
 <dd>
 
@@ -16020,7 +16376,7 @@ client.channels.tiktok_creator.get(
 <dl>
 <dd>
 
-**channel_id:** `str` 
+**channel_id:** `str` — The id of the TikTok channel.
     
 </dd>
 </dl>
@@ -16041,7 +16397,7 @@ client.channels.tiktok_creator.get(
 </details>
 
 ## Inbox Comments
-<details><summary><code>client.inbox.comments.<a href="src/peal/inbox/comments/client.py#L35-L86">list_threads</a>(...) -> InboxThreadPage</code></summary>
+<details><summary><code>client.inbox.comments.<a href="src/peal/inbox/comments/client.py#L35-L91">list_threads</a>(...) -> InboxThreadPage</code></summary>
 <dl>
 <dd>
 
@@ -16092,7 +16448,7 @@ client.inbox.comments.list_threads()
 <dl>
 <dd>
 
-**channel_id:** `typing.Optional[str]` 
+**channel_id:** `typing.Optional[str]` — Lists only the threads of this channel.
     
 </dd>
 </dl>
@@ -16100,7 +16456,7 @@ client.inbox.comments.list_threads()
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — The `nextCursor` of the previous page, for the next one. Left out, the first page.
     
 </dd>
 </dl>
@@ -16108,7 +16464,7 @@ client.inbox.comments.list_threads()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many threads to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -16116,7 +16472,7 @@ client.inbox.comments.list_threads()
 <dl>
 <dd>
 
-**post_id:** `typing.Optional[str]` 
+**post_id:** `typing.Optional[str]` — Lists only the threads of this post.
     
 </dd>
 </dl>
@@ -16124,7 +16480,7 @@ client.inbox.comments.list_threads()
 <dl>
 <dd>
 
-**unanswered:** `typing.Optional[ListThreadsCommentsRequestUnanswered]` 
+**unanswered:** `typing.Optional[ListThreadsCommentsRequestUnanswered]` — `true` lists only the threads with a comment waiting for an answer.
     
 </dd>
 </dl>
@@ -16144,7 +16500,7 @@ client.inbox.comments.list_threads()
 </dl>
 </details>
 
-<details><summary><code>client.inbox.comments.<a href="src/peal/inbox/comments/client.py#L88-L119">get_thread</a>(...) -> InboxThreadDetail</code></summary>
+<details><summary><code>client.inbox.comments.<a href="src/peal/inbox/comments/client.py#L93-L125">get_thread</a>(...) -> InboxThreadDetail</code></summary>
 <dl>
 <dd>
 
@@ -16197,7 +16553,7 @@ client.inbox.comments.get_thread(
 <dl>
 <dd>
 
-**thread_id:** `str` 
+**thread_id:** `str` — The id of the thread, as `inbox.comments.listThreads` answers it.
     
 </dd>
 </dl>
@@ -16217,7 +16573,7 @@ client.inbox.comments.get_thread(
 </dl>
 </details>
 
-<details><summary><code>client.inbox.comments.<a href="src/peal/inbox/comments/client.py#L121-L152">get_abilities</a>(...) -> InboxAbilities</code></summary>
+<details><summary><code>client.inbox.comments.<a href="src/peal/inbox/comments/client.py#L127-L159">get_abilities</a>(...) -> InboxAbilities</code></summary>
 <dl>
 <dd>
 
@@ -16270,7 +16626,7 @@ client.inbox.comments.get_abilities(
 <dl>
 <dd>
 
-**channel_id:** `str` 
+**channel_id:** `str` — The id of the channel.
     
 </dd>
 </dl>
@@ -16290,7 +16646,7 @@ client.inbox.comments.get_abilities(
 </dl>
 </details>
 
-<details><summary><code>client.inbox.comments.<a href="src/peal/inbox/comments/client.py#L154-L197">reply</a>(...) -> InboxReply</code></summary>
+<details><summary><code>client.inbox.comments.<a href="src/peal/inbox/comments/client.py#L161-L207">reply</a>(...) -> InboxReply</code></summary>
 <dl>
 <dd>
 
@@ -16327,7 +16683,7 @@ client = Peal(
 
 client.inbox.comments.reply(
     comment_id="commentId",
-    text="text",
+    text="Yes, from Thursday morning.",
 )
 
 ```
@@ -16344,7 +16700,7 @@ client.inbox.comments.reply(
 <dl>
 <dd>
 
-**comment_id:** `str` 
+**comment_id:** `str` — The id of the comment, as a thread's `comments` lists it.
     
 </dd>
 </dl>
@@ -16352,7 +16708,7 @@ client.inbox.comments.reply(
 <dl>
 <dd>
 
-**text:** `str` 
+**text:** `str` — The reply, in plain text: 1 to 5000 characters, and no longer than the platform takes.
     
 </dd>
 </dl>
@@ -16360,7 +16716,7 @@ client.inbox.comments.reply(
 <dl>
 <dd>
 
-**idempotency_key:** `typing.Optional[str]` 
+**idempotency_key:** `typing.Optional[str]` — Any text of your choosing, 1 to 255 characters, new for each reply. Sent again within 24 hours with the same comment and text, it answers what the first request made and makes nothing more.
     
 </dd>
 </dl>
@@ -16380,7 +16736,7 @@ client.inbox.comments.reply(
 </dl>
 </details>
 
-<details><summary><code>client.inbox.comments.<a href="src/peal/inbox/comments/client.py#L199-L233">set_answered</a>(...) -> InboxComment</code></summary>
+<details><summary><code>client.inbox.comments.<a href="src/peal/inbox/comments/client.py#L209-L245">set_answered</a>(...) -> InboxComment</code></summary>
 <dl>
 <dd>
 
@@ -16434,7 +16790,7 @@ client.inbox.comments.set_answered(
 <dl>
 <dd>
 
-**comment_id:** `str` 
+**comment_id:** `str` — The id of the comment, as a thread's `comments` lists it.
     
 </dd>
 </dl>
@@ -16442,7 +16798,7 @@ client.inbox.comments.set_answered(
 <dl>
 <dd>
 
-**answered:** `bool` 
+**answered:** `bool` — `true` says the comment needs no answer; `false` says it waits for one again.
     
 </dd>
 </dl>
@@ -16462,7 +16818,7 @@ client.inbox.comments.set_answered(
 </dl>
 </details>
 
-<details><summary><code>client.inbox.comments.<a href="src/peal/inbox/comments/client.py#L235-L269">moderate</a>(...) -> InboxComment</code></summary>
+<details><summary><code>client.inbox.comments.<a href="src/peal/inbox/comments/client.py#L247-L283">moderate</a>(...) -> InboxComment</code></summary>
 <dl>
 <dd>
 
@@ -16516,7 +16872,7 @@ client.inbox.comments.moderate(
 <dl>
 <dd>
 
-**comment_id:** `str` 
+**comment_id:** `str` — The id of the comment, as a thread's `comments` lists it.
     
 </dd>
 </dl>
@@ -16524,7 +16880,7 @@ client.inbox.comments.moderate(
 <dl>
 <dd>
 
-**action:** `InboxModerationAction` 
+**action:** `InboxModerationAction` — What to ask of the channel's account.
     
 </dd>
 </dl>
@@ -16544,7 +16900,7 @@ client.inbox.comments.moderate(
 </dl>
 </details>
 
-<details><summary><code>client.inbox.comments.<a href="src/peal/inbox/comments/client.py#L271-L305">confirm_reply</a>(...) -> InboxReply</code></summary>
+<details><summary><code>client.inbox.comments.<a href="src/peal/inbox/comments/client.py#L285-L321">confirm_reply</a>(...) -> InboxReply</code></summary>
 <dl>
 <dd>
 
@@ -16598,7 +16954,7 @@ client.inbox.comments.confirm_reply(
 <dl>
 <dd>
 
-**reply_id:** `str` 
+**reply_id:** `str` — The id of the reply, as a thread's `replies` lists it.
     
 </dd>
 </dl>
@@ -16606,7 +16962,7 @@ client.inbox.comments.confirm_reply(
 <dl>
 <dd>
 
-**sent:** `bool` 
+**sent:** `bool` — `true` when the reply is on the platform; `false` when it never went out.
     
 </dd>
 </dl>
@@ -16626,7 +16982,7 @@ client.inbox.comments.confirm_reply(
 </dl>
 </details>
 
-<details><summary><code>client.inbox.comments.<a href="src/peal/inbox/comments/client.py#L307-L336">withdraw_reply</a>(...) -> InboxReply</code></summary>
+<details><summary><code>client.inbox.comments.<a href="src/peal/inbox/comments/client.py#L323-L353">withdraw_reply</a>(...) -> InboxReply</code></summary>
 <dl>
 <dd>
 
@@ -16679,7 +17035,7 @@ client.inbox.comments.withdraw_reply(
 <dl>
 <dd>
 
-**reply_id:** `str` 
+**reply_id:** `str` — The id of the reply, as a thread's `replies` lists it.
     
 </dd>
 </dl>
@@ -16700,7 +17056,7 @@ client.inbox.comments.withdraw_reply(
 </details>
 
 ## Inbox Messages
-<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L35-L78">list_conversations</a>(...) -> InboxConversationPage</code></summary>
+<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L35-L82">list_conversations</a>(...) -> InboxConversationPage</code></summary>
 <dl>
 <dd>
 
@@ -16751,7 +17107,7 @@ client.inbox.messages.list_conversations()
 <dl>
 <dd>
 
-**channel_id:** `typing.Optional[str]` 
+**channel_id:** `typing.Optional[str]` — Lists only the conversations of this channel.
     
 </dd>
 </dl>
@@ -16759,7 +17115,7 @@ client.inbox.messages.list_conversations()
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — The `nextCursor` of the previous page, for the next one. Left out, the first page.
     
 </dd>
 </dl>
@@ -16767,7 +17123,7 @@ client.inbox.messages.list_conversations()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many conversations to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -16775,7 +17131,7 @@ client.inbox.messages.list_conversations()
 <dl>
 <dd>
 
-**unread:** `typing.Optional[ListConversationsMessagesRequestUnread]` 
+**unread:** `typing.Optional[ListConversationsMessagesRequestUnread]` — `true` lists only the conversations someone wrote in since a member last read them.
     
 </dd>
 </dl>
@@ -16795,7 +17151,7 @@ client.inbox.messages.list_conversations()
 </dl>
 </details>
 
-<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L80-L122">get_conversation</a>(...) -> InboxConversationDetail</code></summary>
+<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L84-L129">get_conversation</a>(...) -> InboxConversationDetail</code></summary>
 <dl>
 <dd>
 
@@ -16848,7 +17204,7 @@ client.inbox.messages.get_conversation(
 <dl>
 <dd>
 
-**conversation_id:** `str` 
+**conversation_id:** `str` — The id of the conversation, as `inbox.messages.listConversations` answers it.
     
 </dd>
 </dl>
@@ -16856,7 +17212,7 @@ client.inbox.messages.get_conversation(
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — The `nextCursor` of the previous page, for older messages. Left out, the latest.
     
 </dd>
 </dl>
@@ -16864,7 +17220,7 @@ client.inbox.messages.get_conversation(
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many messages to answer, from 1 to 100. 100 when left out.
     
 </dd>
 </dl>
@@ -16884,7 +17240,7 @@ client.inbox.messages.get_conversation(
 </dl>
 </details>
 
-<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L124-L167">send</a>(...) -> InboxOutgoingMessage</code></summary>
+<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L131-L177">send</a>(...) -> InboxOutgoingMessage</code></summary>
 <dl>
 <dd>
 
@@ -16921,7 +17277,7 @@ client = Peal(
 
 client.inbox.messages.send(
     conversation_id="conversationId",
-    text="text",
+    text="Hi Alex, the order ships tomorrow.",
 )
 
 ```
@@ -16938,7 +17294,7 @@ client.inbox.messages.send(
 <dl>
 <dd>
 
-**conversation_id:** `str` 
+**conversation_id:** `str` — The id of the conversation, as `inbox.messages.listConversations` answers it.
     
 </dd>
 </dl>
@@ -16946,7 +17302,7 @@ client.inbox.messages.send(
 <dl>
 <dd>
 
-**text:** `str` 
+**text:** `str` — The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes.
     
 </dd>
 </dl>
@@ -16954,7 +17310,7 @@ client.inbox.messages.send(
 <dl>
 <dd>
 
-**idempotency_key:** `typing.Optional[str]` 
+**idempotency_key:** `typing.Optional[str]` — Any text of your choosing, 1 to 255 characters, new for each message. Sent again within 24 hours with the same conversation and text, it answers what the first request made and makes nothing more.
     
 </dd>
 </dl>
@@ -16974,7 +17330,7 @@ client.inbox.messages.send(
 </dl>
 </details>
 
-<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L169-L212">send_private_reply</a>(...) -> InboxPrivateReply</code></summary>
+<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L179-L225">send_private_reply</a>(...) -> InboxPrivateReply</code></summary>
 <dl>
 <dd>
 
@@ -17010,8 +17366,8 @@ client = Peal(
 )
 
 client.inbox.messages.send_private_reply(
-    comment_id="commentId",
-    text="text",
+    comment_id="019a4c30-4e5f-7a57-9b6c-0d5e7f2a8b4c",
+    text="Thanks for asking. Here is the link: https://example.com/tasting",
 )
 
 ```
@@ -17028,7 +17384,7 @@ client.inbox.messages.send_private_reply(
 <dl>
 <dd>
 
-**comment_id:** `str` 
+**comment_id:** `str` — The id of the comment whose author gets the message.
     
 </dd>
 </dl>
@@ -17036,7 +17392,7 @@ client.inbox.messages.send_private_reply(
 <dl>
 <dd>
 
-**text:** `str` 
+**text:** `str` — The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes (1000 UTF-8 bytes on Instagram, 2000 characters on Messenger).
     
 </dd>
 </dl>
@@ -17044,7 +17400,7 @@ client.inbox.messages.send_private_reply(
 <dl>
 <dd>
 
-**idempotency_key:** `typing.Optional[str]` 
+**idempotency_key:** `typing.Optional[str]` — Any text of your choosing, 1 to 255 characters, new for each private reply. Sent again within 24 hours with the same comment and text, it answers what the first request made and makes nothing more.
     
 </dd>
 </dl>
@@ -17064,7 +17420,7 @@ client.inbox.messages.send_private_reply(
 </dl>
 </details>
 
-<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L214-L245">get_private_reply</a>(...) -> InboxPrivateReply</code></summary>
+<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L227-L259">get_private_reply</a>(...) -> InboxPrivateReply</code></summary>
 <dl>
 <dd>
 
@@ -17117,7 +17473,7 @@ client.inbox.messages.get_private_reply(
 <dl>
 <dd>
 
-**private_reply_id:** `str` 
+**private_reply_id:** `str` — The id of the private reply.
     
 </dd>
 </dl>
@@ -17137,7 +17493,7 @@ client.inbox.messages.get_private_reply(
 </dl>
 </details>
 
-<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L247-L281">confirm_private_reply</a>(...) -> InboxPrivateReply</code></summary>
+<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L261-L297">confirm_private_reply</a>(...) -> InboxPrivateReply</code></summary>
 <dl>
 <dd>
 
@@ -17191,7 +17547,7 @@ client.inbox.messages.confirm_private_reply(
 <dl>
 <dd>
 
-**private_reply_id:** `str` 
+**private_reply_id:** `str` — The id of the private reply.
     
 </dd>
 </dl>
@@ -17199,7 +17555,7 @@ client.inbox.messages.confirm_private_reply(
 <dl>
 <dd>
 
-**went:** `bool` 
+**went:** `bool` — `true` when the private reply reached the person; `false` when it did not.
     
 </dd>
 </dl>
@@ -17219,7 +17575,7 @@ client.inbox.messages.confirm_private_reply(
 </dl>
 </details>
 
-<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L283-L317">set_conversation_read</a>(...) -> InboxConversation</code></summary>
+<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L299-L335">set_conversation_read</a>(...) -> InboxConversation</code></summary>
 <dl>
 <dd>
 
@@ -17273,7 +17629,7 @@ client.inbox.messages.set_conversation_read(
 <dl>
 <dd>
 
-**conversation_id:** `str` 
+**conversation_id:** `str` — The id of the conversation, as `inbox.messages.listConversations` answers it.
     
 </dd>
 </dl>
@@ -17281,7 +17637,7 @@ client.inbox.messages.set_conversation_read(
 <dl>
 <dd>
 
-**read:** `bool` 
+**read:** `bool` — `true` marks the conversation read; `false` marks it unread again.
     
 </dd>
 </dl>
@@ -17301,7 +17657,7 @@ client.inbox.messages.set_conversation_read(
 </dl>
 </details>
 
-<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L319-L344">get_settings</a>() -> InboxMessageSettings</code></summary>
+<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L337-L362">get_settings</a>() -> InboxMessageSettings</code></summary>
 <dl>
 <dd>
 
@@ -17364,7 +17720,7 @@ client.inbox.messages.get_settings()
 </dl>
 </details>
 
-<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L346-L380">set_channel</a>(...) -> InboxMessageSettings</code></summary>
+<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L364-L400">set_channel</a>(...) -> InboxMessageSettings</code></summary>
 <dl>
 <dd>
 
@@ -17418,7 +17774,7 @@ client.inbox.messages.set_channel(
 <dl>
 <dd>
 
-**channel_id:** `str` 
+**channel_id:** `str` — The id of the channel.
     
 </dd>
 </dl>
@@ -17426,7 +17782,7 @@ client.inbox.messages.set_channel(
 <dl>
 <dd>
 
-**enabled:** `bool` 
+**enabled:** `bool` — `true` turns the channel's direct messages on; `false` turns them off and deletes the conversations Peal kept of the channel.
     
 </dd>
 </dl>
@@ -17446,7 +17802,7 @@ client.inbox.messages.set_channel(
 </dl>
 </details>
 
-<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L382-L418">set_application</a>(...) -> InboxMessageSettings</code></summary>
+<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L402-L440">set_application</a>(...) -> InboxMessageSettings</code></summary>
 <dl>
 <dd>
 
@@ -17483,7 +17839,7 @@ client = Peal(
 
 client.inbox.messages.set_application(
     allowed=True,
-    client_id="clientId",
+    client_id="example-assistant",
 )
 
 ```
@@ -17500,7 +17856,7 @@ client.inbox.messages.set_application(
 <dl>
 <dd>
 
-**allowed:** `bool` 
+**allowed:** `bool` — `true` lets the application read and answer the direct messages; `false` takes that back.
     
 </dd>
 </dl>
@@ -17508,7 +17864,7 @@ client.inbox.messages.set_application(
 <dl>
 <dd>
 
-**client_id:** `str` 
+**client_id:** `str` — The application's OAuth client id, 1 to 255 characters.
     
 </dd>
 </dl>
@@ -17528,7 +17884,7 @@ client.inbox.messages.set_application(
 </dl>
 </details>
 
-<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L420-L454">confirm</a>(...) -> InboxOutgoingMessage</code></summary>
+<details><summary><code>client.inbox.messages.<a href="src/peal/inbox/messages/client.py#L442-L478">confirm</a>(...) -> InboxOutgoingMessage</code></summary>
 <dl>
 <dd>
 
@@ -17582,7 +17938,7 @@ client.inbox.messages.confirm(
 <dl>
 <dd>
 
-**message_id:** `str` 
+**message_id:** `str` — The id of the message sent from Peal, as a conversation's `sent` lists it.
     
 </dd>
 </dl>
@@ -17590,7 +17946,7 @@ client.inbox.messages.confirm(
 <dl>
 <dd>
 
-**sent:** `bool` 
+**sent:** `bool` — `true` when the message is on the platform; `false` when it never went out.
     
 </dd>
 </dl>
@@ -17611,7 +17967,7 @@ client.inbox.messages.confirm(
 </details>
 
 ## Inbox Reviews
-<details><summary><code>client.inbox.reviews.<a href="src/peal/inbox/reviews/client.py#L33-L76">list_threads</a>(...) -> InboxReviewThreadPage</code></summary>
+<details><summary><code>client.inbox.reviews.<a href="src/peal/inbox/reviews/client.py#L33-L80">list_threads</a>(...) -> InboxReviewThreadPage</code></summary>
 <dl>
 <dd>
 
@@ -17662,7 +18018,7 @@ client.inbox.reviews.list_threads()
 <dl>
 <dd>
 
-**channel_id:** `typing.Optional[str]` 
+**channel_id:** `typing.Optional[str]` — Lists only the location of this channel.
     
 </dd>
 </dl>
@@ -17670,7 +18026,7 @@ client.inbox.reviews.list_threads()
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — The `nextCursor` of the previous page, for the next one. Left out, the first page.
     
 </dd>
 </dl>
@@ -17678,7 +18034,7 @@ client.inbox.reviews.list_threads()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many locations to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -17686,7 +18042,7 @@ client.inbox.reviews.list_threads()
 <dl>
 <dd>
 
-**unanswered:** `typing.Optional[ListThreadsReviewsRequestUnanswered]` 
+**unanswered:** `typing.Optional[ListThreadsReviewsRequestUnanswered]` — `true` lists only the locations with a review waiting for an answer.
     
 </dd>
 </dl>
@@ -17706,7 +18062,7 @@ client.inbox.reviews.list_threads()
 </dl>
 </details>
 
-<details><summary><code>client.inbox.reviews.<a href="src/peal/inbox/reviews/client.py#L78-L109">get_thread</a>(...) -> InboxReviewThreadDetail</code></summary>
+<details><summary><code>client.inbox.reviews.<a href="src/peal/inbox/reviews/client.py#L82-L114">get_thread</a>(...) -> InboxReviewThreadDetail</code></summary>
 <dl>
 <dd>
 
@@ -17759,7 +18115,7 @@ client.inbox.reviews.get_thread(
 <dl>
 <dd>
 
-**thread_id:** `str` 
+**thread_id:** `str` — The id of the location's thread, as `inbox.reviews.listThreads` answers it.
     
 </dd>
 </dl>
@@ -17779,7 +18135,7 @@ client.inbox.reviews.get_thread(
 </dl>
 </details>
 
-<details><summary><code>client.inbox.reviews.<a href="src/peal/inbox/reviews/client.py#L111-L154">reply</a>(...) -> InboxReviewReply</code></summary>
+<details><summary><code>client.inbox.reviews.<a href="src/peal/inbox/reviews/client.py#L116-L162">reply</a>(...) -> InboxReviewReply</code></summary>
 <dl>
 <dd>
 
@@ -17816,7 +18172,7 @@ client = Peal(
 
 client.inbox.reviews.reply(
     review_id="reviewId",
-    text="text",
+    text="Thank you, Jordan. See you soon!",
 )
 
 ```
@@ -17833,7 +18189,7 @@ client.inbox.reviews.reply(
 <dl>
 <dd>
 
-**review_id:** `str` 
+**review_id:** `str` — The id of the review, as a thread's `reviews` lists it.
     
 </dd>
 </dl>
@@ -17841,7 +18197,7 @@ client.inbox.reviews.reply(
 <dl>
 <dd>
 
-**text:** `str` 
+**text:** `str` — The reply, in plain text: 1 to 4096 characters without a NUL character, and 4096 UTF-8 bytes at most, as Google counts.
     
 </dd>
 </dl>
@@ -17849,7 +18205,7 @@ client.inbox.reviews.reply(
 <dl>
 <dd>
 
-**idempotency_key:** `typing.Optional[str]` 
+**idempotency_key:** `typing.Optional[str]` — Any text of your choosing, 1 to 255 characters, new for each reply. Sent again within 24 hours with the same review and text, it answers the reply the first request made and sends no other.
     
 </dd>
 </dl>
@@ -17869,7 +18225,7 @@ client.inbox.reviews.reply(
 </dl>
 </details>
 
-<details><summary><code>client.inbox.reviews.<a href="src/peal/inbox/reviews/client.py#L156-L185">withdraw_reply</a>(...) -> InboxReview</code></summary>
+<details><summary><code>client.inbox.reviews.<a href="src/peal/inbox/reviews/client.py#L164-L194">withdraw_reply</a>(...) -> InboxReview</code></summary>
 <dl>
 <dd>
 
@@ -17922,7 +18278,7 @@ client.inbox.reviews.withdraw_reply(
 <dl>
 <dd>
 
-**review_id:** `str` 
+**review_id:** `str` — The id of the review, as a thread's `reviews` lists it.
     
 </dd>
 </dl>
@@ -17942,7 +18298,7 @@ client.inbox.reviews.withdraw_reply(
 </dl>
 </details>
 
-<details><summary><code>client.inbox.reviews.<a href="src/peal/inbox/reviews/client.py#L187-L221">set_answered</a>(...) -> InboxReview</code></summary>
+<details><summary><code>client.inbox.reviews.<a href="src/peal/inbox/reviews/client.py#L196-L232">set_answered</a>(...) -> InboxReview</code></summary>
 <dl>
 <dd>
 
@@ -17996,7 +18352,7 @@ client.inbox.reviews.set_answered(
 <dl>
 <dd>
 
-**review_id:** `str` 
+**review_id:** `str` — The id of the review, as a thread's `reviews` lists it.
     
 </dd>
 </dl>
@@ -18004,7 +18360,7 @@ client.inbox.reviews.set_answered(
 <dl>
 <dd>
 
-**answered:** `bool` 
+**answered:** `bool` — `true` says the review needs no answer; `false` says it waits for one again.
     
 </dd>
 </dl>
@@ -18025,7 +18381,7 @@ client.inbox.reviews.set_answered(
 </details>
 
 ## Media Images
-<details><summary><code>client.media.images.<a href="src/peal/media/images/client.py#L30-L64">create</a>(...) -> Media</code></summary>
+<details><summary><code>client.media.images.<a href="src/peal/media/images/client.py#L30-L66">create</a>(...) -> Media</code></summary>
 <dl>
 <dd>
 
@@ -18062,7 +18418,7 @@ client = Peal(
 
 client.media.images.create(
     aspect="square",
-    prompt="prompt",
+    prompt="A cup of coffee on a wooden counter, morning light.",
 )
 
 ```
@@ -18079,7 +18435,7 @@ client.media.images.create(
 <dl>
 <dd>
 
-**aspect:** `ImageAspect` 
+**aspect:** `ImageAspect` — The image's shape.
     
 </dd>
 </dl>
@@ -18087,7 +18443,7 @@ client.media.images.create(
 <dl>
 <dd>
 
-**prompt:** `str` 
+**prompt:** `str` — What the image should show, as plain text, sent to the image provider as it is: 1 to 1000 characters, the status's `images.maxPromptLength` (AssistantInputRejected otherwise).
     
 </dd>
 </dl>
@@ -18108,7 +18464,7 @@ client.media.images.create(
 </details>
 
 ## Media Voiceovers
-<details><summary><code>client.media.voiceovers.<a href="src/peal/media/voiceovers/client.py#L29-L62">create</a>(...) -> Media</code></summary>
+<details><summary><code>client.media.voiceovers.<a href="src/peal/media/voiceovers/client.py#L29-L65">create</a>(...) -> Media</code></summary>
 <dl>
 <dd>
 
@@ -18144,7 +18500,8 @@ client = Peal(
 )
 
 client.media.voiceovers.create(
-    text="text",
+    text="Our winter menu is here: three new drinks, all week long.",
+    voice="example-voice",
 )
 
 ```
@@ -18161,7 +18518,7 @@ client.media.voiceovers.create(
 <dl>
 <dd>
 
-**text:** `str` 
+**text:** `str` — What is said, as plain text, sent to the provider as it is: 1 to 4000 characters (AssistantInputRejected otherwise).
     
 </dd>
 </dl>
@@ -18169,7 +18526,7 @@ client.media.voiceovers.create(
 <dl>
 <dd>
 
-**voice:** `typing.Optional[str]` 
+**voice:** `typing.Optional[str]` — The voice that speaks, as the provider names it: one its `speech` offer suggests, or another it knows. One line, 200 characters at most. Left out, the provider's default voice.
     
 </dd>
 </dl>
@@ -18190,7 +18547,7 @@ client.media.voiceovers.create(
 </details>
 
 ## Media Transcriptions
-<details><summary><code>client.media.transcriptions.<a href="src/peal/media/transcriptions/client.py#L29-L68">create</a>(...) -> Transcript</code></summary>
+<details><summary><code>client.media.transcriptions.<a href="src/peal/media/transcriptions/client.py#L29-L71">create</a>(...) -> Transcript</code></summary>
 <dl>
 <dd>
 
@@ -18227,6 +18584,7 @@ client = Peal(
 
 client.media.transcriptions.create(
     media_id="mediaId",
+    save_as_description=True,
 )
 
 ```
@@ -18243,7 +18601,7 @@ client.media.transcriptions.create(
 <dl>
 <dd>
 
-**media_id:** `str` 
+**media_id:** `str` — The id of the audio or video file to transcribe, as `media.list` answers it.
     
 </dd>
 </dl>
@@ -18251,7 +18609,7 @@ client.media.transcriptions.create(
 <dl>
 <dd>
 
-**save_as_description:** `typing.Optional[bool]` 
+**save_as_description:** `typing.Optional[bool]` — Whether to save the transcript as the file's description, when it fits one (`descriptionSaved` says whether it did).
     
 </dd>
 </dl>
@@ -18272,7 +18630,7 @@ client.media.transcriptions.create(
 </details>
 
 ## Media Videos
-<details><summary><code>client.media.videos.<a href="src/peal/media/videos/client.py#L32-L64">list</a>(...) -> VideoGenerations</code></summary>
+<details><summary><code>client.media.videos.<a href="src/peal/media/videos/client.py#L32-L65">list</a>(...) -> VideoGenerations</code></summary>
 <dl>
 <dd>
 
@@ -18323,7 +18681,7 @@ client.media.videos.list()
 <dl>
 <dd>
 
-**status:** `typing.Optional[VideoGenerationStatus]` 
+**status:** `typing.Optional[VideoGenerationStatus]` — Only the videos in this status. Left out, all of them.
     
 </dd>
 </dl>
@@ -18343,7 +18701,7 @@ client.media.videos.list()
 </dl>
 </details>
 
-<details><summary><code>client.media.videos.<a href="src/peal/media/videos/client.py#L66-L116">create</a>(...) -> VideoGeneration</code></summary>
+<details><summary><code>client.media.videos.<a href="src/peal/media/videos/client.py#L67-L123">create</a>(...) -> VideoGeneration</code></summary>
 <dl>
 <dd>
 
@@ -18379,8 +18737,10 @@ client = Peal(
 )
 
 client.media.videos.create(
-    aspect="square",
-    prompt="prompt",
+    aspect="portrait",
+    duration_seconds=8,
+    image_media_id="019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+    prompt="Steam rising slowly from a cup of coffee on a wooden counter.",
 )
 
 ```
@@ -18397,7 +18757,7 @@ client.media.videos.create(
 <dl>
 <dd>
 
-**aspect:** `ImageAspect` 
+**aspect:** `ImageAspect` — The video's shape, among those the chosen provider makes (the `aspects` of its `video` offer).
     
 </dd>
 </dl>
@@ -18405,7 +18765,7 @@ client.media.videos.create(
 <dl>
 <dd>
 
-**prompt:** `str` 
+**prompt:** `str` — What the video should show, as plain text, sent to the provider as it is: 1 to 1000 characters (AssistantInputRejected otherwise).
     
 </dd>
 </dl>
@@ -18413,7 +18773,7 @@ client.media.videos.create(
 <dl>
 <dd>
 
-**duration_seconds:** `typing.Optional[int]` 
+**duration_seconds:** `typing.Optional[int]` — How long the video lasts, in whole seconds, from 1 to 60 and within what the chosen provider takes (the `durations` of its `video` offer). Left out, the provider picks.
     
 </dd>
 </dl>
@@ -18421,7 +18781,7 @@ client.media.videos.create(
 <dl>
 <dd>
 
-**image_media_id:** `typing.Optional[str]` 
+**image_media_id:** `typing.Optional[str]` — The id of a ready image of the media library to start the video from, for a provider that takes one (`imageInput` in its `video` offer).
     
 </dd>
 </dl>
@@ -18441,7 +18801,7 @@ client.media.videos.create(
 </dl>
 </details>
 
-<details><summary><code>client.media.videos.<a href="src/peal/media/videos/client.py#L118-L147">get</a>(...) -> VideoGeneration</code></summary>
+<details><summary><code>client.media.videos.<a href="src/peal/media/videos/client.py#L125-L155">get</a>(...) -> VideoGeneration</code></summary>
 <dl>
 <dd>
 
@@ -18494,7 +18854,7 @@ client.media.videos.get(
 <dl>
 <dd>
 
-**generation_id:** `str` 
+**generation_id:** `str` — The video job's id, as creating it or `media.videos.list` answers it.
     
 </dd>
 </dl>
@@ -18515,7 +18875,7 @@ client.media.videos.get(
 </details>
 
 ## Media Slideshows
-<details><summary><code>client.media.slideshows.<a href="src/peal/media/slideshows/client.py#L34-L66">list</a>(...) -> Slideshows</code></summary>
+<details><summary><code>client.media.slideshows.<a href="src/peal/media/slideshows/client.py#L34-L67">list</a>(...) -> Slideshows</code></summary>
 <dl>
 <dd>
 
@@ -18566,7 +18926,7 @@ client.media.slideshows.list()
 <dl>
 <dd>
 
-**status:** `typing.Optional[SlideshowStatus]` 
+**status:** `typing.Optional[SlideshowStatus]` — Only the jobs in this status.
     
 </dd>
 </dl>
@@ -18586,7 +18946,7 @@ client.media.slideshows.list()
 </dl>
 </details>
 
-<details><summary><code>client.media.slideshows.<a href="src/peal/media/slideshows/client.py#L68-L126">create</a>(...) -> Slideshow</code></summary>
+<details><summary><code>client.media.slideshows.<a href="src/peal/media/slideshows/client.py#L69-L142">create</a>(...) -> Slideshow</code></summary>
 <dl>
 <dd>
 
@@ -18622,12 +18982,22 @@ client = Peal(
 )
 
 client.media.slideshows.create(
-    aspect="square",
+    aspect="portrait",
+    seconds_per_slide=4,
     slides=[
         Slide(
-            media_id="mediaId",
+            caption="Winter blend",
+            media_id="019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+            motion="zoomIn",
+        ),
+        Slide(
+            caption="Back on Friday",
+            media_id="019a6c91-2b3c-7d4e-9f50-6b7c8d9e0f12",
+            motion="slide",
         )
     ],
+    transition="fade",
+    voiceover_media_id="019a6c92-3c4d-7e5f-a061-7c8d9e0f1a23",
 )
 
 ```
@@ -18644,7 +19014,7 @@ client.media.slideshows.create(
 <dl>
 <dd>
 
-**aspect:** `ImageAspect` 
+**aspect:** `ImageAspect` — The video's aspect.
     
 </dd>
 </dl>
@@ -18652,7 +19022,7 @@ client.media.slideshows.create(
 <dl>
 <dd>
 
-**slides:** `typing.List[Slide]` 
+**slides:** `typing.List[Slide]` — The slides, in the order they show, 2 to 10.
     
 </dd>
 </dl>
@@ -18660,7 +19030,7 @@ client.media.slideshows.create(
 <dl>
 <dd>
 
-**seconds_per_slide:** `typing.Optional[int]` 
+**seconds_per_slide:** `typing.Optional[int]` — How long each slide shows, in whole seconds, from 2 to 10. Left out, the voice-over's length shared between the slides when there is one, else 4.
     
 </dd>
 </dl>
@@ -18668,7 +19038,7 @@ client.media.slideshows.create(
 <dl>
 <dd>
 
-**transition:** `typing.Optional[SlideTransition]` 
+**transition:** `typing.Optional[SlideTransition]` — How each slide gives way to the next. Left out, `fade`.
     
 </dd>
 </dl>
@@ -18676,7 +19046,7 @@ client.media.slideshows.create(
 <dl>
 <dd>
 
-**voiceover_media_id:** `typing.Optional[str]` 
+**voiceover_media_id:** `typing.Optional[str]` — The id of a ready audio file of the workspace's library that plays from the first slide, cut at the last one's end. Left out, none.
     
 </dd>
 </dl>
@@ -18696,7 +19066,7 @@ client.media.slideshows.create(
 </dl>
 </details>
 
-<details><summary><code>client.media.slideshows.<a href="src/peal/media/slideshows/client.py#L128-L159">create_from_edit</a>(...) -> Slideshow</code></summary>
+<details><summary><code>client.media.slideshows.<a href="src/peal/media/slideshows/client.py#L144-L194">create_from_edit</a>(...) -> Slideshow</code></summary>
 <dl>
 <dd>
 
@@ -18733,7 +19103,8 @@ client = Peal(
 
 client.media.slideshows.create_from_edit(
     edit={
-        "key": "value"
+        "output": {"format": "mp4", "resolution": "hd"},
+        "timeline": {"tracks": [{"clips": [{"asset": {"src": "peal:media/019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01", "type": "image"}, "length": 5, "start": 0}]}]}
     },
 )
 
@@ -18751,7 +19122,7 @@ client.media.slideshows.create_from_edit(
 <dl>
 <dd>
 
-**edit:** `typing.Dict[str, typing.Any]` 
+**edit:** `typing.Dict[str, typing.Any]` — The edit, a JSON object in the composition service's Edit format (https://shotstack.io/docs/api/#tocs_edit). The server checks it against that service's schema and Peal's rules.
     
 </dd>
 </dl>
@@ -18771,7 +19142,7 @@ client.media.slideshows.create_from_edit(
 </dl>
 </details>
 
-<details><summary><code>client.media.slideshows.<a href="src/peal/media/slideshows/client.py#L161-L190">get</a>(...) -> Slideshow</code></summary>
+<details><summary><code>client.media.slideshows.<a href="src/peal/media/slideshows/client.py#L196-L226">get</a>(...) -> Slideshow</code></summary>
 <dl>
 <dd>
 
@@ -18824,7 +19195,7 @@ client.media.slideshows.get(
 <dl>
 <dd>
 
-**slideshow_id:** `str` 
+**slideshow_id:** `str` — The job's id, as `media.slideshows.list` answers it.
     
 </dd>
 </dl>
@@ -18908,7 +19279,7 @@ client.partner.account.get()
 </dl>
 </details>
 
-<details><summary><code>client.partner.account.<a href="src/peal/partner/account/client.py#L63-L92">open</a>(...) -> Partner</code></summary>
+<details><summary><code>client.partner.account.<a href="src/peal/partner/account/client.py#L63-L93">open</a>(...) -> Partner</code></summary>
 <dl>
 <dd>
 
@@ -18944,7 +19315,7 @@ client = Peal(
 )
 
 client.partner.account.open(
-    name="name",
+    name="Brightloop",
 )
 
 ```
@@ -18961,7 +19332,7 @@ client.partner.account.open(
 <dl>
 <dd>
 
-**name:** `str` 
+**name:** `str` — The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
     
 </dd>
 </dl>
@@ -18981,7 +19352,7 @@ client.partner.account.open(
 </dl>
 </details>
 
-<details><summary><code>client.partner.account.<a href="src/peal/partner/account/client.py#L94-L118">close</a>()</code></summary>
+<details><summary><code>client.partner.account.<a href="src/peal/partner/account/client.py#L95-L119">close</a>()</code></summary>
 <dl>
 <dd>
 
@@ -19044,7 +19415,7 @@ client.partner.account.close()
 </dl>
 </details>
 
-<details><summary><code>client.partner.account.<a href="src/peal/partner/account/client.py#L120-L167">update</a>(...) -> Partner</code></summary>
+<details><summary><code>client.partner.account.<a href="src/peal/partner/account/client.py#L121-L175">update</a>(...) -> Partner</code></summary>
 <dl>
 <dd>
 
@@ -19079,7 +19450,12 @@ client = Peal(
     environment=PealEnvironment.DEFAULT,
 )
 
-client.partner.account.update()
+client.partner.account.update(
+    accent_color="#1D4ED8",
+    return_origins=[
+        "https://app.example.com"
+    ],
+)
 
 ```
 </dd>
@@ -19095,7 +19471,7 @@ client.partner.account.update()
 <dl>
 <dd>
 
-**accent_color:** `typing.Optional[str]` 
+**accent_color:** `typing.Optional[str]` — The accent colour, as `#RRGGBB`, with at least 3:1 contrast against white and against `#FAFAF9`. Null removes it.
     
 </dd>
 </dl>
@@ -19103,7 +19479,7 @@ client.partner.account.update()
 <dl>
 <dd>
 
-**logo_url:** `typing.Optional[str]` 
+**logo_url:** `typing.Optional[str]` — The logo's HTTPS address, 2048 characters at most, shown from there on the hosted pages. Null removes it.
     
 </dd>
 </dl>
@@ -19111,7 +19487,7 @@ client.partner.account.update()
 <dl>
 <dd>
 
-**name:** `typing.Optional[str]` 
+**name:** `typing.Optional[str]` — The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
     
 </dd>
 </dl>
@@ -19119,7 +19495,7 @@ client.partner.account.update()
 <dl>
 <dd>
 
-**return_origins:** `typing.Optional[typing.List[str]]` 
+**return_origins:** `typing.Optional[typing.List[str]]` — The origins a hosted page may send a customer back to, 20 at most, in place of the whole list. Each is an origin as browsers write it (`https://app.example.com`).
     
 </dd>
 </dl>
@@ -19139,7 +19515,7 @@ client.partner.account.update()
 </dl>
 </details>
 
-<details><summary><code>client.partner.account.<a href="src/peal/partner/account/client.py#L169-L194">list_keys</a>() -> typing.List[PartnerKey]</code></summary>
+<details><summary><code>client.partner.account.<a href="src/peal/partner/account/client.py#L177-L202">list_keys</a>() -> typing.List[PartnerKey]</code></summary>
 <dl>
 <dd>
 
@@ -19202,7 +19578,7 @@ client.partner.account.list_keys()
 </dl>
 </details>
 
-<details><summary><code>client.partner.account.<a href="src/peal/partner/account/client.py#L196-L247">create_key</a>(...) -> CreatedPartnerKey</code></summary>
+<details><summary><code>client.partner.account.<a href="src/peal/partner/account/client.py#L204-L260">create_key</a>(...) -> CreatedPartnerKey</code></summary>
 <dl>
 <dd>
 
@@ -19238,12 +19614,16 @@ client = Peal(
 )
 
 client.partner.account.create_key(
-    name="name",
+    expires_in_days=365,
+    name="Production backend",
     permissions=[
-        "activity:read"
+        "channel:read",
+        "post:create",
+        "post:schedule"
     ],
     scopes=[
-        "workspaces:read"
+        "workspaces:read",
+        "workspaces:write"
     ],
 )
 
@@ -19261,7 +19641,7 @@ client.partner.account.create_key(
 <dl>
 <dd>
 
-**name:** `str` 
+**name:** `str` — The key's name, from 1 to 80 characters.
     
 </dd>
 </dl>
@@ -19269,7 +19649,7 @@ client.partner.account.create_key(
 <dl>
 <dd>
 
-**permissions:** `typing.List[Permission]` 
+**permissions:** `typing.List[Permission]` — What the key may do in each workspace the partner owns. Members, invitations, API keys and billing changes are refused (422).
     
 </dd>
 </dl>
@@ -19277,7 +19657,7 @@ client.partner.account.create_key(
 <dl>
 <dd>
 
-**scopes:** `typing.List[PartnerScope]` 
+**scopes:** `typing.List[PartnerScope]` — What the key may do with those workspaces themselves.
     
 </dd>
 </dl>
@@ -19285,7 +19665,7 @@ client.partner.account.create_key(
 <dl>
 <dd>
 
-**expires_in_days:** `typing.Optional[int]` 
+**expires_in_days:** `typing.Optional[int]` — How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
     
 </dd>
 </dl>
@@ -19305,7 +19685,7 @@ client.partner.account.create_key(
 </dl>
 </details>
 
-<details><summary><code>client.partner.account.<a href="src/peal/partner/account/client.py#L249-L277">revoke_key</a>(...)</code></summary>
+<details><summary><code>client.partner.account.<a href="src/peal/partner/account/client.py#L262-L291">revoke_key</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -19358,7 +19738,7 @@ client.partner.account.revoke_key(
 <dl>
 <dd>
 
-**partner_key_id:** `str` 
+**partner_key_id:** `str` — The key's id, as `partner.account.listKeys` answers it.
     
 </dd>
 </dl>
@@ -19378,7 +19758,7 @@ client.partner.account.revoke_key(
 </dl>
 </details>
 
-<details><summary><code>client.partner.account.<a href="src/peal/partner/account/client.py#L279-L314">overview</a>(...) -> PartnerHealth</code></summary>
+<details><summary><code>client.partner.account.<a href="src/peal/partner/account/client.py#L293-L330">overview</a>(...) -> PartnerHealth</code></summary>
 <dl>
 <dd>
 
@@ -19429,7 +19809,7 @@ client.partner.account.overview()
 <dl>
 <dd>
 
-**before:** `typing.Optional[str]` 
+**before:** `typing.Optional[str]` — The `next` of the page before, as it was answered, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -19437,7 +19817,7 @@ client.partner.account.overview()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many workspaces to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -19457,7 +19837,7 @@ client.partner.account.overview()
 </dl>
 </details>
 
-<details><summary><code>client.partner.account.<a href="src/peal/partner/account/client.py#L316-L359">list_workspaces</a>(...) -> CustomerWorkspacePage</code></summary>
+<details><summary><code>client.partner.account.<a href="src/peal/partner/account/client.py#L332-L379">list_workspaces</a>(...) -> CustomerWorkspacePage</code></summary>
 <dl>
 <dd>
 
@@ -19508,7 +19888,7 @@ client.partner.account.list_workspaces()
 <dl>
 <dd>
 
-**before:** `typing.Optional[str]` 
+**before:** `typing.Optional[str]` — The `next` of the page before, as it was answered, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -19516,7 +19896,7 @@ client.partner.account.list_workspaces()
 <dl>
 <dd>
 
-**external_id:** `typing.Optional[str]` 
+**external_id:** `typing.Optional[str]` — Only the workspace with this external id, exactly.
     
 </dd>
 </dl>
@@ -19524,7 +19904,7 @@ client.partner.account.list_workspaces()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many workspaces to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -19532,7 +19912,7 @@ client.partner.account.list_workspaces()
 <dl>
 <dd>
 
-**name:** `typing.Optional[str]` 
+**name:** `typing.Optional[str]` — Only the workspaces whose name holds this text, whatever its case.
     
 </dd>
 </dl>
@@ -19553,7 +19933,7 @@ client.partner.account.list_workspaces()
 </details>
 
 ## Partner CustomerUsage
-<details><summary><code>client.partner.customer_usage.<a href="src/peal/partner/customer_usage/client.py#L27-L70">get</a>(...) -> PartnerUsageReport</code></summary>
+<details><summary><code>client.partner.customer_usage.<a href="src/peal/partner/customer_usage/client.py#L27-L83">get</a>(...) -> PartnerUsageReport</code></summary>
 <dl>
 <dd>
 
@@ -19582,13 +19962,17 @@ Answers what the partner account uses across the workspaces it holds, from `from
 ```python
 from peal import Peal
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
     environment=PealEnvironment.DEFAULT,
 )
 
-client.partner.customer_usage.get()
+client.partner.customer_usage.get(
+    from_=datetime.date.fromisoformat("2026-11-29"),
+    to=datetime.date.fromisoformat("2026-11-29"),
+)
 
 ```
 </dd>
@@ -19604,7 +19988,7 @@ client.partner.customer_usage.get()
 <dl>
 <dd>
 
-**before:** `typing.Optional[str]` 
+**before:** `typing.Optional[str]` — The `next` of the page before, as it was answered, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -19612,7 +19996,7 @@ client.partner.customer_usage.get()
 <dl>
 <dd>
 
-**from:** `typing.Optional[CalendarDay]` 
+**from:** `typing.Optional[CalendarDay]` — The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
     
 </dd>
 </dl>
@@ -19620,7 +20004,7 @@ client.partner.customer_usage.get()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many workspaces to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -19628,7 +20012,7 @@ client.partner.customer_usage.get()
 <dl>
 <dd>
 
-**to:** `typing.Optional[CalendarDay]` 
+**to:** `typing.Optional[CalendarDay]` — The last day of the period, in UTC. The period holds 92 days at most, both ends included.
     
 </dd>
 </dl>
@@ -19649,7 +20033,7 @@ client.partner.customer_usage.get()
 </details>
 
 ## Posts Drafts
-<details><summary><code>client.posts.drafts.<a href="src/peal/posts/drafts/client.py#L32-L67">list</a>(...) -> DraftPage</code></summary>
+<details><summary><code>client.posts.drafts.<a href="src/peal/posts/drafts/client.py#L32-L69">list</a>(...) -> DraftPage</code></summary>
 <dl>
 <dd>
 
@@ -19700,7 +20084,7 @@ client.posts.drafts.list()
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — Where the page starts: the `nextCursor` of the page before. Left out, the first page.
     
 </dd>
 </dl>
@@ -19708,7 +20092,7 @@ client.posts.drafts.list()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many drafts to answer, from 1 to 50. 20 when left out.
     
 </dd>
 </dl>
@@ -19728,7 +20112,7 @@ client.posts.drafts.list()
 </dl>
 </details>
 
-<details><summary><code>client.posts.drafts.<a href="src/peal/posts/drafts/client.py#L69-L149">create</a>(...) -> Post</code></summary>
+<details><summary><code>client.posts.drafts.<a href="src/peal/posts/drafts/client.py#L71-L177">create</a>(...) -> Post</code></summary>
 <dl>
 <dd>
 
@@ -19755,7 +20139,7 @@ Creates a draft for some of the workspace's channels, possibly none yet, with op
 <dd>
 
 ```python
-from peal import Peal, PostContent, MediaAttachment, TextOverride
+from peal import Peal, PostContent, PostPart, MediaAttachment, TextOverride
 from peal.environment import PealEnvironment
 
 client = Peal(
@@ -19765,9 +20149,27 @@ client = Peal(
 
 client.posts.drafts.create(
     channel_ids=[
-        "channelIds"
+        "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34"
     ],
     content=PostContent(
+        follow_ups=[
+            PostPart(
+                delay_seconds=1,
+                media=[
+                    MediaAttachment(
+                        alt_text="altText",
+                        media_id="mediaId",
+                    )
+                ],
+                overrides=[
+                    TextOverride(
+                        channel_id="channelId",
+                        text="text",
+                    )
+                ],
+                text="text",
+            )
+        ],
         media=[
             MediaAttachment(
                 alt_text="altText",
@@ -19780,7 +20182,7 @@ client.posts.drafts.create(
                 text="text",
             )
         ],
-        text="text",
+        text="Draft: our opening hours over the holidays.",
     ),
 )
 
@@ -19818,7 +20220,7 @@ client.posts.drafts.create(
 </dl>
 </details>
 
-<details><summary><code>client.posts.drafts.<a href="src/peal/posts/drafts/client.py#L151-L179">delete</a>(...)</code></summary>
+<details><summary><code>client.posts.drafts.<a href="src/peal/posts/drafts/client.py#L179-L208">delete</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -19871,7 +20273,7 @@ client.posts.drafts.delete(
 <dl>
 <dd>
 
-**post_id:** `str` 
+**post_id:** `str` — The draft's id, as `posts.drafts.list` answers it.
     
 </dd>
 </dl>
@@ -19955,7 +20357,7 @@ client.posts.tags.list()
 </dl>
 </details>
 
-<details><summary><code>client.posts.tags.<a href="src/peal/posts/tags/client.py#L57-L89">create</a>(...) -> Tag</code></summary>
+<details><summary><code>client.posts.tags.<a href="src/peal/posts/tags/client.py#L57-L91">create</a>(...) -> Tag</code></summary>
 <dl>
 <dd>
 
@@ -19991,8 +20393,8 @@ client = Peal(
 )
 
 client.posts.tags.create(
-    colour="gray",
-    name="name",
+    colour="teal",
+    name="Product launch",
 )
 
 ```
@@ -20029,7 +20431,7 @@ client.posts.tags.create(
 </dl>
 </details>
 
-<details><summary><code>client.posts.tags.<a href="src/peal/posts/tags/client.py#L91-L119">delete</a>(...)</code></summary>
+<details><summary><code>client.posts.tags.<a href="src/peal/posts/tags/client.py#L93-L122">delete</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -20082,7 +20484,7 @@ client.posts.tags.delete(
 <dl>
 <dd>
 
-**tag_id:** `str` 
+**tag_id:** `str` — The id of the tag.
     
 </dd>
 </dl>
@@ -20102,7 +20504,7 @@ client.posts.tags.delete(
 </dl>
 </details>
 
-<details><summary><code>client.posts.tags.<a href="src/peal/posts/tags/client.py#L121-L158">update</a>(...) -> Tag</code></summary>
+<details><summary><code>client.posts.tags.<a href="src/peal/posts/tags/client.py#L124-L164">update</a>(...) -> Tag</code></summary>
 <dl>
 <dd>
 
@@ -20139,8 +20541,8 @@ client = Peal(
 
 client.posts.tags.update(
     tag_id="tagId",
-    colour="gray",
-    name="name",
+    colour="teal",
+    name="Product launch",
 )
 
 ```
@@ -20157,7 +20559,7 @@ client.posts.tags.update(
 <dl>
 <dd>
 
-**tag_id:** `str` 
+**tag_id:** `str` — The id of the tag.
     
 </dd>
 </dl>
@@ -20249,7 +20651,7 @@ client.posts.signatures.list()
 </dl>
 </details>
 
-<details><summary><code>client.posts.signatures.<a href="src/peal/posts/signatures/client.py#L57-L103">create</a>(...) -> Signature</code></summary>
+<details><summary><code>client.posts.signatures.<a href="src/peal/posts/signatures/client.py#L57-L109">create</a>(...) -> Signature</code></summary>
 <dl>
 <dd>
 
@@ -20276,7 +20678,7 @@ Adds a signature to the workspace: a name no other signature of the workspace ha
 <dd>
 
 ```python
-from peal import Peal
+from peal import Peal, SignatureScope_Workspace
 from peal.environment import PealEnvironment
 
 client = Peal(
@@ -20285,8 +20687,10 @@ client = Peal(
 )
 
 client.posts.signatures.create(
-    name="name",
-    text="text",
+    is_default=True,
+    name="Shop footer",
+    scope=SignatureScope_Workspace(),
+    text="Harbour Coffee, 12 Quay Street. Open daily from 7am.",
 )
 
 ```
@@ -20323,7 +20727,7 @@ client.posts.signatures.create(
 </dl>
 </details>
 
-<details><summary><code>client.posts.signatures.<a href="src/peal/posts/signatures/client.py#L105-L155">update</a>(...) -> Signature</code></summary>
+<details><summary><code>client.posts.signatures.<a href="src/peal/posts/signatures/client.py#L111-L168">update</a>(...) -> Signature</code></summary>
 <dl>
 <dd>
 
@@ -20350,7 +20754,7 @@ Replaces a signature's name, text, scope and whether it is a default. Posts that
 <dd>
 
 ```python
-from peal import Peal
+from peal import Peal, SignatureScope_Workspace
 from peal.environment import PealEnvironment
 
 client = Peal(
@@ -20360,8 +20764,10 @@ client = Peal(
 
 client.posts.signatures.update(
     signature_id="signatureId",
-    name="name",
-    text="text",
+    is_default=True,
+    name="Shop footer",
+    scope=SignatureScope_Workspace(),
+    text="Harbour Coffee, 12 Quay Street. Open daily from 7am.",
 )
 
 ```
@@ -20378,7 +20784,7 @@ client.posts.signatures.update(
 <dl>
 <dd>
 
-**signature_id:** `str` 
+**signature_id:** `str` — The signature's id, as `posts.signatures.list` answers it.
     
 </dd>
 </dl>
@@ -20406,7 +20812,7 @@ client.posts.signatures.update(
 </dl>
 </details>
 
-<details><summary><code>client.posts.signatures.<a href="src/peal/posts/signatures/client.py#L157-L185">delete</a>(...)</code></summary>
+<details><summary><code>client.posts.signatures.<a href="src/peal/posts/signatures/client.py#L170-L199">delete</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -20459,7 +20865,7 @@ client.posts.signatures.delete(
 <dl>
 <dd>
 
-**signature_id:** `str` 
+**signature_id:** `str` — The signature's id, as `posts.signatures.list` answers it.
     
 </dd>
 </dl>
@@ -20544,7 +20950,7 @@ client.workspace.security.get()
 </details>
 
 ## Workspace Activity
-<details><summary><code>client.workspace.activity.<a href="src/peal/workspace/activity/client.py#L26-L69">list</a>(...) -> ActivityPage</code></summary>
+<details><summary><code>client.workspace.activity.<a href="src/peal/workspace/activity/client.py#L26-L73">list</a>(...) -> ActivityPage</code></summary>
 <dl>
 <dd>
 
@@ -20595,7 +21001,7 @@ client.workspace.activity.list()
 <dl>
 <dd>
 
-**actor:** `typing.Optional[str]` 
+**actor:** `typing.Optional[str]` — Only what one member (their user id) or one API key (its id) asked for.
     
 </dd>
 </dl>
@@ -20603,7 +21009,7 @@ client.workspace.activity.list()
 <dl>
 <dd>
 
-**cursor:** `typing.Optional[str]` 
+**cursor:** `typing.Optional[str]` — The `nextCursor` of the page before, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -20611,7 +21017,7 @@ client.workspace.activity.list()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many events to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -20619,7 +21025,7 @@ client.workspace.activity.list()
 <dl>
 <dd>
 
-**operation:** `typing.Optional[str]` 
+**operation:** `typing.Optional[str]` — Only the events of this operation, as `operation` names it (`posts.schedule`).
     
 </dd>
 </dl>
@@ -20703,7 +21109,7 @@ client.workspace.api_keys.list()
 </dl>
 </details>
 
-<details><summary><code>client.workspace.api_keys.<a href="src/peal/workspace/api_keys/client.py#L58-L101">create</a>(...) -> CreatedApiKey</code></summary>
+<details><summary><code>client.workspace.api_keys.<a href="src/peal/workspace/api_keys/client.py#L58-L105">create</a>(...) -> CreatedApiKey</code></summary>
 <dl>
 <dd>
 
@@ -20739,9 +21145,12 @@ client = Peal(
 )
 
 client.workspace.api_keys.create(
-    name="name",
+    expires_in_days=90,
+    name="Order desk sync",
     permissions=[
-        "activity:read"
+        "post:read",
+        "post:create",
+        "post:schedule"
     ],
 )
 
@@ -20759,7 +21168,7 @@ client.workspace.api_keys.create(
 <dl>
 <dd>
 
-**name:** `str` 
+**name:** `str` — The key's name, from 1 to 32 characters.
     
 </dd>
 </dl>
@@ -20767,7 +21176,7 @@ client.workspace.api_keys.create(
 <dl>
 <dd>
 
-**permissions:** `typing.List[Permission]` 
+**permissions:** `typing.List[Permission]` — What the key may do: one permission at least, and at most what the member creating it may do.
     
 </dd>
 </dl>
@@ -20775,7 +21184,7 @@ client.workspace.api_keys.create(
 <dl>
 <dd>
 
-**expires_in_days:** `typing.Optional[int]` 
+**expires_in_days:** `typing.Optional[int]` — How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
     
 </dd>
 </dl>
@@ -20795,7 +21204,7 @@ client.workspace.api_keys.create(
 </dl>
 </details>
 
-<details><summary><code>client.workspace.api_keys.<a href="src/peal/workspace/api_keys/client.py#L103-L131">revoke</a>(...)</code></summary>
+<details><summary><code>client.workspace.api_keys.<a href="src/peal/workspace/api_keys/client.py#L107-L136">revoke</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -20848,7 +21257,7 @@ client.workspace.api_keys.revoke(
 <dl>
 <dd>
 
-**api_key_id:** `str` 
+**api_key_id:** `str` — The key's id, as `workspace.apiKeys.list` answers it.
     
 </dd>
 </dl>
@@ -20996,7 +21405,7 @@ client.workspace.invitations.list()
 </dl>
 </details>
 
-<details><summary><code>client.workspace.invitations.<a href="src/peal/workspace/invitations/client.py#L57-L89">create</a>(...) -> Invitation</code></summary>
+<details><summary><code>client.workspace.invitations.<a href="src/peal/workspace/invitations/client.py#L57-L91">create</a>(...) -> Invitation</code></summary>
 <dl>
 <dd>
 
@@ -21032,8 +21441,8 @@ client = Peal(
 )
 
 client.workspace.invitations.create(
-    email="email",
-    role="owner",
+    email="sam@example.com",
+    role="editor",
 )
 
 ```
@@ -21050,7 +21459,7 @@ client.workspace.invitations.create(
 <dl>
 <dd>
 
-**email:** `str` 
+**email:** `str` — The address to invite, 254 characters at most. Peal emails the invitation's link there.
     
 </dd>
 </dl>
@@ -21058,7 +21467,7 @@ client.workspace.invitations.create(
 <dl>
 <dd>
 
-**role:** `Role` 
+**role:** `Role` — The role the invitee gets on joining. Only owners invite owners.
     
 </dd>
 </dl>
@@ -21078,7 +21487,7 @@ client.workspace.invitations.create(
 </dl>
 </details>
 
-<details><summary><code>client.workspace.invitations.<a href="src/peal/workspace/invitations/client.py#L91-L119">revoke</a>(...)</code></summary>
+<details><summary><code>client.workspace.invitations.<a href="src/peal/workspace/invitations/client.py#L93-L122">revoke</a>(...)</code></summary>
 <dl>
 <dd>
 
@@ -21131,7 +21540,7 @@ client.workspace.invitations.revoke(
 <dl>
 <dd>
 
-**invitation_id:** `str` 
+**invitation_id:** `str` — The invitation's id, as `workspace.invitations.list` answers it.
     
 </dd>
 </dl>
@@ -21279,7 +21688,7 @@ client.workspace.billing.standing()
 </details>
 
 ## Workspace Usage
-<details><summary><code>client.workspace.usage.<a href="src/peal/workspace/usage/client.py#L28-L63">get</a>(...) -> WorkspaceUsageReport</code></summary>
+<details><summary><code>client.workspace.usage.<a href="src/peal/workspace/usage/client.py#L28-L74">get</a>(...) -> WorkspaceUsageReport</code></summary>
 <dl>
 <dd>
 
@@ -21308,13 +21717,17 @@ Answers what the workspace uses of its plan now, and day by day from `from` to `
 ```python
 from peal import Peal
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
     environment=PealEnvironment.DEFAULT,
 )
 
-client.workspace.usage.get()
+client.workspace.usage.get(
+    from_=datetime.date.fromisoformat("2026-11-29"),
+    to=datetime.date.fromisoformat("2026-11-29"),
+)
 
 ```
 </dd>
@@ -21330,7 +21743,7 @@ client.workspace.usage.get()
 <dl>
 <dd>
 
-**from:** `typing.Optional[CalendarDay]` 
+**from:** `typing.Optional[CalendarDay]` — The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
     
 </dd>
 </dl>
@@ -21338,7 +21751,7 @@ client.workspace.usage.get()
 <dl>
 <dd>
 
-**to:** `typing.Optional[CalendarDay]` 
+**to:** `typing.Optional[CalendarDay]` — The last day of the period, in UTC. The period holds 92 days at most, both ends included.
     
 </dd>
 </dl>
@@ -21358,7 +21771,7 @@ client.workspace.usage.get()
 </dl>
 </details>
 
-<details><summary><code>client.workspace.usage.<a href="src/peal/workspace/usage/client.py#L65-L108">partner</a>(...) -> PartnerUsageReport</code></summary>
+<details><summary><code>client.workspace.usage.<a href="src/peal/workspace/usage/client.py#L76-L132">partner</a>(...) -> PartnerUsageReport</code></summary>
 <dl>
 <dd>
 
@@ -21387,13 +21800,17 @@ Answers what the partner account uses across the workspaces it holds, from `from
 ```python
 from peal import Peal
 from peal.environment import PealEnvironment
+import datetime
 
 client = Peal(
     token="<token>",
     environment=PealEnvironment.DEFAULT,
 )
 
-client.workspace.usage.partner()
+client.workspace.usage.partner(
+    from_=datetime.date.fromisoformat("2026-11-29"),
+    to=datetime.date.fromisoformat("2026-11-29"),
+)
 
 ```
 </dd>
@@ -21409,7 +21826,7 @@ client.workspace.usage.partner()
 <dl>
 <dd>
 
-**before:** `typing.Optional[str]` 
+**before:** `typing.Optional[str]` — The `next` of the page before, as it was answered, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -21417,7 +21834,7 @@ client.workspace.usage.partner()
 <dl>
 <dd>
 
-**from:** `typing.Optional[CalendarDay]` 
+**from:** `typing.Optional[CalendarDay]` — The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
     
 </dd>
 </dl>
@@ -21425,7 +21842,7 @@ client.workspace.usage.partner()
 <dl>
 <dd>
 
-**limit:** `typing.Optional[str]` 
+**limit:** `typing.Optional[str]` — How many workspaces to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -21433,7 +21850,7 @@ client.workspace.usage.partner()
 <dl>
 <dd>
 
-**to:** `typing.Optional[CalendarDay]` 
+**to:** `typing.Optional[CalendarDay]` — The last day of the period, in UTC. The period holds 92 days at most, both ends included.
     
 </dd>
 </dl>

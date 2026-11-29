@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -26,17 +27,17 @@ import social.peal.core.ObjectMappers;
 public final class ReviewLink {
     private final ReviewLinkAccess access;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final Optional<String> createdBy;
 
-    private final String expiresAt;
+    private final OffsetDateTime expiresAt;
 
     private final String id;
 
     private final String postId;
 
-    private final Optional<String> revokedAt;
+    private final Optional<OffsetDateTime> revokedAt;
 
     private final ReviewLinkStatus status;
 
@@ -44,12 +45,12 @@ public final class ReviewLink {
 
     private ReviewLink(
             ReviewLinkAccess access,
-            String createdAt,
+            OffsetDateTime createdAt,
             Optional<String> createdBy,
-            String expiresAt,
+            OffsetDateTime expiresAt,
             String id,
             String postId,
-            Optional<String> revokedAt,
+            Optional<OffsetDateTime> revokedAt,
             ReviewLinkStatus status,
             Map<String, Object> additionalProperties) {
         this.access = access;
@@ -63,16 +64,25 @@ public final class ReviewLink {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What whoever opens the link may do.
+     */
     @JsonProperty("access")
     public ReviewLinkAccess getAccess() {
         return access;
     }
 
+    /**
+     * @return When the link was made, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return The user id of the member who made the link. Null when an API key did.
+     */
     @JsonIgnore
     public Optional<String> getCreatedBy() {
         if (createdBy == null) {
@@ -81,29 +91,44 @@ public final class ReviewLink {
         return createdBy;
     }
 
+    /**
+     * @return When the link stops working, in UTC (ISO 8601).
+     */
     @JsonProperty("expiresAt")
-    public String getExpiresAt() {
+    public OffsetDateTime getExpiresAt() {
         return expiresAt;
     }
 
+    /**
+     * @return The review link's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The id of the post the link shows.
+     */
     @JsonProperty("postId")
     public String getPostId() {
         return postId;
     }
 
+    /**
+     * @return When a member revoked the link, in UTC (ISO 8601). Null while it is not revoked.
+     */
     @JsonIgnore
-    public Optional<String> getRevokedAt() {
+    public Optional<OffsetDateTime> getRevokedAt() {
         if (revokedAt == null) {
             return Optional.empty();
         }
         return revokedAt;
     }
 
+    /**
+     * @return Where the link stands.
+     */
     @JsonProperty("status")
     public ReviewLinkStatus getStatus() {
         return status;
@@ -117,7 +142,7 @@ public final class ReviewLink {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("revokedAt")
-    private Optional<String> _getRevokedAt() {
+    private Optional<OffsetDateTime> _getRevokedAt() {
         return revokedAt;
     }
 
@@ -166,28 +191,46 @@ public final class ReviewLink {
     }
 
     public interface AccessStage {
+        /**
+         * <p>What whoever opens the link may do.</p>
+         */
         CreatedAtStage access(@NotNull ReviewLinkAccess access);
 
         Builder from(ReviewLink other);
     }
 
     public interface CreatedAtStage {
-        ExpiresAtStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the link was made, in UTC (ISO 8601).</p>
+         */
+        ExpiresAtStage createdAt(@NotNull OffsetDateTime createdAt);
     }
 
     public interface ExpiresAtStage {
-        IdStage expiresAt(@NotNull String expiresAt);
+        /**
+         * <p>When the link stops working, in UTC (ISO 8601).</p>
+         */
+        IdStage expiresAt(@NotNull OffsetDateTime expiresAt);
     }
 
     public interface IdStage {
+        /**
+         * <p>The review link's id.</p>
+         */
         PostIdStage id(@NotNull String id);
     }
 
     public interface PostIdStage {
+        /**
+         * <p>The id of the post the link shows.</p>
+         */
         StatusStage postId(@NotNull String postId);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Where the link stands.</p>
+         */
         _FinalStage status(@NotNull ReviewLinkStatus status);
     }
 
@@ -198,17 +241,23 @@ public final class ReviewLink {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The user id of the member who made the link. Null when an API key did.</p>
+         */
         _FinalStage createdBy(Optional<String> createdBy);
 
         _FinalStage createdBy(String createdBy);
 
         _FinalStage createdBy(Nullable<String> createdBy);
 
-        _FinalStage revokedAt(Optional<String> revokedAt);
+        /**
+         * <p>When a member revoked the link, in UTC (ISO 8601). Null while it is not revoked.</p>
+         */
+        _FinalStage revokedAt(Optional<OffsetDateTime> revokedAt);
 
-        _FinalStage revokedAt(String revokedAt);
+        _FinalStage revokedAt(OffsetDateTime revokedAt);
 
-        _FinalStage revokedAt(Nullable<String> revokedAt);
+        _FinalStage revokedAt(Nullable<OffsetDateTime> revokedAt);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -216,9 +265,9 @@ public final class ReviewLink {
             implements AccessStage, CreatedAtStage, ExpiresAtStage, IdStage, PostIdStage, StatusStage, _FinalStage {
         private ReviewLinkAccess access;
 
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
-        private String expiresAt;
+        private OffsetDateTime expiresAt;
 
         private String id;
 
@@ -226,7 +275,7 @@ public final class ReviewLink {
 
         private ReviewLinkStatus status;
 
-        private Optional<String> revokedAt = Optional.empty();
+        private Optional<OffsetDateTime> revokedAt = Optional.empty();
 
         private Optional<String> createdBy = Optional.empty();
 
@@ -247,6 +296,10 @@ public final class ReviewLink {
             return this;
         }
 
+        /**
+         * <p>What whoever opens the link may do.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("access")
         public CreatedAtStage access(@NotNull ReviewLinkAccess access) {
@@ -254,20 +307,32 @@ public final class ReviewLink {
             return this;
         }
 
+        /**
+         * <p>When the link was made, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public ExpiresAtStage createdAt(@NotNull String createdAt) {
+        public ExpiresAtStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>When the link stops working, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("expiresAt")
-        public IdStage expiresAt(@NotNull String expiresAt) {
+        public IdStage expiresAt(@NotNull OffsetDateTime expiresAt) {
             this.expiresAt = Objects.requireNonNull(expiresAt, "expiresAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The review link's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public PostIdStage id(@NotNull String id) {
@@ -275,6 +340,10 @@ public final class ReviewLink {
             return this;
         }
 
+        /**
+         * <p>The id of the post the link shows.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("postId")
         public StatusStage postId(@NotNull String postId) {
@@ -282,6 +351,10 @@ public final class ReviewLink {
             return this;
         }
 
+        /**
+         * <p>Where the link stands.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public _FinalStage status(@NotNull ReviewLinkStatus status) {
@@ -289,8 +362,12 @@ public final class ReviewLink {
             return this;
         }
 
+        /**
+         * <p>When a member revoked the link, in UTC (ISO 8601). Null while it is not revoked.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage revokedAt(Nullable<String> revokedAt) {
+        public _FinalStage revokedAt(Nullable<OffsetDateTime> revokedAt) {
             if (revokedAt.isNull()) {
                 this.revokedAt = null;
             } else if (revokedAt.isEmpty()) {
@@ -301,19 +378,30 @@ public final class ReviewLink {
             return this;
         }
 
+        /**
+         * <p>When a member revoked the link, in UTC (ISO 8601). Null while it is not revoked.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage revokedAt(String revokedAt) {
+        public _FinalStage revokedAt(OffsetDateTime revokedAt) {
             this.revokedAt = Optional.ofNullable(revokedAt);
             return this;
         }
 
+        /**
+         * <p>When a member revoked the link, in UTC (ISO 8601). Null while it is not revoked.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "revokedAt", nulls = Nulls.SKIP)
-        public _FinalStage revokedAt(Optional<String> revokedAt) {
+        public _FinalStage revokedAt(Optional<OffsetDateTime> revokedAt) {
             this.revokedAt = revokedAt;
             return this;
         }
 
+        /**
+         * <p>The user id of the member who made the link. Null when an API key did.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage createdBy(Nullable<String> createdBy) {
             if (createdBy.isNull()) {
@@ -326,12 +414,19 @@ public final class ReviewLink {
             return this;
         }
 
+        /**
+         * <p>The user id of the member who made the link. Null when an API key did.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage createdBy(String createdBy) {
             this.createdBy = Optional.ofNullable(createdBy);
             return this;
         }
 
+        /**
+         * <p>The user id of the member who made the link. Null when an API key did.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "createdBy", nulls = Nulls.SKIP)
         public _FinalStage createdBy(Optional<String> createdBy) {

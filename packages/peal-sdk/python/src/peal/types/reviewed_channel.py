@@ -13,15 +13,53 @@ from .target_options import TargetOptions
 
 
 class ReviewedChannel(UniversalBaseModel):
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
-    follow_ups: typing_extensions.Annotated[
-        typing.List[ReviewedPart], FieldMetadata(alias="followUps"), pydantic.Field(alias="followUps")
+    """
+    A post on one of its channels, as the channel will receive it.
+    """
+
+    channel_id: typing_extensions.Annotated[
+        str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId", description="The channel's id.")
     ]
-    handle: typing.Optional[str] = None
-    media: typing.Optional[typing.List[ReviewedMedia]] = None
-    options: typing.Optional[TargetOptions] = None
-    platform: typing.Optional[Platform] = None
-    text: str
+    """
+    The channel's id.
+    """
+
+    follow_ups: typing_extensions.Annotated[
+        typing.List[ReviewedPart],
+        FieldMetadata(alias="followUps"),
+        pydantic.Field(
+            alias="followUps",
+            description="The parts that follow the post on the channel, in order, as the channel will receive them. An approval covers them. Empty for a post of one part.",
+        ),
+    ]
+    """
+    The parts that follow the post on the channel, in order, as the channel will receive them. An approval covers them. Empty for a post of one part.
+    """
+
+    handle: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The account's name on its platform. Null once the channel was disconnected.
+    """
+
+    media: typing.Optional[typing.List[ReviewedMedia]] = pydantic.Field(default=None)
+    """
+    The files the post shows on this channel in place of its own `media`, in order. An approval covers them. Left out where the channel shows the post's files.
+    """
+
+    options: typing.Optional[TargetOptions] = pydantic.Field(default=None)
+    """
+    What the post has on this channel that only its platform takes, such as a Pin's link and board, or a video's title and privacy. An approval covers them. Null where the platform takes none.
+    """
+
+    platform: typing.Optional[Platform] = pydantic.Field(default=None)
+    """
+    The channel's platform. Null once the channel was disconnected.
+    """
+
+    text: str = pydantic.Field()
+    """
+    The post's text on this channel, as it will go out.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

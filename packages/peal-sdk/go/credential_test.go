@@ -7,6 +7,7 @@ import (
 	assert "github.com/stretchr/testify/assert"
 	require "github.com/stretchr/testify/require"
 	testing "testing"
+	time "time"
 )
 
 func TestGettersCredential(t *testing.T) {
@@ -137,7 +138,7 @@ func TestGettersCredential(t *testing.T) {
 func TestSettersCredentialAPIKey(t *testing.T) {
 	t.Run("SetExpiresAt", func(t *testing.T) {
 		obj := &CredentialAPIKey{}
-		var fernTestValueExpiresAt *string
+		var fernTestValueExpiresAt *time.Time
 		obj.SetExpiresAt(fernTestValueExpiresAt)
 		assert.Equal(t, fernTestValueExpiresAt, obj.ExpiresAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -190,7 +191,7 @@ func TestGettersCredentialAPIKey(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &CredentialAPIKey{}
-		var expected *string
+		var expected *time.Time
 		obj.ExpiresAt = expected
 
 		// Act & Assert
@@ -371,7 +372,7 @@ func TestSettersMarkExplicitCredentialAPIKey(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &CredentialAPIKey{}
-		var fernTestValueExpiresAt *string
+		var fernTestValueExpiresAt *time.Time
 
 		// Act
 		obj.SetExpiresAt(fernTestValueExpiresAt)
@@ -1379,7 +1380,7 @@ func TestSettersMarkExplicitCredentialPartner(t *testing.T) {
 func TestSettersCredentialPartnerKey(t *testing.T) {
 	t.Run("SetExpiresAt", func(t *testing.T) {
 		obj := &CredentialPartnerKey{}
-		var fernTestValueExpiresAt *string
+		var fernTestValueExpiresAt *time.Time
 		obj.SetExpiresAt(fernTestValueExpiresAt)
 		assert.Equal(t, fernTestValueExpiresAt, obj.ExpiresAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -1440,7 +1441,7 @@ func TestGettersCredentialPartnerKey(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &CredentialPartnerKey{}
-		var expected *string
+		var expected *time.Time
 		obj.ExpiresAt = expected
 
 		// Act & Assert
@@ -1644,7 +1645,7 @@ func TestSettersMarkExplicitCredentialPartnerKey(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &CredentialPartnerKey{}
-		var fernTestValueExpiresAt *string
+		var fernTestValueExpiresAt *time.Time
 
 		// Act
 		obj.SetExpiresAt(fernTestValueExpiresAt)

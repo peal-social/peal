@@ -9,7 +9,7 @@ use Peal\Core\Types\ArrayType;
 class AccountRestrictionMediaTypesRefused extends JsonSerializableType
 {
     /**
-     * @var array<value-of<MediaContentType>> $contentTypes
+     * @var array<value-of<MediaContentType>> $contentTypes The file types refused on this channel.
      */
     #[JsonProperty('contentTypes'), ArrayType(['string'])]
     public array $contentTypes;

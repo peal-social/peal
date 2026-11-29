@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct SetAnsweredCommentsRequest {
+    /// `true` says the comment needs no answer; `false` says it waits for one again.
     #[serde(default)]
     pub answered: bool,
 }

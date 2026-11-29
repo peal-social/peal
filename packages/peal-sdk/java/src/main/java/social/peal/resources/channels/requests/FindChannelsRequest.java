@@ -49,26 +49,41 @@ public final class FindChannelsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The page to read, as the page before named it in <code>nextCursor</code>, with the same filters. Left out, the first page.
+     */
     @JsonProperty("cursor")
     public Optional<String> getCursor() {
         return cursor;
     }
 
+    /**
+     * @return How many channels to answer, from 1 to 100. 50 when left out.
+     */
     @JsonProperty("limit")
     public Optional<String> getLimit() {
         return limit;
     }
 
+    /**
+     * @return Only the channels of this platform.
+     */
     @JsonProperty("platform")
     public Optional<Platform> getPlatform() {
         return platform;
     }
 
+    /**
+     * @return Only the channels whose handle, name on the platform or name in the workspace holds this text, whatever its case. 1 to 100 characters.
+     */
     @JsonProperty("q")
     public Optional<String> getQ() {
         return q;
     }
 
+    /**
+     * @return Only the channels in this status.
+     */
     @JsonProperty("status")
     public Optional<ChannelStatusName> getStatus() {
         return status;
@@ -132,6 +147,9 @@ public final class FindChannelsRequest {
             return this;
         }
 
+        /**
+         * <p>The page to read, as the page before named it in <code>nextCursor</code>, with the same filters. Left out, the first page.</p>
+         */
         @JsonSetter(value = "cursor", nulls = Nulls.SKIP)
         public Builder cursor(Optional<String> cursor) {
             this.cursor = cursor;
@@ -143,6 +161,9 @@ public final class FindChannelsRequest {
             return this;
         }
 
+        /**
+         * <p>How many channels to answer, from 1 to 100. 50 when left out.</p>
+         */
         @JsonSetter(value = "limit", nulls = Nulls.SKIP)
         public Builder limit(Optional<String> limit) {
             this.limit = limit;
@@ -154,6 +175,9 @@ public final class FindChannelsRequest {
             return this;
         }
 
+        /**
+         * <p>Only the channels of this platform.</p>
+         */
         @JsonSetter(value = "platform", nulls = Nulls.SKIP)
         public Builder platform(Optional<Platform> platform) {
             this.platform = platform;
@@ -165,6 +189,9 @@ public final class FindChannelsRequest {
             return this;
         }
 
+        /**
+         * <p>Only the channels whose handle, name on the platform or name in the workspace holds this text, whatever its case. 1 to 100 characters.</p>
+         */
         @JsonSetter(value = "q", nulls = Nulls.SKIP)
         public Builder q(Optional<String> q) {
             this.q = q;
@@ -176,6 +203,9 @@ public final class FindChannelsRequest {
             return this;
         }
 
+        /**
+         * <p>Only the channels in this status.</p>
+         */
         @JsonSetter(value = "status", nulls = Nulls.SKIP)
         public Builder status(Optional<ChannelStatusName> status) {
             this.status = status;

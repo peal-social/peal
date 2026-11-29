@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// `notHttps`: not an HTTPS address on the default port. `credentials`: it holds a user name or a password. `malformed`: too long, or not an address. `notPublic`: its host is not on the public internet.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FeedAddressRefusedEncodedReason {

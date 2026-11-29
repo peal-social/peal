@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import typing
 
 import pydantic
@@ -13,10 +14,16 @@ from .upload_part import UploadPart
 
 
 class UploadTarget_Single(UniversalBaseModel):
+    """
+    How to send the file. `single`: one PUT of the whole file, up to 16 MiB, which only creates it (sent again once the file is stored, the store answers 412). `multipart`: one PUT per part, in any order, several at once, each of which can be sent again.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["single"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "single"
-    expires_at: typing_extensions.Annotated[str, FieldMetadata(alias="expiresAt"), pydantic.Field(alias="expiresAt")]
+    expires_at: typing_extensions.Annotated[
+        dt.datetime, FieldMetadata(alias="expiresAt"), pydantic.Field(alias="expiresAt")
+    ]
     request: SignedRequest
 
     if IS_PYDANTIC_V2:
@@ -30,10 +37,16 @@ class UploadTarget_Single(UniversalBaseModel):
 
 
 class UploadTarget_Multipart(UniversalBaseModel):
+    """
+    How to send the file. `single`: one PUT of the whole file, up to 16 MiB, which only creates it (sent again once the file is stored, the store answers 412). `multipart`: one PUT per part, in any order, several at once, each of which can be sent again.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["multipart"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "multipart"
-    expires_at: typing_extensions.Annotated[str, FieldMetadata(alias="expiresAt"), pydantic.Field(alias="expiresAt")]
+    expires_at: typing_extensions.Annotated[
+        dt.datetime, FieldMetadata(alias="expiresAt"), pydantic.Field(alias="expiresAt")
+    ]
     part_size: typing_extensions.Annotated[int, FieldMetadata(alias="partSize"), pydantic.Field(alias="partSize")]
     parts: typing.List[UploadPart]
 

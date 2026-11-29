@@ -17,6 +17,8 @@ impl DraftsClient {
     ///
     /// # Arguments
     ///
+    /// * `cursor` - Where the page starts: the `nextCursor` of the page before. Left out, the first page.
+    /// * `limit` - How many drafts to answer, from 1 to 50. 20 when left out.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -100,8 +102,23 @@ impl DraftsClient {
     ///         .drafts
     ///         .create(
     ///             &PostDraft {
-    ///                 channel_ids: vec!["channelIds".to_string()],
+    ///                 channel_ids: vec!["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string()],
     ///                 content: PostContent {
+    ///                     follow_ups: Some(vec![PostPart {
+    ///                         delay_seconds: 1,
+    ///                         media: vec![MediaAttachment {
+    ///                             alt_text: "altText".to_string(),
+    ///                             media_id: "mediaId".to_string(),
+    ///                             ..Default::default()
+    ///                         }],
+    ///                         overrides: vec![TextOverride {
+    ///                             channel_id: "channelId".to_string(),
+    ///                             text: "text".to_string(),
+    ///                             ..Default::default()
+    ///                         }],
+    ///                         text: "text".to_string(),
+    ///                         ..Default::default()
+    ///                     }]),
     ///                     media: vec![MediaAttachment {
     ///                         alt_text: "altText".to_string(),
     ///                         media_id: "mediaId".to_string(),
@@ -112,7 +129,7 @@ impl DraftsClient {
     ///                         text: "text".to_string(),
     ///                         ..Default::default()
     ///                     }],
-    ///                     text: "text".to_string(),
+    ///                     text: "Draft: our opening hours over the holidays.".to_string(),
     ///                     ..Default::default()
     ///                 },
     ///                 ..Default::default()
@@ -150,6 +167,7 @@ impl DraftsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The draft's id, as `posts.drafts.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// An amount of money: a whole number of the currency's minor units, and its currency.
+/// </summary>
 [Serializable]
 public record AdMoney : IJsonOnDeserialized
 {
@@ -12,13 +15,13 @@ public record AdMoney : IJsonOnDeserialized
         new Dictionary<string, JsonElement>();
 
     /// <summary>
-    /// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+    /// The amount, a whole number of the currency's minor units: cents for EUR and USD.
     /// </summary>
     [JsonPropertyName("amount")]
     public required long Amount { get; set; }
 
     /// <summary>
-    /// An ISO 4217 currency code, in capitals: `EUR`, `USD`.
+    /// The amount's currency, an ISO 4217 code in capitals.
     /// </summary>
     [JsonPropertyName("currency")]
     public required string Currency { get; set; }

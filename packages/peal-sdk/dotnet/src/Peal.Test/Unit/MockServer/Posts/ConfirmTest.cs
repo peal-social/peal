@@ -173,7 +173,7 @@ public class ConfirmTest : BaseMockServerTest
               "queueId": "queueId",
               "recyclingId": "recyclingId",
               "schedule": {
-                "at": "at",
+                "at": "2024-01-15T09:30:00.000Z",
                 "timeZone": "timeZone"
               },
               "scheduledBy": "scheduledBy",
@@ -192,7 +192,7 @@ public class ConfirmTest : BaseMockServerTest
                 {
                   "channelId": "channelId",
                   "dropped": true,
-                  "editedAt": "editedAt",
+                  "editedAt": "2024-01-15T09:30:00.000Z",
                   "failureReason": "contentRejected",
                   "id": "id",
                   "keptPrivate": true,
@@ -222,20 +222,20 @@ public class ConfirmTest : BaseMockServerTest
                         "index": 1,
                         "permalink": "permalink",
                         "platformPostId": "platformPostId",
-                        "publishedAt": "publishedAt"
+                        "publishedAt": "2024-01-15T09:30:00.000Z"
                       },
                       {
                         "index": 1,
                         "permalink": "permalink",
                         "platformPostId": "platformPostId",
-                        "publishedAt": "publishedAt"
+                        "publishedAt": "2024-01-15T09:30:00.000Z"
                       }
                     ]
                   },
-                  "permalink": "permalink",
-                  "publishedAt": "publishedAt",
-                  "removedAt": "removedAt",
                   "partsLeftOut": true,
+                  "permalink": "permalink",
+                  "publishedAt": "2024-01-15T09:30:00.000Z",
+                  "removedAt": "2024-01-15T09:30:00.000Z",
                   "round": 1,
                   "status": "pending",
                   "thumbnailNotSet": true,
@@ -244,7 +244,7 @@ public class ConfirmTest : BaseMockServerTest
                 {
                   "channelId": "channelId",
                   "dropped": true,
-                  "editedAt": "editedAt",
+                  "editedAt": "2024-01-15T09:30:00.000Z",
                   "failureReason": "contentRejected",
                   "id": "id",
                   "keptPrivate": true,
@@ -274,20 +274,20 @@ public class ConfirmTest : BaseMockServerTest
                         "index": 1,
                         "permalink": "permalink",
                         "platformPostId": "platformPostId",
-                        "publishedAt": "publishedAt"
+                        "publishedAt": "2024-01-15T09:30:00.000Z"
                       },
                       {
                         "index": 1,
                         "permalink": "permalink",
                         "platformPostId": "platformPostId",
-                        "publishedAt": "publishedAt"
+                        "publishedAt": "2024-01-15T09:30:00.000Z"
                       }
                     ]
                   },
-                  "permalink": "permalink",
-                  "publishedAt": "publishedAt",
-                  "removedAt": "removedAt",
                   "partsLeftOut": true,
+                  "permalink": "permalink",
+                  "publishedAt": "2024-01-15T09:30:00.000Z",
+                  "removedAt": "2024-01-15T09:30:00.000Z",
                   "round": 1,
                   "status": "pending",
                   "thumbnailNotSet": true,
@@ -359,7 +359,7 @@ public class ConfirmTest : BaseMockServerTest
 
         const string mockResponse = """
             {
-              "authorId": "authorId",
+              "authorId": "4b8e2c1d-7f3a-4e9b-a6d5-2c1f8e7b3a90",
               "content": {
                 "followUps": [
                   {
@@ -381,8 +381,8 @@ public class ConfirmTest : BaseMockServerTest
                 ],
                 "media": [
                   {
-                    "altText": "altText",
-                    "mediaId": "mediaId"
+                    "altText": "A cup of coffee on a wooden counter",
+                    "mediaId": "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
                   }
                 ],
                 "overrides": [
@@ -398,61 +398,75 @@ public class ConfirmTest : BaseMockServerTest
                   "durationMinutes": 1,
                   "multipleChoice": true
                 },
-                "text": "text"
+                "text": "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
               },
               "createdVia": {
-                "id": "id",
-                "name": "name",
                 "via": "web"
               },
-              "id": "id",
-              "occurrence": 1,
+              "id": "019a6d2e-4c1b-7a3f-8e2d-1b9c4f7a2e10",
               "outcome": "published",
-              "queueId": "queueId",
-              "recyclingId": "recyclingId",
               "schedule": {
-                "at": "at",
-                "timeZone": "timeZone"
+                "at": "2026-11-20T09:00:00.000Z",
+                "timeZone": "Europe/London"
               },
-              "scheduledBy": "scheduledBy",
+              "scheduledBy": "4b8e2c1d-7f3a-4e9b-a6d5-2c1f8e7b3a90",
               "scheduledVia": {
-                "id": "id",
-                "name": "name",
                 "via": "web"
               },
-              "shortenLinks": true,
-              "status": "draft",
+              "shortenLinks": false,
+              "status": "finished",
               "tagIds": [
-                "tagIds"
+                "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"
               ],
               "targets": [
                 {
-                  "channelId": "channelId",
+                  "channelId": "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
                   "dropped": true,
-                  "editedAt": "editedAt",
-                  "failureReason": "contentRejected",
-                  "id": "id",
+                  "id": "019a6d2e-4c1c-7b40-9f3e-2c0d5a8b3f21",
                   "keptPrivate": true,
                   "options": {
-                    "platform": "youtube"
+                    "platform": "mastodon"
                   },
                   "parts": {
                     "count": 1,
                     "live": [
                       {
-                        "index": 1,
-                        "publishedAt": "publishedAt"
+                        "index": 0,
+                        "permalink": "https://social.example.com/@harbourcoffee/113501234567890123",
+                        "platformPostId": "113501234567890123",
+                        "publishedAt": "2026-11-20T09:00:04.000Z"
                       }
                     ]
                   },
-                  "permalink": "permalink",
-                  "publishedAt": "publishedAt",
-                  "removedAt": "removedAt",
                   "partsLeftOut": true,
+                  "permalink": "https://social.example.com/@harbourcoffee/113501234567890123",
+                  "publishedAt": "2026-11-20T09:00:04.000Z",
                   "round": 1,
-                  "status": "pending",
-                  "thumbnailNotSet": true,
-                  "unconfirmedReason": "noResponse"
+                  "status": "published",
+                  "thumbnailNotSet": true
+                },
+                {
+                  "channelId": "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+                  "dropped": true,
+                  "id": "019a6d2e-4c1d-7c51-a04f-3d1e6b9c4032",
+                  "keptPrivate": true,
+                  "parts": {
+                    "count": 1,
+                    "live": [
+                      {
+                        "index": 0,
+                        "permalink": "https://bsky.example.com/profile/harbourcoffee.example.com/post/3lexampl2bq2a",
+                        "platformPostId": "at://did:plc:examplehandle0001/app.bsky.feed.post/3lexampl2bq2a",
+                        "publishedAt": "2026-11-20T09:00:06.000Z"
+                      }
+                    ]
+                  },
+                  "partsLeftOut": true,
+                  "permalink": "https://bsky.example.com/profile/harbourcoffee.example.com/post/3lexampl2bq2a",
+                  "publishedAt": "2026-11-20T09:00:06.000Z",
+                  "round": 1,
+                  "status": "published",
+                  "thumbnailNotSet": true
                 }
               ],
               "warnings": [

@@ -2,12 +2,15 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ChangesRequest {
+    /// The `id` of the pending approval, as the review you read gave it.
     #[serde(rename = "approvalId")]
     #[serde(default)]
     pub approval_id: String,
+    /// The `subjectHash` of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.
     #[serde(rename = "subjectHash")]
     #[serde(default)]
     pub subject_hash: String,
+    /// What to change, kept as a comment on the post: plain text, 1 to 2000 characters, without NUL characters.
     #[serde(default)]
     pub comment: String,
 }

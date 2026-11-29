@@ -12,10 +12,26 @@ from .platform import Platform
 
 
 class ChannelDashboard(UniversalBaseModel):
-    followers: FollowerChange
+    """
+    A dashboard's numbers for one channel.
+    """
+
+    followers: FollowerChange = pydantic.Field()
+    """
+    Followers at the end of the range, and their change over it.
+    """
+
     previous_followers: typing_extensions.Annotated[
-        FollowerChange, FieldMetadata(alias="previousFollowers"), pydantic.Field(alias="previousFollowers")
+        FollowerChange,
+        FieldMetadata(alias="previousFollowers"),
+        pydantic.Field(
+            alias="previousFollowers", description="Followers at the end of the range before, and their change over it."
+        ),
     ]
+    """
+    Followers at the end of the range before, and their change over it.
+    """
+
     previous_kept: typing_extensions.Annotated[
         bool,
         FieldMetadata(alias="previousKept"),
@@ -29,11 +45,35 @@ class ChannelDashboard(UniversalBaseModel):
     """
 
     previous_totals: typing_extensions.Annotated[
-        DashboardTotals, FieldMetadata(alias="previousTotals"), pydantic.Field(alias="previousTotals")
+        DashboardTotals,
+        FieldMetadata(alias="previousTotals"),
+        pydantic.Field(
+            alias="previousTotals",
+            description="The totals of the posts published over the range before, of the same length.",
+        ),
     ]
-    totals: DashboardTotals
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
-    platform: typing.Optional[Platform] = None
+    """
+    The totals of the posts published over the range before, of the same length.
+    """
+
+    totals: DashboardTotals = pydantic.Field()
+    """
+    The totals of the posts published over the range.
+    """
+
+    channel_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="channelId"),
+        pydantic.Field(alias="channelId", description="The channel's id, as `channels.list` answers it."),
+    ]
+    """
+    The channel's id, as `channels.list` answers it.
+    """
+
+    platform: typing.Optional[Platform] = pydantic.Field(default=None)
+    """
+    The channel's platform; null for a channel that left the workspace before Peal noted it.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

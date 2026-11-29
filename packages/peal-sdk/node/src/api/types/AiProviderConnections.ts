@@ -2,6 +2,10 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The providers the workspace connected, in the catalogue's order.
+ */
 export interface AiProviderConnections {
+    /** The connected providers, in the catalogue's order. */
     providers: Peal.AiProviderConnection[];
 }

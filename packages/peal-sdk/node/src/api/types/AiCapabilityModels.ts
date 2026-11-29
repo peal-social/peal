@@ -2,6 +2,10 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What the workspace uses for each use, chosen or not.
+ */
 export interface AiCapabilityModels {
+    /** Every use, chosen or not, in the order `AiCapability` lists them. */
     models: Peal.AiCapabilityModel[];
 }

@@ -1,11 +1,15 @@
 pub use crate::prelude::*;
 
+/// A page of posts, in the order asked.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct PostPage {
+    /// The channels the page's posts go to that are still connected, with their platforms, so a client names each target without another call.
     #[serde(default)]
     pub channels: Vec<PostChannel>,
+    /// The posts of the page, in the order asked.
     #[serde(default)]
     pub items: Vec<Post>,
+    /// The cursor of the next page, to send as `cursor`. Null on the last page.
     #[serde(rename = "nextCursor")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,

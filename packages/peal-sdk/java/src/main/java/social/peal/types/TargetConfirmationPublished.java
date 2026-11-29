@@ -32,6 +32,9 @@ public final class TargetConfirmationPublished {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The post's address on the platform, an http or https URL of 2048 characters at most. Null when you do not have it.
+     */
     @JsonIgnore
     public Optional<String> getPermalink() {
         if (permalink == null) {
@@ -88,6 +91,9 @@ public final class TargetConfirmationPublished {
             return this;
         }
 
+        /**
+         * <p>The post's address on the platform, an http or https URL of 2048 characters at most. Null when you do not have it.</p>
+         */
         @JsonSetter(value = "permalink", nulls = Nulls.SKIP)
         public Builder permalink(Optional<String> permalink) {
             this.permalink = permalink;

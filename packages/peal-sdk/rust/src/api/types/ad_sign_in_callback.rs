@@ -2,10 +2,13 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AdSignInCallback {
+    /// The `code` the network's page sent back, when the person allowed Peal.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// The `error` the network's page sent back, when the person refused or the sign-in failed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// The `state` the network's page sent back.
     #[serde(default)]
     pub state: String,
 }

@@ -34,11 +34,17 @@ public final class AdsStatus {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What the server offers of ads.
+     */
     @JsonProperty("mode")
     public AdsMode getMode() {
         return mode;
     }
 
+    /**
+     * @return The ad networks the server reaches.
+     */
     @JsonProperty("networks")
     public List<AdNetwork> getNetworks() {
         return networks;
@@ -74,6 +80,9 @@ public final class AdsStatus {
     }
 
     public interface ModeStage {
+        /**
+         * <p>What the server offers of ads.</p>
+         */
         _FinalStage mode(@NotNull AdsMode mode);
 
         Builder from(AdsStatus other);
@@ -86,6 +95,9 @@ public final class AdsStatus {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The ad networks the server reaches.</p>
+         */
         _FinalStage networks(List<AdNetwork> networks);
 
         _FinalStage addNetworks(AdNetwork networks);
@@ -110,6 +122,10 @@ public final class AdsStatus {
             return this;
         }
 
+        /**
+         * <p>What the server offers of ads.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("mode")
         public _FinalStage mode(@NotNull AdsMode mode) {
@@ -117,6 +133,10 @@ public final class AdsStatus {
             return this;
         }
 
+        /**
+         * <p>The ad networks the server reaches.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllNetworks(List<AdNetwork> networks) {
             if (networks != null) {
@@ -125,12 +145,19 @@ public final class AdsStatus {
             return this;
         }
 
+        /**
+         * <p>The ad networks the server reaches.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addNetworks(AdNetwork networks) {
             this.networks.add(networks);
             return this;
         }
 
+        /**
+         * <p>The ad networks the server reaches.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "networks", nulls = Nulls.SKIP)
         public _FinalStage networks(List<AdNetwork> networks) {

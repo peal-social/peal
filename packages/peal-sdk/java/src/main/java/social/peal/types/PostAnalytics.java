@@ -34,11 +34,17 @@ public final class PostAnalytics {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The post's id.
+     */
     @JsonProperty("postId")
     public String getPostId() {
         return postId;
     }
 
+    /**
+     * @return One entry per channel the post went live on, in the order it did. Empty while the post is not published, or its counts were not read yet.
+     */
     @JsonProperty("targets")
     public List<TargetMetrics> getTargets() {
         return targets;
@@ -74,6 +80,9 @@ public final class PostAnalytics {
     }
 
     public interface PostIdStage {
+        /**
+         * <p>The post's id.</p>
+         */
         _FinalStage postId(@NotNull String postId);
 
         Builder from(PostAnalytics other);
@@ -86,6 +95,9 @@ public final class PostAnalytics {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>One entry per channel the post went live on, in the order it did. Empty while the post is not published, or its counts were not read yet.</p>
+         */
         _FinalStage targets(List<TargetMetrics> targets);
 
         _FinalStage addTargets(TargetMetrics targets);
@@ -110,6 +122,10 @@ public final class PostAnalytics {
             return this;
         }
 
+        /**
+         * <p>The post's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("postId")
         public _FinalStage postId(@NotNull String postId) {
@@ -117,6 +133,10 @@ public final class PostAnalytics {
             return this;
         }
 
+        /**
+         * <p>One entry per channel the post went live on, in the order it did. Empty while the post is not published, or its counts were not read yet.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllTargets(List<TargetMetrics> targets) {
             if (targets != null) {
@@ -125,12 +145,19 @@ public final class PostAnalytics {
             return this;
         }
 
+        /**
+         * <p>One entry per channel the post went live on, in the order it did. Empty while the post is not published, or its counts were not read yet.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addTargets(TargetMetrics targets) {
             this.targets.add(targets);
             return this;
         }
 
+        /**
+         * <p>One entry per channel the post went live on, in the order it did. Empty while the post is not published, or its counts were not read yet.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "targets", nulls = Nulls.SKIP)
         public _FinalStage targets(List<TargetMetrics> targets) {

@@ -531,7 +531,13 @@ public partial class VideosClient : IVideosClient
     /// </summary>
     /// <example><code>
     /// await client.Media.Videos.CreateAsync(
-    ///     new VideoGenerationRequest { Aspect = ImageAspect.Square, Prompt = "prompt" }
+    ///     new VideoGenerationRequest
+    ///     {
+    ///         Aspect = ImageAspect.Portrait,
+    ///         DurationSeconds = 8,
+    ///         ImageMediaId = "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+    ///         Prompt = "Steam rising slowly from a cup of coffee on a wooden counter.",
+    ///     }
     /// );
     /// </code></example>
     public WithRawResponseTask<VideoGeneration> CreateAsync(

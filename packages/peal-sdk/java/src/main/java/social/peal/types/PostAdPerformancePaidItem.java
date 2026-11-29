@@ -35,16 +35,25 @@ public final class PostAdPerformancePaidItem {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ad account the ads are on.
+     */
     @JsonProperty("account")
     public AdAccount getAccount() {
         return account;
     }
 
+    /**
+     * @return How many of the account's ads promote the post.
+     */
     @JsonProperty("ads")
     public int getAds() {
         return ads;
     }
 
+    /**
+     * @return What those ads did, in the account's currency.
+     */
     @JsonProperty("totals")
     public PaidTotals getTotals() {
         return totals;
@@ -80,16 +89,25 @@ public final class PostAdPerformancePaidItem {
     }
 
     public interface AccountStage {
+        /**
+         * <p>The ad account the ads are on.</p>
+         */
         AdsStage account(@NotNull AdAccount account);
 
         Builder from(PostAdPerformancePaidItem other);
     }
 
     public interface AdsStage {
+        /**
+         * <p>How many of the account's ads promote the post.</p>
+         */
         TotalsStage ads(int ads);
     }
 
     public interface TotalsStage {
+        /**
+         * <p>What those ads did, in the account's currency.</p>
+         */
         _FinalStage totals(@NotNull PaidTotals totals);
     }
 
@@ -121,6 +139,10 @@ public final class PostAdPerformancePaidItem {
             return this;
         }
 
+        /**
+         * <p>The ad account the ads are on.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("account")
         public AdsStage account(@NotNull AdAccount account) {
@@ -128,6 +150,10 @@ public final class PostAdPerformancePaidItem {
             return this;
         }
 
+        /**
+         * <p>How many of the account's ads promote the post.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("ads")
         public TotalsStage ads(int ads) {
@@ -135,6 +161,10 @@ public final class PostAdPerformancePaidItem {
             return this;
         }
 
+        /**
+         * <p>What those ads did, in the account's currency.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("totals")
         public _FinalStage totals(@NotNull PaidTotals totals) {

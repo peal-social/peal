@@ -7,5 +7,6 @@
  *     }
  */
 export interface RevokeInvitationsRequest {
+    /** The invitation's id, as `workspace.invitations.list` answers it. */
     invitationId: string;
 }

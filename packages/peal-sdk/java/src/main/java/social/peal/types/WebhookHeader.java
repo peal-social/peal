@@ -31,11 +31,17 @@ public final class WebhookHeader {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The header's name: an HTTP token of 64 characters at most, neither one Peal sets nor one that changes how the request is delivered.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return The header's value: visible ASCII on one line, 1024 characters at most, spaces inside it but at neither end. Write-only: sent with each delivery, never shown again.
+     */
     @JsonProperty("value")
     public String getValue() {
         return value;
@@ -71,12 +77,18 @@ public final class WebhookHeader {
     }
 
     public interface NameStage {
+        /**
+         * <p>The header's name: an HTTP token of 64 characters at most, neither one Peal sets nor one that changes how the request is delivered.</p>
+         */
         ValueStage name(@NotNull String name);
 
         Builder from(WebhookHeader other);
     }
 
     public interface ValueStage {
+        /**
+         * <p>The header's value: visible ASCII on one line, 1024 characters at most, spaces inside it but at neither end. Write-only: sent with each delivery, never shown again.</p>
+         */
         _FinalStage value(@NotNull String value);
     }
 
@@ -105,6 +117,10 @@ public final class WebhookHeader {
             return this;
         }
 
+        /**
+         * <p>The header's name: an HTTP token of 64 characters at most, neither one Peal sets nor one that changes how the request is delivered.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public ValueStage name(@NotNull String name) {
@@ -112,6 +128,10 @@ public final class WebhookHeader {
             return this;
         }
 
+        /**
+         * <p>The header's value: visible ASCII on one line, 1024 characters at most, spaces inside it but at neither end. Write-only: sent with each delivery, never shown again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("value")
         public _FinalStage value(@NotNull String value) {

@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ChannelMove {
+    /// The id of the workspace the channel goes to, which the partner owns.
     #[serde(rename = "toWorkspaceId")]
     #[serde(default)]
     pub to_workspace_id: String,

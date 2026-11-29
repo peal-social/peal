@@ -38,11 +38,17 @@ public final class CommentRulePage {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The comment rules on this page.
+     */
     @JsonProperty("items")
     public List<CommentRule> getItems() {
         return items;
     }
 
+    /**
+     * @return Pass it as <code>cursor</code> for the next page. Null on the last one.
+     */
     @JsonIgnore
     public Optional<String> getNextCursor() {
         if (nextCursor == null) {
@@ -102,6 +108,9 @@ public final class CommentRulePage {
             return this;
         }
 
+        /**
+         * <p>The comment rules on this page.</p>
+         */
         @JsonSetter(value = "items", nulls = Nulls.SKIP)
         public Builder items(List<CommentRule> items) {
             this.items.clear();
@@ -123,6 +132,9 @@ public final class CommentRulePage {
             return this;
         }
 
+        /**
+         * <p>Pass it as <code>cursor</code> for the next page. Null on the last one.</p>
+         */
         @JsonSetter(value = "nextCursor", nulls = Nulls.SKIP)
         public Builder nextCursor(Optional<String> nextCursor) {
             this.nextCursor = nextCursor;

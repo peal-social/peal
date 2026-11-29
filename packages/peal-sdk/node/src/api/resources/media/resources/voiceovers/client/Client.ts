@@ -46,7 +46,8 @@ export class VoiceoversClient {
      *
      * @example
      *     await client.media.voiceovers.create({
-     *         text: "text"
+     *         text: "Our winter menu is here: three new drinks, all week long.",
+     *         voice: "example-voice"
      *     })
      */
     public create(request: Peal.media.VoiceoverRequest, requestOptions?: VoiceoversClient.RequestOptions): core.HttpResponsePromise<Peal.Media> {

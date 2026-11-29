@@ -60,16 +60,25 @@ public final class ArticleInput {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The article's body.
+     */
     @JsonProperty("body")
     public ArticleBody getBody() {
         return body;
     }
 
+    /**
+     * @return The categories' names, as the site shows them: 20 at most, of 200 characters each. The site finds each whatever its case, or makes it (a category, when the account may manage them).
+     */
     @JsonProperty("categories")
     public Optional<List<String>> getCategories() {
         return categories;
     }
 
+    /**
+     * @return The id of an image of the workspace's library, the post's featured image on the site. Null or left out, none.
+     */
     @JsonIgnore
     public Optional<String> getCoverMediaId() {
         if (coverMediaId == null) {
@@ -78,6 +87,9 @@ public final class ArticleInput {
         return coverMediaId;
     }
 
+    /**
+     * @return A short summary the site shows with the post, as plain text, 1000 characters at most. Null or left out, none.
+     */
     @JsonIgnore
     public Optional<String> getExcerpt() {
         if (excerpt == null) {
@@ -86,16 +98,25 @@ public final class ArticleInput {
         return excerpt;
     }
 
+    /**
+     * @return What the site makes of the article when Peal sends it. <code>publish</code> when left out.
+     */
     @JsonProperty("siteStatus")
     public Optional<ArticleSiteStatus> getSiteStatus() {
         return siteStatus;
     }
 
+    /**
+     * @return The tags' names, as the site shows them: 20 at most, of 200 characters each, within what the site takes. The site finds each whatever its case, or makes it.
+     */
     @JsonProperty("tags")
     public Optional<List<String>> getTags() {
         return tags;
     }
 
+    /**
+     * @return The article's title, as plain text, 500 characters at most, or fewer when the site takes fewer. It may be blank while a draft.
+     */
     @JsonProperty("title")
     public String getTitle() {
         return title;
@@ -150,12 +171,18 @@ public final class ArticleInput {
     }
 
     public interface BodyStage {
+        /**
+         * <p>The article's body.</p>
+         */
         TitleStage body(@NotNull ArticleBody body);
 
         Builder from(ArticleInput other);
     }
 
     public interface TitleStage {
+        /**
+         * <p>The article's title, as plain text, 500 characters at most, or fewer when the site takes fewer. It may be blank while a draft.</p>
+         */
         _FinalStage title(@NotNull String title);
     }
 
@@ -166,26 +193,41 @@ public final class ArticleInput {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The categories' names, as the site shows them: 20 at most, of 200 characters each. The site finds each whatever its case, or makes it (a category, when the account may manage them).</p>
+         */
         _FinalStage categories(Optional<List<String>> categories);
 
         _FinalStage categories(List<String> categories);
 
+        /**
+         * <p>The id of an image of the workspace's library, the post's featured image on the site. Null or left out, none.</p>
+         */
         _FinalStage coverMediaId(Optional<String> coverMediaId);
 
         _FinalStage coverMediaId(String coverMediaId);
 
         _FinalStage coverMediaId(Nullable<String> coverMediaId);
 
+        /**
+         * <p>A short summary the site shows with the post, as plain text, 1000 characters at most. Null or left out, none.</p>
+         */
         _FinalStage excerpt(Optional<String> excerpt);
 
         _FinalStage excerpt(String excerpt);
 
         _FinalStage excerpt(Nullable<String> excerpt);
 
+        /**
+         * <p>What the site makes of the article when Peal sends it. <code>publish</code> when left out.</p>
+         */
         _FinalStage siteStatus(Optional<ArticleSiteStatus> siteStatus);
 
         _FinalStage siteStatus(ArticleSiteStatus siteStatus);
 
+        /**
+         * <p>The tags' names, as the site shows them: 20 at most, of 200 characters each, within what the site takes. The site finds each whatever its case, or makes it.</p>
+         */
         _FinalStage tags(Optional<List<String>> tags);
 
         _FinalStage tags(List<String> tags);
@@ -223,6 +265,10 @@ public final class ArticleInput {
             return this;
         }
 
+        /**
+         * <p>The article's body.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("body")
         public TitleStage body(@NotNull ArticleBody body) {
@@ -230,6 +276,10 @@ public final class ArticleInput {
             return this;
         }
 
+        /**
+         * <p>The article's title, as plain text, 500 characters at most, or fewer when the site takes fewer. It may be blank while a draft.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("title")
         public _FinalStage title(@NotNull String title) {
@@ -237,12 +287,19 @@ public final class ArticleInput {
             return this;
         }
 
+        /**
+         * <p>The tags' names, as the site shows them: 20 at most, of 200 characters each, within what the site takes. The site finds each whatever its case, or makes it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage tags(List<String> tags) {
             this.tags = Optional.ofNullable(tags);
             return this;
         }
 
+        /**
+         * <p>The tags' names, as the site shows them: 20 at most, of 200 characters each, within what the site takes. The site finds each whatever its case, or makes it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "tags", nulls = Nulls.SKIP)
         public _FinalStage tags(Optional<List<String>> tags) {
@@ -250,12 +307,19 @@ public final class ArticleInput {
             return this;
         }
 
+        /**
+         * <p>What the site makes of the article when Peal sends it. <code>publish</code> when left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage siteStatus(ArticleSiteStatus siteStatus) {
             this.siteStatus = Optional.ofNullable(siteStatus);
             return this;
         }
 
+        /**
+         * <p>What the site makes of the article when Peal sends it. <code>publish</code> when left out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "siteStatus", nulls = Nulls.SKIP)
         public _FinalStage siteStatus(Optional<ArticleSiteStatus> siteStatus) {
@@ -263,6 +327,10 @@ public final class ArticleInput {
             return this;
         }
 
+        /**
+         * <p>A short summary the site shows with the post, as plain text, 1000 characters at most. Null or left out, none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage excerpt(Nullable<String> excerpt) {
             if (excerpt.isNull()) {
@@ -275,12 +343,19 @@ public final class ArticleInput {
             return this;
         }
 
+        /**
+         * <p>A short summary the site shows with the post, as plain text, 1000 characters at most. Null or left out, none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage excerpt(String excerpt) {
             this.excerpt = Optional.ofNullable(excerpt);
             return this;
         }
 
+        /**
+         * <p>A short summary the site shows with the post, as plain text, 1000 characters at most. Null or left out, none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "excerpt", nulls = Nulls.SKIP)
         public _FinalStage excerpt(Optional<String> excerpt) {
@@ -288,6 +363,10 @@ public final class ArticleInput {
             return this;
         }
 
+        /**
+         * <p>The id of an image of the workspace's library, the post's featured image on the site. Null or left out, none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage coverMediaId(Nullable<String> coverMediaId) {
             if (coverMediaId.isNull()) {
@@ -300,12 +379,19 @@ public final class ArticleInput {
             return this;
         }
 
+        /**
+         * <p>The id of an image of the workspace's library, the post's featured image on the site. Null or left out, none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage coverMediaId(String coverMediaId) {
             this.coverMediaId = Optional.ofNullable(coverMediaId);
             return this;
         }
 
+        /**
+         * <p>The id of an image of the workspace's library, the post's featured image on the site. Null or left out, none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "coverMediaId", nulls = Nulls.SKIP)
         public _FinalStage coverMediaId(Optional<String> coverMediaId) {
@@ -313,12 +399,19 @@ public final class ArticleInput {
             return this;
         }
 
+        /**
+         * <p>The categories' names, as the site shows them: 20 at most, of 200 characters each. The site finds each whatever its case, or makes it (a category, when the account may manage them).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage categories(List<String> categories) {
             this.categories = Optional.ofNullable(categories);
             return this;
         }
 
+        /**
+         * <p>The categories' names, as the site shows them: 20 at most, of 200 characters each. The site finds each whatever its case, or makes it (a category, when the account may manage them).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "categories", nulls = Nulls.SKIP)
         public _FinalStage categories(Optional<List<String>> categories) {

@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A page of the workspace's articles, newest first.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct ArticlePage {
+    /// The page's articles, newest first.
     #[serde(default)]
     pub items: Vec<Article>,
+    /// The cursor of the next page, to pass as `cursor`. Null on the last page.
     #[serde(rename = "nextCursor")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,

@@ -20,13 +20,20 @@ var (
 )
 
 type NewConnectLink struct {
-	ChannelID      *string                      `json:"channelId,omitempty" url:"-"`
-	Connection     *pealsdkgo.ChannelConnection `json:"connection,omitempty" url:"-"`
-	ExpiresInHours *int                         `json:"expiresInHours,omitempty" url:"-"`
-	Locale         *pealsdkgo.ConnectLinkLocale `json:"locale,omitempty" url:"-"`
-	Platform       *pealsdkgo.Platform          `json:"platform,omitempty" url:"-"`
-	Platforms      []pealsdkgo.Platform         `json:"platforms,omitempty" url:"-"`
-	ReturnURL      *string                      `json:"returnUrl,omitempty" url:"-"`
+	// The id of a channel to reconnect, as `channels.list` answers it, instead of connecting a new account: only a sign-in to the channel's own account goes through.
+	ChannelID *string `json:"channelId,omitempty" url:"-"`
+	// The way in, on the platforms that have several: for Instagram, Instagram Login or Facebook Login; for LinkedIn, the member's profile or the company pages they manage. Left out, the server's first. With several platforms, it applies to the one it belongs to.
+	Connection *pealsdkgo.ChannelConnection `json:"connection,omitempty" url:"-"`
+	// How long the link works, in hours, from 1 to 720. 168 when left out.
+	ExpiresInHours *int `json:"expiresInHours,omitempty" url:"-"`
+	// The language the hosted page opens in. Left out, the visitor's own.
+	Locale *pealsdkgo.ConnectLinkLocale `json:"locale,omitempty" url:"-"`
+	// The platform the link connects. Give it or `platforms`, never both.
+	Platform *pealsdkgo.Platform `json:"platform,omitempty" url:"-"`
+	// Several platforms the link connects, each once, in the order its page offers them. Give it or `platform`, never both; only one with `channelId`.
+	Platforms []pealsdkgo.Platform `json:"platforms,omitempty" url:"-"`
+	// Where the hosted page sends people once done, 2048 characters at most. Its origin must be one the workspace's partner account registered.
+	ReturnURL *string `json:"returnUrl,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -116,6 +123,7 @@ var (
 )
 
 type GetConnectLinksRequest struct {
+	// The connect link's id, as `channels.connectLinks.create` answers it.
 	LinkID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -143,6 +151,7 @@ var (
 )
 
 type RevokeConnectLinksRequest struct {
+	// The connect link's id, as `channels.connectLinks.create` answers it.
 	LinkID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

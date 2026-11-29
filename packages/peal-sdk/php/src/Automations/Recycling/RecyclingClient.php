@@ -127,11 +127,17 @@ class RecyclingClient
      * ```php
      * $client->automations->recycling->create(
      *     new NewRecyclingRule([
+     *         'count' => 6,
      *         'every' => new RecyclingInterval([
-     *             'count' => 1,
-     *             'unit' => RecyclingUnit::Days->value,
+     *             'count' => 2,
+     *             'unit' => RecyclingUnit::Weeks->value,
      *         ]),
-     *         'postId' => 'postId',
+     *         'postId' => '019a6c55-0f1a-7d2b-e4f5-0a6b2c7d9e74',
+     *         'variants' => [
+     *             new RecyclingVariant([
+     *                 'text' => 'Open all summer, as before.',
+     *             ]),
+     *         ],
      *     ]),
      * );
      * ```
@@ -193,7 +199,7 @@ class RecyclingClient
      * );
      * ```
      *
-     * @param string $ruleId
+     * @param string $ruleId The recycling rule's id, as `automations.recycling.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -248,7 +254,7 @@ class RecyclingClient
      * );
      * ```
      *
-     * @param string $ruleId
+     * @param string $ruleId The recycling rule's id, as `automations.recycling.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -293,11 +299,13 @@ class RecyclingClient
      * ```php
      * $client->automations->recycling->update(
      *     'ruleId',
-     *     new RecyclingRuleChange([]),
+     *     new RecyclingRuleChange([
+     *         'until' => new DateTime('2027-03-31'),
+     *     ]),
      * );
      * ```
      *
-     * @param string $ruleId
+     * @param string $ruleId The recycling rule's id, as `automations.recycling.list` answers it.
      * @param RecyclingRuleChange $request
      * @param ?array{
      *   baseUrl?: string,
@@ -352,11 +360,17 @@ class RecyclingClient
      * ```php
      * $client->automations->recycling->resume(
      *     'ruleId',
-     *     new RecyclingResume([]),
+     *     new RecyclingResume([
+     *         'variants' => [
+     *             new RecyclingVariant([
+     *                 'text' => 'Back for the spring, at the same address.',
+     *             ]),
+     *         ],
+     *     ]),
      * );
      * ```
      *
-     * @param string $ruleId
+     * @param string $ruleId The recycling rule's id, as `automations.recycling.list` answers it.
      * @param RecyclingResume $request
      * @param ?array{
      *   baseUrl?: string,

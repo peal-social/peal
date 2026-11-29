@@ -11,6 +11,7 @@ var (
 )
 
 type GetCapabilitiesRequest struct {
+	// The channel's id, as `channels.list` answers it.
 	ChannelID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

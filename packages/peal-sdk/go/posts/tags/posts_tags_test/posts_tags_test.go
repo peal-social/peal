@@ -112,8 +112,8 @@ func TestPostsTagsCreateWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &peal.TagDetails{
-		Colour: peal.TagColourGray,
-		Name:   "name",
+		Colour: peal.TagColourTeal,
+		Name:   "Product launch",
 	}
 	_, invocationErr := client.Posts.Tags.Create(
 		context.TODO(),
@@ -167,8 +167,8 @@ func TestPostsTagsUpdateWithWireMock(
 	request := &posts.UpdateTagsRequest{
 		TagID: "tagId",
 		Body: &peal.TagDetails{
-			Colour: peal.TagColourGray,
-			Name:   "name",
+			Colour: peal.TagColourTeal,
+			Name:   "Product launch",
 		},
 	}
 	_, invocationErr := client.Posts.Tags.Update(

@@ -40,6 +40,7 @@ class RawLookupsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -147,20 +148,28 @@ class RawLookupsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         name : str
+            The lookup's name, as `channels.lookups.list` answers it.
 
         board_id : typing.Optional[str]
+            The id of the Pinterest board whose sections are listed, as `pinterestBoards` answers it: digits. `pinterestBoardSections` needs it.
 
         cursor : typing.Optional[str]
+            The page to read, as the page before named it in `nextCursor`. 512 characters at most. Left out, the first page.
 
         language : typing.Optional[str]
+            The language titles come in, as a BCP 47 tag such as "fr" or "pt-BR".
 
         limit : typing.Optional[int]
+            How many items a page holds, from 1 to 50. 25 when left out.
 
         region_code : typing.Optional[str]
+            A country, as two capital letters (ISO 3166-1 alpha-2). "US" when left out.
 
         vanity_name : typing.Optional[str]
+            The name in a LinkedIn page's address (linkedin.com/company/<name>): 1 to 100 characters, without spaces, /, ? or #.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -168,7 +177,7 @@ class RawLookupsClient:
         Returns
         -------
         HttpResponse[LookupResult]
-            LookupResult
+            A page of what a lookup answered, tagged by the lookup's name. A lookup that reads one thing, as `tiktokCreator`, answers it as the only item.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -311,6 +320,7 @@ class AsyncRawLookupsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -418,20 +428,28 @@ class AsyncRawLookupsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         name : str
+            The lookup's name, as `channels.lookups.list` answers it.
 
         board_id : typing.Optional[str]
+            The id of the Pinterest board whose sections are listed, as `pinterestBoards` answers it: digits. `pinterestBoardSections` needs it.
 
         cursor : typing.Optional[str]
+            The page to read, as the page before named it in `nextCursor`. 512 characters at most. Left out, the first page.
 
         language : typing.Optional[str]
+            The language titles come in, as a BCP 47 tag such as "fr" or "pt-BR".
 
         limit : typing.Optional[int]
+            How many items a page holds, from 1 to 50. 25 when left out.
 
         region_code : typing.Optional[str]
+            A country, as two capital letters (ISO 3166-1 alpha-2). "US" when left out.
 
         vanity_name : typing.Optional[str]
+            The name in a LinkedIn page's address (linkedin.com/company/<name>): 1 to 100 characters, without spaces, /, ? or #.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -439,7 +457,7 @@ class AsyncRawLookupsClient:
         Returns
         -------
         AsyncHttpResponse[LookupResult]
-            LookupResult
+            A page of what a lookup answered, tagged by the lookup's name. A lookup that reads one thing, as `tiktokCreator`, answers it as the only item.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}

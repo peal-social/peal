@@ -7,9 +7,14 @@ import * as Peal from "../../../../../../index.js";
  *     {}
  */
 export interface ListThreadsCommentsRequest {
+    /** Lists only the threads of this channel. */
     channelId?: string;
+    /** The `nextCursor` of the previous page, for the next one. Left out, the first page. */
     cursor?: string;
+    /** How many threads to answer, from 1 to 100. 30 when left out. */
     limit?: string;
+    /** Lists only the threads of this post. */
     postId?: string;
+    /** `true` lists only the threads with a comment waiting for an answer. */
     unanswered?: Peal.inbox.ListThreadsCommentsRequestUnanswered;
 }

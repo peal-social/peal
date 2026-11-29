@@ -14,12 +14,21 @@ public record ThreadsOptions : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The https address Threads previews under a post of text alone, 2048 characters at most. Refused on a post with media.
+    /// </summary>
     [JsonPropertyName("linkAttachment")]
     public string? LinkAttachment { get; set; }
 
+    /// <summary>
+    /// Who may reply to the post. `everyone` when left out.
+    /// </summary>
     [JsonPropertyName("replyControl")]
     public ThreadsReplyControl? ReplyControl { get; set; }
 
+    /// <summary>
+    /// The post's one topic: 50 characters at most, without "." or "&amp;".
+    /// </summary>
     [JsonPropertyName("topicTag")]
     public string? TopicTag { get; set; }
 

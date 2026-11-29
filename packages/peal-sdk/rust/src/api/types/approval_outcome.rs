@@ -1,8 +1,11 @@
 pub use crate::prelude::*;
 
+/// What approving a post did: the post is scheduled, or, when `late`, back to draft and still approved.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct ApprovalOutcome {
+    /// The approval request, now `approved`.
     pub approval: ApprovalRequest,
+    /// Whether the approval came after the time asked for, by more than a minute. When true, nothing was published: the post is back to draft, still approved, for a member to give it a new time.
     #[serde(default)]
     pub late: bool,
 }

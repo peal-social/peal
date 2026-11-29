@@ -1,26 +1,35 @@
 pub use crate::prelude::*;
 
+/// A draft as a member writes it: what it says, the channels it is for so far, and the options it has on some of them. Its text, media and options are checked against each platform's rules when it is scheduled.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct PostDraft {
+    /// The ids of the channels it is for so far, as `channels.list` answers them. May be empty.
     #[serde(rename = "channelIds")]
     #[serde(default)]
     pub channel_ids: Vec<String>,
+    /// The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
     #[serde(rename = "channelSets")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_sets: Option<Vec<String>>,
+    /// What it says.
     #[serde(default)]
     pub content: PostContent,
+    /// True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
     #[serde(rename = "defaultSignatures")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_signatures: Option<bool>,
+    /// The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options. Left out, none: an update replaces them all.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<ChannelOptions>>,
+    /// True to send its links shortened, where the server has short links (`links.status`): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, a new draft takes the workspace's default (`byDefault`) when it is made, and keeps it; an update keeps the draft's own.
     #[serde(rename = "shortenLinks")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shorten_links: Option<bool>,
+    /// The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
     #[serde(rename = "signatureId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub signature_id: Option<String>,
+    /// The ids of the workspace's tags to file it under, 10 at most, each once. Left out, a new draft has none and an update keeps those the draft has.
     #[serde(rename = "tagIds")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tag_ids: Option<Vec<String>>,

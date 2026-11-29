@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # How many of something a post holds, and the most its platform takes.
     class LimitedCount < Internal::Types::Model
       field :count, -> { Integer }, optional: false, nullable: false
 

@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What asking to unpublish a whole post made: a change on each channel where it can be, and why not on the others.
     class PostUnpublish < Internal::Types::Model
       field :changes, -> { Internal::Types::Array[Peal::Types::LivePostChange] }, optional: false, nullable: false
 

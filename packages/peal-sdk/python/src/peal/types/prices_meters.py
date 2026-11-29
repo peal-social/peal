@@ -10,19 +10,58 @@ from .unit_price import UnitPrice
 
 
 class PricesMeters(UniversalBaseModel):
+    """
+    The price of each unit past a meter's allowance.
+    """
+
     assistant_images: typing_extensions.Annotated[
-        UnitPrice, FieldMetadata(alias="assistantImages"), pydantic.Field(alias="assistantImages")
+        UnitPrice,
+        FieldMetadata(alias="assistantImages"),
+        pydantic.Field(
+            alias="assistantImages", description="The price of the writing assistant's images past the allowance."
+        ),
     ]
+    """
+    The price of the writing assistant's images past the allowance.
+    """
+
     assistant_requests: typing_extensions.Annotated[
-        UnitPrice, FieldMetadata(alias="assistantRequests"), pydantic.Field(alias="assistantRequests")
+        UnitPrice,
+        FieldMetadata(alias="assistantRequests"),
+        pydantic.Field(
+            alias="assistantRequests", description="The price of the writing assistant's requests past the allowance."
+        ),
     ]
+    """
+    The price of the writing assistant's requests past the allowance.
+    """
+
     managed_ads: typing_extensions.Annotated[
-        UnitPrice, FieldMetadata(alias="managedAds"), pydantic.Field(alias="managedAds")
+        UnitPrice,
+        FieldMetadata(alias="managedAds"),
+        pydantic.Field(alias="managedAds", description="The price of managed ads past the allowance."),
     ]
+    """
+    The price of managed ads past the allowance.
+    """
+
     outbound_messages: typing_extensions.Annotated[
-        UnitPrice, FieldMetadata(alias="outboundMessages"), pydantic.Field(alias="outboundMessages")
+        UnitPrice,
+        FieldMetadata(alias="outboundMessages"),
+        pydantic.Field(alias="outboundMessages", description="The price of inbox messages sent past the allowance."),
     ]
-    x_api: typing_extensions.Annotated[UnitPrice, FieldMetadata(alias="xApi"), pydantic.Field(alias="xApi")]
+    """
+    The price of inbox messages sent past the allowance.
+    """
+
+    x_api: typing_extensions.Annotated[
+        UnitPrice,
+        FieldMetadata(alias="xApi"),
+        pydantic.Field(alias="xApi", description="The price of X's API calls past the allowance."),
+    ]
+    """
+    The price of X's API calls past the allowance.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

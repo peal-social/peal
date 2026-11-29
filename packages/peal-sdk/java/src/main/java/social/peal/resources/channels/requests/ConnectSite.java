@@ -43,21 +43,33 @@ public final class ConnectSite {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The site's address as a visitor types it: its home page, on HTTPS. 2048 characters at most.
+     */
     @JsonProperty("address")
     public String getAddress() {
         return address;
     }
 
+    /**
+     * @return An application password made for Peal on the user's profile page, 200 characters at most. Peal keeps it encrypted and never shows it again.
+     */
     @JsonProperty("applicationPassword")
     public String getApplicationPassword() {
         return applicationPassword;
     }
 
+    /**
+     * @return The kind of website: <code>wordpress</code>.
+     */
     @JsonProperty("platform")
     public SitePlatform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return The login name of the user Peal publishes as, 200 characters at most.
+     */
     @JsonProperty("userName")
     public String getUserName() {
         return userName;
@@ -96,20 +108,32 @@ public final class ConnectSite {
     }
 
     public interface AddressStage {
+        /**
+         * <p>The site's address as a visitor types it: its home page, on HTTPS. 2048 characters at most.</p>
+         */
         ApplicationPasswordStage address(@NotNull String address);
 
         Builder from(ConnectSite other);
     }
 
     public interface ApplicationPasswordStage {
+        /**
+         * <p>An application password made for Peal on the user's profile page, 200 characters at most. Peal keeps it encrypted and never shows it again.</p>
+         */
         PlatformStage applicationPassword(@NotNull String applicationPassword);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The kind of website: <code>wordpress</code>.</p>
+         */
         UserNameStage platform(@NotNull SitePlatform platform);
     }
 
     public interface UserNameStage {
+        /**
+         * <p>The login name of the user Peal publishes as, 200 characters at most.</p>
+         */
         _FinalStage userName(@NotNull String userName);
     }
 
@@ -145,6 +169,10 @@ public final class ConnectSite {
             return this;
         }
 
+        /**
+         * <p>The site's address as a visitor types it: its home page, on HTTPS. 2048 characters at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("address")
         public ApplicationPasswordStage address(@NotNull String address) {
@@ -152,6 +180,10 @@ public final class ConnectSite {
             return this;
         }
 
+        /**
+         * <p>An application password made for Peal on the user's profile page, 200 characters at most. Peal keeps it encrypted and never shows it again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("applicationPassword")
         public PlatformStage applicationPassword(@NotNull String applicationPassword) {
@@ -160,6 +192,10 @@ public final class ConnectSite {
             return this;
         }
 
+        /**
+         * <p>The kind of website: <code>wordpress</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public UserNameStage platform(@NotNull SitePlatform platform) {
@@ -167,6 +203,10 @@ public final class ConnectSite {
             return this;
         }
 
+        /**
+         * <p>The login name of the user Peal publishes as, 200 characters at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("userName")
         public _FinalStage userName(@NotNull String userName) {

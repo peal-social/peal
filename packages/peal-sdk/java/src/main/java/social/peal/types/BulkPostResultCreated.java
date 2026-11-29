@@ -34,16 +34,25 @@ public final class BulkPostResultCreated {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The post's place in the request, from 0.
+     */
     @JsonProperty("index")
     public int getIndex() {
         return index;
     }
 
+    /**
+     * @return The post made.
+     */
     @JsonProperty("post")
     public Post getPost() {
         return post;
     }
 
+    /**
+     * @return True when its idempotency key answered a post an earlier request made, as that post now stands.
+     */
     @JsonProperty("replayed")
     public boolean getReplayed() {
         return replayed;
@@ -79,16 +88,25 @@ public final class BulkPostResultCreated {
     }
 
     public interface IndexStage {
+        /**
+         * <p>The post's place in the request, from 0.</p>
+         */
         PostStage index(int index);
 
         Builder from(BulkPostResultCreated other);
     }
 
     public interface PostStage {
+        /**
+         * <p>The post made.</p>
+         */
         ReplayedStage post(@NotNull Post post);
     }
 
     public interface ReplayedStage {
+        /**
+         * <p>True when its idempotency key answered a post an earlier request made, as that post now stands.</p>
+         */
         _FinalStage replayed(boolean replayed);
     }
 
@@ -120,6 +138,10 @@ public final class BulkPostResultCreated {
             return this;
         }
 
+        /**
+         * <p>The post's place in the request, from 0.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("index")
         public PostStage index(int index) {
@@ -127,6 +149,10 @@ public final class BulkPostResultCreated {
             return this;
         }
 
+        /**
+         * <p>The post made.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("post")
         public ReplayedStage post(@NotNull Post post) {
@@ -134,6 +160,10 @@ public final class BulkPostResultCreated {
             return this;
         }
 
+        /**
+         * <p>True when its idempotency key answered a post an earlier request made, as that post now stands.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("replayed")
         public _FinalStage replayed(boolean replayed) {

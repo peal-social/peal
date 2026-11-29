@@ -26,7 +26,7 @@ public class SetTextProviderTest : BaseMockServerTest
               "kind": "anthropic",
               "model": "model",
               "provider": "anthropic",
-              "updatedAt": "updatedAt"
+              "updatedAt": "2024-01-15T09:30:00.000Z"
             }
             """;
 
@@ -64,19 +64,23 @@ public class SetTextProviderTest : BaseMockServerTest
     {
         const string requestJson = """
             {
-              "model": "model"
+              "apiKey": "sk-synthetic-text-key",
+              "baseUrl": "https://text.example.com/v1",
+              "kind": "openai-compatible",
+              "model": "example-text-model",
+              "provider": "openai-compatible"
             }
             """;
 
         const string mockResponse = """
             {
-              "baseUrl": "baseUrl",
+              "baseUrl": "https://text.example.com/v1",
               "keySet": true,
-              "keyUnreadable": true,
-              "kind": "anthropic",
-              "model": "model",
-              "provider": "anthropic",
-              "updatedAt": "updatedAt"
+              "keyUnreadable": false,
+              "kind": "openai-compatible",
+              "model": "example-text-model",
+              "provider": "openai-compatible",
+              "updatedAt": "2026-11-02T16:45:00.000Z"
             }
             """;
 
@@ -97,7 +101,14 @@ public class SetTextProviderTest : BaseMockServerTest
             );
 
         var response = await Client.Assistant.SetTextProviderAsync(
-            new TextProviderChange { Model = "model" }
+            new TextProviderChange
+            {
+                ApiKey = "sk-synthetic-text-key",
+                BaseUrl = "https://text.example.com/v1",
+                Kind = TextProviderKind.OpenaiCompatible,
+                Model = "example-text-model",
+                Provider = AiProvider.OpenaiCompatible,
+            }
         );
         JsonAssert.AreEqual(response, mockResponse);
     }

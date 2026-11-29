@@ -8,6 +8,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// One thing that keeps an article from going out; a refusal lists them all at once. `titleMissing`: the title is blank. `titleTooLong`: longer than the site takes (`maximum`). `bodyMissing`: the body holds no text and no image. `bodyInvalid`: the body holds something the editor's document does not. `excerptTooLong`: longer than `maximum`. `tooManyTerms`: more tags or categories than the site takes (`field`, `maximum`). `termInvalid`: a tag or category name is blank, too long, or one the site does not take. `siteTimeInPast`: with `siteStatus` `future`, the time must be ahead. `siteStatusNotTaken`: the site does not take that `siteStatus` (send it at the time with `publish` instead). `timeInPast`: the time asked for has passed. `coverNotImage`: the cover is not an image. `approvalRequired`: the workspace's posts need an approval, which articles cannot have yet.
+/// </summary>
 [JsonConverter(typeof(ArticleViolation.JsonConverter))]
 [Serializable]
 public record ArticleViolation

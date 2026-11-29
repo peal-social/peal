@@ -74,7 +74,7 @@ public partial interface IMediaClient
     );
 
     /// <summary>
-    /// Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+    /// Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
     /// </summary>
     WithRawResponseTask<MediaUsage> UsageAsync(
         UsageMediaRequest request,

@@ -50,21 +50,33 @@ public final class PaidTotals {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Clicks on the ads, as the network counts them.
+     */
     @JsonProperty("clicks")
     public long getClicks() {
         return clicks;
     }
 
+    /**
+     * @return How many times the ads were shown.
+     */
     @JsonProperty("impressions")
     public long getImpressions() {
         return impressions;
     }
 
+    /**
+     * @return The sum of each day's reach, the people who saw the ads that day: someone seen on several days counts on each. 0 where the account's <code>capabilities.reach</code> is false.
+     */
     @JsonProperty("reach")
     public long getReach() {
         return reach;
     }
 
+    /**
+     * @return Reactions, comments and shares the network counts on the promoted post. Null when it reported none, which is not zero, and where the account's <code>capabilities.results</code> is false.
+     */
     @JsonIgnore
     public Optional<Long> getResults() {
         if (results == null) {
@@ -74,7 +86,7 @@ public final class PaidTotals {
     }
 
     /**
-     * @return An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.
+     * @return What the ads spent, in the ad account's currency's minor units.
      */
     @JsonProperty("spend")
     public long getSpend() {
@@ -121,22 +133,31 @@ public final class PaidTotals {
     }
 
     public interface ClicksStage {
+        /**
+         * <p>Clicks on the ads, as the network counts them.</p>
+         */
         ImpressionsStage clicks(long clicks);
 
         Builder from(PaidTotals other);
     }
 
     public interface ImpressionsStage {
+        /**
+         * <p>How many times the ads were shown.</p>
+         */
         ReachStage impressions(long impressions);
     }
 
     public interface ReachStage {
+        /**
+         * <p>The sum of each day's reach, the people who saw the ads that day: someone seen on several days counts on each. 0 where the account's <code>capabilities.reach</code> is false.</p>
+         */
         SpendStage reach(long reach);
     }
 
     public interface SpendStage {
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>What the ads spent, in the ad account's currency's minor units.</p>
          */
         _FinalStage spend(long spend);
     }
@@ -148,6 +169,9 @@ public final class PaidTotals {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Reactions, comments and shares the network counts on the promoted post. Null when it reported none, which is not zero, and where the account's <code>capabilities.results</code> is false.</p>
+         */
         _FinalStage results(Optional<Long> results);
 
         _FinalStage results(Long results);
@@ -181,6 +205,10 @@ public final class PaidTotals {
             return this;
         }
 
+        /**
+         * <p>Clicks on the ads, as the network counts them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("clicks")
         public ImpressionsStage clicks(long clicks) {
@@ -188,6 +216,10 @@ public final class PaidTotals {
             return this;
         }
 
+        /**
+         * <p>How many times the ads were shown.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("impressions")
         public ReachStage impressions(long impressions) {
@@ -195,6 +227,10 @@ public final class PaidTotals {
             return this;
         }
 
+        /**
+         * <p>The sum of each day's reach, the people who saw the ads that day: someone seen on several days counts on each. 0 where the account's <code>capabilities.reach</code> is false.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reach")
         public SpendStage reach(long reach) {
@@ -203,7 +239,7 @@ public final class PaidTotals {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>What the ads spent, in the ad account's currency's minor units.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -213,6 +249,10 @@ public final class PaidTotals {
             return this;
         }
 
+        /**
+         * <p>Reactions, comments and shares the network counts on the promoted post. Null when it reported none, which is not zero, and where the account's <code>capabilities.results</code> is false.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage results(Nullable<Long> results) {
             if (results.isNull()) {
@@ -225,12 +265,19 @@ public final class PaidTotals {
             return this;
         }
 
+        /**
+         * <p>Reactions, comments and shares the network counts on the promoted post. Null when it reported none, which is not zero, and where the account's <code>capabilities.results</code> is false.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage results(Long results) {
             this.results = Optional.ofNullable(results);
             return this;
         }
 
+        /**
+         * <p>Reactions, comments and shares the network counts on the promoted post. Null when it reported none, which is not zero, and where the account's <code>capabilities.results</code> is false.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "results", nulls = Nulls.SKIP)
         public _FinalStage results(Optional<Long> results) {

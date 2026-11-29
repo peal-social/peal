@@ -17,6 +17,11 @@ impl CommentsClient {
     ///
     /// # Arguments
     ///
+    /// * `channel_id` - Lists only the threads of this channel.
+    /// * `cursor` - The `nextCursor` of the previous page, for the next one. Left out, the first page.
+    /// * `limit` - How many threads to answer, from 1 to 100. 30 when left out.
+    /// * `post_id` - Lists only the threads of this post.
+    /// * `unanswered` - `true` lists only the threads with a comment waiting for an answer.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -80,6 +85,7 @@ impl CommentsClient {
     ///
     /// # Arguments
     ///
+    /// * `thread_id` - The id of the thread, as `inbox.comments.listThreads` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -132,6 +138,7 @@ impl CommentsClient {
     ///
     /// # Arguments
     ///
+    /// * `channel_id` - The id of the channel.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -184,6 +191,7 @@ impl CommentsClient {
     ///
     /// # Arguments
     ///
+    /// * `comment_id` - The id of the comment, as a thread's `comments` lists it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -208,7 +216,7 @@ impl CommentsClient {
     ///         .reply(
     ///             &"commentId".to_string(),
     ///             &NewInboxReply {
-    ///                 text: "text".to_string(),
+    ///                 text: "Yes, from Thursday morning.".to_string(),
     ///             },
     ///             None,
     ///         )
@@ -244,6 +252,7 @@ impl CommentsClient {
     ///
     /// # Arguments
     ///
+    /// * `comment_id` - The id of the comment, as a thread's `comments` lists it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -302,6 +311,7 @@ impl CommentsClient {
     ///
     /// # Arguments
     ///
+    /// * `comment_id` - The id of the comment, as a thread's `comments` lists it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -362,6 +372,7 @@ impl CommentsClient {
     ///
     /// # Arguments
     ///
+    /// * `reply_id` - The id of the reply, as a thread's `replies` lists it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -420,6 +431,7 @@ impl CommentsClient {
     ///
     /// # Arguments
     ///
+    /// * `reply_id` - The id of the reply, as a thread's `replies` lists it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

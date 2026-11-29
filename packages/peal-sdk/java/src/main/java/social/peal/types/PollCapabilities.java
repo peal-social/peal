@@ -51,11 +51,17 @@ public final class PollCapabilities {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The limit on each choice's text.
+     */
     @JsonProperty("choiceLimit")
     public TextLimit getChoiceLimit() {
         return choiceLimit;
     }
 
+    /**
+     * @return How long a poll may stay open, in minutes. Null when the platform decides, whatever the post asks.
+     */
     @JsonIgnore
     public Optional<PollCapabilitiesDurationMinutes> getDurationMinutes() {
         if (durationMinutes == null) {
@@ -64,16 +70,25 @@ public final class PollCapabilities {
         return durationMinutes;
     }
 
+    /**
+     * @return The most choices a poll offers.
+     */
     @JsonProperty("maxChoices")
     public int getMaxChoices() {
         return maxChoices;
     }
 
+    /**
+     * @return The fewest choices a poll offers.
+     */
     @JsonProperty("minChoices")
     public int getMinChoices() {
         return minChoices;
     }
 
+    /**
+     * @return Whether a poll may take several picks.
+     */
     @JsonProperty("multipleChoice")
     public boolean getMultipleChoice() {
         return multipleChoice;
@@ -120,20 +135,32 @@ public final class PollCapabilities {
     }
 
     public interface ChoiceLimitStage {
+        /**
+         * <p>The limit on each choice's text.</p>
+         */
         MaxChoicesStage choiceLimit(@NotNull TextLimit choiceLimit);
 
         Builder from(PollCapabilities other);
     }
 
     public interface MaxChoicesStage {
+        /**
+         * <p>The most choices a poll offers.</p>
+         */
         MinChoicesStage maxChoices(int maxChoices);
     }
 
     public interface MinChoicesStage {
+        /**
+         * <p>The fewest choices a poll offers.</p>
+         */
         MultipleChoiceStage minChoices(int minChoices);
     }
 
     public interface MultipleChoiceStage {
+        /**
+         * <p>Whether a poll may take several picks.</p>
+         */
         _FinalStage multipleChoice(boolean multipleChoice);
     }
 
@@ -144,6 +171,9 @@ public final class PollCapabilities {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>How long a poll may stay open, in minutes. Null when the platform decides, whatever the post asks.</p>
+         */
         _FinalStage durationMinutes(Optional<PollCapabilitiesDurationMinutes> durationMinutes);
 
         _FinalStage durationMinutes(PollCapabilitiesDurationMinutes durationMinutes);
@@ -178,6 +208,10 @@ public final class PollCapabilities {
             return this;
         }
 
+        /**
+         * <p>The limit on each choice's text.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("choiceLimit")
         public MaxChoicesStage choiceLimit(@NotNull TextLimit choiceLimit) {
@@ -185,6 +219,10 @@ public final class PollCapabilities {
             return this;
         }
 
+        /**
+         * <p>The most choices a poll offers.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maxChoices")
         public MinChoicesStage maxChoices(int maxChoices) {
@@ -192,6 +230,10 @@ public final class PollCapabilities {
             return this;
         }
 
+        /**
+         * <p>The fewest choices a poll offers.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("minChoices")
         public MultipleChoiceStage minChoices(int minChoices) {
@@ -199,6 +241,10 @@ public final class PollCapabilities {
             return this;
         }
 
+        /**
+         * <p>Whether a poll may take several picks.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("multipleChoice")
         public _FinalStage multipleChoice(boolean multipleChoice) {
@@ -206,6 +252,10 @@ public final class PollCapabilities {
             return this;
         }
 
+        /**
+         * <p>How long a poll may stay open, in minutes. Null when the platform decides, whatever the post asks.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage durationMinutes(Nullable<PollCapabilitiesDurationMinutes> durationMinutes) {
             if (durationMinutes.isNull()) {
@@ -218,12 +268,19 @@ public final class PollCapabilities {
             return this;
         }
 
+        /**
+         * <p>How long a poll may stay open, in minutes. Null when the platform decides, whatever the post asks.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage durationMinutes(PollCapabilitiesDurationMinutes durationMinutes) {
             this.durationMinutes = Optional.ofNullable(durationMinutes);
             return this;
         }
 
+        /**
+         * <p>How long a poll may stay open, in minutes. Null when the platform decides, whatever the post asks.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "durationMinutes", nulls = Nulls.SKIP)
         public _FinalStage durationMinutes(Optional<PollCapabilitiesDurationMinutes> durationMinutes) {

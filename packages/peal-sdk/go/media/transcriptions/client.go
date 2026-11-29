@@ -41,6 +41,9 @@ func NewClient(options *core.RequestOptions) *Client {
 //
 //	request := &media.TranscriptionRequest{
 //	    MediaID: "mediaId",
+//	    SaveAsDescription: peal.Bool(
+//	        true,
+//	    ),
 //	}
 //	_, err := client.Media.Transcriptions.Create(
 //	    context.TODO(),

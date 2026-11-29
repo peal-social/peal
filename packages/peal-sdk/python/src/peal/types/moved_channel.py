@@ -10,8 +10,26 @@ from .channel import Channel
 
 
 class MovedChannel(UniversalBaseModel):
-    channel: Channel
-    posts_left: typing_extensions.Annotated[int, FieldMetadata(alias="postsLeft"), pydantic.Field(alias="postsLeft")]
+    """
+    A channel moved, and what it left behind.
+    """
+
+    channel: Channel = pydantic.Field()
+    """
+    The channel in the workspace it went to, under its new id.
+    """
+
+    posts_left: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="postsLeft"),
+        pydantic.Field(
+            alias="postsLeft",
+            description="How many posts of the workspace it left still had it to go out on (awaiting approval, scheduled or being published). They fail there for this channel, as for a disconnected one, unless changed.",
+        ),
+    ]
+    """
+    How many posts of the workspace it left still had it to go out on (awaiting approval, scheduled or being published). They fail there for this channel, as for a disconnected one, unless changed.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

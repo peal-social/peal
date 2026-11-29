@@ -8,7 +8,14 @@ from .ai_capability_model import AiCapabilityModel
 
 
 class AiCapabilityModels(UniversalBaseModel):
-    models: typing.List[AiCapabilityModel]
+    """
+    What the workspace uses for each use, chosen or not.
+    """
+
+    models: typing.List[AiCapabilityModel] = pydantic.Field()
+    """
+    Every use, chosen or not, in the order `AiCapability` lists them.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

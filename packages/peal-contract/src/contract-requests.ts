@@ -7,6 +7,7 @@ import { BillingUnavailable } from "./billing-unavailable.ts";
 import { ContractRequestIntake } from "./contract-request-intake.ts";
 import { ContractRequestNotFound } from "./contract-request-not-found.ts";
 import { DesiredDayTooFar } from "./desired-day-too-far.ts";
+import { InstantSchema } from "./instant.ts";
 
 /**
  * What a customer asks of their contract: to cancel it, or, as a consumer
@@ -82,7 +83,7 @@ export type NewContractRequest = typeof NewContractRequestSchema.Type;
 
 /** That a request was received, and when: the moment that counts. */
 export const ContractRequestReceiptSchema = Schema.Struct({
-  receivedAt: Schema.DateTimeUtc,
+  receivedAt: InstantSchema,
 }).annotate({ identifier: "ContractRequestReceipt" });
 
 export type ContractRequestReceipt = typeof ContractRequestReceiptSchema.Type;
@@ -132,7 +133,7 @@ export type ContractRequestRefusal = typeof ContractRequestRefusalSchema.Type;
 /** A contract the address a link was sent to manages. */
 export const HeldContractSchema = Schema.Struct({
   // When the period paid for ends, or the trial.
-  periodEnd: Schema.NullOr(Schema.DateTimeUtc),
+  periodEnd: Schema.NullOr(InstantSchema),
   plan: PaidPlanSchema,
   trial: Schema.Boolean,
   workspaceId: Schema.String,
@@ -144,9 +145,9 @@ export type HeldContract = typeof HeldContractSchema.Type;
 /** What a link opens: the request, and the contracts it can apply to. */
 export const ContractRequestPreviewSchema = Schema.Struct({
   contracts: Schema.Array(HeldContractSchema),
-  desiredOn: Schema.NullOr(Schema.DateTimeUtc),
+  desiredOn: Schema.NullOr(InstantSchema),
   kind: ContractRequestKindSchema,
-  receivedAt: Schema.DateTimeUtc,
+  receivedAt: InstantSchema,
 }).annotate({ identifier: "ContractRequestPreview" });
 
 export type ContractRequestPreview = typeof ContractRequestPreviewSchema.Type;
@@ -154,9 +155,9 @@ export type ContractRequestPreview = typeof ContractRequestPreviewSchema.Type;
 /** What became of a request that was applied to a contract. */
 export const ContractRequestOutcomeSchema = Schema.Struct({
   // When the contract ends, once applied.
-  effectiveAt: Schema.NullOr(Schema.DateTimeUtc),
+  effectiveAt: Schema.NullOr(InstantSchema),
   kind: ContractRequestKindSchema,
-  receivedAt: Schema.DateTimeUtc,
+  receivedAt: InstantSchema,
   // What goes back to the customer.
   refunded: Schema.NullOr(MoneySchema),
   refusal: Schema.NullOr(ContractRequestRefusalSchema),

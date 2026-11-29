@@ -1,19 +1,25 @@
 pub use crate::prelude::*;
 
+/// A workspace's posts that need someone, counted.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct OverviewPosts {
+    /// How many posts wait for an approval.
     #[serde(rename = "awaitingApproval")]
     #[serde(default)]
     pub awaiting_approval: i64,
+    /// How many posts finished in the last 7 days with a channel that failed (the outcomes `failed` and `partiallyPublished`).
     #[serde(rename = "failedLast7Days")]
     #[serde(default)]
     pub failed_last7days: i64,
+    /// Whether the caller may approve the posts that wait.
     #[serde(rename = "mayApprove")]
     #[serde(default)]
     pub may_approve: bool,
+    /// How many posts go out in the next 7 days.
     #[serde(rename = "scheduledNext7Days")]
     #[serde(default)]
     pub scheduled_next7days: i64,
+    /// How many posts finished in the last 7 days with a channel that may have them live and must be checked (the outcome `unconfirmed`).
     #[serde(rename = "unconfirmedLast7Days")]
     #[serde(default)]
     pub unconfirmed_last7days: i64,

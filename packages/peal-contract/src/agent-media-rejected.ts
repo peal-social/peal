@@ -2,18 +2,18 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * A file attached to a message to the agent cannot be used: it is not one
- * of the workspace's media the person may read (`notFound`), or it is not
- * ready yet (`notReady`: still uploading, being checked, or refused).
- */
 export class AgentMediaRejected extends Schema.TaggedError<AgentMediaRejected>()(
   "AgentMediaRejected",
   {
     ...errorEnvelope,
-    // The attached file refused, as the message named it.
-    mediaId: Schema.String,
-    reason: Schema.Literals(["notFound", "notReady"]),
+    mediaId: Schema.String.annotateKey({
+      description:
+        "The id of the attached file refused, as the message named it.",
+    }),
+    reason: Schema.Literals(["notFound", "notReady"]).annotateKey({
+      description:
+        "`notFound`: the file is not one of the workspace's media you may read. `notReady`: it is still uploading, being checked, or was refused.",
+    }),
   },
   {
     description:

@@ -15,7 +15,7 @@ public class GetTest : BaseMockServerTest
             {
               "partner": {
                 "accentColor": "accentColor",
-                "createdAt": "createdAt",
+                "createdAt": "2024-01-15T09:30:00.000Z",
                 "id": "id",
                 "logoUrl": "logoUrl",
                 "name": "name",
@@ -30,12 +30,12 @@ public class GetTest : BaseMockServerTest
                 "days": [
                   {
                     "channels": 1,
-                    "day": "day",
+                    "day": "2023-01-15",
                     "workspaces": 1
                   },
                   {
                     "channels": 1,
-                    "day": "day",
+                    "day": "2023-01-15",
                     "workspaces": 1
                   }
                 ],
@@ -63,26 +63,26 @@ public class GetTest : BaseMockServerTest
         const string mockResponse = """
             {
               "partner": {
-                "accentColor": "accentColor",
-                "createdAt": "createdAt",
-                "id": "id",
-                "logoUrl": "logoUrl",
-                "name": "name",
+                "accentColor": "#1D4ED8",
+                "createdAt": "2026-10-01T08:00:00.000Z",
+                "id": "019a2b3c-4d5e-7f60-8a1b-2c3d4e5f6a7b",
+                "logoUrl": "https://assets.example.com/brightloop-logo.png",
+                "name": "Brightloop",
                 "returnOrigins": [
-                  "returnOrigins"
+                  "https://app.example.com"
                 ],
-                "workspaceId": "workspaceId"
+                "workspaceId": "5e8a1c3f-7b2d-4e9a-b6c1-3f5d7e9a2b4c"
               },
               "usage": {
-                "channels": 1,
+                "channels": 14,
                 "days": [
                   {
-                    "channels": 1,
-                    "day": "day",
-                    "workspaces": 1
+                    "channels": 14,
+                    "day": "2026-11-23",
+                    "workspaces": 6
                   }
                 ],
-                "workspaces": 1
+                "workspaces": 6
               }
             }
             """;

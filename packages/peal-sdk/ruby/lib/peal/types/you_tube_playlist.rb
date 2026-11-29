@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A playlist of a YouTube channel.
     class YouTubePlaylist < Internal::Types::Model
       field :id, -> { String }, optional: false, nullable: false
 

@@ -6,6 +6,9 @@ namespace Peal;
 [Serializable]
 public record DisconnectProviderAssistantRequest
 {
+    /// <summary>
+    /// The provider, by its name in Peal's catalogue.
+    /// </summary>
     [JsonIgnore]
     public required AiProvider Provider { get; set; }
 

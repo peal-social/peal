@@ -46,11 +46,17 @@ public final class ShortLinkStatus {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether the server has short links: off unless its operator set where they live.
+     */
     @JsonProperty("available")
     public boolean getAvailable() {
         return available;
     }
 
+    /**
+     * @return What every short address starts with; null when short links are not available.
+     */
     @JsonIgnore
     public Optional<String> getBase() {
         if (base == null) {
@@ -59,11 +65,17 @@ public final class ShortLinkStatus {
         return base;
     }
 
+    /**
+     * @return Whether new posts ask for short links unless they say not, whatever makes them: a post that leaves <code>shortenLinks</code> out takes it when it is made. On a server without short links, nothing is shortened whatever it says.
+     */
     @JsonProperty("byDefault")
     public boolean getByDefault() {
         return byDefault;
     }
 
+    /**
+     * @return How long a short address is, in UTF-16 code units: only a link longer than this is replaced. Null when short links are not available.
+     */
     @JsonIgnore
     public Optional<Integer> getShortLength() {
         if (shortLength == null) {
@@ -117,12 +129,18 @@ public final class ShortLinkStatus {
     }
 
     public interface AvailableStage {
+        /**
+         * <p>Whether the server has short links: off unless its operator set where they live.</p>
+         */
         ByDefaultStage available(boolean available);
 
         Builder from(ShortLinkStatus other);
     }
 
     public interface ByDefaultStage {
+        /**
+         * <p>Whether new posts ask for short links unless they say not, whatever makes them: a post that leaves <code>shortenLinks</code> out takes it when it is made. On a server without short links, nothing is shortened whatever it says.</p>
+         */
         _FinalStage byDefault(boolean byDefault);
     }
 
@@ -133,12 +151,18 @@ public final class ShortLinkStatus {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>What every short address starts with; null when short links are not available.</p>
+         */
         _FinalStage base(Optional<String> base);
 
         _FinalStage base(String base);
 
         _FinalStage base(Nullable<String> base);
 
+        /**
+         * <p>How long a short address is, in UTF-16 code units: only a link longer than this is replaced. Null when short links are not available.</p>
+         */
         _FinalStage shortLength(Optional<Integer> shortLength);
 
         _FinalStage shortLength(Integer shortLength);
@@ -169,6 +193,10 @@ public final class ShortLinkStatus {
             return this;
         }
 
+        /**
+         * <p>Whether the server has short links: off unless its operator set where they live.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("available")
         public ByDefaultStage available(boolean available) {
@@ -176,6 +204,10 @@ public final class ShortLinkStatus {
             return this;
         }
 
+        /**
+         * <p>Whether new posts ask for short links unless they say not, whatever makes them: a post that leaves <code>shortenLinks</code> out takes it when it is made. On a server without short links, nothing is shortened whatever it says.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("byDefault")
         public _FinalStage byDefault(boolean byDefault) {
@@ -183,6 +215,10 @@ public final class ShortLinkStatus {
             return this;
         }
 
+        /**
+         * <p>How long a short address is, in UTF-16 code units: only a link longer than this is replaced. Null when short links are not available.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage shortLength(Nullable<Integer> shortLength) {
             if (shortLength.isNull()) {
@@ -195,12 +231,19 @@ public final class ShortLinkStatus {
             return this;
         }
 
+        /**
+         * <p>How long a short address is, in UTF-16 code units: only a link longer than this is replaced. Null when short links are not available.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage shortLength(Integer shortLength) {
             this.shortLength = Optional.ofNullable(shortLength);
             return this;
         }
 
+        /**
+         * <p>How long a short address is, in UTF-16 code units: only a link longer than this is replaced. Null when short links are not available.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "shortLength", nulls = Nulls.SKIP)
         public _FinalStage shortLength(Optional<Integer> shortLength) {
@@ -208,6 +251,10 @@ public final class ShortLinkStatus {
             return this;
         }
 
+        /**
+         * <p>What every short address starts with; null when short links are not available.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage base(Nullable<String> base) {
             if (base.isNull()) {
@@ -220,12 +267,19 @@ public final class ShortLinkStatus {
             return this;
         }
 
+        /**
+         * <p>What every short address starts with; null when short links are not available.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage base(String base) {
             this.base = Optional.ofNullable(base);
             return this;
         }
 
+        /**
+         * <p>What every short address starts with; null when short links are not available.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "base", nulls = Nulls.SKIP)
         public _FinalStage base(Optional<String> base) {

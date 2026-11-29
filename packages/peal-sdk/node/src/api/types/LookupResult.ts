@@ -2,6 +2,9 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A page of what a lookup answered, tagged by the lookup's name. A lookup that reads one thing, as `tiktokCreator`, answers it as the only item.
+ */
 export type LookupResult = 
     | Peal.LookupResult.YoutubeVideoCategories
     | Peal.LookupResult.YoutubePlaylists

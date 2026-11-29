@@ -6,46 +6,49 @@ use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 use Peal\Core\Types\ArrayType;
 
+/**
+ * What a workspace used against its plan, now and day by day (UTC). Counts only: nothing here is priced or limits anything.
+ */
 class WorkspaceUsageReport extends JsonSerializableType
 {
     /**
-     * @var ?PlanAllowances $allowances
+     * @var ?PlanAllowances $allowances The plan's limits. Null on a server that does not bill.
      */
     #[JsonProperty('allowances')]
     public ?PlanAllowances $allowances;
 
     /**
-     * @var Usage $current
+     * @var Usage $current What each limit counts now, as the billing page shows it.
      */
     #[JsonProperty('current')]
     public Usage $current;
 
     /**
-     * @var array<UsageDay> $days
+     * @var array<UsageDay> $days Every day of the period, oldest first.
      */
     #[JsonProperty('days'), ArrayType([UsageDay::class])]
     public array $days;
 
     /**
-     * @var UsagePeriod $period
+     * @var UsagePeriod $period The days the report covers.
      */
     #[JsonProperty('period')]
     public UsagePeriod $period;
 
     /**
-     * @var ?value-of<Plan> $plan
+     * @var ?value-of<Plan> $plan The workspace's plan. Null on a server that does not bill.
      */
     #[JsonProperty('plan')]
     public ?string $plan;
 
     /**
-     * @var ?UsageSharing $sharedWith
+     * @var ?UsageSharing $sharedWith For a workspace a partner owns, whose channels count against the plan of the partner's home workspace. Null otherwise.
      */
     #[JsonProperty('sharedWith')]
     public ?UsageSharing $sharedWith;
 
     /**
-     * @var UsageTotals $totals
+     * @var UsageTotals $totals The period's usage, added up.
      */
     #[JsonProperty('totals')]
     public UsageTotals $totals;

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What came of a comment a rule matched. `claimed`: its reply is being made. `replied`: the rule answered it (`replyId`, as the inbox shows it). `samePerson`: the rule answered its author already. `refused`: the inbox refused the reply, and `code` says why.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CommentRuleOutcome {

@@ -167,8 +167,9 @@ class MediaClient
      * ```php
      * $client->media->create(
      *     new NewUpload([
-     *         'byteSize' => 1000000,
-     *         'contentType' => 'contentType',
+     *         'byteSize' => 24117248,
+     *         'contentType' => 'video/mp4',
+     *         'fileName' => 'opening-day.mp4',
      *     ]),
      * );
      * ```
@@ -227,7 +228,8 @@ class MediaClient
      * ```php
      * $client->media->importFromUrl(
      *     new MediaImport([
-     *         'url' => 'url',
+     *         'altText' => 'The shop front of Harbour Coffee at dawn.',
+     *         'url' => 'https://files.example.com/photos/shop-front.jpg',
      *     ]),
      * );
      * ```
@@ -289,7 +291,7 @@ class MediaClient
      * );
      * ```
      *
-     * @param string $mediaId
+     * @param string $mediaId The media's id, as `media.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -344,7 +346,7 @@ class MediaClient
      * );
      * ```
      *
-     * @param string $mediaId
+     * @param string $mediaId The media's id, as `media.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -390,12 +392,12 @@ class MediaClient
      * $client->media->describe(
      *     'mediaId',
      *     new MediaDescription([
-     *         'altText' => null,
+     *         'altText' => 'A barista pouring milk into a flat white on a wooden counter.',
      *     ]),
      * );
      * ```
      *
-     * @param string $mediaId
+     * @param string $mediaId The media's id, as `media.list` answers it.
      * @param MediaDescription $request
      * @param ?array{
      *   baseUrl?: string,
@@ -453,7 +455,7 @@ class MediaClient
      * );
      * ```
      *
-     * @param string $mediaId
+     * @param string $mediaId The media's id, as `media.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -500,7 +502,7 @@ class MediaClient
     }
 
     /**
-     * Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+     * Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
      *
      * Example:
      * ```php
@@ -509,7 +511,7 @@ class MediaClient
      * );
      * ```
      *
-     * @param string $mediaId
+     * @param string $mediaId The media's id, as `media.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

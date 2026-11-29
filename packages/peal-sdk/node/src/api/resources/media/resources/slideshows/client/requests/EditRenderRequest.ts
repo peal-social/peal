@@ -4,10 +4,30 @@
  * @example
  *     {
  *         edit: {
- *             "key": "value"
+ *             "output": {
+ *                 "format": "mp4",
+ *                 "resolution": "hd"
+ *             },
+ *             "timeline": {
+ *                 "tracks": [
+ *                     {
+ *                         "clips": [
+ *                             {
+ *                                 "asset": {
+ *                                     "src": "peal:media/019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+ *                                     "type": "image"
+ *                                 },
+ *                                 "length": 5,
+ *                                 "start": 0
+ *                             }
+ *                         ]
+ *                     }
+ *                 ]
+ *             }
  *         }
  *     }
  */
 export interface EditRenderRequest {
+    /** The edit, a JSON object in the composition service's Edit format (https://shotstack.io/docs/api/#tocs_edit). The server checks it against that service's schema and Peal's rules. */
     edit: Record<string, unknown>;
 }

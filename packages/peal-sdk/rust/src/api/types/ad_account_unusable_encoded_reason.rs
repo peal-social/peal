@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why the account cannot take a boost. `status`: its network does not let it run ads. `reconnectNeeded`: the person who connected it signs in again. `permission`: its sign-in did not allow making and running ads.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AdAccountUnusableEncodedReason {

@@ -131,7 +131,10 @@ class FollowUpsClient
      * ```php
      * $client->automations->followUps->create(
      *     new NewFollowUpRule([
-     *         'likes' => 1,
+     *         'comment' => 'Thank you all for reading! The winter blend is in shops this week.',
+     *         'likes' => 50,
+     *         'postId' => '019a8e47-1b2c-7d53-a4e6-3c9d5b8f0e27',
+     *         'repost' => true,
      *     ]),
      * );
      * ```
@@ -245,7 +248,7 @@ class FollowUpsClient
      * );
      * ```
      *
-     * @param string $ruleId
+     * @param string $ruleId The follow-up rule's id, as `automations.followUps.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -300,7 +303,7 @@ class FollowUpsClient
      * );
      * ```
      *
-     * @param string $ruleId
+     * @param string $ruleId The follow-up rule's id, as `automations.followUps.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -345,11 +348,14 @@ class FollowUpsClient
      * ```php
      * $client->automations->followUps->update(
      *     'ruleId',
-     *     new FollowUpRuleChange([]),
+     *     new FollowUpRuleChange([
+     *         'likes' => 100,
+     *         'paused' => false,
+     *     ]),
      * );
      * ```
      *
-     * @param string $ruleId
+     * @param string $ruleId The follow-up rule's id, as `automations.followUps.list` answers it.
      * @param FollowUpRuleChange $request
      * @param ?array{
      *   baseUrl?: string,
@@ -407,7 +413,7 @@ class FollowUpsClient
      * );
      * ```
      *
-     * @param string $ruleId
+     * @param string $ruleId The follow-up rule's id, as `automations.followUps.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

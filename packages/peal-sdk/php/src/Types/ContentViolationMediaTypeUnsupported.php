@@ -8,31 +8,31 @@ use Peal\Core\Json\JsonProperty;
 class ContentViolationMediaTypeUnsupported extends JsonSerializableType
 {
     /**
-     * @var string $channelId
+     * @var string $channelId The id of the channel it is about.
      */
     #[JsonProperty('channelId')]
     public string $channelId;
 
     /**
-     * @var ?int $part
+     * @var ?int $part The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
      */
     #[JsonProperty('part')]
     public ?int $part;
 
     /**
-     * @var value-of<Platform> $platform
+     * @var value-of<Platform> $platform The channel's platform.
      */
     #[JsonProperty('platform')]
     public string $platform;
 
     /**
-     * @var string $mediaId
+     * @var string $mediaId The id of the image or video it is about.
      */
     #[JsonProperty('mediaId')]
     public string $mediaId;
 
     /**
-     * @var value-of<MediaContentType> $contentType
+     * @var value-of<MediaContentType> $contentType The file's type.
      */
     #[JsonProperty('contentType')]
     public string $contentType;

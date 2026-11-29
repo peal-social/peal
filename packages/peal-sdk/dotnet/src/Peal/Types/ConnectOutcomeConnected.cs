@@ -11,6 +11,9 @@ public record ConnectOutcomeConnected : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The channel the account became, or the one it reconnected.
+    /// </summary>
     [JsonPropertyName("channel")]
     public required Channel Channel { get; set; }
 

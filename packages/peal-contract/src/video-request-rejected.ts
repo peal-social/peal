@@ -2,11 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * The chosen provider cannot make this video: an aspect, a length or a
- * first frame it does not take, or a first frame that is not a ready
- * image of the workspace's library.
- */
 export class VideoRequestRejected extends Schema.TaggedError<VideoRequestRejected>()(
   "VideoRequestRejected",
   {
@@ -16,7 +11,10 @@ export class VideoRequestRejected extends Schema.TaggedError<VideoRequestRejecte
       "durationNotOffered",
       "imageNotOffered",
       "imageNotFound",
-    ]),
+    ]).annotateKey({
+      description:
+        "`aspectNotOffered`: the provider does not make this aspect. `durationNotOffered`: it does not take this length, or takes none. `imageNotOffered`: it takes no first frame. `imageNotFound`: `imageMediaId` names no ready image of the workspace's library.",
+    }),
   },
   {
     description:

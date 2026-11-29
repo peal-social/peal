@@ -39,6 +39,7 @@ class RawDefaultOptionsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -46,7 +47,7 @@ class RawDefaultOptionsClient:
         Returns
         -------
         HttpResponse[ChannelDefaults]
-            ChannelDefaults
+            The default options of a channel, which a workspace's new posts take there when they give none.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/channels/{encode_path_param(channel_id)}/default-options",
@@ -136,8 +137,10 @@ class RawDefaultOptionsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         options : TargetOptions
+            The options to keep, of the channel's own platform. They may be unfinished, as a draft's may be.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -145,7 +148,7 @@ class RawDefaultOptionsClient:
         Returns
         -------
         HttpResponse[ChannelDefaults]
-            ChannelDefaults
+            The default options of a channel, which a workspace's new posts take there when they give none.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/channels/{encode_path_param(channel_id)}/default-options",
@@ -253,6 +256,7 @@ class RawDefaultOptionsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -347,6 +351,7 @@ class AsyncRawDefaultOptionsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -354,7 +359,7 @@ class AsyncRawDefaultOptionsClient:
         Returns
         -------
         AsyncHttpResponse[ChannelDefaults]
-            ChannelDefaults
+            The default options of a channel, which a workspace's new posts take there when they give none.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/channels/{encode_path_param(channel_id)}/default-options",
@@ -444,8 +449,10 @@ class AsyncRawDefaultOptionsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         options : TargetOptions
+            The options to keep, of the channel's own platform. They may be unfinished, as a draft's may be.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -453,7 +460,7 @@ class AsyncRawDefaultOptionsClient:
         Returns
         -------
         AsyncHttpResponse[ChannelDefaults]
-            ChannelDefaults
+            The default options of a channel, which a workspace's new posts take there when they give none.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/channels/{encode_path_param(channel_id)}/default-options",
@@ -563,6 +570,7 @@ class AsyncRawDefaultOptionsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.

@@ -10,9 +10,24 @@ from .short_link_period import ShortLinkPeriod
 
 
 class ShortLinkReport(UniversalBaseModel):
-    days: typing.List[ShortLinkDay]
-    link: ShortLink
-    period: ShortLinkPeriod
+    """
+    One short link, with its clicks each day of the period.
+    """
+
+    days: typing.List[ShortLinkDay] = pydantic.Field()
+    """
+    The link's clicks each day of the period, oldest first.
+    """
+
+    link: ShortLink = pydantic.Field()
+    """
+    The short link.
+    """
+
+    period: ShortLinkPeriod = pydantic.Field()
+    """
+    The days the clicks were counted over.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

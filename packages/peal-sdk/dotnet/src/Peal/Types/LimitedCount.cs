@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// How many of something a post holds, and the most its platform takes.
+/// </summary>
 [Serializable]
 public record LimitedCount : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record LimitedCount : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// How many the post holds.
+    /// </summary>
     [JsonPropertyName("count")]
     public required int Count { get; set; }
 
+    /// <summary>
+    /// The most the platform takes. Null when Peal knows no limit for the platform.
+    /// </summary>
     [JsonPropertyName("maximum")]
     public int? Maximum { get; set; }
 

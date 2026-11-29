@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why Peal no longer reads a post's comments. `window`: the post is past the days Peal reads comments for. `disconnected`: its channel was disconnected. `unsupported`: Peal reads no comments on its platform. `missing`: the platform no longer shows the post. `removed`: Peal deleted the post from the platform.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum InboxCollectionEnd {

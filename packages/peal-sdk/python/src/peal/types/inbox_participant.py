@@ -9,11 +9,32 @@ from ..core.serialization import FieldMetadata
 
 
 class InboxParticipant(UniversalBaseModel):
+    """
+    Another account in a conversation, as its platform shows it: its id there, its handle and the name it shows. Peal keeps nothing more of it.
+    """
+
     display_name: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="displayName"), pydantic.Field(alias="displayName")
+        typing.Optional[str],
+        FieldMetadata(alias="displayName"),
+        pydantic.Field(alias="displayName", description="The name the account shows. Null when it shows none."),
     ] = None
-    handle: str
-    platform_id: typing_extensions.Annotated[str, FieldMetadata(alias="platformId"), pydantic.Field(alias="platformId")]
+    """
+    The name the account shows. Null when it shows none.
+    """
+
+    handle: str = pydantic.Field()
+    """
+    The account's handle on the platform.
+    """
+
+    platform_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="platformId"),
+        pydantic.Field(alias="platformId", description="The account's id on the platform."),
+    ]
+    """
+    The account's id on the platform.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

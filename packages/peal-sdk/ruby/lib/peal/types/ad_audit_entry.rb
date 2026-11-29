@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A line of the ads audit trail: a decision about spending or a change to a boost, with who made it and the amounts.
     class AdAuditEntry < Internal::Types::Model
       field :account_id, -> { String }, optional: false, nullable: true, api_name: "accountId"
 

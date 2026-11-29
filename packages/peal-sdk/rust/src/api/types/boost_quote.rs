@@ -1,35 +1,42 @@
 pub use crate::prelude::*;
 
+/// What a boost as asked would commit at most, and the room the ad account has for it, in the account's currency's minor units. Nothing is reserved.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct BoostQuote {
-    /// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+    /// What the account's own spending cap leaves after its boosts, in minor units; null when it has no cap.
     #[serde(rename = "capRoom")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cap_room: Option<i64>,
-    /// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+    /// The account's monthly ceiling, in minor units.
     #[serde(default)]
     pub ceiling: i64,
-    /// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+    /// The most the boost can cost, in minor units: what is counted against the ceiling.
     #[serde(default)]
     pub commitment: i64,
-    /// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+    /// What the account's other boosts commit in the fullest calendar month the run touches, in minor units.
     #[serde(default)]
     pub committed: i64,
-    /// An ISO 4217 currency code, in capitals: `EUR`, `USD`.
+    /// The currency of every amount here, the ad account's: an ISO 4217 code in capitals.
     #[serde(default)]
     pub currency: String,
+    /// How many calendar days of the account's time zone the run touches.
     #[serde(default)]
     pub days: i64,
+    /// When the run would end, in UTC (ISO 8601).
     #[serde(rename = "endsAt")]
     #[serde(default)]
-    pub ends_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub ends_at: DateTime<FixedOffset>,
+    /// How many decimal digits the account's currency has below its unit, as its network counts them: 2 for most currencies, 0 for those without a minor unit. Divide an amount by 10 to this power to show it.
     #[serde(rename = "minorUnitDigits")]
     #[serde(default)]
     #[serde(with = "crate::core::number_serializers")]
     pub minor_unit_digits: f64,
+    /// When the run would start, in UTC (ISO 8601): now when the request left it out.
     #[serde(rename = "startsAt")]
     #[serde(default)]
-    pub starts_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub starts_at: DateTime<FixedOffset>,
 }
 
 impl BoostQuote {
@@ -47,9 +54,9 @@ pub struct BoostQuoteBuilder {
     committed: Option<i64>,
     currency: Option<String>,
     days: Option<i64>,
-    ends_at: Option<String>,
+    ends_at: Option<DateTime<FixedOffset>>,
     minor_unit_digits: Option<f64>,
-    starts_at: Option<String>,
+    starts_at: Option<DateTime<FixedOffset>>,
 }
 
 impl BoostQuoteBuilder {
@@ -83,8 +90,8 @@ impl BoostQuoteBuilder {
         self
     }
 
-    pub fn ends_at(mut self, value: impl Into<String>) -> Self {
-        self.ends_at = Some(value.into());
+    pub fn ends_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.ends_at = Some(value);
         self
     }
 
@@ -93,8 +100,8 @@ impl BoostQuoteBuilder {
         self
     }
 
-    pub fn starts_at(mut self, value: impl Into<String>) -> Self {
-        self.starts_at = Some(value.into());
+    pub fn starts_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.starts_at = Some(value);
         self
     }
 

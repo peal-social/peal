@@ -6,17 +6,30 @@ import * as Peal from "../index.js";
  * How a post goes out on a YouTube channel. Scheduling needs `title` and `madeForKids`; `thumbnailMediaId` names an image of the library, set once the video is uploaded.
  */
 export interface YouTubeOptions {
+    /** The id of the video's category, as the `youtubeVideoCategories` lookup answers it: digits, such as "22". */
     categoryId?: string | undefined;
+    /** Whether the video holds altered or synthetic content that looks real, which YouTube labels. False when left out. */
     containsSyntheticMedia?: boolean | undefined;
+    /** The language of the title and the description, as a BCP 47 tag such as "en" or "pt-BR". */
     defaultLanguage?: string | undefined;
+    /** Whether other sites may embed the video. YouTube decides when left out. */
     embeddable?: boolean | undefined;
+    /** The video's licence. YouTube decides when left out, from the channel's upload defaults. */
     license?: Peal.YouTubeLicense | undefined;
+    /** Whether the video is made for kids, which YouTube asks of every upload. Needed to schedule. */
     madeForKids?: boolean | undefined;
+    /** Whether the channel's subscribers are told about the video. True when left out. */
     notifySubscribers?: boolean | undefined;
+    /** Who can watch the video. `public` when left out. */
     privacy?: Peal.YouTubePrivacy | undefined;
+    /** Whether the video's extended statistics are public. YouTube decides when left out. */
     publicStatsViewable?: boolean | undefined;
+    /** The day the video was recorded, as `2026-11-27`. */
     recordingDate?: string | undefined;
+    /** The video's tags, without commas: 500 characters at most together, the commas between them counted, and the quotes YouTube puts around a tag with a space. */
     tags?: string[] | undefined;
+    /** The id of an image of the workspace's library, JPEG or PNG, 8388608 bytes at most, set as the thumbnail once the video is uploaded. A channel YouTube does not allow it keeps its own, and the target is published with `thumbnailNotSet`. */
     thumbnailMediaId?: string | undefined;
+    /** The video's title: 100 characters at most, without "<" or ">". Needed to schedule. */
     title?: string | undefined;
 }

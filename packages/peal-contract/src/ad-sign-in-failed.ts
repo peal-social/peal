@@ -2,12 +2,19 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** A sign-in to an ad network did not come to a connection. */
 export class AdSignInFailed extends Schema.TaggedError<AdSignInFailed>()(
   "AdSignInFailed",
   {
     ...errorEnvelope,
-    reason: Schema.Literals(["denied", "expired", "failed", "notConfigured"]),
+    reason: Schema.Literals([
+      "denied",
+      "expired",
+      "failed",
+      "notConfigured",
+    ]).annotateKey({
+      description:
+        "Why the sign-in failed. `denied`: the person refused, or left out a permission reading needs. `expired`: the sign-in is unknown, done already, older than 15 minutes or someone else's; start again. `failed`: the network refused the exchange. `notConfigured`: the server has no key to encrypt the token with.",
+    }),
   },
   {
     description:

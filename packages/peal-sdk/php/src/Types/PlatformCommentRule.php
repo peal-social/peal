@@ -5,22 +5,25 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * What a comment rule can carry on a platform, on this server, before any channel's own standing. A channel there may still need to be connected again, or, for the private message, its messages turned on, and an Instagram account connected through Meta's unified login sends none.
+ */
 class PlatformCommentRule extends JsonSerializableType
 {
     /**
-     * @var value-of<Platform> $platform
+     * @var value-of<Platform> $platform The platform.
      */
     #[JsonProperty('platform')]
     public string $platform;
 
     /**
-     * @var value-of<PlatformCommentRulePrivate> $privateReply
+     * @var value-of<PlatformCommentRulePrivate> $privateReply Whether a rule sends its private reply there.
      */
     #[JsonProperty('privateReply')]
     public string $privateReply;
 
     /**
-     * @var value-of<PlatformCommentRuleReply> $reply
+     * @var value-of<PlatformCommentRuleReply> $reply Whether a rule answers there.
      */
     #[JsonProperty('reply')]
     public string $reply;

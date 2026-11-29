@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What a location's channel can do about its reviews: read them, answer one, delete the location's reply.
+ */
 export interface InboxReviewAbilities {
+    /** Whether Peal can read the location's reviews. */
     read: Peal.InboxAbilityStanding;
+    /** Whether the location can answer a review from Peal. */
     reply: Peal.InboxAbilityStanding;
+    /** Whether the location's reply to a review can be deleted from Peal. */
     withdraw: Peal.InboxAbilityStanding;
 }

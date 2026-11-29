@@ -8,16 +8,59 @@ from .calendar_day import CalendarDay
 
 
 class ChannelDay(UniversalBaseModel):
-    date: CalendarDay
-    followers: typing.Optional[int] = None
-    following: typing.Optional[int] = None
-    likes: int
-    posts: typing.Optional[int] = None
-    quotes: int
-    reach: typing.Optional[int] = None
-    replies: int
-    reposts: int
-    views: typing.Optional[int] = None
+    """
+    One day of a channel: its account as Peal read it that UTC day (followers, the accounts it follows, its posts), the views and reach its platform counted for the day, and what the channel's posts published in the range gained.
+    """
+
+    date: CalendarDay = pydantic.Field()
+    """
+    The day: a UTC day, written under the range's calendar day of the same name.
+    """
+
+    followers: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    The account's followers, as read that day; null where the platform gives none, or on a day Peal read nothing.
+    """
+
+    following: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    How many accounts the account follows, as read that day; null where the platform gives none, or on a day Peal read nothing.
+    """
+
+    likes: int = pydantic.Field()
+    """
+    The likes the range's posts gained that day; negative when more were taken back.
+    """
+
+    posts: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    The account's posts, as read that day; null where the platform gives none, or on a day Peal read nothing.
+    """
+
+    quotes: int = pydantic.Field()
+    """
+    The quotes the range's posts gained that day; negative when more were taken back.
+    """
+
+    reach: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    The reach the platform counted for the day; null where the platform gives none, or on a day Peal read nothing.
+    """
+
+    replies: int = pydantic.Field()
+    """
+    The replies the range's posts gained that day; negative when more were taken back.
+    """
+
+    reposts: int = pydantic.Field()
+    """
+    The reposts the range's posts gained that day; negative when more were taken back.
+    """
+
+    views: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    The views the platform counted for the day; null where the platform gives none, or on a day Peal read nothing.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

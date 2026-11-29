@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A link that shows one post to people without an account. Its address is given once, when it is made: Peal keeps
+    # only a hash of its token.
     class ReviewLink < Internal::Types::Model
       field :access, -> { Peal::Types::ReviewLinkAccess }, optional: false, nullable: false
 

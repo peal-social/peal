@@ -30,6 +30,9 @@ public final class ApiChangelog {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The API's releases, newest first.
+     */
     @JsonProperty("entries")
     public List<ApiChangelogEntry> getEntries() {
         return entries;
@@ -77,6 +80,9 @@ public final class ApiChangelog {
             return this;
         }
 
+        /**
+         * <p>The API's releases, newest first.</p>
+         */
         @JsonSetter(value = "entries", nulls = Nulls.SKIP)
         public Builder entries(List<ApiChangelogEntry> entries) {
             this.entries.clear();

@@ -14,6 +14,10 @@ from .translation_language import TranslationLanguage
 
 
 class AssistantAction_Rewrite(UniversalBaseModel):
+    """
+    What the assistant does with the text. `rewrite`: the same post in another `tone`. `shorten`: the post cut down to fit `platform`'s limits. `translate`: the post in another `language`. `hashtags`: hashtags that suit the post, to add to it. `write`: a first post from a subject, which the request's `text` gives in the person's words, optionally in a `tone`, in a `language` and within the limits of a `platform`.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["rewrite"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "rewrite"
@@ -30,6 +34,10 @@ class AssistantAction_Rewrite(UniversalBaseModel):
 
 
 class AssistantAction_Shorten(UniversalBaseModel):
+    """
+    What the assistant does with the text. `rewrite`: the same post in another `tone`. `shorten`: the post cut down to fit `platform`'s limits. `translate`: the post in another `language`. `hashtags`: hashtags that suit the post, to add to it. `write`: a first post from a subject, which the request's `text` gives in the person's words, optionally in a `tone`, in a `language` and within the limits of a `platform`.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["shorten"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "shorten"
@@ -47,6 +55,10 @@ class AssistantAction_Shorten(UniversalBaseModel):
 
 
 class AssistantAction_Translate(UniversalBaseModel):
+    """
+    What the assistant does with the text. `rewrite`: the same post in another `tone`. `shorten`: the post cut down to fit `platform`'s limits. `translate`: the post in another `language`. `hashtags`: hashtags that suit the post, to add to it. `write`: a first post from a subject, which the request's `text` gives in the person's words, optionally in a `tone`, in a `language` and within the limits of a `platform`.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["translate"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "translate"
@@ -63,6 +75,10 @@ class AssistantAction_Translate(UniversalBaseModel):
 
 
 class AssistantAction_Hashtags(UniversalBaseModel):
+    """
+    What the assistant does with the text. `rewrite`: the same post in another `tone`. `shorten`: the post cut down to fit `platform`'s limits. `translate`: the post in another `language`. `hashtags`: hashtags that suit the post, to add to it. `write`: a first post from a subject, which the request's `text` gives in the person's words, optionally in a `tone`, in a `language` and within the limits of a `platform`.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["hashtags"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "hashtags"
@@ -78,6 +94,10 @@ class AssistantAction_Hashtags(UniversalBaseModel):
 
 
 class AssistantAction_Write(UniversalBaseModel):
+    """
+    What the assistant does with the text. `rewrite`: the same post in another `tone`. `shorten`: the post cut down to fit `platform`'s limits. `translate`: the post in another `language`. `hashtags`: hashtags that suit the post, to add to it. `write`: a first post from a subject, which the request's `text` gives in the person's words, optionally in a `tone`, in a `language` and within the limits of a `platform`.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["write"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "write"

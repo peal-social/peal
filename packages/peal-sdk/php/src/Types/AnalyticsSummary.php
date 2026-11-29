@@ -5,47 +5,52 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 use Peal\Core\Types\ArrayType;
+use DateTime;
+use Peal\Core\Types\Date;
 
+/**
+ * The workspace's posts published over a range of days, in a time zone: their latest counts, in all and by channel, what they gained each day, and the five people did the most with.
+ */
 class AnalyticsSummary extends JsonSerializableType
 {
     /**
-     * @var array<ChannelMetrics> $channels
+     * @var array<ChannelMetrics> $channels The latest counts of the range's posts, by channel.
      */
     #[JsonProperty('channels'), ArrayType([ChannelMetrics::class])]
     public array $channels;
 
     /**
-     * @var array<EngagementDay> $days
+     * @var array<EngagementDay> $days Every day of the range, in order.
      */
     #[JsonProperty('days'), ArrayType([EngagementDay::class])]
     public array $days;
 
     /**
-     * @var string $from
+     * @var DateTime $from The range's first day.
      */
-    #[JsonProperty('from')]
-    public string $from;
+    #[JsonProperty('from'), Date(Date::TYPE_DATE)]
+    public DateTime $from;
 
     /**
-     * @var string $timeZone
+     * @var string $timeZone The IANA time zone the days run in, such as Europe/Paris.
      */
     #[JsonProperty('timeZone')]
     public string $timeZone;
 
     /**
-     * @var string $to
+     * @var DateTime $to The range's last day, included.
      */
-    #[JsonProperty('to')]
-    public string $to;
+    #[JsonProperty('to'), Date(Date::TYPE_DATE)]
+    public DateTime $to;
 
     /**
-     * @var array<TopPost> $topPosts
+     * @var array<TopPost> $topPosts The five posts of the range with the most engagement.
      */
     #[JsonProperty('topPosts'), ArrayType([TopPost::class])]
     public array $topPosts;
 
     /**
-     * @var MetricTotals $totals
+     * @var MetricTotals $totals The latest counts of all the range's posts, added up.
      */
     #[JsonProperty('totals')]
     public MetricTotals $totals;
@@ -54,9 +59,9 @@ class AnalyticsSummary extends JsonSerializableType
      * @param array{
      *   channels: array<ChannelMetrics>,
      *   days: array<EngagementDay>,
-     *   from: string,
+     *   from: DateTime,
      *   timeZone: string,
-     *   to: string,
+     *   to: DateTime,
      *   topPosts: array<TopPost>,
      *   totals: MetricTotals,
      * } $values

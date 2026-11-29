@@ -34,16 +34,25 @@ public final class UploadPart {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The part's exact size, in bytes.
+     */
     @JsonProperty("byteSize")
     public long getByteSize() {
         return byteSize;
     }
 
+    /**
+     * @return The part's number, from 1. Part n holds the file's bytes from <code>(n - 1) × partSize</code>.
+     */
     @JsonProperty("partNumber")
     public int getPartNumber() {
         return partNumber;
     }
 
+    /**
+     * @return The request that sends this part.
+     */
     @JsonProperty("request")
     public SignedRequest getRequest() {
         return request;
@@ -79,16 +88,25 @@ public final class UploadPart {
     }
 
     public interface ByteSizeStage {
+        /**
+         * <p>The part's exact size, in bytes.</p>
+         */
         PartNumberStage byteSize(long byteSize);
 
         Builder from(UploadPart other);
     }
 
     public interface PartNumberStage {
+        /**
+         * <p>The part's number, from 1. Part n holds the file's bytes from <code>(n - 1) × partSize</code>.</p>
+         */
         RequestStage partNumber(int partNumber);
     }
 
     public interface RequestStage {
+        /**
+         * <p>The request that sends this part.</p>
+         */
         _FinalStage request(@NotNull SignedRequest request);
     }
 
@@ -120,6 +138,10 @@ public final class UploadPart {
             return this;
         }
 
+        /**
+         * <p>The part's exact size, in bytes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("byteSize")
         public PartNumberStage byteSize(long byteSize) {
@@ -127,6 +149,10 @@ public final class UploadPart {
             return this;
         }
 
+        /**
+         * <p>The part's number, from 1. Part n holds the file's bytes from <code>(n - 1) × partSize</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("partNumber")
         public RequestStage partNumber(int partNumber) {
@@ -134,6 +160,10 @@ public final class UploadPart {
             return this;
         }
 
+        /**
+         * <p>The request that sends this part.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("request")
         public _FinalStage request(@NotNull SignedRequest request) {

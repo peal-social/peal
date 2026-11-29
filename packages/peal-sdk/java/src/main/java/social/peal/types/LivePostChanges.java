@@ -30,6 +30,9 @@ public final class LivePostChanges {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The changes, newest first.
+     */
     @JsonProperty("items")
     public List<LivePostChange> getItems() {
         return items;
@@ -77,6 +80,9 @@ public final class LivePostChanges {
             return this;
         }
 
+        /**
+         * <p>The changes, newest first.</p>
+         */
         @JsonSetter(value = "items", nulls = Nulls.SKIP)
         public Builder items(List<LivePostChange> items) {
             this.items.clear();

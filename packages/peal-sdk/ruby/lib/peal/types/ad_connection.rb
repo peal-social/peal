@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A member's sign-in to an ad network, through which Peal reads the ad accounts it reaches. Its token is never
+    # answered.
     class AdConnection < Internal::Types::Model
       field :access, -> { Peal::Types::AdAccess }, optional: false, nullable: false
 

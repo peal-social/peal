@@ -21,8 +21,8 @@ public class GetConversationTest : BaseMockServerTest
               "conversation": {
                 "channelId": "channelId",
                 "id": "id",
-                "lastIncomingAt": "lastIncomingAt",
-                "lastMessageAt": "lastMessageAt",
+                "lastIncomingAt": "2024-01-15T09:30:00.000Z",
+                "lastMessageAt": "2024-01-15T09:30:00.000Z",
                 "messages": 1,
                 "participants": [
                   {
@@ -36,7 +36,7 @@ public class GetConversationTest : BaseMockServerTest
                     "platformId": "platformId"
                   }
                 ],
-                "readAt": "readAt",
+                "readAt": "2024-01-15T09:30:00.000Z",
                 "request": true,
                 "unread": true
               },
@@ -47,7 +47,7 @@ public class GetConversationTest : BaseMockServerTest
                   "fromAccount": true,
                   "id": "id",
                   "senderPlatformId": "senderPlatformId",
-                  "sentAt": "sentAt",
+                  "sentAt": "2024-01-15T09:30:00.000Z",
                   "text": "text"
                 },
                 {
@@ -56,7 +56,7 @@ public class GetConversationTest : BaseMockServerTest
                   "fromAccount": true,
                   "id": "id",
                   "senderPlatformId": "senderPlatformId",
-                  "sentAt": "sentAt",
+                  "sentAt": "2024-01-15T09:30:00.000Z",
                   "text": "text"
                 }
               ],
@@ -66,30 +66,30 @@ public class GetConversationTest : BaseMockServerTest
                 {
                   "authorId": "authorId",
                   "conversationId": "conversationId",
-                  "createdAt": "createdAt",
+                  "createdAt": "2024-01-15T09:30:00.000Z",
                   "id": "id",
                   "platformMessageId": "platformMessageId",
                   "reason": "channelUnavailable",
-                  "settledAt": "settledAt",
+                  "settledAt": "2024-01-15T09:30:00.000Z",
                   "status": "sending",
                   "text": "text"
                 },
                 {
                   "authorId": "authorId",
                   "conversationId": "conversationId",
-                  "createdAt": "createdAt",
+                  "createdAt": "2024-01-15T09:30:00.000Z",
                   "id": "id",
                   "platformMessageId": "platformMessageId",
                   "reason": "channelUnavailable",
-                  "settledAt": "settledAt",
+                  "settledAt": "2024-01-15T09:30:00.000Z",
                   "status": "sending",
                   "text": "text"
                 }
               ],
               "window": {
-                "closesAt": "closesAt",
+                "closesAt": "2024-01-15T09:30:00.000Z",
                 "open": true,
-                "personClosesAt": "personClosesAt"
+                "personClosesAt": "2024-01-15T09:30:00.000Z"
               }
             }
             """;
@@ -124,51 +124,45 @@ public class GetConversationTest : BaseMockServerTest
                 "send": "available"
               },
               "conversation": {
-                "channelId": "channelId",
-                "id": "id",
-                "lastIncomingAt": "lastIncomingAt",
-                "lastMessageAt": "lastMessageAt",
-                "messages": 1,
+                "channelId": "019a4c20-3d1e-7a42-8b6f-2c9d4e7a1b05",
+                "id": "019a4c40-2d3e-7b68-8c7d-1e6f8a3b9c5d",
+                "lastIncomingAt": "2026-11-05T08:31:00.000Z",
+                "lastMessageAt": "2026-11-05T08:31:00.000Z",
+                "messages": 2,
                 "participants": [
                   {
-                    "handle": "handle",
-                    "platformId": "platformId"
+                    "displayName": "Alex Moreau",
+                    "handle": "alexmoreau.example.com",
+                    "platformId": "did:plc:synthetic4x7k2m9q"
                   }
                 ],
-                "readAt": "readAt",
-                "request": true,
+                "request": false,
                 "unread": true
               },
               "messages": [
                 {
-                  "attachments": 1,
-                  "conversationId": "conversationId",
-                  "fromAccount": true,
-                  "id": "id",
-                  "senderPlatformId": "senderPlatformId",
-                  "sentAt": "sentAt",
-                  "text": "text"
+                  "attachments": 0,
+                  "conversationId": "019a4c40-2d3e-7b68-8c7d-1e6f8a3b9c5d",
+                  "fromAccount": false,
+                  "id": "019a4c40-5f6a-7c79-9d8e-2f7a9b4c1d6e",
+                  "senderPlatformId": "did:plc:synthetic4x7k2m9q",
+                  "sentAt": "2026-11-05T08:31:00.000Z",
+                  "text": "Hello! When will my order ship?"
                 }
               ],
-              "nextCursor": "nextCursor",
-              "platform": "x",
+              "platform": "bluesky",
               "sent": [
                 {
-                  "authorId": "authorId",
-                  "conversationId": "conversationId",
-                  "createdAt": "createdAt",
-                  "id": "id",
-                  "platformMessageId": "platformMessageId",
-                  "reason": "channelUnavailable",
-                  "settledAt": "settledAt",
+                  "authorId": "019a4c1f-2b7c-7d35-9e4f-8a3b5c0d6e29",
+                  "conversationId": "019a4c40-2d3e-7b68-8c7d-1e6f8a3b9c5d",
+                  "createdAt": "2026-11-05T09:02:00.000Z",
+                  "id": "019a4c41-4e5f-7e9b-9f0a-4b9c2d6e3f8a",
                   "status": "sending",
-                  "text": "text"
+                  "text": "Hi Alex, the order ships tomorrow. We'll send the tracking link."
                 }
               ],
               "window": {
-                "closesAt": "closesAt",
-                "open": true,
-                "personClosesAt": "personClosesAt"
+                "open": true
               }
             }
             """;

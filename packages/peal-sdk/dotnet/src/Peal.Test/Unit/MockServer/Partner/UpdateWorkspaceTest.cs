@@ -19,7 +19,7 @@ public class UpdateWorkspaceTest : BaseMockServerTest
         const string mockResponse = """
             {
               "channels": 1,
-              "createdAt": "createdAt",
+              "createdAt": "2024-01-15T09:30:00.000Z",
               "externalId": "externalId",
               "id": "id",
               "name": "name"
@@ -57,16 +57,18 @@ public class UpdateWorkspaceTest : BaseMockServerTest
     public async Task MockServerTest_2()
     {
         const string requestJson = """
-            {}
+            {
+              "name": "Harbour Coffee Roasters"
+            }
             """;
 
         const string mockResponse = """
             {
-              "channels": 1,
-              "createdAt": "createdAt",
-              "externalId": "externalId",
-              "id": "id",
-              "name": "name"
+              "channels": 3,
+              "createdAt": "2026-11-10T13:00:00.000Z",
+              "externalId": "cust_4821",
+              "id": "8a3c5e7f-9b1d-4f2a-a4c6-e8f0a2b4c6d8",
+              "name": "Harbour Coffee"
             }
             """;
 
@@ -87,7 +89,11 @@ public class UpdateWorkspaceTest : BaseMockServerTest
             );
 
         var response = await Client.Partner.UpdateWorkspaceAsync(
-            new CustomerWorkspaceChange { WorkspaceId = "workspaceId" }
+            new CustomerWorkspaceChange
+            {
+                WorkspaceId = "workspaceId",
+                Name = "Harbour Coffee Roasters",
+            }
         );
         JsonAssert.AreEqual(response, mockResponse);
     }

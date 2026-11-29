@@ -93,41 +93,65 @@ public final class TenantUsage {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The images the writing assistant made with the server's model over the period, on a server that bills (0 elsewhere).
+     */
     @JsonProperty("assistantImages")
     public int getAssistantImages() {
         return assistantImages;
     }
 
+    /**
+     * @return The requests sent to the writing assistant over the period, as the daily snapshots copied them.
+     */
     @JsonProperty("assistantRequests")
     public int getAssistantRequests() {
         return assistantRequests;
     }
 
+    /**
+     * @return The period's posts, by platform.
+     */
     @JsonProperty("byPlatform")
     public List<PlatformPosts> getByPlatform() {
         return byPlatform;
     }
 
+    /**
+     * @return The period's days' <code>channels</code> added up, the days without a snapshot left out.
+     */
     @JsonProperty("channelDays")
     public long getChannelDays() {
         return channelDays;
     }
 
+    /**
+     * @return The channels the workspace itself has connected now.
+     */
     @JsonProperty("channels")
     public int getChannels() {
         return channels;
     }
 
+    /**
+     * @return How many days <code>channelDays</code> counts.
+     */
     @JsonProperty("daysCounted")
     public int getDaysCounted() {
         return daysCounted;
     }
 
+    /**
+     * @return The managed ads counted active over the period, on a server that bills (0 elsewhere): each ad counts once in a calendar month, on the day a sync first saw it delivering or in review.
+     */
     @JsonProperty("managedAds")
     public int getManagedAds() {
         return managedAds;
     }
 
+    /**
+     * @return The partner's own id for its customer. Null for the home workspace and a workspace given none.
+     */
     @JsonIgnore
     public Optional<String> getExternalId() {
         if (externalId == null) {
@@ -136,11 +160,17 @@ public final class TenantUsage {
         return externalId;
     }
 
+    /**
+     * @return Whether this is the partner's home workspace, whose plan the others share.
+     */
     @JsonProperty("home")
     public boolean getHome() {
         return home;
     }
 
+    /**
+     * @return The bytes of media stored, as the period's latest snapshot found them. Null when no day of the period has one.
+     */
     @JsonIgnore
     public Optional<Long> getMediaStorage() {
         if (mediaStorage == null) {
@@ -149,26 +179,41 @@ public final class TenantUsage {
         return mediaStorage;
     }
 
+    /**
+     * @return The posts of each calendar month (UTC) the period touches, whole, on each platform that bills the server per post.
+     */
     @JsonProperty("meteredPosts")
     public List<MeteredPosts> getMeteredPosts() {
         return meteredPosts;
     }
 
+    /**
+     * @return The workspace's name.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return The inbox messages sent over the period, comment replies included, on a server that bills (0 elsewhere).
+     */
     @JsonProperty("outboundMessages")
     public int getOutboundMessages() {
         return outboundMessages;
     }
 
+    /**
+     * @return The posts that went out over the period, one per channel.
+     */
     @JsonProperty("publishedPosts")
     public int getPublishedPosts() {
         return publishedPosts;
     }
 
+    /**
+     * @return The workspace's id.
+     */
     @JsonProperty("workspaceId")
     public String getWorkspaceId() {
         return workspaceId;
@@ -245,48 +290,81 @@ public final class TenantUsage {
     }
 
     public interface AssistantImagesStage {
+        /**
+         * <p>The images the writing assistant made with the server's model over the period, on a server that bills (0 elsewhere).</p>
+         */
         AssistantRequestsStage assistantImages(int assistantImages);
 
         Builder from(TenantUsage other);
     }
 
     public interface AssistantRequestsStage {
+        /**
+         * <p>The requests sent to the writing assistant over the period, as the daily snapshots copied them.</p>
+         */
         ChannelDaysStage assistantRequests(int assistantRequests);
     }
 
     public interface ChannelDaysStage {
+        /**
+         * <p>The period's days' <code>channels</code> added up, the days without a snapshot left out.</p>
+         */
         ChannelsStage channelDays(long channelDays);
     }
 
     public interface ChannelsStage {
+        /**
+         * <p>The channels the workspace itself has connected now.</p>
+         */
         DaysCountedStage channels(int channels);
     }
 
     public interface DaysCountedStage {
+        /**
+         * <p>How many days <code>channelDays</code> counts.</p>
+         */
         ManagedAdsStage daysCounted(int daysCounted);
     }
 
     public interface ManagedAdsStage {
+        /**
+         * <p>The managed ads counted active over the period, on a server that bills (0 elsewhere): each ad counts once in a calendar month, on the day a sync first saw it delivering or in review.</p>
+         */
         HomeStage managedAds(int managedAds);
     }
 
     public interface HomeStage {
+        /**
+         * <p>Whether this is the partner's home workspace, whose plan the others share.</p>
+         */
         NameStage home(boolean home);
     }
 
     public interface NameStage {
+        /**
+         * <p>The workspace's name.</p>
+         */
         OutboundMessagesStage name(@NotNull String name);
     }
 
     public interface OutboundMessagesStage {
+        /**
+         * <p>The inbox messages sent over the period, comment replies included, on a server that bills (0 elsewhere).</p>
+         */
         PublishedPostsStage outboundMessages(int outboundMessages);
     }
 
     public interface PublishedPostsStage {
+        /**
+         * <p>The posts that went out over the period, one per channel.</p>
+         */
         WorkspaceIdStage publishedPosts(int publishedPosts);
     }
 
     public interface WorkspaceIdStage {
+        /**
+         * <p>The workspace's id.</p>
+         */
         _FinalStage workspaceId(@NotNull String workspaceId);
     }
 
@@ -297,24 +375,36 @@ public final class TenantUsage {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The period's posts, by platform.</p>
+         */
         _FinalStage byPlatform(List<PlatformPosts> byPlatform);
 
         _FinalStage addByPlatform(PlatformPosts byPlatform);
 
         _FinalStage addAllByPlatform(List<PlatformPosts> byPlatform);
 
+        /**
+         * <p>The partner's own id for its customer. Null for the home workspace and a workspace given none.</p>
+         */
         _FinalStage externalId(Optional<String> externalId);
 
         _FinalStage externalId(String externalId);
 
         _FinalStage externalId(Nullable<String> externalId);
 
+        /**
+         * <p>The bytes of media stored, as the period's latest snapshot found them. Null when no day of the period has one.</p>
+         */
         _FinalStage mediaStorage(Optional<Long> mediaStorage);
 
         _FinalStage mediaStorage(Long mediaStorage);
 
         _FinalStage mediaStorage(Nullable<Long> mediaStorage);
 
+        /**
+         * <p>The posts of each calendar month (UTC) the period touches, whole, on each platform that bills the server per post.</p>
+         */
         _FinalStage meteredPosts(List<MeteredPosts> meteredPosts);
 
         _FinalStage addMeteredPosts(MeteredPosts meteredPosts);
@@ -390,6 +480,10 @@ public final class TenantUsage {
             return this;
         }
 
+        /**
+         * <p>The images the writing assistant made with the server's model over the period, on a server that bills (0 elsewhere).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("assistantImages")
         public AssistantRequestsStage assistantImages(int assistantImages) {
@@ -397,6 +491,10 @@ public final class TenantUsage {
             return this;
         }
 
+        /**
+         * <p>The requests sent to the writing assistant over the period, as the daily snapshots copied them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("assistantRequests")
         public ChannelDaysStage assistantRequests(int assistantRequests) {
@@ -404,6 +502,10 @@ public final class TenantUsage {
             return this;
         }
 
+        /**
+         * <p>The period's days' <code>channels</code> added up, the days without a snapshot left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelDays")
         public ChannelsStage channelDays(long channelDays) {
@@ -411,6 +513,10 @@ public final class TenantUsage {
             return this;
         }
 
+        /**
+         * <p>The channels the workspace itself has connected now.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channels")
         public DaysCountedStage channels(int channels) {
@@ -418,6 +524,10 @@ public final class TenantUsage {
             return this;
         }
 
+        /**
+         * <p>How many days <code>channelDays</code> counts.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("daysCounted")
         public ManagedAdsStage daysCounted(int daysCounted) {
@@ -425,6 +535,10 @@ public final class TenantUsage {
             return this;
         }
 
+        /**
+         * <p>The managed ads counted active over the period, on a server that bills (0 elsewhere): each ad counts once in a calendar month, on the day a sync first saw it delivering or in review.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("managedAds")
         public HomeStage managedAds(int managedAds) {
@@ -432,6 +546,10 @@ public final class TenantUsage {
             return this;
         }
 
+        /**
+         * <p>Whether this is the partner's home workspace, whose plan the others share.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("home")
         public NameStage home(boolean home) {
@@ -439,6 +557,10 @@ public final class TenantUsage {
             return this;
         }
 
+        /**
+         * <p>The workspace's name.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public OutboundMessagesStage name(@NotNull String name) {
@@ -446,6 +568,10 @@ public final class TenantUsage {
             return this;
         }
 
+        /**
+         * <p>The inbox messages sent over the period, comment replies included, on a server that bills (0 elsewhere).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("outboundMessages")
         public PublishedPostsStage outboundMessages(int outboundMessages) {
@@ -453,6 +579,10 @@ public final class TenantUsage {
             return this;
         }
 
+        /**
+         * <p>The posts that went out over the period, one per channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("publishedPosts")
         public WorkspaceIdStage publishedPosts(int publishedPosts) {
@@ -460,6 +590,10 @@ public final class TenantUsage {
             return this;
         }
 
+        /**
+         * <p>The workspace's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("workspaceId")
         public _FinalStage workspaceId(@NotNull String workspaceId) {
@@ -467,6 +601,10 @@ public final class TenantUsage {
             return this;
         }
 
+        /**
+         * <p>The posts of each calendar month (UTC) the period touches, whole, on each platform that bills the server per post.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllMeteredPosts(List<MeteredPosts> meteredPosts) {
             if (meteredPosts != null) {
@@ -475,12 +613,19 @@ public final class TenantUsage {
             return this;
         }
 
+        /**
+         * <p>The posts of each calendar month (UTC) the period touches, whole, on each platform that bills the server per post.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addMeteredPosts(MeteredPosts meteredPosts) {
             this.meteredPosts.add(meteredPosts);
             return this;
         }
 
+        /**
+         * <p>The posts of each calendar month (UTC) the period touches, whole, on each platform that bills the server per post.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "meteredPosts", nulls = Nulls.SKIP)
         public _FinalStage meteredPosts(List<MeteredPosts> meteredPosts) {
@@ -491,6 +636,10 @@ public final class TenantUsage {
             return this;
         }
 
+        /**
+         * <p>The bytes of media stored, as the period's latest snapshot found them. Null when no day of the period has one.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage mediaStorage(Nullable<Long> mediaStorage) {
             if (mediaStorage.isNull()) {
@@ -503,12 +652,19 @@ public final class TenantUsage {
             return this;
         }
 
+        /**
+         * <p>The bytes of media stored, as the period's latest snapshot found them. Null when no day of the period has one.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage mediaStorage(Long mediaStorage) {
             this.mediaStorage = Optional.ofNullable(mediaStorage);
             return this;
         }
 
+        /**
+         * <p>The bytes of media stored, as the period's latest snapshot found them. Null when no day of the period has one.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "mediaStorage", nulls = Nulls.SKIP)
         public _FinalStage mediaStorage(Optional<Long> mediaStorage) {
@@ -516,6 +672,10 @@ public final class TenantUsage {
             return this;
         }
 
+        /**
+         * <p>The partner's own id for its customer. Null for the home workspace and a workspace given none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage externalId(Nullable<String> externalId) {
             if (externalId.isNull()) {
@@ -528,12 +688,19 @@ public final class TenantUsage {
             return this;
         }
 
+        /**
+         * <p>The partner's own id for its customer. Null for the home workspace and a workspace given none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage externalId(String externalId) {
             this.externalId = Optional.ofNullable(externalId);
             return this;
         }
 
+        /**
+         * <p>The partner's own id for its customer. Null for the home workspace and a workspace given none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "externalId", nulls = Nulls.SKIP)
         public _FinalStage externalId(Optional<String> externalId) {
@@ -541,6 +708,10 @@ public final class TenantUsage {
             return this;
         }
 
+        /**
+         * <p>The period's posts, by platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllByPlatform(List<PlatformPosts> byPlatform) {
             if (byPlatform != null) {
@@ -549,12 +720,19 @@ public final class TenantUsage {
             return this;
         }
 
+        /**
+         * <p>The period's posts, by platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addByPlatform(PlatformPosts byPlatform) {
             this.byPlatform.add(byPlatform);
             return this;
         }
 
+        /**
+         * <p>The period's posts, by platform.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "byPlatform", nulls = Nulls.SKIP)
         public _FinalStage byPlatform(List<PlatformPosts> byPlatform) {

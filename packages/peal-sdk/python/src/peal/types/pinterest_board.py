@@ -7,9 +7,24 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class PinterestBoard(UniversalBaseModel):
-    id: str
-    name: str
-    privacy: typing.Optional[str] = None
+    """
+    A board of a Pinterest account: `boardId` takes its `id`.
+    """
+
+    id: str = pydantic.Field()
+    """
+    The board's id on Pinterest, which `boardId` takes.
+    """
+
+    name: str = pydantic.Field()
+    """
+    The board's name.
+    """
+
+    privacy: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    Who can see the board, as Pinterest says: PUBLIC or PROTECTED. Null when Pinterest does not say.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -15,8 +15,10 @@ var (
 )
 
 type ConfirmMessagesRequest struct {
+	// The id of the message sent from Peal, as a conversation's `sent` lists it.
 	MessageID string `json:"-" url:"-"`
-	Sent      bool   `json:"sent" url:"-"`
+	// `true` when the message is on the platform; `false` when it never went out.
+	Sent bool `json:"sent" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -72,8 +74,10 @@ var (
 )
 
 type ConfirmPrivateReplyMessagesRequest struct {
+	// The id of the private reply.
 	PrivateReplyID string `json:"-" url:"-"`
-	Went           bool   `json:"went" url:"-"`
+	// `true` when the private reply reached the person; `false` when it did not.
+	Went bool `json:"went" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -130,9 +134,12 @@ var (
 )
 
 type GetConversationMessagesRequest struct {
-	ConversationID string  `json:"-" url:"-"`
-	Cursor         *string `json:"-" url:"cursor,omitempty"`
-	Limit          *string `json:"-" url:"limit,omitempty"`
+	// The id of the conversation, as `inbox.messages.listConversations` answers it.
+	ConversationID string `json:"-" url:"-"`
+	// The `nextCursor` of the previous page, for older messages. Left out, the latest.
+	Cursor *string `json:"-" url:"cursor,omitempty"`
+	// How many messages to answer, from 1 to 100. 100 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -173,6 +180,7 @@ var (
 )
 
 type GetPrivateReplyMessagesRequest struct {
+	// The id of the private reply.
 	PrivateReplyID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -203,10 +211,14 @@ var (
 )
 
 type ListConversationsMessagesRequest struct {
-	ChannelID *string                                 `json:"-" url:"channelId,omitempty"`
-	Cursor    *string                                 `json:"-" url:"cursor,omitempty"`
-	Limit     *string                                 `json:"-" url:"limit,omitempty"`
-	Unread    *ListConversationsMessagesRequestUnread `json:"-" url:"unread,omitempty"`
+	// Lists only the conversations of this channel.
+	ChannelID *string `json:"-" url:"channelId,omitempty"`
+	// The `nextCursor` of the previous page, for the next one. Left out, the first page.
+	Cursor *string `json:"-" url:"cursor,omitempty"`
+	// How many conversations to answer, from 1 to 100. 30 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
+	// `true` lists only the conversations someone wrote in since a member last read them.
+	Unread *ListConversationsMessagesRequestUnread `json:"-" url:"unread,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -256,9 +268,12 @@ var (
 )
 
 type NewInboxMessage struct {
+	// Any text of your choosing, 1 to 255 characters, new for each message. Sent again within 24 hours with the same conversation and text, it answers what the first request made and makes nothing more.
 	IdempotencyKey *string `json:"-" url:"-"`
-	ConversationID string  `json:"-" url:"-"`
-	Text           string  `json:"text" url:"-"`
+	// The id of the conversation, as `inbox.messages.listConversations` answers it.
+	ConversationID string `json:"-" url:"-"`
+	// The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes.
+	Text string `json:"text" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -322,9 +337,12 @@ var (
 )
 
 type NewInboxPrivateReply struct {
+	// Any text of your choosing, 1 to 255 characters, new for each private reply. Sent again within 24 hours with the same comment and text, it answers what the first request made and makes nothing more.
 	IdempotencyKey *string `json:"-" url:"-"`
-	CommentID      string  `json:"commentId" url:"-"`
-	Text           string  `json:"text" url:"-"`
+	// The id of the comment whose author gets the message.
+	CommentID string `json:"commentId" url:"-"`
+	// The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes (1000 UTF-8 bytes on Instagram, 2000 characters on Messenger).
+	Text string `json:"text" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -387,7 +405,9 @@ var (
 )
 
 type SetApplicationMessagesRequest struct {
-	Allowed  bool   `json:"allowed" url:"-"`
+	// `true` lets the application read and answer the direct messages; `false` takes that back.
+	Allowed bool `json:"allowed" url:"-"`
+	// The application's OAuth client id, 1 to 255 characters.
 	ClientID string `json:"clientId" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -444,8 +464,10 @@ var (
 )
 
 type SetChannelMessagesRequest struct {
+	// The id of the channel.
 	ChannelID string `json:"-" url:"-"`
-	Enabled   bool   `json:"enabled" url:"-"`
+	// `true` turns the channel's direct messages on; `false` turns them off and deletes the conversations Peal kept of the channel.
+	Enabled bool `json:"enabled" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -501,8 +523,10 @@ var (
 )
 
 type SetConversationReadMessagesRequest struct {
+	// The id of the conversation, as `inbox.messages.listConversations` answers it.
 	ConversationID string `json:"-" url:"-"`
-	Read           bool   `json:"read" url:"-"`
+	// `true` marks the conversation read; `false` marks it unread again.
+	Read bool `json:"read" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`

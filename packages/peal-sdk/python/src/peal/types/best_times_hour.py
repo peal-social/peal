@@ -9,10 +9,29 @@ from .weekday import Weekday
 
 
 class BestTimesHour(UniversalBaseModel):
-    hour: int
-    median: typing.Optional[BestTimesHourMedian] = None
-    posts: int
-    weekday: Weekday
+    """
+    A weekday and hour in the reading's time zone: how many of the channel's posts went live in it, and the median of what each was given.
+    """
+
+    hour: int = pydantic.Field()
+    """
+    The hour, from 0 to 23, in the reading's time zone.
+    """
+
+    median: typing.Optional[BestTimesHourMedian] = pydantic.Field(default=None)
+    """
+    The median of what each of those posts was given: likes, reposts, replies and quotes together, those the platform gives. Null under 3 posts in the hour, or when the range has too few posts to rank (`enough` false).
+    """
+
+    posts: int = pydantic.Field()
+    """
+    How many of the channel's posts went live in that hour.
+    """
+
+    weekday: Weekday = pydantic.Field()
+    """
+    The weekday, in the reading's time zone.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

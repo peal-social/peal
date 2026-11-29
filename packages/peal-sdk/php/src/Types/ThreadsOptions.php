@@ -11,19 +11,19 @@ use Peal\Core\Json\JsonProperty;
 class ThreadsOptions extends JsonSerializableType
 {
     /**
-     * @var ?string $linkAttachment
+     * @var ?string $linkAttachment The https address Threads previews under a post of text alone, 2048 characters at most. Refused on a post with media.
      */
     #[JsonProperty('linkAttachment')]
     public ?string $linkAttachment;
 
     /**
-     * @var ?value-of<ThreadsReplyControl> $replyControl
+     * @var ?value-of<ThreadsReplyControl> $replyControl Who may reply to the post. `everyone` when left out.
      */
     #[JsonProperty('replyControl')]
     public ?string $replyControl;
 
     /**
-     * @var ?string $topicTag
+     * @var ?string $topicTag The post's one topic: 50 characters at most, without "." or "&".
      */
     #[JsonProperty('topicTag')]
     public ?string $topicTag;

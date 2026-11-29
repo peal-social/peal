@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # An invitation to join the workspace, still waiting for an answer.
     class Invitation < Internal::Types::Model
       field :created_at, -> { String }, optional: false, nullable: false, api_name: "createdAt"
 

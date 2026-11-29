@@ -1,11 +1,15 @@
 pub use crate::prelude::*;
 
+/// A playlist of a YouTube channel.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct YouTubePlaylist {
+    /// The playlist's id on YouTube.
     #[serde(default)]
     pub id: String,
+    /// Who can see the playlist, as YouTube says: public, unlisted or private. Null when YouTube does not say.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub privacy: Option<String>,
+    /// The playlist's title.
     #[serde(default)]
     pub title: String,
 }

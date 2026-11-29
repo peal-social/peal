@@ -9,19 +9,19 @@ use Peal\Core\Types\ArrayType;
 class OptionConstraintOnlyWith extends JsonSerializableType
 {
     /**
-     * @var string $field
+     * @var string $field The option the rule is about.
      */
     #[JsonProperty('field')]
     public string $field;
 
     /**
-     * @var string $other
+     * @var string $other The option whose value decides.
      */
     #[JsonProperty('other')]
     public string $other;
 
     /**
-     * @var array<string> $values
+     * @var array<string> $values The only values of `other` with which `field` is taken. An `other` left out counts as its `ifLeftOut`.
      */
     #[JsonProperty('values'), ArrayType(['string'])]
     public array $values;

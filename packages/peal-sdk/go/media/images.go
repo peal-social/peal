@@ -15,8 +15,10 @@ var (
 )
 
 type ImageRequest struct {
+	// The image's shape.
 	Aspect pealsdkgo.ImageAspect `json:"aspect" url:"-"`
-	Prompt string                `json:"prompt" url:"-"`
+	// What the image should show, as plain text, sent to the image provider as it is: 1 to 1000 characters, the status's `images.maxPromptLength` (AssistantInputRejected otherwise).
+	Prompt string `json:"prompt" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`

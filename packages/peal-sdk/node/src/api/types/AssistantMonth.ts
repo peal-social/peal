@@ -2,12 +2,22 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * One of the assistant's meters this calendar month (UTC), on a server that bills, for the server's models: what the billing account's month includes, what its workspaces used, the most they may use, and the price past the allowance.
+ */
 export interface AssistantMonth {
+    /** How many units the billing account's month includes. */
     allowance: number;
+    /** The most the account may spend past the allowance a month. */
     ceiling: Peal.Money;
+    /** The most units it may use this month: the allowance, and what the ceiling pays for past it. */
     most: number;
+    /** What units past the allowance cost: `cents` for every `per`, in US dollar cents excluding tax. */
     price: Peal.UnitPrice;
+    /** Whether the allowance and the price are decided. While false, clients show them as coming. */
     priceConfirmed: boolean;
+    /** The first of next month, when the month's count starts again, in UTC (ISO 8601). */
     resetsAt: string;
+    /** How many units the account's workspaces used this month. */
     used: number;
 }

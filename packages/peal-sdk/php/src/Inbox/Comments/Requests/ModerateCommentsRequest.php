@@ -9,7 +9,7 @@ use Peal\Core\Json\JsonProperty;
 class ModerateCommentsRequest extends JsonSerializableType
 {
     /**
-     * @var value-of<InboxModerationAction> $action
+     * @var value-of<InboxModerationAction> $action What to ask of the channel's account.
      */
     #[JsonProperty('action')]
     public string $action;

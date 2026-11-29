@@ -23,7 +23,7 @@ public class UpdateTest : BaseMockServerTest
         const string mockResponse = """
             {
               "colour": "gray",
-              "createdAt": "createdAt",
+              "createdAt": "2024-01-15T09:30:00.000Z",
               "id": "id",
               "name": "name"
             }
@@ -60,17 +60,17 @@ public class UpdateTest : BaseMockServerTest
     {
         const string requestJson = """
             {
-              "colour": "gray",
-              "name": "name"
+              "colour": "teal",
+              "name": "Product launch"
             }
             """;
 
         const string mockResponse = """
             {
-              "colour": "gray",
-              "createdAt": "createdAt",
-              "id": "id",
-              "name": "name"
+              "colour": "teal",
+              "createdAt": "2026-11-02T09:15:00.000Z",
+              "id": "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03",
+              "name": "Product launch"
             }
             """;
 
@@ -94,7 +94,7 @@ public class UpdateTest : BaseMockServerTest
             new UpdateTagsRequest
             {
                 TagId = "tagId",
-                Body = new TagDetails { Colour = TagColour.Gray, Name = "name" },
+                Body = new TagDetails { Colour = TagColour.Teal, Name = "Product launch" },
             }
         );
         JsonAssert.AreEqual(response, mockResponse);

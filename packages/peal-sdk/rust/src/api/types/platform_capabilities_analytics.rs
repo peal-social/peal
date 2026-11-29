@@ -1,13 +1,17 @@
 pub use crate::prelude::*;
 
+/// What Peal reads of the posts and the account there.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PlatformCapabilitiesAnalytics {
+    /// The numbers of the account Peal reads day by day. Empty where it reads none; a number left out is one the platform does not give.
     #[serde(rename = "accountNumbers")]
     #[serde(default)]
     pub account_numbers: Vec<PlatformCapabilitiesAnalyticsAccountNumbersItem>,
+    /// Whether Peal reads the counts of each post published there: for a platform, on any of its channels; for a channel, on that one (a LinkedIn company page, not a profile).
     #[serde(rename = "perPost")]
     #[serde(default)]
     pub per_post: bool,
+    /// The counts Peal reads of each post there. Empty where it reads none; a count left out is one the platform does not give.
     #[serde(rename = "postCounts")]
     #[serde(default)]
     pub post_counts: Vec<PlatformCapabilitiesAnalyticsPostCountsItem>,

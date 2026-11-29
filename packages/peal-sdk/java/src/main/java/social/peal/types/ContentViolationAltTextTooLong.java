@@ -52,31 +52,49 @@ public final class ContentViolationAltTextTooLong {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel it is about.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+     */
     @JsonProperty("part")
     public Optional<Integer> getPart() {
         return part;
     }
 
+    /**
+     * @return The channel's platform.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return The id of the image or video it is about.
+     */
     @JsonProperty("mediaId")
     public String getMediaId() {
         return mediaId;
     }
 
+    /**
+     * @return Its length, in code points.
+     */
     @JsonProperty("length")
     public int getLength() {
         return length;
     }
 
+    /**
+     * @return The most the platform takes, in code points.
+     */
     @JsonProperty("maximum")
     public int getMaximum() {
         return maximum;
@@ -117,24 +135,39 @@ public final class ContentViolationAltTextTooLong {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the channel it is about.</p>
+         */
         PlatformStage channelId(@NotNull String channelId);
 
         Builder from(ContentViolationAltTextTooLong other);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The channel's platform.</p>
+         */
         MediaIdStage platform(@NotNull Platform platform);
     }
 
     public interface MediaIdStage {
+        /**
+         * <p>The id of the image or video it is about.</p>
+         */
         LengthStage mediaId(@NotNull String mediaId);
     }
 
     public interface LengthStage {
+        /**
+         * <p>Its length, in code points.</p>
+         */
         MaximumStage length(int length);
     }
 
     public interface MaximumStage {
+        /**
+         * <p>The most the platform takes, in code points.</p>
+         */
         _FinalStage maximum(int maximum);
     }
 
@@ -145,6 +178,9 @@ public final class ContentViolationAltTextTooLong {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         */
         _FinalStage part(Optional<Integer> part);
 
         _FinalStage part(Integer part);
@@ -180,6 +216,10 @@ public final class ContentViolationAltTextTooLong {
             return this;
         }
 
+        /**
+         * <p>The id of the channel it is about.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public PlatformStage channelId(@NotNull String channelId) {
@@ -187,6 +227,10 @@ public final class ContentViolationAltTextTooLong {
             return this;
         }
 
+        /**
+         * <p>The channel's platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public MediaIdStage platform(@NotNull Platform platform) {
@@ -194,6 +238,10 @@ public final class ContentViolationAltTextTooLong {
             return this;
         }
 
+        /**
+         * <p>The id of the image or video it is about.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("mediaId")
         public LengthStage mediaId(@NotNull String mediaId) {
@@ -201,6 +249,10 @@ public final class ContentViolationAltTextTooLong {
             return this;
         }
 
+        /**
+         * <p>Its length, in code points.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("length")
         public MaximumStage length(int length) {
@@ -208,6 +260,10 @@ public final class ContentViolationAltTextTooLong {
             return this;
         }
 
+        /**
+         * <p>The most the platform takes, in code points.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maximum")
         public _FinalStage maximum(int maximum) {
@@ -215,12 +271,19 @@ public final class ContentViolationAltTextTooLong {
             return this;
         }
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage part(Integer part) {
             this.part = Optional.ofNullable(part);
             return this;
         }
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "part", nulls = Nulls.SKIP)
         public _FinalStage part(Optional<Integer> part) {

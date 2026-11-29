@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Whether a channel can carry a rule's reply. `available`: it can. `noApi`: the platform has no comments Peal reads. `notAllowed`: the platform's rules forbid an app to answer by itself (Bluesky, X, LinkedIn, YouTube). `unsupported`: this server does not read the platform's comments. `reconnect`: the channel must be connected again. `textTooLong`: the reply is longer than the platform takes.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CommentRuleAbility {

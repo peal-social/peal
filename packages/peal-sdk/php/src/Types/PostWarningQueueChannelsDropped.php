@@ -9,19 +9,19 @@ use Peal\Core\Types\ArrayType;
 class PostWarningQueueChannelsDropped extends JsonSerializableType
 {
     /**
-     * @var array<string> $channelIds
+     * @var array<string> $channelIds The ids of the channels left out, which are no longer connected.
      */
     #[JsonProperty('channelIds'), ArrayType(['string'])]
     public array $channelIds;
 
     /**
-     * @var string $queueId
+     * @var string $queueId The id of the queue they belong to.
      */
     #[JsonProperty('queueId')]
     public string $queueId;
 
     /**
-     * @var string $queueName
+     * @var string $queueName The queue's name.
      */
     #[JsonProperty('queueName')]
     public string $queueName;

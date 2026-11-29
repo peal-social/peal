@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A new partner key, with its secret, which is shown this once.
     class CreatedPartnerKey < Internal::Types::Model
       field :key, -> { String }, optional: false, nullable: false
 

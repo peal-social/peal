@@ -105,7 +105,10 @@ export class FeedsClient {
      *
      * @example
      *     await client.automations.feeds.create({
-     *         url: "url"
+     *         attachPicture: true,
+     *         channelIds: ["019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e01", "019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e02"],
+     *         template: "New on the blog: {title}\n\n{link}",
+     *         url: "https://blog.example.com/feed.xml"
      *     })
      */
     public create(request: Peal.automations.NewFeed, requestOptions?: FeedsClient.RequestOptions): core.HttpResponsePromise<Peal.CreatedFeed> {
@@ -170,7 +173,8 @@ export class FeedsClient {
      *
      * @example
      *     await client.automations.feeds.preview({
-     *         url: "url"
+     *         template: "New on the blog: {title}\n\n{link}",
+     *         url: "https://blog.example.com/feed.xml"
      *     })
      */
     public preview(request: Peal.automations.FeedPreviewRequest, requestOptions?: FeedsClient.RequestOptions): core.HttpResponsePromise<Peal.FeedPreview> {
@@ -354,7 +358,8 @@ export class FeedsClient {
      *
      * @example
      *     await client.automations.feeds.update({
-     *         feedId: "feedId"
+     *         feedId: "feedId",
+     *         status: "paused"
      *     })
      */
     public update(request: Peal.automations.FeedChange, requestOptions?: FeedsClient.RequestOptions): core.HttpResponsePromise<Peal.Feed> {

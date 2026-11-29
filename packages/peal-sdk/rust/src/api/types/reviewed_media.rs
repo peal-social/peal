@@ -1,15 +1,20 @@
 pub use crate::prelude::*;
 
+/// An image, a video or a document (a PDF, on LinkedIn) a post shows, as a reviewer sees it.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ReviewedMedia {
+    /// The file's alt text. Empty when it has none; a document has none.
     #[serde(rename = "altText")]
     #[serde(default)]
     pub alt_text: String,
+    /// What kind of file it is. Null, as `url` is, for a file that cannot be shown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<MediaKind>,
+    /// The id of the file in the workspace's media.
     #[serde(rename = "mediaId")]
     #[serde(default)]
     pub media_id: String,
+    /// An address that reads the file from the media store, for two hours. Null for a file that cannot be shown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
 }

@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** The address sent more requests than the server takes for now. */
 export class TooManyContractRequests extends Schema.TaggedError<TooManyContractRequests>()(
   "TooManyContractRequests",
   { ...errorEnvelope },

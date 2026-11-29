@@ -3,5 +3,6 @@
 import * as Peal from "../index.js";
 
 export interface MediaStatusRejected {
+    /** Why the stored file was refused. */
     reason: Peal.RejectionReason;
 }

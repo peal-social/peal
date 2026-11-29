@@ -2,10 +2,13 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ConnectChannel {
+    /// The way in, on the platforms that have several. On Instagram: Instagram Login, Facebook Login or Meta's Unified login. On LinkedIn: the member's profile or the pages they administer. Left out, the server's first way for the platform (`instagramConnections`, `linkedinConnections` in `channels.platforms`). Ignored on other platforms.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub connection: Option<ChannelConnection>,
+    /// Bluesky: the account's handle, such as "harbour.bsky.social", its DID, or its server's address, so the sign-in page knows it. 256 characters at most.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub handle: Option<String>,
+    /// Mastodon: the instance the account lives on, as "mastodon.example" or "https://mastodon.example". 256 characters at most.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub instance: Option<String>,
 }

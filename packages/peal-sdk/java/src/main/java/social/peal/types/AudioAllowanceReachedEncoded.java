@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -31,7 +32,7 @@ public final class AudioAllowanceReachedEncoded {
 
     private final int dailyLimit;
 
-    private final String resetsAt;
+    private final OffsetDateTime resetsAt;
 
     private final Map<String, Object> additionalProperties;
 
@@ -41,7 +42,7 @@ public final class AudioAllowanceReachedEncoded {
             Optional<String> requestId,
             AudioAllowanceReachedEncodedCapability capability,
             int dailyLimit,
-            String resetsAt,
+            OffsetDateTime resetsAt,
             Map<String, Object> additionalProperties) {
         this.code = code;
         this.message = message;
@@ -52,33 +53,51 @@ public final class AudioAllowanceReachedEncoded {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.
+     */
     @JsonProperty("code")
     public Optional<String> getCode() {
         return code;
     }
 
+    /**
+     * @return One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+     */
     @JsonProperty("message")
     public Optional<String> getMessage() {
         return message;
     }
 
+    /**
+     * @return The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.
+     */
     @JsonProperty("requestId")
     public Optional<String> getRequestId() {
         return requestId;
     }
 
+    /**
+     * @return <code>speech</code> for voice-overs, <code>transcription</code> for transcripts.
+     */
     @JsonProperty("capability")
     public AudioAllowanceReachedEncodedCapability getCapability() {
         return capability;
     }
 
+    /**
+     * @return How many voice-overs or transcripts a workspace may ask for each day.
+     */
     @JsonProperty("dailyLimit")
     public int getDailyLimit() {
         return dailyLimit;
     }
 
+    /**
+     * @return When the day's count starts again, at midnight UTC (ISO 8601).
+     */
     @JsonProperty("resetsAt")
-    public String getResetsAt() {
+    public OffsetDateTime getResetsAt() {
         return resetsAt;
     }
 
@@ -117,17 +136,26 @@ public final class AudioAllowanceReachedEncoded {
     }
 
     public interface CapabilityStage {
+        /**
+         * <p><code>speech</code> for voice-overs, <code>transcription</code> for transcripts.</p>
+         */
         DailyLimitStage capability(@NotNull AudioAllowanceReachedEncodedCapability capability);
 
         Builder from(AudioAllowanceReachedEncoded other);
     }
 
     public interface DailyLimitStage {
+        /**
+         * <p>How many voice-overs or transcripts a workspace may ask for each day.</p>
+         */
         ResetsAtStage dailyLimit(int dailyLimit);
     }
 
     public interface ResetsAtStage {
-        _FinalStage resetsAt(@NotNull String resetsAt);
+        /**
+         * <p>When the day's count starts again, at midnight UTC (ISO 8601).</p>
+         */
+        _FinalStage resetsAt(@NotNull OffsetDateTime resetsAt);
     }
 
     public interface _FinalStage {
@@ -137,14 +165,23 @@ public final class AudioAllowanceReachedEncoded {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         _FinalStage code(Optional<String> code);
 
         _FinalStage code(String code);
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         _FinalStage message(Optional<String> message);
 
         _FinalStage message(String message);
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         _FinalStage requestId(Optional<String> requestId);
 
         _FinalStage requestId(String requestId);
@@ -156,7 +193,7 @@ public final class AudioAllowanceReachedEncoded {
 
         private int dailyLimit;
 
-        private String resetsAt;
+        private OffsetDateTime resetsAt;
 
         private Optional<String> requestId = Optional.empty();
 
@@ -179,6 +216,10 @@ public final class AudioAllowanceReachedEncoded {
             return this;
         }
 
+        /**
+         * <p><code>speech</code> for voice-overs, <code>transcription</code> for transcripts.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("capability")
         public DailyLimitStage capability(@NotNull AudioAllowanceReachedEncodedCapability capability) {
@@ -186,6 +227,10 @@ public final class AudioAllowanceReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>How many voice-overs or transcripts a workspace may ask for each day.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("dailyLimit")
         public ResetsAtStage dailyLimit(int dailyLimit) {
@@ -193,19 +238,30 @@ public final class AudioAllowanceReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>When the day's count starts again, at midnight UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("resetsAt")
-        public _FinalStage resetsAt(@NotNull String resetsAt) {
+        public _FinalStage resetsAt(@NotNull OffsetDateTime resetsAt) {
             this.resetsAt = Objects.requireNonNull(resetsAt, "resetsAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage requestId(String requestId) {
             this.requestId = Optional.ofNullable(requestId);
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "requestId", nulls = Nulls.SKIP)
         public _FinalStage requestId(Optional<String> requestId) {
@@ -213,12 +269,19 @@ public final class AudioAllowanceReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage message(String message) {
             this.message = Optional.ofNullable(message);
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "message", nulls = Nulls.SKIP)
         public _FinalStage message(Optional<String> message) {
@@ -226,12 +289,19 @@ public final class AudioAllowanceReachedEncoded {
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(String code) {
             this.code = Optional.ofNullable(code);
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "code", nulls = Nulls.SKIP)
         public _FinalStage code(Optional<String> code) {

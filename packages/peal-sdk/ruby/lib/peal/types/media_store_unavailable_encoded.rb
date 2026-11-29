@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The server cannot reach its media store right now. Try again later.
     class MediaStoreUnavailableEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::MediaStoreUnavailableEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

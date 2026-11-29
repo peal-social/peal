@@ -5,15 +5,19 @@ import * as Peal from "../../../../index.js";
 /**
  * @example
  *     {
- *         address: "address",
- *         applicationPassword: "applicationPassword",
+ *         address: "https://blog.example.com",
+ *         applicationPassword: "synthetic-app-password",
  *         platform: "wordpress",
- *         userName: "userName"
+ *         userName: "editor"
  *     }
  */
 export interface ConnectSite {
+    /** The site's address as a visitor types it: its home page, on HTTPS. 2048 characters at most. */
     address: string;
+    /** An application password made for Peal on the user's profile page, 200 characters at most. Peal keeps it encrypted and never shows it again. */
     applicationPassword: string;
+    /** The kind of website: `wordpress`. */
     platform: Peal.SitePlatform;
+    /** The login name of the user Peal publishes as, 200 characters at most. */
     userName: string;
 }

@@ -7,8 +7,19 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class LimitedCount(UniversalBaseModel):
-    count: int
-    maximum: typing.Optional[int] = None
+    """
+    How many of something a post holds, and the most its platform takes.
+    """
+
+    count: int = pydantic.Field()
+    """
+    How many the post holds.
+    """
+
+    maximum: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    The most the platform takes. Null when Peal knows no limit for the platform.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

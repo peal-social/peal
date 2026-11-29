@@ -1,12 +1,16 @@
 pub use crate::prelude::*;
 
+/// One slide of a slide video: an image, with an optional caption and motion.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct Slide {
+    /// A line shown over the bottom of the slide, white on a dark band, as plain text, 120 characters at most. Left out or blank, none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub caption: Option<String>,
+    /// The id of a ready JPEG or PNG image of the workspace's library, as `media.list` answers it.
     #[serde(rename = "mediaId")]
     #[serde(default)]
     pub media_id: String,
+    /// How the slide moves. Left out, `none`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub motion: Option<SlideMotion>,
 }

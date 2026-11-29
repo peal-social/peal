@@ -11,16 +11,54 @@ from .queue_no_room import QueueNoRoom
 
 
 class QueueHasNoRoomEncoded(UniversalBaseModel):
+    """
+    The queue `queueId` has no slot for the post: it has no slot at all (`noSlots`), or every slot of the year to come is taken (`full`). Add slots to the queue, or choose a time. Nothing was made or moved.
+    """
+
     tag: typing_extensions.Annotated[
-        QueueHasNoRoomEncodedTag, FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
+        QueueHasNoRoomEncodedTag,
+        FieldMetadata(alias="_tag"),
+        pydantic.Field(alias="_tag", description="The kind of object, always `QueueHasNoRoom`."),
     ]
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The kind of object, always `QueueHasNoRoom`.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    queue_id: typing_extensions.Annotated[str, FieldMetadata(alias="queueId"), pydantic.Field(alias="queueId")]
-    reason: QueueNoRoom
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    queue_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="queueId"),
+        pydantic.Field(alias="queueId", description="The id of the queue with no free slot."),
+    ]
+    """
+    The id of the queue with no free slot.
+    """
+
+    reason: QueueNoRoom = pydantic.Field()
+    """
+    Why the queue has no slot to give.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

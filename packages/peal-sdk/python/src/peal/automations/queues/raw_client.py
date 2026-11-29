@@ -143,16 +143,22 @@ class RawQueuesClient:
         Parameters
         ----------
         name : str
+            The queue's name: 60 characters at most, on one line, with no spaces at either end. No other queue of the workspace may have it, whatever its case.
 
         slots : typing.Sequence[QueueSlot]
+            Its week: 100 slots at most, each day and time once.
 
         time_zone : str
+            The IANA time zone of its slots, such as `Europe/Paris`, kept as written. An offset such as `+01:00` is refused.
 
         channel_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the channels a post added to it goes to when it names none, 50 at most, each once, connected now. Left out, none: a post added to it then names its channels.
 
         channel_set_id : typing.Optional[str]
+            The id of a channel set such a post goes to as well, as `channels.sets.list` answers it. Left out, none.
 
         is_default : typing.Optional[bool]
+            True to make it the workspace's default queue, instead of the one that was. Left out, false; the first queue of a workspace is its default.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -160,7 +166,7 @@ class RawQueuesClient:
         Returns
         -------
         HttpResponse[Queue]
-            Queue
+            A weekly timetable of slots in a time zone, for some channels and one channel set at most. A post added to it takes its next free slot.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -284,6 +290,7 @@ class RawQueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -291,7 +298,7 @@ class RawQueuesClient:
         Returns
         -------
         HttpResponse[Queue]
-            Queue
+            A weekly timetable of slots in a time zone, for some channels and one channel set at most. A post added to it takes its next free slot.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/automations/queues/{encode_path_param(queue_id)}",
@@ -390,18 +397,25 @@ class RawQueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         name : str
+            The queue's name: 60 characters at most, on one line, with no spaces at either end. No other queue of the workspace may have it, whatever its case.
 
         slots : typing.Sequence[QueueSlot]
+            Its week: 100 slots at most, each day and time once.
 
         time_zone : str
+            The IANA time zone of its slots, such as `Europe/Paris`, kept as written. An offset such as `+01:00` is refused.
 
         channel_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the channels a post added to it goes to when it names none, 50 at most, each once, connected now. Left out, none: a post added to it then names its channels.
 
         channel_set_id : typing.Optional[str]
+            The id of a channel set such a post goes to as well, as `channels.sets.list` answers it. Left out, none.
 
         is_default : typing.Optional[bool]
+            True to make it the workspace's default queue, instead of the one that was. Left out, false; the first queue of a workspace is its default.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -409,7 +423,7 @@ class RawQueuesClient:
         Returns
         -------
         HttpResponse[Queue]
-            Queue
+            A weekly timetable of slots in a time zone, for some channels and one channel set at most. A post added to it takes its next free slot.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/automations/queues/{encode_path_param(queue_id)}",
@@ -533,6 +547,7 @@ class RawQueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -626,8 +641,10 @@ class RawQueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         count : typing.Optional[str]
+            How many slots to list, from 1 to 50. 10 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -635,7 +652,7 @@ class RawQueuesClient:
         Returns
         -------
         HttpResponse[QueuePreview]
-            QueuePreview
+            A queue's coming slots, and the slot a post added now would take. It is advice: the slot is decided when a post is added.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/automations/queues/{encode_path_param(queue_id)}/slots",
@@ -728,6 +745,7 @@ class RawQueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -735,7 +753,7 @@ class RawQueuesClient:
         Returns
         -------
         HttpResponse[QueueReshuffle]
-            QueueReshuffle
+            What a reshuffle of a queue did.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -947,16 +965,22 @@ class AsyncRawQueuesClient:
         Parameters
         ----------
         name : str
+            The queue's name: 60 characters at most, on one line, with no spaces at either end. No other queue of the workspace may have it, whatever its case.
 
         slots : typing.Sequence[QueueSlot]
+            Its week: 100 slots at most, each day and time once.
 
         time_zone : str
+            The IANA time zone of its slots, such as `Europe/Paris`, kept as written. An offset such as `+01:00` is refused.
 
         channel_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the channels a post added to it goes to when it names none, 50 at most, each once, connected now. Left out, none: a post added to it then names its channels.
 
         channel_set_id : typing.Optional[str]
+            The id of a channel set such a post goes to as well, as `channels.sets.list` answers it. Left out, none.
 
         is_default : typing.Optional[bool]
+            True to make it the workspace's default queue, instead of the one that was. Left out, false; the first queue of a workspace is its default.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -964,7 +988,7 @@ class AsyncRawQueuesClient:
         Returns
         -------
         AsyncHttpResponse[Queue]
-            Queue
+            A weekly timetable of slots in a time zone, for some channels and one channel set at most. A post added to it takes its next free slot.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1090,6 +1114,7 @@ class AsyncRawQueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1097,7 +1122,7 @@ class AsyncRawQueuesClient:
         Returns
         -------
         AsyncHttpResponse[Queue]
-            Queue
+            A weekly timetable of slots in a time zone, for some channels and one channel set at most. A post added to it takes its next free slot.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/automations/queues/{encode_path_param(queue_id)}",
@@ -1196,18 +1221,25 @@ class AsyncRawQueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         name : str
+            The queue's name: 60 characters at most, on one line, with no spaces at either end. No other queue of the workspace may have it, whatever its case.
 
         slots : typing.Sequence[QueueSlot]
+            Its week: 100 slots at most, each day and time once.
 
         time_zone : str
+            The IANA time zone of its slots, such as `Europe/Paris`, kept as written. An offset such as `+01:00` is refused.
 
         channel_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the channels a post added to it goes to when it names none, 50 at most, each once, connected now. Left out, none: a post added to it then names its channels.
 
         channel_set_id : typing.Optional[str]
+            The id of a channel set such a post goes to as well, as `channels.sets.list` answers it. Left out, none.
 
         is_default : typing.Optional[bool]
+            True to make it the workspace's default queue, instead of the one that was. Left out, false; the first queue of a workspace is its default.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1215,7 +1247,7 @@ class AsyncRawQueuesClient:
         Returns
         -------
         AsyncHttpResponse[Queue]
-            Queue
+            A weekly timetable of slots in a time zone, for some channels and one channel set at most. A post added to it takes its next free slot.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/automations/queues/{encode_path_param(queue_id)}",
@@ -1341,6 +1373,7 @@ class AsyncRawQueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1434,8 +1467,10 @@ class AsyncRawQueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         count : typing.Optional[str]
+            How many slots to list, from 1 to 50. 10 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1443,7 +1478,7 @@ class AsyncRawQueuesClient:
         Returns
         -------
         AsyncHttpResponse[QueuePreview]
-            QueuePreview
+            A queue's coming slots, and the slot a post added now would take. It is advice: the slot is decided when a post is added.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/automations/queues/{encode_path_param(queue_id)}/slots",
@@ -1536,6 +1571,7 @@ class AsyncRawQueuesClient:
         Parameters
         ----------
         queue_id : str
+            The queue's id, as `automations.queues.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1543,7 +1579,7 @@ class AsyncRawQueuesClient:
         Returns
         -------
         AsyncHttpResponse[QueueReshuffle]
-            QueueReshuffle
+            What a reshuffle of a queue did.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}

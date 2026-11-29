@@ -8,13 +8,13 @@ use Peal\Core\Json\JsonProperty;
 class PollCapabilitiesDurationMinutes extends JsonSerializableType
 {
     /**
-     * @var int $maximum
+     * @var int $maximum The longest a poll stays open, in minutes.
      */
     #[JsonProperty('maximum')]
     public int $maximum;
 
     /**
-     * @var int $minimum
+     * @var int $minimum The shortest a poll stays open, in minutes.
      */
     #[JsonProperty('minimum')]
     public int $minimum;

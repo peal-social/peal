@@ -1,11 +1,15 @@
 pub use crate::prelude::*;
 
+/// What a partner held at the end of a day (UTC).
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PartnerUsageDay {
+    /// How many channels were connected across the partner's workspaces and its home workspace.
     #[serde(default)]
     pub channels: i64,
+    /// The day, in UTC, as `2026-11-10`.
     #[serde(default)]
-    pub day: String,
+    pub day: NaiveDate,
+    /// How many workspaces the partner owned.
     #[serde(default)]
     pub workspaces: i64,
 }
@@ -20,7 +24,7 @@ impl PartnerUsageDay {
 #[non_exhaustive]
 pub struct PartnerUsageDayBuilder {
     channels: Option<i64>,
-    day: Option<String>,
+    day: Option<NaiveDate>,
     workspaces: Option<i64>,
 }
 
@@ -30,8 +34,8 @@ impl PartnerUsageDayBuilder {
         self
     }
 
-    pub fn day(mut self, value: impl Into<String>) -> Self {
-        self.day = Some(value.into());
+    pub fn day(mut self, value: NaiveDate) -> Self {
+        self.day = Some(value);
         self
     }
 

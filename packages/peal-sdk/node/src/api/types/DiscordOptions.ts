@@ -4,8 +4,12 @@
  * How a post goes out on a Discord channel, on every part of a thread. Scheduling needs none of them; a forum channel needs a thread name.
  */
 export interface DiscordOptions {
+    /** Notifies whoever the text mentions: people, roles and `@everyone`. Left out, the message notifies nobody it mentions. */
     mentions?: boolean | undefined;
+    /** Sends the message without a notification. */
     silent?: boolean | undefined;
+    /** Shows no embed for the text's links. */
     suppressEmbeds?: boolean | undefined;
+    /** The title of the forum post the first part opens: one line of 1 to 100 characters. A forum or media channel needs it; any other channel refuses it. */
     threadName?: string | undefined;
 }

@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// What a preview read at an address: the feed's title and its newest items. Peal keeps none of it.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct FeedPreview {
+    /// The feed's 3 newest items.
     #[serde(default)]
     pub items: Vec<FeedPreviewItem>,
+    /// What the feed calls itself; null when it gives no title.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
 }

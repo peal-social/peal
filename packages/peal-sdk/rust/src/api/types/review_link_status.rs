@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where a review link stands. `active`: it works. `expired`: its time ran out. `revoked`: a member ended it.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ReviewLinkStatus {

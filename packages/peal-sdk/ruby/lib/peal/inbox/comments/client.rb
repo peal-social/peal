@@ -182,7 +182,7 @@ module Peal
         # @example
         #   client.inbox.comments.reply(
         #     comment_id: "commentId",
-        #     text: "text"
+        #     text: "Yes, from Thursday morning."
         #   )
         #
         # @return [Peal::Types::InboxReply]

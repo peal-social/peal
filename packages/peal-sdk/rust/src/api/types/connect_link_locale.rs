@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// A language a hosted page is written in: `en` or `fr`.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ConnectLinkLocale {

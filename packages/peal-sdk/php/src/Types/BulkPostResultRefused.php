@@ -8,13 +8,13 @@ use Peal\Core\Json\JsonProperty;
 class BulkPostResultRefused extends JsonSerializableType
 {
     /**
-     * @var int $index
+     * @var int $index The post's place in the request, from 0.
      */
     #[JsonProperty('index')]
     public int $index;
 
     /**
-     * @var PostRefusal $refusal
+     * @var PostRefusal $refusal What `posts.create` would have answered for it alone.
      */
     #[JsonProperty('refusal')]
     public PostRefusal $refusal;

@@ -2,19 +2,34 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What a platform takes of a post's images and videos.
+ */
 export interface MediaCapabilities {
+    /** What the platform takes of each file's alt text. */
     altText: MediaCapabilities.AltText;
+    /** The file types the platform takes, each with its limits; a type left out is refused. Null when Peal knows none of the platform's media rules yet. */
     formats: Peal.MediaFormat[] | null;
+    /** The most images and videos a post may show, together. */
     maxCount: number;
+    /** The most bytes all of a part's files may weigh together. Left out where the platform has no such limit. */
     maxTotalByteSize?: number | undefined;
+    /** The most videos a post may show. Null when Peal checks no such limit apart from `maxCount`. */
     maxVideos: number | null;
+    /** Whether one post may show images and videos together. Null when Peal does not know. */
     mixesKinds: boolean | null;
+    /** Whether the platform publishes nothing without an image or a video. */
     required: boolean;
 }
 
 export namespace MediaCapabilities {
+    /**
+     * What the platform takes of each file's alt text.
+     */
     export interface AltText {
+        /** The longest alt text of one image or video, in code points. */
         maxLength: number;
+        /** Whether the platform shows the alt text. Null when Peal does not know. */
         shown: boolean | null;
     }
 }

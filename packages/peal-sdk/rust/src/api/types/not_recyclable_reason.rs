@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a post cannot repeat. `draft`, `awaitingApproval`, `cancelled`: it never went out and is not on its way. `repeating`: another rule repeats it already. `occurrence`: a rule made it. `noChannels`: none of its channels is connected any more.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum NotRecyclableReason {

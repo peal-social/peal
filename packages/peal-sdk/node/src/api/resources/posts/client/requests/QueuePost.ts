@@ -3,11 +3,15 @@
 /**
  * @example
  *     {
- *         postId: "postId"
+ *         postId: "postId",
+ *         queueId: "019a5a12-3b4c-7d5e-8f60-7a8b9c0d1e2f"
  *     }
  */
 export interface QueuePost {
+    /** The post's id, as `posts.list` answers it. */
     postId: string;
+    /** The ids of the channels a draft goes to, one at least. Left out, the draft's own channels or, when it has none, the queue's and its channel set's. A scheduled post keeps its channels. */
     channelIds?: string[];
+    /** The id of the queue, as `automations.queues.list` answers it. Left out, the workspace's default queue. */
     queueId?: string;
 }

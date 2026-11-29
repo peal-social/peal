@@ -3,18 +3,24 @@ pub use crate::prelude::*;
 /// Query parameters for list
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct LinksListQueryRequest {
+    /// Only the short links of this channel: its id.
     #[serde(rename = "channelId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,
+    /// The `nextCursor` of the page before, for the next page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
+    /// The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from: Option<CalendarDay>,
+    /// How many links to answer, from 1 to 100. 50 when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<String>,
+    /// Only the short links of this post: its id.
     #[serde(rename = "postId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub post_id: Option<String>,
+    /// The last UTC day to count clicks on, YYYY-MM-DD, included.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to: Option<CalendarDay>,
 }

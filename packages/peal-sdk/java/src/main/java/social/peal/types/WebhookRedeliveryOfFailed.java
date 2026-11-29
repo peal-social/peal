@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -25,17 +26,17 @@ public final class WebhookRedeliveryOfFailed {
 
     private final Optional<SubscribableWebhookEventType> eventType;
 
-    private final Optional<String> since;
+    private final Optional<OffsetDateTime> since;
 
-    private final Optional<String> until;
+    private final Optional<OffsetDateTime> until;
 
     private final Map<String, Object> additionalProperties;
 
     private WebhookRedeliveryOfFailed(
             String endpointId,
             Optional<SubscribableWebhookEventType> eventType,
-            Optional<String> since,
-            Optional<String> until,
+            Optional<OffsetDateTime> since,
+            Optional<OffsetDateTime> until,
             Map<String, Object> additionalProperties) {
         this.endpointId = endpointId;
         this.eventType = eventType;
@@ -44,23 +45,35 @@ public final class WebhookRedeliveryOfFailed {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the endpoint whose failed deliveries to send.
+     */
     @JsonProperty("endpointId")
     public String getEndpointId() {
         return endpointId;
     }
 
+    /**
+     * @return Only the deliveries of this event type. Any when left out.
+     */
     @JsonProperty("eventType")
     public Optional<SubscribableWebhookEventType> getEventType() {
         return eventType;
     }
 
+    /**
+     * @return Only the deliveries made at or after this instant, in UTC (ISO 8601).
+     */
     @JsonProperty("since")
-    public Optional<String> getSince() {
+    public Optional<OffsetDateTime> getSince() {
         return since;
     }
 
+    /**
+     * @return Only the deliveries made before this instant, in UTC (ISO 8601).
+     */
     @JsonProperty("until")
-    public Optional<String> getUntil() {
+    public Optional<OffsetDateTime> getUntil() {
         return until;
     }
 
@@ -97,6 +110,9 @@ public final class WebhookRedeliveryOfFailed {
     }
 
     public interface EndpointIdStage {
+        /**
+         * <p>The id of the endpoint whose failed deliveries to send.</p>
+         */
         _FinalStage endpointId(@NotNull String endpointId);
 
         Builder from(WebhookRedeliveryOfFailed other);
@@ -109,26 +125,35 @@ public final class WebhookRedeliveryOfFailed {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Only the deliveries of this event type. Any when left out.</p>
+         */
         _FinalStage eventType(Optional<SubscribableWebhookEventType> eventType);
 
         _FinalStage eventType(SubscribableWebhookEventType eventType);
 
-        _FinalStage since(Optional<String> since);
+        /**
+         * <p>Only the deliveries made at or after this instant, in UTC (ISO 8601).</p>
+         */
+        _FinalStage since(Optional<OffsetDateTime> since);
 
-        _FinalStage since(String since);
+        _FinalStage since(OffsetDateTime since);
 
-        _FinalStage until(Optional<String> until);
+        /**
+         * <p>Only the deliveries made before this instant, in UTC (ISO 8601).</p>
+         */
+        _FinalStage until(Optional<OffsetDateTime> until);
 
-        _FinalStage until(String until);
+        _FinalStage until(OffsetDateTime until);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements EndpointIdStage, _FinalStage {
         private String endpointId;
 
-        private Optional<String> until = Optional.empty();
+        private Optional<OffsetDateTime> until = Optional.empty();
 
-        private Optional<String> since = Optional.empty();
+        private Optional<OffsetDateTime> since = Optional.empty();
 
         private Optional<SubscribableWebhookEventType> eventType = Optional.empty();
 
@@ -145,6 +170,10 @@ public final class WebhookRedeliveryOfFailed {
             return this;
         }
 
+        /**
+         * <p>The id of the endpoint whose failed deliveries to send.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("endpointId")
         public _FinalStage endpointId(@NotNull String endpointId) {
@@ -152,38 +181,59 @@ public final class WebhookRedeliveryOfFailed {
             return this;
         }
 
+        /**
+         * <p>Only the deliveries made before this instant, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage until(String until) {
+        public _FinalStage until(OffsetDateTime until) {
             this.until = Optional.ofNullable(until);
             return this;
         }
 
+        /**
+         * <p>Only the deliveries made before this instant, in UTC (ISO 8601).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "until", nulls = Nulls.SKIP)
-        public _FinalStage until(Optional<String> until) {
+        public _FinalStage until(Optional<OffsetDateTime> until) {
             this.until = until;
             return this;
         }
 
+        /**
+         * <p>Only the deliveries made at or after this instant, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage since(String since) {
+        public _FinalStage since(OffsetDateTime since) {
             this.since = Optional.ofNullable(since);
             return this;
         }
 
+        /**
+         * <p>Only the deliveries made at or after this instant, in UTC (ISO 8601).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "since", nulls = Nulls.SKIP)
-        public _FinalStage since(Optional<String> since) {
+        public _FinalStage since(Optional<OffsetDateTime> since) {
             this.since = since;
             return this;
         }
 
+        /**
+         * <p>Only the deliveries of this event type. Any when left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage eventType(SubscribableWebhookEventType eventType) {
             this.eventType = Optional.ofNullable(eventType);
             return this;
         }
 
+        /**
+         * <p>Only the deliveries of this event type. Any when left out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "eventType", nulls = Nulls.SKIP)
         public _FinalStage eventType(Optional<SubscribableWebhookEventType> eventType) {

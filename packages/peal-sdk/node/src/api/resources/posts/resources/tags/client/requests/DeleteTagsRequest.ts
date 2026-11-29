@@ -7,5 +7,6 @@
  *     }
  */
 export interface DeleteTagsRequest {
+    /** The id of the tag. */
     tagId: string;
 }

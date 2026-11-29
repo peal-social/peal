@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The website was not connected; `reason` says why. Nothing was saved.
     class SiteNotConnectedEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

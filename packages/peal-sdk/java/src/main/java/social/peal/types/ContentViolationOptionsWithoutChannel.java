@@ -28,6 +28,9 @@ public final class ContentViolationOptionsWithoutChannel {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel, which the post is not for.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
@@ -64,6 +67,9 @@ public final class ContentViolationOptionsWithoutChannel {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the channel, which the post is not for.</p>
+         */
         _FinalStage channelId(@NotNull String channelId);
 
         Builder from(ContentViolationOptionsWithoutChannel other);
@@ -91,6 +97,10 @@ public final class ContentViolationOptionsWithoutChannel {
             return this;
         }
 
+        /**
+         * <p>The id of the channel, which the post is not for.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public _FinalStage channelId(@NotNull String channelId) {

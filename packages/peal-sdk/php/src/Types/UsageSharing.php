@@ -5,10 +5,13 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * Whose plan a workspace's channels count against, when not its own.
+ */
 class UsageSharing extends JsonSerializableType
 {
     /**
-     * @var string $partnerWorkspaceId
+     * @var string $partnerWorkspaceId The id of the partner's home workspace, whose plan this workspace is on.
      */
     #[JsonProperty('partnerWorkspaceId')]
     public string $partnerWorkspaceId;

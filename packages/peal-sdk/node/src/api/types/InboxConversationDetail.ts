@@ -2,12 +2,22 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A conversation whole: a page of its messages, those sent from Peal, what its channel can do, and whether the account may answer.
+ */
 export interface InboxConversationDetail {
+    /** What the conversation's channel can do with its messages. */
     abilities: Peal.InboxMessageAbilities;
+    /** The conversation. */
     conversation: Peal.InboxConversation;
+    /** A page of its messages as the platform gave them, oldest first: the latest, or those before `cursor`. */
     messages: Peal.InboxDirectMessage[];
+    /** Pass it as `cursor` for the page of older messages. Null on the oldest. */
     nextCursor: string | null;
+    /** The channel's platform. Null once the channel was disconnected. */
     platform: Peal.Platform | null;
+    /** The messages sent from Peal, oldest first. */
     sent: Peal.InboxOutgoingMessage[];
+    /** Whether the account may answer, and until when. */
     window: Peal.InboxReplyWindow;
 }

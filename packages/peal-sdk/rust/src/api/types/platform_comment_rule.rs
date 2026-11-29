@@ -1,10 +1,14 @@
 pub use crate::prelude::*;
 
+/// What a comment rule can carry on a platform, on this server, before any channel's own standing. A channel there may still need to be connected again, or, for the private message, its messages turned on, and an Instagram account connected through Meta's unified login sends none.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct PlatformCommentRule {
+    /// The platform.
     pub platform: Platform,
+    /// Whether a rule sends its private reply there.
     #[serde(rename = "privateReply")]
     pub private_reply: PlatformCommentRulePrivate,
+    /// Whether a rule answers there.
     pub reply: PlatformCommentRuleReply,
 }
 

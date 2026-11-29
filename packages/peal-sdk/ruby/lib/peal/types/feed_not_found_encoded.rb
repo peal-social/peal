@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace follows no feed with this id.
     class FeedNotFoundEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

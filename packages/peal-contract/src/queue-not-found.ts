@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** The workspace has no queue with this id or name. */
 export class QueueNotFound extends Schema.TaggedError<QueueNotFound>()(
   "QueueNotFound",
   { ...errorEnvelope },

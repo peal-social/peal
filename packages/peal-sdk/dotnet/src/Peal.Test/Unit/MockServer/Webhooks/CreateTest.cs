@@ -29,24 +29,24 @@ public class CreateTest : BaseMockServerTest
                   "channelIds",
                   "channelIds"
                 ],
-                "createdAt": "createdAt",
+                "createdAt": "2024-01-15T09:30:00.000Z",
                 "description": "description",
-                "disabledAt": "disabledAt",
+                "disabledAt": "2024-01-15T09:30:00.000Z",
                 "disabledReason": "manual",
                 "enabled": true,
                 "eventTypes": [
                   "post.scheduled",
                   "post.scheduled"
                 ],
-                "failingSince": "failingSince",
+                "failingSince": "2024-01-15T09:30:00.000Z",
                 "headerNames": [
                   "headerNames",
                   "headerNames"
                 ],
                 "id": "id",
-                "previousSecretExpiresAt": "previousSecretExpiresAt",
+                "previousSecretExpiresAt": "2024-01-15T09:30:00.000Z",
                 "scope": "workspace",
-                "updatedAt": "updatedAt",
+                "updatedAt": "2024-01-15T09:30:00.000Z",
                 "url": "url",
                 "workspaceIds": [
                   "workspaceIds",
@@ -98,10 +98,18 @@ public class CreateTest : BaseMockServerTest
     {
         const string requestJson = """
             {
+              "description": "Order desk",
               "eventTypes": [
-                "post.scheduled"
+                "post.published",
+                "post.failed"
               ],
-              "url": "url"
+              "headers": [
+                {
+                  "name": "X-Gateway-Token",
+                  "value": "synthetic-gateway-token"
+                }
+              ],
+              "url": "https://hooks.example.com/peal"
             }
             """;
 
@@ -111,28 +119,25 @@ public class CreateTest : BaseMockServerTest
                 "channelIds": [
                   "channelIds"
                 ],
-                "createdAt": "createdAt",
-                "description": "description",
-                "disabledAt": "disabledAt",
-                "disabledReason": "manual",
+                "createdAt": "2026-11-03T14:20:00.000Z",
+                "description": "Order desk",
                 "enabled": true,
                 "eventTypes": [
-                  "post.scheduled"
+                  "post.published",
+                  "post.failed"
                 ],
-                "failingSince": "failingSince",
                 "headerNames": [
-                  "headerNames"
+                  "X-Gateway-Token"
                 ],
-                "id": "id",
-                "previousSecretExpiresAt": "previousSecretExpiresAt",
+                "id": "019ac7b2-3d4e-7f5a-9b6c-7d8e9f0a1b2c",
                 "scope": "workspace",
-                "updatedAt": "updatedAt",
-                "url": "url",
+                "updatedAt": "2026-11-03T14:20:00.000Z",
+                "url": "https://hooks.example.com/peal",
                 "workspaceIds": [
                   "workspaceIds"
                 ]
               },
-              "secret": "secret"
+              "secret": "whsec_synthetic_c2FtcGxlLXNpZ25pbmctc2VjcmV0"
             }
             """;
 
@@ -155,11 +160,21 @@ public class CreateTest : BaseMockServerTest
         var response = await Client.Webhooks.CreateAsync(
             new NewWebhookEndpoint
             {
+                Description = "Order desk",
                 EventTypes = new List<SubscribableWebhookEventType>()
                 {
-                    SubscribableWebhookEventType.PostScheduled,
+                    SubscribableWebhookEventType.PostPublished,
+                    SubscribableWebhookEventType.PostFailed,
                 },
-                Url = "url",
+                Headers = new List<WebhookHeader>()
+                {
+                    new WebhookHeader
+                    {
+                        Name = "X-Gateway-Token",
+                        Value = "synthetic-gateway-token",
+                    },
+                },
+                Url = "https://hooks.example.com/peal",
             }
         );
         JsonAssert.AreEqual(response, mockResponse);

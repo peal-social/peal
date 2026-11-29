@@ -9,12 +9,43 @@ from ..core.serialization import FieldMetadata
 
 
 class ShortLinkStatus(UniversalBaseModel):
-    available: bool
-    base: typing.Optional[str] = None
-    by_default: typing_extensions.Annotated[bool, FieldMetadata(alias="byDefault"), pydantic.Field(alias="byDefault")]
+    """
+    Whether this server shortens links, and what the workspace chose for its new posts.
+    """
+
+    available: bool = pydantic.Field()
+    """
+    Whether the server has short links: off unless its operator set where they live.
+    """
+
+    base: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    What every short address starts with; null when short links are not available.
+    """
+
+    by_default: typing_extensions.Annotated[
+        bool,
+        FieldMetadata(alias="byDefault"),
+        pydantic.Field(
+            alias="byDefault",
+            description="Whether new posts ask for short links unless they say not, whatever makes them: a post that leaves `shortenLinks` out takes it when it is made. On a server without short links, nothing is shortened whatever it says.",
+        ),
+    ]
+    """
+    Whether new posts ask for short links unless they say not, whatever makes them: a post that leaves `shortenLinks` out takes it when it is made. On a server without short links, nothing is shortened whatever it says.
+    """
+
     short_length: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="shortLength"), pydantic.Field(alias="shortLength")
+        typing.Optional[int],
+        FieldMetadata(alias="shortLength"),
+        pydantic.Field(
+            alias="shortLength",
+            description="How long a short address is, in UTF-16 code units: only a link longer than this is replaced. Null when short links are not available.",
+        ),
     ] = None
+    """
+    How long a short address is, in UTF-16 code units: only a link longer than this is replaced. Null when short links are not available.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

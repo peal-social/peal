@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -19,25 +20,31 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = CalendarPostsRequest.Builder.class)
 public final class CalendarPostsRequest {
-    private final String from;
+    private final OffsetDateTime from;
 
-    private final String to;
+    private final OffsetDateTime to;
 
     private final Map<String, Object> additionalProperties;
 
-    private CalendarPostsRequest(String from, String to, Map<String, Object> additionalProperties) {
+    private CalendarPostsRequest(OffsetDateTime from, OffsetDateTime to, Map<String, Object> additionalProperties) {
         this.from = from;
         this.to = to;
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The start of the range, included, in UTC (ISO 8601). At most 62 days before <code>to</code>.
+     */
     @JsonProperty("from")
-    public String getFrom() {
+    public OffsetDateTime getFrom() {
         return from;
     }
 
+    /**
+     * @return The end of the range, excluded, in UTC (ISO 8601). After <code>from</code>, 62 days at most.
+     */
     @JsonProperty("to")
-    public String getTo() {
+    public OffsetDateTime getTo() {
         return to;
     }
 
@@ -71,13 +78,19 @@ public final class CalendarPostsRequest {
     }
 
     public interface FromStage {
-        ToStage from(@NotNull String from);
+        /**
+         * <p>The start of the range, included, in UTC (ISO 8601). At most 62 days before <code>to</code>.</p>
+         */
+        ToStage from(@NotNull OffsetDateTime from);
 
         Builder from(CalendarPostsRequest other);
     }
 
     public interface ToStage {
-        _FinalStage to(@NotNull String to);
+        /**
+         * <p>The end of the range, excluded, in UTC (ISO 8601). After <code>from</code>, 62 days at most.</p>
+         */
+        _FinalStage to(@NotNull OffsetDateTime to);
     }
 
     public interface _FinalStage {
@@ -90,9 +103,9 @@ public final class CalendarPostsRequest {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements FromStage, ToStage, _FinalStage {
-        private String from;
+        private OffsetDateTime from;
 
-        private String to;
+        private OffsetDateTime to;
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -105,16 +118,24 @@ public final class CalendarPostsRequest {
             return this;
         }
 
+        /**
+         * <p>The start of the range, included, in UTC (ISO 8601). At most 62 days before <code>to</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("from")
-        public ToStage from(@NotNull String from) {
+        public ToStage from(@NotNull OffsetDateTime from) {
             this.from = Objects.requireNonNull(from, "from must not be null");
             return this;
         }
 
+        /**
+         * <p>The end of the range, excluded, in UTC (ISO 8601). After <code>from</code>, 62 days at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("to")
-        public _FinalStage to(@NotNull String to) {
+        public _FinalStage to(@NotNull OffsetDateTime to) {
             this.to = Objects.requireNonNull(to, "to must not be null");
             return this;
         }

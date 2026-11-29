@@ -1,10 +1,14 @@
 pub use crate::prelude::*;
 
+/// A review link just made, with its address: give it to whoever reviews the post. It is not shown again.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct CreatedReviewLink {
+    /// The new link.
     pub link: ReviewLink,
+    /// The link's secret, which its address ends with. Peal keeps only its hash, so it is never shown again.
     #[serde(default)]
     pub token: String,
+    /// The page in the web app that shows the post. Give it to whoever reviews the post.
     #[serde(default)]
     pub url: String,
 }

@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A partner key as listed. Never the key itself, which is shown once.
     class PartnerKey < Internal::Types::Model
       field :created_at, -> { String }, optional: false, nullable: false, api_name: "createdAt"
 

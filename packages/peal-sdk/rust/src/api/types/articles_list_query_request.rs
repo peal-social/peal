@@ -3,10 +3,13 @@ pub use crate::prelude::*;
 /// Query parameters for list
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ArticlesListQueryRequest {
+    /// The `nextCursor` of the previous page, for the next one. Left out, the first page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
+    /// How many articles to answer, from 1 to 100. 50 when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<String>,
+    /// Only the articles in this state. Left out, all of them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<ArticleStateName>,
 }

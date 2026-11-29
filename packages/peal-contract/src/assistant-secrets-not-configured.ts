@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** This server cannot keep a workspace's image or text provider key. */
 export class AssistantSecretsNotConfigured extends Schema.TaggedError<AssistantSecretsNotConfigured>()(
   "AssistantSecretsNotConfigured",
   { ...errorEnvelope },

@@ -26,22 +26,27 @@ change, the rules every change follows, and how to run Peal from source.
   people for their time.
 - **A person matters more than code.** No change, review or deadline is worth
   making someone feel small.
-- **Ask in the right place.** Ideas and questions go to
-  [GitHub Discussions](https://github.com/peal-social/peal/discussions), bugs
-  to [issues](https://github.com/peal-social/peal/issues), and a chat to
+- **Ask in the right place.** Ideas go to
+  [Feedback](https://github.com/peal-social/peal/discussions/categories/feedback),
+  questions to [Q&A](https://github.com/peal-social/peal/discussions/categories/q-a),
+  bugs to [issues](https://github.com/peal-social/peal/issues), and a chat to
   [Discord](https://discord.gg/VBZ5pPT9ss).
 
 ## Before you start
 
-- **Feedback, help and questions** go to the
-  [issues](https://github.com/peal-social/peal/issues/new/choose): pick the
-  form that fits, **Self-hosting help** for running Peal yourself.
+- **Help and questions** go to
+  [Q&A](https://github.com/peal-social/peal/discussions/categories/q-a), or to
+  the [issues](https://github.com/peal-social/peal/issues/new/choose)'
+  **Self-hosting help** form for running Peal yourself.
 - **Security issues** go to [security@peal.social](mailto:security@peal.social),
   never to a public issue: see [SECURITY.md](../SECURITY.md).
-- **Bugs and ideas** start as an
-  [issue](https://github.com/peal-social/peal/issues/new/choose). Search the
-  open ones first, and add what you know to an existing one rather than open a
-  second.
+- **Bugs** start as an
+  [issue](https://github.com/peal-social/peal/issues/new/choose), **ideas** in
+  [Feedback](https://github.com/peal-social/peal/discussions/categories/feedback),
+  where others can upvote them. Search first, and add what you know to an
+  existing one rather than open a second. An idea we decide to build gets an
+  issue on the [roadmap](https://github.com/orgs/peal-social/projects/1),
+  which links back to its discussion.
 - **Small fixes** (a typo, a broken link, a clear bug with a test) can go
   straight to a pull request.
 - **Larger changes** (a new platform, a new API operation, a change to the

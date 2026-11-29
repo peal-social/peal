@@ -1,11 +1,15 @@
 pub use crate::prelude::*;
 
+/// A board of a Pinterest account: `boardId` takes its `id`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PinterestBoard {
+    /// The board's id on Pinterest, which `boardId` takes.
     #[serde(default)]
     pub id: String,
+    /// The board's name.
     #[serde(default)]
     pub name: String,
+    /// Who can see the board, as Pinterest says: PUBLIC or PROTECTED. Null when Pinterest does not say.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub privacy: Option<String>,
 }

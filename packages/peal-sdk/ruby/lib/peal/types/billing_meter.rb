@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A meter of the billing account this calendar month (UTC), across its workspaces. Without a payment method, the
+    # meter pauses at its allowance until `resetsAt`.
     class BillingMeter < Internal::Types::Model
       field :allowance, -> { Integer }, optional: false, nullable: false
 

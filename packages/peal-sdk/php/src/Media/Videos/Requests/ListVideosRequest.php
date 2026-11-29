@@ -8,7 +8,7 @@ use Peal\Types\VideoGenerationStatus;
 class ListVideosRequest extends JsonSerializableType
 {
     /**
-     * @var ?value-of<VideoGenerationStatus> $status
+     * @var ?value-of<VideoGenerationStatus> $status Only the videos in this status. Left out, all of them.
      */
     public ?string $status;
 

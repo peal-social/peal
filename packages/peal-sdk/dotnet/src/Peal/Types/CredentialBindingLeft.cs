@@ -11,6 +11,9 @@ public record CredentialBindingLeft : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The id of the workspace the token was bound to.
+    /// </summary>
     [JsonPropertyName("id")]
     public required string Id { get; set; }
 

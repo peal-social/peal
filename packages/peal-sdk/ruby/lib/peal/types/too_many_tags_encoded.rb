@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace keeps `allowed` tags, the most it may: delete one before adding another. Nothing was created.
     class TooManyTagsEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

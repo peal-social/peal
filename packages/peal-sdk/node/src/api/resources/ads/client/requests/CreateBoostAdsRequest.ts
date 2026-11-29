@@ -7,25 +7,29 @@ import * as Peal from "../../../../index.js";
  *     {
  *         "idempotency-key": "idempotency-key",
  *         body: {
- *             accountId: "accountId",
+ *             accountId: "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
  *             audience: {
- *                 ageMax: 1,
- *                 ageMin: 1,
- *                 countries: ["countries"]
+ *                 ageMax: 45,
+ *                 ageMin: 25,
+ *                 countries: ["FR", "BE"]
  *             },
+ *             beneficiary: "Harbour Coffee",
  *             budget: {
- *                 amount: 1000000,
+ *                 amount: 5000,
  *                 kind: "total"
  *             },
- *             channelId: "channelId",
- *             currency: "currency",
- *             endsAt: "endsAt",
- *             postId: "postId",
- *             specialAdCategory: "none"
+ *             channelId: "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+ *             currency: "EUR",
+ *             endsAt: "2026-12-06T09:00:00Z",
+ *             payer: "Harbour Coffee",
+ *             postId: "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
+ *             specialAdCategory: "none",
+ *             startsAt: "2026-11-30T09:00:00Z"
  *         }
  *     }
  */
 export interface CreateBoostAdsRequest {
+    /** A key of 1 to 255 characters you choose for this boost. The same key with the same request answers the boost it made, and never makes another. */
     "idempotency-key": string;
     body: Peal.NewBoost;
 }

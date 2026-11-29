@@ -48,26 +48,41 @@ public final class DashboardAnalyticsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The range as a number of days ending today in <code>timeZone</code>: 7, 30 or 90. Give it, or <code>from</code> and <code>to</code>.
+     */
     @JsonProperty("days")
     public Optional<String> getDays() {
         return days;
     }
 
+    /**
+     * @return The range's first day, YYYY-MM-DD, with <code>to</code>: at most 366 days, both included.
+     */
     @JsonProperty("from")
     public Optional<String> getFrom() {
         return from;
     }
 
+    /**
+     * @return The IANA time zone the days run in, such as Europe/Paris.
+     */
     @JsonProperty("timeZone")
     public String getTimeZone() {
         return timeZone;
     }
 
+    /**
+     * @return The range's last day, YYYY-MM-DD, included.
+     */
     @JsonProperty("to")
     public Optional<String> getTo() {
         return to;
     }
 
+    /**
+     * @return How many posts to rank, from 0 to 25. 5 when left out.
+     */
     @JsonProperty("topPosts")
     public Optional<String> getTopPosts() {
         return topPosts;
@@ -107,6 +122,9 @@ public final class DashboardAnalyticsRequest {
     }
 
     public interface TimeZoneStage {
+        /**
+         * <p>The IANA time zone the days run in, such as Europe/Paris.</p>
+         */
         _FinalStage timeZone(@NotNull String timeZone);
 
         Builder from(DashboardAnalyticsRequest other);
@@ -119,18 +137,30 @@ public final class DashboardAnalyticsRequest {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The range as a number of days ending today in <code>timeZone</code>: 7, 30 or 90. Give it, or <code>from</code> and <code>to</code>.</p>
+         */
         _FinalStage days(Optional<String> days);
 
         _FinalStage days(String days);
 
+        /**
+         * <p>The range's first day, YYYY-MM-DD, with <code>to</code>: at most 366 days, both included.</p>
+         */
         _FinalStage from(Optional<String> from);
 
         _FinalStage from(String from);
 
+        /**
+         * <p>The range's last day, YYYY-MM-DD, included.</p>
+         */
         _FinalStage to(Optional<String> to);
 
         _FinalStage to(String to);
 
+        /**
+         * <p>How many posts to rank, from 0 to 25. 5 when left out.</p>
+         */
         _FinalStage topPosts(Optional<String> topPosts);
 
         _FinalStage topPosts(String topPosts);
@@ -162,6 +192,10 @@ public final class DashboardAnalyticsRequest {
             return this;
         }
 
+        /**
+         * <p>The IANA time zone the days run in, such as Europe/Paris.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("timeZone")
         public _FinalStage timeZone(@NotNull String timeZone) {
@@ -169,12 +203,19 @@ public final class DashboardAnalyticsRequest {
             return this;
         }
 
+        /**
+         * <p>How many posts to rank, from 0 to 25. 5 when left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage topPosts(String topPosts) {
             this.topPosts = Optional.ofNullable(topPosts);
             return this;
         }
 
+        /**
+         * <p>How many posts to rank, from 0 to 25. 5 when left out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "topPosts", nulls = Nulls.SKIP)
         public _FinalStage topPosts(Optional<String> topPosts) {
@@ -182,12 +223,19 @@ public final class DashboardAnalyticsRequest {
             return this;
         }
 
+        /**
+         * <p>The range's last day, YYYY-MM-DD, included.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage to(String to) {
             this.to = Optional.ofNullable(to);
             return this;
         }
 
+        /**
+         * <p>The range's last day, YYYY-MM-DD, included.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "to", nulls = Nulls.SKIP)
         public _FinalStage to(Optional<String> to) {
@@ -195,12 +243,19 @@ public final class DashboardAnalyticsRequest {
             return this;
         }
 
+        /**
+         * <p>The range's first day, YYYY-MM-DD, with <code>to</code>: at most 366 days, both included.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage from(String from) {
             this.from = Optional.ofNullable(from);
             return this;
         }
 
+        /**
+         * <p>The range's first day, YYYY-MM-DD, with <code>to</code>: at most 366 days, both included.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "from", nulls = Nulls.SKIP)
         public _FinalStage from(Optional<String> from) {
@@ -208,12 +263,19 @@ public final class DashboardAnalyticsRequest {
             return this;
         }
 
+        /**
+         * <p>The range as a number of days ending today in <code>timeZone</code>: 7, 30 or 90. Give it, or <code>from</code> and <code>to</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage days(String days) {
             this.days = Optional.ofNullable(days);
             return this;
         }
 
+        /**
+         * <p>The range as a number of days ending today in <code>timeZone</code>: 7, 30 or 90. Give it, or <code>from</code> and <code>to</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "days", nulls = Nulls.SKIP)
         public _FinalStage days(Optional<String> days) {

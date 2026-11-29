@@ -2,14 +2,26 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A private message sent from Peal to a conversation, as the channel's account.
+ */
 export interface InboxOutgoingMessage {
+    /** The user id of the member who wrote it. Null for an API key, and once their account is closed. */
     authorId: string | null;
+    /** The id of the conversation it went to. */
     conversationId: string;
+    /** When the message was written, in UTC (ISO 8601). */
     createdAt: string;
+    /** The message's id. */
     id: string;
+    /** The message's id on the platform. Null until it went out, and when a member confirmed it by hand. */
     platformMessageId: string | null;
+    /** Why it failed or is unconfirmed. Null otherwise. */
     reason: Peal.InboxOutgoingMessageReason | null;
+    /** When it was sent, failed or left unconfirmed, in UTC (ISO 8601). Null while it is on its way. */
     settledAt: string | null;
+    /** Where the message stands. */
     status: Peal.InboxOutgoingMessageStatus;
+    /** What went out, mentions included. */
     text: string;
 }

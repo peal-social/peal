@@ -13,7 +13,8 @@ pub enum ArticleState {
     Scheduled {
         #[serde(rename = "scheduledAt")]
         #[serde(default)]
-        scheduled_at: String,
+        #[serde(with = "crate::core::flexible_datetime::offset")]
+        scheduled_at: DateTime<FixedOffset>,
         #[serde(rename = "timeZone")]
         #[serde(default)]
         time_zone: String,
@@ -24,12 +25,14 @@ pub enum ArticleState {
     Publishing {
         #[serde(rename = "scheduledAt")]
         #[serde(default)]
-        scheduled_at: String,
+        #[serde(with = "crate::core::flexible_datetime::offset")]
+        scheduled_at: DateTime<FixedOffset>,
         #[serde(rename = "timeZone")]
         #[serde(default)]
         time_zone: String,
         #[serde(default)]
-        since: String,
+        #[serde(with = "crate::core::flexible_datetime::offset")]
+        since: DateTime<FixedOffset>,
     },
 
     #[serde(rename = "published")]
@@ -37,13 +40,16 @@ pub enum ArticleState {
     Published {
         #[serde(rename = "scheduledAt")]
         #[serde(default)]
-        scheduled_at: String,
+        #[serde(with = "crate::core::flexible_datetime::offset")]
+        scheduled_at: DateTime<FixedOffset>,
         #[serde(rename = "timeZone")]
         #[serde(default)]
         time_zone: String,
         #[serde(rename = "editedAt")]
         #[serde(skip_serializing_if = "Option::is_none")]
-        edited_at: Option<String>,
+        #[serde(default)]
+        #[serde(with = "crate::core::flexible_datetime::offset::option")]
+        edited_at: Option<DateTime<FixedOffset>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         permalink: Option<String>,
         #[serde(rename = "platformPostId")]
@@ -51,10 +57,13 @@ pub enum ArticleState {
         platform_post_id: String,
         #[serde(rename = "publishedAt")]
         #[serde(default)]
-        published_at: String,
+        #[serde(with = "crate::core::flexible_datetime::offset")]
+        published_at: DateTime<FixedOffset>,
         #[serde(rename = "removedAt")]
         #[serde(skip_serializing_if = "Option::is_none")]
-        removed_at: Option<String>,
+        #[serde(default)]
+        #[serde(with = "crate::core::flexible_datetime::offset::option")]
+        removed_at: Option<DateTime<FixedOffset>>,
     },
 
     #[serde(rename = "failed")]
@@ -62,7 +71,8 @@ pub enum ArticleState {
     Failed {
         #[serde(rename = "scheduledAt")]
         #[serde(default)]
-        scheduled_at: String,
+        #[serde(with = "crate::core::flexible_datetime::offset")]
+        scheduled_at: DateTime<FixedOffset>,
         #[serde(rename = "timeZone")]
         #[serde(default)]
         time_zone: String,
@@ -70,7 +80,8 @@ pub enum ArticleState {
         code: Option<String>,
         #[serde(rename = "failedAt")]
         #[serde(default)]
-        failed_at: String,
+        #[serde(with = "crate::core::flexible_datetime::offset")]
+        failed_at: DateTime<FixedOffset>,
         reason: FailureReason,
     },
 
@@ -79,13 +90,15 @@ pub enum ArticleState {
     Unconfirmed {
         #[serde(rename = "scheduledAt")]
         #[serde(default)]
-        scheduled_at: String,
+        #[serde(with = "crate::core::flexible_datetime::offset")]
+        scheduled_at: DateTime<FixedOffset>,
         #[serde(rename = "timeZone")]
         #[serde(default)]
         time_zone: String,
         #[serde(rename = "attemptedAt")]
         #[serde(default)]
-        attempted_at: String,
+        #[serde(with = "crate::core::flexible_datetime::offset")]
+        attempted_at: DateTime<FixedOffset>,
         reason: UnconfirmedReason,
     },
 
@@ -101,14 +114,18 @@ impl ArticleState {
         Self::Draft {}
     }
 
-    pub fn scheduled(scheduled_at: String, time_zone: String) -> Self {
+    pub fn scheduled(scheduled_at: DateTime<FixedOffset>, time_zone: String) -> Self {
         Self::Scheduled {
             scheduled_at,
             time_zone,
         }
     }
 
-    pub fn publishing(scheduled_at: String, time_zone: String, since: String) -> Self {
+    pub fn publishing(
+        scheduled_at: DateTime<FixedOffset>,
+        time_zone: String,
+        since: DateTime<FixedOffset>,
+    ) -> Self {
         Self::Publishing {
             scheduled_at,
             time_zone,
@@ -117,10 +134,10 @@ impl ArticleState {
     }
 
     pub fn published(
-        scheduled_at: String,
+        scheduled_at: DateTime<FixedOffset>,
         time_zone: String,
         platform_post_id: String,
-        published_at: String,
+        published_at: DateTime<FixedOffset>,
     ) -> Self {
         Self::Published {
             scheduled_at,
@@ -134,9 +151,9 @@ impl ArticleState {
     }
 
     pub fn failed(
-        scheduled_at: String,
+        scheduled_at: DateTime<FixedOffset>,
         time_zone: String,
-        failed_at: String,
+        failed_at: DateTime<FixedOffset>,
         reason: FailureReason,
     ) -> Self {
         Self::Failed {
@@ -149,9 +166,9 @@ impl ArticleState {
     }
 
     pub fn unconfirmed(
-        scheduled_at: String,
+        scheduled_at: DateTime<FixedOffset>,
         time_zone: String,
-        attempted_at: String,
+        attempted_at: DateTime<FixedOffset>,
         reason: UnconfirmedReason,
     ) -> Self {
         Self::Unconfirmed {
@@ -163,13 +180,13 @@ impl ArticleState {
     }
 
     pub fn published_with_edited_at(
-        scheduled_at: String,
+        scheduled_at: DateTime<FixedOffset>,
         time_zone: String,
-        edited_at: String,
+        edited_at: DateTime<FixedOffset>,
         permalink: Option<String>,
         platform_post_id: String,
-        published_at: String,
-        removed_at: Option<String>,
+        published_at: DateTime<FixedOffset>,
+        removed_at: Option<DateTime<FixedOffset>>,
     ) -> Self {
         Self::Published {
             scheduled_at,
@@ -183,13 +200,13 @@ impl ArticleState {
     }
 
     pub fn published_with_permalink(
-        scheduled_at: String,
+        scheduled_at: DateTime<FixedOffset>,
         time_zone: String,
-        edited_at: Option<String>,
+        edited_at: Option<DateTime<FixedOffset>>,
         permalink: String,
         platform_post_id: String,
-        published_at: String,
-        removed_at: Option<String>,
+        published_at: DateTime<FixedOffset>,
+        removed_at: Option<DateTime<FixedOffset>>,
     ) -> Self {
         Self::Published {
             scheduled_at,
@@ -203,13 +220,13 @@ impl ArticleState {
     }
 
     pub fn published_with_removed_at(
-        scheduled_at: String,
+        scheduled_at: DateTime<FixedOffset>,
         time_zone: String,
-        edited_at: Option<String>,
+        edited_at: Option<DateTime<FixedOffset>>,
         permalink: Option<String>,
         platform_post_id: String,
-        published_at: String,
-        removed_at: String,
+        published_at: DateTime<FixedOffset>,
+        removed_at: DateTime<FixedOffset>,
     ) -> Self {
         Self::Published {
             scheduled_at,
@@ -223,10 +240,10 @@ impl ArticleState {
     }
 
     pub fn failed_with_code(
-        scheduled_at: String,
+        scheduled_at: DateTime<FixedOffset>,
         time_zone: String,
         code: String,
-        failed_at: String,
+        failed_at: DateTime<FixedOffset>,
         reason: FailureReason,
     ) -> Self {
         Self::Failed {

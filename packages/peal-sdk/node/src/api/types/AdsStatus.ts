@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What this server offers of ads, and on which networks.
+ */
 export interface AdsStatus {
+    /** What the server offers of ads. */
     mode: Peal.AdsMode;
+    /** The ad networks the server reaches. */
     networks: Peal.AdNetwork[];
 }

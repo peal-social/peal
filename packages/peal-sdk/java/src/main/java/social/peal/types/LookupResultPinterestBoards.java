@@ -38,11 +38,17 @@ public final class LookupResultPinterestBoards {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The items of this page.
+     */
     @JsonProperty("items")
     public List<PinterestBoard> getItems() {
         return items;
     }
 
+    /**
+     * @return Pass it as <code>cursor</code> for the next page. Null on the last page.
+     */
     @JsonIgnore
     public Optional<String> getNextCursor() {
         if (nextCursor == null) {
@@ -102,6 +108,9 @@ public final class LookupResultPinterestBoards {
             return this;
         }
 
+        /**
+         * <p>The items of this page.</p>
+         */
         @JsonSetter(value = "items", nulls = Nulls.SKIP)
         public Builder items(List<PinterestBoard> items) {
             this.items.clear();
@@ -123,6 +132,9 @@ public final class LookupResultPinterestBoards {
             return this;
         }
 
+        /**
+         * <p>Pass it as <code>cursor</code> for the next page. Null on the last page.</p>
+         */
         @JsonSetter(value = "nextCursor", nulls = Nulls.SKIP)
         public Builder nextCursor(Optional<String> nextCursor) {
             this.nextCursor = nextCursor;

@@ -30,11 +30,17 @@ public final class UnitPrice {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The price, in cents excluding tax.
+     */
     @JsonProperty("cents")
     public int getCents() {
         return cents;
     }
 
+    /**
+     * @return How many units the price is for.
+     */
     @JsonProperty("per")
     public int getPer() {
         return per;
@@ -70,12 +76,18 @@ public final class UnitPrice {
     }
 
     public interface CentsStage {
+        /**
+         * <p>The price, in cents excluding tax.</p>
+         */
         PerStage cents(int cents);
 
         Builder from(UnitPrice other);
     }
 
     public interface PerStage {
+        /**
+         * <p>How many units the price is for.</p>
+         */
         _FinalStage per(int per);
     }
 
@@ -104,6 +116,10 @@ public final class UnitPrice {
             return this;
         }
 
+        /**
+         * <p>The price, in cents excluding tax.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("cents")
         public PerStage cents(int cents) {
@@ -111,6 +127,10 @@ public final class UnitPrice {
             return this;
         }
 
+        /**
+         * <p>How many units the price is for.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("per")
         public _FinalStage per(int per) {

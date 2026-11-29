@@ -11,9 +11,15 @@ public record ArticleViolationTooManyTerms : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The field at fault: `categories` or `tags`.
+    /// </summary>
     [JsonPropertyName("field")]
     public required ArticleViolationTooManyTermsField Field { get; set; }
 
+    /// <summary>
+    /// The most names the site takes in that field.
+    /// </summary>
     [JsonPropertyName("maximum")]
     public required int Maximum { get; set; }
 

@@ -35,7 +35,7 @@ public class ChooseAccountsTest : BaseMockServerTest
                 "status": {
                   "_tag": "active"
                 },
-                "tokenExpiresAt": "tokenExpiresAt"
+                "tokenExpiresAt": "2024-01-15T09:30:00.000Z"
               },
               {
                 "avatarUrl": "avatarUrl",
@@ -48,7 +48,7 @@ public class ChooseAccountsTest : BaseMockServerTest
                 "status": {
                   "_tag": "active"
                 },
-                "tokenExpiresAt": "tokenExpiresAt"
+                "tokenExpiresAt": "2024-01-15T09:30:00.000Z"
               }
             ]
             """;
@@ -86,26 +86,24 @@ public class ChooseAccountsTest : BaseMockServerTest
         const string requestJson = """
             {
               "accountIds": [
-                "accountIds"
+                "100200300400500"
               ],
-              "selection": "selection"
+              "selection": "sel_synthetic_9b3d"
             }
             """;
 
         const string mockResponse = """
             [
               {
-                "avatarUrl": "avatarUrl",
-                "connection": "instagramLogin",
-                "displayName": "displayName",
-                "handle": "handle",
-                "id": "id",
-                "label": "label",
-                "platform": "x",
+                "avatarUrl": "https://cdn.example.com/avatars/harbour-coffee.jpg",
+                "displayName": "Harbour Coffee",
+                "handle": "harbourcoffee.example.com",
+                "id": "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f10",
+                "label": "Main account",
+                "platform": "bluesky",
                 "status": {
                   "_tag": "active"
-                },
-                "tokenExpiresAt": "tokenExpiresAt"
+                }
               }
             ]
             """;
@@ -130,8 +128,8 @@ public class ChooseAccountsTest : BaseMockServerTest
             new ChooseAccounts
             {
                 Platform = Platform.X,
-                AccountIds = new List<string>() { "accountIds" },
-                Selection = "selection",
+                AccountIds = new List<string>() { "100200300400500" },
+                Selection = "sel_synthetic_9b3d",
             }
         );
         JsonAssert.AreEqual(response, mockResponse);

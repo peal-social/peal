@@ -2,14 +2,18 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PartnerChange {
+    /// The accent colour, as `#RRGGBB`, with at least 3:1 contrast against white and against `#FAFAF9`. Null removes it.
     #[serde(rename = "accentColor")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accent_color: Option<String>,
+    /// The logo's HTTPS address, 2048 characters at most, shown from there on the hosted pages. Null removes it.
     #[serde(rename = "logoUrl")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub logo_url: Option<String>,
+    /// The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// The origins a hosted page may send a customer back to, 20 at most, in place of the whole list. Each is an origin as browsers write it (`https://app.example.com`).
     #[serde(rename = "returnOrigins")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub return_origins: Option<Vec<String>>,

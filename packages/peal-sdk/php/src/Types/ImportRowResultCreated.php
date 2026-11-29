@@ -8,19 +8,19 @@ use Peal\Core\Json\JsonProperty;
 class ImportRowResultCreated extends JsonSerializableType
 {
     /**
-     * @var Post $post
+     * @var Post $post The post made.
      */
     #[JsonProperty('post')]
     public Post $post;
 
     /**
-     * @var bool $replayed
+     * @var bool $replayed True when its idempotency key answered a post an earlier request made, as that post now stands.
      */
     #[JsonProperty('replayed')]
     public bool $replayed;
 
     /**
-     * @var int $row
+     * @var int $row The row's place under the file's first line, from 1. Blank lines are not counted.
      */
     #[JsonProperty('row')]
     public int $row;

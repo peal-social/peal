@@ -53,36 +53,57 @@ public final class RateCardXRates {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return X's rate for sending a direct message, in thousandths of a dollar.
+     */
     @JsonProperty("dmCreate")
     public int getDmCreate() {
         return dmCreate;
     }
 
+    /**
+     * @return X's rate for reading a direct message event, in thousandths of a dollar.
+     */
     @JsonProperty("dmEventRead")
     public int getDmEventRead() {
         return dmEventRead;
     }
 
+    /**
+     * @return X's rate for reading the account's own data, in thousandths of a dollar.
+     */
     @JsonProperty("ownedRead")
     public int getOwnedRead() {
         return ownedRead;
     }
 
+    /**
+     * @return X's rate for creating a post, in thousandths of a dollar.
+     */
     @JsonProperty("postCreate")
     public int getPostCreate() {
         return postCreate;
     }
 
+    /**
+     * @return X's rate for creating a post with a link, in thousandths of a dollar.
+     */
     @JsonProperty("postCreateWithUrl")
     public int getPostCreateWithUrl() {
         return postCreateWithUrl;
     }
 
+    /**
+     * @return X's rate for reading a post, in thousandths of a dollar.
+     */
     @JsonProperty("postRead")
     public int getPostRead() {
         return postRead;
     }
 
+    /**
+     * @return X's rate for reading a user, in thousandths of a dollar.
+     */
     @JsonProperty("userRead")
     public int getUserRead() {
         return userRead;
@@ -131,32 +152,53 @@ public final class RateCardXRates {
     }
 
     public interface DmCreateStage {
+        /**
+         * <p>X's rate for sending a direct message, in thousandths of a dollar.</p>
+         */
         DmEventReadStage dmCreate(int dmCreate);
 
         Builder from(RateCardXRates other);
     }
 
     public interface DmEventReadStage {
+        /**
+         * <p>X's rate for reading a direct message event, in thousandths of a dollar.</p>
+         */
         OwnedReadStage dmEventRead(int dmEventRead);
     }
 
     public interface OwnedReadStage {
+        /**
+         * <p>X's rate for reading the account's own data, in thousandths of a dollar.</p>
+         */
         PostCreateStage ownedRead(int ownedRead);
     }
 
     public interface PostCreateStage {
+        /**
+         * <p>X's rate for creating a post, in thousandths of a dollar.</p>
+         */
         PostCreateWithUrlStage postCreate(int postCreate);
     }
 
     public interface PostCreateWithUrlStage {
+        /**
+         * <p>X's rate for creating a post with a link, in thousandths of a dollar.</p>
+         */
         PostReadStage postCreateWithUrl(int postCreateWithUrl);
     }
 
     public interface PostReadStage {
+        /**
+         * <p>X's rate for reading a post, in thousandths of a dollar.</p>
+         */
         UserReadStage postRead(int postRead);
     }
 
     public interface UserReadStage {
+        /**
+         * <p>X's rate for reading a user, in thousandths of a dollar.</p>
+         */
         _FinalStage userRead(int userRead);
     }
 
@@ -208,6 +250,10 @@ public final class RateCardXRates {
             return this;
         }
 
+        /**
+         * <p>X's rate for sending a direct message, in thousandths of a dollar.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("dmCreate")
         public DmEventReadStage dmCreate(int dmCreate) {
@@ -215,6 +261,10 @@ public final class RateCardXRates {
             return this;
         }
 
+        /**
+         * <p>X's rate for reading a direct message event, in thousandths of a dollar.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("dmEventRead")
         public OwnedReadStage dmEventRead(int dmEventRead) {
@@ -222,6 +272,10 @@ public final class RateCardXRates {
             return this;
         }
 
+        /**
+         * <p>X's rate for reading the account's own data, in thousandths of a dollar.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("ownedRead")
         public PostCreateStage ownedRead(int ownedRead) {
@@ -229,6 +283,10 @@ public final class RateCardXRates {
             return this;
         }
 
+        /**
+         * <p>X's rate for creating a post, in thousandths of a dollar.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("postCreate")
         public PostCreateWithUrlStage postCreate(int postCreate) {
@@ -236,6 +294,10 @@ public final class RateCardXRates {
             return this;
         }
 
+        /**
+         * <p>X's rate for creating a post with a link, in thousandths of a dollar.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("postCreateWithUrl")
         public PostReadStage postCreateWithUrl(int postCreateWithUrl) {
@@ -243,6 +305,10 @@ public final class RateCardXRates {
             return this;
         }
 
+        /**
+         * <p>X's rate for reading a post, in thousandths of a dollar.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("postRead")
         public UserReadStage postRead(int postRead) {
@@ -250,6 +316,10 @@ public final class RateCardXRates {
             return this;
         }
 
+        /**
+         * <p>X's rate for reading a user, in thousandths of a dollar.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("userRead")
         public _FinalStage userRead(int userRead) {

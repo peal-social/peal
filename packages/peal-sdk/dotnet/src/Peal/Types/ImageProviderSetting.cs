@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// The workspace's image provider, or null when it brought none.
+/// </summary>
 [Serializable]
 public record ImageProviderSetting : IJsonOnDeserialized
 {
@@ -11,6 +14,9 @@ public record ImageProviderSetting : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The workspace's image provider, or null when it brought none.
+    /// </summary>
     [JsonPropertyName("provider")]
     public ImageProvider? Provider { get; set; }
 

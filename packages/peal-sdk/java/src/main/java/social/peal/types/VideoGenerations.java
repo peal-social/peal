@@ -30,6 +30,9 @@ public final class VideoGenerations {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The video jobs, newest first, 50 at most.
+     */
     @JsonProperty("generations")
     public List<VideoGeneration> getGenerations() {
         return generations;
@@ -77,6 +80,9 @@ public final class VideoGenerations {
             return this;
         }
 
+        /**
+         * <p>The video jobs, newest first, 50 at most.</p>
+         */
         @JsonSetter(value = "generations", nulls = Nulls.SKIP)
         public Builder generations(List<VideoGeneration> generations) {
             this.generations.clear();

@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * How many posts went out on one platform.
+ */
 class PlatformPosts extends JsonSerializableType
 {
     /**
-     * @var value-of<Platform> $platform
+     * @var value-of<Platform> $platform The platform.
      */
     #[JsonProperty('platform')]
     public string $platform;
 
     /**
-     * @var int $posts
+     * @var int $posts How many posts went out on it.
      */
     #[JsonProperty('posts')]
     public int $posts;

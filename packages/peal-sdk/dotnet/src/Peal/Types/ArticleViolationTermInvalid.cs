@@ -11,6 +11,9 @@ public record ArticleViolationTermInvalid : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The field at fault: `categories` or `tags`.
+    /// </summary>
     [JsonPropertyName("field")]
     public required ArticleViolationTermInvalidField Field { get; set; }
 

@@ -140,7 +140,7 @@ func TestInboxReviewsReplyWithWireMock(
 	)
 	request := &inbox.NewInboxReviewReply{
 		ReviewID: "reviewId",
-		Text:     "text",
+		Text:     "Thank you, Jordan. See you soon!",
 	}
 	_, invocationErr := client.Inbox.Reviews.Reply(
 		context.TODO(),

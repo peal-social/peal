@@ -2,20 +2,38 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What a follow-up rule armed on one channel a post went out on, and what became of it.
+ */
 export interface FollowUp {
+    /** When it was armed, in UTC (ISO 8601): when its post went live on the channel, or when its rule started. */
     armedAt: string;
+    /** The id of the channel it acts on. */
     channelId: string;
+    /** The follow-up's id. */
     id: string;
+    /** Whether it comments or reposts. */
     kind: Peal.FollowUpKind;
+    /** The likes analytics counted when the threshold was reached; null before. */
     likes: number | null;
+    /** When it is tried next, in UTC (ISO 8601), once it was put off: by the platform (unreachable, or slowing the account down), or by Peal, as its rule could not act when it was to go. Nothing goes out before then. Null unless armed and put off. */
     notBefore: string | null;
+    /** The comment's or the repost's public address, once sent, when the platform gives one; null otherwise. */
     permalink: string | null;
+    /** The platform's id of the comment or the repost, once sent; null before. */
     platformPostId: string | null;
+    /** The id of the post it follows up. */
     postId: string;
+    /** Why it failed (the platform's or Peal's code), was not confirmed, expired or was cancelled; null otherwise. An expiry says `belowThreshold`, `paused`, `notApproved`, `dailyLimit`, `windowEnded` (the platform put it off until its window ended) or `notGranted` (its channel was never connected again). */
     reason: string | null;
+    /** When it went out, in UTC (ISO 8601); null unless sent. */
     sentAt: string | null;
+    /** Where the follow-up is. */
     status: Peal.FollowUpStatus;
+    /** The id of the post's target on the channel: the post's publication there. */
     targetId: string;
+    /** When the likes threshold was reached, in UTC (ISO 8601); null before. */
     triggeredAt: string | null;
+    /** Until when it waits for the threshold, or for its channel to carry it, in UTC (ISO 8601): 7 days after the post went live. Null unless armed or waiting. */
     until: string | null;
 }

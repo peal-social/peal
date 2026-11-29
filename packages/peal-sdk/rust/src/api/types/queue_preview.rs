@@ -1,13 +1,19 @@
 pub use crate::prelude::*;
 
+/// A queue's coming slots, and the slot a post added now would take. It is advice: the slot is decided when a post is added.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct QueuePreview {
+    /// The slot a post added now would take, in UTC (ISO 8601), which may come after `slots`. Null when there is none, and `noRoom` says why.
     #[serde(rename = "nextFree")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub next_free: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub next_free: Option<DateTime<FixedOffset>>,
+    /// Why no slot is free: the queue has no slot (`noSlots`), or every slot of the coming year is taken (`full`). Null when one is.
     #[serde(rename = "noRoom")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub no_room: Option<QueueNoRoom>,
+    /// The queue's next slots after now, in order.
     #[serde(default)]
     pub slots: Vec<PreviewSlot>,
 }
@@ -21,14 +27,14 @@ impl QueuePreview {
 #[derive(Clone, PartialEq, Default, Debug)]
 #[non_exhaustive]
 pub struct QueuePreviewBuilder {
-    next_free: Option<String>,
+    next_free: Option<DateTime<FixedOffset>>,
     no_room: Option<QueueNoRoom>,
     slots: Option<Vec<PreviewSlot>>,
 }
 
 impl QueuePreviewBuilder {
-    pub fn next_free(mut self, value: impl Into<String>) -> Self {
-        self.next_free = Some(value.into());
+    pub fn next_free(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.next_free = Some(value);
         self
     }
 

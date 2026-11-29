@@ -38,8 +38,10 @@ class UsageClient:
         Parameters
         ----------
         from_ : typing.Optional[CalendarDay]
+            The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
 
         to : typing.Optional[CalendarDay]
+            The last day of the period, in UTC. The period holds 92 days at most, both ends included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -47,17 +49,26 @@ class UsageClient:
         Returns
         -------
         WorkspaceUsageReport
-            WorkspaceUsageReport
+            What a workspace used against its plan, now and day by day (UTC). Counts only: nothing here is priced or limits anything.
 
         Examples
         --------
+        import datetime
+
         from peal import Peal
 
         client = Peal(
             workspace="YOUR_WORKSPACE",
             token="YOUR_TOKEN",
         )
-        client.workspace.usage.get()
+        client.workspace.usage.get(
+            from_=datetime.date.fromisoformat(
+                "2026-11-29",
+            ),
+            to=datetime.date.fromisoformat(
+                "2026-11-29",
+            ),
+        )
         """
         _response = self._raw_client.get(from_=from_, to=to, request_options=request_options)
         return _response.data
@@ -77,12 +88,16 @@ class UsageClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         from_ : typing.Optional[CalendarDay]
+            The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         to : typing.Optional[CalendarDay]
+            The last day of the period, in UTC. The period holds 92 days at most, both ends included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -90,17 +105,26 @@ class UsageClient:
         Returns
         -------
         PartnerUsageReport
-            PartnerUsageReport
+            What a partner account used across the workspaces it holds, day by day (UTC), and per workspace. Counts only: nothing here is priced or limits anything.
 
         Examples
         --------
+        import datetime
+
         from peal import Peal
 
         client = Peal(
             workspace="YOUR_WORKSPACE",
             token="YOUR_TOKEN",
         )
-        client.workspace.usage.partner()
+        client.workspace.usage.partner(
+            from_=datetime.date.fromisoformat(
+                "2026-11-29",
+            ),
+            to=datetime.date.fromisoformat(
+                "2026-11-29",
+            ),
+        )
         """
         _response = self._raw_client.partner(
             before=before, from_=from_, limit=limit, to=to, request_options=request_options
@@ -136,8 +160,10 @@ class AsyncUsageClient:
         Parameters
         ----------
         from_ : typing.Optional[CalendarDay]
+            The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
 
         to : typing.Optional[CalendarDay]
+            The last day of the period, in UTC. The period holds 92 days at most, both ends included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -145,11 +171,12 @@ class AsyncUsageClient:
         Returns
         -------
         WorkspaceUsageReport
-            WorkspaceUsageReport
+            What a workspace used against its plan, now and day by day (UTC). Counts only: nothing here is priced or limits anything.
 
         Examples
         --------
         import asyncio
+        import datetime
 
         from peal import AsyncPeal
 
@@ -160,7 +187,14 @@ class AsyncUsageClient:
 
 
         async def main() -> None:
-            await client.workspace.usage.get()
+            await client.workspace.usage.get(
+                from_=datetime.date.fromisoformat(
+                    "2026-11-29",
+                ),
+                to=datetime.date.fromisoformat(
+                    "2026-11-29",
+                ),
+            )
 
 
         asyncio.run(main())
@@ -183,12 +217,16 @@ class AsyncUsageClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         from_ : typing.Optional[CalendarDay]
+            The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         to : typing.Optional[CalendarDay]
+            The last day of the period, in UTC. The period holds 92 days at most, both ends included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -196,11 +234,12 @@ class AsyncUsageClient:
         Returns
         -------
         PartnerUsageReport
-            PartnerUsageReport
+            What a partner account used across the workspaces it holds, day by day (UTC), and per workspace. Counts only: nothing here is priced or limits anything.
 
         Examples
         --------
         import asyncio
+        import datetime
 
         from peal import AsyncPeal
 
@@ -211,7 +250,14 @@ class AsyncUsageClient:
 
 
         async def main() -> None:
-            await client.workspace.usage.partner()
+            await client.workspace.usage.partner(
+                from_=datetime.date.fromisoformat(
+                    "2026-11-29",
+                ),
+                to=datetime.date.fromisoformat(
+                    "2026-11-29",
+                ),
+            )
 
 
         asyncio.run(main())

@@ -2,18 +2,34 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A link that lets whoever owns a social account connect it to the workspace on a hosted page, without a Peal account. Its token is never shown again: only the address answered when it was created holds it.
+ */
 export interface ConnectLink {
+    /** The id of the channel the link reconnects. Null when it connects a new account. */
     channelId: string | null;
+    /** The ids of the channels the link connected or reconnected: every one once `completed`, and, for a link of several platforms, those connected so far. */
     channelIds: string[];
+    /** The platforms of `platforms` the link connected so far. */
     connectedPlatforms: Peal.Platform[];
+    /** When the link was used or revoked, in UTC (ISO 8601). Null while it waits, and once it expired. */
     completedAt: string | null;
+    /** When the link was created, in UTC (ISO 8601). */
     createdAt: string;
+    /** When the link stops working, in UTC (ISO 8601). */
     expiresAt: string;
+    /** When the link's last sign-in failed, in UTC (ISO 8601), if one failed since it last worked. Null otherwise. */
     failedAt: string | null;
+    /** How the link's last sign-in failed, if one failed since it last worked. Null otherwise. */
     failure: Peal.HostedConnectFailure | null;
+    /** The connect link's id. */
     id: string;
+    /** The first of `platforms`. */
     platform: Peal.Platform;
+    /** Every platform the link connects, each once, in the order its page offers them. */
     platforms: Peal.Platform[];
+    /** Where the hosted page sends people once done. Null when the link has none. */
     returnUrl: string | null;
+    /** Where the link stands. */
     status: Peal.ConnectLinkStatus;
 }

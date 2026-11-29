@@ -1,11 +1,15 @@
 pub use crate::prelude::*;
 
+/// What a call to send many deliveries again did.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct WebhookBulkRedelivery {
+    /// The new deliveries, still pending: one per delivery sent again.
     #[serde(default)]
     pub redelivered: Vec<WebhookDelivery>,
+    /// How many more failed deliveries the selection holds: call again for them. 0 for a call by ids.
     #[serde(default)]
     pub remaining: i64,
+    /// The deliveries asked for that were not sent again.
     #[serde(default)]
     pub skipped: Vec<WebhookRedeliverySkipped>,
 }

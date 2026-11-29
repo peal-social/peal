@@ -9,13 +9,48 @@ from ..core.serialization import FieldMetadata
 
 
 class ChannelMetrics(UniversalBaseModel):
-    impressions: typing.Optional[int] = None
-    likes: int
-    posts: int
-    quotes: typing.Optional[int] = None
-    replies: int
-    reposts: int
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
+    """
+    The latest counts of a range's posts on one channel, added up.
+    """
+
+    impressions: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    The posts' impressions, added up; null when no post had any.
+    """
+
+    likes: int = pydantic.Field()
+    """
+    The posts' likes, added up.
+    """
+
+    posts: int = pydantic.Field()
+    """
+    How many posts went live, counting each channel a post went out on.
+    """
+
+    quotes: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    The posts' quotes, added up; null when no post had any.
+    """
+
+    replies: int = pydantic.Field()
+    """
+    The posts' replies, added up.
+    """
+
+    reposts: int = pydantic.Field()
+    """
+    The posts' reposts, added up.
+    """
+
+    channel_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="channelId"),
+        pydantic.Field(alias="channelId", description="The channel's id, as `channels.list` answers it."),
+    ]
+    """
+    The channel's id, as `channels.list` answers it.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

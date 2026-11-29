@@ -1,14 +1,22 @@
 pub use crate::prelude::*;
 
+/// Each inbox ability's standing on one channel.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct InboxAbilities {
+    /// Whether the account can delete someone else's comment.
     pub delete: InboxAbilityStanding,
+    /// Whether the account can hide a comment under its own post.
     pub hide: InboxAbilityStanding,
+    /// Whether the account can like a comment.
     pub like: InboxAbilityStanding,
+    /// Whether the account can send a comment's author its one private message: on Instagram and Facebook Pages, where the server reads the platform's direct messages and the workspace turned the channel's on.
     #[serde(rename = "privateReply")]
     pub private_reply: InboxAbilityStanding,
+    /// Whether Peal can read the comments under the channel's posts.
     pub read: InboxAbilityStanding,
+    /// Whether the account can answer a comment in public.
     pub reply: InboxAbilityStanding,
+    /// Whether the account can delete from the platform a reply sent from Peal.
     pub withdraw: InboxAbilityStanding,
 }
 

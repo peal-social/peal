@@ -9,8 +9,19 @@ from .paid_totals import PaidTotals
 
 
 class AdInsightDay(UniversalBaseModel):
-    day: CalendarDay
-    totals: PaidTotals
+    """
+    What an ad account's ads did on one day of its calendar.
+    """
+
+    day: CalendarDay = pydantic.Field()
+    """
+    The day, on the account's calendar.
+    """
+
+    totals: PaidTotals = pydantic.Field()
+    """
+    What the account's ads, or its campaigns on Google Ads, did that day.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

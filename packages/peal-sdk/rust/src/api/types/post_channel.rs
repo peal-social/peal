@@ -1,10 +1,13 @@
 pub use crate::prelude::*;
 
+/// A channel a page's posts go to, and its platform.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct PostChannel {
+    /// The channel's id, as `channels.list` answers it.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// The channel's platform.
     pub platform: Platform,
 }
 

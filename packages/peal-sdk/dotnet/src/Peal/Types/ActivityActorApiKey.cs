@@ -11,6 +11,9 @@ public record ActivityActorApiKey : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The key's id: an API key of the workspace, a key of the partner that owns it (`via` is `partnerKey`), or a connect link, as `connect-link:` followed by its id (`via` is `connectLink`).
+    /// </summary>
     [JsonPropertyName("apiKeyId")]
     public required string ApiKeyId { get; set; }
 

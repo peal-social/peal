@@ -40,16 +40,25 @@ public final class ConnectChannel {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The way in, on the platforms that have several. On Instagram: Instagram Login, Facebook Login or Meta's Unified login. On LinkedIn: the member's profile or the pages they administer. Left out, the server's first way for the platform (<code>instagramConnections</code>, <code>linkedinConnections</code> in <code>channels.platforms</code>). Ignored on other platforms.
+     */
     @JsonProperty("connection")
     public Optional<ChannelConnection> getConnection() {
         return connection;
     }
 
+    /**
+     * @return Bluesky: the account's handle, such as &quot;harbour.bsky.social&quot;, its DID, or its server's address, so the sign-in page knows it. 256 characters at most.
+     */
     @JsonProperty("handle")
     public Optional<String> getHandle() {
         return handle;
     }
 
+    /**
+     * @return Mastodon: the instance the account lives on, as &quot;mastodon.example&quot; or &quot;https://mastodon.example&quot;. 256 characters at most.
+     */
     @JsonProperty("instance")
     public Optional<String> getInstance() {
         return instance;
@@ -103,6 +112,9 @@ public final class ConnectChannel {
             return this;
         }
 
+        /**
+         * <p>The way in, on the platforms that have several. On Instagram: Instagram Login, Facebook Login or Meta's Unified login. On LinkedIn: the member's profile or the pages they administer. Left out, the server's first way for the platform (<code>instagramConnections</code>, <code>linkedinConnections</code> in <code>channels.platforms</code>). Ignored on other platforms.</p>
+         */
         @JsonSetter(value = "connection", nulls = Nulls.SKIP)
         public Builder connection(Optional<ChannelConnection> connection) {
             this.connection = connection;
@@ -114,6 +126,9 @@ public final class ConnectChannel {
             return this;
         }
 
+        /**
+         * <p>Bluesky: the account's handle, such as &quot;harbour.bsky.social&quot;, its DID, or its server's address, so the sign-in page knows it. 256 characters at most.</p>
+         */
         @JsonSetter(value = "handle", nulls = Nulls.SKIP)
         public Builder handle(Optional<String> handle) {
             this.handle = handle;
@@ -125,6 +140,9 @@ public final class ConnectChannel {
             return this;
         }
 
+        /**
+         * <p>Mastodon: the instance the account lives on, as &quot;mastodon.example&quot; or &quot;https://mastodon.example&quot;. 256 characters at most.</p>
+         */
         @JsonSetter(value = "instance", nulls = Nulls.SKIP)
         public Builder instance(Optional<String> instance) {
             this.instance = instance;

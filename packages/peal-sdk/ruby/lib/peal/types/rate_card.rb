@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # Every price, band, allowance and default of per-account pricing. Prices are cents excluding tax, billed monthly
+    # for the month past; every allowance is per billing account, across the workspaces it pays for.
     class RateCard < Internal::Types::Model
       field :api_requests_per_minute, -> { Peal::Types::RateCardAPIRequestsPerMinute }, optional: false, nullable: false, api_name: "apiRequestsPerMinute"
 

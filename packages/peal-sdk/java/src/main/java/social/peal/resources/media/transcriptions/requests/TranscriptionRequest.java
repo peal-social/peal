@@ -29,6 +29,9 @@ public final class TranscriptionRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether to save the transcript as the file's description, when it fits one (<code>descriptionSaved</code> says whether it did).
+     */
     @JsonProperty("saveAsDescription")
     public Optional<Boolean> getSaveAsDescription() {
         return saveAsDescription;
@@ -76,6 +79,9 @@ public final class TranscriptionRequest {
             return this;
         }
 
+        /**
+         * <p>Whether to save the transcript as the file's description, when it fits one (<code>descriptionSaved</code> says whether it did).</p>
+         */
         @JsonSetter(value = "saveAsDescription", nulls = Nulls.SKIP)
         public Builder saveAsDescription(Optional<Boolean> saveAsDescription) {
             this.saveAsDescription = saveAsDescription;

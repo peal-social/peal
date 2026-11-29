@@ -17,10 +17,10 @@ use Peal\Webhooks\Requests\NewWebhookEndpoint;
 use Peal\Types\WebhookEndpointSecret;
 use Peal\Webhooks\Requests\SearchDeliveriesWebhooksRequest;
 use Peal\Types\WebhookDeliveryPage;
+use Peal\Core\Json\JsonSerializer;
 use Peal\Types\WebhookRedeliveryByIds;
 use Peal\Types\WebhookRedeliveryOfFailed;
 use Peal\Types\WebhookBulkRedelivery;
-use Peal\Core\Json\JsonSerializer;
 use Peal\Core\Types\Union;
 use Peal\Webhooks\Requests\WebhookEndpointChange;
 use Peal\Webhooks\Requests\SendTestWebhooksRequest;
@@ -122,10 +122,18 @@ class WebhooksClient
      * ```php
      * $client->webhooks->create(
      *     new NewWebhookEndpoint([
+     *         'description' => 'Order desk',
      *         'eventTypes' => [
-     *             SubscribableWebhookEventType::PostScheduled->value,
+     *             SubscribableWebhookEventType::PostPublished->value,
+     *             SubscribableWebhookEventType::PostFailed->value,
      *         ],
-     *         'url' => 'url',
+     *         'headers' => [
+     *             new WebhookHeader([
+     *                 'name' => 'X-Gateway-Token',
+     *                 'value' => 'synthetic-gateway-token',
+     *             ]),
+     *         ],
+     *         'url' => 'https://hooks.example.com/peal',
      *     ]),
      * );
      * ```
@@ -220,10 +228,10 @@ class WebhooksClient
             $query['endpointId'] = $request->endpointId;
         }
         if ($request->since != null) {
-            $query['since'] = $request->since;
+            $query['since'] = JsonSerializer::serializeDateTime($request->since);
         }
         if ($request->until != null) {
-            $query['until'] = $request->until;
+            $query['until'] = JsonSerializer::serializeDateTime($request->until);
         }
         try {
             $response = $this->client->sendRequest(
@@ -329,7 +337,7 @@ class WebhooksClient
      * );
      * ```
      *
-     * @param string $endpointId
+     * @param string $endpointId The endpoint's id, as `webhooks.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -384,7 +392,7 @@ class WebhooksClient
      * );
      * ```
      *
-     * @param string $endpointId
+     * @param string $endpointId The endpoint's id, as `webhooks.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -429,11 +437,20 @@ class WebhooksClient
      * ```php
      * $client->webhooks->update(
      *     'endpointId',
-     *     new WebhookEndpointChange([]),
+     *     new WebhookEndpointChange([
+     *         'channelIds' => [
+     *             '019a8f10-2c3d-7e4f-8a5b-6c7d8e9f0a1b',
+     *         ],
+     *         'eventTypes' => [
+     *             SubscribableWebhookEventType::PostPublished->value,
+     *             SubscribableWebhookEventType::PostFailed->value,
+     *             SubscribableWebhookEventType::PostUnconfirmed->value,
+     *         ],
+     *     ]),
      * );
      * ```
      *
-     * @param string $endpointId
+     * @param string $endpointId The endpoint's id, as `webhooks.list` answers it.
      * @param WebhookEndpointChange $request
      * @param ?array{
      *   baseUrl?: string,
@@ -491,7 +508,7 @@ class WebhooksClient
      * );
      * ```
      *
-     * @param string $endpointId
+     * @param string $endpointId The endpoint's id, as `webhooks.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -548,7 +565,7 @@ class WebhooksClient
      * );
      * ```
      *
-     * @param string $endpointId
+     * @param string $endpointId The endpoint's id, as `webhooks.list` answers it.
      * @param SendTestWebhooksRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -611,7 +628,7 @@ class WebhooksClient
      * );
      * ```
      *
-     * @param string $endpointId
+     * @param string $endpointId The endpoint's id, as `webhooks.list` answers it.
      * @param ListDeliveriesWebhooksRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -682,8 +699,8 @@ class WebhooksClient
      * );
      * ```
      *
-     * @param string $endpointId
-     * @param string $deliveryId
+     * @param string $endpointId The endpoint's id, as `webhooks.list` answers it.
+     * @param string $deliveryId The delivery's id, as the endpoint's deliveries answer it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

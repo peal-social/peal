@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
     class Post < Internal::Types::Model
       field :author_id, -> { String }, optional: false, nullable: true, api_name: "authorId"
 

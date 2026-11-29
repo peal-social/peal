@@ -6,6 +6,9 @@ namespace Peal.Inbox;
 [Serializable]
 public record GetPrivateReplyMessagesRequest
 {
+    /// <summary>
+    /// The id of the private reply.
+    /// </summary>
     [JsonIgnore]
     public required string PrivateReplyId { get; set; }
 

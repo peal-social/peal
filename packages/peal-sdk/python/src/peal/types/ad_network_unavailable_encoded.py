@@ -10,17 +10,52 @@ from .ad_network_unavailable_encoded_tag import AdNetworkUnavailableEncodedTag
 
 
 class AdNetworkUnavailableEncoded(UniversalBaseModel):
+    """
+    The ad network did not answer, asked to slow down, or could not confirm a change: nothing is known to have changed, the boost stands where it did, and trying again later is safe. `retryAfterSeconds` is how long the network asked to wait, when it said.
+    """
+
     tag: typing_extensions.Annotated[
-        AdNetworkUnavailableEncodedTag, FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
+        AdNetworkUnavailableEncodedTag,
+        FieldMetadata(alias="_tag"),
+        pydantic.Field(alias="_tag", description="The kind of object, always `AdNetworkUnavailable`."),
     ]
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The kind of object, always `AdNetworkUnavailable`.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
     retry_after_seconds: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="retryAfterSeconds"), pydantic.Field(alias="retryAfterSeconds")
+        typing.Optional[int],
+        FieldMetadata(alias="retryAfterSeconds"),
+        pydantic.Field(
+            alias="retryAfterSeconds",
+            description="How many seconds the ad network asked to wait before trying again; null when it did not say.",
+        ),
     ] = None
+    """
+    How many seconds the ad network asked to wait before trying again; null when it did not say.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # An image, a video or a document (a PDF, on LinkedIn) a post shows, as a reviewer sees it.
     class ReviewedMedia < Internal::Types::Model
       field :alt_text, -> { String }, optional: false, nullable: false, api_name: "altText"
 

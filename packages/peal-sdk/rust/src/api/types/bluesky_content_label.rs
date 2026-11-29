@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// A label the author puts on what a Bluesky post shows. A part without media is sent without it.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum BlueskyContentLabel {

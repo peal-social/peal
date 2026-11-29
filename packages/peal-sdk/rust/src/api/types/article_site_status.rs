@@ -1,6 +1,6 @@
 pub use crate::prelude::*;
 
-/// What the site makes of the article when Peal sends it.
+/// What the site makes of the article when Peal sends it. `publish`: a post published at once. `draft`: a draft to finish on the site. `future`: a post scheduled on the site, which the site publishes itself at the article's time; Peal then sends it as soon as it is scheduled.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ArticleSiteStatus {

@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The platforms this server can connect accounts of: those Peal has a way to connect, and whose settings the server
+    # has, such as an app registered on the platform or a Google OAuth client. Clients offer only these.
     class ConnectablePlatforms < Internal::Types::Model
       field :instagram_connections, -> { Internal::Types::Array[Peal::Types::InstagramConnection] }, optional: false, nullable: false, api_name: "instagramConnections"
 

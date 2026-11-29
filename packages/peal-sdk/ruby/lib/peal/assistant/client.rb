@@ -77,7 +77,7 @@ module Peal
       # @option request_options [Integer] :timeout_in_seconds
       #
       # @example
-      #   client.assistant.suggest(text: "text")
+      #   client.assistant.suggest(text: "Our winter menu is available from Monday in every shop.")
       #
       # @return [Peal::Types::Suggestion]
       def suggest(request_options: {}, **params)
@@ -171,7 +171,12 @@ module Peal
       # @option request_options [Integer] :timeout_in_seconds
       #
       # @example
-      #   client.assistant.set_image_provider(model: "model")
+      #   client.assistant.set_image_provider(
+      #     api_key: "sk-synthetic-image-key",
+      #     base_url: "https://images.example.com/v1",
+      #     model: "example-image-model",
+      #     provider: "openai-compatible"
+      #   )
       #
       # @return [Peal::Types::ImageProvider]
       def set_image_provider(request_options: {}, **params)
@@ -300,7 +305,13 @@ module Peal
       # @option request_options [Integer] :timeout_in_seconds
       #
       # @example
-      #   client.assistant.set_text_provider(model: "model")
+      #   client.assistant.set_text_provider(
+      #     api_key: "sk-synthetic-text-key",
+      #     base_url: "https://text.example.com/v1",
+      #     kind: "openai-compatible",
+      #     model: "example-text-model",
+      #     provider: "openai-compatible"
+      #   )
       #
       # @return [Peal::Types::TextProvider]
       def set_text_provider(request_options: {}, **params)
@@ -474,7 +485,11 @@ module Peal
       # @option params [Peal::Types::AiProvider] :provider
       #
       # @example
-      #   client.assistant.connect_provider(provider: "anthropic")
+      #   client.assistant.connect_provider(
+      #     provider: "anthropic",
+      #     api_key: "sk-synthetic-provider-key",
+      #     base_url: "https://ai.example.com/v1"
+      #   )
       #
       # @return [Peal::Types::AiProviderConnection]
       def connect_provider(request_options: {}, **params)
@@ -568,7 +583,10 @@ module Peal
       # @option params [Peal::Types::AiProvider] :provider
       #
       # @example
-      #   client.assistant.test_provider(provider: "anthropic")
+      #   client.assistant.test_provider(
+      #     provider: "anthropic",
+      #     model: "example-text-model"
+      #   )
       #
       # @return [untyped]
       def test_provider(request_options: {}, **params)
@@ -661,7 +679,8 @@ module Peal
       # @example
       #   client.assistant.set_model(
       #     capability: "text",
-      #     provider: "anthropic"
+      #     model: "example-text-model",
+      #     provider: "openai-compatible"
       #   )
       #
       # @return [Peal::Types::AiCapabilityModel]

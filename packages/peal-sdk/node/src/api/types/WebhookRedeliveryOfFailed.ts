@@ -2,9 +2,16 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * An endpoint's failed deliveries to send again, made in a time range, of a type.
+ */
 export interface WebhookRedeliveryOfFailed {
+    /** The id of the endpoint whose failed deliveries to send. */
     endpointId: string;
+    /** Only the deliveries of this event type. Any when left out. */
     eventType?: Peal.SubscribableWebhookEventType | undefined;
+    /** Only the deliveries made at or after this instant, in UTC (ISO 8601). */
     since?: string | undefined;
+    /** Only the deliveries made before this instant, in UTC (ISO 8601). */
     until?: string | undefined;
 }

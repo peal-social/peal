@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The platform asked to slow down, or an allowance of the day is spent. `retryAfterSeconds` is how long it asked to
+    # wait, when it said.
     class PlatformRateLimitedEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

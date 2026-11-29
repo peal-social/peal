@@ -10,18 +10,67 @@ from .queue_slot import QueueSlot
 
 
 class QueueDetails(UniversalBaseModel):
+    """
+    A queue's name, time zone, slots and channels, as a member writes them.
+    """
+
     channel_ids: typing_extensions.Annotated[
-        typing.Optional[typing.List[str]], FieldMetadata(alias="channelIds"), pydantic.Field(alias="channelIds")
+        typing.Optional[typing.List[str]],
+        FieldMetadata(alias="channelIds"),
+        pydantic.Field(
+            alias="channelIds",
+            description="The ids of the channels a post added to it goes to when it names none, 50 at most, each once, connected now. Left out, none: a post added to it then names its channels.",
+        ),
     ] = None
+    """
+    The ids of the channels a post added to it goes to when it names none, 50 at most, each once, connected now. Left out, none: a post added to it then names its channels.
+    """
+
     channel_set_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="channelSetId"), pydantic.Field(alias="channelSetId")
+        typing.Optional[str],
+        FieldMetadata(alias="channelSetId"),
+        pydantic.Field(
+            alias="channelSetId",
+            description="The id of a channel set such a post goes to as well, as `channels.sets.list` answers it. Left out, none.",
+        ),
     ] = None
+    """
+    The id of a channel set such a post goes to as well, as `channels.sets.list` answers it. Left out, none.
+    """
+
     is_default: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="isDefault"), pydantic.Field(alias="isDefault")
+        typing.Optional[bool],
+        FieldMetadata(alias="isDefault"),
+        pydantic.Field(
+            alias="isDefault",
+            description="True to make it the workspace's default queue, instead of the one that was. Left out, false; the first queue of a workspace is its default.",
+        ),
     ] = None
-    name: str
-    slots: typing.List[QueueSlot]
-    time_zone: typing_extensions.Annotated[str, FieldMetadata(alias="timeZone"), pydantic.Field(alias="timeZone")]
+    """
+    True to make it the workspace's default queue, instead of the one that was. Left out, false; the first queue of a workspace is its default.
+    """
+
+    name: str = pydantic.Field()
+    """
+    The queue's name: 60 characters at most, on one line, with no spaces at either end. No other queue of the workspace may have it, whatever its case.
+    """
+
+    slots: typing.List[QueueSlot] = pydantic.Field()
+    """
+    Its week: 100 slots at most, each day and time once.
+    """
+
+    time_zone: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="timeZone"),
+        pydantic.Field(
+            alias="timeZone",
+            description="The IANA time zone of its slots, such as `Europe/Paris`, kept as written. An offset such as `+01:00` is refused.",
+        ),
+    ]
+    """
+    The IANA time zone of its slots, such as `Europe/Paris`, kept as written. An offset such as `+01:00` is refused.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

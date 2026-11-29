@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Who sees a Mastodon post. `public`: everyone, on the public timelines. `unlisted`: everyone, off the public timelines. `private`: the account's followers. A private mention (`direct`) is not offered.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum MastodonVisibility {

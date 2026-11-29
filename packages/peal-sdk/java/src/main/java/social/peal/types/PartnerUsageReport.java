@@ -60,6 +60,9 @@ public final class PartnerUsageReport {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The limits of the home workspace's plan. Null on a server that does not bill.
+     */
     @JsonIgnore
     public Optional<PlanAllowances> getAllowances() {
         if (allowances == null) {
@@ -68,6 +71,9 @@ public final class PartnerUsageReport {
         return allowances;
     }
 
+    /**
+     * @return What the account holds now. Null on a page after the first, which answers its own workspaces alone.
+     */
     @JsonIgnore
     public Optional<PartnerHoldings> getCurrent() {
         if (current == null) {
@@ -76,6 +82,9 @@ public final class PartnerUsageReport {
         return current;
     }
 
+    /**
+     * @return Every day of the period, oldest first. Null on a page after the first.
+     */
     @JsonIgnore
     public Optional<List<PartnerUsageReportDay>> getDays() {
         if (days == null) {
@@ -84,11 +93,17 @@ public final class PartnerUsageReport {
         return days;
     }
 
+    /**
+     * @return The days the report covers.
+     */
     @JsonProperty("period")
     public UsagePeriod getPeriod() {
         return period;
     }
 
+    /**
+     * @return The home workspace's plan. Null on a server that does not bill.
+     */
     @JsonIgnore
     public Optional<Plan> getPlan() {
         if (plan == null) {
@@ -97,6 +112,9 @@ public final class PartnerUsageReport {
         return plan;
     }
 
+    /**
+     * @return The period's usage across every workspace that still exists, with <code>channelDays</code> from the partner's daily counts. Null on a page after the first.
+     */
     @JsonIgnore
     public Optional<UsageTotals> getTotals() {
         if (totals == null) {
@@ -105,6 +123,9 @@ public final class PartnerUsageReport {
         return totals;
     }
 
+    /**
+     * @return A page of the partner's workspaces, with what each used.
+     */
     @JsonProperty("workspaces")
     public TenantUsagePage getWorkspaces() {
         return workspaces;
@@ -177,12 +198,18 @@ public final class PartnerUsageReport {
     }
 
     public interface PeriodStage {
+        /**
+         * <p>The days the report covers.</p>
+         */
         WorkspacesStage period(@NotNull UsagePeriod period);
 
         Builder from(PartnerUsageReport other);
     }
 
     public interface WorkspacesStage {
+        /**
+         * <p>A page of the partner's workspaces, with what each used.</p>
+         */
         _FinalStage workspaces(@NotNull TenantUsagePage workspaces);
     }
 
@@ -193,30 +220,45 @@ public final class PartnerUsageReport {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The limits of the home workspace's plan. Null on a server that does not bill.</p>
+         */
         _FinalStage allowances(Optional<PlanAllowances> allowances);
 
         _FinalStage allowances(PlanAllowances allowances);
 
         _FinalStage allowances(Nullable<PlanAllowances> allowances);
 
+        /**
+         * <p>What the account holds now. Null on a page after the first, which answers its own workspaces alone.</p>
+         */
         _FinalStage current(Optional<PartnerHoldings> current);
 
         _FinalStage current(PartnerHoldings current);
 
         _FinalStage current(Nullable<PartnerHoldings> current);
 
+        /**
+         * <p>Every day of the period, oldest first. Null on a page after the first.</p>
+         */
         _FinalStage days(Optional<List<PartnerUsageReportDay>> days);
 
         _FinalStage days(List<PartnerUsageReportDay> days);
 
         _FinalStage days(Nullable<List<PartnerUsageReportDay>> days);
 
+        /**
+         * <p>The home workspace's plan. Null on a server that does not bill.</p>
+         */
         _FinalStage plan(Optional<Plan> plan);
 
         _FinalStage plan(Plan plan);
 
         _FinalStage plan(Nullable<Plan> plan);
 
+        /**
+         * <p>The period's usage across every workspace that still exists, with <code>channelDays</code> from the partner's daily counts. Null on a page after the first.</p>
+         */
         _FinalStage totals(Optional<UsageTotals> totals);
 
         _FinalStage totals(UsageTotals totals);
@@ -256,6 +298,10 @@ public final class PartnerUsageReport {
             return this;
         }
 
+        /**
+         * <p>The days the report covers.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("period")
         public WorkspacesStage period(@NotNull UsagePeriod period) {
@@ -263,6 +309,10 @@ public final class PartnerUsageReport {
             return this;
         }
 
+        /**
+         * <p>A page of the partner's workspaces, with what each used.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("workspaces")
         public _FinalStage workspaces(@NotNull TenantUsagePage workspaces) {
@@ -270,6 +320,10 @@ public final class PartnerUsageReport {
             return this;
         }
 
+        /**
+         * <p>The period's usage across every workspace that still exists, with <code>channelDays</code> from the partner's daily counts. Null on a page after the first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage totals(Nullable<UsageTotals> totals) {
             if (totals.isNull()) {
@@ -282,12 +336,19 @@ public final class PartnerUsageReport {
             return this;
         }
 
+        /**
+         * <p>The period's usage across every workspace that still exists, with <code>channelDays</code> from the partner's daily counts. Null on a page after the first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage totals(UsageTotals totals) {
             this.totals = Optional.ofNullable(totals);
             return this;
         }
 
+        /**
+         * <p>The period's usage across every workspace that still exists, with <code>channelDays</code> from the partner's daily counts. Null on a page after the first.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "totals", nulls = Nulls.SKIP)
         public _FinalStage totals(Optional<UsageTotals> totals) {
@@ -295,6 +356,10 @@ public final class PartnerUsageReport {
             return this;
         }
 
+        /**
+         * <p>The home workspace's plan. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage plan(Nullable<Plan> plan) {
             if (plan.isNull()) {
@@ -307,12 +372,19 @@ public final class PartnerUsageReport {
             return this;
         }
 
+        /**
+         * <p>The home workspace's plan. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage plan(Plan plan) {
             this.plan = Optional.ofNullable(plan);
             return this;
         }
 
+        /**
+         * <p>The home workspace's plan. Null on a server that does not bill.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "plan", nulls = Nulls.SKIP)
         public _FinalStage plan(Optional<Plan> plan) {
@@ -320,6 +392,10 @@ public final class PartnerUsageReport {
             return this;
         }
 
+        /**
+         * <p>Every day of the period, oldest first. Null on a page after the first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage days(Nullable<List<PartnerUsageReportDay>> days) {
             if (days.isNull()) {
@@ -332,12 +408,19 @@ public final class PartnerUsageReport {
             return this;
         }
 
+        /**
+         * <p>Every day of the period, oldest first. Null on a page after the first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage days(List<PartnerUsageReportDay> days) {
             this.days = Optional.ofNullable(days);
             return this;
         }
 
+        /**
+         * <p>Every day of the period, oldest first. Null on a page after the first.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "days", nulls = Nulls.SKIP)
         public _FinalStage days(Optional<List<PartnerUsageReportDay>> days) {
@@ -345,6 +428,10 @@ public final class PartnerUsageReport {
             return this;
         }
 
+        /**
+         * <p>What the account holds now. Null on a page after the first, which answers its own workspaces alone.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage current(Nullable<PartnerHoldings> current) {
             if (current.isNull()) {
@@ -357,12 +444,19 @@ public final class PartnerUsageReport {
             return this;
         }
 
+        /**
+         * <p>What the account holds now. Null on a page after the first, which answers its own workspaces alone.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage current(PartnerHoldings current) {
             this.current = Optional.ofNullable(current);
             return this;
         }
 
+        /**
+         * <p>What the account holds now. Null on a page after the first, which answers its own workspaces alone.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "current", nulls = Nulls.SKIP)
         public _FinalStage current(Optional<PartnerHoldings> current) {
@@ -370,6 +464,10 @@ public final class PartnerUsageReport {
             return this;
         }
 
+        /**
+         * <p>The limits of the home workspace's plan. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage allowances(Nullable<PlanAllowances> allowances) {
             if (allowances.isNull()) {
@@ -382,12 +480,19 @@ public final class PartnerUsageReport {
             return this;
         }
 
+        /**
+         * <p>The limits of the home workspace's plan. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage allowances(PlanAllowances allowances) {
             this.allowances = Optional.ofNullable(allowances);
             return this;
         }
 
+        /**
+         * <p>The limits of the home workspace's plan. Null on a server that does not bill.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "allowances", nulls = Nulls.SKIP)
         public _FinalStage allowances(Optional<PlanAllowances> allowances) {

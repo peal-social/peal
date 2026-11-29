@@ -112,9 +112,16 @@ class SetsClient
      * $client->channels->sets->create(
      *     new ChannelSetDetails([
      *         'channelIds' => [
-     *             'channelIds',
+     *             '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+     *             '019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45',
      *         ],
-     *         'name' => 'name',
+     *         'name' => 'Social',
+     *         'options' => [
+     *             new ChannelOptions([
+     *                 'channelId' => '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+     *                 'options' => TargetOptions::mastodon(new MastodonOptions([])),
+     *             ]),
+     *         ],
      *     ]),
      * );
      * ```
@@ -176,15 +183,22 @@ class SetsClient
      *     new UpdateSetsRequest([
      *         'body' => new ChannelSetDetails([
      *             'channelIds' => [
-     *                 'channelIds',
+     *                 '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+     *                 '019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45',
      *             ],
-     *             'name' => 'name',
+     *             'name' => 'Social',
+     *             'options' => [
+     *                 new ChannelOptions([
+     *                     'channelId' => '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+     *                     'options' => TargetOptions::mastodon(new MastodonOptions([])),
+     *                 ]),
+     *             ],
      *         ]),
      *     ]),
      * );
      * ```
      *
-     * @param string $channelSetId
+     * @param string $channelSetId The channel set's id, as `channels.sets.list` answers it.
      * @param UpdateSetsRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -241,7 +255,7 @@ class SetsClient
      * );
      * ```
      *
-     * @param string $channelSetId
+     * @param string $channelSetId The channel set's id, as `channels.sets.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

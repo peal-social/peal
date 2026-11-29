@@ -8,8 +8,19 @@ from .platform import Platform
 
 
 class PlatformPosts(UniversalBaseModel):
-    platform: Platform
-    posts: int
+    """
+    How many posts went out on one platform.
+    """
+
+    platform: Platform = pydantic.Field()
+    """
+    The platform.
+    """
+
+    posts: int = pydantic.Field()
+    """
+    How many posts went out on it.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

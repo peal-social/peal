@@ -58,36 +58,57 @@ public final class WebhookEndpointChange {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ids of the channels the endpoint hears about, 50 at most. Empty for every channel again.
+     */
     @JsonProperty("channelIds")
     public Optional<List<String>> getChannelIds() {
         return channelIds;
     }
 
+    /**
+     * @return What the endpoint is for, 200 characters at most.
+     */
     @JsonProperty("description")
     public Optional<String> getDescription() {
         return description;
     }
 
+    /**
+     * @return Whether the endpoint is on. Turned off, it is sent nothing and its pending deliveries fail; turned back on, it forgets the failures that turned it off.
+     */
     @JsonProperty("enabled")
     public Optional<Boolean> getEnabled() {
         return enabled;
     }
 
+    /**
+     * @return The events the endpoint subscribes to: one at least.
+     */
     @JsonProperty("eventTypes")
     public Optional<List<SubscribableWebhookEventType>> getEventTypes() {
         return eventTypes;
     }
 
+    /**
+     * @return The whole list of headers, 5 at most, in place of those the endpoint had: <code>[]</code> removes them, and leaving it out keeps them.
+     */
     @JsonProperty("headers")
     public Optional<List<WebhookHeaderChange>> getHeaders() {
         return headers;
     }
 
+    /**
+     * @return The HTTPS address Peal sends the events to, 2048 characters at most: on the default port, on a public host, without credentials. Peal follows no redirect from it. On another origin, on an endpoint with headers, <code>headers</code> must come with it, each with its <code>value</code>, or <code>[]</code>.
+     */
     @JsonProperty("url")
     public Optional<String> getUrl() {
         return url;
     }
 
+    /**
+     * @return The ids of the workspaces the endpoint hears, 200 at most. Empty for every one again. Only for an endpoint of the <code>partner</code> scope (422 <code>WebhookFilterRefused</code> on any other).
+     */
     @JsonProperty("workspaceIds")
     public Optional<List<String>> getWorkspaceIds() {
         return workspaceIds;
@@ -166,6 +187,9 @@ public final class WebhookEndpointChange {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels the endpoint hears about, 50 at most. Empty for every channel again.</p>
+         */
         @JsonSetter(value = "channelIds", nulls = Nulls.SKIP)
         public Builder channelIds(Optional<List<String>> channelIds) {
             this.channelIds = channelIds;
@@ -177,6 +201,9 @@ public final class WebhookEndpointChange {
             return this;
         }
 
+        /**
+         * <p>What the endpoint is for, 200 characters at most.</p>
+         */
         @JsonSetter(value = "description", nulls = Nulls.SKIP)
         public Builder description(Optional<String> description) {
             this.description = description;
@@ -188,6 +215,9 @@ public final class WebhookEndpointChange {
             return this;
         }
 
+        /**
+         * <p>Whether the endpoint is on. Turned off, it is sent nothing and its pending deliveries fail; turned back on, it forgets the failures that turned it off.</p>
+         */
         @JsonSetter(value = "enabled", nulls = Nulls.SKIP)
         public Builder enabled(Optional<Boolean> enabled) {
             this.enabled = enabled;
@@ -199,6 +229,9 @@ public final class WebhookEndpointChange {
             return this;
         }
 
+        /**
+         * <p>The events the endpoint subscribes to: one at least.</p>
+         */
         @JsonSetter(value = "eventTypes", nulls = Nulls.SKIP)
         public Builder eventTypes(Optional<List<SubscribableWebhookEventType>> eventTypes) {
             this.eventTypes = eventTypes;
@@ -210,6 +243,9 @@ public final class WebhookEndpointChange {
             return this;
         }
 
+        /**
+         * <p>The whole list of headers, 5 at most, in place of those the endpoint had: <code>[]</code> removes them, and leaving it out keeps them.</p>
+         */
         @JsonSetter(value = "headers", nulls = Nulls.SKIP)
         public Builder headers(Optional<List<WebhookHeaderChange>> headers) {
             this.headers = headers;
@@ -221,6 +257,9 @@ public final class WebhookEndpointChange {
             return this;
         }
 
+        /**
+         * <p>The HTTPS address Peal sends the events to, 2048 characters at most: on the default port, on a public host, without credentials. Peal follows no redirect from it. On another origin, on an endpoint with headers, <code>headers</code> must come with it, each with its <code>value</code>, or <code>[]</code>.</p>
+         */
         @JsonSetter(value = "url", nulls = Nulls.SKIP)
         public Builder url(Optional<String> url) {
             this.url = url;
@@ -232,6 +271,9 @@ public final class WebhookEndpointChange {
             return this;
         }
 
+        /**
+         * <p>The ids of the workspaces the endpoint hears, 200 at most. Empty for every one again. Only for an endpoint of the <code>partner</code> scope (422 <code>WebhookFilterRefused</code> on any other).</p>
+         */
         @JsonSetter(value = "workspaceIds", nulls = Nulls.SKIP)
         public Builder workspaceIds(Optional<List<String>> workspaceIds) {
             this.workspaceIds = workspaceIds;

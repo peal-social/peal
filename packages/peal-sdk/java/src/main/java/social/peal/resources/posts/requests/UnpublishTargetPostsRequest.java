@@ -29,6 +29,9 @@ public final class UnpublishTargetPostsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
+     */
     @JsonProperty("wait")
     public Optional<String> getWait() {
         return wait;
@@ -76,6 +79,9 @@ public final class UnpublishTargetPostsRequest {
             return this;
         }
 
+        /**
+         * <p>How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.</p>
+         */
         @JsonSetter(value = "wait", nulls = Nulls.SKIP)
         public Builder wait(Optional<String> wait) {
             this.wait = wait;

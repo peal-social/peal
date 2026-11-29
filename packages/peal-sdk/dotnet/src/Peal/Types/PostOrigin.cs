@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// How a post was created or scheduled: through what, and which one.
+/// </summary>
 [Serializable]
 public record PostOrigin : IJsonOnDeserialized
 {
@@ -11,12 +14,21 @@ public record PostOrigin : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The API key's id (`apiKey`) or the OAuth client's (`application`). Null for `web`.
+    /// </summary>
     [JsonPropertyName("id")]
     public string? Id { get; set; }
 
+    /// <summary>
+    /// What the key or the application was called at the time. Null when it had no name, and for `web`.
+    /// </summary>
     [JsonPropertyName("name")]
     public string? Name { get; set; }
 
+    /// <summary>
+    /// What the request came through.
+    /// </summary>
     [JsonPropertyName("via")]
     public required PostOriginVia Via { get; set; }
 

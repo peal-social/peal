@@ -3,14 +3,21 @@
 import * as Peal from "../index.js";
 
 /**
- * How a post goes out on a Bluesky account. Scheduling needs none of them; `replies` limited needs one of `replyFollowers`, `replyFollowing` and `replyMentioned`, and the two gates (`replies`, `disableQuotes`) a channel connected since Peal asks for their scopes.
+ * How a post goes out on a Bluesky account: its record's text is the post's text. Who may reply is the thread's; the others apply to every part. Scheduling needs none of them; `replies` `limited` needs one of `replyFollowers`, `replyFollowing` and `replyMentioned`, and the two gates (`replies`, `disableQuotes`) a channel connected since Peal asks for their scopes.
  */
 export interface BlueskyOptions {
+    /** Labels the media of each part that has any. */
     contentLabel?: Peal.BlueskyContentLabel | undefined;
+    /** Keeps each part from being quoted. False when left out. Needs the channel to have granted its scope. */
     disableQuotes?: boolean | undefined;
+    /** The languages of the text: 3 BCP 47 tags at most, as "en" or "pt-BR". */
     languages?: string[] | undefined;
+    /** Who may reply to the thread. `everyone` when left out; any other value needs the channel to have granted its scope. */
     replies?: Peal.BlueskyReplies | undefined;
+    /** With `replies` `limited`: the author's followers may reply. */
     replyFollowers?: boolean | undefined;
+    /** With `replies` `limited`: the accounts the author follows may reply. */
     replyFollowing?: boolean | undefined;
+    /** With `replies` `limited`: the accounts the post mentions may reply. */
     replyMentioned?: boolean | undefined;
 }

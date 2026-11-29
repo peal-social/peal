@@ -45,21 +45,33 @@ public final class ImageProviderChange {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and <code>baseUrl</code> stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
+     */
     @JsonProperty("apiKey")
     public Optional<String> getApiKey() {
         return apiKey;
     }
 
+    /**
+     * @return The API's base address, public HTTPS, 2048 characters at most: for <code>openai-compatible</code>, the one <code>/images/generations</code> follows, such as <code>https://images.example.com/v1</code>. Left out, the provider's own address; <code>openai-compatible</code> has none, and needs it.
+     */
     @JsonProperty("baseUrl")
     public Optional<String> getBaseUrl() {
         return baseUrl;
     }
 
+    /**
+     * @return The model the provider is asked for, on one line, 200 characters at most.
+     */
     @JsonProperty("model")
     public String getModel() {
         return model;
     }
 
+    /**
+     * @return The provider by name, which sets the API it speaks and its default address. <code>openai-compatible</code> when left out.
+     */
     @JsonProperty("provider")
     public Optional<AiImageProvider> getProvider() {
         return provider;
@@ -98,6 +110,9 @@ public final class ImageProviderChange {
     }
 
     public interface ModelStage {
+        /**
+         * <p>The model the provider is asked for, on one line, 200 characters at most.</p>
+         */
         _FinalStage model(@NotNull String model);
 
         Builder from(ImageProviderChange other);
@@ -110,14 +125,23 @@ public final class ImageProviderChange {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and <code>baseUrl</code> stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.</p>
+         */
         _FinalStage apiKey(Optional<String> apiKey);
 
         _FinalStage apiKey(String apiKey);
 
+        /**
+         * <p>The API's base address, public HTTPS, 2048 characters at most: for <code>openai-compatible</code>, the one <code>/images/generations</code> follows, such as <code>https://images.example.com/v1</code>. Left out, the provider's own address; <code>openai-compatible</code> has none, and needs it.</p>
+         */
         _FinalStage baseUrl(Optional<String> baseUrl);
 
         _FinalStage baseUrl(String baseUrl);
 
+        /**
+         * <p>The provider by name, which sets the API it speaks and its default address. <code>openai-compatible</code> when left out.</p>
+         */
         _FinalStage provider(Optional<AiImageProvider> provider);
 
         _FinalStage provider(AiImageProvider provider);
@@ -146,6 +170,10 @@ public final class ImageProviderChange {
             return this;
         }
 
+        /**
+         * <p>The model the provider is asked for, on one line, 200 characters at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("model")
         public _FinalStage model(@NotNull String model) {
@@ -153,12 +181,19 @@ public final class ImageProviderChange {
             return this;
         }
 
+        /**
+         * <p>The provider by name, which sets the API it speaks and its default address. <code>openai-compatible</code> when left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage provider(AiImageProvider provider) {
             this.provider = Optional.ofNullable(provider);
             return this;
         }
 
+        /**
+         * <p>The provider by name, which sets the API it speaks and its default address. <code>openai-compatible</code> when left out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "provider", nulls = Nulls.SKIP)
         public _FinalStage provider(Optional<AiImageProvider> provider) {
@@ -166,12 +201,19 @@ public final class ImageProviderChange {
             return this;
         }
 
+        /**
+         * <p>The API's base address, public HTTPS, 2048 characters at most: for <code>openai-compatible</code>, the one <code>/images/generations</code> follows, such as <code>https://images.example.com/v1</code>. Left out, the provider's own address; <code>openai-compatible</code> has none, and needs it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage baseUrl(String baseUrl) {
             this.baseUrl = Optional.ofNullable(baseUrl);
             return this;
         }
 
+        /**
+         * <p>The API's base address, public HTTPS, 2048 characters at most: for <code>openai-compatible</code>, the one <code>/images/generations</code> follows, such as <code>https://images.example.com/v1</code>. Left out, the provider's own address; <code>openai-compatible</code> has none, and needs it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "baseUrl", nulls = Nulls.SKIP)
         public _FinalStage baseUrl(Optional<String> baseUrl) {
@@ -179,12 +221,19 @@ public final class ImageProviderChange {
             return this;
         }
 
+        /**
+         * <p>The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and <code>baseUrl</code> stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage apiKey(String apiKey) {
             this.apiKey = Optional.ofNullable(apiKey);
             return this;
         }
 
+        /**
+         * <p>The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and <code>baseUrl</code> stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "apiKey", nulls = Nulls.SKIP)
         public _FinalStage apiKey(Optional<String> apiKey) {

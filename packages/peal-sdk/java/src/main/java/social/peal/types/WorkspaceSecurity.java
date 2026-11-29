@@ -35,11 +35,17 @@ public final class WorkspaceSecurity {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many members' accounts do not have two-step verification on. Only a reader who may manage members (member:update) gets it.
+     */
     @JsonProperty("membersWithoutTwoStep")
     public Optional<Integer> getMembersWithoutTwoStep() {
         return membersWithoutTwoStep;
     }
 
+    /**
+     * @return Whether every member's account must have two-step verification on. A member without it is refused the workspace, in the web app, the command line and MCP clients, until they turn it on. API keys are not concerned.
+     */
     @JsonProperty("twoStepRequired")
     public boolean getTwoStepRequired() {
         return twoStepRequired;
@@ -75,6 +81,9 @@ public final class WorkspaceSecurity {
     }
 
     public interface TwoStepRequiredStage {
+        /**
+         * <p>Whether every member's account must have two-step verification on. A member without it is refused the workspace, in the web app, the command line and MCP clients, until they turn it on. API keys are not concerned.</p>
+         */
         _FinalStage twoStepRequired(boolean twoStepRequired);
 
         Builder from(WorkspaceSecurity other);
@@ -87,6 +96,9 @@ public final class WorkspaceSecurity {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>How many members' accounts do not have two-step verification on. Only a reader who may manage members (member:update) gets it.</p>
+         */
         _FinalStage membersWithoutTwoStep(Optional<Integer> membersWithoutTwoStep);
 
         _FinalStage membersWithoutTwoStep(Integer membersWithoutTwoStep);
@@ -109,6 +121,10 @@ public final class WorkspaceSecurity {
             return this;
         }
 
+        /**
+         * <p>Whether every member's account must have two-step verification on. A member without it is refused the workspace, in the web app, the command line and MCP clients, until they turn it on. API keys are not concerned.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("twoStepRequired")
         public _FinalStage twoStepRequired(boolean twoStepRequired) {
@@ -116,12 +132,19 @@ public final class WorkspaceSecurity {
             return this;
         }
 
+        /**
+         * <p>How many members' accounts do not have two-step verification on. Only a reader who may manage members (member:update) gets it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage membersWithoutTwoStep(Integer membersWithoutTwoStep) {
             this.membersWithoutTwoStep = Optional.ofNullable(membersWithoutTwoStep);
             return this;
         }
 
+        /**
+         * <p>How many members' accounts do not have two-step verification on. Only a reader who may manage members (member:update) gets it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "membersWithoutTwoStep", nulls = Nulls.SKIP)
         public _FinalStage membersWithoutTwoStep(Optional<Integer> membersWithoutTwoStep) {

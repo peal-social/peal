@@ -7,12 +7,13 @@ import * as Peal from "../../../../index.js";
  *     {
  *         postId: "postId",
  *         body: {
- *             at: "at",
- *             timeZone: "timeZone"
+ *             at: "2026-11-20T09:00:00Z",
+ *             timeZone: "Europe/London"
  *         }
  *     }
  */
 export interface ReschedulePostsRequest {
+    /** The post's id, as `posts.list` answers it. */
     postId: string;
     body: Peal.PostSchedule;
 }

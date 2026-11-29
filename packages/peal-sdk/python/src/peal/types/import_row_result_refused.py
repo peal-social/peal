@@ -8,8 +8,15 @@ from .post_refusal import PostRefusal
 
 
 class ImportRowResultRefused(UniversalBaseModel):
-    refusal: PostRefusal
-    row: int
+    refusal: PostRefusal = pydantic.Field()
+    """
+    What `posts.create` would have answered for it.
+    """
+
+    row: int = pydantic.Field()
+    """
+    The row's place under the file's first line, from 1. Blank lines are not counted.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -11,25 +11,25 @@ use Peal\Core\Json\JsonProperty;
 class AdAccountCapabilities extends JsonSerializableType
 {
     /**
-     * @var bool $ads
+     * @var bool $ads Whether the account's ads are listed. False where the network's numbers are read by campaign (Google Ads): `listAds` answers none.
      */
     #[JsonProperty('ads')]
     public bool $ads;
 
     /**
-     * @var bool $boosts
+     * @var bool $boosts Whether posts may be boosted on the account and its spending turned on. False on a network Peal only reads (Google Ads), whatever the server offers.
      */
     #[JsonProperty('boosts')]
     public bool $boosts;
 
     /**
-     * @var bool $reach
+     * @var bool $reach Whether the account's numbers carry reach. Where they do not, `reach` reads 0.
      */
     #[JsonProperty('reach')]
     public bool $reach;
 
     /**
-     * @var bool $results
+     * @var bool $results Whether the account's numbers carry results. Where they do not, `results` is null.
      */
     #[JsonProperty('results')]
     public bool $results;

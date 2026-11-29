@@ -1,15 +1,21 @@
 pub use crate::prelude::*;
 
+/// By role, how many would stop working if the member's role became that one: a key whose permissions the new role does not hold is revoked.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ApiKeysAtStakeRoles {
+    /// How many would stop working if the member became an admin.
     #[serde(default)]
     pub admin: i64,
+    /// How many would stop working if the member became a contributor.
     #[serde(default)]
     pub contributor: i64,
+    /// How many would stop working if the member became an editor.
     #[serde(default)]
     pub editor: i64,
+    /// How many would stop working if the member became an owner.
     #[serde(default)]
     pub owner: i64,
+    /// How many would stop working if the member became a viewer.
     #[serde(default)]
     pub viewer: i64,
 }

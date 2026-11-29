@@ -27,6 +27,9 @@ public final class ConfirmReplyCommentsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return <code>true</code> when the reply is on the platform; <code>false</code> when it never went out.
+     */
     @JsonProperty("sent")
     public boolean getSent() {
         return sent;
@@ -62,6 +65,9 @@ public final class ConfirmReplyCommentsRequest {
     }
 
     public interface SentStage {
+        /**
+         * <p><code>true</code> when the reply is on the platform; <code>false</code> when it never went out.</p>
+         */
         _FinalStage sent(boolean sent);
 
         Builder from(ConfirmReplyCommentsRequest other);
@@ -89,6 +95,10 @@ public final class ConfirmReplyCommentsRequest {
             return this;
         }
 
+        /**
+         * <p><code>true</code> when the reply is on the platform; <code>false</code> when it never went out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("sent")
         public _FinalStage sent(boolean sent) {

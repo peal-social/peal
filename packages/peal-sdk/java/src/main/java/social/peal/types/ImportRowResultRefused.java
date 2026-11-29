@@ -31,11 +31,17 @@ public final class ImportRowResultRefused {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What <code>posts.create</code> would have answered for it.
+     */
     @JsonProperty("refusal")
     public PostRefusal getRefusal() {
         return refusal;
     }
 
+    /**
+     * @return The row's place under the file's first line, from 1. Blank lines are not counted.
+     */
     @JsonProperty("row")
     public int getRow() {
         return row;
@@ -71,12 +77,18 @@ public final class ImportRowResultRefused {
     }
 
     public interface RefusalStage {
+        /**
+         * <p>What <code>posts.create</code> would have answered for it.</p>
+         */
         RowStage refusal(@NotNull PostRefusal refusal);
 
         Builder from(ImportRowResultRefused other);
     }
 
     public interface RowStage {
+        /**
+         * <p>The row's place under the file's first line, from 1. Blank lines are not counted.</p>
+         */
         _FinalStage row(int row);
     }
 
@@ -105,6 +117,10 @@ public final class ImportRowResultRefused {
             return this;
         }
 
+        /**
+         * <p>What <code>posts.create</code> would have answered for it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("refusal")
         public RowStage refusal(@NotNull PostRefusal refusal) {
@@ -112,6 +128,10 @@ public final class ImportRowResultRefused {
             return this;
         }
 
+        /**
+         * <p>The row's place under the file's first line, from 1. Blank lines are not counted.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("row")
         public _FinalStage row(int row) {

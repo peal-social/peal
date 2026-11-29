@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -19,23 +20,29 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = PeriodUsage.Builder.class)
 public final class PeriodUsage {
-    private final String resetsAt;
+    private final OffsetDateTime resetsAt;
 
     private final int used;
 
     private final Map<String, Object> additionalProperties;
 
-    private PeriodUsage(String resetsAt, int used, Map<String, Object> additionalProperties) {
+    private PeriodUsage(OffsetDateTime resetsAt, int used, Map<String, Object> additionalProperties) {
         this.resetsAt = resetsAt;
         this.used = used;
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When the count starts again from zero, in UTC (ISO 8601).
+     */
     @JsonProperty("resetsAt")
-    public String getResetsAt() {
+    public OffsetDateTime getResetsAt() {
         return resetsAt;
     }
 
+    /**
+     * @return How many were used so far.
+     */
     @JsonProperty("used")
     public int getUsed() {
         return used;
@@ -71,12 +78,18 @@ public final class PeriodUsage {
     }
 
     public interface ResetsAtStage {
-        UsedStage resetsAt(@NotNull String resetsAt);
+        /**
+         * <p>When the count starts again from zero, in UTC (ISO 8601).</p>
+         */
+        UsedStage resetsAt(@NotNull OffsetDateTime resetsAt);
 
         Builder from(PeriodUsage other);
     }
 
     public interface UsedStage {
+        /**
+         * <p>How many were used so far.</p>
+         */
         _FinalStage used(int used);
     }
 
@@ -90,7 +103,7 @@ public final class PeriodUsage {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements ResetsAtStage, UsedStage, _FinalStage {
-        private String resetsAt;
+        private OffsetDateTime resetsAt;
 
         private int used;
 
@@ -105,13 +118,21 @@ public final class PeriodUsage {
             return this;
         }
 
+        /**
+         * <p>When the count starts again from zero, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("resetsAt")
-        public UsedStage resetsAt(@NotNull String resetsAt) {
+        public UsedStage resetsAt(@NotNull OffsetDateTime resetsAt) {
             this.resetsAt = Objects.requireNonNull(resetsAt, "resetsAt must not be null");
             return this;
         }
 
+        /**
+         * <p>How many were used so far.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("used")
         public _FinalStage used(int used) {

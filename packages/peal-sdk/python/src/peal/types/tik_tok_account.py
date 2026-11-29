@@ -10,10 +10,26 @@ from .tik_tok_account_posting import TikTokAccountPosting
 
 
 class TikTokAccount(UniversalBaseModel):
-    posting: TikTokAccountPosting
+    """
+    A TikTok channel's creator, as the composer shows them.
+    """
+
+    posting: TikTokAccountPosting = pydantic.Field()
+    """
+    Whether the creator can post now: `ready` with their settings, or `blocked` with the reason.
+    """
+
     takes_photos: typing_extensions.Annotated[
-        bool, FieldMetadata(alias="takesPhotos"), pydantic.Field(alias="takesPhotos")
+        bool,
+        FieldMetadata(alias="takesPhotos"),
+        pydantic.Field(
+            alias="takesPhotos",
+            description="Whether this server can post photos to TikTok, which TikTok takes only from an address verified for the server's app.",
+        ),
     ]
+    """
+    Whether this server can post photos to TikTok, which TikTok takes only from an address verified for the server's app.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

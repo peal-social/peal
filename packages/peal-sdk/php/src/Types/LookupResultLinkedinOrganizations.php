@@ -9,13 +9,13 @@ use Peal\Core\Types\ArrayType;
 class LookupResultLinkedinOrganizations extends JsonSerializableType
 {
     /**
-     * @var array<LinkedInOrganization> $items
+     * @var array<LinkedInOrganization> $items The items of this page.
      */
     #[JsonProperty('items'), ArrayType([LinkedInOrganization::class])]
     public array $items;
 
     /**
-     * @var ?string $nextCursor
+     * @var ?string $nextCursor Pass it as `cursor` for the next page. Null on the last page.
      */
     #[JsonProperty('nextCursor')]
     public ?string $nextCursor;

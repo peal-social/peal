@@ -7,8 +7,19 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class YouTubeVideoCategory(UniversalBaseModel):
-    id: str
-    title: str
+    """
+    A category a YouTube video can be filed under: `categoryId` takes its `id`.
+    """
+
+    id: str = pydantic.Field()
+    """
+    The category's id on YouTube, which `categoryId` takes.
+    """
+
+    title: str = pydantic.Field()
+    """
+    The category's title, in the language asked for.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

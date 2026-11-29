@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class ConnectOutcomeConnected extends JsonSerializableType
 {
     /**
-     * @var Channel $channel
+     * @var Channel $channel The channel the account became, or the one it reconnected.
      */
     #[JsonProperty('channel')]
     public Channel $channel;

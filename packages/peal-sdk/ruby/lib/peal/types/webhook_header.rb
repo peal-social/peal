@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A header every delivery to the endpoint carries, as a gateway in front of the receiver may ask.
     class WebhookHeader < Internal::Types::Model
       field :name, -> { String }, optional: false, nullable: false
 

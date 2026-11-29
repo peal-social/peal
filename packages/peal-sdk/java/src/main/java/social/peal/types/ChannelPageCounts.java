@@ -33,16 +33,25 @@ public final class ChannelPageCounts {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many matching channels are <code>active</code>.
+     */
     @JsonProperty("active")
     public int getActive() {
         return active;
     }
 
+    /**
+     * @return How many matching channels are <code>disabled</code>.
+     */
     @JsonProperty("disabled")
     public int getDisabled() {
         return disabled;
     }
 
+    /**
+     * @return How many matching channels are <code>refreshNeeded</code>.
+     */
     @JsonProperty("refreshNeeded")
     public int getRefreshNeeded() {
         return refreshNeeded;
@@ -78,16 +87,25 @@ public final class ChannelPageCounts {
     }
 
     public interface ActiveStage {
+        /**
+         * <p>How many matching channels are <code>active</code>.</p>
+         */
         DisabledStage active(int active);
 
         Builder from(ChannelPageCounts other);
     }
 
     public interface DisabledStage {
+        /**
+         * <p>How many matching channels are <code>disabled</code>.</p>
+         */
         RefreshNeededStage disabled(int disabled);
     }
 
     public interface RefreshNeededStage {
+        /**
+         * <p>How many matching channels are <code>refreshNeeded</code>.</p>
+         */
         _FinalStage refreshNeeded(int refreshNeeded);
     }
 
@@ -119,6 +137,10 @@ public final class ChannelPageCounts {
             return this;
         }
 
+        /**
+         * <p>How many matching channels are <code>active</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("active")
         public DisabledStage active(int active) {
@@ -126,6 +148,10 @@ public final class ChannelPageCounts {
             return this;
         }
 
+        /**
+         * <p>How many matching channels are <code>disabled</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("disabled")
         public RefreshNeededStage disabled(int disabled) {
@@ -133,6 +159,10 @@ public final class ChannelPageCounts {
             return this;
         }
 
+        /**
+         * <p>How many matching channels are <code>refreshNeeded</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("refreshNeeded")
         public _FinalStage refreshNeeded(int refreshNeeded) {

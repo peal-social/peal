@@ -32,11 +32,17 @@ public final class WebhookRedeliverySkipped {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the delivery that was not sent again.
+     */
     @JsonProperty("deliveryId")
     public String getDeliveryId() {
         return deliveryId;
     }
 
+    /**
+     * @return Why it was not sent again.
+     */
     @JsonProperty("reason")
     public WebhookRedeliverySkip getReason() {
         return reason;
@@ -72,12 +78,18 @@ public final class WebhookRedeliverySkipped {
     }
 
     public interface DeliveryIdStage {
+        /**
+         * <p>The id of the delivery that was not sent again.</p>
+         */
         ReasonStage deliveryId(@NotNull String deliveryId);
 
         Builder from(WebhookRedeliverySkipped other);
     }
 
     public interface ReasonStage {
+        /**
+         * <p>Why it was not sent again.</p>
+         */
         _FinalStage reason(@NotNull WebhookRedeliverySkip reason);
     }
 
@@ -106,6 +118,10 @@ public final class WebhookRedeliverySkipped {
             return this;
         }
 
+        /**
+         * <p>The id of the delivery that was not sent again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("deliveryId")
         public ReasonStage deliveryId(@NotNull String deliveryId) {
@@ -113,6 +129,10 @@ public final class WebhookRedeliverySkipped {
             return this;
         }
 
+        /**
+         * <p>Why it was not sent again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reason")
         public _FinalStage reason(@NotNull WebhookRedeliverySkip reason) {

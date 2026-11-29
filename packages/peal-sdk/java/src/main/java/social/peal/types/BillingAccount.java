@@ -65,11 +65,17 @@ public final class BillingAccount {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the workspace that bills the account, where its plan is ordered.
+     */
     @JsonProperty("billingWorkspaceId")
     public String getBillingWorkspaceId() {
         return billingWorkspaceId;
     }
 
+    /**
+     * @return The billing workspace's name, for a member of it. Null for anyone else.
+     */
     @JsonIgnore
     public Optional<String> getBillingWorkspaceName() {
         if (billingWorkspaceName == null) {
@@ -78,26 +84,41 @@ public final class BillingAccount {
         return billingWorkspaceName;
     }
 
+    /**
+     * @return The billing account's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The account's other workspaces that the reader is a member of.
+     */
     @JsonProperty("otherWorkspaces")
     public List<AccountWorkspace> getOtherWorkspaces() {
         return otherWorkspaces;
     }
 
+    /**
+     * @return Whether the account is a partner's: its home workspace and the workspaces it owns.
+     */
     @JsonProperty("partner")
     public boolean getPartner() {
         return partner;
     }
 
+    /**
+     * @return Whether the reader pays for the account.
+     */
     @JsonProperty("payer")
     public boolean getPayer() {
         return payer;
     }
 
+    /**
+     * @return The open offer to hand this workspace to another payer, shown to the payer and to the owner it is offered to. Null otherwise.
+     */
     @JsonIgnore
     public Optional<BillingTransfer> getTransfer() {
         if (transfer == null) {
@@ -106,6 +127,9 @@ public final class BillingAccount {
         return transfer;
     }
 
+    /**
+     * @return How many workspaces the account holds, this one included.
+     */
     @JsonProperty("workspaces")
     public int getWorkspaces() {
         return workspaces;
@@ -168,24 +192,39 @@ public final class BillingAccount {
     }
 
     public interface BillingWorkspaceIdStage {
+        /**
+         * <p>The id of the workspace that bills the account, where its plan is ordered.</p>
+         */
         IdStage billingWorkspaceId(@NotNull String billingWorkspaceId);
 
         Builder from(BillingAccount other);
     }
 
     public interface IdStage {
+        /**
+         * <p>The billing account's id.</p>
+         */
         PartnerStage id(@NotNull String id);
     }
 
     public interface PartnerStage {
+        /**
+         * <p>Whether the account is a partner's: its home workspace and the workspaces it owns.</p>
+         */
         PayerStage partner(boolean partner);
     }
 
     public interface PayerStage {
+        /**
+         * <p>Whether the reader pays for the account.</p>
+         */
         WorkspacesStage payer(boolean payer);
     }
 
     public interface WorkspacesStage {
+        /**
+         * <p>How many workspaces the account holds, this one included.</p>
+         */
         _FinalStage workspaces(int workspaces);
     }
 
@@ -196,18 +235,27 @@ public final class BillingAccount {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The billing workspace's name, for a member of it. Null for anyone else.</p>
+         */
         _FinalStage billingWorkspaceName(Optional<String> billingWorkspaceName);
 
         _FinalStage billingWorkspaceName(String billingWorkspaceName);
 
         _FinalStage billingWorkspaceName(Nullable<String> billingWorkspaceName);
 
+        /**
+         * <p>The account's other workspaces that the reader is a member of.</p>
+         */
         _FinalStage otherWorkspaces(List<AccountWorkspace> otherWorkspaces);
 
         _FinalStage addOtherWorkspaces(AccountWorkspace otherWorkspaces);
 
         _FinalStage addAllOtherWorkspaces(List<AccountWorkspace> otherWorkspaces);
 
+        /**
+         * <p>The open offer to hand this workspace to another payer, shown to the payer and to the owner it is offered to. Null otherwise.</p>
+         */
         _FinalStage transfer(Optional<BillingTransfer> transfer);
 
         _FinalStage transfer(BillingTransfer transfer);
@@ -251,6 +299,10 @@ public final class BillingAccount {
             return this;
         }
 
+        /**
+         * <p>The id of the workspace that bills the account, where its plan is ordered.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("billingWorkspaceId")
         public IdStage billingWorkspaceId(@NotNull String billingWorkspaceId) {
@@ -258,6 +310,10 @@ public final class BillingAccount {
             return this;
         }
 
+        /**
+         * <p>The billing account's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public PartnerStage id(@NotNull String id) {
@@ -265,6 +321,10 @@ public final class BillingAccount {
             return this;
         }
 
+        /**
+         * <p>Whether the account is a partner's: its home workspace and the workspaces it owns.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("partner")
         public PayerStage partner(boolean partner) {
@@ -272,6 +332,10 @@ public final class BillingAccount {
             return this;
         }
 
+        /**
+         * <p>Whether the reader pays for the account.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("payer")
         public WorkspacesStage payer(boolean payer) {
@@ -279,6 +343,10 @@ public final class BillingAccount {
             return this;
         }
 
+        /**
+         * <p>How many workspaces the account holds, this one included.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("workspaces")
         public _FinalStage workspaces(int workspaces) {
@@ -286,6 +354,10 @@ public final class BillingAccount {
             return this;
         }
 
+        /**
+         * <p>The open offer to hand this workspace to another payer, shown to the payer and to the owner it is offered to. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage transfer(Nullable<BillingTransfer> transfer) {
             if (transfer.isNull()) {
@@ -298,12 +370,19 @@ public final class BillingAccount {
             return this;
         }
 
+        /**
+         * <p>The open offer to hand this workspace to another payer, shown to the payer and to the owner it is offered to. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage transfer(BillingTransfer transfer) {
             this.transfer = Optional.ofNullable(transfer);
             return this;
         }
 
+        /**
+         * <p>The open offer to hand this workspace to another payer, shown to the payer and to the owner it is offered to. Null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "transfer", nulls = Nulls.SKIP)
         public _FinalStage transfer(Optional<BillingTransfer> transfer) {
@@ -311,6 +390,10 @@ public final class BillingAccount {
             return this;
         }
 
+        /**
+         * <p>The account's other workspaces that the reader is a member of.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllOtherWorkspaces(List<AccountWorkspace> otherWorkspaces) {
             if (otherWorkspaces != null) {
@@ -319,12 +402,19 @@ public final class BillingAccount {
             return this;
         }
 
+        /**
+         * <p>The account's other workspaces that the reader is a member of.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addOtherWorkspaces(AccountWorkspace otherWorkspaces) {
             this.otherWorkspaces.add(otherWorkspaces);
             return this;
         }
 
+        /**
+         * <p>The account's other workspaces that the reader is a member of.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "otherWorkspaces", nulls = Nulls.SKIP)
         public _FinalStage otherWorkspaces(List<AccountWorkspace> otherWorkspaces) {
@@ -335,6 +425,10 @@ public final class BillingAccount {
             return this;
         }
 
+        /**
+         * <p>The billing workspace's name, for a member of it. Null for anyone else.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage billingWorkspaceName(Nullable<String> billingWorkspaceName) {
             if (billingWorkspaceName.isNull()) {
@@ -347,12 +441,19 @@ public final class BillingAccount {
             return this;
         }
 
+        /**
+         * <p>The billing workspace's name, for a member of it. Null for anyone else.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage billingWorkspaceName(String billingWorkspaceName) {
             this.billingWorkspaceName = Optional.ofNullable(billingWorkspaceName);
             return this;
         }
 
+        /**
+         * <p>The billing workspace's name, for a member of it. Null for anyone else.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "billingWorkspaceName", nulls = Nulls.SKIP)
         public _FinalStage billingWorkspaceName(Optional<String> billingWorkspaceName) {

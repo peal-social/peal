@@ -9,8 +9,30 @@ from ..core.serialization import FieldMetadata
 
 
 class DuplicateOnChannel(UniversalBaseModel):
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
-    post_id: typing_extensions.Annotated[str, FieldMetadata(alias="postId"), pydantic.Field(alias="postId")]
+    """
+    A channel that already has the content, and the post that sends it.
+    """
+
+    channel_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="channelId"),
+        pydantic.Field(alias="channelId", description="The id of the channel that already has the content."),
+    ]
+    """
+    The id of the channel that already has the content.
+    """
+
+    post_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="postId"),
+        pydantic.Field(
+            alias="postId",
+            description="The id of the earliest post that sends the content to that channel within the window.",
+        ),
+    ]
+    """
+    The id of the earliest post that sends the content to that channel within the window.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

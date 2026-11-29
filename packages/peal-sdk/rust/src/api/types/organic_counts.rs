@@ -1,19 +1,28 @@
 pub use crate::prelude::*;
 
+/// A post's organic counts on one channel, as analytics last read them.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct OrganicCounts {
+    /// The id of the channel the post went out on.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// How many times the post was shown, as last read; null where the platform tells none, which is not zero.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub impressions: Option<i64>,
+    /// The post's likes, as last read; null where the platform tells none, which is not zero.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub likes: Option<i64>,
+    /// When analytics last read the counts, in UTC (ISO 8601). Null before the first read, or where the platform's counts are not read: the counts are then null too.
     #[serde(rename = "readAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub read_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub read_at: Option<DateTime<FixedOffset>>,
+    /// The post's replies, as last read; null where the platform tells none, which is not zero.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub replies: Option<i64>,
+    /// The post's reposts, as last read; null where the platform tells none, which is not zero.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reposts: Option<i64>,
 }
@@ -30,7 +39,7 @@ pub struct OrganicCountsBuilder {
     channel_id: Option<String>,
     impressions: Option<i64>,
     likes: Option<i64>,
-    read_at: Option<String>,
+    read_at: Option<DateTime<FixedOffset>>,
     replies: Option<i64>,
     reposts: Option<i64>,
 }
@@ -51,8 +60,8 @@ impl OrganicCountsBuilder {
         self
     }
 
-    pub fn read_at(mut self, value: impl Into<String>) -> Self {
-        self.read_at = Some(value.into());
+    pub fn read_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.read_at = Some(value);
         self
     }
 

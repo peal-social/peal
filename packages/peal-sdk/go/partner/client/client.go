@@ -116,7 +116,10 @@ func (c *Client) ListWorkspaces(
 // Example:
 //
 //	request := &peal.NewCustomerWorkspace{
-//	    Name: "name",
+//	    ExternalID: peal.String(
+//	        "cust_4821",
+//	    ),
+//	    Name: "Harbour Coffee",
 //	}
 //	_, err := client.Partner.CreateWorkspace(
 //	    context.TODO(),
@@ -198,6 +201,9 @@ func (c *Client) DeleteWorkspace(
 //
 //	request := &peal.CustomerWorkspaceChange{
 //	    WorkspaceID: "workspaceId",
+//	    Name: peal.String(
+//	        "Harbour Coffee Roasters",
+//	    ),
 //	}
 //	_, err := client.Partner.UpdateWorkspace(
 //	    context.TODO(),
@@ -226,7 +232,7 @@ func (c *Client) UpdateWorkspace(
 //	request := &peal.ChannelMove{
 //	    WorkspaceID: "workspaceId",
 //	    ChannelID: "channelId",
-//	    ToWorkspaceID: "toWorkspaceId",
+//	    ToWorkspaceID: "3d6f9b2e-4a7c-4e1d-8f3b-5c7e9a1d3f6b",
 //	}
 //	_, err := client.Partner.MoveChannel(
 //	    context.TODO(),

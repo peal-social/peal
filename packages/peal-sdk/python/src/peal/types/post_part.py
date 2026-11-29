@@ -11,12 +11,36 @@ from .text_override import TextOverride
 
 
 class PostPart(UniversalBaseModel):
+    """
+    A part of a post that follows its first. On a platform with threads it goes out as a reply to the part before it; on one that takes comments, as a comment under the post (`followUps` in the platform's capabilities).
+    """
+
     delay_seconds: typing_extensions.Annotated[
-        int, FieldMetadata(alias="delaySeconds"), pydantic.Field(alias="delaySeconds")
+        int,
+        FieldMetadata(alias="delaySeconds"),
+        pydantic.Field(
+            alias="delaySeconds",
+            description="How many seconds it waits after the part before it went out, from 0 (at once) to 86400 (a day).",
+        ),
     ]
-    media: typing.List[MediaAttachment]
-    overrides: typing.List[TextOverride]
-    text: str
+    """
+    How many seconds it waits after the part before it went out, from 0 (at once) to 86400 (a day).
+    """
+
+    media: typing.List[MediaAttachment] = pydantic.Field()
+    """
+    The images and videos it shows, in order, 20 at most, each file once.
+    """
+
+    overrides: typing.List[TextOverride] = pydantic.Field()
+    """
+    The text, and optionally the media, it has instead on some of its channels, one override per channel at most.
+    """
+
+    text: str = pydantic.Field()
+    """
+    Its text, 65536 characters at most: plain text, with mentions and hashtags written as text. Each platform's own limit is checked when the post is scheduled.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

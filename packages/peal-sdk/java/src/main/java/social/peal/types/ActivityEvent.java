@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -37,7 +38,7 @@ public final class ActivityEvent {
 
     private final Map<String, String> objectIds;
 
-    private final String occurredAt;
+    private final OffsetDateTime occurredAt;
 
     private final String operation;
 
@@ -56,7 +57,7 @@ public final class ActivityEvent {
             String id,
             boolean impersonated,
             Map<String, String> objectIds,
-            String occurredAt,
+            OffsetDateTime occurredAt,
             String operation,
             Optional<String> requestId,
             Optional<Integer> status,
@@ -76,11 +77,17 @@ public final class ActivityEvent {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Who asked.
+     */
     @JsonProperty("actor")
     public ActivityActor getActor() {
         return actor;
     }
 
+    /**
+     * @return The key or the OAuth client the request came through. Null for a person in the web app, and on an event whose member closed their account since.
+     */
     @JsonIgnore
     public Optional<ActivityApplication> getApplication() {
         if (application == null) {
@@ -89,6 +96,9 @@ public final class ActivityEvent {
         return application;
     }
 
+    /**
+     * @return The error's <code>code</code> when the request was refused or failed. Null when it succeeded.
+     */
     @JsonIgnore
     public Optional<String> getErrorCode() {
         if (errorCode == null) {
@@ -97,31 +107,49 @@ public final class ActivityEvent {
         return errorCode;
     }
 
+    /**
+     * @return The event's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return Whether staff acting as the member asked.
+     */
     @JsonProperty("impersonated")
     public boolean getImpersonated() {
         return impersonated;
     }
 
+    /**
+     * @return The ids the request's path named, by name (<code>postId</code>, <code>channelId</code>).
+     */
     @JsonProperty("objectIds")
     public Map<String, String> getObjectIds() {
         return objectIds;
     }
 
+    /**
+     * @return When the request was made, in UTC (ISO 8601).
+     */
     @JsonProperty("occurredAt")
-    public String getOccurredAt() {
+    public OffsetDateTime getOccurredAt() {
         return occurredAt;
     }
 
+    /**
+     * @return What was asked: the endpoint, as <code>group.endpoint</code> (<code>posts.schedule</code>), the MCP tool, as <code>mcp.&lt;tool&gt;</code> (<code>mcp.create_draft</code>), or the sign-in service's route, as <code>auth:&lt;path&gt;</code> (<code>auth:/organization/remove-member</code>).
+     */
     @JsonProperty("operation")
     public String getOperation() {
         return operation;
     }
 
+    /**
+     * @return The request's id, as its <code>X-Request-Id</code> header gave it. Null when it had none.
+     */
     @JsonIgnore
     public Optional<String> getRequestId() {
         if (requestId == null) {
@@ -130,6 +158,9 @@ public final class ActivityEvent {
         return requestId;
     }
 
+    /**
+     * @return The HTTP status answered. Null when there is none, as for an MCP tool call.
+     */
     @JsonIgnore
     public Optional<Integer> getStatus() {
         if (status == null) {
@@ -138,6 +169,9 @@ public final class ActivityEvent {
         return status;
     }
 
+    /**
+     * @return How the request authenticated.
+     */
     @JsonProperty("via")
     public ActivityVia getVia() {
         return via;
@@ -218,28 +252,46 @@ public final class ActivityEvent {
     }
 
     public interface ActorStage {
+        /**
+         * <p>Who asked.</p>
+         */
         IdStage actor(@NotNull ActivityActor actor);
 
         Builder from(ActivityEvent other);
     }
 
     public interface IdStage {
+        /**
+         * <p>The event's id.</p>
+         */
         ImpersonatedStage id(@NotNull String id);
     }
 
     public interface ImpersonatedStage {
+        /**
+         * <p>Whether staff acting as the member asked.</p>
+         */
         OccurredAtStage impersonated(boolean impersonated);
     }
 
     public interface OccurredAtStage {
-        OperationStage occurredAt(@NotNull String occurredAt);
+        /**
+         * <p>When the request was made, in UTC (ISO 8601).</p>
+         */
+        OperationStage occurredAt(@NotNull OffsetDateTime occurredAt);
     }
 
     public interface OperationStage {
+        /**
+         * <p>What was asked: the endpoint, as <code>group.endpoint</code> (<code>posts.schedule</code>), the MCP tool, as <code>mcp.&lt;tool&gt;</code> (<code>mcp.create_draft</code>), or the sign-in service's route, as <code>auth:&lt;path&gt;</code> (<code>auth:/organization/remove-member</code>).</p>
+         */
         ViaStage operation(@NotNull String operation);
     }
 
     public interface ViaStage {
+        /**
+         * <p>How the request authenticated.</p>
+         */
         _FinalStage via(@NotNull ActivityVia via);
     }
 
@@ -250,30 +302,45 @@ public final class ActivityEvent {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The key or the OAuth client the request came through. Null for a person in the web app, and on an event whose member closed their account since.</p>
+         */
         _FinalStage application(Optional<ActivityApplication> application);
 
         _FinalStage application(ActivityApplication application);
 
         _FinalStage application(Nullable<ActivityApplication> application);
 
+        /**
+         * <p>The error's <code>code</code> when the request was refused or failed. Null when it succeeded.</p>
+         */
         _FinalStage errorCode(Optional<String> errorCode);
 
         _FinalStage errorCode(String errorCode);
 
         _FinalStage errorCode(Nullable<String> errorCode);
 
+        /**
+         * <p>The ids the request's path named, by name (<code>postId</code>, <code>channelId</code>).</p>
+         */
         _FinalStage objectIds(Map<String, String> objectIds);
 
         _FinalStage putAllObjectIds(Map<String, String> objectIds);
 
         _FinalStage objectIds(String key, String value);
 
+        /**
+         * <p>The request's id, as its <code>X-Request-Id</code> header gave it. Null when it had none.</p>
+         */
         _FinalStage requestId(Optional<String> requestId);
 
         _FinalStage requestId(String requestId);
 
         _FinalStage requestId(Nullable<String> requestId);
 
+        /**
+         * <p>The HTTP status answered. Null when there is none, as for an MCP tool call.</p>
+         */
         _FinalStage status(Optional<Integer> status);
 
         _FinalStage status(Integer status);
@@ -290,7 +357,7 @@ public final class ActivityEvent {
 
         private boolean impersonated;
 
-        private String occurredAt;
+        private OffsetDateTime occurredAt;
 
         private String operation;
 
@@ -326,6 +393,10 @@ public final class ActivityEvent {
             return this;
         }
 
+        /**
+         * <p>Who asked.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("actor")
         public IdStage actor(@NotNull ActivityActor actor) {
@@ -333,6 +404,10 @@ public final class ActivityEvent {
             return this;
         }
 
+        /**
+         * <p>The event's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public ImpersonatedStage id(@NotNull String id) {
@@ -340,6 +415,10 @@ public final class ActivityEvent {
             return this;
         }
 
+        /**
+         * <p>Whether staff acting as the member asked.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("impersonated")
         public OccurredAtStage impersonated(boolean impersonated) {
@@ -347,13 +426,21 @@ public final class ActivityEvent {
             return this;
         }
 
+        /**
+         * <p>When the request was made, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("occurredAt")
-        public OperationStage occurredAt(@NotNull String occurredAt) {
+        public OperationStage occurredAt(@NotNull OffsetDateTime occurredAt) {
             this.occurredAt = Objects.requireNonNull(occurredAt, "occurredAt must not be null");
             return this;
         }
 
+        /**
+         * <p>What was asked: the endpoint, as <code>group.endpoint</code> (<code>posts.schedule</code>), the MCP tool, as <code>mcp.&lt;tool&gt;</code> (<code>mcp.create_draft</code>), or the sign-in service's route, as <code>auth:&lt;path&gt;</code> (<code>auth:/organization/remove-member</code>).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("operation")
         public ViaStage operation(@NotNull String operation) {
@@ -361,6 +448,10 @@ public final class ActivityEvent {
             return this;
         }
 
+        /**
+         * <p>How the request authenticated.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("via")
         public _FinalStage via(@NotNull ActivityVia via) {
@@ -368,6 +459,10 @@ public final class ActivityEvent {
             return this;
         }
 
+        /**
+         * <p>The HTTP status answered. Null when there is none, as for an MCP tool call.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage status(Nullable<Integer> status) {
             if (status.isNull()) {
@@ -380,12 +475,19 @@ public final class ActivityEvent {
             return this;
         }
 
+        /**
+         * <p>The HTTP status answered. Null when there is none, as for an MCP tool call.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage status(Integer status) {
             this.status = Optional.ofNullable(status);
             return this;
         }
 
+        /**
+         * <p>The HTTP status answered. Null when there is none, as for an MCP tool call.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "status", nulls = Nulls.SKIP)
         public _FinalStage status(Optional<Integer> status) {
@@ -393,6 +495,10 @@ public final class ActivityEvent {
             return this;
         }
 
+        /**
+         * <p>The request's id, as its <code>X-Request-Id</code> header gave it. Null when it had none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage requestId(Nullable<String> requestId) {
             if (requestId.isNull()) {
@@ -405,12 +511,19 @@ public final class ActivityEvent {
             return this;
         }
 
+        /**
+         * <p>The request's id, as its <code>X-Request-Id</code> header gave it. Null when it had none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage requestId(String requestId) {
             this.requestId = Optional.ofNullable(requestId);
             return this;
         }
 
+        /**
+         * <p>The request's id, as its <code>X-Request-Id</code> header gave it. Null when it had none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "requestId", nulls = Nulls.SKIP)
         public _FinalStage requestId(Optional<String> requestId) {
@@ -418,12 +531,20 @@ public final class ActivityEvent {
             return this;
         }
 
+        /**
+         * <p>The ids the request's path named, by name (<code>postId</code>, <code>channelId</code>).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage objectIds(String key, String value) {
             this.objectIds.put(key, value);
             return this;
         }
 
+        /**
+         * <p>The ids the request's path named, by name (<code>postId</code>, <code>channelId</code>).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage putAllObjectIds(Map<String, String> objectIds) {
             if (objectIds != null) {
@@ -432,6 +553,9 @@ public final class ActivityEvent {
             return this;
         }
 
+        /**
+         * <p>The ids the request's path named, by name (<code>postId</code>, <code>channelId</code>).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "objectIds", nulls = Nulls.SKIP)
         public _FinalStage objectIds(Map<String, String> objectIds) {
@@ -442,6 +566,10 @@ public final class ActivityEvent {
             return this;
         }
 
+        /**
+         * <p>The error's <code>code</code> when the request was refused or failed. Null when it succeeded.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage errorCode(Nullable<String> errorCode) {
             if (errorCode.isNull()) {
@@ -454,12 +582,19 @@ public final class ActivityEvent {
             return this;
         }
 
+        /**
+         * <p>The error's <code>code</code> when the request was refused or failed. Null when it succeeded.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage errorCode(String errorCode) {
             this.errorCode = Optional.ofNullable(errorCode);
             return this;
         }
 
+        /**
+         * <p>The error's <code>code</code> when the request was refused or failed. Null when it succeeded.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "errorCode", nulls = Nulls.SKIP)
         public _FinalStage errorCode(Optional<String> errorCode) {
@@ -467,6 +602,10 @@ public final class ActivityEvent {
             return this;
         }
 
+        /**
+         * <p>The key or the OAuth client the request came through. Null for a person in the web app, and on an event whose member closed their account since.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage application(Nullable<ActivityApplication> application) {
             if (application.isNull()) {
@@ -479,12 +618,19 @@ public final class ActivityEvent {
             return this;
         }
 
+        /**
+         * <p>The key or the OAuth client the request came through. Null for a person in the web app, and on an event whose member closed their account since.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage application(ActivityApplication application) {
             this.application = Optional.ofNullable(application);
             return this;
         }
 
+        /**
+         * <p>The key or the OAuth client the request came through. Null for a person in the web app, and on an event whose member closed their account since.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "application", nulls = Nulls.SKIP)
         public _FinalStage application(Optional<ActivityApplication> application) {

@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// An ad account's campaigns over a range of days of its calendar, with what each did.
+/// </summary>
 [Serializable]
 public record AdCampaignReport : IJsonOnDeserialized
 {
@@ -11,17 +14,29 @@ public record AdCampaignReport : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The ad account the report is about.
+    /// </summary>
     [JsonPropertyName("account")]
     public required AdAccount Account { get; set; }
 
+    /// <summary>
+    /// The first day the report covers, on the account's calendar (its time zone).
+    /// </summary>
     [JsonPropertyName("from")]
-    public required string From { get; set; }
+    public required DateOnly From { get; set; }
 
+    /// <summary>
+    /// The account's campaigns, a thousand at most, each with what it did over the days.
+    /// </summary>
     [JsonPropertyName("rows")]
     public IEnumerable<AdCampaign> Rows { get; set; } = new List<AdCampaign>();
 
+    /// <summary>
+    /// The last day the report covers, included, on the account's calendar.
+    /// </summary>
     [JsonPropertyName("to")]
-    public required string To { get; set; }
+    public required DateOnly To { get; set; }
 
     [JsonIgnore]
     public ReadOnlyAdditionalProperties AdditionalProperties { get; private set; } = new();

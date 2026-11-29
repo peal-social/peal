@@ -2,15 +2,24 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The post cannot be changed on that channel now. `reason` says why: `notPublished` (not live there), `alreadyRemoved`, `noPlatformId` (Peal has no id for it, as for a post confirmed by hand), `notSupported` (the platform's capabilities say why), `changeInProgress`, `channelUnavailable` (disconnected, turned off or to reconnect), `boostRunning` (stop the boost first) or `approvalRequired` (your posts need an approval: an approver makes the edit).
+ */
 export interface LivePostNotChangeableEncoded {
+    /** The kind of object, always `LivePostNotChangeable`. */
     _tag: LivePostNotChangeableEncoded.Tag;
+    /** The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract. */
     code?: string | undefined;
+    /** One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it. */
     message?: string | undefined;
+    /** The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help. */
     requestId?: string | undefined;
+    /** Why the post cannot be changed on that channel now. */
     reason: Peal.LivePostRefusal;
 }
 
 export namespace LivePostNotChangeableEncoded {
+    /** The kind of object, always `LivePostNotChangeable`. */
     export const Tag = {
             LivePostNotChangeable: "LivePostNotChangeable"
         } as const;

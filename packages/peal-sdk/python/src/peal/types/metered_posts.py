@@ -11,12 +11,33 @@ from .platform import Platform
 
 
 class MeteredPosts(UniversalBaseModel):
-    month: CalendarDay
-    platform: Platform
-    posts: int
+    """
+    A month's posts on a platform that bills the server for each post, and how many of them held a link.
+    """
+
+    month: CalendarDay = pydantic.Field()
+    """
+    The month, as its first day (UTC).
+    """
+
+    platform: Platform = pydantic.Field()
+    """
+    The platform.
+    """
+
+    posts: int = pydantic.Field()
+    """
+    How many posts went out on it that month.
+    """
+
     posts_with_links: typing_extensions.Annotated[
-        int, FieldMetadata(alias="postsWithLinks"), pydantic.Field(alias="postsWithLinks")
+        int,
+        FieldMetadata(alias="postsWithLinks"),
+        pydantic.Field(alias="postsWithLinks", description="How many of them held a link."),
     ]
+    """
+    How many of them held a link.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

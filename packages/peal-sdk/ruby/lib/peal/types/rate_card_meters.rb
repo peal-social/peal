@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # Each meter's allowances and ceiling.
     class RateCardMeters < Internal::Types::Model
       field :assistant_images, -> { Peal::Types::MeterTerms }, optional: false, nullable: false, api_name: "assistantImages"
 

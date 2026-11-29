@@ -2,9 +2,16 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What a channel can carry of a comment rule.
+ */
 export interface ChannelCommentRule {
+    /** The channel's id. */
     channelId: string;
+    /** The channel's platform. */
     platform: Peal.Platform;
+    /** Whether the channel can carry the rule's private reply, whether the rule has one or not. */
     privateReply: Peal.CommentRulePrivateAbility;
+    /** Whether the channel can carry the rule's public reply. */
     reply: Peal.CommentRuleAbility;
 }

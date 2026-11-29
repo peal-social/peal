@@ -1,18 +1,25 @@
 pub use crate::prelude::*;
 
+/// The ad account's own spend cap, set at its network, leaves `room` once what its boosts already commit is taken off, and the boost would commit `requested`, in minor units of `currency`. Nothing was reserved or sent. The cap is raised at the network, never by Peal.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AdAccountSpendCapExceededEncoded {
+    /// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
     #[serde(rename = "requestId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// The ad account's currency, an ISO 4217 code in capitals (`EUR`), in which `requested` and `room` are counted.
     #[serde(default)]
     pub currency: String,
+    /// What the boost would commit, in minor units of `currency`.
     #[serde(default)]
     pub requested: i64,
+    /// What the account's spend cap leaves once its boosts are counted, in minor units of `currency`.
     #[serde(default)]
     pub room: i64,
 }

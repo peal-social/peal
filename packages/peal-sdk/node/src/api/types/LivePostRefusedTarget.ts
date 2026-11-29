@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A channel of the post that could not be unpublished, and why.
+ */
 export interface LivePostRefusedTarget {
+    /** Why it could not be unpublished there. */
     reason: Peal.LivePostRefusal;
+    /** The id of the post's target on that channel. */
     targetId: string;
 }

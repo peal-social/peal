@@ -1,10 +1,14 @@
 pub use crate::prelude::*;
 
+/// A plan a workspace can be on, and what it allows.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct PlanOffer {
+    /// What the plan allows the billing account.
     #[serde(default)]
     pub allowances: PlanAllowances,
+    /// The plan.
     pub plan: Plan,
+    /// The plan's prices. Null for `free` and `payAsYouGo`, which the rate card prices.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price: Option<PlanPrice>,
 }

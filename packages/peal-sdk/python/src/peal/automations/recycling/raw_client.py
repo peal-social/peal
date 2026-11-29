@@ -49,10 +49,13 @@ class RawRecyclingClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            Where the page starts: the `nextCursor` of the page before. The first page when left out.
 
         limit : typing.Optional[str]
+            How many rules to answer, from 1 to 100. 50 when left out.
 
         status : typing.Optional[RecyclingStatus]
+            Where a recycling rule is. `active`: it makes posts. `paused`: it makes none until it is set going again. `ended`: it makes no more, and `endedReason` says why.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -60,7 +63,7 @@ class RawRecyclingClient:
         Returns
         -------
         HttpResponse[RecyclingRulePage]
-            RecyclingRulePage
+            A page of the workspace's recycling rules, oldest first.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/automations/recycling",
@@ -163,16 +166,22 @@ class RawRecyclingClient:
         Parameters
         ----------
         every : RecyclingInterval
+            How long it waits from one post to the next.
 
         post_id : str
+            The id of the post to repeat: scheduled, publishing or already out.
 
         count : typing.Optional[int]
+            How many posts it makes in all, the source counted: from 2 to 100. Left out, the rule ends on `until`, or after 100 posts.
 
         queue_id : typing.Optional[str]
+            The id of the queue it places its posts on, at its first free slot from each due time. Left out, each post goes out at its due time.
 
         until : typing.Optional[CalendarDay]
+            The last day it makes a post on, as YYYY-MM-DD in the source's time zone.
 
         variants : typing.Optional[typing.Sequence[RecyclingVariant]]
+            The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. None when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -180,7 +189,7 @@ class RawRecyclingClient:
         Returns
         -------
         HttpResponse[RecyclingRule]
-            RecyclingRule
+            A rule that makes a post repeat: a new post from a source post at an interval, until a count or a day, with text variants taken in turn.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -311,6 +320,7 @@ class RawRecyclingClient:
         Parameters
         ----------
         rule_id : str
+            The recycling rule's id, as `automations.recycling.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -318,7 +328,7 @@ class RawRecyclingClient:
         Returns
         -------
         HttpResponse[RecyclingRule]
-            RecyclingRule
+            A rule that makes a post repeat: a new post from a source post at an interval, until a count or a day, with text variants taken in turn.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/automations/recycling/{encode_path_param(rule_id)}",
@@ -406,6 +416,7 @@ class RawRecyclingClient:
         Parameters
         ----------
         rule_id : str
+            The recycling rule's id, as `automations.recycling.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -502,14 +513,19 @@ class RawRecyclingClient:
         Parameters
         ----------
         rule_id : str
+            The recycling rule's id, as `automations.recycling.list` answers it.
 
         count : typing.Optional[int]
+            How many posts it makes in all, the source counted: from 2 to 100. Null takes the count away.
 
         paused : typing.Optional[bool]
+            True pauses the rule; false sets a paused rule going again.
 
         until : typing.Optional[CalendarDay]
+            The last day it makes a post on, as YYYY-MM-DD in the source's time zone. Null takes it away.
 
         variants : typing.Optional[typing.Sequence[RecyclingVariant]]
+            The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. An empty array takes them away.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -517,7 +533,7 @@ class RawRecyclingClient:
         Returns
         -------
         HttpResponse[RecyclingRule]
-            RecyclingRule
+            A rule that makes a post repeat: a new post from a source post at an interval, until a count or a day, with text variants taken in turn.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -648,8 +664,10 @@ class RawRecyclingClient:
         Parameters
         ----------
         rule_id : str
+            The recycling rule's id, as `automations.recycling.list` answers it.
 
         variants : typing.Optional[typing.Sequence[RecyclingVariant]]
+            The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. Left out, the rule keeps its own.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -657,7 +675,7 @@ class RawRecyclingClient:
         Returns
         -------
         HttpResponse[RecyclingRule]
-            RecyclingRule
+            A rule that makes a post repeat: a new post from a source post at an interval, until a count or a day, with text variants taken in turn.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -791,10 +809,13 @@ class AsyncRawRecyclingClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            Where the page starts: the `nextCursor` of the page before. The first page when left out.
 
         limit : typing.Optional[str]
+            How many rules to answer, from 1 to 100. 50 when left out.
 
         status : typing.Optional[RecyclingStatus]
+            Where a recycling rule is. `active`: it makes posts. `paused`: it makes none until it is set going again. `ended`: it makes no more, and `endedReason` says why.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -802,7 +823,7 @@ class AsyncRawRecyclingClient:
         Returns
         -------
         AsyncHttpResponse[RecyclingRulePage]
-            RecyclingRulePage
+            A page of the workspace's recycling rules, oldest first.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/automations/recycling",
@@ -905,16 +926,22 @@ class AsyncRawRecyclingClient:
         Parameters
         ----------
         every : RecyclingInterval
+            How long it waits from one post to the next.
 
         post_id : str
+            The id of the post to repeat: scheduled, publishing or already out.
 
         count : typing.Optional[int]
+            How many posts it makes in all, the source counted: from 2 to 100. Left out, the rule ends on `until`, or after 100 posts.
 
         queue_id : typing.Optional[str]
+            The id of the queue it places its posts on, at its first free slot from each due time. Left out, each post goes out at its due time.
 
         until : typing.Optional[CalendarDay]
+            The last day it makes a post on, as YYYY-MM-DD in the source's time zone.
 
         variants : typing.Optional[typing.Sequence[RecyclingVariant]]
+            The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. None when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -922,7 +949,7 @@ class AsyncRawRecyclingClient:
         Returns
         -------
         AsyncHttpResponse[RecyclingRule]
-            RecyclingRule
+            A rule that makes a post repeat: a new post from a source post at an interval, until a count or a day, with text variants taken in turn.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1053,6 +1080,7 @@ class AsyncRawRecyclingClient:
         Parameters
         ----------
         rule_id : str
+            The recycling rule's id, as `automations.recycling.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1060,7 +1088,7 @@ class AsyncRawRecyclingClient:
         Returns
         -------
         AsyncHttpResponse[RecyclingRule]
-            RecyclingRule
+            A rule that makes a post repeat: a new post from a source post at an interval, until a count or a day, with text variants taken in turn.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/automations/recycling/{encode_path_param(rule_id)}",
@@ -1150,6 +1178,7 @@ class AsyncRawRecyclingClient:
         Parameters
         ----------
         rule_id : str
+            The recycling rule's id, as `automations.recycling.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1246,14 +1275,19 @@ class AsyncRawRecyclingClient:
         Parameters
         ----------
         rule_id : str
+            The recycling rule's id, as `automations.recycling.list` answers it.
 
         count : typing.Optional[int]
+            How many posts it makes in all, the source counted: from 2 to 100. Null takes the count away.
 
         paused : typing.Optional[bool]
+            True pauses the rule; false sets a paused rule going again.
 
         until : typing.Optional[CalendarDay]
+            The last day it makes a post on, as YYYY-MM-DD in the source's time zone. Null takes it away.
 
         variants : typing.Optional[typing.Sequence[RecyclingVariant]]
+            The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. An empty array takes them away.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1261,7 +1295,7 @@ class AsyncRawRecyclingClient:
         Returns
         -------
         AsyncHttpResponse[RecyclingRule]
-            RecyclingRule
+            A rule that makes a post repeat: a new post from a source post at an interval, until a count or a day, with text variants taken in turn.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1392,8 +1426,10 @@ class AsyncRawRecyclingClient:
         Parameters
         ----------
         rule_id : str
+            The recycling rule's id, as `automations.recycling.list` answers it.
 
         variants : typing.Optional[typing.Sequence[RecyclingVariant]]
+            The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. Left out, the rule keeps its own.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1401,7 +1437,7 @@ class AsyncRawRecyclingClient:
         Returns
         -------
         AsyncHttpResponse[RecyclingRule]
-            RecyclingRule
+            A rule that makes a post repeat: a new post from a source post at an interval, until a count or a day, with text variants taken in turn.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}

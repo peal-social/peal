@@ -1,29 +1,41 @@
 pub use crate::prelude::*;
 
+/// A short address a post went out with on one channel, and how many visits it had over the period. The count is approximate: automated readers are left out by their names, and nothing about the visitors is kept.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ShortLink {
+    /// The id of the channel the post went out on with the link.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// The clicks counted over the period asked.
     #[serde(default)]
     pub clicks: i64,
+    /// When the short link was created, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// Where the link leads: the address the post's text held.
     #[serde(default)]
     pub destination: String,
+    /// Whether the server's staff turned the link off: it then answers 410.
     #[serde(default)]
     pub disabled: bool,
+    /// The short link's id.
     #[serde(default)]
     pub id: String,
+    /// The part of the post the link is in: 0 for the post itself, then the parts of its thread.
     #[serde(default)]
     pub part: i64,
+    /// The id of the post the link went out with.
     #[serde(rename = "postId")]
     #[serde(default)]
     pub post_id: String,
+    /// The short address, on this server's base; null once the server has none.
     #[serde(rename = "shortUrl")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub short_url: Option<String>,
+    /// The id of the post's target on the channel, as the post lists it in `targets`.
     #[serde(rename = "targetId")]
     #[serde(default)]
     pub target_id: String,
@@ -40,7 +52,7 @@ impl ShortLink {
 pub struct ShortLinkBuilder {
     channel_id: Option<String>,
     clicks: Option<i64>,
-    created_at: Option<String>,
+    created_at: Option<DateTime<FixedOffset>>,
     destination: Option<String>,
     disabled: Option<bool>,
     id: Option<String>,
@@ -61,8 +73,8 @@ impl ShortLinkBuilder {
         self
     }
 
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 

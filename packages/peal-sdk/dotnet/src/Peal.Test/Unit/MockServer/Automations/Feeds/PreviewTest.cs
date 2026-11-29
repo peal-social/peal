@@ -24,7 +24,7 @@ public class PreviewTest : BaseMockServerTest
                 {
                   "link": "link",
                   "picture": "picture",
-                  "publishedAt": "publishedAt",
+                  "publishedAt": "2024-01-15T09:30:00.000Z",
                   "summary": "summary",
                   "text": "text",
                   "title": "title"
@@ -32,7 +32,7 @@ public class PreviewTest : BaseMockServerTest
                 {
                   "link": "link",
                   "picture": "picture",
-                  "publishedAt": "publishedAt",
+                  "publishedAt": "2024-01-15T09:30:00.000Z",
                   "summary": "summary",
                   "text": "text",
                   "title": "title"
@@ -69,7 +69,8 @@ public class PreviewTest : BaseMockServerTest
     {
         const string requestJson = """
             {
-              "url": "url"
+              "template": "New on the blog: {title}\n\n{link}",
+              "url": "https://blog.example.com/feed.xml"
             }
             """;
 
@@ -77,15 +78,15 @@ public class PreviewTest : BaseMockServerTest
             {
               "items": [
                 {
-                  "link": "link",
-                  "picture": "picture",
-                  "publishedAt": "publishedAt",
-                  "summary": "summary",
-                  "text": "text",
-                  "title": "title"
+                  "link": "https://blog.example.com/posts/winter-blend",
+                  "picture": "https://blog.example.com/images/winter-blend.jpg",
+                  "publishedAt": "2026-11-20T13:45:00.000Z",
+                  "summary": "Our winter blend is back, roasted a little darker this year.",
+                  "text": "New on the blog: Our winter blend is back\n\nhttps://blog.example.com/posts/winter-blend",
+                  "title": "Our winter blend is back"
                 }
               ],
-              "title": "title"
+              "title": "Harbour Coffee journal"
             }
             """;
 
@@ -106,7 +107,11 @@ public class PreviewTest : BaseMockServerTest
             );
 
         var response = await Client.Automations.Feeds.PreviewAsync(
-            new FeedPreviewRequest { Url = "url" }
+            new FeedPreviewRequest
+            {
+                Template = "New on the blog: {title}\n\n{link}",
+                Url = "https://blog.example.com/feed.xml",
+            }
         );
         JsonAssert.AreEqual(response, mockResponse);
     }

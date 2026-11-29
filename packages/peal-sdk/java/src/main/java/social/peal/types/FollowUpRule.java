@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -28,7 +29,7 @@ import social.peal.core.ObjectMappers;
 public final class FollowUpRule {
     private final FollowUpApprovalState approval;
 
-    private final Optional<String> approvedAt;
+    private final Optional<OffsetDateTime> approvedAt;
 
     private final Optional<String> approvedBy;
 
@@ -38,7 +39,7 @@ public final class FollowUpRule {
 
     private final Optional<String> comment;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final Optional<FollowUpEndReason> endedReason;
 
@@ -62,12 +63,12 @@ public final class FollowUpRule {
 
     private FollowUpRule(
             FollowUpApprovalState approval,
-            Optional<String> approvedAt,
+            Optional<OffsetDateTime> approvedAt,
             Optional<String> approvedBy,
             List<ChannelFollowUps> channels,
             Optional<String> channelId,
             Optional<String> comment,
-            String createdAt,
+            OffsetDateTime createdAt,
             Optional<FollowUpEndReason> endedReason,
             List<FollowUp> followUps,
             String id,
@@ -97,19 +98,28 @@ public final class FollowUpRule {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether what the rule sends was approved.
+     */
     @JsonProperty("approval")
     public FollowUpApprovalState getApproval() {
         return approval;
     }
 
+    /**
+     * @return When it was approved, in UTC (ISO 8601); null unless approved.
+     */
     @JsonIgnore
-    public Optional<String> getApprovedAt() {
+    public Optional<OffsetDateTime> getApprovedAt() {
         if (approvedAt == null) {
             return Optional.empty();
         }
         return approvedAt;
     }
 
+    /**
+     * @return The id of the member who approved it; null unless approved, and once their account closed.
+     */
     @JsonIgnore
     public Optional<String> getApprovedBy() {
         if (approvedBy == null) {
@@ -118,11 +128,17 @@ public final class FollowUpRule {
         return approvedBy;
     }
 
+    /**
+     * @return What each channel it acts on can carry, kind by kind: its post's channels, or its channel.
+     */
     @JsonProperty("channels")
     public List<ChannelFollowUps> getChannels() {
         return channels;
     }
 
+    /**
+     * @return The id of the channel whose posts it acts on; null for a post's rule.
+     */
     @JsonIgnore
     public Optional<String> getChannelId() {
         if (channelId == null) {
@@ -131,6 +147,9 @@ public final class FollowUpRule {
         return channelId;
     }
 
+    /**
+     * @return The comment it publishes under the post; null for none.
+     */
     @JsonIgnore
     public Optional<String> getComment() {
         if (comment == null) {
@@ -139,11 +158,17 @@ public final class FollowUpRule {
         return comment;
     }
 
+    /**
+     * @return When the rule was started, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return Why it ended; null unless it did.
+     */
     @JsonIgnore
     public Optional<FollowUpEndReason> getEndedReason() {
         if (endedReason == null) {
@@ -152,21 +177,33 @@ public final class FollowUpRule {
         return endedReason;
     }
 
+    /**
+     * @return What it armed, newest first: its latest 20.
+     */
     @JsonProperty("followUps")
     public List<FollowUp> getFollowUps() {
         return followUps;
     }
 
+    /**
+     * @return The rule's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return How many likes a post must have before the rule acts on it.
+     */
     @JsonProperty("likes")
     public int getLikes() {
         return likes;
     }
 
+    /**
+     * @return The id of the post it acts on; null for a channel's rule.
+     */
     @JsonIgnore
     public Optional<String> getPostId() {
         if (postId == null) {
@@ -175,11 +212,17 @@ public final class FollowUpRule {
         return postId;
     }
 
+    /**
+     * @return Whether it reposts the post.
+     */
     @JsonProperty("repost")
     public boolean getRepost() {
         return repost;
     }
 
+    /**
+     * @return The id of the member who started it; null for an API key, or once they left Peal.
+     */
     @JsonIgnore
     public Optional<String> getStartedBy() {
         if (startedBy == null) {
@@ -188,11 +231,17 @@ public final class FollowUpRule {
         return startedBy;
     }
 
+    /**
+     * @return How it was started: in the web app, with an API key or through an application. It acts as that.
+     */
     @JsonProperty("startedVia")
     public PostOrigin getStartedVia() {
         return startedVia;
     }
 
+    /**
+     * @return Whether the rule acts, or why not.
+     */
     @JsonProperty("status")
     public FollowUpRuleStatus getStatus() {
         return status;
@@ -200,7 +249,7 @@ public final class FollowUpRule {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("approvedAt")
-    private Optional<String> _getApprovedAt() {
+    private Optional<OffsetDateTime> _getApprovedAt() {
         return approvedAt;
     }
 
@@ -301,32 +350,53 @@ public final class FollowUpRule {
     }
 
     public interface ApprovalStage {
+        /**
+         * <p>Whether what the rule sends was approved.</p>
+         */
         CreatedAtStage approval(@NotNull FollowUpApprovalState approval);
 
         Builder from(FollowUpRule other);
     }
 
     public interface CreatedAtStage {
-        IdStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the rule was started, in UTC (ISO 8601).</p>
+         */
+        IdStage createdAt(@NotNull OffsetDateTime createdAt);
     }
 
     public interface IdStage {
+        /**
+         * <p>The rule's id.</p>
+         */
         LikesStage id(@NotNull String id);
     }
 
     public interface LikesStage {
+        /**
+         * <p>How many likes a post must have before the rule acts on it.</p>
+         */
         RepostStage likes(int likes);
     }
 
     public interface RepostStage {
+        /**
+         * <p>Whether it reposts the post.</p>
+         */
         StartedViaStage repost(boolean repost);
     }
 
     public interface StartedViaStage {
+        /**
+         * <p>How it was started: in the web app, with an API key or through an application. It acts as that.</p>
+         */
         StatusStage startedVia(@NotNull PostOrigin startedVia);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Whether the rule acts, or why not.</p>
+         */
         _FinalStage status(@NotNull FollowUpRuleStatus status);
     }
 
@@ -337,54 +407,81 @@ public final class FollowUpRule {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
-        _FinalStage approvedAt(Optional<String> approvedAt);
+        /**
+         * <p>When it was approved, in UTC (ISO 8601); null unless approved.</p>
+         */
+        _FinalStage approvedAt(Optional<OffsetDateTime> approvedAt);
 
-        _FinalStage approvedAt(String approvedAt);
+        _FinalStage approvedAt(OffsetDateTime approvedAt);
 
-        _FinalStage approvedAt(Nullable<String> approvedAt);
+        _FinalStage approvedAt(Nullable<OffsetDateTime> approvedAt);
 
+        /**
+         * <p>The id of the member who approved it; null unless approved, and once their account closed.</p>
+         */
         _FinalStage approvedBy(Optional<String> approvedBy);
 
         _FinalStage approvedBy(String approvedBy);
 
         _FinalStage approvedBy(Nullable<String> approvedBy);
 
+        /**
+         * <p>What each channel it acts on can carry, kind by kind: its post's channels, or its channel.</p>
+         */
         _FinalStage channels(List<ChannelFollowUps> channels);
 
         _FinalStage addChannels(ChannelFollowUps channels);
 
         _FinalStage addAllChannels(List<ChannelFollowUps> channels);
 
+        /**
+         * <p>The id of the channel whose posts it acts on; null for a post's rule.</p>
+         */
         _FinalStage channelId(Optional<String> channelId);
 
         _FinalStage channelId(String channelId);
 
         _FinalStage channelId(Nullable<String> channelId);
 
+        /**
+         * <p>The comment it publishes under the post; null for none.</p>
+         */
         _FinalStage comment(Optional<String> comment);
 
         _FinalStage comment(String comment);
 
         _FinalStage comment(Nullable<String> comment);
 
+        /**
+         * <p>Why it ended; null unless it did.</p>
+         */
         _FinalStage endedReason(Optional<FollowUpEndReason> endedReason);
 
         _FinalStage endedReason(FollowUpEndReason endedReason);
 
         _FinalStage endedReason(Nullable<FollowUpEndReason> endedReason);
 
+        /**
+         * <p>What it armed, newest first: its latest 20.</p>
+         */
         _FinalStage followUps(List<FollowUp> followUps);
 
         _FinalStage addFollowUps(FollowUp followUps);
 
         _FinalStage addAllFollowUps(List<FollowUp> followUps);
 
+        /**
+         * <p>The id of the post it acts on; null for a channel's rule.</p>
+         */
         _FinalStage postId(Optional<String> postId);
 
         _FinalStage postId(String postId);
 
         _FinalStage postId(Nullable<String> postId);
 
+        /**
+         * <p>The id of the member who started it; null for an API key, or once they left Peal.</p>
+         */
         _FinalStage startedBy(Optional<String> startedBy);
 
         _FinalStage startedBy(String startedBy);
@@ -404,7 +501,7 @@ public final class FollowUpRule {
                     _FinalStage {
         private FollowUpApprovalState approval;
 
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String id;
 
@@ -432,7 +529,7 @@ public final class FollowUpRule {
 
         private Optional<String> approvedBy = Optional.empty();
 
-        private Optional<String> approvedAt = Optional.empty();
+        private Optional<OffsetDateTime> approvedAt = Optional.empty();
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -459,6 +556,10 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>Whether what the rule sends was approved.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("approval")
         public CreatedAtStage approval(@NotNull FollowUpApprovalState approval) {
@@ -466,13 +567,21 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>When the rule was started, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public IdStage createdAt(@NotNull String createdAt) {
+        public IdStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The rule's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public LikesStage id(@NotNull String id) {
@@ -480,6 +589,10 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>How many likes a post must have before the rule acts on it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("likes")
         public RepostStage likes(int likes) {
@@ -487,6 +600,10 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>Whether it reposts the post.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("repost")
         public StartedViaStage repost(boolean repost) {
@@ -494,6 +611,10 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>How it was started: in the web app, with an API key or through an application. It acts as that.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("startedVia")
         public StatusStage startedVia(@NotNull PostOrigin startedVia) {
@@ -501,6 +622,10 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>Whether the rule acts, or why not.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public _FinalStage status(@NotNull FollowUpRuleStatus status) {
@@ -508,6 +633,10 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>The id of the member who started it; null for an API key, or once they left Peal.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage startedBy(Nullable<String> startedBy) {
             if (startedBy.isNull()) {
@@ -520,12 +649,19 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>The id of the member who started it; null for an API key, or once they left Peal.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage startedBy(String startedBy) {
             this.startedBy = Optional.ofNullable(startedBy);
             return this;
         }
 
+        /**
+         * <p>The id of the member who started it; null for an API key, or once they left Peal.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "startedBy", nulls = Nulls.SKIP)
         public _FinalStage startedBy(Optional<String> startedBy) {
@@ -533,6 +669,10 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>The id of the post it acts on; null for a channel's rule.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage postId(Nullable<String> postId) {
             if (postId.isNull()) {
@@ -545,12 +685,19 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>The id of the post it acts on; null for a channel's rule.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage postId(String postId) {
             this.postId = Optional.ofNullable(postId);
             return this;
         }
 
+        /**
+         * <p>The id of the post it acts on; null for a channel's rule.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "postId", nulls = Nulls.SKIP)
         public _FinalStage postId(Optional<String> postId) {
@@ -558,6 +705,10 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>What it armed, newest first: its latest 20.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllFollowUps(List<FollowUp> followUps) {
             if (followUps != null) {
@@ -566,12 +717,19 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>What it armed, newest first: its latest 20.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addFollowUps(FollowUp followUps) {
             this.followUps.add(followUps);
             return this;
         }
 
+        /**
+         * <p>What it armed, newest first: its latest 20.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "followUps", nulls = Nulls.SKIP)
         public _FinalStage followUps(List<FollowUp> followUps) {
@@ -582,6 +740,10 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>Why it ended; null unless it did.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage endedReason(Nullable<FollowUpEndReason> endedReason) {
             if (endedReason.isNull()) {
@@ -594,12 +756,19 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>Why it ended; null unless it did.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage endedReason(FollowUpEndReason endedReason) {
             this.endedReason = Optional.ofNullable(endedReason);
             return this;
         }
 
+        /**
+         * <p>Why it ended; null unless it did.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "endedReason", nulls = Nulls.SKIP)
         public _FinalStage endedReason(Optional<FollowUpEndReason> endedReason) {
@@ -607,6 +776,10 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>The comment it publishes under the post; null for none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage comment(Nullable<String> comment) {
             if (comment.isNull()) {
@@ -619,12 +792,19 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>The comment it publishes under the post; null for none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage comment(String comment) {
             this.comment = Optional.ofNullable(comment);
             return this;
         }
 
+        /**
+         * <p>The comment it publishes under the post; null for none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "comment", nulls = Nulls.SKIP)
         public _FinalStage comment(Optional<String> comment) {
@@ -632,6 +812,10 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>The id of the channel whose posts it acts on; null for a post's rule.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelId(Nullable<String> channelId) {
             if (channelId.isNull()) {
@@ -644,12 +828,19 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>The id of the channel whose posts it acts on; null for a post's rule.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelId(String channelId) {
             this.channelId = Optional.ofNullable(channelId);
             return this;
         }
 
+        /**
+         * <p>The id of the channel whose posts it acts on; null for a post's rule.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelId", nulls = Nulls.SKIP)
         public _FinalStage channelId(Optional<String> channelId) {
@@ -657,6 +848,10 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>What each channel it acts on can carry, kind by kind: its post's channels, or its channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllChannels(List<ChannelFollowUps> channels) {
             if (channels != null) {
@@ -665,12 +860,19 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>What each channel it acts on can carry, kind by kind: its post's channels, or its channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addChannels(ChannelFollowUps channels) {
             this.channels.add(channels);
             return this;
         }
 
+        /**
+         * <p>What each channel it acts on can carry, kind by kind: its post's channels, or its channel.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channels", nulls = Nulls.SKIP)
         public _FinalStage channels(List<ChannelFollowUps> channels) {
@@ -681,6 +883,10 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>The id of the member who approved it; null unless approved, and once their account closed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage approvedBy(Nullable<String> approvedBy) {
             if (approvedBy.isNull()) {
@@ -693,12 +899,19 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>The id of the member who approved it; null unless approved, and once their account closed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage approvedBy(String approvedBy) {
             this.approvedBy = Optional.ofNullable(approvedBy);
             return this;
         }
 
+        /**
+         * <p>The id of the member who approved it; null unless approved, and once their account closed.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "approvedBy", nulls = Nulls.SKIP)
         public _FinalStage approvedBy(Optional<String> approvedBy) {
@@ -706,8 +919,12 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>When it was approved, in UTC (ISO 8601); null unless approved.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage approvedAt(Nullable<String> approvedAt) {
+        public _FinalStage approvedAt(Nullable<OffsetDateTime> approvedAt) {
             if (approvedAt.isNull()) {
                 this.approvedAt = null;
             } else if (approvedAt.isEmpty()) {
@@ -718,15 +935,22 @@ public final class FollowUpRule {
             return this;
         }
 
+        /**
+         * <p>When it was approved, in UTC (ISO 8601); null unless approved.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage approvedAt(String approvedAt) {
+        public _FinalStage approvedAt(OffsetDateTime approvedAt) {
             this.approvedAt = Optional.ofNullable(approvedAt);
             return this;
         }
 
+        /**
+         * <p>When it was approved, in UTC (ISO 8601); null unless approved.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "approvedAt", nulls = Nulls.SKIP)
-        public _FinalStage approvedAt(Optional<String> approvedAt) {
+        public _FinalStage approvedAt(Optional<OffsetDateTime> approvedAt) {
             this.approvedAt = approvedAt;
             return this;
         }

@@ -7,5 +7,6 @@
  *     }
  */
 export interface RevokeKeyAccountRequest {
+    /** The key's id, as `partner.account.listKeys` answers it. */
     partnerKeyId: string;
 }

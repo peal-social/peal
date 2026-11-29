@@ -98,7 +98,7 @@ export class AccountClient {
      *
      * @example
      *     await client.partner.account.open({
-     *         name: "name"
+     *         name: "Brightloop"
      *     })
      */
     public open(request: Peal.partner.OpenPartner, requestOptions?: AccountClient.RequestOptions): core.HttpResponsePromise<Peal.Partner> {
@@ -219,7 +219,10 @@ export class AccountClient {
      * @throws {@link errors.PealTimeoutError}
      *
      * @example
-     *     await client.partner.account.update()
+     *     await client.partner.account.update({
+     *         accentColor: "#1D4ED8",
+     *         returnOrigins: ["https://app.example.com"]
+     *     })
      */
     public update(request: Peal.partner.PartnerChange = {}, requestOptions?: AccountClient.RequestOptions): core.HttpResponsePromise<Peal.Partner> {
         return core.HttpResponsePromise.fromPromise(this.__update(request, requestOptions));
@@ -338,9 +341,10 @@ export class AccountClient {
      *
      * @example
      *     await client.partner.account.createKey({
-     *         name: "name",
-     *         permissions: ["activity:read"],
-     *         scopes: ["workspaces:read"]
+     *         expiresInDays: 365,
+     *         name: "Production backend",
+     *         permissions: ["channel:read", "post:create", "post:schedule"],
+     *         scopes: ["workspaces:read", "workspaces:write"]
      *     })
      */
     public createKey(request: Peal.partner.NewPartnerKey, requestOptions?: AccountClient.RequestOptions): core.HttpResponsePromise<Peal.CreatedPartnerKey> {

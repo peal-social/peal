@@ -11,15 +11,27 @@ public record ArticleStateUnconfirmed : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// When Peal sends the article, in UTC (ISO 8601).
+    /// </summary>
     [JsonPropertyName("scheduledAt")]
-    public required string ScheduledAt { get; set; }
+    public required DateTime ScheduledAt { get; set; }
 
+    /// <summary>
+    /// The IANA time zone the article is scheduled in.
+    /// </summary>
     [JsonPropertyName("timeZone")]
     public required string TimeZone { get; set; }
 
+    /// <summary>
+    /// When Peal last tried to send it, in UTC (ISO 8601).
+    /// </summary>
     [JsonPropertyName("attemptedAt")]
-    public required string AttemptedAt { get; set; }
+    public required DateTime AttemptedAt { get; set; }
 
+    /// <summary>
+    /// Why Peal cannot tell whether it reached the site.
+    /// </summary>
     [JsonPropertyName("reason")]
     public required UnconfirmedReason Reason { get; set; }
 

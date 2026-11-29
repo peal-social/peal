@@ -1452,7 +1452,14 @@ public partial class MediaClient : IMediaClient
     /// Records pending media and signs the upload of its file: one PUT for an image or a video up to 16 MiB, one PUT per part for a larger video. Send the file with them, then complete the upload. Give `fileName`, what the file is called on the device, so members find it in the library by its name. The requests only take the declared size and content type. On a server that bills, the declared size must fit the plan's media storage with what the workspace stores (PlanLimitReached `mediaStorage`). Needs media:upload.
     /// </summary>
     /// <example><code>
-    /// await client.Media.CreateAsync(new NewUpload { ByteSize = 1000000, ContentType = "contentType" });
+    /// await client.Media.CreateAsync(
+    ///     new NewUpload
+    ///     {
+    ///         ByteSize = 24117248,
+    ///         ContentType = "video/mp4",
+    ///         FileName = "opening-day.mp4",
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<PreparedUpload> CreateAsync(
         NewUpload request,
@@ -1469,7 +1476,13 @@ public partial class MediaClient : IMediaClient
     /// Fetches a file from a public address, stores it as media of the workspace and probes it, as completing an upload does: the answer is the media, ready, or uploaded with why it could not be probed. The media is named after the last segment of the address's path, once redirects are followed, never its query. The server fetches it itself, from HTTPS URLs on the default port whose host resolves to public addresses only, without credentials or cookies, following at most three redirects, each checked the same way (MediaSourceNotPublic otherwise). The file's type is read from its first bytes, not from what the host says: JPEG, PNG, GIF and WebP images up to 16 MiB, MP4 and QuickTime videos up to 1 GiB (UnsupportedMediaType, MediaTooLarge). It must arrive within 90 seconds (MediaSourceUnreachable `tooSlow`): upload larger or slower files instead. On a server that bills, it must fit the plan's media storage with what the workspace stores (PlanLimitReached `mediaStorage`). A workspace imports two files at once, and the server eight (429 MediaImportBusy: ask again in a moment). Needs media:upload.
     /// </summary>
     /// <example><code>
-    /// await client.Media.ImportFromUrlAsync(new MediaImport { Url = "url" });
+    /// await client.Media.ImportFromUrlAsync(
+    ///     new MediaImport
+    ///     {
+    ///         AltText = "The shop front of Harbour Coffee at dawn.",
+    ///         Url = "https://files.example.com/photos/shop-front.jpg",
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<Media> ImportFromUrlAsync(
         MediaImport request,
@@ -1516,7 +1529,13 @@ public partial class MediaClient : IMediaClient
     /// Sets the media's description, which platforms show to people who cannot see it. It can be written while the file uploads. Needs media:upload.
     /// </summary>
     /// <example><code>
-    /// await client.Media.DescribeAsync(new MediaDescription { MediaId = "mediaId", AltText = null });
+    /// await client.Media.DescribeAsync(
+    ///     new MediaDescription
+    ///     {
+    ///         MediaId = "mediaId",
+    ///         AltText = "A barista pouring milk into a flat white on a wooden counter.",
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<Media> DescribeAsync(
         MediaDescription request,
@@ -1547,7 +1566,7 @@ public partial class MediaClient : IMediaClient
     }
 
     /// <summary>
-    /// Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+    /// Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
     /// </summary>
     /// <example><code>
     /// await client.Media.UsageAsync(new UsageMediaRequest { MediaId = "mediaId" });

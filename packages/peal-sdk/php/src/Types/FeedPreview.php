@@ -6,16 +6,19 @@ use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 use Peal\Core\Types\ArrayType;
 
+/**
+ * What a preview read at an address: the feed's title and its newest items. Peal keeps none of it.
+ */
 class FeedPreview extends JsonSerializableType
 {
     /**
-     * @var array<FeedPreviewItem> $items
+     * @var array<FeedPreviewItem> $items The feed's 3 newest items.
      */
     #[JsonProperty('items'), ArrayType([FeedPreviewItem::class])]
     public array $items;
 
     /**
-     * @var ?string $title
+     * @var ?string $title What the feed calls itself; null when it gives no title.
      */
     #[JsonProperty('title')]
     public ?string $title;

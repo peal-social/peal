@@ -7,5 +7,6 @@
  *     }
  */
 export interface ReshuffleQueuesRequest {
+    /** The queue's id, as `automations.queues.list` answers it. */
     queueId: string;
 }

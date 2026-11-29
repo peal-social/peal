@@ -62,8 +62,8 @@ export class PostsClient {
      *
      * @example
      *     await client.posts.calendar({
-     *         from: "from",
-     *         to: "to"
+     *         from: "2024-01-15T09:30:00Z",
+     *         to: "2024-01-15T09:30:00Z"
      *     })
      */
     public calendar(request: Peal.CalendarPostsRequest, requestOptions?: PostsClient.RequestOptions): core.HttpResponsePromise<Peal.Post[]> {
@@ -139,7 +139,7 @@ export class PostsClient {
             channelId,
             createdVia: createdVia != null ? createdVia : undefined,
             cursor,
-            from: from_,
+            from: from_ != null ? from_ : undefined,
             limit,
             outcome: outcome != null ? outcome : undefined,
             platform: platform != null ? platform : undefined,
@@ -149,7 +149,7 @@ export class PostsClient {
             sort: sort != null ? sort : undefined,
             status: status != null ? status : undefined,
             tagId,
-            to
+            to: to != null ? to : undefined
         };
         const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
         let _headers: core.Fetcher.Args["headers"] = mergeHeaders(_authRequest.headers, this._options?.headers, mergeOnlyDefinedHeaders({ "Peal-Version": requestOptions?.pealVersion ?? "2026-11-09", "Peal-Workspace": requestOptions?.workspace ?? this._options?.workspace }), requestOptions?.headers);
@@ -205,20 +205,35 @@ export class PostsClient {
      *
      * @example
      *     await client.posts.create({
-     *         channelIds: ["channelIds"],
+     *         channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
      *         content: {
+     *             followUps: [{
+     *                     delaySeconds: 1,
+     *                     media: [{
+     *                             altText: "altText",
+     *                             mediaId: "mediaId"
+     *                         }],
+     *                     overrides: [{
+     *                             channelId: "channelId",
+     *                             text: "text"
+     *                         }],
+     *                     text: "text"
+     *                 }],
      *             media: [{
-     *                     altText: "altText",
-     *                     mediaId: "mediaId"
+     *                     altText: "A cup of coffee on a wooden counter",
+     *                     mediaId: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
      *                 }],
      *             overrides: [{
      *                     channelId: "channelId",
      *                     text: "text"
      *                 }],
-     *             text: "text"
+     *             text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
      *         },
+     *         tagIds: ["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"],
      *         when: {
-     *             _tag: "now"
+     *             _tag: "at",
+     *             at: "2024-01-15T09:30:00Z",
+     *             timeZone: "timeZone"
      *         }
      *     })
      */
@@ -289,21 +304,69 @@ export class PostsClient {
      * @example
      *     await client.posts.bulk({
      *         posts: [{
-     *                 channelIds: ["channelIds"],
+     *                 channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
      *                 content: {
+     *                     followUps: [{
+     *                             delaySeconds: 1,
+     *                             media: [{
+     *                                     altText: "altText",
+     *                                     mediaId: "mediaId"
+     *                                 }],
+     *                             overrides: [{
+     *                                     channelId: "channelId",
+     *                                     text: "text"
+     *                                 }],
+     *                             text: "text"
+     *                         }],
      *                     media: [{
-     *                             altText: "altText",
-     *                             mediaId: "mediaId"
+     *                             altText: "A cup of coffee on a wooden counter",
+     *                             mediaId: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
      *                         }],
      *                     overrides: [{
      *                             channelId: "channelId",
      *                             text: "text"
      *                         }],
-     *                     text: "text"
+     *                     text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
      *                 },
+     *                 tagIds: ["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"],
      *                 when: {
-     *                     _tag: "now"
-     *                 }
+     *                     _tag: "at",
+     *                     at: "2024-01-15T09:30:00Z",
+     *                     timeZone: "timeZone"
+     *                 },
+     *                 idempotencyKey: "winter-blend-friday"
+     *             }, {
+     *                 channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
+     *                 content: {
+     *                     followUps: [{
+     *                             delaySeconds: 1,
+     *                             media: [{
+     *                                     altText: "altText",
+     *                                     mediaId: "mediaId"
+     *                                 }],
+     *                             overrides: [{
+     *                                     channelId: "channelId",
+     *                                     text: "text"
+     *                                 }],
+     *                             text: "text"
+     *                         }],
+     *                     media: [{
+     *                             altText: "A cup of coffee on a wooden counter",
+     *                             mediaId: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
+     *                         }],
+     *                     overrides: [{
+     *                             channelId: "channelId",
+     *                             text: "text"
+     *                         }],
+     *                     text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
+     *                 },
+     *                 tagIds: ["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"],
+     *                 when: {
+     *                     _tag: "at",
+     *                     at: "2024-01-15T09:30:00Z",
+     *                     timeZone: "timeZone"
+     *                 },
+     *                 idempotencyKey: "winter-blend-saturday"
      *             }]
      *     })
      */
@@ -368,7 +431,8 @@ export class PostsClient {
      *
      * @example
      *     await client.posts.import({
-     *         csv: "csv"
+     *         csv: "text,channels,at,time_zone\n\"Winter blend is back, come early!\",019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34,2026-11-20 09:00,Europe/London\n",
+     *         dryRun: true
      *     })
      */
     public import(request: Peal.PostImport, requestOptions?: PostsClient.RequestOptions): core.HttpResponsePromise<Peal.ImportResult> {
@@ -432,17 +496,34 @@ export class PostsClient {
      *
      * @example
      *     await client.posts.validate({
-     *         channelIds: ["channelIds"],
+     *         channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
      *         content: {
+     *             followUps: [{
+     *                     delaySeconds: 1,
+     *                     media: [{
+     *                             altText: "altText",
+     *                             mediaId: "mediaId"
+     *                         }],
+     *                     overrides: [{
+     *                             channelId: "channelId",
+     *                             text: "text"
+     *                         }],
+     *                     text: "text"
+     *                 }],
      *             media: [{
-     *                     altText: "altText",
-     *                     mediaId: "mediaId"
+     *                     altText: "A cup of coffee on a wooden counter",
+     *                     mediaId: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
      *                 }],
      *             overrides: [{
      *                     channelId: "channelId",
      *                     text: "text"
      *                 }],
-     *             text: "text"
+     *             text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
+     *         },
+     *         when: {
+     *             _tag: "at",
+     *             at: "2024-01-15T09:30:00Z",
+     *             timeZone: "timeZone"
      *         }
      *     })
      */
@@ -569,8 +650,20 @@ export class PostsClient {
      *     await client.posts.update({
      *         postId: "postId",
      *         body: {
-     *             channelIds: ["channelIds"],
+     *             channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34"],
      *             content: {
+     *                 followUps: [{
+     *                         delaySeconds: 1,
+     *                         media: [{
+     *                                 altText: "altText",
+     *                                 mediaId: "mediaId"
+     *                             }],
+     *                         overrides: [{
+     *                                 channelId: "channelId",
+     *                                 text: "text"
+     *                             }],
+     *                         text: "text"
+     *                     }],
      *                 media: [{
      *                         altText: "altText",
      *                         mediaId: "mediaId"
@@ -579,7 +672,7 @@ export class PostsClient {
      *                         channelId: "channelId",
      *                         text: "text"
      *                     }],
-     *                 text: "text"
+     *                 text: "Draft: our opening hours over the holidays."
      *             }
      *         }
      *     })
@@ -771,7 +864,7 @@ export class PostsClient {
      * @example
      *     await client.posts.setTags({
      *         postId: "postId",
-     *         tagIds: ["tagIds"]
+     *         tagIds: ["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"]
      *     })
      */
     public setTags(request: Peal.PostTags, requestOptions?: PostsClient.RequestOptions): core.HttpResponsePromise<Peal.Post> {
@@ -901,9 +994,9 @@ export class PostsClient {
      * @example
      *     await client.posts.schedule({
      *         postId: "postId",
-     *         at: "at",
-     *         channelIds: ["channelIds"],
-     *         timeZone: "timeZone"
+     *         at: "2026-11-20T09:00:00Z",
+     *         channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
+     *         timeZone: "Europe/London"
      *     })
      */
     public schedule(request: Peal.SchedulePost, requestOptions?: PostsClient.RequestOptions): core.HttpResponsePromise<Peal.Post> {
@@ -974,8 +1067,8 @@ export class PostsClient {
      *     await client.posts.reschedule({
      *         postId: "postId",
      *         body: {
-     *             at: "at",
-     *             timeZone: "timeZone"
+     *             at: "2026-11-20T09:00:00Z",
+     *             timeZone: "Europe/London"
      *         }
      *     })
      */
@@ -1045,7 +1138,8 @@ export class PostsClient {
      *
      * @example
      *     await client.posts.enqueue({
-     *         postId: "postId"
+     *         postId: "postId",
+     *         queueId: "019a5a12-3b4c-7d5e-8f60-7a8b9c0d1e2f"
      *     })
      */
     public enqueue(request: Peal.QueuePost, requestOptions?: PostsClient.RequestOptions): core.HttpResponsePromise<Peal.Post> {
@@ -1502,7 +1596,8 @@ export class PostsClient {
      *     await client.posts.editTarget({
      *         postId: "postId",
      *         targetId: "targetId",
-     *         text: "text"
+     *         part: 0,
+     *         text: "Our winter blend is back on Friday. Free tasting from 8am! #coffee"
      *     })
      */
     public editTarget(request: Peal.LivePostEdit, requestOptions?: PostsClient.RequestOptions): core.HttpResponsePromise<Peal.LivePostChange> {

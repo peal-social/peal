@@ -65,8 +65,9 @@ module Peal
         #
         # @example
         #   client.workspace.api_keys.create(
-        #     name: "name",
-        #     permissions: ["activity:read"]
+        #     expires_in_days: 90,
+        #     name: "Order desk sync",
+        #     permissions: %w[post:read post:create post:schedule]
         #   )
         #
         # @return [Peal::Types::CreatedAPIKey]

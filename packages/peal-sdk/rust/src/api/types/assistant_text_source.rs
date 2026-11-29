@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Who writes the workspace's text. `workspace`: the text provider the workspace brought, with its own key, outside Peal's allowance. `server`: the language model the server's operator set up.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AssistantTextSource {

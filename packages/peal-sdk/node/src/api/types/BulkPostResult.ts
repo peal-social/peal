@@ -2,6 +2,9 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What became of one post of a bulk request: `created`, with the post, or `refused`, with why.
+ */
 export type BulkPostResult = 
     | Peal.BulkPostResult.Created
     | Peal.BulkPostResult.Refused;

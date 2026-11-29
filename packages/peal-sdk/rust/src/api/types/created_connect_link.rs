@@ -1,8 +1,11 @@
 pub use crate::prelude::*;
 
+/// A connect link just created, with the address that opens it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct CreatedConnectLink {
+    /// The link, as `channels.connectLinks.get` answers it.
     pub link: ConnectLink,
+    /// The address to hand to the account's owner, shown this once: it holds the link's token, of which Peal keeps only a digest.
     #[serde(default)]
     pub url: String,
 }

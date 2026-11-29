@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What analytics read of a post, channel by channel.
+ */
 export interface PostAnalytics {
+    /** The post's id. */
     postId: string;
+    /** One entry per channel the post went live on, in the order it did. Empty while the post is not published, or its counts were not read yet. */
     targets: Peal.TargetMetrics[];
 }

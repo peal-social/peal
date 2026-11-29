@@ -44,21 +44,33 @@ public final class SignatureDetails {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return True to make it the default of its scope, instead of the one that was. Left out, it is no default.
+     */
     @JsonProperty("isDefault")
     public Optional<Boolean> getIsDefault() {
         return isDefault;
     }
 
+    /**
+     * @return The signature's name: 60 characters at most, on one line, with no spaces at either end. No other signature of the workspace may have it, whatever its case.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return What it is meant for. Left out, the whole workspace.
+     */
     @JsonProperty("scope")
     public Optional<SignatureScope> getScope() {
         return scope;
     }
 
+    /**
+     * @return The text it adds, 1 to 2000 characters, with no spaces at either end.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -97,12 +109,18 @@ public final class SignatureDetails {
     }
 
     public interface NameStage {
+        /**
+         * <p>The signature's name: 60 characters at most, on one line, with no spaces at either end. No other signature of the workspace may have it, whatever its case.</p>
+         */
         TextStage name(@NotNull String name);
 
         Builder from(SignatureDetails other);
     }
 
     public interface TextStage {
+        /**
+         * <p>The text it adds, 1 to 2000 characters, with no spaces at either end.</p>
+         */
         _FinalStage text(@NotNull String text);
     }
 
@@ -113,10 +131,16 @@ public final class SignatureDetails {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>True to make it the default of its scope, instead of the one that was. Left out, it is no default.</p>
+         */
         _FinalStage isDefault(Optional<Boolean> isDefault);
 
         _FinalStage isDefault(Boolean isDefault);
 
+        /**
+         * <p>What it is meant for. Left out, the whole workspace.</p>
+         */
         _FinalStage scope(Optional<SignatureScope> scope);
 
         _FinalStage scope(SignatureScope scope);
@@ -145,6 +169,10 @@ public final class SignatureDetails {
             return this;
         }
 
+        /**
+         * <p>The signature's name: 60 characters at most, on one line, with no spaces at either end. No other signature of the workspace may have it, whatever its case.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public TextStage name(@NotNull String name) {
@@ -152,6 +180,10 @@ public final class SignatureDetails {
             return this;
         }
 
+        /**
+         * <p>The text it adds, 1 to 2000 characters, with no spaces at either end.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -159,12 +191,19 @@ public final class SignatureDetails {
             return this;
         }
 
+        /**
+         * <p>What it is meant for. Left out, the whole workspace.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage scope(SignatureScope scope) {
             this.scope = Optional.ofNullable(scope);
             return this;
         }
 
+        /**
+         * <p>What it is meant for. Left out, the whole workspace.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "scope", nulls = Nulls.SKIP)
         public _FinalStage scope(Optional<SignatureScope> scope) {
@@ -172,12 +211,19 @@ public final class SignatureDetails {
             return this;
         }
 
+        /**
+         * <p>True to make it the default of its scope, instead of the one that was. Left out, it is no default.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage isDefault(Boolean isDefault) {
             this.isDefault = Optional.ofNullable(isDefault);
             return this;
         }
 
+        /**
+         * <p>True to make it the default of its scope, instead of the one that was. Left out, it is no default.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "isDefault", nulls = Nulls.SKIP)
         public _FinalStage isDefault(Optional<Boolean> isDefault) {

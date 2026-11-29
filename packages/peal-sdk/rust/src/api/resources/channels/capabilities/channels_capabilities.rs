@@ -64,6 +64,7 @@ impl CapabilitiesClient {
     ///
     /// # Arguments
     ///
+    /// * `channel_id` - The channel's id, as `channels.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

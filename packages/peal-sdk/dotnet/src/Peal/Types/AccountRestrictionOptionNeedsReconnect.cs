@@ -11,6 +11,9 @@ public record AccountRestrictionOptionNeedsReconnect : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The option refused until the channel is connected again, to grant what it needs.
+    /// </summary>
     [JsonPropertyName("field")]
     public required string Field { get; set; }
 

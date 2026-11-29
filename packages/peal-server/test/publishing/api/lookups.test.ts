@@ -1,5 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Duration, Effect, Layer, Option, Ref, Schema } from "effect";
+import {
+  Duration,
+  Effect,
+  Layer,
+  Option,
+  Predicate,
+  Ref,
+  Schema,
+} from "effect";
 import { HttpServer } from "effect/http";
 import { HttpApiTest } from "effect/http-api";
 import {
@@ -679,8 +687,42 @@ describe("running a channel's lookup", () => {
   );
 });
 
+const wordKeys = new Set(["description", "examples", "title"]);
+
+const isJsonObject = (value: Schema.Json): value is Schema.JsonObject =>
+  Predicate.isObject(value);
+
+// A JSON Schema without its words (descriptions, titles, examples), which
+// the contract's copy has for the reference: what is left is what a
+// schema takes. An `allOf` that held only words goes with them.
+const withoutWords = (value: Schema.Json): Schema.Json => {
+  if (Array.isArray(value)) {
+    return value
+      .map(withoutWords)
+      .filter((item) => !isJsonObject(item) || Object.keys(item).length > 0);
+  }
+
+  if (!isJsonObject(value)) {
+    return value;
+  }
+
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !wordKeys.has(key))
+      .map(([key, item]) => [key, withoutWords(item)] as const)
+      .filter(
+        ([key, item]) =>
+          key !== "allOf" || !Array.isArray(item) || item.length > 0
+      )
+  );
+};
+
 const jsonSchemaOf = (schema: Schema.Top) =>
-  Schema.toJsonSchemaDocument(schema).schema;
+  withoutWords(
+    Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))(
+      JSON.stringify(Schema.toJsonSchemaDocument(schema).schema)
+    )
+  );
 
 // The contract's one input struct holds every field any lookup takes, as
 // the lookup's own schema reads it.

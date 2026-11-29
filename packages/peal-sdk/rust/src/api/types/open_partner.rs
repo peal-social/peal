@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct OpenPartner {
+    /// The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
     #[serde(default)]
     pub name: String,
 }

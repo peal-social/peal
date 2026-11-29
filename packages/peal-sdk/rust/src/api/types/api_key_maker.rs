@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// The member who made an API key.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ApiKeyMaker {
+    /// The member's user id.
     #[serde(default)]
     pub id: String,
+    /// The name the member goes by.
     #[serde(default)]
     pub name: String,
 }

@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A limit on a post's text: at most `maximum`, counted in `unit`.
     class TextLimit < Internal::Types::Model
       field :maximum, -> { Integer }, optional: false, nullable: false
 

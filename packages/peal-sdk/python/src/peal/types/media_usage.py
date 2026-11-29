@@ -9,14 +9,43 @@ from ..core.serialization import FieldMetadata
 
 
 class MediaUsage(UniversalBaseModel):
-    drafts: typing.List[str]
-    scheduled: typing.List[str]
+    """
+    The posts and articles that show a media, by what deleting it would do to them.
+    """
+
+    drafts: typing.List[str] = pydantic.Field()
+    """
+    The ids of the drafts that show it, which lose it when it is deleted.
+    """
+
+    scheduled: typing.List[str] = pydantic.Field()
+    """
+    The ids of the posts scheduled or publishing that show it, which keep it from being deleted.
+    """
+
     draft_articles: typing_extensions.Annotated[
-        typing.List[str], FieldMetadata(alias="draftArticles"), pydantic.Field(alias="draftArticles")
+        typing.List[str],
+        FieldMetadata(alias="draftArticles"),
+        pydantic.Field(
+            alias="draftArticles",
+            description="The ids of the articles not yet on their site nor on their way (drafts, failed ones and those to check) that show it, which lose it when it is deleted.",
+        ),
     ]
+    """
+    The ids of the articles not yet on their site nor on their way (drafts, failed ones and those to check) that show it, which lose it when it is deleted.
+    """
+
     scheduled_articles: typing_extensions.Annotated[
-        typing.List[str], FieldMetadata(alias="scheduledArticles"), pydantic.Field(alias="scheduledArticles")
+        typing.List[str],
+        FieldMetadata(alias="scheduledArticles"),
+        pydantic.Field(
+            alias="scheduledArticles",
+            description="The ids of the articles scheduled or publishing that show it, which keep it from being deleted.",
+        ),
     ]
+    """
+    The ids of the articles scheduled or publishing that show it, which keep it from being deleted.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

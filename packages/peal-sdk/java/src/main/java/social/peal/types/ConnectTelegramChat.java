@@ -37,16 +37,25 @@ public final class ConnectTelegramChat {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The token of the member's own bot, 128 characters at most. Peal keeps it encrypted and never shows it again.
+     */
     @JsonProperty("botToken")
     public String getBotToken() {
         return botToken;
     }
 
+    /**
+     * @return The chat the bot posts in: its public name (<code>@name</code>), or its id (a channel's or a supergroup's starts with -100). 128 characters at most.
+     */
     @JsonProperty("chat")
     public String getChat() {
         return chat;
     }
 
+    /**
+     * @return The id of the channel to reconnect, as <code>channels.list</code> answers it. The bot must reach that channel's chat again. Left out, a new chat is connected, or the same chat is reconnected.
+     */
     @JsonProperty("channelId")
     public Optional<String> getChannelId() {
         return channelId;
@@ -82,12 +91,18 @@ public final class ConnectTelegramChat {
     }
 
     public interface BotTokenStage {
+        /**
+         * <p>The token of the member's own bot, 128 characters at most. Peal keeps it encrypted and never shows it again.</p>
+         */
         ChatStage botToken(@NotNull String botToken);
 
         Builder from(ConnectTelegramChat other);
     }
 
     public interface ChatStage {
+        /**
+         * <p>The chat the bot posts in: its public name (<code>@name</code>), or its id (a channel's or a supergroup's starts with -100). 128 characters at most.</p>
+         */
         _FinalStage chat(@NotNull String chat);
     }
 
@@ -98,6 +113,9 @@ public final class ConnectTelegramChat {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The id of the channel to reconnect, as <code>channels.list</code> answers it. The bot must reach that channel's chat again. Left out, a new chat is connected, or the same chat is reconnected.</p>
+         */
         _FinalStage channelId(Optional<String> channelId);
 
         _FinalStage channelId(String channelId);
@@ -123,6 +141,10 @@ public final class ConnectTelegramChat {
             return this;
         }
 
+        /**
+         * <p>The token of the member's own bot, 128 characters at most. Peal keeps it encrypted and never shows it again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("botToken")
         public ChatStage botToken(@NotNull String botToken) {
@@ -130,6 +152,10 @@ public final class ConnectTelegramChat {
             return this;
         }
 
+        /**
+         * <p>The chat the bot posts in: its public name (<code>@name</code>), or its id (a channel's or a supergroup's starts with -100). 128 characters at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("chat")
         public _FinalStage chat(@NotNull String chat) {
@@ -137,12 +163,19 @@ public final class ConnectTelegramChat {
             return this;
         }
 
+        /**
+         * <p>The id of the channel to reconnect, as <code>channels.list</code> answers it. The bot must reach that channel's chat again. Left out, a new chat is connected, or the same chat is reconnected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelId(String channelId) {
             this.channelId = Optional.ofNullable(channelId);
             return this;
         }
 
+        /**
+         * <p>The id of the channel to reconnect, as <code>channels.list</code> answers it. The bot must reach that channel's chat again. Left out, a new chat is connected, or the same chat is reconnected.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelId", nulls = Nulls.SKIP)
         public _FinalStage channelId(Optional<String> channelId) {

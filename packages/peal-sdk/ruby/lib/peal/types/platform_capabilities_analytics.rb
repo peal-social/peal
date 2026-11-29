@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What Peal reads of the posts and the account there.
     class PlatformCapabilitiesAnalytics < Internal::Types::Model
       field :account_numbers, -> { Internal::Types::Array[Peal::Types::PlatformCapabilitiesAnalyticsAccountNumbersItem] }, optional: false, nullable: false, api_name: "accountNumbers"
 

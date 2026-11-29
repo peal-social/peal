@@ -9,9 +9,18 @@ from ..core.serialization import FieldMetadata
 
 
 class WebhookRedeliveryByIds(UniversalBaseModel):
+    """
+    The deliveries to send again, by id.
+    """
+
     delivery_ids: typing_extensions.Annotated[
-        typing.List[str], FieldMetadata(alias="deliveryIds"), pydantic.Field(alias="deliveryIds")
+        typing.List[str],
+        FieldMetadata(alias="deliveryIds"),
+        pydantic.Field(alias="deliveryIds", description="The ids of the deliveries to send again, from 1 to 100."),
     ]
+    """
+    The ids of the deliveries to send again, from 1 to 100.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

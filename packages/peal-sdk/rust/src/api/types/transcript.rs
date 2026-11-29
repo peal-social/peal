@@ -1,15 +1,20 @@
 pub use crate::prelude::*;
 
+/// What was said in a file of the media library, as the provider wrote it.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct Transcript {
+    /// Whether the transcript is now the file's description: it was asked for, and short enough for one.
     #[serde(rename = "descriptionSaved")]
     #[serde(default)]
     pub description_saved: bool,
+    /// How long the audio lasts, in seconds, or null when the provider does not say.
     #[serde(rename = "durationSeconds")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_seconds: Option<TranscriptDurationSeconds>,
+    /// The language spoken, as the provider names it, or null when it does not say.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    /// What is said in the file, as the provider wrote it.
     #[serde(default)]
     pub text: String,
 }

@@ -4,6 +4,9 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The provider the workspace chose for voice-overs (`capability` `speech`) or transcripts (`transcription`) gave
+    # none, for `reason`. The request still counts toward the day's allowance, as the provider may have billed it.
+    # Nothing was kept.
     class AudioProviderFailedEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::AudioProviderFailedEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

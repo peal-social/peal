@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # An ad account connected to the workspace, with what Peal last read of it and whether it may spend through Peal.
+    # Its amounts are in its currency's minor units.
     class AdAccount < Internal::Types::Model
       field :access, -> { Peal::Types::AdAccess }, optional: false, nullable: false
 

@@ -84,12 +84,27 @@ impl QueuesClient {
     ///         .queues
     ///         .create(
     ///             &QueueDetails {
-    ///                 name: "name".to_string(),
-    ///                 slots: vec![QueueSlot {
-    ///                     day: Weekday::Monday,
-    ///                     time: SlotTime("time".to_string()),
-    ///                 }],
-    ///                 time_zone: "timeZone".to_string(),
+    ///                 channel_ids: Some(vec![
+    ///                     "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(),
+    ///                     "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45".to_string(),
+    ///                 ]),
+    ///                 is_default: Some(true),
+    ///                 name: "Weekday mornings".to_string(),
+    ///                 slots: vec![
+    ///                     QueueSlot {
+    ///                         day: Weekday::Monday,
+    ///                         time: SlotTime("09:30".to_string()),
+    ///                     },
+    ///                     QueueSlot {
+    ///                         day: Weekday::Wednesday,
+    ///                         time: SlotTime("09:30".to_string()),
+    ///                     },
+    ///                     QueueSlot {
+    ///                         day: Weekday::Friday,
+    ///                         time: SlotTime("11:00".to_string()),
+    ///                     },
+    ///                 ],
+    ///                 time_zone: "Europe/London".to_string(),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -125,6 +140,7 @@ impl QueuesClient {
     ///
     /// # Arguments
     ///
+    /// * `queue_id` - The queue's id, as `automations.queues.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -177,6 +193,7 @@ impl QueuesClient {
     ///
     /// # Arguments
     ///
+    /// * `queue_id` - The queue's id, as `automations.queues.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -201,12 +218,27 @@ impl QueuesClient {
     ///         .update(
     ///             &"queueId".to_string(),
     ///             &QueueDetails {
-    ///                 name: "name".to_string(),
-    ///                 slots: vec![QueueSlot {
-    ///                     day: Weekday::Monday,
-    ///                     time: SlotTime("time".to_string()),
-    ///                 }],
-    ///                 time_zone: "timeZone".to_string(),
+    ///                 channel_ids: Some(vec![
+    ///                     "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(),
+    ///                     "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45".to_string(),
+    ///                 ]),
+    ///                 is_default: Some(true),
+    ///                 name: "Weekday mornings".to_string(),
+    ///                 slots: vec![
+    ///                     QueueSlot {
+    ///                         day: Weekday::Monday,
+    ///                         time: SlotTime("09:30".to_string()),
+    ///                     },
+    ///                     QueueSlot {
+    ///                         day: Weekday::Wednesday,
+    ///                         time: SlotTime("09:30".to_string()),
+    ///                     },
+    ///                     QueueSlot {
+    ///                         day: Weekday::Friday,
+    ///                         time: SlotTime("11:00".to_string()),
+    ///                     },
+    ///                 ],
+    ///                 time_zone: "Europe/London".to_string(),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -242,6 +274,7 @@ impl QueuesClient {
     ///
     /// # Arguments
     ///
+    /// * `queue_id` - The queue's id, as `automations.queues.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -294,6 +327,8 @@ impl QueuesClient {
     ///
     /// # Arguments
     ///
+    /// * `queue_id` - The queue's id, as `automations.queues.list` answers it.
+    /// * `count` - How many slots to list, from 1 to 50. 10 when left out.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -355,6 +390,7 @@ impl QueuesClient {
     ///
     /// # Arguments
     ///
+    /// * `queue_id` - The queue's id, as `automations.queues.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

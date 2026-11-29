@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a stored file was refused: `sizeMismatch`, its size is not the declared size; `typeMismatch`, it is not of the declared type.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RejectionReason {

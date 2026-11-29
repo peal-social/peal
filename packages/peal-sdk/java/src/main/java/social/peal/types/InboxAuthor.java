@@ -40,6 +40,9 @@ public final class InboxAuthor {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The name they show. Null when the platform gives none, as on LinkedIn.
+     */
     @JsonIgnore
     public Optional<String> getDisplayName() {
         if (displayName == null) {
@@ -48,11 +51,17 @@ public final class InboxAuthor {
         return displayName;
     }
 
+    /**
+     * @return Their handle on the platform. Empty where the platform gives none, as on Facebook.
+     */
     @JsonProperty("handle")
     public String getHandle() {
         return handle;
     }
 
+    /**
+     * @return Their id on the platform. On LinkedIn, a URN: <code>urn:li:person:…</code>, or <code>urn:li:organization:…</code> for a page.
+     */
     @JsonProperty("platformId")
     public String getPlatformId() {
         return platformId;
@@ -96,12 +105,18 @@ public final class InboxAuthor {
     }
 
     public interface HandleStage {
+        /**
+         * <p>Their handle on the platform. Empty where the platform gives none, as on Facebook.</p>
+         */
         PlatformIdStage handle(@NotNull String handle);
 
         Builder from(InboxAuthor other);
     }
 
     public interface PlatformIdStage {
+        /**
+         * <p>Their id on the platform. On LinkedIn, a URN: <code>urn:li:person:…</code>, or <code>urn:li:organization:…</code> for a page.</p>
+         */
         _FinalStage platformId(@NotNull String platformId);
     }
 
@@ -112,6 +127,9 @@ public final class InboxAuthor {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The name they show. Null when the platform gives none, as on LinkedIn.</p>
+         */
         _FinalStage displayName(Optional<String> displayName);
 
         _FinalStage displayName(String displayName);
@@ -139,6 +157,10 @@ public final class InboxAuthor {
             return this;
         }
 
+        /**
+         * <p>Their handle on the platform. Empty where the platform gives none, as on Facebook.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("handle")
         public PlatformIdStage handle(@NotNull String handle) {
@@ -146,6 +168,10 @@ public final class InboxAuthor {
             return this;
         }
 
+        /**
+         * <p>Their id on the platform. On LinkedIn, a URN: <code>urn:li:person:…</code>, or <code>urn:li:organization:…</code> for a page.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platformId")
         public _FinalStage platformId(@NotNull String platformId) {
@@ -153,6 +179,10 @@ public final class InboxAuthor {
             return this;
         }
 
+        /**
+         * <p>The name they show. Null when the platform gives none, as on LinkedIn.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage displayName(Nullable<String> displayName) {
             if (displayName.isNull()) {
@@ -165,12 +195,19 @@ public final class InboxAuthor {
             return this;
         }
 
+        /**
+         * <p>The name they show. Null when the platform gives none, as on LinkedIn.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage displayName(String displayName) {
             this.displayName = Optional.ofNullable(displayName);
             return this;
         }
 
+        /**
+         * <p>The name they show. Null when the platform gives none, as on LinkedIn.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "displayName", nulls = Nulls.SKIP)
         public _FinalStage displayName(Optional<String> displayName) {

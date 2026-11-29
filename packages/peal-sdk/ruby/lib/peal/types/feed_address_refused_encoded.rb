@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # Peal reads feeds at public HTTPS addresses only, without a user name or a password, on the default port, at most
+    # 2048 characters long: `reason` says what this one is not. Nothing was read.
     class FeedAddressRefusedEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a queue has no slot to give. `noSlots`: it has no slot at all. `full`: every slot of the year to come is taken.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum QueueNoRoom {

@@ -7,6 +7,7 @@ import (
 	fmt "fmt"
 	internal "github.com/peal-social/peal/packages/peal-sdk/go/internal"
 	big "math/big"
+	time "time"
 )
 
 var (
@@ -22,15 +23,24 @@ var (
 )
 
 type NewArticle struct {
-	Body         *ArticleBody       `json:"body" url:"-"`
-	Categories   []string           `json:"categories,omitempty" url:"-"`
-	CoverMediaID *string            `json:"coverMediaId,omitempty" url:"-"`
-	Excerpt      *string            `json:"excerpt,omitempty" url:"-"`
-	SiteStatus   *ArticleSiteStatus `json:"siteStatus,omitempty" url:"-"`
-	Tags         []string           `json:"tags,omitempty" url:"-"`
-	Title        string             `json:"title" url:"-"`
-	ChannelID    string             `json:"channelId" url:"-"`
-	Schedule     *ArticleTime       `json:"schedule,omitempty" url:"-"`
+	// The article's body.
+	Body *ArticleBody `json:"body" url:"-"`
+	// The categories' names, as the site shows them: 20 at most, of 200 characters each. The site finds each whatever its case, or makes it (a category, when the account may manage them).
+	Categories []string `json:"categories,omitempty" url:"-"`
+	// The id of an image of the workspace's library, the post's featured image on the site. Null or left out, none.
+	CoverMediaID *string `json:"coverMediaId,omitempty" url:"-"`
+	// A short summary the site shows with the post, as plain text, 1000 characters at most. Null or left out, none.
+	Excerpt *string `json:"excerpt,omitempty" url:"-"`
+	// What the site makes of the article when Peal sends it. `publish` when left out.
+	SiteStatus *ArticleSiteStatus `json:"siteStatus,omitempty" url:"-"`
+	// The tags' names, as the site shows them: 20 at most, of 200 characters each, within what the site takes. The site finds each whatever its case, or makes it.
+	Tags []string `json:"tags,omitempty" url:"-"`
+	// The article's title, as plain text, 500 characters at most, or fewer when the site takes fewer. It may be blank while a draft.
+	Title string `json:"title" url:"-"`
+	// The id of the website's channel, as `channels.list` answers it: a channel connected with `connectSite`.
+	ChannelID string `json:"channelId" url:"-"`
+	// When to send it: given, the article is scheduled at once; left out, it is a draft.
+	Schedule *ArticleTime `json:"schedule,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -134,6 +144,7 @@ var (
 )
 
 type DeleteArticlesRequest struct {
+	// The article's id, as `articles.list` answers it.
 	ArticleID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -161,6 +172,7 @@ var (
 )
 
 type GetArticlesRequest struct {
+	// The article's id, as `articles.list` answers it.
 	ArticleID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -190,8 +202,11 @@ var (
 )
 
 type ListArticlesRequest struct {
-	Cursor *string           `json:"-" url:"cursor,omitempty"`
-	Limit  *string           `json:"-" url:"limit,omitempty"`
+	// The `nextCursor` of the previous page, for the next one. Left out, the first page.
+	Cursor *string `json:"-" url:"cursor,omitempty"`
+	// How many articles to answer, from 1 to 100. 50 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
+	// Only the articles in this state. Left out, all of them.
 	Status *ArticleStateName `json:"-" url:"status,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -233,6 +248,7 @@ var (
 )
 
 type RetryArticlesRequest struct {
+	// The article's id, as `articles.list` answers it.
 	ArticleID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -260,6 +276,7 @@ var (
 )
 
 type ScheduleArticlesRequest struct {
+	// The article's id, as `articles.list` answers it.
 	ArticleID string       `json:"-" url:"-"`
 	Body      *ArticleTime `json:"-" url:"-"`
 
@@ -319,20 +336,34 @@ var articleNullableFields = map[string]*big.Int{
 	"excerpt":      articleFieldExcerpt,
 }
 
+// An article of the workspace: a post for one of its websites, with a title, a body, an excerpt, tags, categories and a cover.
 type Article struct {
-	AuthorID     *string           `json:"authorId,omitempty" url:"authorId,omitempty"`
-	Body         *ArticleBody      `json:"body" url:"body"`
-	Categories   []string          `json:"categories" url:"categories"`
-	ChannelID    string            `json:"channelId" url:"channelId"`
-	CoverMediaID *string           `json:"coverMediaId,omitempty" url:"coverMediaId,omitempty"`
-	CreatedAt    string            `json:"createdAt" url:"createdAt"`
-	Excerpt      *string           `json:"excerpt,omitempty" url:"excerpt,omitempty"`
-	ID           string            `json:"id" url:"id"`
-	SiteStatus   ArticleSiteStatus `json:"siteStatus" url:"siteStatus"`
-	State        *ArticleState     `json:"state" url:"state"`
-	Tags         []string          `json:"tags" url:"tags"`
-	Title        string            `json:"title" url:"title"`
-	UpdatedAt    string            `json:"updatedAt" url:"updatedAt"`
+	// The user id of the member who wrote it, or null when an API key did.
+	AuthorID *string `json:"authorId,omitempty" url:"authorId,omitempty"`
+	// The article's body.
+	Body *ArticleBody `json:"body" url:"body"`
+	// The categories' names, as the site shows them.
+	Categories []string `json:"categories" url:"categories"`
+	// The id of the website's channel.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The id of the image of the library that is the post's featured image, or null.
+	CoverMediaID *string `json:"coverMediaId,omitempty" url:"coverMediaId,omitempty"`
+	// When the article was created, in UTC (ISO 8601).
+	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
+	// The short summary the site shows with the post, or null.
+	Excerpt *string `json:"excerpt,omitempty" url:"excerpt,omitempty"`
+	// The article's id.
+	ID string `json:"id" url:"id"`
+	// What the site makes of the article when Peal sends it.
+	SiteStatus ArticleSiteStatus `json:"siteStatus" url:"siteStatus"`
+	// Where the article stands.
+	State *ArticleState `json:"state" url:"state"`
+	// The tags' names, as the site shows them.
+	Tags []string `json:"tags" url:"tags"`
+	// The article's title.
+	Title string `json:"title" url:"title"`
+	// When the article last changed, in UTC (ISO 8601).
+	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -376,9 +407,9 @@ func (a *Article) GetCoverMediaID() *string {
 	return a.CoverMediaID
 }
 
-func (a *Article) GetCreatedAt() string {
+func (a *Article) GetCreatedAt() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.CreatedAt
 }
@@ -425,9 +456,9 @@ func (a *Article) GetTitle() string {
 	return a.Title
 }
 
-func (a *Article) GetUpdatedAt() string {
+func (a *Article) GetUpdatedAt() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.UpdatedAt
 }
@@ -485,7 +516,7 @@ func (a *Article) SetCoverMediaID(coverMediaID *string) {
 
 // SetCreatedAt sets the CreatedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *Article) SetCreatedAt(createdAt string) {
+func (a *Article) SetCreatedAt(createdAt time.Time) {
 	a.CreatedAt = createdAt
 	a.require(articleFieldCreatedAt)
 }
@@ -534,18 +565,26 @@ func (a *Article) SetTitle(title string) {
 
 // SetUpdatedAt sets the UpdatedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *Article) SetUpdatedAt(updatedAt string) {
+func (a *Article) SetUpdatedAt(updatedAt time.Time) {
 	a.UpdatedAt = updatedAt
 	a.require(articleFieldUpdatedAt)
 }
 
 func (a *Article) UnmarshalJSON(data []byte) error {
-	type unmarshaler Article
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed Article
+	var unmarshaler = struct {
+		embed
+		CreatedAt *internal.DateTime `json:"createdAt"`
+		UpdatedAt *internal.DateTime `json:"updatedAt"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = Article(value)
+	*a = Article(unmarshaler.embed)
+	a.CreatedAt = unmarshaler.CreatedAt.Time()
+	a.UpdatedAt = unmarshaler.UpdatedAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -566,8 +605,12 @@ func (a *Article) MarshalJSON() ([]byte, error) {
 	type embed Article
 	var marshaler = struct {
 		embed
+		CreatedAt *internal.DateTime `json:"createdAt"`
+		UpdatedAt *internal.DateTime `json:"updatedAt"`
 	}{
-		embed: embed(*a),
+		embed:     embed(*a),
+		CreatedAt: internal.NewDateTime(a.CreatedAt),
+		UpdatedAt: internal.NewDateTime(a.UpdatedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -595,8 +638,10 @@ var (
 
 // The rich-text editor's document: blocks of paragraphs, headings, lists, quotes, rules, code and images.
 type ArticleBody struct {
-	Content []any           `json:"content" url:"content"`
-	Type    ArticleBodyType `json:"type" url:"type"`
+	// The document's blocks, each with a `type`: `paragraph` and `heading` (`attrs.level` 2, 3 or 4) of inline `text` (with `marks`: `bold`, `italic`, `strike`, `code`, and `link` with `attrs.href` on http, https or mailto) and `hardBreak`; `bulletList` and `orderedList` (`attrs.start`) of `listItem`s; `blockquote`; `horizontalRule`; `codeBlock` of plain text; `image` with `attrs.mediaId`, a file of the workspace's library, and `attrs.alt`. Anything else is refused (ArticleRejected `bodyInvalid`).
+	Content []any `json:"content" url:"content"`
+	// Always `doc`.
+	Type ArticleBodyType `json:"type" url:"type"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -691,6 +736,7 @@ func (a *ArticleBody) String() string {
 	return fmt.Sprintf("%#v", a)
 }
 
+// Always `doc`.
 type ArticleBodyType string
 
 const (
@@ -726,14 +772,22 @@ var articleInputNullableFields = map[string]*big.Int{
 	"excerpt":      articleInputFieldExcerpt,
 }
 
+// What an article says, and how it lands on the site.
 type ArticleInput struct {
-	Body         *ArticleBody       `json:"body" url:"body"`
-	Categories   []string           `json:"categories,omitempty" url:"categories,omitempty"`
-	CoverMediaID *string            `json:"coverMediaId,omitempty" url:"coverMediaId,omitempty"`
-	Excerpt      *string            `json:"excerpt,omitempty" url:"excerpt,omitempty"`
-	SiteStatus   *ArticleSiteStatus `json:"siteStatus,omitempty" url:"siteStatus,omitempty"`
-	Tags         []string           `json:"tags,omitempty" url:"tags,omitempty"`
-	Title        string             `json:"title" url:"title"`
+	// The article's body.
+	Body *ArticleBody `json:"body" url:"body"`
+	// The categories' names, as the site shows them: 20 at most, of 200 characters each. The site finds each whatever its case, or makes it (a category, when the account may manage them).
+	Categories []string `json:"categories,omitempty" url:"categories,omitempty"`
+	// The id of an image of the workspace's library, the post's featured image on the site. Null or left out, none.
+	CoverMediaID *string `json:"coverMediaId,omitempty" url:"coverMediaId,omitempty"`
+	// A short summary the site shows with the post, as plain text, 1000 characters at most. Null or left out, none.
+	Excerpt *string `json:"excerpt,omitempty" url:"excerpt,omitempty"`
+	// What the site makes of the article when Peal sends it. `publish` when left out.
+	SiteStatus *ArticleSiteStatus `json:"siteStatus,omitempty" url:"siteStatus,omitempty"`
+	// The tags' names, as the site shows them: 20 at most, of 200 characters each, within what the site takes. The site finds each whatever its case, or makes it.
+	Tags []string `json:"tags,omitempty" url:"tags,omitempty"`
+	// The article's title, as plain text, 500 characters at most, or fewer when the site takes fewer. It may be blank while a draft.
+	Title string `json:"title" url:"title"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -915,9 +969,12 @@ var articlePageNullableFields = map[string]*big.Int{
 	"nextCursor": articlePageFieldNextCursor,
 }
 
+// A page of the workspace's articles, newest first.
 type ArticlePage struct {
-	Items      []*Article `json:"items" url:"items"`
-	NextCursor *string    `json:"nextCursor,omitempty" url:"nextCursor,omitempty"`
+	// The page's articles, newest first.
+	Items []*Article `json:"items" url:"items"`
+	// The cursor of the next page, to pass as `cursor`. Null on the last page.
+	NextCursor *string `json:"nextCursor,omitempty" url:"nextCursor,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1019,7 +1076,7 @@ func (a *ArticlePage) String() string {
 	return fmt.Sprintf("%#v", a)
 }
 
-// What the site makes of the article when Peal sends it.
+// What the site makes of the article when Peal sends it. `publish`: a post published at once. `draft`: a draft to finish on the site. `future`: a post scheduled on the site, which the site publishes itself at the article's time; Peal then sends it as soon as it is scheduled.
 type ArticleSiteStatus string
 
 const (
@@ -1045,6 +1102,7 @@ func (a ArticleSiteStatus) Ptr() *ArticleSiteStatus {
 	return &a
 }
 
+// Where an article stands. `draft`. `scheduled`: Peal sends it at `scheduledAt`, or at once for a site that publishes it itself. `publishing`: Peal is sending it. `published`: on the site, under its id there (`platformPostId`). `failed`, and why. `unconfirmed`: it may be on the site, which a member checks; Peal never sends it again on its own.
 type ArticleState struct {
 	Type        string
 	Draft       *ArticleStateDraft
@@ -1348,11 +1406,16 @@ var articleStateFailedNullableFields = map[string]*big.Int{
 }
 
 type ArticleStateFailed struct {
-	ScheduledAt string        `json:"scheduledAt" url:"scheduledAt"`
-	TimeZone    string        `json:"timeZone" url:"timeZone"`
-	Code        *string       `json:"code,omitempty" url:"code,omitempty"`
-	FailedAt    string        `json:"failedAt" url:"failedAt"`
-	Reason      FailureReason `json:"reason" url:"reason"`
+	// When Peal sends the article, in UTC (ISO 8601).
+	ScheduledAt time.Time `json:"scheduledAt" url:"scheduledAt"`
+	// The IANA time zone the article is scheduled in.
+	TimeZone string `json:"timeZone" url:"timeZone"`
+	// The site's own error code, for support, or null.
+	Code *string `json:"code,omitempty" url:"code,omitempty"`
+	// When it failed, in UTC (ISO 8601).
+	FailedAt time.Time `json:"failedAt" url:"failedAt"`
+	// Why it failed.
+	Reason FailureReason `json:"reason" url:"reason"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1361,9 +1424,9 @@ type ArticleStateFailed struct {
 	rawJSON         json.RawMessage
 }
 
-func (a *ArticleStateFailed) GetScheduledAt() string {
+func (a *ArticleStateFailed) GetScheduledAt() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.ScheduledAt
 }
@@ -1382,9 +1445,9 @@ func (a *ArticleStateFailed) GetCode() *string {
 	return a.Code
 }
 
-func (a *ArticleStateFailed) GetFailedAt() string {
+func (a *ArticleStateFailed) GetFailedAt() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.FailedAt
 }
@@ -1414,7 +1477,7 @@ func (a *ArticleStateFailed) require(field *big.Int) {
 
 // SetScheduledAt sets the ScheduledAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *ArticleStateFailed) SetScheduledAt(scheduledAt string) {
+func (a *ArticleStateFailed) SetScheduledAt(scheduledAt time.Time) {
 	a.ScheduledAt = scheduledAt
 	a.require(articleStateFailedFieldScheduledAt)
 }
@@ -1435,7 +1498,7 @@ func (a *ArticleStateFailed) SetCode(code *string) {
 
 // SetFailedAt sets the FailedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *ArticleStateFailed) SetFailedAt(failedAt string) {
+func (a *ArticleStateFailed) SetFailedAt(failedAt time.Time) {
 	a.FailedAt = failedAt
 	a.require(articleStateFailedFieldFailedAt)
 }
@@ -1448,12 +1511,20 @@ func (a *ArticleStateFailed) SetReason(reason FailureReason) {
 }
 
 func (a *ArticleStateFailed) UnmarshalJSON(data []byte) error {
-	type unmarshaler ArticleStateFailed
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed ArticleStateFailed
+	var unmarshaler = struct {
+		embed
+		ScheduledAt *internal.DateTime `json:"scheduledAt"`
+		FailedAt    *internal.DateTime `json:"failedAt"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = ArticleStateFailed(value)
+	*a = ArticleStateFailed(unmarshaler.embed)
+	a.ScheduledAt = unmarshaler.ScheduledAt.Time()
+	a.FailedAt = unmarshaler.FailedAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -1474,8 +1545,12 @@ func (a *ArticleStateFailed) MarshalJSON() ([]byte, error) {
 	type embed ArticleStateFailed
 	var marshaler = struct {
 		embed
+		ScheduledAt *internal.DateTime `json:"scheduledAt"`
+		FailedAt    *internal.DateTime `json:"failedAt"`
 	}{
-		embed: embed(*a),
+		embed:       embed(*a),
+		ScheduledAt: internal.NewDateTime(a.ScheduledAt),
+		FailedAt:    internal.NewDateTime(a.FailedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -1496,6 +1571,7 @@ func (a *ArticleStateFailed) String() string {
 	return fmt.Sprintf("%#v", a)
 }
 
+// The name of an article's state, as its `_tag`: `draft`, `scheduled`, `publishing`, `published`, `failed`, or `unconfirmed` (it may be on the site, which a member checks).
 type ArticleStateName string
 
 const (
@@ -1548,13 +1624,20 @@ var articleStatePublishedNullableFields = map[string]*big.Int{
 }
 
 type ArticleStatePublished struct {
-	ScheduledAt    string  `json:"scheduledAt" url:"scheduledAt"`
-	TimeZone       string  `json:"timeZone" url:"timeZone"`
-	EditedAt       *string `json:"editedAt,omitempty" url:"editedAt,omitempty"`
-	Permalink      *string `json:"permalink,omitempty" url:"permalink,omitempty"`
-	PlatformPostID string  `json:"platformPostId" url:"platformPostId"`
-	PublishedAt    string  `json:"publishedAt" url:"publishedAt"`
-	RemovedAt      *string `json:"removedAt,omitempty" url:"removedAt,omitempty"`
+	// When Peal sends the article, in UTC (ISO 8601).
+	ScheduledAt time.Time `json:"scheduledAt" url:"scheduledAt"`
+	// The IANA time zone the article is scheduled in.
+	TimeZone string `json:"timeZone" url:"timeZone"`
+	// When Peal last sent it to the site again, in UTC (ISO 8601), or null.
+	EditedAt *time.Time `json:"editedAt,omitempty" url:"editedAt,omitempty"`
+	// The post's address on the site, or null when the site gave none.
+	Permalink *string `json:"permalink,omitempty" url:"permalink,omitempty"`
+	// The post's id on the site.
+	PlatformPostID string `json:"platformPostId" url:"platformPostId"`
+	// When it was published, in UTC (ISO 8601).
+	PublishedAt time.Time `json:"publishedAt" url:"publishedAt"`
+	// When Peal moved it to the site's trash, in UTC (ISO 8601), or null.
+	RemovedAt *time.Time `json:"removedAt,omitempty" url:"removedAt,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1563,9 +1646,9 @@ type ArticleStatePublished struct {
 	rawJSON         json.RawMessage
 }
 
-func (a *ArticleStatePublished) GetScheduledAt() string {
+func (a *ArticleStatePublished) GetScheduledAt() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.ScheduledAt
 }
@@ -1577,7 +1660,7 @@ func (a *ArticleStatePublished) GetTimeZone() string {
 	return a.TimeZone
 }
 
-func (a *ArticleStatePublished) GetEditedAt() *string {
+func (a *ArticleStatePublished) GetEditedAt() *time.Time {
 	if a == nil {
 		return nil
 	}
@@ -1598,14 +1681,14 @@ func (a *ArticleStatePublished) GetPlatformPostID() string {
 	return a.PlatformPostID
 }
 
-func (a *ArticleStatePublished) GetPublishedAt() string {
+func (a *ArticleStatePublished) GetPublishedAt() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.PublishedAt
 }
 
-func (a *ArticleStatePublished) GetRemovedAt() *string {
+func (a *ArticleStatePublished) GetRemovedAt() *time.Time {
 	if a == nil {
 		return nil
 	}
@@ -1630,7 +1713,7 @@ func (a *ArticleStatePublished) require(field *big.Int) {
 
 // SetScheduledAt sets the ScheduledAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *ArticleStatePublished) SetScheduledAt(scheduledAt string) {
+func (a *ArticleStatePublished) SetScheduledAt(scheduledAt time.Time) {
 	a.ScheduledAt = scheduledAt
 	a.require(articleStatePublishedFieldScheduledAt)
 }
@@ -1644,7 +1727,7 @@ func (a *ArticleStatePublished) SetTimeZone(timeZone string) {
 
 // SetEditedAt sets the EditedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *ArticleStatePublished) SetEditedAt(editedAt *string) {
+func (a *ArticleStatePublished) SetEditedAt(editedAt *time.Time) {
 	a.EditedAt = editedAt
 	a.require(articleStatePublishedFieldEditedAt)
 }
@@ -1665,25 +1748,37 @@ func (a *ArticleStatePublished) SetPlatformPostID(platformPostID string) {
 
 // SetPublishedAt sets the PublishedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *ArticleStatePublished) SetPublishedAt(publishedAt string) {
+func (a *ArticleStatePublished) SetPublishedAt(publishedAt time.Time) {
 	a.PublishedAt = publishedAt
 	a.require(articleStatePublishedFieldPublishedAt)
 }
 
 // SetRemovedAt sets the RemovedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *ArticleStatePublished) SetRemovedAt(removedAt *string) {
+func (a *ArticleStatePublished) SetRemovedAt(removedAt *time.Time) {
 	a.RemovedAt = removedAt
 	a.require(articleStatePublishedFieldRemovedAt)
 }
 
 func (a *ArticleStatePublished) UnmarshalJSON(data []byte) error {
-	type unmarshaler ArticleStatePublished
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed ArticleStatePublished
+	var unmarshaler = struct {
+		embed
+		ScheduledAt *internal.DateTime `json:"scheduledAt"`
+		EditedAt    *internal.DateTime `json:"editedAt,omitempty"`
+		PublishedAt *internal.DateTime `json:"publishedAt"`
+		RemovedAt   *internal.DateTime `json:"removedAt,omitempty"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = ArticleStatePublished(value)
+	*a = ArticleStatePublished(unmarshaler.embed)
+	a.ScheduledAt = unmarshaler.ScheduledAt.Time()
+	a.EditedAt = unmarshaler.EditedAt.TimePtr()
+	a.PublishedAt = unmarshaler.PublishedAt.Time()
+	a.RemovedAt = unmarshaler.RemovedAt.TimePtr()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -1704,8 +1799,16 @@ func (a *ArticleStatePublished) MarshalJSON() ([]byte, error) {
 	type embed ArticleStatePublished
 	var marshaler = struct {
 		embed
+		ScheduledAt *internal.DateTime `json:"scheduledAt"`
+		EditedAt    *internal.DateTime `json:"editedAt,omitempty"`
+		PublishedAt *internal.DateTime `json:"publishedAt"`
+		RemovedAt   *internal.DateTime `json:"removedAt,omitempty"`
 	}{
-		embed: embed(*a),
+		embed:       embed(*a),
+		ScheduledAt: internal.NewDateTime(a.ScheduledAt),
+		EditedAt:    internal.NewOptionalDateTime(a.EditedAt),
+		PublishedAt: internal.NewDateTime(a.PublishedAt),
+		RemovedAt:   internal.NewOptionalDateTime(a.RemovedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -1733,9 +1836,12 @@ var (
 )
 
 type ArticleStatePublishing struct {
-	ScheduledAt string `json:"scheduledAt" url:"scheduledAt"`
-	TimeZone    string `json:"timeZone" url:"timeZone"`
-	Since       string `json:"since" url:"since"`
+	// When Peal sends the article, in UTC (ISO 8601).
+	ScheduledAt time.Time `json:"scheduledAt" url:"scheduledAt"`
+	// The IANA time zone the article is scheduled in.
+	TimeZone string `json:"timeZone" url:"timeZone"`
+	// When Peal started sending it, in UTC (ISO 8601).
+	Since time.Time `json:"since" url:"since"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1744,9 +1850,9 @@ type ArticleStatePublishing struct {
 	rawJSON         json.RawMessage
 }
 
-func (a *ArticleStatePublishing) GetScheduledAt() string {
+func (a *ArticleStatePublishing) GetScheduledAt() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.ScheduledAt
 }
@@ -1758,9 +1864,9 @@ func (a *ArticleStatePublishing) GetTimeZone() string {
 	return a.TimeZone
 }
 
-func (a *ArticleStatePublishing) GetSince() string {
+func (a *ArticleStatePublishing) GetSince() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.Since
 }
@@ -1783,7 +1889,7 @@ func (a *ArticleStatePublishing) require(field *big.Int) {
 
 // SetScheduledAt sets the ScheduledAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *ArticleStatePublishing) SetScheduledAt(scheduledAt string) {
+func (a *ArticleStatePublishing) SetScheduledAt(scheduledAt time.Time) {
 	a.ScheduledAt = scheduledAt
 	a.require(articleStatePublishingFieldScheduledAt)
 }
@@ -1797,18 +1903,26 @@ func (a *ArticleStatePublishing) SetTimeZone(timeZone string) {
 
 // SetSince sets the Since field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *ArticleStatePublishing) SetSince(since string) {
+func (a *ArticleStatePublishing) SetSince(since time.Time) {
 	a.Since = since
 	a.require(articleStatePublishingFieldSince)
 }
 
 func (a *ArticleStatePublishing) UnmarshalJSON(data []byte) error {
-	type unmarshaler ArticleStatePublishing
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed ArticleStatePublishing
+	var unmarshaler = struct {
+		embed
+		ScheduledAt *internal.DateTime `json:"scheduledAt"`
+		Since       *internal.DateTime `json:"since"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = ArticleStatePublishing(value)
+	*a = ArticleStatePublishing(unmarshaler.embed)
+	a.ScheduledAt = unmarshaler.ScheduledAt.Time()
+	a.Since = unmarshaler.Since.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -1822,8 +1936,12 @@ func (a *ArticleStatePublishing) MarshalJSON() ([]byte, error) {
 	type embed ArticleStatePublishing
 	var marshaler = struct {
 		embed
+		ScheduledAt *internal.DateTime `json:"scheduledAt"`
+		Since       *internal.DateTime `json:"since"`
 	}{
-		embed: embed(*a),
+		embed:       embed(*a),
+		ScheduledAt: internal.NewDateTime(a.ScheduledAt),
+		Since:       internal.NewDateTime(a.Since),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -1850,8 +1968,10 @@ var (
 )
 
 type ArticleStateScheduled struct {
-	ScheduledAt string `json:"scheduledAt" url:"scheduledAt"`
-	TimeZone    string `json:"timeZone" url:"timeZone"`
+	// When Peal sends the article, in UTC (ISO 8601).
+	ScheduledAt time.Time `json:"scheduledAt" url:"scheduledAt"`
+	// The IANA time zone the article is scheduled in.
+	TimeZone string `json:"timeZone" url:"timeZone"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1860,9 +1980,9 @@ type ArticleStateScheduled struct {
 	rawJSON         json.RawMessage
 }
 
-func (a *ArticleStateScheduled) GetScheduledAt() string {
+func (a *ArticleStateScheduled) GetScheduledAt() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.ScheduledAt
 }
@@ -1892,7 +2012,7 @@ func (a *ArticleStateScheduled) require(field *big.Int) {
 
 // SetScheduledAt sets the ScheduledAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *ArticleStateScheduled) SetScheduledAt(scheduledAt string) {
+func (a *ArticleStateScheduled) SetScheduledAt(scheduledAt time.Time) {
 	a.ScheduledAt = scheduledAt
 	a.require(articleStateScheduledFieldScheduledAt)
 }
@@ -1905,12 +2025,18 @@ func (a *ArticleStateScheduled) SetTimeZone(timeZone string) {
 }
 
 func (a *ArticleStateScheduled) UnmarshalJSON(data []byte) error {
-	type unmarshaler ArticleStateScheduled
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed ArticleStateScheduled
+	var unmarshaler = struct {
+		embed
+		ScheduledAt *internal.DateTime `json:"scheduledAt"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = ArticleStateScheduled(value)
+	*a = ArticleStateScheduled(unmarshaler.embed)
+	a.ScheduledAt = unmarshaler.ScheduledAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -1924,8 +2050,10 @@ func (a *ArticleStateScheduled) MarshalJSON() ([]byte, error) {
 	type embed ArticleStateScheduled
 	var marshaler = struct {
 		embed
+		ScheduledAt *internal.DateTime `json:"scheduledAt"`
 	}{
-		embed: embed(*a),
+		embed:       embed(*a),
+		ScheduledAt: internal.NewDateTime(a.ScheduledAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -1954,10 +2082,14 @@ var (
 )
 
 type ArticleStateUnconfirmed struct {
-	ScheduledAt string            `json:"scheduledAt" url:"scheduledAt"`
-	TimeZone    string            `json:"timeZone" url:"timeZone"`
-	AttemptedAt string            `json:"attemptedAt" url:"attemptedAt"`
-	Reason      UnconfirmedReason `json:"reason" url:"reason"`
+	// When Peal sends the article, in UTC (ISO 8601).
+	ScheduledAt time.Time `json:"scheduledAt" url:"scheduledAt"`
+	// The IANA time zone the article is scheduled in.
+	TimeZone string `json:"timeZone" url:"timeZone"`
+	// When Peal last tried to send it, in UTC (ISO 8601).
+	AttemptedAt time.Time `json:"attemptedAt" url:"attemptedAt"`
+	// Why Peal cannot tell whether it reached the site.
+	Reason UnconfirmedReason `json:"reason" url:"reason"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1966,9 +2098,9 @@ type ArticleStateUnconfirmed struct {
 	rawJSON         json.RawMessage
 }
 
-func (a *ArticleStateUnconfirmed) GetScheduledAt() string {
+func (a *ArticleStateUnconfirmed) GetScheduledAt() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.ScheduledAt
 }
@@ -1980,9 +2112,9 @@ func (a *ArticleStateUnconfirmed) GetTimeZone() string {
 	return a.TimeZone
 }
 
-func (a *ArticleStateUnconfirmed) GetAttemptedAt() string {
+func (a *ArticleStateUnconfirmed) GetAttemptedAt() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.AttemptedAt
 }
@@ -2012,7 +2144,7 @@ func (a *ArticleStateUnconfirmed) require(field *big.Int) {
 
 // SetScheduledAt sets the ScheduledAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *ArticleStateUnconfirmed) SetScheduledAt(scheduledAt string) {
+func (a *ArticleStateUnconfirmed) SetScheduledAt(scheduledAt time.Time) {
 	a.ScheduledAt = scheduledAt
 	a.require(articleStateUnconfirmedFieldScheduledAt)
 }
@@ -2026,7 +2158,7 @@ func (a *ArticleStateUnconfirmed) SetTimeZone(timeZone string) {
 
 // SetAttemptedAt sets the AttemptedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *ArticleStateUnconfirmed) SetAttemptedAt(attemptedAt string) {
+func (a *ArticleStateUnconfirmed) SetAttemptedAt(attemptedAt time.Time) {
 	a.AttemptedAt = attemptedAt
 	a.require(articleStateUnconfirmedFieldAttemptedAt)
 }
@@ -2039,12 +2171,20 @@ func (a *ArticleStateUnconfirmed) SetReason(reason UnconfirmedReason) {
 }
 
 func (a *ArticleStateUnconfirmed) UnmarshalJSON(data []byte) error {
-	type unmarshaler ArticleStateUnconfirmed
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed ArticleStateUnconfirmed
+	var unmarshaler = struct {
+		embed
+		ScheduledAt *internal.DateTime `json:"scheduledAt"`
+		AttemptedAt *internal.DateTime `json:"attemptedAt"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = ArticleStateUnconfirmed(value)
+	*a = ArticleStateUnconfirmed(unmarshaler.embed)
+	a.ScheduledAt = unmarshaler.ScheduledAt.Time()
+	a.AttemptedAt = unmarshaler.AttemptedAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -2058,8 +2198,12 @@ func (a *ArticleStateUnconfirmed) MarshalJSON() ([]byte, error) {
 	type embed ArticleStateUnconfirmed
 	var marshaler = struct {
 		embed
+		ScheduledAt *internal.DateTime `json:"scheduledAt"`
+		AttemptedAt *internal.DateTime `json:"attemptedAt"`
 	}{
-		embed: embed(*a),
+		embed:       embed(*a),
+		ScheduledAt: internal.NewDateTime(a.ScheduledAt),
+		AttemptedAt: internal.NewDateTime(a.AttemptedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -2085,9 +2229,12 @@ var (
 	articleTimeFieldTimeZone = big.NewInt(1 << 1)
 )
 
+// When an article goes out: at `at`, or now when it is left out, with the time zone it is scheduled in.
 type ArticleTime struct {
-	At       *string `json:"at,omitempty" url:"at,omitempty"`
-	TimeZone string  `json:"timeZone" url:"timeZone"`
+	// When Peal sends the article, in UTC (ISO 8601); it must not have passed. Left out, now.
+	At *time.Time `json:"at,omitempty" url:"at,omitempty"`
+	// The IANA time zone the article is scheduled in, such as `Europe/Paris` (InvalidTimeZone otherwise).
+	TimeZone string `json:"timeZone" url:"timeZone"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2096,7 +2243,7 @@ type ArticleTime struct {
 	rawJSON         json.RawMessage
 }
 
-func (a *ArticleTime) GetAt() *string {
+func (a *ArticleTime) GetAt() *time.Time {
 	if a == nil {
 		return nil
 	}
@@ -2128,7 +2275,7 @@ func (a *ArticleTime) require(field *big.Int) {
 
 // SetAt sets the At field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *ArticleTime) SetAt(at *string) {
+func (a *ArticleTime) SetAt(at *time.Time) {
 	a.At = at
 	a.require(articleTimeFieldAt)
 }
@@ -2141,12 +2288,18 @@ func (a *ArticleTime) SetTimeZone(timeZone string) {
 }
 
 func (a *ArticleTime) UnmarshalJSON(data []byte) error {
-	type unmarshaler ArticleTime
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed ArticleTime
+	var unmarshaler = struct {
+		embed
+		At *internal.DateTime `json:"at,omitempty"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = ArticleTime(value)
+	*a = ArticleTime(unmarshaler.embed)
+	a.At = unmarshaler.At.TimePtr()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -2160,8 +2313,10 @@ func (a *ArticleTime) MarshalJSON() ([]byte, error) {
 	type embed ArticleTime
 	var marshaler = struct {
 		embed
+		At *internal.DateTime `json:"at,omitempty"`
 	}{
 		embed: embed(*a),
+		At:    internal.NewOptionalDateTime(a.At),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -2187,6 +2342,7 @@ var (
 )
 
 type UnpublishArticlesRequest struct {
+	// The article's id, as `articles.list` answers it.
 	ArticleID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -2214,6 +2370,7 @@ var (
 )
 
 type UnscheduleArticlesRequest struct {
+	// The article's id, as `articles.list` answers it.
 	ArticleID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -2241,6 +2398,7 @@ var (
 )
 
 type UpdateArticlesRequest struct {
+	// The article's id, as `articles.list` answers it.
 	ArticleID string        `json:"-" url:"-"`
 	Body      *ArticleInput `json:"-" url:"-"`
 
@@ -2282,6 +2440,7 @@ var (
 )
 
 type UpdateOnSiteArticlesRequest struct {
+	// The article's id, as `articles.list` answers it.
 	ArticleID string        `json:"-" url:"-"`
 	Body      *ArticleInput `json:"-" url:"-"`
 

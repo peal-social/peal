@@ -14,6 +14,10 @@ from .article_violation_too_many_terms_field import ArticleViolationTooManyTerms
 
 
 class ArticleViolation_TitleMissing(UniversalBaseModel):
+    """
+    One thing that keeps an article from going out; a refusal lists them all at once. `titleMissing`: the title is blank. `titleTooLong`: longer than the site takes (`maximum`). `bodyMissing`: the body holds no text and no image. `bodyInvalid`: the body holds something the editor's document does not. `excerptTooLong`: longer than `maximum`. `tooManyTerms`: more tags or categories than the site takes (`field`, `maximum`). `termInvalid`: a tag or category name is blank, too long, or one the site does not take. `siteTimeInPast`: with `siteStatus` `future`, the time must be ahead. `siteStatusNotTaken`: the site does not take that `siteStatus` (send it at the time with `publish` instead). `timeInPast`: the time asked for has passed. `coverNotImage`: the cover is not an image. `approvalRequired`: the workspace's posts need an approval, which articles cannot have yet.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["titleMissing"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "titleMissing"
@@ -29,6 +33,10 @@ class ArticleViolation_TitleMissing(UniversalBaseModel):
 
 
 class ArticleViolation_TitleTooLong(UniversalBaseModel):
+    """
+    One thing that keeps an article from going out; a refusal lists them all at once. `titleMissing`: the title is blank. `titleTooLong`: longer than the site takes (`maximum`). `bodyMissing`: the body holds no text and no image. `bodyInvalid`: the body holds something the editor's document does not. `excerptTooLong`: longer than `maximum`. `tooManyTerms`: more tags or categories than the site takes (`field`, `maximum`). `termInvalid`: a tag or category name is blank, too long, or one the site does not take. `siteTimeInPast`: with `siteStatus` `future`, the time must be ahead. `siteStatusNotTaken`: the site does not take that `siteStatus` (send it at the time with `publish` instead). `timeInPast`: the time asked for has passed. `coverNotImage`: the cover is not an image. `approvalRequired`: the workspace's posts need an approval, which articles cannot have yet.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["titleTooLong"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "titleTooLong"
@@ -45,6 +53,10 @@ class ArticleViolation_TitleTooLong(UniversalBaseModel):
 
 
 class ArticleViolation_BodyMissing(UniversalBaseModel):
+    """
+    One thing that keeps an article from going out; a refusal lists them all at once. `titleMissing`: the title is blank. `titleTooLong`: longer than the site takes (`maximum`). `bodyMissing`: the body holds no text and no image. `bodyInvalid`: the body holds something the editor's document does not. `excerptTooLong`: longer than `maximum`. `tooManyTerms`: more tags or categories than the site takes (`field`, `maximum`). `termInvalid`: a tag or category name is blank, too long, or one the site does not take. `siteTimeInPast`: with `siteStatus` `future`, the time must be ahead. `siteStatusNotTaken`: the site does not take that `siteStatus` (send it at the time with `publish` instead). `timeInPast`: the time asked for has passed. `coverNotImage`: the cover is not an image. `approvalRequired`: the workspace's posts need an approval, which articles cannot have yet.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["bodyMissing"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "bodyMissing"
@@ -60,6 +72,10 @@ class ArticleViolation_BodyMissing(UniversalBaseModel):
 
 
 class ArticleViolation_BodyInvalid(UniversalBaseModel):
+    """
+    One thing that keeps an article from going out; a refusal lists them all at once. `titleMissing`: the title is blank. `titleTooLong`: longer than the site takes (`maximum`). `bodyMissing`: the body holds no text and no image. `bodyInvalid`: the body holds something the editor's document does not. `excerptTooLong`: longer than `maximum`. `tooManyTerms`: more tags or categories than the site takes (`field`, `maximum`). `termInvalid`: a tag or category name is blank, too long, or one the site does not take. `siteTimeInPast`: with `siteStatus` `future`, the time must be ahead. `siteStatusNotTaken`: the site does not take that `siteStatus` (send it at the time with `publish` instead). `timeInPast`: the time asked for has passed. `coverNotImage`: the cover is not an image. `approvalRequired`: the workspace's posts need an approval, which articles cannot have yet.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["bodyInvalid"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "bodyInvalid"
@@ -75,6 +91,10 @@ class ArticleViolation_BodyInvalid(UniversalBaseModel):
 
 
 class ArticleViolation_ExcerptTooLong(UniversalBaseModel):
+    """
+    One thing that keeps an article from going out; a refusal lists them all at once. `titleMissing`: the title is blank. `titleTooLong`: longer than the site takes (`maximum`). `bodyMissing`: the body holds no text and no image. `bodyInvalid`: the body holds something the editor's document does not. `excerptTooLong`: longer than `maximum`. `tooManyTerms`: more tags or categories than the site takes (`field`, `maximum`). `termInvalid`: a tag or category name is blank, too long, or one the site does not take. `siteTimeInPast`: with `siteStatus` `future`, the time must be ahead. `siteStatusNotTaken`: the site does not take that `siteStatus` (send it at the time with `publish` instead). `timeInPast`: the time asked for has passed. `coverNotImage`: the cover is not an image. `approvalRequired`: the workspace's posts need an approval, which articles cannot have yet.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["excerptTooLong"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "excerptTooLong"
@@ -91,6 +111,10 @@ class ArticleViolation_ExcerptTooLong(UniversalBaseModel):
 
 
 class ArticleViolation_TooManyTerms(UniversalBaseModel):
+    """
+    One thing that keeps an article from going out; a refusal lists them all at once. `titleMissing`: the title is blank. `titleTooLong`: longer than the site takes (`maximum`). `bodyMissing`: the body holds no text and no image. `bodyInvalid`: the body holds something the editor's document does not. `excerptTooLong`: longer than `maximum`. `tooManyTerms`: more tags or categories than the site takes (`field`, `maximum`). `termInvalid`: a tag or category name is blank, too long, or one the site does not take. `siteTimeInPast`: with `siteStatus` `future`, the time must be ahead. `siteStatusNotTaken`: the site does not take that `siteStatus` (send it at the time with `publish` instead). `timeInPast`: the time asked for has passed. `coverNotImage`: the cover is not an image. `approvalRequired`: the workspace's posts need an approval, which articles cannot have yet.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["tooManyTerms"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "tooManyTerms"
@@ -108,6 +132,10 @@ class ArticleViolation_TooManyTerms(UniversalBaseModel):
 
 
 class ArticleViolation_TermInvalid(UniversalBaseModel):
+    """
+    One thing that keeps an article from going out; a refusal lists them all at once. `titleMissing`: the title is blank. `titleTooLong`: longer than the site takes (`maximum`). `bodyMissing`: the body holds no text and no image. `bodyInvalid`: the body holds something the editor's document does not. `excerptTooLong`: longer than `maximum`. `tooManyTerms`: more tags or categories than the site takes (`field`, `maximum`). `termInvalid`: a tag or category name is blank, too long, or one the site does not take. `siteTimeInPast`: with `siteStatus` `future`, the time must be ahead. `siteStatusNotTaken`: the site does not take that `siteStatus` (send it at the time with `publish` instead). `timeInPast`: the time asked for has passed. `coverNotImage`: the cover is not an image. `approvalRequired`: the workspace's posts need an approval, which articles cannot have yet.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["termInvalid"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "termInvalid"
@@ -124,6 +152,10 @@ class ArticleViolation_TermInvalid(UniversalBaseModel):
 
 
 class ArticleViolation_SiteTimeInPast(UniversalBaseModel):
+    """
+    One thing that keeps an article from going out; a refusal lists them all at once. `titleMissing`: the title is blank. `titleTooLong`: longer than the site takes (`maximum`). `bodyMissing`: the body holds no text and no image. `bodyInvalid`: the body holds something the editor's document does not. `excerptTooLong`: longer than `maximum`. `tooManyTerms`: more tags or categories than the site takes (`field`, `maximum`). `termInvalid`: a tag or category name is blank, too long, or one the site does not take. `siteTimeInPast`: with `siteStatus` `future`, the time must be ahead. `siteStatusNotTaken`: the site does not take that `siteStatus` (send it at the time with `publish` instead). `timeInPast`: the time asked for has passed. `coverNotImage`: the cover is not an image. `approvalRequired`: the workspace's posts need an approval, which articles cannot have yet.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["siteTimeInPast"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "siteTimeInPast"
@@ -139,6 +171,10 @@ class ArticleViolation_SiteTimeInPast(UniversalBaseModel):
 
 
 class ArticleViolation_SiteStatusNotTaken(UniversalBaseModel):
+    """
+    One thing that keeps an article from going out; a refusal lists them all at once. `titleMissing`: the title is blank. `titleTooLong`: longer than the site takes (`maximum`). `bodyMissing`: the body holds no text and no image. `bodyInvalid`: the body holds something the editor's document does not. `excerptTooLong`: longer than `maximum`. `tooManyTerms`: more tags or categories than the site takes (`field`, `maximum`). `termInvalid`: a tag or category name is blank, too long, or one the site does not take. `siteTimeInPast`: with `siteStatus` `future`, the time must be ahead. `siteStatusNotTaken`: the site does not take that `siteStatus` (send it at the time with `publish` instead). `timeInPast`: the time asked for has passed. `coverNotImage`: the cover is not an image. `approvalRequired`: the workspace's posts need an approval, which articles cannot have yet.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["siteStatusNotTaken"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "siteStatusNotTaken"
@@ -155,6 +191,10 @@ class ArticleViolation_SiteStatusNotTaken(UniversalBaseModel):
 
 
 class ArticleViolation_TimeInPast(UniversalBaseModel):
+    """
+    One thing that keeps an article from going out; a refusal lists them all at once. `titleMissing`: the title is blank. `titleTooLong`: longer than the site takes (`maximum`). `bodyMissing`: the body holds no text and no image. `bodyInvalid`: the body holds something the editor's document does not. `excerptTooLong`: longer than `maximum`. `tooManyTerms`: more tags or categories than the site takes (`field`, `maximum`). `termInvalid`: a tag or category name is blank, too long, or one the site does not take. `siteTimeInPast`: with `siteStatus` `future`, the time must be ahead. `siteStatusNotTaken`: the site does not take that `siteStatus` (send it at the time with `publish` instead). `timeInPast`: the time asked for has passed. `coverNotImage`: the cover is not an image. `approvalRequired`: the workspace's posts need an approval, which articles cannot have yet.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["timeInPast"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "timeInPast"
@@ -170,6 +210,10 @@ class ArticleViolation_TimeInPast(UniversalBaseModel):
 
 
 class ArticleViolation_CoverNotImage(UniversalBaseModel):
+    """
+    One thing that keeps an article from going out; a refusal lists them all at once. `titleMissing`: the title is blank. `titleTooLong`: longer than the site takes (`maximum`). `bodyMissing`: the body holds no text and no image. `bodyInvalid`: the body holds something the editor's document does not. `excerptTooLong`: longer than `maximum`. `tooManyTerms`: more tags or categories than the site takes (`field`, `maximum`). `termInvalid`: a tag or category name is blank, too long, or one the site does not take. `siteTimeInPast`: with `siteStatus` `future`, the time must be ahead. `siteStatusNotTaken`: the site does not take that `siteStatus` (send it at the time with `publish` instead). `timeInPast`: the time asked for has passed. `coverNotImage`: the cover is not an image. `approvalRequired`: the workspace's posts need an approval, which articles cannot have yet.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["coverNotImage"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "coverNotImage"
@@ -185,6 +229,10 @@ class ArticleViolation_CoverNotImage(UniversalBaseModel):
 
 
 class ArticleViolation_ApprovalRequired(UniversalBaseModel):
+    """
+    One thing that keeps an article from going out; a refusal lists them all at once. `titleMissing`: the title is blank. `titleTooLong`: longer than the site takes (`maximum`). `bodyMissing`: the body holds no text and no image. `bodyInvalid`: the body holds something the editor's document does not. `excerptTooLong`: longer than `maximum`. `tooManyTerms`: more tags or categories than the site takes (`field`, `maximum`). `termInvalid`: a tag or category name is blank, too long, or one the site does not take. `siteTimeInPast`: with `siteStatus` `future`, the time must be ahead. `siteStatusNotTaken`: the site does not take that `siteStatus` (send it at the time with `publish` instead). `timeInPast`: the time asked for has passed. `coverNotImage`: the cover is not an image. `approvalRequired`: the workspace's posts need an approval, which articles cannot have yet.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["approvalRequired"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "approvalRequired"

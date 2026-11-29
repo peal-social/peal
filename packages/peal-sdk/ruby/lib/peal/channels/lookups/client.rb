@@ -74,7 +74,9 @@ module Peal
         # @example
         #   client.channels.lookups.run(
         #     channel_id: "channelId",
-        #     name: "name"
+        #     name: "name",
+        #     language: "en",
+        #     region_code: "US"
         #   )
         #
         # @return [Peal::Types::LookupResult]

@@ -6,16 +6,19 @@ use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 use Peal\Core\Types\ArrayType;
 
+/**
+ * A page of the workspace's activity log, newest first.
+ */
 class ActivityPage extends JsonSerializableType
 {
     /**
-     * @var array<ActivityEvent> $items
+     * @var array<ActivityEvent> $items The page's events, newest first.
      */
     #[JsonProperty('items'), ArrayType([ActivityEvent::class])]
     public array $items;
 
     /**
-     * @var ?string $nextCursor
+     * @var ?string $nextCursor Pass it as `cursor` for the next page. Null on the last page.
      */
     #[JsonProperty('nextCursor')]
     public ?string $nextCursor;

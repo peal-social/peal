@@ -1,18 +1,25 @@
 pub use crate::prelude::*;
 
+/// What needs attention in one of a partner's customers' workspaces. A section is null where the credential may not read it, and answers zeros when there is nothing to attend.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct CustomerHealth {
+    /// The workspace's channels that need attention. Null for a key without `channel:read`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channels: Option<OverviewChannels>,
+    /// The partner's own id for its customer. Null when it gave none.
     #[serde(rename = "externalId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub external_id: Option<String>,
+    /// The workspace's id.
     #[serde(default)]
     pub id: String,
+    /// The workspace's inbox threads that wait for an answer. Null for a key without `engagement:read`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inbox: Option<OverviewInbox>,
+    /// The workspace's name.
     #[serde(default)]
     pub name: String,
+    /// The workspace's posts that need someone. Null for a key without `post:read`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub posts: Option<OverviewPosts>,
 }

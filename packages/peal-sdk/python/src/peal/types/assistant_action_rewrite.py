@@ -8,7 +8,10 @@ from .assistant_tone import AssistantTone
 
 
 class AssistantActionRewrite(UniversalBaseModel):
-    tone: AssistantTone
+    tone: AssistantTone = pydantic.Field()
+    """
+    The tone to rewrite the post in.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

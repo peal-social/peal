@@ -41,16 +41,25 @@ public final class ConnectSiteWithKey {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The key the member made for Peal: a DEV API key, or a Hashnode personal access token. 200 characters at most. Peal keeps it encrypted and never shows it again.
+     */
     @JsonProperty("apiKey")
     public String getApiKey() {
         return apiKey;
     }
 
+    /**
+     * @return The publishing platform: <code>devto</code> or <code>hashnode</code>.
+     */
     @JsonProperty("platform")
     public KeySitePlatform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return Hashnode: the address of the publication to publish to, such as blog.example.com. Left out, the only publication the token's member has.
+     */
     @JsonProperty("publication")
     public Optional<String> getPublication() {
         return publication;
@@ -86,12 +95,18 @@ public final class ConnectSiteWithKey {
     }
 
     public interface ApiKeyStage {
+        /**
+         * <p>The key the member made for Peal: a DEV API key, or a Hashnode personal access token. 200 characters at most. Peal keeps it encrypted and never shows it again.</p>
+         */
         PlatformStage apiKey(@NotNull String apiKey);
 
         Builder from(ConnectSiteWithKey other);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The publishing platform: <code>devto</code> or <code>hashnode</code>.</p>
+         */
         _FinalStage platform(@NotNull KeySitePlatform platform);
     }
 
@@ -102,6 +117,9 @@ public final class ConnectSiteWithKey {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Hashnode: the address of the publication to publish to, such as blog.example.com. Left out, the only publication the token's member has.</p>
+         */
         _FinalStage publication(Optional<String> publication);
 
         _FinalStage publication(String publication);
@@ -127,6 +145,10 @@ public final class ConnectSiteWithKey {
             return this;
         }
 
+        /**
+         * <p>The key the member made for Peal: a DEV API key, or a Hashnode personal access token. 200 characters at most. Peal keeps it encrypted and never shows it again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("apiKey")
         public PlatformStage apiKey(@NotNull String apiKey) {
@@ -134,6 +156,10 @@ public final class ConnectSiteWithKey {
             return this;
         }
 
+        /**
+         * <p>The publishing platform: <code>devto</code> or <code>hashnode</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public _FinalStage platform(@NotNull KeySitePlatform platform) {
@@ -141,12 +167,19 @@ public final class ConnectSiteWithKey {
             return this;
         }
 
+        /**
+         * <p>Hashnode: the address of the publication to publish to, such as blog.example.com. Left out, the only publication the token's member has.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage publication(String publication) {
             this.publication = Optional.ofNullable(publication);
             return this;
         }
 
+        /**
+         * <p>Hashnode: the address of the publication to publish to, such as blog.example.com. Left out, the only publication the token's member has.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "publication", nulls = Nulls.SKIP)
         public _FinalStage publication(Optional<String> publication) {

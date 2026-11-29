@@ -3,61 +3,66 @@
 namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
+use DateTime;
 use Peal\Core\Json\JsonProperty;
+use Peal\Core\Types\Date;
 
+/**
+ * One day of a dashboard: what the range's posts gained (a count can go down), the followers of the channels Peal had read by then, added up, and the views and reach the platforms counted for the accounts that day (a UTC day), null where none tells them.
+ */
 class DashboardDay extends JsonSerializableType
 {
     /**
-     * @var string $date
+     * @var DateTime $date The day, on the range's calendar.
      */
-    #[JsonProperty('date')]
-    public string $date;
+    #[JsonProperty('date'), Date(Date::TYPE_DATE)]
+    public DateTime $date;
 
     /**
-     * @var ?int $followers
+     * @var ?int $followers The followers of the channels Peal had read by then, added up; null where it had read none.
      */
     #[JsonProperty('followers')]
     public ?int $followers;
 
     /**
-     * @var int $likes
+     * @var int $likes The likes the range's posts gained that day; negative when more were taken back.
      */
     #[JsonProperty('likes')]
     public int $likes;
 
     /**
-     * @var int $quotes
+     * @var int $quotes The quotes the range's posts gained that day; negative when more were taken back.
      */
     #[JsonProperty('quotes')]
     public int $quotes;
 
     /**
-     * @var ?int $reach
+     * @var ?int $reach The reach the platforms counted for the accounts that UTC day; null where no platform tells it.
      */
     #[JsonProperty('reach')]
     public ?int $reach;
 
     /**
-     * @var int $replies
+     * @var int $replies The replies the range's posts gained that day; negative when more were taken back.
      */
     #[JsonProperty('replies')]
     public int $replies;
 
     /**
-     * @var int $reposts
+     * @var int $reposts The reposts the range's posts gained that day; negative when more were taken back.
      */
     #[JsonProperty('reposts')]
     public int $reposts;
 
     /**
-     * @var ?int $views
+     * @var ?int $views The views the platforms counted for the accounts that UTC day; null where no platform tells it.
      */
     #[JsonProperty('views')]
     public ?int $views;
 
     /**
      * @param array{
-     *   date: string,
+     *   date: DateTime,
      *   likes: int,
      *   quotes: int,
      *   replies: int,

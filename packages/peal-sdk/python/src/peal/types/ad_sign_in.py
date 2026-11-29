@@ -9,9 +9,18 @@ from ..core.serialization import FieldMetadata
 
 
 class AdSignIn(UniversalBaseModel):
+    """
+    A sign-in to an ad network, started: the network's page where the member allows Peal.
+    """
+
     authorization_url: typing_extensions.Annotated[
-        str, FieldMetadata(alias="authorizationUrl"), pydantic.Field(alias="authorizationUrl")
+        str,
+        FieldMetadata(alias="authorizationUrl"),
+        pydantic.Field(alias="authorizationUrl", description="The network's page to send the member's browser to."),
     ]
+    """
+    The network's page to send the member's browser to.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

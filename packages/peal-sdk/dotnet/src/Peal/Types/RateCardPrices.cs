@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// The prices, by currency: US dollars only.
+/// </summary>
 [Serializable]
 public record RateCardPrices : IJsonOnDeserialized
 {
@@ -11,6 +14,9 @@ public record RateCardPrices : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The prices in US dollars.
+    /// </summary>
     [JsonPropertyName("usd")]
     public required Prices Usd { get; set; }
 

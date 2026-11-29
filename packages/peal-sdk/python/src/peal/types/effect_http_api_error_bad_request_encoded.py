@@ -10,9 +10,18 @@ from .effect_http_api_error_bad_request_encoded_tag import EffectHttpApiErrorBad
 
 
 class EffectHttpApiErrorBadRequestEncoded(UniversalBaseModel):
+    """
+    BadRequest
+    """
+
     tag: typing_extensions.Annotated[
-        EffectHttpApiErrorBadRequestEncodedTag, FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
+        EffectHttpApiErrorBadRequestEncodedTag,
+        FieldMetadata(alias="_tag"),
+        pydantic.Field(alias="_tag", description="The kind of object, always `BadRequest`."),
     ]
+    """
+    The kind of object, always `BadRequest`.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What a field holds. `boolean`: a yes or no; `choice`: one of `values`; `integer`: a whole number; `media`: the id of a file of the workspace's library, one of `contentTypes` and at most `maxByteSize` bytes; `mentionList`: the accounts a text names, objects of a `name` and a `urn` as the field's lookup answers them; `text`: a text; `textList`: several texts.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FieldType {

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// How whoever created or scheduled a post reached Peal. `web`: the web app. `apiKey`: an API key of the workspace. `application`: an OAuth application acting for a member, such as the command line or an MCP client.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PostOriginVia {

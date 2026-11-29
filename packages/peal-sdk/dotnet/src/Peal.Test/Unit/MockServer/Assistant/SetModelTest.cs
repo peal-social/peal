@@ -24,7 +24,7 @@ public class SetModelTest : BaseMockServerTest
               "model": "model",
               "provider": "anthropic",
               "serverModel": true,
-              "updatedAt": "updatedAt"
+              "updatedAt": "2024-01-15T09:30:00.000Z"
             }
             """;
 
@@ -60,17 +60,18 @@ public class SetModelTest : BaseMockServerTest
     {
         const string requestJson = """
             {
-              "provider": "anthropic"
+              "model": "example-text-model",
+              "provider": "openai-compatible"
             }
             """;
 
         const string mockResponse = """
             {
               "capability": "text",
-              "model": "model",
-              "provider": "anthropic",
+              "model": "example-text-model",
+              "provider": "openai-compatible",
               "serverModel": true,
-              "updatedAt": "updatedAt"
+              "updatedAt": "2026-11-02T16:55:00.000Z"
             }
             """;
 
@@ -94,7 +95,8 @@ public class SetModelTest : BaseMockServerTest
             new AiCapabilityModelChange
             {
                 Capability = AiCapability.Text,
-                Provider = AiProvider.Anthropic,
+                Model = "example-text-model",
+                Provider = AiProvider.OpenaiCompatible,
             }
         );
         JsonAssert.AreEqual(response, mockResponse);

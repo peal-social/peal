@@ -16,6 +16,7 @@
     "./ai-providers": "./src/ai-providers.ts",
     "./billing-plans": "./src/billing-plans.ts",
     "./data-processing": "./src/data-processing.ts",
+    "./docs-link": "./src/docs-link.ts",
     "./errors": "./src/error-catalogue.ts",
     "./openapi-document": "./src/openapi-document.ts",
     "./path-spelling": "./src/path-spelling.ts",

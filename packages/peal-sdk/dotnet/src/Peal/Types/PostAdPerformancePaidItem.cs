@@ -11,12 +11,21 @@ public record PostAdPerformancePaidItem : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The ad account the ads are on.
+    /// </summary>
     [JsonPropertyName("account")]
     public required AdAccount Account { get; set; }
 
+    /// <summary>
+    /// How many of the account's ads promote the post.
+    /// </summary>
     [JsonPropertyName("ads")]
     public required int Ads { get; set; }
 
+    /// <summary>
+    /// What those ads did, in the account's currency.
+    /// </summary>
     [JsonPropertyName("totals")]
     public required PaidTotals Totals { get; set; }
 

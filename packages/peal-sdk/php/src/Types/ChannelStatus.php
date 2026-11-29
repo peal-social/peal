@@ -5,6 +5,9 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Exception;
 
+/**
+ * Whether a channel posts. `active`: posts go out. `refreshNeeded`: the platform no longer accepts the channel's token, and someone must reconnect the account. `disabled`: the workspace turned the channel off, and nothing goes out on it.
+ */
 class ChannelStatus extends JsonSerializableType
 {
     /**

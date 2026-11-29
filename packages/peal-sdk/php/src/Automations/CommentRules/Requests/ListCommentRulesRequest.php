@@ -8,17 +8,17 @@ use Peal\Types\CommentRuleStatus;
 class ListCommentRulesRequest extends JsonSerializableType
 {
     /**
-     * @var ?string $cursor
+     * @var ?string $cursor The `nextCursor` of the previous page, for the next one. Left out, the first page.
      */
     public ?string $cursor;
 
     /**
-     * @var ?string $limit
+     * @var ?string $limit How many comment rules to answer, from 1 to 100. 50 when left out.
      */
     public ?string $limit;
 
     /**
-     * @var ?value-of<CommentRuleStatus> $status
+     * @var ?value-of<CommentRuleStatus> $status Lists only the rules in this status.
      */
     public ?string $status;
 

@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -36,11 +37,11 @@ public final class Boost {
 
     private final long committed;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final String currency;
 
-    private final String endsAt;
+    private final OffsetDateTime endsAt;
 
     private final Optional<BoostFailureReason> failureReason;
 
@@ -56,13 +57,13 @@ public final class Boost {
 
     private final String postId;
 
-    private final String startsAt;
+    private final OffsetDateTime startsAt;
 
     private final BoostState state;
 
-    private final String stateAt;
+    private final OffsetDateTime stateAt;
 
-    private final String updatedAt;
+    private final OffsetDateTime updatedAt;
 
     private final Map<String, Object> additionalProperties;
 
@@ -73,9 +74,9 @@ public final class Boost {
             BoostBudget budget,
             String channelId,
             long committed,
-            String createdAt,
+            OffsetDateTime createdAt,
             String currency,
-            String endsAt,
+            OffsetDateTime endsAt,
             Optional<BoostFailureReason> failureReason,
             String id,
             Optional<String> networkCode,
@@ -83,10 +84,10 @@ public final class Boost {
             Optional<String> payer,
             BoostPlatform platform,
             String postId,
-            String startsAt,
+            OffsetDateTime startsAt,
             BoostState state,
-            String stateAt,
-            String updatedAt,
+            OffsetDateTime stateAt,
+            OffsetDateTime updatedAt,
             Map<String, Object> additionalProperties) {
         this.accountId = accountId;
         this.audience = audience;
@@ -111,16 +112,25 @@ public final class Boost {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the ad account the boost spends from.
+     */
     @JsonProperty("accountId")
     public String getAccountId() {
         return accountId;
     }
 
+    /**
+     * @return Who the boost is shown to.
+     */
     @JsonProperty("audience")
     public BoostAudience getAudience() {
         return audience;
     }
 
+    /**
+     * @return Who benefits from the ad; null when it was not given.
+     */
     @JsonIgnore
     public Optional<String> getBeneficiary() {
         if (beneficiary == null) {
@@ -129,42 +139,57 @@ public final class Boost {
         return beneficiary;
     }
 
+    /**
+     * @return The boost's budget.
+     */
     @JsonProperty("budget")
     public BoostBudget getBudget() {
         return budget;
     }
 
+    /**
+     * @return The id of the channel the post is boosted on.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
     /**
-     * @return An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.
+     * @return The most the boost can cost, in the account's currency's minor units, counted against the monthly ceiling. It only goes down: once stopped, to what the boost can have cost.
      */
     @JsonProperty("committed")
     public long getCommitted() {
         return committed;
     }
 
+    /**
+     * @return When the boost was asked for, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
     /**
-     * @return An ISO 4217 currency code, in capitals: <code>EUR</code>, <code>USD</code>.
+     * @return The budget's currency, the ad account's: an ISO 4217 code in capitals.
      */
     @JsonProperty("currency")
     public String getCurrency() {
         return currency;
     }
 
+    /**
+     * @return When the run ends, in UTC (ISO 8601).
+     */
     @JsonProperty("endsAt")
-    public String getEndsAt() {
+    public OffsetDateTime getEndsAt() {
         return endsAt;
     }
 
+    /**
+     * @return Why the boost failed; null unless <code>state</code> is <code>failed</code>.
+     */
     @JsonIgnore
     public Optional<BoostFailureReason> getFailureReason() {
         if (failureReason == null) {
@@ -173,11 +198,17 @@ public final class Boost {
         return failureReason;
     }
 
+    /**
+     * @return The boost's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The network's own code for its refusal; null otherwise.
+     */
     @JsonIgnore
     public Optional<String> getNetworkCode() {
         if (networkCode == null) {
@@ -186,11 +217,17 @@ public final class Boost {
         return networkCode;
     }
 
+    /**
+     * @return What the boost is for: <code>engagement</code>, more people reacting to the post. Others may join it.
+     */
     @JsonProperty("objective")
     public BoostObjective getObjective() {
         return objective;
     }
 
+    /**
+     * @return Who pays for the ad; null when it was not given.
+     */
     @JsonIgnore
     public Optional<String> getPayer() {
         if (payer == null) {
@@ -199,33 +236,51 @@ public final class Boost {
         return payer;
     }
 
+    /**
+     * @return Where the ad shows: <code>facebook</code> for a Facebook Page's post, <code>instagram</code> for an Instagram account's.
+     */
     @JsonProperty("platform")
     public BoostPlatform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return The id of the boosted post.
+     */
     @JsonProperty("postId")
     public String getPostId() {
         return postId;
     }
 
+    /**
+     * @return When the run starts, in UTC (ISO 8601).
+     */
     @JsonProperty("startsAt")
-    public String getStartsAt() {
+    public OffsetDateTime getStartsAt() {
         return startsAt;
     }
 
+    /**
+     * @return Where the boost stands.
+     */
     @JsonProperty("state")
     public BoostState getState() {
         return state;
     }
 
+    /**
+     * @return Since when the boost has been in its <code>state</code>, in UTC (ISO 8601).
+     */
     @JsonProperty("stateAt")
-    public String getStateAt() {
+    public OffsetDateTime getStateAt() {
         return stateAt;
     }
 
+    /**
+     * @return When the boost last changed, in UTC (ISO 8601).
+     */
     @JsonProperty("updatedAt")
-    public String getUpdatedAt() {
+    public OffsetDateTime getUpdatedAt() {
         return updatedAt;
     }
 
@@ -322,75 +377,117 @@ public final class Boost {
     }
 
     public interface AccountIdStage {
+        /**
+         * <p>The id of the ad account the boost spends from.</p>
+         */
         AudienceStage accountId(@NotNull String accountId);
 
         Builder from(Boost other);
     }
 
     public interface AudienceStage {
+        /**
+         * <p>Who the boost is shown to.</p>
+         */
         BudgetStage audience(@NotNull BoostAudience audience);
     }
 
     public interface BudgetStage {
+        /**
+         * <p>The boost's budget.</p>
+         */
         ChannelIdStage budget(@NotNull BoostBudget budget);
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the channel the post is boosted on.</p>
+         */
         CommittedStage channelId(@NotNull String channelId);
     }
 
     public interface CommittedStage {
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The most the boost can cost, in the account's currency's minor units, counted against the monthly ceiling. It only goes down: once stopped, to what the boost can have cost.</p>
          */
         CreatedAtStage committed(long committed);
     }
 
     public interface CreatedAtStage {
-        CurrencyStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the boost was asked for, in UTC (ISO 8601).</p>
+         */
+        CurrencyStage createdAt(@NotNull OffsetDateTime createdAt);
     }
 
     public interface CurrencyStage {
         /**
-         * <p>An ISO 4217 currency code, in capitals: <code>EUR</code>, <code>USD</code>.</p>
+         * <p>The budget's currency, the ad account's: an ISO 4217 code in capitals.</p>
          */
         EndsAtStage currency(@NotNull String currency);
     }
 
     public interface EndsAtStage {
-        IdStage endsAt(@NotNull String endsAt);
+        /**
+         * <p>When the run ends, in UTC (ISO 8601).</p>
+         */
+        IdStage endsAt(@NotNull OffsetDateTime endsAt);
     }
 
     public interface IdStage {
+        /**
+         * <p>The boost's id.</p>
+         */
         ObjectiveStage id(@NotNull String id);
     }
 
     public interface ObjectiveStage {
+        /**
+         * <p>What the boost is for: <code>engagement</code>, more people reacting to the post. Others may join it.</p>
+         */
         PlatformStage objective(@NotNull BoostObjective objective);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>Where the ad shows: <code>facebook</code> for a Facebook Page's post, <code>instagram</code> for an Instagram account's.</p>
+         */
         PostIdStage platform(@NotNull BoostPlatform platform);
     }
 
     public interface PostIdStage {
+        /**
+         * <p>The id of the boosted post.</p>
+         */
         StartsAtStage postId(@NotNull String postId);
     }
 
     public interface StartsAtStage {
-        StateStage startsAt(@NotNull String startsAt);
+        /**
+         * <p>When the run starts, in UTC (ISO 8601).</p>
+         */
+        StateStage startsAt(@NotNull OffsetDateTime startsAt);
     }
 
     public interface StateStage {
+        /**
+         * <p>Where the boost stands.</p>
+         */
         StateAtStage state(@NotNull BoostState state);
     }
 
     public interface StateAtStage {
-        UpdatedAtStage stateAt(@NotNull String stateAt);
+        /**
+         * <p>Since when the boost has been in its <code>state</code>, in UTC (ISO 8601).</p>
+         */
+        UpdatedAtStage stateAt(@NotNull OffsetDateTime stateAt);
     }
 
     public interface UpdatedAtStage {
-        _FinalStage updatedAt(@NotNull String updatedAt);
+        /**
+         * <p>When the boost last changed, in UTC (ISO 8601).</p>
+         */
+        _FinalStage updatedAt(@NotNull OffsetDateTime updatedAt);
     }
 
     public interface _FinalStage {
@@ -400,24 +497,36 @@ public final class Boost {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Who benefits from the ad; null when it was not given.</p>
+         */
         _FinalStage beneficiary(Optional<String> beneficiary);
 
         _FinalStage beneficiary(String beneficiary);
 
         _FinalStage beneficiary(Nullable<String> beneficiary);
 
+        /**
+         * <p>Why the boost failed; null unless <code>state</code> is <code>failed</code>.</p>
+         */
         _FinalStage failureReason(Optional<BoostFailureReason> failureReason);
 
         _FinalStage failureReason(BoostFailureReason failureReason);
 
         _FinalStage failureReason(Nullable<BoostFailureReason> failureReason);
 
+        /**
+         * <p>The network's own code for its refusal; null otherwise.</p>
+         */
         _FinalStage networkCode(Optional<String> networkCode);
 
         _FinalStage networkCode(String networkCode);
 
         _FinalStage networkCode(Nullable<String> networkCode);
 
+        /**
+         * <p>Who pays for the ad; null when it was not given.</p>
+         */
         _FinalStage payer(Optional<String> payer);
 
         _FinalStage payer(String payer);
@@ -454,11 +563,11 @@ public final class Boost {
 
         private long committed;
 
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String currency;
 
-        private String endsAt;
+        private OffsetDateTime endsAt;
 
         private String id;
 
@@ -468,13 +577,13 @@ public final class Boost {
 
         private String postId;
 
-        private String startsAt;
+        private OffsetDateTime startsAt;
 
         private BoostState state;
 
-        private String stateAt;
+        private OffsetDateTime stateAt;
 
-        private String updatedAt;
+        private OffsetDateTime updatedAt;
 
         private Optional<String> payer = Optional.empty();
 
@@ -513,6 +622,10 @@ public final class Boost {
             return this;
         }
 
+        /**
+         * <p>The id of the ad account the boost spends from.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("accountId")
         public AudienceStage accountId(@NotNull String accountId) {
@@ -520,6 +633,10 @@ public final class Boost {
             return this;
         }
 
+        /**
+         * <p>Who the boost is shown to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("audience")
         public BudgetStage audience(@NotNull BoostAudience audience) {
@@ -527,6 +644,10 @@ public final class Boost {
             return this;
         }
 
+        /**
+         * <p>The boost's budget.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("budget")
         public ChannelIdStage budget(@NotNull BoostBudget budget) {
@@ -534,6 +655,10 @@ public final class Boost {
             return this;
         }
 
+        /**
+         * <p>The id of the channel the post is boosted on.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public CommittedStage channelId(@NotNull String channelId) {
@@ -542,7 +667,7 @@ public final class Boost {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The most the boost can cost, in the account's currency's minor units, counted against the monthly ceiling. It only goes down: once stopped, to what the boost can have cost.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -552,15 +677,19 @@ public final class Boost {
             return this;
         }
 
+        /**
+         * <p>When the boost was asked for, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public CurrencyStage createdAt(@NotNull String createdAt) {
+        public CurrencyStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
         /**
-         * <p>An ISO 4217 currency code, in capitals: <code>EUR</code>, <code>USD</code>.</p>
+         * <p>The budget's currency, the ad account's: an ISO 4217 code in capitals.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -570,13 +699,21 @@ public final class Boost {
             return this;
         }
 
+        /**
+         * <p>When the run ends, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("endsAt")
-        public IdStage endsAt(@NotNull String endsAt) {
+        public IdStage endsAt(@NotNull OffsetDateTime endsAt) {
             this.endsAt = Objects.requireNonNull(endsAt, "endsAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The boost's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public ObjectiveStage id(@NotNull String id) {
@@ -584,6 +721,10 @@ public final class Boost {
             return this;
         }
 
+        /**
+         * <p>What the boost is for: <code>engagement</code>, more people reacting to the post. Others may join it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("objective")
         public PlatformStage objective(@NotNull BoostObjective objective) {
@@ -591,6 +732,10 @@ public final class Boost {
             return this;
         }
 
+        /**
+         * <p>Where the ad shows: <code>facebook</code> for a Facebook Page's post, <code>instagram</code> for an Instagram account's.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public PostIdStage platform(@NotNull BoostPlatform platform) {
@@ -598,6 +743,10 @@ public final class Boost {
             return this;
         }
 
+        /**
+         * <p>The id of the boosted post.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("postId")
         public StartsAtStage postId(@NotNull String postId) {
@@ -605,13 +754,21 @@ public final class Boost {
             return this;
         }
 
+        /**
+         * <p>When the run starts, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("startsAt")
-        public StateStage startsAt(@NotNull String startsAt) {
+        public StateStage startsAt(@NotNull OffsetDateTime startsAt) {
             this.startsAt = Objects.requireNonNull(startsAt, "startsAt must not be null");
             return this;
         }
 
+        /**
+         * <p>Where the boost stands.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("state")
         public StateAtStage state(@NotNull BoostState state) {
@@ -619,20 +776,32 @@ public final class Boost {
             return this;
         }
 
+        /**
+         * <p>Since when the boost has been in its <code>state</code>, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("stateAt")
-        public UpdatedAtStage stateAt(@NotNull String stateAt) {
+        public UpdatedAtStage stateAt(@NotNull OffsetDateTime stateAt) {
             this.stateAt = Objects.requireNonNull(stateAt, "stateAt must not be null");
             return this;
         }
 
+        /**
+         * <p>When the boost last changed, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("updatedAt")
-        public _FinalStage updatedAt(@NotNull String updatedAt) {
+        public _FinalStage updatedAt(@NotNull OffsetDateTime updatedAt) {
             this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>Who pays for the ad; null when it was not given.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage payer(Nullable<String> payer) {
             if (payer.isNull()) {
@@ -645,12 +814,19 @@ public final class Boost {
             return this;
         }
 
+        /**
+         * <p>Who pays for the ad; null when it was not given.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage payer(String payer) {
             this.payer = Optional.ofNullable(payer);
             return this;
         }
 
+        /**
+         * <p>Who pays for the ad; null when it was not given.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "payer", nulls = Nulls.SKIP)
         public _FinalStage payer(Optional<String> payer) {
@@ -658,6 +834,10 @@ public final class Boost {
             return this;
         }
 
+        /**
+         * <p>The network's own code for its refusal; null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage networkCode(Nullable<String> networkCode) {
             if (networkCode.isNull()) {
@@ -670,12 +850,19 @@ public final class Boost {
             return this;
         }
 
+        /**
+         * <p>The network's own code for its refusal; null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage networkCode(String networkCode) {
             this.networkCode = Optional.ofNullable(networkCode);
             return this;
         }
 
+        /**
+         * <p>The network's own code for its refusal; null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "networkCode", nulls = Nulls.SKIP)
         public _FinalStage networkCode(Optional<String> networkCode) {
@@ -683,6 +870,10 @@ public final class Boost {
             return this;
         }
 
+        /**
+         * <p>Why the boost failed; null unless <code>state</code> is <code>failed</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage failureReason(Nullable<BoostFailureReason> failureReason) {
             if (failureReason.isNull()) {
@@ -695,12 +886,19 @@ public final class Boost {
             return this;
         }
 
+        /**
+         * <p>Why the boost failed; null unless <code>state</code> is <code>failed</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage failureReason(BoostFailureReason failureReason) {
             this.failureReason = Optional.ofNullable(failureReason);
             return this;
         }
 
+        /**
+         * <p>Why the boost failed; null unless <code>state</code> is <code>failed</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "failureReason", nulls = Nulls.SKIP)
         public _FinalStage failureReason(Optional<BoostFailureReason> failureReason) {
@@ -708,6 +906,10 @@ public final class Boost {
             return this;
         }
 
+        /**
+         * <p>Who benefits from the ad; null when it was not given.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage beneficiary(Nullable<String> beneficiary) {
             if (beneficiary.isNull()) {
@@ -720,12 +922,19 @@ public final class Boost {
             return this;
         }
 
+        /**
+         * <p>Who benefits from the ad; null when it was not given.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage beneficiary(String beneficiary) {
             this.beneficiary = Optional.ofNullable(beneficiary);
             return this;
         }
 
+        /**
+         * <p>Who benefits from the ad; null when it was not given.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "beneficiary", nulls = Nulls.SKIP)
         public _FinalStage beneficiary(Optional<String> beneficiary) {

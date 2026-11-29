@@ -16,24 +16,24 @@ public class AttemptsTest : BaseMockServerTest
             [
               {
                 "attempt": 1,
-                "finishedAt": "finishedAt",
+                "finishedAt": "2024-01-15T09:30:00.000Z",
                 "part": 1,
                 "refusalCode": "refusalCode",
                 "result": "published",
-                "retryAt": "retryAt",
+                "retryAt": "2024-01-15T09:30:00.000Z",
                 "round": 1,
-                "startedAt": "startedAt",
+                "startedAt": "2024-01-15T09:30:00.000Z",
                 "targetId": "targetId"
               },
               {
                 "attempt": 1,
-                "finishedAt": "finishedAt",
+                "finishedAt": "2024-01-15T09:30:00.000Z",
                 "part": 1,
                 "refusalCode": "refusalCode",
                 "result": "published",
-                "retryAt": "retryAt",
+                "retryAt": "2024-01-15T09:30:00.000Z",
                 "round": 1,
-                "startedAt": "startedAt",
+                "startedAt": "2024-01-15T09:30:00.000Z",
                 "targetId": "targetId"
               }
             ]
@@ -66,14 +66,12 @@ public class AttemptsTest : BaseMockServerTest
             [
               {
                 "attempt": 1,
-                "finishedAt": "finishedAt",
-                "part": 1,
-                "refusalCode": "refusalCode",
+                "finishedAt": "2026-11-20T09:00:04.000Z",
+                "part": 0,
                 "result": "published",
-                "retryAt": "retryAt",
                 "round": 1,
-                "startedAt": "startedAt",
-                "targetId": "targetId"
+                "startedAt": "2026-11-20T09:00:01.000Z",
+                "targetId": "019a6d2e-4c1c-7b40-9f3e-2c0d5a8b3f21"
               }
             ]
             """;

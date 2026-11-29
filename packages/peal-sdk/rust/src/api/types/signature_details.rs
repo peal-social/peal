@@ -1,14 +1,19 @@
 pub use crate::prelude::*;
 
+/// A signature's name, text, scope and default, as a member writes them.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct SignatureDetails {
+    /// True to make it the default of its scope, instead of the one that was. Left out, it is no default.
     #[serde(rename = "isDefault")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_default: Option<bool>,
+    /// The signature's name: 60 characters at most, on one line, with no spaces at either end. No other signature of the workspace may have it, whatever its case.
     #[serde(default)]
     pub name: String,
+    /// What it is meant for. Left out, the whole workspace.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scope: Option<SignatureScope>,
+    /// The text it adds, 1 to 2000 characters, with no spaces at either end.
     #[serde(default)]
     pub text: String,
 }

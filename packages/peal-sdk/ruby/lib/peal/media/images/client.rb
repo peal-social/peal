@@ -39,7 +39,7 @@ module Peal
         # @example
         #   client.media.images.create(
         #     aspect: "square",
-        #     prompt: "prompt"
+        #     prompt: "A cup of coffee on a wooden counter, morning light."
         #   )
         #
         # @return [Peal::Types::Media]

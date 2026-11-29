@@ -9,13 +9,15 @@ import { errorEnvelope } from "./error-envelope.ts";
  */
 export const desiredDayHorizonDays = 400;
 
-/**
- * The day asked for the contract to end is further ahead than a
- * cancellation may ask (`desiredDayHorizonDays`).
- */
 export class DesiredDayTooFar extends Schema.TaggedError<DesiredDayTooFar>()(
   "DesiredDayTooFar",
-  { ...errorEnvelope, horizonDays: Schema.Int },
+  {
+    ...errorEnvelope,
+    horizonDays: Schema.Int.annotateKey({
+      description:
+        "How many days ahead a cancellation may ask its contract to end: 400.",
+    }),
+  },
   {
     description:
       "The day asked for the contract to end is more than 400 days ahead: give a nearer one, or none to end it as soon as the contract allows.",

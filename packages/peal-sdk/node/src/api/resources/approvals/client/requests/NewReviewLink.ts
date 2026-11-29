@@ -6,11 +6,15 @@ import * as Peal from "../../../../index.js";
  * @example
  *     {
  *         postId: "postId",
- *         access: "view"
+ *         access: "comment",
+ *         expiresInHours: 336
  *     }
  */
 export interface NewReviewLink {
+    /** The id of the post. */
     postId: string;
+    /** What whoever opens the link may do. An API key or an OAuth client may not make a link that approves. */
     access: Peal.ReviewLinkAccess;
+    /** How many hours the link works, from 1 to 2160 (90 days). 336 (14 days) when left out. */
     expiresInHours?: number;
 }
