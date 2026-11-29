@@ -77,7 +77,7 @@ const en = {
         headline: "News from the Peal team",
       },
       changelog: {
-        body: "Release notes for each version of Peal, on GitHub, with a link to every change.",
+        body: "What each release of Peal brings, with its notes on GitHub and an RSS feed.",
         headline: "Every release, as it ships",
       },
       cli: {
@@ -254,7 +254,7 @@ const fr: ChromeMessages = {
         headline: "Les nouvelles de l’équipe Peal",
       },
       changelog: {
-        body: "Les notes de chaque version de Peal, sur GitHub, avec un lien vers chaque changement.",
+        body: "Ce qu’apporte chaque version de Peal, avec ses notes sur GitHub et un flux RSS.",
         headline: "Chaque version, dès sa sortie",
       },
       cli: {

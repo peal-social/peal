@@ -9,6 +9,20 @@ import type { Locale } from "./locales.ts";
 
 const en = {
   ...chromeMessages("en"),
+  // The changelog (/changelog) and its RSS feed. {tag} is a release's
+  // name, such as v2026.11.29.
+  changelog: {
+    description:
+      "What's new in Peal: each release, what it brings and the pull requests it shipped.",
+    empty: "No entries yet.",
+    headline: "What's new in Peal.",
+    lead: "The team writes up what each release brings. Its notes on GitHub list every pull request it shipped.",
+    muted: "Each release, as it ships.",
+    releases: "All releases on GitHub",
+    rss: "RSS feed",
+    shipped: "Shipped in {tag}",
+    title: "Changelog",
+  },
   draft: {
     body: "This document is not in force yet. Text in square brackets is still to be written.",
     title: "Draft pending legal review",
@@ -635,6 +649,18 @@ export type Messages = typeof en;
 
 const fr: Messages = {
   ...chromeMessages("fr"),
+  changelog: {
+    description:
+      "Les nouveautés de Peal : chaque version, ce qu’elle apporte et les pull requests qu’elle a livrées.",
+    empty: "Aucune entrée pour l’instant.",
+    headline: "Les nouveautés de Peal.",
+    lead: "L’équipe décrit ce qu’apporte chaque version. Ses notes sur GitHub listent chaque pull request qu’elle a livrée.",
+    muted: "Chaque version, dès sa sortie.",
+    releases: "Toutes les versions sur GitHub",
+    rss: "Flux RSS",
+    shipped: "Livrée dans {tag}",
+    title: "Journal des modifications",
+  },
   draft: {
     body: "Ce document n’est pas encore en vigueur. Le texte entre crochets reste à rédiger.",
     title: "Projet en attente de relecture juridique",

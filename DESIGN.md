@@ -1708,6 +1708,8 @@ blocks and radius are the app's, and no colour is written there twice.
   app's, never redrawn.
 - **Consent notice.** As the site's, at the bottom right, with a **Cookie
   settings** row at the foot of every page.
+- **Changelog.** A plain link in the header leads to the site's changelog
+  page: the docs have no changelog of their own.
 
 ## Site
 
@@ -1871,6 +1873,17 @@ The marketing site is drawn on a blueprint: the same tokens as the app, on
   is a `muted` cell, and a section's plain lines follow its text behind
   a 2 px `brand` line, under a Geist Mono label. A table spreads 8 rem
   past the column on each side from 1152 px.
+- **Changelog page.** `/changelog` opens as the pricing page does, centred
+  over the pixel glow: the `// [history] Changelog \\` eyebrow, the
+  headline with its muted second sentence, a lead, then two links in
+  `brand-text` (the RSS feed, and every release on GitHub with a
+  chevron), and a rule under the band. Then a row per entry, newest
+  first, as the legal page's groups: its day in Geist Mono (12 px,
+  muted) and, once a release shipped it, the release's tag in Geist Mono
+  and `brand-text`, linking to it on GitHub, in the first third; its
+  title (24 px, 600, a link to its own anchor), its summary at the
+  lead's size, muted, then its text in the legal pages' typography, 44 rem
+  wide at most, in the other two. Stacked below 1024 px.
 - **Consent notice.** The one question the site, the docs and the blog
   ask a visitor: whether Peal may keep a cookie to follow their visits.
   It is peal-ui's `<peal-consent>`, the same on all three. A white card

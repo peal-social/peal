@@ -16,7 +16,6 @@ import {
   headerProps,
   launchPage,
   platformsPage,
-  repository,
   resourceRows,
   studioRows,
 } from "../src/lib/site/navigation";
@@ -49,6 +48,7 @@ const pageExists = (locale: Locale, link: string) => {
 
 const pages: PageLinks = {
   blog: "/blog",
+  changelog: "/changelog",
   home: "/",
   language: (locale) => (locale === "en" ? "/" : `/${locale}/`),
   legal: (document) => `/${document}`,
@@ -162,7 +162,7 @@ describe("the site's navigation", () => {
     expect(header.getStarted?.href).toBe("https://app.test/signup");
     expect(header.discord?.href).toBe(everything.discord);
     expect(header.github?.stars).toBe("1.2K");
-    expect(hrefs(header)).toContain(`${repository}/releases`);
+    expect(hrefs(header)).toContain(pages.changelog);
     expect(hrefs(header)).toContain("https://docs.test/developers/mcp");
   });
 

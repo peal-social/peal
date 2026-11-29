@@ -38,6 +38,7 @@ export const chrome = async (
     current,
     home: getRelativeLocaleUrl(locale),
     language: (code) => getRelativeLocaleUrl(code, path),
+    changelog: getRelativeLocaleUrl(locale, "changelog"),
     legal: (document) => getRelativeLocaleUrl(locale, document),
     locale,
     pricing: getRelativeLocaleUrl(locale, "pricing"),

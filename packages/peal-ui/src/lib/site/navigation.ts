@@ -29,8 +29,14 @@ import { statusApiOf } from "./status";
 // settings. Plain data, so each app builds them from its own environment
 // and the tests from settings of their own.
 
-/** Where a menu row leads: a docs page by its path, or a full URL. */
-type Target = { readonly docs: string } | { readonly url: string };
+/**
+ * Where a menu row leads: a docs page by its path, a page of peal.social
+ * by its name in PageLinks, or a full URL.
+ */
+type Target =
+  | { readonly docs: string }
+  | { readonly page: "changelog" }
+  | { readonly url: string };
 
 type LinkName = keyof ChromeMessages["nav"]["links"];
 
@@ -108,7 +114,7 @@ export const resourceRows: readonly Row[] = [
   {
     icon: "history",
     name: "changelog",
-    target: { url: `${repository}/releases` },
+    target: { page: "changelog" },
   },
   { icon: "server", name: "selfHosting", target: { docs: "self-hosting" } },
   {
@@ -136,6 +142,8 @@ export interface SiteSettings {
 
 export interface PageLinks {
   readonly blog: string;
+  /** The changelog, the site's page, in the page's language. */
+  readonly changelog: string;
   readonly home: string;
   /** The current page in a language, for the language links. */
   readonly language: (locale: Locale) => string;
@@ -146,19 +154,25 @@ export interface PageLinks {
   readonly current?: "pricing" | undefined;
 }
 
-const hrefOf = (target: Target, settings: SiteSettings) =>
-  "docs" in target ? settings.docs(target.docs) : target.url;
+const hrefOf = (target: Target, settings: SiteSettings, pages: PageLinks) => {
+  if ("docs" in target) {
+    return settings.docs(target.docs);
+  }
+
+  return "page" in target ? pages[target.page] : target.url;
+};
 
 const menuLinks = (
   rows: readonly Row[],
   t: ChromeMessages["nav"],
-  settings: SiteSettings
+  settings: SiteSettings,
+  pages: PageLinks
 ): SiteMenuLink[] => {
   // The rows a menu preview introduces have an intro; the others none.
   const intros: Partial<Record<LinkName, SiteMenuLink["intro"]>> = t.intros;
 
   return rows.flatMap((row) => {
-    const href = hrefOf(row.target, settings);
+    const href = hrefOf(row.target, settings, pages);
 
     return href === undefined
       ? []
@@ -206,12 +220,12 @@ const navItems = (
     {
       description: t.studio,
       label: "PealCreative",
-      links: menuLinks(studioRows, t, settings),
+      links: menuLinks(studioRows, t, settings, pages),
     },
     {
       description: t.developers,
       label: "PealAPI",
-      links: menuLinks(developerRows, t, settings),
+      links: menuLinks(developerRows, t, settings, pages),
     },
   ]);
 
@@ -286,7 +300,11 @@ const navItems = (
       groups: [
         {
           label: t.resourcesGroup,
-          links: [blog, ...menuLinks(resourceRows, t, settings), ...discord],
+          links: [
+            blog,
+            ...menuLinks(resourceRows, t, settings, pages),
+            ...discord,
+          ],
         },
       ],
       kind: "menu",
@@ -377,7 +395,7 @@ export const footerProps = (
 
   const titled = (rows: readonly Row[]) =>
     rows.flatMap((row) => {
-      const href = hrefOf(row.target, settings);
+      const href = hrefOf(row.target, settings, pages);
 
       return href === undefined
         ? []
@@ -408,7 +426,9 @@ export const footerProps = (
   const statusRow = resourceRows.find((row) => row.name === "status");
 
   const statusHref =
-    statusRow === undefined ? undefined : hrefOf(statusRow.target, settings);
+    statusRow === undefined
+      ? undefined
+      : hrefOf(statusRow.target, settings, pages);
 
   // Pricing, the legal page, which lists every legal document, then
   // Cookie settings, which opens the consent notice where the page

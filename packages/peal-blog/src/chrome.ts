@@ -57,6 +57,7 @@ export const chromeProps = ({
 
   const pages: PageLinks = {
     blog: blogPath(base, locale),
+    changelog: sitePage(settings, locale, "changelog"),
     home: sitePage(settings, locale),
     language: languageLink(base, translations),
     legal: (document) => sitePage(settings, locale, document),

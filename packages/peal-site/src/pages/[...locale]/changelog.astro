@@ -1,0 +1,153 @@
+---
+import type { GetStaticPaths } from "astro";
+import { getCollection, render } from "astro:content";
+import { getRelativeLocaleUrl } from "astro:i18n";
+import { PixelGlow } from "peal-ui/components/pixel-glow";
+import { Eyebrow } from "peal-ui/components/section-opener";
+
+import { loadShipped } from "../../changelog/load.ts";
+import { pageEntries, releasesHref, shippedIn } from "../../changelog/page.ts";
+import { localePaths, pageLocale } from "../../i18n/locales.ts";
+import { messages } from "../../i18n/messages.ts";
+import Base from "../../layouts/base.astro";
+
+// The changelog: an opening as the pricing page's, then a row per entry,
+// newest first, its day and release in the first third and its text in the
+// other two, as the legal page's groups (DESIGN.md, Site).
+
+export const getStaticPaths = (() => localePaths()) satisfies GetStaticPaths;
+
+const locale = pageLocale(Astro.currentLocale);
+
+const t = messages(locale).changelog;
+
+const shipped = loadShipped();
+
+const entries = await Promise.all(
+  pageEntries(await getCollection("changelog"), locale, shipped).map(
+    async (item) => {
+      const { Content } = await render(item.entry);
+
+      return { ...item, Content };
+    }
+  )
+);
+
+// The page's address ends with a slash (Astro's), the feed's with its file.
+const feed = `${getRelativeLocaleUrl(locale, "changelog")}rss.xml`;
+
+// lucide's chevron-right, as the legal page's Read.
+const chevron = "m9 18 6-6-6-6";
+---
+
+<Base description={t.description} path="changelog" title={`${t.title} · Peal`}>
+  <link
+    slot="head"
+    rel="alternate"
+    type="application/rss+xml"
+    title={`${t.title} · Peal`}
+    href={feed}
+  />
+  <div class="relative isolate mx-auto max-w-6xl overflow-hidden border-b">
+    <PixelGlow client:load />
+    <section
+      aria-labelledby="changelog-title"
+      class="mx-auto flex max-w-3xl flex-col items-center gap-5 px-6 pt-20 pb-16 text-center sm:pt-24"
+    >
+      <Eyebrow icon="history" label={t.title} />
+      <h1
+        id="changelog-title"
+        class="text-4xl leading-[1.05] font-semibold tracking-[-0.025em] sm:text-[56px]"
+      >
+        {t.headline}{" "}
+        <span class="text-muted-foreground">{t.muted}</span>
+      </h1>
+      <p class="text-muted-foreground max-w-[40rem] text-base sm:text-lg">
+        {t.lead}
+      </p>
+      <p class="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm font-medium">
+        <a href={feed} class="text-brand-text inline-flex items-center gap-1 hover:underline">
+          {t.rss}
+        </a>
+        <a
+          href={releasesHref(shipped)}
+          class="text-brand-text inline-flex items-center gap-1 hover:underline"
+        >
+          {t.releases}
+          <svg
+            aria-hidden="true"
+            class="size-4"
+            fill="none"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.75"
+            viewBox="0 0 24 24"
+          >
+            <path d={chevron} />
+          </svg>
+        </a>
+      </p>
+    </section>
+  </div>
+
+  <div class="mx-auto max-w-6xl pb-24">
+    {
+      entries.length === 0 && (
+        <p class="text-muted-foreground px-4 py-16 text-center text-sm sm:px-8">
+          {t.empty}
+        </p>
+      )
+    }
+    {
+      entries.map(({ Content, date, day, entry, release, slug }) => (
+        <article
+          id={slug}
+          aria-labelledby={`${slug}-title`}
+          class="grid scroll-mt-20 gap-4 border-b px-4 py-10 sm:px-8 lg:grid-cols-3 lg:gap-0 lg:px-0 lg:py-0"
+        >
+          <div class="flex flex-col gap-2 lg:p-8">
+            <time
+              datetime={date}
+              class="text-muted-foreground font-mono text-xs tabular-nums"
+            >
+              {day}
+            </time>
+            {release !== undefined && (
+              <a
+                href={release.href}
+                class="text-brand-text w-fit font-mono text-xs hover:underline"
+              >
+                {shippedIn(t.shipped, release.tag)}
+              </a>
+            )}
+          </div>
+          <div class="lg:col-span-2 lg:p-8">
+            <h2
+              id={`${slug}-title`}
+              class="text-2xl leading-tight font-semibold tracking-[-0.02em]"
+            >
+              <a href={`#${slug}`} class="hover:underline">
+                {entry.data.title}
+              </a>
+            </h2>
+            <p class="text-muted-foreground mt-2 text-base leading-relaxed">
+              {entry.data.summary}
+            </p>
+            {entry.data.image !== undefined && (
+              <img
+                src={entry.data.image}
+                alt={entry.data.title}
+                class="mt-6 w-full rounded-lg border"
+                loading="lazy"
+              />
+            )}
+            <div class="prose prose-neutral mt-6 max-w-[44rem]">
+              <Content />
+            </div>
+          </div>
+        </article>
+      ))
+    }
+  </div>
+</Base>

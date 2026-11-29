@@ -111,6 +111,14 @@ export default defineConfig({
   // One tab per reader, each a folder of docs/ (DESIGN.md, Docs): the
   // loose pages at the root are Get started.
   navigation: {
+    // The changelog is the site's page, which every copy of the docs links
+    // to: what Peal's releases bring is the same for a self-hosted Peal.
+    actions: [
+      {
+        href: "https://peal.social/changelog",
+        label: { en: "Changelog", fr: "Journal des modifications" },
+      },
+    ],
     // A section with pages of its own drills down, as the app's sidebar
     // does: its pages replace the list, under a link back.
     sidebar: { display: "page" },
