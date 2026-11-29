@@ -8,7 +8,7 @@ import * as Layer from "effect/Layer";
 import { type Actor, member } from "peal-domain-shared/Actor";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { follow } from "../src/ShortLinks/Follow.ts";
-import { issue } from "../src/ShortLinks/Issue.ts";
+import { create } from "../src/ShortLinks/Create.ts";
 import { servePeal } from "../src/Http.ts";
 import { pealInMemory } from "../src/PealLive.ts";
 import { headersFor } from "../src/Session.ts";
@@ -16,7 +16,7 @@ import { channel, code1, destination, post, target, ws } from "./fixtures.ts";
 import { base, eventually, human, ports } from "./support.ts";
 
 // Every route of the server on a real HTTP server, over fresh models in
-// memory per test; the test's own code reaches `issue` and `follow` through
+// memory per test; the test's own code reaches `create` and `follow` through
 // the same long-lived clients the routes use.
 const served = () => {
   const host = pealInMemory();
@@ -67,7 +67,7 @@ describe("the public API, in the contract's shapes", () => {
 
   it.live("lists the links with their clicks, and answers one with its days", () =>
     Effect.gen(function* () {
-      yield* issue({ channelId: channel, destinations: [destination], part: 0, postId: post, targetId: target, workspaceId: ws });
+      yield* create({ channelId: channel, destinations: [destination], part: 0, postId: post, targetId: target, workspaceId: ws });
       yield* follow(code1, human);
       const today = calendarDayOf(yield* DateTime.now);
       const list = yield* eventually(

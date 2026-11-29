@@ -10,53 +10,53 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ShortCode } from "./Link.id.ts";
 import { DisableLink, LinkDisabled } from "./DisableLink.command.ts";
 import { EnableLink, LinkEnabled } from "./EnableLink.command.ts";
-import { LinkIssued } from "./IssueLink.command.ts";
+import { LinkCreated } from "./CreateLink.command.ts";
 import { LinkNotFound } from "./LinkNotFound.rejection.ts";
 import { StaffOnly } from "peal-domain-shared/StaffOnly.rejection";
 
-const Issued = Schema.TaggedStruct("Issued", {
+const Created = Schema.TaggedStruct("Created", {
   workspaceId: WorkspaceId,
   channelId: ChannelId,
   postId: PostId,
   targetId: PostTargetId,
   part: Part,
   destination: Schema.String,
-  issuedAt: Schema.DateTimeUtc,
+  createdAt: Schema.DateTimeUtc,
   disabledAt: Schema.NullOr(Schema.DateTimeUtc),
 });
-type Issued = typeof Issued.Type;
+type Created = typeof Created.Type;
 
-export const LinkState = Schema.Union([Schema.TaggedStruct("Unissued", {}), Issued]);
+export const LinkState = Schema.Union([Schema.TaggedStruct("Absent", {}), Created]);
 export type LinkState = typeof LinkState.Type;
 
-// The staff member asking, and the issued link: the shared rule of both commands.
+// The staff member asking, and the created link: the shared rule of both commands.
 const staffOn = Effect.fn(function* (link: LinkState, code: ShortCode) {
   const actor = yield* CurrentActor;
   if (actor._tag !== "Staff") return yield* new StaffOnly();
-  if (link._tag !== "Issued") return yield* new LinkNotFound({ code });
+  if (link._tag !== "Created") return yield* new LinkNotFound({ code });
   return { link, by: actor.staffId };
 });
 
 // What the staff commands answer: the link as it stands after them.
 const standingOf = (s: LinkState) =>
-  s._tag === "Issued"
+  s._tag === "Created"
     ? { disabled: s.disabledAt !== null, disabledAt: s.disabledAt }
     : { disabled: false, disabledAt: null };
 
-const whileIssued = (s: LinkState, f: (issued: Issued) => Issued): LinkState =>
-  s._tag === "Issued" ? f(s) : s;
+const whileCreated = (s: LinkState, f: (created: Created) => Created): LinkState =>
+  s._tag === "Created" ? f(s) : s;
 
 /**
  * One short address, keyed by its code: what it leads to and whether staff
- * turned it off. `Issuance` issues it, with the part of the post it is in.
+ * turned it off. `Creation` creates it, with the part of the post it is in.
  */
 export class Link extends Domain.Aggregate(
   "Link",
   {
     id: ShortCode,
     state: LinkState,
-    initial: { _tag: "Unissued" },
-    events: [LinkIssued],
+    initial: { _tag: "Absent" },
+    events: [LinkCreated],
     commands: [DisableLink, EnableLink],
     keyOf: (command) => command.code,
     decide: {
@@ -70,19 +70,19 @@ export class Link extends Domain.Aggregate(
       }),
     },
     evolve: {
-      LinkIssued: (_, e, { at }) => ({
-        _tag: "Issued" as const,
+      LinkCreated: (_, e, { at }) => ({
+        _tag: "Created" as const,
         workspaceId: e.workspaceId,
         channelId: e.channelId,
         postId: e.postId,
         targetId: e.targetId,
         part: e.part,
         destination: e.destination,
-        issuedAt: at,
+        createdAt: at,
         disabledAt: null,
       }),
-      LinkDisabled: (s, _, { at }) => whileIssued(s, (l) => ({ ...l, disabledAt: at })),
-      LinkEnabled: (s) => whileIssued(s, (l) => ({ ...l, disabledAt: null })),
+      LinkDisabled: (s, _, { at }) => whileCreated(s, (l) => ({ ...l, disabledAt: at })),
+      LinkEnabled: (s) => whileCreated(s, (l) => ({ ...l, disabledAt: null })),
     },
     reply: {
       DisableLink: standingOf,

@@ -1,6 +1,6 @@
 [
   {
-    "name": "shortlinks_ChooseDefault_send",
+    "name": "short-links_ChooseDefault_send",
     "description": "Sets whether the workspace's new posts ask for short links unless they say otherwise. A post takes the default when it is made, so a change reaches only posts made after it. Needs organization:update, which owners and admins hold.",
     "annotations": {
       "readOnlyHint": false,
@@ -132,7 +132,7 @@
     }
   },
   {
-    "name": "shortlinks_Default_get",
+    "name": "short-links_Default_get",
     "description": "Get the current Default of a key. Whether the workspace's new posts ask for short links unless they say otherwise; null until the workspace first chooses, which reads as false. Needs post:read.",
     "annotations": {
       "readOnlyHint": true,
@@ -462,8 +462,8 @@
     }
   },
   {
-    "name": "shortlinks_Clicks_get",
-    "description": "Get the current Clicks of a key. One short link, where it leads and whether staff turned it off, with its counted visits by UTC day. Needs analytics:read in the link's workspace.",
+    "name": "short-links_Clicks_get",
+    "description": "Get the current Clicks of a key. One short link, where it leads and whether staff turned it off, with its clicks by UTC day. Needs analytics:read in the link's workspace.",
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
@@ -833,7 +833,7 @@
                     }
                   ]
                 },
-                "issuedAt": {
+                "createdAt": {
                   "anyOf": [
                     {
                       "type": "string"
@@ -862,7 +862,7 @@
                 "targetId",
                 "part",
                 "destination",
-                "issuedAt",
+                "createdAt",
                 "disabled",
                 "days"
               ],
@@ -881,8 +881,8 @@
     }
   },
   {
-    "name": "shortlinks_Report_ask",
-    "description": "Ask the Report query for a page of entries. Lists the caller's workspace's short links, newest first, those of one post (postId) or one channel (channelId), each with its counted visits from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today). Clicks from automated readers and prefetches are not counted, so the figure is approximate. Needs analytics:read.",
+    "name": "short-links_List_ask",
+    "description": "Ask the List query for a page of entries. Lists the caller's workspace's short links, newest first, those of one post (postId) or one channel (channelId), each with its clicks from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today). Clicks from automated readers and prefetches are not counted, so the figure is approximate. Needs analytics:read.",
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
@@ -1044,7 +1044,7 @@
               "destination": {
                 "type": "string"
               },
-              "issuedAt": {
+              "createdAt": {
                 "type": "string"
               },
               "disabled": {
@@ -1064,7 +1064,7 @@
               "targetId",
               "part",
               "destination",
-              "issuedAt",
+              "createdAt",
               "disabled",
               "clicks"
             ],
@@ -1091,7 +1091,7 @@
   },
   {
     "name": "audit-logs_List_ask",
-    "description": "Ask the List query for a page of entries. Lists the caller's workspace's audit logs, newest first: every command a member sent through the public API, the command line or MCP, who sent it, through which surface, the operation (`<api>.<Command>`), the ids it named, and how it ended (`succeeded` or the rejection that refused it). `operation` keeps one operation, `actor` what one member or one key did. Reads are not kept, and neither is anything a command carried. An audit log is kept 90 days. Needs audit-logs:read, which owners hold.",
+    "description": "Ask the List query for a page of entries. Lists the caller's workspace's audit logs, newest first: every command a member sent through the public API, the command line or MCP, who sent it, through which surface, the action (`<domain>.<command>`, `shortLinks.chooseDefault`), what it acted on, and how it ended (`success`, or `failure` with the rejection's tag as its `reason`). `action` keeps one action, `actor` what one member or one key did. Reads are not kept, and neither is anything a command carried. An audit log is kept 90 days. Needs audit-logs:read, which owners hold.",
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
@@ -1108,7 +1108,7 @@
               "type": "string",
               "maxLength": 128
             },
-            "operation": {
+            "action": {
               "type": "string",
               "maxLength": 200
             }
@@ -1235,13 +1235,27 @@
               "occurredAt": {
                 "type": "string"
               },
-              "operation": {
+              "action": {
                 "type": "string",
-                "pattern": "^[\\w.:/-]{1,200}$"
+                "pattern": "^[a-z][A-Za-z\\d]*(?:\\.[a-z][A-Za-z\\d]*)+$"
               },
-              "outcome": {
+              "result": {
                 "type": "string",
-                "pattern": "^[A-Za-z]\\w{0,99}$"
+                "enum": [
+                  "success",
+                  "failure"
+                ]
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z]\\w{0,99}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "surface": {
                 "type": "string",
@@ -1253,64 +1267,46 @@
                 ]
               },
               "actor": {
-                "anyOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "_tag": {
-                        "type": "string",
-                        "enum": [
-                          "user"
-                        ]
-                      },
-                      "userId": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      }
-                    },
-                    "required": [
-                      "_tag",
-                      "userId"
-                    ],
-                    "additionalProperties": true
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "_tag": {
-                        "type": "string",
-                        "enum": [
-                          "apiKey"
-                        ]
-                      },
-                      "apiKeyId": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "required": [
-                      "_tag",
-                      "apiKeyId"
-                    ],
-                    "additionalProperties": true
-                  }
-                ]
-              },
-              "objectIds": {
                 "type": "object",
-                "patternProperties": {
-                  "^[A-Za-z]\\w{0,63}$": {
+                "properties": {
+                  "type": {
                     "type": "string",
-                    "pattern": "^[\\w-]{1,128}$"
+                    "enum": [
+                      "user",
+                      "apiKey"
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
                   }
                 },
+                "required": [
+                  "type",
+                  "id"
+                ],
                 "additionalProperties": true
+              },
+              "targets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "pattern": "^[a-z][A-Za-z\\d]{0,63}$"
+                    },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[\\w-]{1,128}$"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "id"
+                  ],
+                  "additionalProperties": true
+                }
               },
               "requestId": {
                 "anyOf": [
@@ -1328,11 +1324,12 @@
               "workspaceId",
               "day",
               "occurredAt",
-              "operation",
-              "outcome",
+              "action",
+              "result",
+              "reason",
               "surface",
               "actor",
-              "objectIds",
+              "targets",
               "requestId"
             ],
             "additionalProperties": true

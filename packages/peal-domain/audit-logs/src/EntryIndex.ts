@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { EntryActor, ObjectIds, Operation, Outcome, Surface } from "./Entry.ts";
+import { Action, EntryActor, EntryResult, Reason, Surface, Targets } from "./Entry.ts";
 
 /** One audit log, as the index keeps it and the list answers it. */
 export const EntryRow = Schema.Struct({
@@ -16,11 +16,12 @@ export const EntryRow = Schema.Struct({
   /** The book it is on, so a book removed takes its rows. */
   day: Schema.String,
   occurredAt: Schema.DateTimeUtc,
-  operation: Operation,
-  outcome: Outcome,
+  action: Action,
+  result: EntryResult,
+  reason: Reason,
   surface: Surface,
   actor: EntryActor,
-  objectIds: ObjectIds,
+  targets: Targets,
   requestId: Schema.NullOr(Schema.String),
 });
 export type EntryRow = typeof EntryRow.Type;
@@ -40,7 +41,7 @@ export const parseCursor = Schema.decodeUnknownOption(PageCursor);
 export interface EntryFilter {
   /** A member's user id, or an API key's id. */
   readonly actorId: Option.Option<string>;
-  readonly operation: Option.Option<string>;
+  readonly action: Option.Option<string>;
 }
 
 /**
@@ -63,9 +64,6 @@ export class EntryIndex extends Context.Service<
     ) => Effect.Effect<Domain.Query.Page<EntryRow>>;
   }
 >()("Peal/EntryIndex") {}
-
-const actorIdOf = (row: EntryRow): string | null =>
-  row.actor._tag === "apiKey" ? row.actor.apiKeyId : row.actor.userId;
 
 const newestFirst = (a: EntryRow, b: EntryRow): number =>
   DateTime.toEpochMillis(b.occurredAt) - DateTime.toEpochMillis(a.occurredAt) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
@@ -93,8 +91,8 @@ export const memoryEntryIndex = () => {
           .filter(
             (row) =>
               row.workspaceId === workspaceId &&
-              Option.match(filter.actorId, { onNone: () => true, onSome: (id) => id === actorIdOf(row) }) &&
-              Option.match(filter.operation, { onNone: () => true, onSome: (op) => op === row.operation }),
+              Option.match(filter.actorId, { onNone: () => true, onSome: (id) => id === row.actor.id }) &&
+              Option.match(filter.action, { onNone: () => true, onSome: (action) => action === row.action }),
           )
           .sort(newestFirst)
           .filter(Option.match(page.after, { onNone: () => () => true, onSome: after }));

@@ -73,7 +73,7 @@
         "@effect/platform-bun": "4.1.5",
         "effect": "4.1.5",
         "peal-domain-audit-logs": "workspace:*",
-        "peal-domain-shortlinks": "workspace:*",
+        "peal-domain-short-links": "workspace:*",
       },
       "devDependencies": {
         "@effect/platform-node": "4.1.5",
@@ -157,8 +157,8 @@
         "vitest": "5.1.1",
       },
     },
-    "packages/peal-domain/shortlinks": {
-      "name": "peal-domain-shortlinks",
+    "packages/peal-domain/short-links": {
+      "name": "peal-domain-short-links",
       "dependencies": {
         "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/449ba5c",
         "effect": "4.1.5",
@@ -229,7 +229,7 @@
         "effect": "4.1.5",
         "peal-domain-audit-logs": "workspace:*",
         "peal-domain-shared": "workspace:*",
-        "peal-domain-shortlinks": "workspace:*",
+        "peal-domain-short-links": "workspace:*",
       },
       "devDependencies": {
         "@effect/platform-bun": "4.1.5",
@@ -308,7 +308,7 @@
         "peal-contract-next": "workspace:*",
         "peal-domain-audit-logs": "workspace:*",
         "peal-domain-shared": "workspace:*",
-        "peal-domain-shortlinks": "workspace:*",
+        "peal-domain-short-links": "workspace:*",
         "peal-mcp": "workspace:*",
       },
       "devDependencies": {
@@ -3346,7 +3346,7 @@
 
     "peal-domain-shared": ["peal-domain-shared@workspace:packages/peal-domain/shared"],
 
-    "peal-domain-shortlinks": ["peal-domain-shortlinks@workspace:packages/peal-domain/shortlinks"],
+    "peal-domain-short-links": ["peal-domain-short-links@workspace:packages/peal-domain/short-links"],
 
     "peal-e2e": ["peal-e2e@workspace:packages/peal-e2e"],
 

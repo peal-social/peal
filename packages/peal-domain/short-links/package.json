@@ -1,5 +1,5 @@
 {
-  "name": "peal-domain-shortlinks",
+  "name": "peal-domain-short-links",
   "private": true,
   "description": "The short links model and its stories.",
   "homepage": "https://peal.social",
@@ -8,7 +8,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git",
-    "directory": "packages/peal-domain/shortlinks"
+    "directory": "packages/peal-domain/short-links"
   },
   "type": "module",
   "sideEffects": false,

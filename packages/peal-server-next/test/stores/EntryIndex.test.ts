@@ -16,7 +16,7 @@ const implementations: ReadonlyArray<readonly [string, Layer.Layer<EntryIndex>, 
   ["drizzle", DrizzleEntryIndex(url).pipe(Layer.provide(Migrated)), databaseUrl !== ""],
 ];
 
-const everything = { actorId: Option.none(), operation: Option.none() };
+const everything = { actorId: Option.none(), action: Option.none() };
 const first = (take: number) => ({ after: Option.none(), take });
 
 const logOf = (workspaceId: WorkspaceId, id: string, at: string, over: Partial<EntryRow> = {}): EntryRow => ({
@@ -24,11 +24,12 @@ const logOf = (workspaceId: WorkspaceId, id: string, at: string, over: Partial<E
   workspaceId,
   day: `${workspaceId}.${at.slice(0, 10)}`,
   occurredAt: DateTime.makeUnsafe(at),
-  operation: "shortlinks.ChooseDefault",
-  outcome: "succeeded",
+  action: "shortLinks.chooseDefault",
+  result: "success",
+  reason: null,
   surface: "api",
-  actor: { _tag: "user", userId: UserId.make("user-1") },
-  objectIds: {},
+  actor: { type: "user", id: UserId.make("user-1") },
+  targets: [],
   requestId: null,
   ...over,
 });
@@ -41,14 +42,18 @@ for (const [name, store, available] of implementations) {
           const index = yield* EntryIndex;
           const ws = WorkspaceId.make(`ws-${unique()}`);
           const log = logOf(ws, `${ws}:1`, "2026-11-20T10:00:00.123Z", {
-            outcome: "MissingPermission",
+            result: "failure",
+            reason: "MissingPermission",
             surface: "mcp",
-            actor: { _tag: "apiKey", apiKeyId: "key-synthetic-1" },
-            objectIds: { postId: "0195f1a2-0000-7000-8000-000000000001" },
+            actor: { type: "apiKey", id: "key-synthetic-1" },
+            targets: [
+              { type: "workspace", id: ws },
+              { type: "post", id: "0195f1a2-0000-7000-8000-000000000001" },
+            ],
             requestId: "req-synthetic-1",
           });
           yield* index.insert([log]);
-          yield* index.insert([{ ...log, operation: "shortlinks.Other" }]);
+          yield* index.insert([{ ...log, action: "shortLinks.other" }]);
           const page = yield* index.page(ws, everything, first(10));
           assert.strictEqual(page.entries.length, 1);
           const [row] = page.entries;
@@ -59,20 +64,20 @@ for (const [name, store, available] of implementations) {
         }),
       );
 
-      it.effect("lists a workspace's audit logs only, newest first, by operation and by actor", () =>
+      it.effect("lists a workspace's audit logs only, newest first, by action and by actor", () =>
         Effect.gen(function* () {
           const index = yield* EntryIndex;
           const ws = WorkspaceId.make(`ws-${unique()}`);
           const other = WorkspaceId.make(`ws-${unique()}`);
           yield* index.insert([
             logOf(ws, `${ws}:1`, "2026-11-20T09:00:00Z"),
-            logOf(ws, `${ws}:2`, "2026-11-20T10:00:00Z", { operation: "shortlinks.Other", actor: { _tag: "apiKey", apiKeyId: "key-1" } }),
+            logOf(ws, `${ws}:2`, "2026-11-20T10:00:00Z", { action: "shortLinks.other", actor: { type: "apiKey", id: "key-1" } }),
             logOf(other, `${other}:1`, "2026-11-20T11:00:00Z"),
           ]);
           const all = yield* index.page(ws, everything, first(10));
           assert.deepStrictEqual(all.entries.map((row) => row.id), [`${ws}:2`, `${ws}:1`]);
-          const byOperation = yield* index.page(ws, { ...everything, operation: Option.some("shortlinks.Other") }, first(10));
-          assert.deepStrictEqual(byOperation.entries.map((row) => row.id), [`${ws}:2`]);
+          const byAction = yield* index.page(ws, { ...everything, action: Option.some("shortLinks.other") }, first(10));
+          assert.deepStrictEqual(byAction.entries.map((row) => row.id), [`${ws}:2`]);
           const byUser = yield* index.page(ws, { ...everything, actorId: Option.some("user-1") }, first(10));
           assert.deepStrictEqual(byUser.entries.map((row) => row.id), [`${ws}:1`]);
           const byKey = yield* index.page(ws, { ...everything, actorId: Option.some("key-1") }, first(10));

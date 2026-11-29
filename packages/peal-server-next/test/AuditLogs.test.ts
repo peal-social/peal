@@ -4,7 +4,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { type Actor, member } from "peal-domain-shared/Actor";
 import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { MemberApi as ShortLinksApi } from "peal-domain-shortlinks/MemberApi.api";
+import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
@@ -50,13 +50,13 @@ const throughApi = (actor: Actor, requestId: string, byDefault: boolean) =>
     ),
   );
 
-/** The same command through the Domain protocol, as `peal shortlinks` sends it. */
+/** The same command through the Domain protocol, as `peal short-links` sends it. */
 const throughRpc = (actor: Actor, requestId: string, byDefault: boolean) =>
   Effect.gen(function* () {
     const server = yield* HttpServer.HttpServer;
     const port = server.address._tag === "UnixPathAddress" ? 0 : server.address.port;
     const links = yield* ShortLinksApi.client.pipe(
-      Effect.provide(Domain.protocolHttp(`http://127.0.0.1:${port}${rpcPaths.shortlinks}`).pipe(Layer.provide(FetchHttpClient.layer))),
+      Effect.provide(Domain.protocolHttp(`http://127.0.0.1:${port}${rpcPaths["short-links"]}`).pipe(Layer.provide(FetchHttpClient.layer))),
     );
     return yield* links.ChooseDefault({ workspaceId: ws, byDefault }, { headers: forged(actor, requestId) });
   }).pipe(Effect.scoped);
@@ -101,7 +101,7 @@ const throughMcp = (actor: Actor, requestId: string, byDefault: boolean) =>
         jsonrpc: "2.0",
         id: 2,
         method: "tools/call",
-        params: { name: "shortlinks_ChooseDefault_send", arguments: { input: { workspaceId: ws, byDefault } } },
+        params: { name: "short-links_ChooseDefault_send", arguments: { input: { workspaceId: ws, byDefault } } },
       },
       { ...headers, ...session },
     );
@@ -123,17 +123,14 @@ describe("the audit logs, recorded where commands reach the model", () => {
 
       const { status, body } = yield* auditLogs(3);
       assert.strictEqual(status, 200);
-      const logs = (body.items as ReadonlyArray<Record<string, unknown>>).map(({ operation, outcome, surface, requestId, actor }) => ({
-        operation,
-        outcome,
-        surface,
-        requestId,
-        actor,
-      }));
+      const logs = (body.items as ReadonlyArray<Record<string, unknown>>).map(
+        ({ action, result, reason, surface, requestId, actor, targets }) => ({ action, result, reason, surface, requestId, actor, targets }),
+      );
+      const entry = { action: "shortLinks.chooseDefault", result: "success", reason: null, actor: { type: "user", id: "user-owner" }, targets: [{ type: "workspace", id: ws }] };
       assert.sameDeepMembers(logs, [
-        { operation: "shortlinks.ChooseDefault", outcome: "succeeded", surface: "api", requestId: "req-synthetic-api", actor: { _tag: "user", userId: "user-owner" } },
-        { operation: "shortlinks.ChooseDefault", outcome: "succeeded", surface: "rpc", requestId: "req-synthetic-rpc", actor: { _tag: "user", userId: "user-owner" } },
-        { operation: "shortlinks.ChooseDefault", outcome: "succeeded", surface: "mcp", requestId: "req-synthetic-mcp", actor: { _tag: "user", userId: "user-owner" } },
+        { ...entry, surface: "api", requestId: "req-synthetic-api" },
+        { ...entry, surface: "rpc", requestId: "req-synthetic-rpc" },
+        { ...entry, surface: "mcp", requestId: "req-synthetic-mcp" },
       ]);
     }).pipe(Effect.provide(served())),
   );
@@ -149,17 +146,17 @@ describe("the audit logs, recorded where commands reach the model", () => {
       const { body } = yield* auditLogs(2);
       const items = body.items as ReadonlyArray<Record<string, unknown>>;
       assert.deepStrictEqual(
-        items.map(({ outcome, requestId }) => ({ outcome, requestId })),
+        items.map(({ result, reason, requestId }) => ({ result, reason, requestId })),
         [
-          { outcome: "succeeded", requestId: "req-synthetic-ok" },
-          { outcome: "MissingPermission", requestId: "req-synthetic-refused" },
+          { result: "success", reason: null, requestId: "req-synthetic-ok" },
+          { result: "failure", reason: "MissingPermission", requestId: "req-synthetic-refused" },
         ],
       );
       // Reading the audit logs was not recorded, nor was any RecordEntry.
       yield* Effect.sleep("200 millis");
       const again = yield* json(HttpClientRequest.get("/api/v1/audit-logs").pipe(HttpClientRequest.setHeaders(headersFor(owner))));
       assert.strictEqual(again.body.items.length, 2);
-      assert.isTrue(items.every(({ operation }) => operation === "shortlinks.ChooseDefault"));
+      assert.isTrue(items.every(({ action }) => action === "shortLinks.chooseDefault"));
     }).pipe(Effect.provide(served())),
   );
 });

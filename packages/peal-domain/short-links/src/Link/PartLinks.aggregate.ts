@@ -1,13 +1,13 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { ShortCode } from "./Link.id.ts";
-import { LinkClaimed } from "./IssueLink.command.ts";
+import { LinkClaimed } from "./CreateLink.command.ts";
 import { PartLinksId } from "./PartLinks.id.ts";
 
 /**
  * The short links of one part of a post on one channel, by destination: one
  * per destination, so every run of an attempt sends the same text. Only
- * `Issuance` records on it.
+ * `Creation` records on it.
  */
 export class PartLinks extends Domain.Aggregate(
   "PartLinks",

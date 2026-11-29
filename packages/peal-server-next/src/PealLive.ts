@@ -3,10 +3,10 @@ import { type EntryIndex, MemoryEntryIndex } from "peal-domain-audit-logs/EntryI
 import { AuditLogs, AuditLogsHandlers } from "peal-domain-audit-logs/AuditLogs.model";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
 import { InternalApi as AuditLogsInternalApi } from "peal-domain-audit-logs/InternalApi.api";
-import { type LinkIndex, MemoryLinkIndex } from "peal-domain-shortlinks/Clicks/LinkIndex";
-import { ShortLinks, ShortLinksHandlers } from "peal-domain-shortlinks/ShortLinks.model";
-import { MemberApi as ShortLinksApi } from "peal-domain-shortlinks/MemberApi.api";
-import { InternalApi as ShortLinksInternalApi } from "peal-domain-shortlinks/InternalApi.api";
+import { type LinkIndex, MemoryLinkIndex } from "peal-domain-short-links/Clicks/LinkIndex";
+import { ShortLinks, ShortLinksHandlers } from "peal-domain-short-links/ShortLinks.model";
+import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
+import { InternalApi as ShortLinksInternalApi } from "peal-domain-short-links/InternalApi.api";
 import * as Layer from "effect/Layer";
 import { AuditedLive } from "./AuditLogs/AuditedLive.ts";
 import { SessionLive } from "./Session.ts";

@@ -6,13 +6,13 @@ import { peal } from "./Peal.ts";
 /** Every command of `peal`, by its path: the root, each domain, each leaf. */
 export const commandPaths: ReadonlyArray<ReadonlyArray<string>> = [
   [],
-  ["shortlinks"],
-  ["shortlinks", "choose-default"],
-  ["shortlinks", "report"],
-  ["shortlinks", "default"],
-  ["shortlinks", "default", "get"],
-  ["shortlinks", "clicks"],
-  ["shortlinks", "clicks", "get"],
+  ["short-links"],
+  ["short-links", "choose-default"],
+  ["short-links", "list"],
+  ["short-links", "default"],
+  ["short-links", "default", "get"],
+  ["short-links", "clicks"],
+  ["short-links", "clicks", "get"],
   ["audit-logs"],
   ["audit-logs", "list"],
 ];

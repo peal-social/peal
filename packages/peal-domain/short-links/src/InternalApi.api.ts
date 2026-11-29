@@ -2,15 +2,15 @@ import * as Domain from "@alchemy.run/domain";
 import { ShortLinks } from "./ShortLinks.model.ts";
 
 /**
- * What the server itself reaches, in process only: publishing issues links,
- * and the redirect route reads a code and counts its visits. None of it has
+ * What the server itself reaches, in process only: publishing creates links,
+ * and the redirect route reads a code and records its clicks. None of it has
  * middleware, so it must never be served over the network.
  */
 export class InternalApi extends Domain.Api(
-  "shortlinks-internal",
+  "short-links-internal",
   {
     model: ShortLinks,
-    commands: ["IssueLink", "CountVisit"],
+    commands: ["CreateLink", "RecordClick"],
     views: ["Redirect"],
     streams: [],
     queries: [],

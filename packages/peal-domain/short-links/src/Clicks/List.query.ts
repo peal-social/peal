@@ -11,23 +11,23 @@ import { Session } from "peal-domain-shared/Session.middleware";
 import { CalendarDay, instantOf } from "peal-domain-shared/CalendarDay";
 import { clickRangeOf, defaultClickRangeDays, maxClickRangeDays } from "./ClickRange.ts";
 import { InvalidClickRange } from "./InvalidClickRange.rejection.ts";
-import { LinkIndex, parseCursor, ReportRow } from "./LinkIndex.ts";
+import { LinkIndex, parseCursor, ListedLink } from "./LinkIndex.ts";
 import { LinkLedger } from "./LinkLedger.projection.ts";
 
-/** How many links a page of the report holds, unless `take` says otherwise, and at most. */
-export const defaultReportPageSize = 50;
-export const maxReportPageSize = 100;
+/** How many links a page of the list holds, unless `take` says otherwise, and at most. */
+export const defaultPageSize = 50;
+export const maxPageSize = 100;
 
-/** `after` is no cursor this report gave. */
+/** `after` is no cursor this list gave. */
 export class InvalidCursor extends Domain.Rejection(
   "InvalidCursor",
   {},
-  { httpApiStatus: 400, description: "The cursor is not one this report gave. Start again from the first page." },
+  { httpApiStatus: 400, description: "The cursor is not one this list gave. Start again from the first page." },
 ) {}
 
-/** A workspace's short links, newest first, with their counted visits over a range of UTC days. */
-export class Report extends Domain.Query(
-  "Report",
+/** A workspace's short links, newest first, with their clicks over a range of UTC days. */
+export class List extends Domain.Query(
+  "List",
   {
     input: {
       channelId: Schema.optionalKey(ChannelId),
@@ -35,19 +35,19 @@ export class Report extends Domain.Query(
       from: Schema.optionalKey(CalendarDay),
       to: Schema.optionalKey(CalendarDay),
     },
-    success: ReportRow,
+    success: ListedLink,
     paged: true,
     waitsFor: [LinkLedger],
     middleware: [Session],
     rejects: [MissingPermission, InvalidClickRange, InvalidCursor],
   },
   {
-    description: `Lists the caller's workspace's short links, newest first, those of one post (postId) or one channel (channelId), each with its counted visits from \`from\` to \`to\` (UTC days, both included, at most ${maxClickRangeDays}; by default the ${defaultClickRangeDays} days that end today). Clicks from automated readers and prefetches are not counted, so the figure is approximate. Needs analytics:read.`,
+    description: `Lists the caller's workspace's short links, newest first, those of one post (postId) or one channel (channelId), each with its clicks from \`from\` to \`to\` (UTC days, both included, at most ${maxClickRangeDays}; by default the ${defaultClickRangeDays} days that end today). Clicks from automated readers and prefetches are not counted, so the figure is approximate. Needs analytics:read.`,
   },
 ) {}
 
 /** A member with analytics:read reads their own workspace's links, and no other's. */
-export const ReportLive = Report.toLayer(
+export const ListLive = List.toLayer(
   Effect.gen(function* () {
     const index = yield* LinkIndex;
     return Effect.fn(function* (input, page) {
@@ -64,7 +64,7 @@ export const ReportLive = Report.toLayer(
       const after =
         page.after === undefined ? Option.none() : parseCursor(page.after);
       if (page.after !== undefined && Option.isNone(after)) return yield* new InvalidCursor();
-      return yield* index.report(
+      return yield* index.list(
         actor.workspaceId,
         {
           channelId: Option.fromUndefinedOr(input.channelId),
@@ -75,5 +75,5 @@ export const ReportLive = Report.toLayer(
       );
     });
   }),
-  { take: { default: defaultReportPageSize, max: maxReportPageSize } },
+  { take: { default: defaultPageSize, max: maxPageSize } },
 );

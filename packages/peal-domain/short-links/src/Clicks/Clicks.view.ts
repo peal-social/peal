@@ -11,19 +11,19 @@ import { MissingPermission } from "peal-domain-shared/MissingPermission.rejectio
 import { Session } from "peal-domain-shared/Session.middleware";
 import { Link } from "../Link/Link.aggregate.ts";
 import { LinkNotFound } from "../Link/LinkNotFound.rejection.ts";
-import { LinkDay } from "./LinkDay.aggregate.ts";
-import { linkDayOf } from "./LinkDay.id.ts";
+import { ClickDay } from "./ClickDay.aggregate.ts";
+import { splitClickDayId } from "./ClickDay.id.ts";
 
 /**
- * One short link as its workspace reads it: what it is and its counted
- * visits by UTC day, as long as they are kept.
+ * One short link as its workspace reads it: what it is and its clicks by
+ * UTC day, as long as they are kept.
  */
 export class Clicks extends Domain.View(
   "Clicks",
   {
-    from: [Link, LinkDay],
+    from: [Link, ClickDay],
     key: Link,
-    keyOf: { LinkDay: ({ source }) => Link.ref(linkDayOf(source.id).code) },
+    keyOf: { ClickDay: ({ source }) => Link.ref(splitClickDayId(source.id).code) },
     middleware: [Session],
     rejects: [MissingPermission, LinkNotFound],
     state: Schema.Struct({
@@ -33,9 +33,9 @@ export class Clicks extends Domain.View(
       targetId: Schema.NullOr(PostTargetId),
       part: Schema.NullOr(Part),
       destination: Schema.NullOr(Schema.String),
-      issuedAt: Schema.NullOr(Schema.DateTimeUtc),
+      createdAt: Schema.NullOr(Schema.DateTimeUtc),
       disabled: Schema.Boolean,
-      /** Counted visits by UTC day (`YYYY-MM-DD`). */
+      /** Clicks by UTC day (`YYYY-MM-DD`). */
       days: Schema.Record(Schema.String, Schema.Int),
     }),
     initial: {
@@ -45,12 +45,12 @@ export class Clicks extends Domain.View(
       targetId: null,
       part: null,
       destination: null,
-      issuedAt: null,
+      createdAt: null,
       disabled: false,
       days: {},
     },
     evolve: {
-      LinkIssued: (v, e, { at }) => ({
+      LinkCreated: (v, e, { at }) => ({
         ...v,
         workspaceId: e.workspaceId,
         channelId: e.channelId,
@@ -58,19 +58,19 @@ export class Clicks extends Domain.View(
         targetId: e.targetId,
         part: e.part,
         destination: e.destination,
-        issuedAt: at,
+        createdAt: at,
       }),
       LinkDisabled: (v) => ({ ...v, disabled: true }),
       LinkEnabled: (v) => ({ ...v, disabled: false }),
-      VisitCounted: (v, e, { source }) => ({
+      LinkClicked: (v, e, { source }) => ({
         ...v,
-        days: { ...v.days, [linkDayOf(source.id).day]: e.clicksAfter },
+        days: { ...v.days, [splitClickDayId(source.id).day]: e.dayClicks },
       }),
     },
   },
   {
     description:
-      "One short link, where it leads and whether staff turned it off, with its counted visits by UTC day. Needs analytics:read in the link's workspace.",
+      "One short link, where it leads and whether staff turned it off, with its clicks by UTC day. Needs analytics:read in the link's workspace.",
   },
 ) {}
 

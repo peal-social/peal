@@ -1,26 +1,26 @@
 import * as Domain from "@alchemy.run/domain";
-import { CodeTaken, IssueLink, LinkClaimed, LinkIssued } from "./IssueLink.command.ts";
+import { CodeTaken, CreateLink, LinkClaimed, LinkCreated } from "./CreateLink.command.ts";
 import { PartLinks } from "./PartLinks.aggregate.ts";
 import { partLinksId } from "./PartLinks.id.ts";
 import { Link } from "./Link.aggregate.ts";
 
 /**
- * Issue a short link and claim it for its part together. A part that has a
+ * Create a short link and claim it for its part together. A part that has a
  * code for the destination already records nothing; a code another link
  * holds is refused, so the caller draws again. Both instances commit, or
  * neither does.
  */
-export class Issuance extends Domain.Decision(IssueLink, {
+export class Creation extends Domain.Decision(CreateLink, {
   reads: { link: Link, part: PartLinks },
   keyOf: (cmd) => ({ link: cmd.code, part: partLinksId(cmd.targetId, cmd.part) }),
   decide: ({ link, part }, cmd) =>
     part.state.codes[cmd.destination] !== undefined
       ? []
-      : link.state._tag === "Issued"
+      : link.state._tag === "Created"
         ? new CodeTaken({ code: cmd.code })
         : [
             link.record(
-              new LinkIssued({
+              new LinkCreated({
                 workspaceId: cmd.workspaceId,
                 channelId: cmd.channelId,
                 postId: cmd.postId,

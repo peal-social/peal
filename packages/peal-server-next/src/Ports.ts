@@ -7,7 +7,7 @@ import { RandomShortCodes } from "./ShortLinks/ShortCodes.ts";
 import { ShortLinkBase } from "./ShortLinks/ShortLinkBase.ts";
 
 /**
- * What the shortlinks use cases need besides the models. The other contexts'
+ * What the short-links use cases need besides the models. The other contexts'
  * answers are open (every part live, every workspace in good standing), as
  * the server's tests take them today; the base comes from `SHORT_LINK_BASE`.
  */

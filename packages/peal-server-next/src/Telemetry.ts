@@ -34,7 +34,7 @@ export const ProcessTelemetry: Layer.Layer<never> = Layer.effectContext(
  * (`/l/{code}`) is a visitor's: its server span would record their
  * browser and address (`user_agent.original`, `client.address`), which the
  * short links never keep. Its visit is counted by the model, in its
- * `CountVisit` spans and metrics, which hold nothing of the visitor.
+ * `RecordClick` spans and metrics, which hold nothing of the visitor.
  */
 export const isUntraced = (url: string): boolean => url.startsWith("/l/");
 

@@ -1,5 +1,5 @@
 /**
- * Drives the deployed stack over HTTP and checks every answer: issue links,
+ * Drives the deployed stack over HTTP and checks every answer: create links,
  * follow them as a browser and as a crawler, read the clicks and the report,
  * change the default with and without the permission, turn a link off and
  * on as staff. `bun scripts/drive.ts [url]`, default http://localhost:8080.
@@ -64,16 +64,16 @@ const eventually = async <A>(read: () => Promise<A>, done: (a: A) => boolean, tr
 
 const today = new Date().toISOString().slice(0, 10);
 const destinations = ["https://example.com/article", "https://example.org/other"];
-const issueBody = { workspaceId, channelId: "ch-1", postId: "post-1", targetId: `target-${run}`, part: 0, destinations };
+const createBody = { workspaceId, channelId: "ch-1", postId: "post-1", targetId: `target-${run}`, part: 0, destinations };
 
-// Issue, and issue again: the same addresses.
-const issued = await call("POST", "/test/issue", {}, issueBody);
-check("issue answers two short addresses", issued.status === 200 && issued.json.addresses.length === 2, issued);
-const [first, second] = issued.json.addresses as [string, string];
+// Create, and create again: the same addresses.
+const created = await call("POST", "/test/create", {}, createBody);
+check("create answers two short addresses", created.status === 200 && created.json.addresses.length === 2, created);
+const [first, second] = created.json.addresses as [string, string];
 const code = first.slice(first.lastIndexOf("/") + 1);
-const again = await call("POST", "/test/issue", {}, issueBody);
-check("issuing again answers the same addresses", JSON.stringify(again.json?.addresses) === JSON.stringify(issued.json.addresses), again);
-check("each destination has its own code", first !== second, issued.json);
+const again = await call("POST", "/test/create", {}, createBody);
+check("issuing again answers the same addresses", JSON.stringify(again.json?.addresses) === JSON.stringify(created.json.addresses), again);
+check("each destination has its own code", first !== second, created.json);
 
 // Follow as a browser and as a crawler: both redirected, one counted.
 const human = await call("GET", `/l/${code}`, browser);
@@ -129,10 +129,10 @@ console.log(`     the projection reached the audit logs after ${Date.now() - log
 check(
   "the audit logs keep both settings changes, newest first",
   log.status === 200 &&
-    log.json.items[0]?.operation === "shortlinks.ChooseDefault" &&
-    log.json.items[0]?.outcome === "succeeded" &&
+    log.json.items[0]?.action === "short-links.ChooseDefault" &&
+    log.json.items[0]?.result === "succeeded" &&
     log.json.items[0]?.surface === "api" &&
-    log.json.items[1]?.outcome === "MissingPermission",
+    log.json.items[1]?.result === "MissingPermission",
   log.json,
 );
 check("the audit log names who did it", log.json?.items?.[0]?.actor?.userId === "user-admin", log.json?.items?.[0]?.actor);
@@ -143,12 +143,12 @@ check(
 );
 
 // Staff turn the link off, then on again.
-const memberTries = await call("POST", "/staff/shortlinks/DisableLink", admin, { input: { code } });
+const memberTries = await call("POST", "/staff/short-links/DisableLink", admin, { input: { code } });
 check("a member may not turn a link off", memberTries.status === 403 && memberTries.json?._tag === "StaffOnly", memberTries);
-const off = await call("POST", "/staff/shortlinks/DisableLink", staff, { input: { code }, consistency: "strong" });
+const off = await call("POST", "/staff/short-links/DisableLink", staff, { input: { code }, consistency: "strong" });
 check("staff turn it off", off.status === 200, off);
 check("a link turned off is 410", (await call("GET", `/l/${code}`, browser)).status === 410);
-const on = await call("POST", "/staff/shortlinks/EnableLink", staff, { input: { code }, consistency: "strong" });
+const on = await call("POST", "/staff/short-links/EnableLink", staff, { input: { code }, consistency: "strong" });
 check("staff turn it on again", on.status === 200, on);
 check("it redirects again", (await call("GET", `/l/${code}`, browser)).status === 302);
 const back = await eventually(

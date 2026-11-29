@@ -5,8 +5,8 @@ import { EntryActor, Surface } from "peal-domain-audit-logs/Entry";
 import * as AuditLogList from "peal-domain-audit-logs/List.query";
 import { retentionDays } from "peal-domain-audit-logs/Retention";
 import { UserId } from "peal-domain-shared/User.id";
-import * as ClickRange from "peal-domain-shortlinks/Clicks/ClickRange";
-import * as ShortLinkReport from "peal-domain-shortlinks/Clicks/Report.query";
+import * as ClickRange from "peal-domain-short-links/Clicks/ClickRange";
+import * as ShortLinkList from "peal-domain-short-links/Clicks/List.query";
 import * as Schema from "effect/Schema";
 
 // peal-contract-next depends on no model, so what it promises repeats what
@@ -20,8 +20,8 @@ describe("the contract keeps the models' promises", () => {
       defaultClickRangeDays: ShortLinks.defaultClickRangeDays,
       maxClickRangeDays: ShortLinks.maxClickRangeDays,
     }).toStrictEqual({
-      defaultShortLinkPageSize: ShortLinkReport.defaultReportPageSize,
-      maxShortLinkPageSize: ShortLinkReport.maxReportPageSize,
+      defaultShortLinkPageSize: ShortLinkList.defaultPageSize,
+      maxShortLinkPageSize: ShortLinkList.maxPageSize,
       defaultClickRangeDays: ClickRange.defaultClickRangeDays,
       maxClickRangeDays: ClickRange.maxClickRangeDays,
     });
@@ -33,13 +33,13 @@ describe("the contract keeps the models' promises", () => {
       maxAuditLogPageSize: AuditLogs.maxAuditLogPageSize,
       auditLogRetentionDays: AuditLogs.auditLogRetentionDays,
       maxActorFilterLength: AuditLogs.maxActorFilterLength,
-      maxOperationFilterLength: AuditLogs.maxOperationFilterLength,
+      maxActionFilterLength: AuditLogs.maxActionFilterLength,
     }).toStrictEqual({
       defaultAuditLogPageSize: AuditLogList.defaultPageSize,
       maxAuditLogPageSize: AuditLogList.maxPageSize,
       auditLogRetentionDays: retentionDays,
       maxActorFilterLength: AuditLogList.maxActorFilterLength,
-      maxOperationFilterLength: AuditLogList.maxOperationFilterLength,
+      maxActionFilterLength: AuditLogList.maxActionFilterLength,
     });
   });
 
@@ -49,9 +49,8 @@ describe("the contract keeps the models' promises", () => {
 
   it("an audit log's actors: each the model records is one the contract answers", () => {
     const actors: ReadonlyArray<EntryActor> = [
-      { _tag: "user", userId: UserId.make("user-synthetic-1") },
-      { _tag: "user", userId: null },
-      { _tag: "apiKey", apiKeyId: "key-synthetic-1" },
+      { type: "user", id: UserId.make("user-synthetic-1") },
+      { type: "apiKey", id: "key-synthetic-1" },
     ];
     for (const actor of actors) {
       const encoded = Schema.encodeSync(EntryActor)(actor);

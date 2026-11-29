@@ -2,10 +2,10 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
-import { isCountedVisit, type VisitRequest } from "peal-domain-shortlinks/CountedVisit";
-import { locationOf } from "peal-domain-shortlinks/Destination";
-import { InternalApi as ShortLinksInternalApi } from "peal-domain-shortlinks/InternalApi.api";
-import { isShortCode } from "peal-domain-shortlinks/Link/Link.id";
+import { isCountedVisit, type VisitRequest } from "peal-domain-short-links/CountedVisit";
+import { locationOf } from "peal-domain-short-links/Destination";
+import { InternalApi as ShortLinksInternalApi } from "peal-domain-short-links/InternalApi.api";
+import { isShortCode } from "peal-domain-short-links/Link/Link.id";
 import { LinkStanding } from "./LinkStanding.ts";
 
 /** What following a code comes to. */
@@ -37,7 +37,7 @@ export const follow = Effect.fn("ShortLinks.follow")(function* (code: string, vi
   if (link._tag === "Disabled" || !(yield* standing.isWorkspaceActive(link.workspaceId))) return disabled;
 
   if (isCountedVisit(visit)) {
-    yield* api.CountVisit({ code, day: calendarDayOf(yield* DateTime.now) }).pipe(
+    yield* api.RecordClick({ code, day: calendarDayOf(yield* DateTime.now) }).pipe(
       Effect.catchCause((cause) => Effect.logWarning("Could not count a short link's visit", cause)),
     );
   }

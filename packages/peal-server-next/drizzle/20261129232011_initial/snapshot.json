@@ -2,7 +2,7 @@
   "type": "base",
   "version": "9",
   "dialect": "postgres",
-  "id": "0ac893e4-05ea-4925-8f90-c8a20877b879",
+  "id": "12dbdba7-11c3-429c-9520-1e52bbfbea4d",
   "prevIds": [
     "00000000-0000-0000-0000-000000000000"
   ],
@@ -11,12 +11,12 @@
       "statementType": "create_schema",
       "statementTarget": [
         "schema",
-        "shortlinks"
+        "short_links"
       ],
       "writes": [
-        "s|sch|shortlinks",
-        "n|sch|shortlinks",
-        "e|sch|shortlinks"
+        "s|sch|short_links",
+        "n|sch|short_links",
+        "e|sch|short_links"
       ]
     },
     {
@@ -35,38 +35,38 @@
       "statementType": "create_table",
       "statementTarget": [
         "table",
-        "shortlinks",
+        "short_links",
         "clicks"
       ],
       "writes": [
-        "s|tbl|shortlinks.clicks",
-        "n|tbl|shortlinks.clicks",
-        "e|tbl|shortlinks.clicks",
-        "n|rel|shortlinks.clicks",
-        "n|type|shortlinks.clicks",
-        "n|rel|shortlinks.clicks_pkey"
+        "s|tbl|short_links.clicks",
+        "n|tbl|short_links.clicks",
+        "e|tbl|short_links.clicks",
+        "n|rel|short_links.clicks",
+        "n|type|short_links.clicks",
+        "n|rel|short_links.clicks_pkey"
       ],
       "reads": [
-        "n|sch|shortlinks"
+        "n|sch|short_links"
       ]
     },
     {
       "statementType": "create_table",
       "statementTarget": [
         "table",
-        "shortlinks",
+        "short_links",
         "links"
       ],
       "writes": [
-        "s|tbl|shortlinks.links",
-        "n|tbl|shortlinks.links",
-        "e|tbl|shortlinks.links",
-        "n|rel|shortlinks.links",
-        "n|type|shortlinks.links",
-        "n|rel|shortlinks.links_pkey"
+        "s|tbl|short_links.links",
+        "n|tbl|short_links.links",
+        "e|tbl|short_links.links",
+        "n|rel|short_links.links",
+        "n|type|short_links.links",
+        "n|rel|short_links.links_pkey"
       ],
       "reads": [
-        "n|sch|shortlinks"
+        "n|sch|short_links"
       ]
     },
     {
@@ -92,62 +92,62 @@
       "statementType": "create_index",
       "statementTarget": [
         "index",
-        "shortlinks",
+        "short_links",
         "links",
         "links_workspace_newest"
       ],
       "writes": [
-        "s|idx|shortlinks.links_workspace_newest",
-        "n|idx|shortlinks.links_workspace_newest",
-        "e|idx|shortlinks.links_workspace_newest",
-        "n|rel|shortlinks.links_workspace_newest"
+        "s|idx|short_links.links_workspace_newest",
+        "n|idx|short_links.links_workspace_newest",
+        "e|idx|short_links.links_workspace_newest",
+        "n|rel|short_links.links_workspace_newest"
       ],
       "reads": [
-        "n|tbl|shortlinks.links",
-        "n|sch|shortlinks",
-        "n|col|shortlinks.links.workspace_id",
-        "n|col|shortlinks.links.issued_at",
-        "n|col|shortlinks.links.code"
+        "n|tbl|short_links.links",
+        "n|sch|short_links",
+        "n|col|short_links.links.workspace_id",
+        "n|col|short_links.links.created_at",
+        "n|col|short_links.links.code"
       ]
     },
     {
       "statementType": "create_index",
       "statementTarget": [
         "index",
-        "shortlinks",
+        "short_links",
         "links",
         "links_post_id"
       ],
       "writes": [
-        "s|idx|shortlinks.links_post_id",
-        "n|idx|shortlinks.links_post_id",
-        "e|idx|shortlinks.links_post_id",
-        "n|rel|shortlinks.links_post_id"
+        "s|idx|short_links.links_post_id",
+        "n|idx|short_links.links_post_id",
+        "e|idx|short_links.links_post_id",
+        "n|rel|short_links.links_post_id"
       ],
       "reads": [
-        "n|tbl|shortlinks.links",
-        "n|sch|shortlinks",
-        "n|col|shortlinks.links.post_id"
+        "n|tbl|short_links.links",
+        "n|sch|short_links",
+        "n|col|short_links.links.post_id"
       ]
     },
     {
       "statementType": "create_index",
       "statementTarget": [
         "index",
-        "shortlinks",
+        "short_links",
         "links",
         "links_channel_id"
       ],
       "writes": [
-        "s|idx|shortlinks.links_channel_id",
-        "n|idx|shortlinks.links_channel_id",
-        "e|idx|shortlinks.links_channel_id",
-        "n|rel|shortlinks.links_channel_id"
+        "s|idx|short_links.links_channel_id",
+        "n|idx|short_links.links_channel_id",
+        "e|idx|short_links.links_channel_id",
+        "n|rel|short_links.links_channel_id"
       ],
       "reads": [
-        "n|tbl|shortlinks.links",
-        "n|sch|shortlinks",
-        "n|col|shortlinks.links.channel_id"
+        "n|tbl|short_links.links",
+        "n|sch|short_links",
+        "n|col|short_links.links.channel_id"
       ]
     },
     {
@@ -178,19 +178,40 @@
         "index",
         "audit_logs",
         "logs",
-        "logs_workspace_operation"
+        "logs_workspace_action"
       ],
       "writes": [
-        "s|idx|audit_logs.logs_workspace_operation",
-        "n|idx|audit_logs.logs_workspace_operation",
-        "e|idx|audit_logs.logs_workspace_operation",
-        "n|rel|audit_logs.logs_workspace_operation"
+        "s|idx|audit_logs.logs_workspace_action",
+        "n|idx|audit_logs.logs_workspace_action",
+        "e|idx|audit_logs.logs_workspace_action",
+        "n|rel|audit_logs.logs_workspace_action"
       ],
       "reads": [
         "n|tbl|audit_logs.logs",
         "n|sch|audit_logs",
         "n|col|audit_logs.logs.workspace_id",
-        "n|col|audit_logs.logs.operation"
+        "n|col|audit_logs.logs.action"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "audit_logs",
+        "logs",
+        "logs_workspace_actor"
+      ],
+      "writes": [
+        "s|idx|audit_logs.logs_workspace_actor",
+        "n|idx|audit_logs.logs_workspace_actor",
+        "e|idx|audit_logs.logs_workspace_actor",
+        "n|rel|audit_logs.logs_workspace_actor"
+      ],
+      "reads": [
+        "n|tbl|audit_logs.logs",
+        "n|sch|audit_logs",
+        "n|col|audit_logs.logs.workspace_id",
+        "n|col|audit_logs.logs.actor_id"
       ]
     },
     {
@@ -216,7 +237,7 @@
   ],
   "ddl": [
     {
-      "name": "shortlinks",
+      "name": "short_links",
       "entityType": "schemas"
     },
     {
@@ -224,13 +245,13 @@
       "entityType": "schemas"
     },
     {
-      "schema": "shortlinks",
+      "schema": "short_links",
       "name": "clicks",
       "isRlsEnabled": false,
       "entityType": "tables"
     },
     {
-      "schema": "shortlinks",
+      "schema": "short_links",
       "name": "links",
       "isRlsEnabled": false,
       "entityType": "tables"
@@ -242,7 +263,7 @@
       "entityType": "tables"
     },
     {
-      "schema": "shortlinks",
+      "schema": "short_links",
       "table": "clicks",
       "name": "code",
       "type": "text",
@@ -255,7 +276,7 @@
       "entityType": "columns"
     },
     {
-      "schema": "shortlinks",
+      "schema": "short_links",
       "table": "clicks",
       "name": "day",
       "type": "date",
@@ -268,7 +289,7 @@
       "entityType": "columns"
     },
     {
-      "schema": "shortlinks",
+      "schema": "short_links",
       "table": "clicks",
       "name": "clicks",
       "type": "integer",
@@ -281,7 +302,7 @@
       "entityType": "columns"
     },
     {
-      "schema": "shortlinks",
+      "schema": "short_links",
       "table": "links",
       "name": "code",
       "type": "text",
@@ -294,7 +315,7 @@
       "entityType": "columns"
     },
     {
-      "schema": "shortlinks",
+      "schema": "short_links",
       "table": "links",
       "name": "workspace_id",
       "type": "text",
@@ -307,7 +328,7 @@
       "entityType": "columns"
     },
     {
-      "schema": "shortlinks",
+      "schema": "short_links",
       "table": "links",
       "name": "channel_id",
       "type": "text",
@@ -320,7 +341,7 @@
       "entityType": "columns"
     },
     {
-      "schema": "shortlinks",
+      "schema": "short_links",
       "table": "links",
       "name": "post_id",
       "type": "text",
@@ -333,7 +354,7 @@
       "entityType": "columns"
     },
     {
-      "schema": "shortlinks",
+      "schema": "short_links",
       "table": "links",
       "name": "target_id",
       "type": "text",
@@ -346,7 +367,7 @@
       "entityType": "columns"
     },
     {
-      "schema": "shortlinks",
+      "schema": "short_links",
       "table": "links",
       "name": "part",
       "type": "integer",
@@ -359,7 +380,7 @@
       "entityType": "columns"
     },
     {
-      "schema": "shortlinks",
+      "schema": "short_links",
       "table": "links",
       "name": "destination",
       "type": "text",
@@ -372,9 +393,9 @@
       "entityType": "columns"
     },
     {
-      "schema": "shortlinks",
+      "schema": "short_links",
       "table": "links",
-      "name": "issued_at",
+      "name": "created_at",
       "type": "timestamp with time zone",
       "typeSchema": null,
       "notNull": true,
@@ -385,7 +406,7 @@
       "entityType": "columns"
     },
     {
-      "schema": "shortlinks",
+      "schema": "short_links",
       "table": "links",
       "name": "disabled",
       "type": "boolean",
@@ -452,7 +473,7 @@
     {
       "schema": "audit_logs",
       "table": "logs",
-      "name": "operation",
+      "name": "action",
       "type": "text",
       "typeSchema": null,
       "notNull": true,
@@ -465,10 +486,23 @@
     {
       "schema": "audit_logs",
       "table": "logs",
-      "name": "outcome",
+      "name": "result",
       "type": "text",
       "typeSchema": null,
       "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "audit_logs",
+      "table": "logs",
+      "name": "reason",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
       "dimensions": 0,
       "default": null,
       "generated": null,
@@ -491,8 +525,8 @@
     {
       "schema": "audit_logs",
       "table": "logs",
-      "name": "actor",
-      "type": "jsonb",
+      "name": "actor_type",
+      "type": "text",
       "typeSchema": null,
       "notNull": true,
       "dimensions": 0,
@@ -504,7 +538,20 @@
     {
       "schema": "audit_logs",
       "table": "logs",
-      "name": "object_ids",
+      "name": "actor_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "audit_logs",
+      "table": "logs",
+      "name": "targets",
       "type": "jsonb",
       "typeSchema": null,
       "notNull": true,
@@ -528,7 +575,7 @@
       "entityType": "columns"
     },
     {
-      "schema": "shortlinks",
+      "schema": "short_links",
       "table": "links",
       "name": "links_workspace_newest",
       "nameExplicit": true,
@@ -541,7 +588,7 @@
           "opclass": null
         },
         {
-          "value": "issued_at",
+          "value": "created_at",
           "isExpression": false,
           "asc": false,
           "nullsFirst": false,
@@ -563,7 +610,7 @@
       "entityType": "indexes"
     },
     {
-      "schema": "shortlinks",
+      "schema": "short_links",
       "table": "links",
       "name": "links_post_id",
       "nameExplicit": true,
@@ -584,7 +631,7 @@
       "entityType": "indexes"
     },
     {
-      "schema": "shortlinks",
+      "schema": "short_links",
       "table": "links",
       "name": "links_channel_id",
       "nameExplicit": true,
@@ -642,7 +689,7 @@
     {
       "schema": "audit_logs",
       "table": "logs",
-      "name": "logs_workspace_operation",
+      "name": "logs_workspace_action",
       "nameExplicit": true,
       "columns": [
         {
@@ -653,7 +700,35 @@
           "opclass": null
         },
         {
-          "value": "operation",
+          "value": "action",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "entityType": "indexes"
+    },
+    {
+      "schema": "audit_logs",
+      "table": "logs",
+      "name": "logs_workspace_actor",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "workspace_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "actor_id",
           "isExpression": false,
           "asc": true,
           "nullsFirst": false,
@@ -689,7 +764,7 @@
       "entityType": "indexes"
     },
     {
-      "schema": "shortlinks",
+      "schema": "short_links",
       "table": "clicks",
       "name": "clicks_pkey",
       "columns": [
@@ -700,7 +775,7 @@
       "entityType": "pks"
     },
     {
-      "schema": "shortlinks",
+      "schema": "short_links",
       "table": "links",
       "name": "links_pkey",
       "columns": [

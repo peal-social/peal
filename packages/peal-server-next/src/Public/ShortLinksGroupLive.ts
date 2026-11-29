@@ -1,10 +1,10 @@
 import { type CalendarDay, calendarDayOf, instantOf } from "peal-domain-shared/CalendarDay";
 import { ChannelId } from "peal-domain-shared/Channel.id";
 import { PostId } from "peal-domain-shared/Post.id";
-import { type ClickRange, clickRangeOf, daysIn } from "peal-domain-shortlinks/Clicks/ClickRange";
-import type { ReportRow } from "peal-domain-shortlinks/Clicks/LinkIndex";
-import { codeLength, ShortCode } from "peal-domain-shortlinks/Link/Link.id";
-import { MemberApi as ShortLinksApi } from "peal-domain-shortlinks/MemberApi.api";
+import { type ClickRange, clickRangeOf, daysIn } from "peal-domain-short-links/Clicks/ClickRange";
+import type { ListedLink } from "peal-domain-short-links/Clicks/LinkIndex";
+import { codeLength, ShortCode } from "peal-domain-short-links/Link/Link.id";
+import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
@@ -44,7 +44,7 @@ const rangeAsked = (query: { readonly from?: CalendarDay; readonly to?: Calendar
 const periodOf = (range: ClickRange) => ({ from: calendarDayOf(range.from), to: calendarDayOf(range.to) });
 
 /**
- * The links group: each handler calls the shortlinks Api in process with the
+ * The links group: each handler calls the short-links Api in process with the
  * request's headers, so the model's Session, decide, validate and query
  * handler judge the caller, then maps the answer and the rejections to the
  * contract.
@@ -60,10 +60,10 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
       shortLength: Option.getOrNull(Option.map(base, (url) => url.href.length + codeLength)),
     });
     const shortUrl = (code: string) => Option.getOrNull(Option.map(base, (url) => shortUrlOf(url, code)));
-    const linkView = (row: Omit<ReportRow, "clicks">, clicks: number): ShortLinkView => ({
+    const linkView = (row: Omit<ListedLink, "clicks">, clicks: number): ShortLinkView => ({
       channelId: row.channelId,
       clicks,
-      createdAt: row.issuedAt,
+      createdAt: row.createdAt,
       destination: row.destination,
       disabled: row.disabled,
       code: row.code,
@@ -104,7 +104,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
           // The query does not answer the days it counted: the period is worked out again here.
           const range = yield* rangeAsked(query).pipe(Effect.catchTags({ InvalidClickRange }));
           const page = yield* links
-            .Report(
+            .List(
               {
                 ...(query.channelId === undefined ? {} : { channelId: ChannelId.make(query.channelId) }),
                 ...(query.postId === undefined ? {} : { postId: PostId.make(query.postId) }),
@@ -152,7 +152,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
             link.targetId === null ||
             link.part === null ||
             link.destination === null ||
-            link.issuedAt === null
+            link.createdAt === null
           ) {
             return yield* new ShortLinkNotFound({ code: "short_link_not_found" });
           }
@@ -168,7 +168,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
             targetId: link.targetId,
             part: link.part,
             destination: link.destination,
-            issuedAt: link.issuedAt,
+            createdAt: link.createdAt,
             disabled: link.disabled,
           };
           let total = 0;

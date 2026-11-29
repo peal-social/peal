@@ -7,8 +7,8 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as PealMcp from "peal-mcp/PealMcp";
-import { MemberApi as ShortLinksApi } from "peal-domain-shortlinks/MemberApi.api";
-import { StaffApi as ShortLinksStaffApi } from "peal-domain-shortlinks/StaffApi.api";
+import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
+import { StaffApi as ShortLinksStaffApi } from "peal-domain-short-links/StaffApi.api";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as HttpApi from "effect/http-api/HttpApi";
@@ -27,7 +27,7 @@ import { AuditLogsGroupLive } from "./Public/AuditLogsGroupLive.ts";
 import { PublicApi } from "peal-contract-next/PublicApi";
 import { ShortLinksGroupLive } from "./Public/ShortLinksGroupLive.ts";
 import { follow } from "./ShortLinks/Follow.ts";
-import { issue } from "./ShortLinks/Issue.ts";
+import { create } from "./ShortLinks/Create.ts";
 import { LinkStanding } from "./ShortLinks/LinkStanding.ts";
 import { ShortCodes } from "./ShortLinks/ShortCodes.ts";
 import { ShortLinkBase } from "./ShortLinks/ShortLinkBase.ts";
@@ -38,12 +38,12 @@ class RedirectGroup extends HttpApiGroup.make("redirect").add(
 ) {}
 
 /**
- * `POST /test/issue`: issue links as publishing does, for the deployed
+ * `POST /test/create`: create links as publishing does, for the deployed
  * tests only (issuing has no public endpoint). Off unless
- * `SHORTLINKS_TEST_ROUTES=on`.
+ * `SHORT_LINKS_TEST_ROUTES=on`.
  */
 class TestGroup extends HttpApiGroup.make("test").add(
-  HttpApiEndpoint.post("issue", "/test/issue", {
+  HttpApiEndpoint.post("create", "/test/create", {
     payload: Schema.Struct({
       workspaceId: WorkspaceId,
       channelId: ChannelId,
@@ -61,9 +61,9 @@ export class ServerApi extends HttpApi.make("PealServer").add(RedirectGroup).add
 
 const header = (headers: Headers.Headers, name: string) => Option.getOrUndefined(Headers.get(headers, name));
 
-/** What `follow` and `issue` read, resolved once when the routes are built. */
+/** What `follow` and `create` read, resolved once when the routes are built. */
 const useCases = Effect.context<
-  Domain.Api.ClientKey<"shortlinks-internal"> | LinkStanding | ShortCodes | ShortLinkBase
+  Domain.Api.ClientKey<"short-links-internal"> | LinkStanding | ShortCodes | ShortLinkBase
 >();
 
 const RedirectLive = HttpApiBuilder.group(ServerApi, "redirect", (handlers) =>
@@ -89,10 +89,10 @@ const RedirectLive = HttpApiBuilder.group(ServerApi, "redirect", (handlers) =>
 const TestLive = HttpApiBuilder.group(ServerApi, "test", (handlers) =>
   Effect.gen(function* () {
     const services = yield* useCases;
-    const on = yield* Config.String("SHORTLINKS_TEST_ROUTES").pipe(Config.withDefault("off"));
-    return handlers.handle("issue", ({ payload }) =>
+    const on = yield* Config.String("SHORT_LINKS_TEST_ROUTES").pipe(Config.withDefault("off"));
+    return handlers.handle("create", ({ payload }) =>
       on === "on"
-        ? issue(payload).pipe(
+        ? create(payload).pipe(
             Effect.map((addresses) => ({ addresses })),
             Effect.provide(services),
           )
@@ -103,20 +103,20 @@ const TestLive = HttpApiBuilder.group(ServerApi, "test", (handlers) =>
 
 /**
  * The staff's commands, as the domain publishes them:
- * `POST /staff/shortlinks/DisableLink`, `/staff/shortlinks/EnableLink`.
+ * `POST /staff/short-links/DisableLink`, `/staff/short-links/EnableLink`.
  */
 const ShortLinksStaffHttp = DomainHttp.toHttpApi(ShortLinksStaffApi, {
   expose: ["DisableLink", "EnableLink"],
 });
 export class StaffServerApi extends HttpApi.make("PealStaff")
-  .add(ShortLinksStaffHttp.group.prefix("/staff/shortlinks")) {}
+  .add(ShortLinksStaffHttp.group.prefix("/staff/short-links")) {}
 
 /**
  * The Domain protocol (`Domain.protocolHttp`) for each member-facing Api,
  * one URL each: a client of an Api speaks only its own RPCs. The CLI points
- * `peal shortlinks` at `/rpc/shortlinks` and `peal audit-logs` at `/rpc/audit-logs`.
+ * `peal short-links` at `/rpc/short-links` and `peal audit-logs` at `/rpc/audit-logs`.
  */
-export const rpcPaths = { shortlinks: "/rpc/shortlinks", "audit-logs": "/rpc/audit-logs" } as const;
+export const rpcPaths = { "short-links": "/rpc/short-links", "audit-logs": "/rpc/audit-logs" } as const;
 
 /**
  * One NDJSON line of the Domain protocol, with the `rpc` surface set on its
@@ -180,7 +180,7 @@ export const routesOf = <CS, ES, RS, CA, EA, RA, CC, EC, RC>(host: {
       ),
     ),
     // The Domain protocol for each member-facing Api, built over its own model.
-    Layer.unwrap(Effect.map(ShortLinksApi, (api) => HttpRouter.add("*", rpcPaths.shortlinks, atRpc(api.fetch)))).pipe(
+    Layer.unwrap(Effect.map(ShortLinksApi, (api) => HttpRouter.add("*", rpcPaths["short-links"], atRpc(api.fetch)))).pipe(
       Layer.provide(host.shortLinks),
     ),
     Layer.unwrap(Effect.map(AuditLogsApi, (api) => HttpRouter.add("*", rpcPaths["audit-logs"], atRpc(api.fetch)))).pipe(

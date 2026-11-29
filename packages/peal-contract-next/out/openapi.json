@@ -382,7 +382,7 @@
             "required": false
           },
           {
-            "name": "operation",
+            "name": "action",
             "in": "query",
             "schema": {
               "type": "string",
@@ -434,7 +434,7 @@
             }
           }
         },
-        "description": "Lists the workspace's audit logs, newest first, 30 a page unless `limit` (at most 100) says otherwise: every command a member sent through the public API, the command line or MCP, who sent it, through which surface, the operation, the ids it named and how it ended. Reads are not kept. `operation` keeps one operation, `actor` what one member or one API key did. Pass the page's `nextCursor` as `cursor` for the next one. An audit log is kept 90 days. Needs audit-logs:read, which owners hold.",
+        "description": "Lists the workspace's audit logs, newest first, 30 a page unless `limit` (at most 100) says otherwise: every command a member sent through the public API, the command line or MCP, who sent it, through which surface, the action, what it acted on and how it ended. Reads are not kept. `action` keeps one action (`shortLinks.chooseDefault`), `actor` what one member or one API key did. Pass the page's `nextCursor` as `cursor` for the next one. An audit log is kept 90 days. Needs audit-logs:read, which owners hold.",
         "summary": "List the workspace's audit logs"
       }
     }
@@ -549,23 +549,33 @@
           "occurredAt": {
             "type": "string"
           },
-          "operation": {
+          "action": {
             "type": "string"
-          },
-          "outcome": {
-            "type": "string"
-          },
-          "surface": {
-            "$ref": "#/components/schemas/AuditLogSurface"
           },
           "actor": {
             "$ref": "#/components/schemas/AuditLogActor"
           },
-          "objectIds": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditLogTarget"
             }
+          },
+          "result": {
+            "$ref": "#/components/schemas/AuditLogResult"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "surface": {
+            "$ref": "#/components/schemas/AuditLogSurface"
           },
           "requestId": {
             "anyOf": [
@@ -581,63 +591,15 @@
         "required": [
           "id",
           "occurredAt",
-          "operation",
-          "outcome",
-          "surface",
+          "action",
           "actor",
-          "objectIds",
+          "targets",
+          "result",
+          "reason",
+          "surface",
           "requestId"
         ],
         "additionalProperties": false
-      },
-      "AuditLogActor": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "_tag": {
-                "type": "string",
-                "enum": [
-                  "user"
-                ]
-              },
-              "userId": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              }
-            },
-            "required": [
-              "_tag",
-              "userId"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "_tag": {
-                "type": "string",
-                "enum": [
-                  "apiKey"
-                ]
-              },
-              "apiKeyId": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "_tag",
-              "apiKeyId"
-            ],
-            "additionalProperties": false
-          }
-        ]
       },
       "AuditLogSurface": {
         "type": "string",
@@ -647,6 +609,49 @@
           "mcp",
           "internal"
         ]
+      },
+      "AuditLogResult": {
+        "type": "string",
+        "enum": [
+          "success",
+          "failure"
+        ]
+      },
+      "AuditLogTarget": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "AuditLogActor": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "user",
+              "apiKey"
+            ]
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ],
+        "additionalProperties": false
       },
       "ShortLinkNotFoundEncoded": {
         "type": "object",

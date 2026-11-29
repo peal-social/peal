@@ -29,7 +29,7 @@
     "peal-contract-next": "workspace:*",
     "peal-domain-audit-logs": "workspace:*",
     "peal-domain-shared": "workspace:*",
-    "peal-domain-shortlinks": "workspace:*",
+    "peal-domain-short-links": "workspace:*",
     "peal-mcp": "workspace:*"
   },
   "devDependencies": {

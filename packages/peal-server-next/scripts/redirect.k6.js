@@ -1,9 +1,9 @@
-// The redirect, the hot path: issue LINKS links, then follow them at RATE
+// The redirect, the hot path: create LINKS links, then follow them at RATE
 // requests a second for DURATION, as a browser, so every visit counts.
 //
 //   k6 run -e RUN=a1 -e RATE=100 -e DURATION=60s scripts/redirect.k6.js
 //
-// Each run issues its links in a workspace of its own (`ws-load-<RUN>`), so
+// Each run creates its links in a workspace of its own (`ws-load-<RUN>`), so
 // the clicks it sent can be read back from that workspace alone. Synthetic ids only.
 import http from "k6/http";
 import { check } from "k6";
@@ -38,11 +38,11 @@ export function setup() {
   for (let batch = 0; batch < links / 10; batch++) {
     const destinations = Array.from({ length: 10 }, (_, i) => `https://example.com/${run}/${batch}/${i}`);
     const response = http.post(
-      `${url}/test/issue`,
+      `${url}/test/create`,
       JSON.stringify({ workspaceId, channelId: "ch-load", postId: `post-${batch}`, targetId: `target-${run}-${batch}`, part: 0, destinations }),
       { headers: { "content-type": "application/json" }, timeout: "60s" },
     );
-    if (response.status !== 200) throw new Error(`issue failed: ${response.status} ${response.body}`);
+    if (response.status !== 200) throw new Error(`create failed: ${response.status} ${response.body}`);
     for (const address of response.json("addresses")) codes.push(address.slice(address.lastIndexOf("/") + 1));
   }
   return { codes };

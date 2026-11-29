@@ -1,7 +1,7 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { codeLength, codeOf, type ShortCode } from "peal-domain-shortlinks/Link/Link.id";
+import { codeLength, codeOf, type ShortCode } from "peal-domain-short-links/Link/Link.id";
 
 /** Draws new short codes at random, so the use case never calls `crypto`. */
 export class ShortCodes extends Context.Service<ShortCodes, { readonly draw: Effect.Effect<ShortCode> }>()(

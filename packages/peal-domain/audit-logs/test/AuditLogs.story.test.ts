@@ -24,20 +24,22 @@ const book = LogDay.ref(logDayId(ws, day));
 
 const story = Story.make(AuditLogs, { layer: AuditLogsHandlers.pipe(Layer.provide(MemoryEntryIndex)) });
 
-const log = (operation: string, requestId: string, outcome = "succeeded") => ({
-  operation,
-  outcome,
+// A failure names its reason; a success has none.
+const log = (action: string, requestId: string, reason: string | null = null) => ({
+  action,
+  result: reason === null ? ("success" as const) : ("failure" as const),
+  reason,
   surface: "api" as const,
-  actor: { _tag: "user" as const, userId: owner },
-  objectIds: {},
+  actor: { type: "user" as const, id: owner },
+  targets: [{ type: "workspace", id: ws }],
   requestId,
 });
-const record = (operation: string, requestId: string, at = day, outcome = "succeeded") =>
-  new RecordEntry({ workspaceId: ws, day: at, ...log(operation, requestId, outcome) });
-const recorded = (operation: string, requestId: string, logsAfter: number, outcome = "succeeded") =>
-  new EntryRecorded({ ...log(operation, requestId, outcome), logsAfter });
+const record = (action: string, requestId: string, at = day, reason: string | null = null) =>
+  new RecordEntry({ workspaceId: ws, day: at, ...log(action, requestId, reason) });
+const recorded = (action: string, requestId: string, logsAfter: number, reason: string | null = null) =>
+  new EntryRecorded({ ...log(action, requestId, reason), logsAfter });
 
-const choose = "shortlinks.ChooseDefault";
+const choose = "shortLinks.chooseDefault";
 
 // Each day's first audit log arms its deadline, which a story sees as
 // nothing until the clock reaches it.
@@ -52,10 +54,10 @@ describe("the audit logs", () => {
       Story.then(book, recorded(choose, "req-2", 2)),
       Story.provide(CurrentActor, member(ws, ["audit-logs:read"], owner)),
       Story.query(List, {}, [
-        { requestId: "req-2", outcome: "succeeded", surface: "api" },
-        { requestId: "req-1", outcome: "MissingPermission" },
+        { requestId: "req-2", result: "success", reason: null, surface: "api" },
+        { requestId: "req-1", result: "failure", reason: "MissingPermission" },
       ]),
-      Story.query(List, { operation: choose }, (page) => assert.strictEqual(page.entries.length, 2)),
+      Story.query(List, { action: choose }, (page) => assert.strictEqual(page.entries.length, 2)),
       Story.query(List, { actor: owner }, (page) => assert.strictEqual(page.entries.length, 2)),
       Story.query(List, {}, [{ requestId: "req-2" }], { take: 1 }),
     ),

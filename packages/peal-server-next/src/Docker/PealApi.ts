@@ -29,7 +29,7 @@ export default class PealApi extends Docker.Service<PealApi>()(
       networks: database.network?.kind === "docker" ? [{ name: database.network.name }] : [],
       environment: {
         INDEX_DATABASE_URL: database.url as unknown as Redacted.Redacted<string>,
-        SHORTLINKS_TEST_ROUTES: "on",
+        SHORT_LINKS_TEST_ROUTES: "on",
       },
     };
   }).pipe(Effect.provide(Database)),

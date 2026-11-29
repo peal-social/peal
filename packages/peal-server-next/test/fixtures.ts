@@ -2,9 +2,9 @@ import { ChannelId } from "peal-domain-shared/Channel.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { ShortCode } from "peal-domain-shortlinks/Link/Link.id";
-import { IssueLink, LinkClaimed, LinkIssued } from "peal-domain-shortlinks/Link/IssueLink.command";
-import { partLinksId } from "peal-domain-shortlinks/Link/PartLinks.id";
+import { ShortCode } from "peal-domain-short-links/Link/Link.id";
+import { CreateLink, LinkClaimed, LinkCreated } from "peal-domain-short-links/Link/CreateLink.command";
+import { partLinksId } from "peal-domain-short-links/Link/PartLinks.id";
 
 // Synthetic ids only.
 export const ws = WorkspaceId.make("ws-1");
@@ -20,11 +20,11 @@ export const code3 = ShortCode.make("Qrs5555");
 export const destination = "https://example.com/article";
 export const part0 = partLinksId(target, 0);
 
-export const issue = (
+export const create = (
   code: ShortCode,
   over: Partial<{ destination: string; part: number; postId: PostId; channelId: ChannelId; workspaceId: WorkspaceId; targetId: PostTargetId }> = {},
 ) =>
-  new IssueLink({
+  new CreateLink({
     code,
     workspaceId: over.workspaceId ?? ws,
     channelId: over.channelId ?? channel,
@@ -34,8 +34,8 @@ export const issue = (
     destination: over.destination ?? destination,
   });
 
-export const issued = (over: Partial<{ destination: string; part: number; postId: PostId; channelId: ChannelId; workspaceId: WorkspaceId }> = {}) =>
-  new LinkIssued({
+export const created = (over: Partial<{ destination: string; part: number; postId: PostId; channelId: ChannelId; workspaceId: WorkspaceId }> = {}) =>
+  new LinkCreated({
     workspaceId: over.workspaceId ?? ws,
     channelId: over.channelId ?? channel,
     postId: over.postId ?? post,

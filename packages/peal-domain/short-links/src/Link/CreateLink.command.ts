@@ -14,8 +14,8 @@ export class CodeTaken extends Domain.Rejection(
   { httpApiStatus: 409, description: "Another short link holds this code. Draw another." },
 ) {}
 
-/** A short address was issued for one link of a post's part on one channel. */
-export class LinkIssued extends Domain.Event("LinkIssued", {
+/** A short address was created for one link of a post's part on one channel. */
+export class LinkCreated extends Domain.Event("LinkCreated", {
   workspaceId: WorkspaceId,
   channelId: ChannelId,
   postId: PostId,
@@ -31,13 +31,13 @@ export class LinkClaimed extends Domain.Event("LinkClaimed", {
 }) {}
 
 /**
- * Issue a short address for one destination of a post's part on one
+ * Create a short address for one destination of a post's part on one
  * channel. The caller draws `code` at random; a part that already has a
  * code for the destination keeps it, so every run of an attempt sends the
- * same text. `Issuance` decides it across the link and the part.
+ * same text. `Creation` decides it across the link and the part.
  */
-export class IssueLink extends Domain.Command(
-  "IssueLink",
+export class CreateLink extends Domain.Command(
+  "CreateLink",
   {
     input: {
       code: ShortCode,
@@ -48,7 +48,7 @@ export class IssueLink extends Domain.Command(
       part: Part,
       destination: Schema.String,
     },
-    events: [LinkIssued, LinkClaimed],
+    events: [LinkCreated, LinkClaimed],
     rejects: [CodeTaken],
     // Every code the part holds, by destination: the decision's reply sees
     // the states, not the command, so the caller picks its destination.
@@ -56,6 +56,6 @@ export class IssueLink extends Domain.Command(
   },
   {
     description:
-      "Issues a short address for one destination of a post's part on one channel, under the code the caller drew. A part that already has a code for this destination keeps it and nothing is recorded. Answers every code the part holds, by destination.",
+      "Creates a short address for one destination of a post's part on one channel, under the code the caller drew. A part that already has a code for this destination keeps it and nothing is recorded. Answers every code the part holds, by destination.",
   },
 ) {}

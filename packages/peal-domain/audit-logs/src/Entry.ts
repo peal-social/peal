@@ -1,24 +1,39 @@
-import { UserId } from "peal-domain-shared/User.id";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-// The values one audit log is made of. The actor and the object ids come
-// from packages/peal-server's event and object-ids rules.
-
-/** What was asked: a command of a member-facing Api, as `<api>.<Command>` (`shortlinks.ChooseDefault`). */
-export const Operation = Schema.String.check(Schema.isPattern(/^[\w.:/-]{1,200}$/u));
-
-/** How it ended: `succeeded`, the tag of the rejection that refused it, or `failed` for a fault of the server's. */
-export const Outcome = Schema.String.check(Schema.isPattern(/^[A-Za-z]\w{0,99}$/u));
+// The values one audit log is made of: what was done (`action`), who did it
+// (`actor`), what it acted on (`targets`), how it ended (`result`, with its
+// `reason`), and through which surface.
 
 /**
- * Who asked: a member, or a key. A member whose account was closed since is
- * no longer named (`userId` null): the log stays, as the workspace's.
+ * What was done: a command of a member-facing Api, as
+ * `<domain>.<command>` in camelCase (`shortLinks.chooseDefault`), the
+ * dotted form Peal already keeps its operations in.
  */
-export const EntryActor = Schema.Union([
-  Schema.TaggedStruct("user", { userId: Schema.NullOr(UserId) }),
-  Schema.TaggedStruct("apiKey", { apiKeyId: Schema.NonEmptyString }),
-]);
+export const Action = Schema.String.check(Schema.isPattern(/^[a-z][A-Za-z\d]*(?:\.[a-z][A-Za-z\d]*)+$/u));
+export type Action = typeof Action.Type;
+
+const camel = (words: ReadonlyArray<string>) =>
+  words.map((word, i) => (i === 0 ? word.charAt(0).toLowerCase() : word.charAt(0).toUpperCase()) + word.slice(1)).join("");
+
+/** The action a command of an Api is: `short-links` and `ChooseDefault` make `shortLinks.chooseDefault`. */
+export const actionOf = (apiName: string, command: string): string => `${camel(apiName.split("-"))}.${camel([command])}`;
+
+/** How it ended: `success`, or `failure` with the reason in `reason`. */
+export const EntryResult = Schema.Literals(["success", "failure"]);
+export type EntryResult = typeof EntryResult.Type;
+
+/**
+ * Why it failed: the tag of the rejection that refused it. Null on a
+ * success, and on a failure of the server's own, which refused nothing.
+ */
+export const Reason = Schema.NullOr(Schema.String.check(Schema.isPattern(/^[A-Za-z]\w{0,99}$/u)));
+export type Reason = typeof Reason.Type;
+
+/** Who did it: a member (`user`, by user id) or an API key (`apiKey`, by its id). */
+export const EntryActor = Schema.Struct({
+  type: Schema.Literals(["user", "apiKey"]),
+  id: Schema.NonEmptyString,
+});
 export type EntryActor = typeof EntryActor.Type;
 
 /**
@@ -30,32 +45,35 @@ export type EntryActor = typeof EntryActor.Type;
 export const Surface = Schema.Literals(["api", "rpc", "mcp", "internal"]);
 export type Surface = typeof Surface.Type;
 
-const objectIdName = /^[A-Za-z]\w{0,63}$/u;
-const objectIdValue = /^[\w-]{1,128}$/u;
+const targetType = /^[a-z][A-Za-z\d]{0,63}$/u;
+const targetId = /^[\w-]{1,128}$/u;
 
-/** The ids a command named, by its input's field names (`postId`). */
-export const ObjectIds = Schema.Record(
-  Schema.String.check(Schema.isPattern(objectIdName)),
-  Schema.String.check(Schema.isPattern(objectIdValue)),
-);
-export type ObjectIds = typeof ObjectIds.Type;
+/** One thing a command acted on: its type (`post`, `link`) and its id. */
+export const Target = Schema.Struct({
+  type: Schema.String.check(Schema.isPattern(targetType)),
+  id: Schema.String.check(Schema.isPattern(targetId)),
+});
+export type Target = typeof Target.Type;
 
-const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/u;
+/** What a command acted on, in the order its input names them. */
+export const Targets = Schema.Array(Target);
+export type Targets = typeof Targets.Type;
+
+// The fields whose type is not their name without `Id`.
+const typeByField: Readonly<Record<string, string>> = { code: "link", targetId: "postTarget" };
 
 /**
- * The ids among what a command named: UUIDs, in lower case. Anything else is
- * left out, as a field holds whatever its sender wrote, and so is the
- * workspace's id, which a log keeps apart.
+ * What a command acted on, from its input, by field name: `code` is a
+ * `link`, `targetId` a `postTarget`, and any other `<type>Id` field a
+ * `<type>` (`workspaceId` a `workspace`, `postId` a `post`). A field that
+ * names nothing (`byDefault`), or a value that is no id (too long, or
+ * holding other characters), is left out, as a field holds whatever its
+ * sender wrote.
  */
-export const objectIdsOf = (named: Readonly<Record<string, unknown>>): ObjectIds =>
-  Object.fromEntries(
-    Object.entries(named).flatMap(([name, value]) =>
-      typeof value === "string" && name !== "workspaceId" && objectIdName.test(name) && uuid.test(value.toLowerCase())
-        ? [[name, value.toLowerCase()]]
-        : [],
-    ),
-  );
-
-/** The lower case UUID a value is, if it is one. */
-export const uuidOf = (value: string): Option.Option<string> =>
-  uuid.test(value.toLowerCase()) ? Option.some(value.toLowerCase()) : Option.none();
+export const targetsOf = (input: Readonly<Record<string, unknown>>): Targets =>
+  Object.entries(input).flatMap(([field, value]) => {
+    const type = typeByField[field] ?? (field.endsWith("Id") ? field.slice(0, -2) : undefined);
+    return type !== undefined && targetType.test(type) && typeof value === "string" && targetId.test(value)
+      ? [{ type, id: value }]
+      : [];
+  });

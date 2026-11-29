@@ -20,7 +20,7 @@
     "effect": "4.1.5",
     "peal-domain-audit-logs": "workspace:*",
     "peal-domain-shared": "workspace:*",
-    "peal-domain-shortlinks": "workspace:*"
+    "peal-domain-short-links": "workspace:*"
   },
   "devDependencies": {
     "@effect/platform-bun": "4.1.5",

@@ -5,9 +5,9 @@ import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import type * as Scope from "effect/Scope";
 import { type Actor, member, staff } from "peal-domain-shared/Actor";
-import type { ShortCode } from "peal-domain-shortlinks/Link/Link.id";
-import { StaffApi as ShortLinksStaffApi } from "peal-domain-shortlinks/StaffApi.api";
-import { MemberApi as ShortLinksApi } from "peal-domain-shortlinks/MemberApi.api";
+import type { ShortCode } from "peal-domain-short-links/Link/Link.id";
+import { StaffApi as ShortLinksStaffApi } from "peal-domain-short-links/StaffApi.api";
+import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import { pealInMemory } from "../src/PealLive.ts";
 import { actingAs } from "../src/Session.ts";
 import { LinkStanding } from "../src/ShortLinks/LinkStanding.ts";
@@ -34,7 +34,7 @@ const codesFrom = (codes: ReadonlyArray<ShortCode>) =>
     })),
   );
 
-/** The ports `follow` and `issue` need, as a test sets them. */
+/** The ports `follow` and `create` need, as a test sets them. */
 export const ports = (codes: ReadonlyArray<ShortCode>, standing: Standing = {}, withBase = true) =>
   Layer.mergeAll(
     codesFrom(codes),
@@ -46,8 +46,8 @@ export const ports = (codes: ReadonlyArray<ShortCode>, standing: Standing = {}, 
   );
 
 /**
- * Fresh models in memory for each test, with the ports: the shortlinks host
- * (so a test's own shortlinks clients find that model) and the server's
+ * Fresh models in memory for each test, with the ports: the short-links host
+ * (so a test's own short-links clients find that model) and the server's
  * long-lived clients of both models.
  */
 export const world = (codes: ReadonlyArray<ShortCode>, standing: Standing = {}, withBase = true) => {

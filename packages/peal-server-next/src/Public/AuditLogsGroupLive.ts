@@ -26,7 +26,7 @@ export const AuditLogsGroupLive = HttpApiBuilder.group(PublicApi, "auditLogs", (
           .List(
             {
               ...(query.actor === undefined ? {} : { actor: query.actor }),
-              ...(query.operation === undefined ? {} : { operation: query.operation }),
+              ...(query.action === undefined ? {} : { action: query.action }),
             },
             {
               headers: atSurface("api", request.headers),

@@ -3,7 +3,7 @@ import { ShortLinks } from "./ShortLinks.model.ts";
 
 /** What the server's staff reach: turning a reported link off and on again. */
 export class StaffApi extends Domain.Api(
-  "shortlinks-staff",
+  "short-links-staff",
   {
     model: ShortLinks,
     commands: ["DisableLink", "EnableLink"],

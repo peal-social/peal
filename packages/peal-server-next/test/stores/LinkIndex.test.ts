@@ -4,8 +4,8 @@ import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { LinkIndex, type LinkRow, MemoryLinkIndex, parseCursor } from "peal-domain-shortlinks/Clicks/LinkIndex";
-import { ShortCode } from "peal-domain-shortlinks/Link/Link.id";
+import { LinkIndex, type LinkRow, MemoryLinkIndex, parseCursor } from "peal-domain-short-links/Clicks/LinkIndex";
+import { ShortCode } from "peal-domain-short-links/Link/Link.id";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -38,7 +38,7 @@ const linkOf = (code: ShortCode, workspaceId: WorkspaceId, at: string, over: Par
   targetId: PostTargetId.make("target-1"),
   part: 0,
   destination: "https://example.com/a",
-  issuedAt: DateTime.makeUnsafe(at),
+  createdAt: DateTime.makeUnsafe(at),
   disabled: false,
   ...over,
 });
@@ -46,17 +46,17 @@ const linkOf = (code: ShortCode, workspaceId: WorkspaceId, at: string, over: Par
 for (const [name, store, available] of implementations) {
   describe.skipIf(!available)(`LinkIndex: ${name}${available ? "" : ` (${databaseMissing})`}`, () => {
     layer(store)((it) => {
-      it.effect("keeps a link once, and its issue time to the millisecond", () =>
+      it.effect("keeps a link once, and its create time to the millisecond", () =>
         Effect.gen(function* () {
           const index = yield* LinkIndex;
           const ws = WorkspaceId.make(`ws-${unique()}`);
           const code = codeOf("A");
           yield* index.putLink(linkOf(code, ws, "2026-11-20T10:00:00.123Z"));
           yield* index.putLink(linkOf(code, ws, "2026-11-21T10:00:00.000Z", { destination: "https://example.com/other" }));
-          const page = yield* index.report(ws, everything, range("2026-11-01", "2026-11-30"), first(10));
+          const page = yield* index.list(ws, everything, range("2026-11-01", "2026-11-30"), first(10));
           assert.strictEqual(page.entries.length, 1);
           assert.strictEqual(page.entries[0]?.destination, "https://example.com/a");
-          assert.strictEqual(DateTime.formatIso(page.entries[0]!.issuedAt), "2026-11-20T10:00:00.123Z");
+          assert.strictEqual(DateTime.formatIso(page.entries[0]!.createdAt), "2026-11-20T10:00:00.123Z");
           assert.isNull(page.cursor);
         }),
       );
@@ -69,10 +69,10 @@ for (const [name, store, available] of implementations) {
           yield* index.putLink(linkOf(code, ws, "2026-11-20T10:00:00Z"));
           yield* index.setDisabled(code, true);
           yield* index.setDisabled(codeOf("Z"), true);
-          const off = yield* index.report(ws, everything, range("2026-11-01", "2026-11-30"), first(10));
+          const off = yield* index.list(ws, everything, range("2026-11-01", "2026-11-30"), first(10));
           assert.isTrue(off.entries[0]?.disabled);
           yield* index.setDisabled(code, false);
-          const on = yield* index.report(ws, everything, range("2026-11-01", "2026-11-30"), first(10));
+          const on = yield* index.list(ws, everything, range("2026-11-01", "2026-11-30"), first(10));
           assert.isFalse(on.entries[0]?.disabled);
         }),
       );
@@ -88,9 +88,9 @@ for (const [name, store, available] of implementations) {
           yield* index.putDay(code, CalendarDay.make("2026-11-20"), 2);
           yield* index.putDay(code, CalendarDay.make("2026-11-21"), 4);
           yield* index.putDay(code, CalendarDay.make("2026-08-01"), 100);
-          const page = yield* index.report(ws, everything, range("2026-11-20", "2026-11-21"), first(10));
+          const page = yield* index.list(ws, everything, range("2026-11-20", "2026-11-21"), first(10));
           assert.strictEqual(page.entries[0]?.clicks, 7);
-          const one = yield* index.report(ws, everything, range("2026-11-21", "2026-11-21"), first(10));
+          const one = yield* index.list(ws, everything, range("2026-11-21", "2026-11-21"), first(10));
           assert.strictEqual(one.entries[0]?.clicks, 4);
         }),
       );
@@ -104,11 +104,11 @@ for (const [name, store, available] of implementations) {
           yield* index.putLink(linkOf(a, ws, "2026-11-18T10:00:00Z"));
           yield* index.putLink(linkOf(b, ws, "2026-11-19T10:00:00Z", { postId: PostId.make("post-2"), channelId: ChannelId.make("ch-2") }));
           yield* index.putLink(linkOf(c, other, "2026-11-20T10:00:00Z"));
-          const all = yield* index.report(ws, everything, range("2026-11-01", "2026-11-30"), first(10));
+          const all = yield* index.list(ws, everything, range("2026-11-01", "2026-11-30"), first(10));
           assert.deepStrictEqual(all.entries.map((row) => row.code), [b, a]);
-          const byPost = yield* index.report(ws, { ...everything, postId: Option.some(PostId.make("post-2")) }, range("2026-11-01", "2026-11-30"), first(10));
+          const byPost = yield* index.list(ws, { ...everything, postId: Option.some(PostId.make("post-2")) }, range("2026-11-01", "2026-11-30"), first(10));
           assert.deepStrictEqual(byPost.entries.map((row) => row.code), [b]);
-          const byChannel = yield* index.report(ws, { ...everything, channelId: Option.some(ChannelId.make("ch-1")) }, range("2026-11-01", "2026-11-30"), first(10));
+          const byChannel = yield* index.list(ws, { ...everything, channelId: Option.some(ChannelId.make("ch-1")) }, range("2026-11-01", "2026-11-30"), first(10));
           assert.deepStrictEqual(byChannel.entries.map((row) => row.code), [a]);
         }),
       );
@@ -120,11 +120,11 @@ for (const [name, store, available] of implementations) {
           const prefix = unique().slice(0, 4);
           const [a, b, c] = ["a", "b", "c"].map((letter) => ShortCode.make(`${prefix}${letter}00`.slice(0, 7)));
           for (const code of [a!, b!, c!]) yield* index.putLink(linkOf(code, ws, "2026-11-20T10:00:00.500Z"));
-          const one = yield* index.report(ws, everything, range("2026-11-01", "2026-11-30"), first(2));
+          const one = yield* index.list(ws, everything, range("2026-11-01", "2026-11-30"), first(2));
           assert.deepStrictEqual(one.entries.map((row) => row.code), [c, b]);
           assert.isString(one.cursor);
           const after = parseCursor(one.cursor);
-          const two = yield* index.report(ws, everything, range("2026-11-01", "2026-11-30"), { after, take: 2 });
+          const two = yield* index.list(ws, everything, range("2026-11-01", "2026-11-30"), { after, take: 2 });
           assert.deepStrictEqual(two.entries.map((row) => row.code), [a]);
           assert.isNull(two.cursor);
         }),

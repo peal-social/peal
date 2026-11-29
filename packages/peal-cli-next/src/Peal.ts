@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import { toCli } from "@alchemy.run/domain/Cli";
 import type * as DomainCli from "@alchemy.run/domain/Cli";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
-import { MemberApi as ShortLinksApi } from "peal-domain-shortlinks/MemberApi.api";
+import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import * as Command from "effect/cli/Command";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -19,7 +19,7 @@ import * as Redacted from "effect/Redacted";
  */
 export const shortLinksCommands = [
   "ChooseDefault",
-  "Report",
+  "List",
   "Default.get",
   "Clicks.get",
 ] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof ShortLinksApi>>;
@@ -28,7 +28,7 @@ export const shortLinksCommands = [
 export const auditLogsCommands = ["List"] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof AuditLogsApi>>;
 
 /** Where each domain's Api answers on the server, as peal-server mounts them. */
-export const rpcPaths = { shortlinks: "/rpc/shortlinks", "audit-logs": "/rpc/audit-logs" } as const;
+export const rpcPaths = { "short-links": "/rpc/short-links", "audit-logs": "/rpc/audit-logs" } as const;
 
 /**
  * The credential each call carries: for now the server's stand-in actor
@@ -53,8 +53,8 @@ const over = (path: string) =>
     Effect.map(url, (base) => Domain.protocolHttp(`${base}${path}`).pipe(Layer.provide(FetchHttpClient.layer))),
   );
 
-export const shortlinks = toCli(ShortLinksApi, { name: "shortlinks", expose: shortLinksCommands, headers }).pipe(
-  Command.provide(over(rpcPaths.shortlinks)),
+export const shortLinks = toCli(ShortLinksApi, { name: "short-links", expose: shortLinksCommands, headers }).pipe(
+  Command.provide(over(rpcPaths["short-links"])),
 );
 
 export const auditLogs = toCli(AuditLogsApi, { name: "audit-logs", expose: auditLogsCommands, headers }).pipe(
@@ -64,5 +64,5 @@ export const auditLogs = toCli(AuditLogsApi, { name: "audit-logs", expose: audit
 /** `peal`: one subcommand per domain. */
 export const peal = Command.make("peal").pipe(
   Command.withDescription("Peal from a terminal: one subcommand per domain, each calling that domain's Api on the server PEAL_URL names."),
-  Command.withSubcommands([shortlinks, auditLogs]),
+  Command.withSubcommands([shortLinks, auditLogs]),
 );

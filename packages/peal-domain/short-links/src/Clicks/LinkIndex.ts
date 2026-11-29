@@ -14,7 +14,7 @@ import { ShortCode } from "../Link/Link.id.ts";
 import { type CalendarDay } from "peal-domain-shared/CalendarDay";
 import { type ClickRange, inRange } from "./ClickRange.ts";
 
-/** One short link as the index keeps it. In production: today's `shortlinks.links` row. */
+/** One short link as the index keeps it. In production: today's `short-links.links` row. */
 export const LinkRow = Schema.Struct({
   code: ShortCode,
   workspaceId: WorkspaceId,
@@ -23,28 +23,28 @@ export const LinkRow = Schema.Struct({
   targetId: PostTargetId,
   part: Part,
   destination: Schema.String,
-  issuedAt: Schema.DateTimeUtc,
+  createdAt: Schema.DateTimeUtc,
   disabled: Schema.Boolean,
 });
 export type LinkRow = typeof LinkRow.Type;
 
-/** One link of a report: the link, and its counted visits over the days asked. */
-export const ReportRow = Schema.Struct({ ...LinkRow.fields, clicks: Schema.Int });
-export type ReportRow = typeof ReportRow.Type;
+/** One link of the list: the link, and its clicks over the days asked. */
+export const ListedLink = Schema.Struct({ ...LinkRow.fields, clicks: Schema.Int });
+export type ListedLink = typeof ListedLink.Type;
 
-/** Where a page ends, newest first: the last link's issue time, then its code. */
-const PageEnd = Schema.Struct({ issuedAt: Schema.Number, code: ShortCode });
+/** Where a page ends, newest first: the last link's create time, then its code. */
+const PageEnd = Schema.Struct({ createdAt: Schema.Number, code: ShortCode });
 type PageEnd = typeof PageEnd.Type;
 const PageCursor = Schema.StringFromBase64Url.pipe(Schema.decodeTo(Schema.fromJsonString(PageEnd)));
 
 /** The `after` a page's last row gives the next page. */
 export const cursorOf = (row: LinkRow): string =>
-  Schema.encodeSync(PageCursor)({ issuedAt: DateTime.toEpochMillis(row.issuedAt), code: row.code });
+  Schema.encodeSync(PageCursor)({ createdAt: DateTime.toEpochMillis(row.createdAt), code: row.code });
 
 /** Where the next page starts; none for a string that is no cursor of this order. */
 export const parseCursor = Schema.decodeUnknownOption(PageCursor);
 
-/** Which of a workspace's links a report lists. */
+/** Which of a workspace's links the list shows. */
 export interface LinkFilter {
   readonly channelId: Option.Option<ChannelId>;
   readonly postId: Option.Option<PostId>;
@@ -52,7 +52,7 @@ export interface LinkFilter {
 
 /**
  * The short-link index outside the model: the `LinkLedger` projection writes
- * it and the `Report` query reads it. Production backs it with
+ * it and the `List` query reads it. Production backs it with
  * today's Postgres tables; stories and tests with memory.
  */
 export class LinkIndex extends Context.Service<
@@ -64,22 +64,22 @@ export class LinkIndex extends Context.Service<
     /** Sets a link's count for a day; a lower count than the index holds is a replay, and ignored. */
     readonly putDay: (code: ShortCode, day: CalendarDay, clicks: number) => Effect.Effect<void>;
     /** One page of a workspace's links, newest first, each with its clicks over the range. */
-    readonly report: (
+    readonly list: (
       workspaceId: WorkspaceId,
       filter: LinkFilter,
       range: ClickRange,
       page: { readonly after: Option.Option<PageEnd>; readonly take: number },
-    ) => Effect.Effect<Domain.Query.Page<ReportRow>>;
+    ) => Effect.Effect<Domain.Query.Page<ListedLink>>;
   }
 >()("ShortLinks/LinkIndex") {}
 
 const newestFirst = (a: LinkRow, b: LinkRow): number =>
-  DateTime.toEpochMillis(b.issuedAt) - DateTime.toEpochMillis(a.issuedAt) ||
+  DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt) ||
   (a.code < b.code ? 1 : a.code > b.code ? -1 : 0);
 
 const after = (end: PageEnd) => (row: LinkRow): boolean => {
-  const at = DateTime.toEpochMillis(row.issuedAt);
-  return at < end.issuedAt || (at === end.issuedAt && row.code < end.code);
+  const at = DateTime.toEpochMillis(row.createdAt);
+  return at < end.createdAt || (at === end.createdAt && row.code < end.code);
 };
 
 /** An index in memory, for stories and tests. */
@@ -102,7 +102,7 @@ export const memoryLinkIndex = () => {
         counts.set(day, Math.max(counts.get(day) ?? 0, clicks));
         days.set(code, counts);
       }),
-    report: (workspaceId, filter, range, page) =>
+    list: (workspaceId, filter, range, page) =>
       Effect.sync(() => {
         const rows = [...links.values()]
           .filter(

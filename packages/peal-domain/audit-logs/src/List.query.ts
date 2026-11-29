@@ -13,9 +13,9 @@ import { retentionDays } from "./Retention.ts";
 export const defaultPageSize = 30;
 export const maxPageSize = 100;
 
-/** The longest `actor` and `operation` filters. */
+/** The longest `actor` and `action` filters. */
 export const maxActorFilterLength = 128;
-export const maxOperationFilterLength = 200;
+export const maxActionFilterLength = 200;
 
 /** `after` is no cursor this list gave. */
 export class InvalidCursor extends Domain.Rejection(
@@ -31,8 +31,8 @@ export class List extends Domain.Query(
     input: {
       /** Only what one member (a user id) or one API key (its id) asked for. */
       actor: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxActorFilterLength))),
-      /** Only one operation (`shortlinks.ChooseDefault`). */
-      operation: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxOperationFilterLength))),
+      /** Only one action (`shortLinks.chooseDefault`). */
+      action: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxActionFilterLength))),
     },
     success: EntryRow,
     paged: true,
@@ -41,7 +41,7 @@ export class List extends Domain.Query(
     rejects: [MissingPermission, InvalidCursor],
   },
   {
-    description: `Lists the caller's workspace's audit logs, newest first: every command a member sent through the public API, the command line or MCP, who sent it, through which surface, the operation (\`<api>.<Command>\`), the ids it named, and how it ended (\`succeeded\` or the rejection that refused it). \`operation\` keeps one operation, \`actor\` what one member or one key did. Reads are not kept, and neither is anything a command carried. An audit log is kept ${retentionDays} days. Needs audit-logs:read, which owners hold.`,
+    description: `Lists the caller's workspace's audit logs, newest first: every command a member sent through the public API, the command line or MCP, who sent it, through which surface, the action (\`<domain>.<command>\`, \`shortLinks.chooseDefault\`), what it acted on, and how it ended (\`success\`, or \`failure\` with the rejection's tag as its \`reason\`). \`action\` keeps one action, \`actor\` what one member or one key did. Reads are not kept, and neither is anything a command carried. An audit log is kept ${retentionDays} days. Needs audit-logs:read, which owners hold.`,
   },
 ) {}
 
@@ -55,7 +55,7 @@ export const ListLive = List.toLayer(
       if (page.after !== undefined && Option.isNone(after)) return yield* new InvalidCursor();
       return yield* index.page(
         actor.workspaceId,
-        { actorId: Option.fromUndefinedOr(input.actor), operation: Option.fromUndefinedOr(input.operation) },
+        { actorId: Option.fromUndefinedOr(input.actor), action: Option.fromUndefinedOr(input.action) },
         { after, take: page.take },
       );
     });

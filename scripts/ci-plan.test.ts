@@ -58,7 +58,7 @@ describe("the CI plan", () => {
     expect(
       plan({
         affected: [
-          "peal-domain-shortlinks",
+          "peal-domain-short-links",
           "peal-contract-next",
           "peal-server-next",
           "peal-mcp",
@@ -66,13 +66,13 @@ describe("the CI plan", () => {
         ],
         files: [
           "packages/peal-domain/README.md",
-          "packages/peal-domain/shortlinks/src/ShortLinks.model.ts",
+          "packages/peal-domain/short-links/src/ShortLinks.model.ts",
           "packages/peal-contract-next/src/ShortLinksGroup.ts",
           "packages/peal-server-next/src/Http.ts",
         ],
         roots: [
           ...roots,
-          "packages/peal-domain/shortlinks",
+          "packages/peal-domain/short-links",
           "packages/peal-contract-next",
           "packages/peal-server-next",
         ],

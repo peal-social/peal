@@ -11,7 +11,7 @@ Each is an Nx project and a member of the root workspace.
 | Folder | Package | What it is |
 | --- | --- | --- |
 | `packages/peal-domain/shared/` | `peal-domain-shared` | What more than one model names: the ids (`Workspace.id.ts`, `Channel.id.ts`, `Post.id.ts`, `PostTarget.id.ts`, `User.id.ts`), the calendar day, who is asking (`Actor.ts`, `CurrentActor.context.ts`), the session and audit middlewares, the shared rejections and the permission guards. |
-| `packages/peal-domain/shortlinks/` | `peal-domain-shortlinks` | The short links model and its stories. |
+| `packages/peal-domain/short-links/` | `peal-domain-short-links` | The short links model and its stories. |
 | `packages/peal-domain/audit-logs/` | `peal-domain-audit-logs` | The audit logs model and its stories: each workspace's record of the commands its members sent, kept 90 days. |
 | `packages/peal-contract-next/` | `peal-contract-next` | The public HTTP API: its groups, their request, response and error schemas, and its OpenAPI document (`out/openapi.json`). |
 | `packages/peal-server-next/` | `peal-server-next` | Hosts every model: the platform, the Drizzle stores and their migrations, the session and audit implementations, the public API's handlers, the redirect, the staff routes, the Domain protocol the CLI speaks, `/mcp`, a local entry and the Docker swarm target on Effect Cluster (`alchemy.run.ts`). |
@@ -30,9 +30,9 @@ Each package exports its sources by path (`peal-domain-shared/Workspace.id`), an
 
 ## Names
 
-A name means one thing inside its model, and never repeats the model's own name: the context already says it. Inside the short links model the word is "link" (`Link`, `IssueLink`, `DisableLink`, `LinkNotFound`), the workspace's choice is its `Settings` (`ChooseDefault`, the `Default` view), and the clicks are `Clicks` and `Report`. Inside the audit logs model one line of the log is an entry (`RecordEntry`, `EntryIndex`, `EntryLedger`, the `List` query), kept in a day's book, the `LogDay`. Commands are `<Verb><Noun>`. The Apis are named by who they serve: `MemberApi`, `StaffApi`, `InternalApi`. Where two models' names meet in one file of the server, the import says which (`MemberApi as ShortLinksApi`).
+A name means one thing inside its model, and never repeats the model's own name: the context already says it. Inside the short links model the word is "link" (`Link`, `CreateLink`, `DisableLink`, `LinkNotFound`), a counted follow of one is a click (`RecordClick`, `LinkClicked`, kept on a `ClickDay`), the workspace's choice is its `Settings` (`ChooseDefault`, the `Default` view), and a link's clicks are read with the `Clicks` view and the `List` query. "Visit" is left for the raw request the redirect answers, before it is known to count as a click (`CountedVisit.ts`). Inside the audit logs model one line of the log is an entry (`RecordEntry`, `EntryIndex`, `EntryLedger`, the `List` query), kept in a day's book, the `LogDay`. Commands are `<Verb><Noun>`. The Apis are named by who they serve: `MemberApi`, `StaffApi`, `InternalApi`. Where two models' names meet in one file of the server, the import says which (`MemberApi as ShortLinksApi`).
 
-The surfaces take their names from these declarations: `peal shortlinks choose-default`, `peal shortlinks default get`, `peal shortlinks clicks get`, `peal shortlinks report`, `peal audit-logs list`, and the MCP tools `shortlinks_ChooseDefault_send`, `shortlinks_Default_get`, `shortlinks_Clicks_get`, `shortlinks_Report_ask`, `audit-logs_List_ask`. An audit entry names its command as `<api>.<Command>` (`shortlinks.ChooseDefault`), looked up by the command itself, so two models may each have a `ChooseDefault`. The public API has names of its own, which do not change: `/api/v1/links`, `/api/v1/audit-logs`, the contract's schemas, and the Postgres tables `shortlinks.links` and `audit_logs.logs`.
+The surfaces take their names from these declarations: `peal short-links choose-default`, `peal short-links default get`, `peal short-links clicks get`, `peal short-links list`, `peal audit-logs list`, and the MCP tools `short-links_ChooseDefault_send`, `short-links_Default_get`, `short-links_Clicks_get`, `short-links_List_ask`, `audit-logs_List_ask`. An audit entry's `action` is its command as `<domain>.<command>` in camelCase (`shortLinks.chooseDefault`), looked up by the command itself, so two models may each have a `ChooseDefault`. The public API keeps names of its own: `/api/v1/links` and `/api/v1/audit-logs`, and the contract's schemas. The Postgres tables are `short_links.links`, `short_links.clicks` and `audit_logs.logs`.
 
 ## The audit logs
 
@@ -40,7 +40,7 @@ Today's `activity` context holds two things: the audit log and the API rate limi
 
 Every command a member sends is recorded at the domain boundary, by the `Audited` middleware (`shared/src/Audit.middleware.ts`, implemented in `peal-server-next/src/AuditLogs/AuditedLive.ts`). A member-facing command lists it after `Session`. Because every surface reaches a model through its Api, this one point covers the public API, the Domain protocol the CLI speaks, and MCP tool calls.
 
-- **What an audit log holds.** The operation (`<api>.<Command>`, such as `shortlinks.ChooseDefault`), how it ended (`succeeded`, or the rejection that refused it), who did it, the ids it named, the request's id, the time, and the surface it came through (`api`, `rpc` or `mcp`).
+- **What an audit log holds.** The `action` (`shortLinks.chooseDefault`), the `actor` (`{ type, id }`, a `user` or an `apiKey`), the `targets` it acted on (`[{ type, id }]`, from the command's input by field name: `workspaceId` a `workspace`, `postId` a `post`, `code` a `link`), the `result` (`success` or `failure`) with its `reason` (the rejection's tag on a failure, null otherwise), the request's id, the time, and the surface it came through (`api`, `rpc` or `mcp`).
 - **How the surface is set.** Each entry route of the server sets it in a header it controls, and replaces any value a client sent, so a caller cannot choose what the log says.
 - **Reads** are not recorded, and neither is recording itself.
 - **Refused before the domain.** A public request refused before it reaches the domain, such as a body that does not decode, is not recorded.
@@ -52,30 +52,30 @@ A command a person or an agent sends declares a `reply`, which its aggregate com
 
 - `ChooseDefault` replies the default now in force: `{ byDefault }`. The public API's `PUT /api/v1/links/settings` answers from it.
 - The staff's `DisableLink` and `EnableLink` reply the link as it now stands: `{ disabled, disabledAt }`.
-- `IssueLink`, which publishing sends, replies the code of each destination, as it already did.
-- The internal commands nobody reads the answer of, `CountVisit` and `RecordEntry`, declare none, and their receipt says only where they committed.
+- `CreateLink`, which publishing sends, replies the code of each destination, as it already did.
+- The internal commands nobody reads the answer of, `RecordClick` and `RecordEntry`, declare none, and their receipt says only where they committed.
 
 ## Each surface owns what it exposes
 
 - **Public HTTP API.** Hand-shaped in the contract's style, in `peal-contract-next`. It has a group per domain: `/api/v1/links` and `/api/v1/audit-logs`. Each group answers in its own response schemas, never the models' replies as they are, and its handlers (`peal-server-next/src/Public/`) call the models' Apis in process. Its OpenAPI document is what an SDK would be generated from.
 - **MCP and CLI.** Built on the models' Apis with `toMcp` and `toCli`. Each keeps its own `expose` lists, in `peal-mcp/src/PealMcp.ts` and `peal-cli-next/src/Peal.ts`. Neither exposes the staff or internal Apis.
-- **Staff routes.** The staff Api is served as `toHttpApi` publishes it, under `/staff/shortlinks`. It is an internal tool.
+- **Staff routes.** The staff Api is served as `toHttpApi` publishes it, under `/staff/short-links`. It is an internal tool.
 
 ## Typecheck and test
 
 From the repository root:
 
 ```sh
-bun nx run-many -t typecheck,test -p peal-domain-shared,peal-domain-shortlinks,peal-domain-audit-logs,peal-contract-next,peal-mcp,peal-cli-next,peal-server-next
+bun nx run-many -t typecheck,test -p peal-domain-shared,peal-domain-short-links,peal-domain-audit-logs,peal-contract-next,peal-mcp,peal-cli-next,peal-server-next
 ```
 
 CI runs them with every other project's, in its `test` and `typecheck` jobs.
 
 ## The Postgres stores
 
-Each model reads its query from a port it owns, `LinkIndex` in `shortlinks` and `EntryIndex` in `audit-logs`, which its projection writes. Each has two implementations: one in memory beside the port, for the stories and the local entry, and one on Postgres with Drizzle in `peal-server-next`, for the cluster.
+Each model reads its query from a port it owns, `LinkIndex` in `short-links` and `EntryIndex` in `audit-logs`, which its projection writes. Each has two implementations: one in memory beside the port, for the stories and the local entry, and one on Postgres with Drizzle in `peal-server-next`, for the cluster.
 
-- **Schema.** `peal-server-next/src/ShortLinks/schema.ts` and `src/AuditLogs/schema.ts` declare the tables with Drizzle, each model in a Postgres schema of its own (`shortlinks`, `audit_logs`), beside the store that queries them (`DrizzleLinkIndex.ts`, `DrizzleEntryIndex.ts`).
+- **Schema.** `peal-server-next/src/ShortLinks/schema.ts` and `src/AuditLogs/schema.ts` declare the tables with Drizzle, each model in a Postgres schema of its own (`short_links`, `audit_logs`), beside the store that queries them (`DrizzleLinkIndex.ts`, `DrizzleEntryIndex.ts`).
 - **Queries.** The stores open their database with `Drizzle.Postgres` from `@alchemy.run/drizzle`, given an Effect of the redacted URL (`INDEX_DATABASE_URL`, else `CLUSTER_DATABASE_URL`). Each query is an Effect. The pool opens on the first query and closes with the store's Layer, so a process keeps one pool per store. A failed query is a defect, as the ports have no error.
 - **Migrations.** After changing a schema, run `bun nx run peal-server-next:db:generate`: drizzle-kit writes a folder in `peal-server-next/drizzle/` with its SQL and snapshot, and `scripts/embed-migrations.ts` copies the SQL into `src/Migrations.generated.ts`, since the program on the cluster runs from a bundle without that folder. Review and commit all three. Every process applies the pending migrations before its stores start, with Drizzle's migrator, in one transaction holding an advisory lock: the two runners and the server's container start together, and each migration runs once. No table is created any other way.
 - **Tests.** `peal-server-next/test/stores/` runs one suite per port against both implementations, so they cannot drift apart. The Postgres half uses `PEAL_NEXT_DATABASE_URL` when set, and never `DATABASE_URL`, which is today's server's database. Otherwise it starts one `postgres:17-alpine` container on a free local port and removes it, with its volume, when the run ends. Without Docker it is skipped, and the skipped suites say why. The same folder checks that three migrations started at once apply each file once, and that `Migrations.generated.ts` matches `drizzle/`.
@@ -93,7 +93,7 @@ curl localhost:8787/api/v1/links/status \
   -H 'x-peal-actor: {"_tag":"Member","userId":"user-1","workspaceId":"ws-1","permissions":["post:read"]}'
 ```
 
-Set `SHORTLINKS_TEST_ROUTES=on` to have `POST /test/issue` issue links as publishing would.
+Set `SHORT_LINKS_TEST_ROUTES=on` to have `POST /test/create` create links as publishing would.
 
 ## The command line
 
@@ -101,7 +101,7 @@ Set `SHORTLINKS_TEST_ROUTES=on` to have `POST /test/issue` issue links as publis
 export PEAL_URL=http://localhost:8787
 export PEAL_ACTOR='{"_tag":"Member","userId":"user-1","workspaceId":"ws-1","permissions":["post:read","organization:update","audit-logs:read"]}'
 bun packages/peal-cli-next/src/bin.ts --help
-bun packages/peal-cli-next/src/bin.ts shortlinks choose-default --workspace-id ws-1 --by-default true
+bun packages/peal-cli-next/src/bin.ts short-links choose-default --workspace-id ws-1 --by-default true
 bun packages/peal-cli-next/src/bin.ts audit-logs list
 ```
 

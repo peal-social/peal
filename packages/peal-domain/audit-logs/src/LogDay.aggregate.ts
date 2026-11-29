@@ -19,11 +19,12 @@ export class LogDay extends Domain.Aggregate(
     decide: {
       RecordEntry: (s, cmd) => [
         new EntryRecorded({
-          operation: cmd.operation,
-          outcome: cmd.outcome,
+          action: cmd.action,
+          result: cmd.result,
+          reason: cmd.reason,
           surface: cmd.surface,
           actor: cmd.actor,
-          objectIds: cmd.objectIds,
+          targets: cmd.targets,
           requestId: cmd.requestId,
           logsAfter: s.logs + 1,
         }),

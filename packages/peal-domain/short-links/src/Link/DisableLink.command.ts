@@ -22,6 +22,6 @@ export class DisableLink extends Domain.Command(
   },
   {
     description:
-      "Turns a short link off, so it answers 410 Gone and counts no visit. Staff only. A link already off stays off and nothing is recorded.",
+      "Turns a short link off, so it answers 410 Gone and records no click. Staff only. A link already off stays off and nothing is recorded.",
   },
 ) {}

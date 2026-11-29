@@ -1,6 +1,6 @@
 import * as DomainAi from "@alchemy.run/domain/Ai";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
-import { MemberApi as ShortLinksApi } from "peal-domain-shortlinks/MemberApi.api";
+import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import * as McpProtocol from "effect/ai/McpProtocol";
 import * as Tool from "effect/ai/Tool";
 import * as Context from "effect/Context";
@@ -21,7 +21,7 @@ import * as Layer from "effect/Layer";
  */
 export const shortLinksTools = [
   "ChooseDefault",
-  "Report",
+  "List",
   "Default.get",
   "Clicks.get",
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof ShortLinksApi>>;

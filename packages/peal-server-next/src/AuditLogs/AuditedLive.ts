@@ -1,10 +1,10 @@
 import type * as Domain from "@alchemy.run/domain";
-import { objectIdsOf, Surface } from "peal-domain-audit-logs/Entry";
+import { actionOf, Surface, targetsOf } from "peal-domain-audit-logs/Entry";
 import { InternalApi as AuditLogsInternalApi } from "peal-domain-audit-logs/InternalApi.api";
 import { Audited, surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
-import { MemberApi as ShortLinksApi } from "peal-domain-shortlinks/MemberApi.api";
+import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -17,8 +17,9 @@ import * as Schema from "effect/Schema";
 /**
  * The member-facing Apis whose commands are audited. A command's rpc is the
  * same in every Api that serves it, so the middleware cannot tell which Api
- * a call came through: the operation is named from this list instead, as
- * `<api>.<Command>`. A new member-facing Api joins it.
+ * a call came through: the action is named from this list instead, as
+ * `<domain>.<command>` in camelCase (`shortLinks.chooseDefault`). A new
+ * member-facing Api joins it.
  *
  * Keyed by the command's own rpc, not its tag: tags are unique within a
  * model only, so two models may each have a `ChooseDefault`, and each is
@@ -26,8 +27,8 @@ import * as Schema from "effect/Schema";
  */
 const audited: ReadonlyArray<Domain.Api.Any> = [ShortLinksApi];
 
-const operations = new Map<unknown, string>(
-  audited.flatMap((api) => api.commands.map((command) => [command.rpc, `${api.apiName}.${command.tag}`] as const)),
+const actions = new Map<unknown, string>(
+  audited.flatMap((api) => api.commands.map((command) => [command.rpc, actionOf(api.apiName, command.tag)] as const)),
 );
 
 const decodeSurface = Schema.decodeUnknownOption(Surface);
@@ -40,7 +41,7 @@ const decodePayload = Schema.decodeUnknownOption(Payload);
 /**
  * The `Audited` middleware: around each command, records it through the
  * audit logs' internal Api with the workspace and the actor from
- * `CurrentActor`, the operation, how it ended, the surface the entry route
+ * `CurrentActor`, the action, how it ended, the surface the entry route
  * set, and the request's id as the command id (so a retried request is
  * recorded once). A record that fails is logged and never changes the
  * command's answer. Only a member's command is recorded: it names its
@@ -56,15 +57,15 @@ export const AuditedLive = Layer.effect(
         const exit = yield* Effect.exit(effect);
         if (actor._tag !== "Member") return yield* exit;
         const failure = Exit.isFailure(exit) ? Cause.findErrorOption(exit.cause) : Option.none();
-        const outcome = Exit.isSuccess(exit)
-          ? "succeeded"
-          : Option.match(failure, {
-              onNone: () => "failed",
-              onSome: (error) =>
-                typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string"
-                  ? error._tag
-                  : "failed",
-            });
+        // A rejection names its reason; a fault of the server's refused
+        // nothing, so it fails without one.
+        const reason = Option.match(failure, {
+          onNone: () => null,
+          onSome: (error) =>
+            typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string"
+              ? error._tag
+              : null,
+        });
         const call = decodePayload(payload);
         const requestId = Option.getOrElse(
           Option.orElse(Headers.get(headers, "x-request-id"), () =>
@@ -77,11 +78,12 @@ export const AuditedLive = Layer.effect(
             {
               workspaceId: actor.workspaceId,
               day: calendarDayOf(yield* DateTime.now),
-              operation: operations.get(rpc) ?? `unknown.${rpc._tag}`,
-              outcome,
+              action: actions.get(rpc) ?? actionOf("unknown", rpc._tag),
+              result: Exit.isSuccess(exit) ? "success" : "failure",
+              reason,
               surface: Option.getOrElse(Option.flatMap(Headers.get(headers, surfaceHeader), decodeSurface), () => "internal" as const),
-              actor: { _tag: "user", userId: actor.userId },
-              objectIds: Option.match(call, { onNone: () => ({}), onSome: (p) => objectIdsOf(p.input ?? {}) }),
+              actor: { type: "user", id: actor.userId },
+              targets: Option.match(call, { onNone: () => [], onSome: (p) => targetsOf(p.input ?? {}) }),
               requestId,
             },
             { commandId: requestId },

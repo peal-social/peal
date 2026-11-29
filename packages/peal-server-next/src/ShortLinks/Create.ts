@@ -1,21 +1,21 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { destinationOf } from "peal-domain-shortlinks/Destination";
+import { destinationOf } from "peal-domain-short-links/Destination";
 import type { ChannelId } from "peal-domain-shared/Channel.id";
 import type { PostId } from "peal-domain-shared/Post.id";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { InternalApi as ShortLinksInternalApi } from "peal-domain-shortlinks/InternalApi.api";
-import type { ShortCode } from "peal-domain-shortlinks/Link/Link.id";
-import type { CodeTaken } from "peal-domain-shortlinks/Link/IssueLink.command";
+import { InternalApi as ShortLinksInternalApi } from "peal-domain-short-links/InternalApi.api";
+import type { ShortCode } from "peal-domain-short-links/Link/Link.id";
+import type { CodeTaken } from "peal-domain-short-links/Link/CreateLink.command";
 import { ShortCodes } from "./ShortCodes.ts";
 import { ShortLinkBase, shortUrlOf } from "./ShortLinkBase.ts";
 
-/** How many codes `issue` draws for one link before it gives up. */
+/** How many codes `create` draws for one link before it gives up. */
 export const maxCodeDraws = 5;
 
 /** The links a part of a post on one channel asks short addresses for. */
-export interface IssueRequest {
+export interface CreateRequest {
   readonly channelId: ChannelId;
   /** The addresses, in the order the text holds them. */
   readonly destinations: ReadonlyArray<string>;
@@ -30,7 +30,7 @@ export interface IssueRequest {
  * has for it, or a new one. A destination that may not be shortened, or a
  * server without a base, answers it as written.
  */
-export const issue = Effect.fn("ShortLinks.issue")(function* (request: IssueRequest) {
+export const create = Effect.fn("ShortLinks.create")(function* (request: CreateRequest) {
   const { base } = yield* ShortLinkBase;
   if (Option.isNone(base)) return request.destinations;
 
@@ -44,7 +44,7 @@ export const issue = Effect.fn("ShortLinks.issue")(function* (request: IssueRequ
     Effect.gen(function* () {
       const code = yield* codes.draw;
       // Strong: publishing sends the address next, so the redirect must know it first.
-      const { reply } = yield* api.IssueLink({ ...asked, code, destination }, { consistency: "strong" });
+      const { reply } = yield* api.CreateLink({ ...asked, code, destination }, { consistency: "strong" });
       return yield* Effect.fromOption(Option.fromUndefinedOr(reply.codes[destination]));
     }).pipe(
       Effect.catchTag("CodeTaken", (taken: CodeTaken) =>

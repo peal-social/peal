@@ -6,19 +6,19 @@ import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 import { member, staff, system } from "peal-domain-shared/Actor";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
-import { CountVisit, VisitCounted } from "../src/Clicks/CountVisit.command.ts";
+import { RecordClick, LinkClicked } from "../src/Clicks/RecordClick.command.ts";
 import { InvalidClickRange } from "../src/Clicks/InvalidClickRange.rejection.ts";
-import { LinkDay } from "../src/Clicks/LinkDay.aggregate.ts";
-import { linkDayId } from "../src/Clicks/LinkDay.id.ts";
+import { ClickDay } from "../src/Clicks/ClickDay.aggregate.ts";
+import { clickDayId } from "../src/Clicks/ClickDay.id.ts";
 import { cursorOf, MemoryLinkIndex } from "../src/Clicks/LinkIndex.ts";
 import { Clicks } from "../src/Clicks/Clicks.view.ts";
-import { InvalidCursor, Report } from "../src/Clicks/Report.query.ts";
+import { InvalidCursor, List } from "../src/Clicks/List.query.ts";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { PostId } from "peal-domain-shared/Post.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { DisableLink, LinkDisabled } from "../src/Link/DisableLink.command.ts";
 import { EnableLink, LinkEnabled } from "../src/Link/EnableLink.command.ts";
-import { CodeTaken } from "../src/Link/IssueLink.command.ts";
+import { CodeTaken } from "../src/Link/CreateLink.command.ts";
 import { PartLinks } from "../src/Link/PartLinks.aggregate.ts";
 import { partLinksId } from "../src/Link/PartLinks.id.ts";
 import { Redirect } from "../src/Link/Redirect.view.ts";
@@ -35,8 +35,8 @@ import {
   code2,
   code3,
   destination,
-  issue,
-  issued,
+  create,
+  created,
   otherWs,
   part0,
   target,
@@ -67,8 +67,8 @@ describe("issuing", () => {
   it.effect("a new destination gets the code drawn, on the link and its part together", () =>
     story(
       Story.clock(at),
-      Story.when(issue(code1)),
-      Story.then(link1, issued()),
+      Story.when(create(code1)),
+      Story.then(link1, created()),
       Story.then(part, claimed(code1)),
       Story.replied({ codes: { [destination]: code1 } }),
       Story.view(Redirect, link1, { _tag: "Active", destination, workspaceId: ws }),
@@ -77,9 +77,9 @@ describe("issuing", () => {
 
   it.effect("the same destination again keeps its code and records nothing", () =>
     story(
-      Story.given(link1, issued()),
+      Story.given(link1, created()),
       Story.given(part, claimed(code1)),
-      Story.when(issue(code2)),
+      Story.when(create(code2)),
       Story.then(link2),
       Story.then(part),
       Story.replied({ codes: { [destination]: code1 } }),
@@ -88,9 +88,9 @@ describe("issuing", () => {
 
   it.effect("a code another link holds is refused, and nothing is recorded", () =>
     story(
-      Story.given(link1, issued()),
+      Story.given(link1, created()),
       Story.given(part, claimed(code1)),
-      Story.when(issue(code1, { part: 1 })),
+      Story.when(create(code1, { part: 1 })),
       Story.rejected(new CodeTaken({ code: code1 })),
       Story.then(link1),
       Story.then(PartLinks.ref(partLinksId(target, 1))),
@@ -101,7 +101,7 @@ describe("issuing", () => {
 describe("turning a link off and on", () => {
   it.effect("staff turn it off, then on again; asking twice records nothing", () =>
     story(
-      Story.given(link1, issued()),
+      Story.given(link1, created()),
       as(staff("staff-7")),
       Story.clock(at),
       Story.when(new DisableLink({ code: code1 })),
@@ -125,7 +125,7 @@ describe("turning a link off and on", () => {
 
   it.effect("a member, even an admin, is refused", () =>
     story(
-      Story.given(link1, issued()),
+      Story.given(link1, created()),
       as(ws, ["organization:update", "analytics:read"]),
       Story.when(new DisableLink({ code: code1 })),
       Story.rejected(new StaffOnly()),
@@ -135,7 +135,7 @@ describe("turning a link off and on", () => {
     ),
   );
 
-  it.effect("a code no link was issued under is not found", () =>
+  it.effect("a code no link was created under is not found", () =>
     story(
       as(staff("staff-7")),
       Story.when(new DisableLink({ code: code2 })),
@@ -182,20 +182,20 @@ describe("the workspace's default", () => {
 });
 
 describe("clicks", () => {
-  const today = LinkDay.ref(linkDayId(code1, day));
+  const today = ClickDay.ref(clickDayId(code1, day));
 
   it.effect("each counted visit adds to its day, and reaches the link's view and the report", () =>
     onDay(at)(story(
       Story.clock(at),
-      Story.when(issue(code1)),
-      Story.then(link1, issued()),
+      Story.when(create(code1)),
+      Story.then(link1, created()),
       Story.then(part, claimed(code1)),
-      Story.when(new CountVisit({ code: code1, day })),
-      Story.then(today, new VisitCounted({ clicksAfter: 1 })),
-      Story.when(new CountVisit({ code: code1, day })),
-      Story.then(today, new VisitCounted({ clicksAfter: 2 })),
-      Story.when(new CountVisit({ code: code1, day: CalendarDay.make("2026-08-21") })),
-      Story.then(LinkDay.ref(linkDayId(code1, CalendarDay.make("2026-08-21"))), new VisitCounted({ clicksAfter: 1 })),
+      Story.when(new RecordClick({ code: code1, day })),
+      Story.then(today, new LinkClicked({ dayClicks: 1 })),
+      Story.when(new RecordClick({ code: code1, day })),
+      Story.then(today, new LinkClicked({ dayClicks: 2 })),
+      Story.when(new RecordClick({ code: code1, day: CalendarDay.make("2026-08-21") })),
+      Story.then(ClickDay.ref(clickDayId(code1, CalendarDay.make("2026-08-21"))), new LinkClicked({ dayClicks: 1 })),
       Story.view(Clicks, link1, {
         workspaceId: ws,
         destination,
@@ -203,34 +203,34 @@ describe("clicks", () => {
       }),
       as(ws, ["analytics:read"]),
       // The 30 days that end today hold the two clicks of today, not August's.
-      Story.query(Report, {}, [{ code: code1, clicks: 2, destination }]),
-      Story.query(Report, { from: CalendarDay.make("2026-08-21"), to: day }, [{ code: code1, clicks: 3 }]),
+      Story.query(List, {}, [{ code: code1, clicks: 2, destination }]),
+      Story.query(List, { from: CalendarDay.make("2026-08-21"), to: day }, [{ code: code1, clicks: 3 }]),
     )),
   );
 });
 
 describe("the report", () => {
-  const issueAt = (time: string, code: typeof code1, postId: string) => [
+  const createAt = (time: string, code: typeof code1, postId: string) => [
     Story.clock(time),
-    Story.when(issue(code, { postId: PostId.make(postId), destination: `${destination}/${code}` })),
-    Story.then(Link.ref(code), issued({ postId: PostId.make(postId), destination: `${destination}/${code}` })),
+    Story.when(create(code, { postId: PostId.make(postId), destination: `${destination}/${code}` })),
+    Story.then(Link.ref(code), created({ postId: PostId.make(postId), destination: `${destination}/${code}` })),
     Story.then(part, claimed(code, `${destination}/${code}`)),
   ] as const;
 
   const threeLinks = [
-    ...issueAt("2026-11-18T10:00:00Z", code1, "post-1"),
-    ...issueAt("2026-11-19T10:00:00Z", code2, "post-2"),
-    ...issueAt("2026-11-20T10:00:00Z", code3, "post-2"),
+    ...createAt("2026-11-18T10:00:00Z", code1, "post-1"),
+    ...createAt("2026-11-19T10:00:00Z", code2, "post-2"),
+    ...createAt("2026-11-20T10:00:00Z", code3, "post-2"),
   ] as const;
 
   it.effect("a member with analytics:read pages through their links, newest first", () =>
     story(
       ...threeLinks,
       as(ws, ["analytics:read"]),
-      Story.query(Report, {}, [{ code: code3 }, { code: code2 }, { code: code1 }]),
-      Story.query(Report, { postId: PostId.make("post-2") }, [{ code: code3 }, { code: code2 }]),
+      Story.query(List, {}, [{ code: code3 }, { code: code2 }, { code: code1 }]),
+      Story.query(List, { postId: PostId.make("post-2") }, [{ code: code3 }, { code: code2 }]),
       Story.query(
-        Report,
+        List,
         {},
         (page) => {
           assert.deepStrictEqual(page.entries.map((row) => row.code), [code3, code2]);
@@ -238,9 +238,9 @@ describe("the report", () => {
         },
         { take: 2 },
       ),
-      Story.query(Report, {}, [{ code: code1 }], {
+      Story.query(List, {}, [{ code: code1 }], {
         take: 2,
-        after: cursorOf({ ...issued(), code: code2, issuedAt: DateTime.makeUnsafe("2026-11-19T10:00:00Z"), disabled: false }),
+        after: cursorOf({ ...created(), code: code2, createdAt: DateTime.makeUnsafe("2026-11-19T10:00:00Z"), disabled: false }),
       }),
     ),
   );
@@ -249,12 +249,12 @@ describe("the report", () => {
     story(
       ...threeLinks,
       as(otherWs, ["analytics:read"]),
-      Story.query(Report, {}, []),
+      Story.query(List, {}, []),
       as(ws, ["post:read"]),
-      Story.query(Report, {}),
+      Story.query(List, {}),
       Story.rejected(new MissingPermission({ permission: "analytics:read" })),
       as(staff("staff-7")),
-      Story.query(Report, {}),
+      Story.query(List, {}),
       Story.rejected(new MissingPermission({ permission: "analytics:read" })),
     ),
   );
@@ -263,11 +263,11 @@ describe("the report", () => {
     story(
       Story.clock(at),
       as(ws, ["analytics:read"]),
-      Story.query(Report, { from: day, to: CalendarDay.make("2026-11-19") }),
+      Story.query(List, { from: day, to: CalendarDay.make("2026-11-19") }),
       Story.rejected(new InvalidClickRange({ maxDays: 92 })),
-      Story.query(Report, { from: CalendarDay.make("2026-01-01"), to: day }),
+      Story.query(List, { from: CalendarDay.make("2026-01-01"), to: day }),
       Story.rejected(new InvalidClickRange({ maxDays: 92 })),
-      Story.query(Report, {}, undefined, { after: "not-a-cursor" }),
+      Story.query(List, {}, undefined, { after: "not-a-cursor" }),
       Story.rejected(new InvalidCursor()),
     ),
   );

@@ -2,14 +2,15 @@ import * as Domain from "@alchemy.run/domain";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Schema from "effect/Schema";
-import { EntryActor, ObjectIds, Operation, Outcome, Surface } from "./Entry.ts";
+import { Action, EntryActor, EntryResult, Reason, Surface, Targets } from "./Entry.ts";
 
 const entry = {
-  operation: Operation,
-  outcome: Outcome,
+  action: Action,
+  result: EntryResult,
+  reason: Reason,
   surface: Surface,
   actor: EntryActor,
-  objectIds: ObjectIds,
+  targets: Targets,
   requestId: Schema.NullOr(Schema.NonEmptyString),
 };
 
@@ -35,6 +36,6 @@ export class RecordEntry extends Domain.Command(
   },
   {
     description:
-      "Keeps one command a member sent in its workspace's audit log: who, through which surface, which operation on which ids, and how it ended. Metadata only. Never refused.",
+      "Keeps one command a member sent in its workspace's audit log: who, through which surface, which action on which targets, and how it ended. Metadata only. Never refused.",
   },
 ) {}

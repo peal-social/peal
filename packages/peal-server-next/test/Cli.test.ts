@@ -43,19 +43,19 @@ const peal$ = (args: ReadonlyArray<string>, actor: string) =>
   }).pipe(Effect.provide(TestConsole.layer));
 
 describe("peal", () => {
-  it.live("peal shortlinks and peal audit-logs call each domain's Api on the server", () =>
+  it.live("peal short-links and peal audit-logs call each domain's Api on the server", () =>
     Effect.gen(function* () {
-      const chose = yield* peal$(["shortlinks", "choose-default", "--workspace-id", "ws-1", "--by-default", "true"], owner);
+      const chose = yield* peal$(["short-links", "choose-default", "--workspace-id", "ws-1", "--by-default", "true"], owner);
       assert.isTrue(Exit.isSuccess(chose.exit), chose.err);
       assert.include(chose.out, '"stream": "Settings/ws-1"');
       // The receipt carries the default now in force.
       assert.deepStrictEqual(JSON.parse(chose.out).reply, { byDefault: true });
 
-      const read = yield* peal$(["shortlinks", "default", "get", "--key", "ws-1"], owner);
+      const read = yield* peal$(["short-links", "default", "get", "--key", "ws-1"], owner);
       assert.isTrue(Exit.isSuccess(read.exit), read.err);
       assert.deepStrictEqual(JSON.parse(read.out), { byDefault: true });
 
-      const report = yield* peal$(["shortlinks", "report", "--take", "10"], owner);
+      const report = yield* peal$(["short-links", "list", "--take", "10"], owner);
       assert.deepStrictEqual(JSON.parse(report.out), { entries: [], cursor: null });
 
       // The CLI's own command is in the audit logs, as having come through the Domain protocol.
@@ -66,8 +66,9 @@ describe("peal", () => {
       }
       assert.isTrue(Exit.isSuccess(log.exit), log.err);
       assert.deepInclude(JSON.parse(log.out).entries[0], {
-        operation: "shortlinks.ChooseDefault",
-        outcome: "succeeded",
+        action: "shortLinks.chooseDefault",
+        result: "success",
+        reason: null,
         surface: "rpc",
       });
     }).pipe(Effect.provide(served().pipe(Layer.provideMerge(NodeServices.layer)))),
@@ -75,7 +76,7 @@ describe("peal", () => {
 
   it.live("a rejection fails the run, with the rejection's JSON on stderr", () =>
     Effect.gen(function* () {
-      const refused = yield* peal$(["shortlinks", "choose-default", "--workspace-id", "ws-1", "--by-default", "false"], viewer);
+      const refused = yield* peal$(["short-links", "choose-default", "--workspace-id", "ws-1", "--by-default", "false"], viewer);
       assert.isTrue(Exit.isFailure(refused.exit));
       assert.deepStrictEqual(JSON.parse(refused.err), { _tag: "MissingPermission", permission: "organization:update" });
       const notOwner = yield* peal$(["audit-logs", "list"], viewer);
@@ -85,7 +86,7 @@ describe("peal", () => {
 
   it.live("an invalid flag is refused before anything is sent", () =>
     Effect.gen(function* () {
-      const bad = yield* peal$(["shortlinks", "report", "--take", "nope"], owner);
+      const bad = yield* peal$(["short-links", "list", "--take", "nope"], owner);
       assert.isTrue(Exit.isFailure(bad.exit));
       assert.include(bad.out + bad.err, 'Invalid value for flag --take: "nope"');
     }).pipe(Effect.provide(served().pipe(Layer.provideMerge(NodeServices.layer)))),

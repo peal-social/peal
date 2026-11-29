@@ -5,8 +5,8 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
-import { cursorOf, LinkIndex, type ReportRow } from "peal-domain-shortlinks/Clicks/LinkIndex";
-import { ShortCode } from "peal-domain-shortlinks/Link/Link.id";
+import { cursorOf, LinkIndex, type ListedLink } from "peal-domain-short-links/Clicks/LinkIndex";
+import { ShortCode } from "peal-domain-short-links/Link/Link.id";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -43,7 +43,7 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 targetId: row.targetId,
                 part: row.part,
                 destination: row.destination,
-                issuedAt: new Date(DateTime.toEpochMillis(row.issuedAt)),
+                createdAt: new Date(DateTime.toEpochMillis(row.createdAt)),
                 disabled: row.disabled,
               })
               .onConflictDoNothing({ target: links.code }),
@@ -57,7 +57,7 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               .values({ code, day, clicks: count })
               .onConflictDoUpdate({ target: [clicks.code, clicks.day], set: { clicks: higherClicks } }),
           ).pipe(Effect.asVoid),
-        report: (workspaceId, filter, range, page) =>
+        list: (workspaceId, filter, range, page) =>
           Effect.gen(function* () {
             const from = calendarDayOf(range.from);
             const to = calendarDayOf(range.to);
@@ -72,7 +72,7 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                   targetId: links.targetId,
                   part: links.part,
                   destination: links.destination,
-                  issuedAt: links.issuedAt,
+                  createdAt: links.createdAt,
                   disabled: links.disabled,
                   clicks: counted,
                 })
@@ -86,16 +86,16 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                     ...Option.match(page.after, {
                       onNone: () => [],
                       onSome: (end) => [
-                        sql`(${links.issuedAt}, ${links.code}) < (${new Date(end.issuedAt).toISOString()}::timestamptz, ${end.code})`,
+                        sql`(${links.createdAt}, ${links.code}) < (${new Date(end.createdAt).toISOString()}::timestamptz, ${end.code})`,
                       ],
                     }),
                   ),
                 )
                 .groupBy(links.code)
-                .orderBy(desc(links.issuedAt), desc(links.code))
+                .orderBy(desc(links.createdAt), desc(links.code))
                 .limit(page.take + 1),
             );
-            const entries: Array<ReportRow> = rows.slice(0, page.take).map((row) => ({
+            const entries: Array<ListedLink> = rows.slice(0, page.take).map((row) => ({
               code: ShortCode.make(row.code),
               workspaceId: WorkspaceId.make(row.workspaceId),
               channelId: ChannelId.make(row.channelId),
@@ -103,7 +103,7 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               targetId: PostTargetId.make(row.targetId),
               part: row.part,
               destination: row.destination,
-              issuedAt: DateTime.makeUnsafe(row.issuedAt),
+              createdAt: DateTime.makeUnsafe(row.createdAt),
               disabled: row.disabled,
               clicks: Number(row.clicks),
             }));

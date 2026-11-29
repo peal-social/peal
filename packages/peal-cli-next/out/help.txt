@@ -13,15 +13,15 @@ GLOBAL FLAGS
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
 SUBCOMMANDS
-  shortlinks    The short links a workspace's posts went out with: the workspace's default for new posts, each link's counted visits by day, and a report across its links.
-  audit-logs    A workspace's audit logs: every command its members sent, who sent it, through which surface and how it ended, kept 90 days.
+  short-links    The short links a workspace's posts went out with: the workspace's default for new posts, each link's clicks by day, and the list of its links with their clicks.
+  audit-logs     A workspace's audit logs: every command its members sent, who sent it, through which surface and how it ended, kept 90 days.
 
-$ peal shortlinks --help
+$ peal short-links --help
 DESCRIPTION
-  The short links a workspace's posts went out with: the workspace's default for new posts, each link's counted visits by day, and a report across its links.
+  The short links a workspace's posts went out with: the workspace's default for new posts, each link's clicks by day, and the list of its links with their clicks.
 
 USAGE
-  peal shortlinks <subcommand> [flags]
+  peal short-links <subcommand> [flags]
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -33,15 +33,15 @@ GLOBAL FLAGS
 SUBCOMMANDS
   choose-default    Sets whether the workspace's new posts ask for short links unless they say otherwise. A post takes the default when it is made, so a change reaches only posts made after it. Needs organization:update, which owners and admins hold.
   default           Whether the workspace's new posts ask for short links unless they say otherwise; null until the workspace first chooses, which reads as false. Needs post:read.
-  clicks            One short link, where it leads and whether staff turned it off, with its counted visits by UTC day. Needs analytics:read in the link's workspace.
-  report            Lists the caller's workspace's short links, newest first, those of one post (postId) or one channel (channelId), each with its counted visits from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today). Clicks from automated readers and prefetches are not counted, so the figure is approximate. Needs analytics:read.
+  clicks            One short link, where it leads and whether staff turned it off, with its clicks by UTC day. Needs analytics:read in the link's workspace.
+  list              Lists the caller's workspace's short links, newest first, those of one post (postId) or one channel (channelId), each with its clicks from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today). Clicks from automated readers and prefetches are not counted, so the figure is approximate. Needs analytics:read.
 
-$ peal shortlinks choose-default --help
+$ peal short-links choose-default --help
 DESCRIPTION
   Sets whether the workspace's new posts ask for short links unless they say otherwise. A post takes the default when it is made, so a change reaches only posts made after it. Needs organization:update, which owners and admins hold.
 
 USAGE
-  peal shortlinks choose-default [flags]
+  peal short-links choose-default [flags]
 
 FLAGS
   --json json              The flags as one JSON object. Flags given as well override its fields.
@@ -57,12 +57,12 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
-$ peal shortlinks report --help
+$ peal short-links list --help
 DESCRIPTION
-  Lists the caller's workspace's short links, newest first, those of one post (postId) or one channel (channelId), each with its counted visits from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today). Clicks from automated readers and prefetches are not counted, so the figure is approximate. Needs analytics:read.
+  Lists the caller's workspace's short links, newest first, those of one post (postId) or one channel (channelId), each with its clicks from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today). Clicks from automated readers and prefetches are not counted, so the figure is approximate. Needs analytics:read.
 
 USAGE
-  peal shortlinks report [flags]
+  peal short-links list [flags]
 
 FLAGS
   --json json            The flags as one JSON object. Flags given as well override its fields.
@@ -81,12 +81,12 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
-$ peal shortlinks default --help
+$ peal short-links default --help
 DESCRIPTION
   Whether the workspace's new posts ask for short links unless they say otherwise; null until the workspace first chooses, which reads as false. Needs post:read.
 
 USAGE
-  peal shortlinks default <subcommand> [flags]
+  peal short-links default <subcommand> [flags]
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -98,12 +98,12 @@ GLOBAL FLAGS
 SUBCOMMANDS
   get    Print the key's current state.
 
-$ peal shortlinks default get --help
+$ peal short-links default get --help
 DESCRIPTION
   Print the key's current state.
 
 USAGE
-  peal shortlinks default get [flags]
+  peal short-links default get [flags]
 
 FLAGS
   --json json        The flags as one JSON object. Flags given as well override its fields.
@@ -118,12 +118,12 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
-$ peal shortlinks clicks --help
+$ peal short-links clicks --help
 DESCRIPTION
-  One short link, where it leads and whether staff turned it off, with its counted visits by UTC day. Needs analytics:read in the link's workspace.
+  One short link, where it leads and whether staff turned it off, with its clicks by UTC day. Needs analytics:read in the link's workspace.
 
 USAGE
-  peal shortlinks clicks <subcommand> [flags]
+  peal short-links clicks <subcommand> [flags]
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -135,12 +135,12 @@ GLOBAL FLAGS
 SUBCOMMANDS
   get    Print the key's current state.
 
-$ peal shortlinks clicks get --help
+$ peal short-links clicks get --help
 DESCRIPTION
   Print the key's current state.
 
 USAGE
-  peal shortlinks clicks get [flags]
+  peal short-links clicks get [flags]
 
 FLAGS
   --json json        The flags as one JSON object. Flags given as well override its fields.
@@ -170,22 +170,22 @@ GLOBAL FLAGS
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
 SUBCOMMANDS
-  list    Lists the caller's workspace's audit logs, newest first: every command a member sent through the public API, the command line or MCP, who sent it, through which surface, the operation (`<api>.<Command>`), the ids it named, and how it ended (`succeeded` or the rejection that refused it). `operation` keeps one operation, `actor` what one member or one key did. Reads are not kept, and neither is anything a command carried. An audit log is kept 90 days. Needs audit-logs:read, which owners hold.
+  list    Lists the caller's workspace's audit logs, newest first: every command a member sent through the public API, the command line or MCP, who sent it, through which surface, the action (`<domain>.<command>`, `shortLinks.chooseDefault`), what it acted on, and how it ended (`success`, or `failure` with the rejection's tag as its `reason`). `action` keeps one action, `actor` what one member or one key did. Reads are not kept, and neither is anything a command carried. An audit log is kept 90 days. Needs audit-logs:read, which owners hold.
 
 $ peal audit-logs list --help
 DESCRIPTION
-  Lists the caller's workspace's audit logs, newest first: every command a member sent through the public API, the command line or MCP, who sent it, through which surface, the operation (`<api>.<Command>`), the ids it named, and how it ended (`succeeded` or the rejection that refused it). `operation` keeps one operation, `actor` what one member or one key did. Reads are not kept, and neither is anything a command carried. An audit log is kept 90 days. Needs audit-logs:read, which owners hold.
+  Lists the caller's workspace's audit logs, newest first: every command a member sent through the public API, the command line or MCP, who sent it, through which surface, the action (`<domain>.<command>`, `shortLinks.chooseDefault`), what it acted on, and how it ended (`success`, or `failure` with the rejection's tag as its `reason`). `action` keeps one action, `actor` what one member or one key did. Reads are not kept, and neither is anything a command carried. An audit log is kept 90 days. Needs audit-logs:read, which owners hold.
 
 USAGE
   peal audit-logs list [flags]
 
 FLAGS
-  --json json           The flags as one JSON object. Flags given as well override its fields.
-  --actor string        
-  --operation string    
-  --at-least json       A JSON value.
-  --after string        
-  --take number         
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --actor string     
+  --action string    
+  --at-least json    A JSON value.
+  --after string     
+  --take number      
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information

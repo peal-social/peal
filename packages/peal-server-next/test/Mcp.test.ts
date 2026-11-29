@@ -80,10 +80,10 @@ describe("the MCP endpoint", () => {
       const names = (listed.message?.["result"]?.tools as ReadonlyArray<{ name: string }>).map((tool) => tool.name).sort();
       assert.deepStrictEqual(names, [
         "audit-logs_List_ask",
-        "shortlinks_ChooseDefault_send",
-        "shortlinks_Clicks_get",
-        "shortlinks_Default_get",
-        "shortlinks_Report_ask",
+        "short-links_ChooseDefault_send",
+        "short-links_Clicks_get",
+        "short-links_Default_get",
+        "short-links_List_ask",
       ]);
 
       const chose = yield* rpc(
@@ -91,7 +91,7 @@ describe("the MCP endpoint", () => {
           jsonrpc: "2.0",
           id: 3,
           method: "tools/call",
-          params: { name: "shortlinks_ChooseDefault_send", arguments: { input: { workspaceId: ws, byDefault: true } } },
+          params: { name: "short-links_ChooseDefault_send", arguments: { input: { workspaceId: ws, byDefault: true } } },
         },
         as,
       );
@@ -100,13 +100,13 @@ describe("the MCP endpoint", () => {
       assert.deepStrictEqual(chose.message?.["result"]?.structuredContent?.reply, { byDefault: true });
 
       const read = yield* rpc(
-        { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "shortlinks_Default_get", arguments: { key: ws } } },
+        { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "short-links_Default_get", arguments: { key: ws } } },
         as,
       );
       assert.deepStrictEqual(read.message?.["result"]?.structuredContent, { value: { byDefault: true } });
 
       const report = yield* rpc(
-        { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "shortlinks_Report_ask", arguments: { input: {} } } },
+        { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "short-links_List_ask", arguments: { input: {} } } },
         as,
       );
       assert.deepStrictEqual(report.message?.["result"]?.structuredContent?.entries, []);
@@ -130,7 +130,7 @@ describe("the MCP endpoint", () => {
     Effect.gen(function* () {
       const { session } = yield* initialize();
       const call = yield* rpc(
-        { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "shortlinks_Default_get", arguments: { key: ws } } },
+        { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "short-links_Default_get", arguments: { key: ws } } },
         session === undefined ? {} : { session },
       );
       assert.strictEqual(call.message?.["result"]?.isError, true);

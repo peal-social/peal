@@ -4,10 +4,10 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { member, system } from "peal-domain-shared/Actor";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
-import { InternalApi as ShortLinksInternalApi } from "peal-domain-shortlinks/InternalApi.api";
-import { MemberApi as ShortLinksApi } from "peal-domain-shortlinks/MemberApi.api";
+import { InternalApi as ShortLinksInternalApi } from "peal-domain-short-links/InternalApi.api";
+import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import { follow } from "../src/ShortLinks/Follow.ts";
-import { issue } from "../src/ShortLinks/Issue.ts";
+import { create } from "../src/ShortLinks/Create.ts";
 import { channel, code1, code2, code3, destination, otherWs, post, target, ws } from "./fixtures.ts";
 import { asMember, asStaff, base, crawler, eventually, human, inWorld, workspaceClient } from "./support.ts";
 
@@ -20,19 +20,19 @@ const request = (destinations: ReadonlyArray<string>, part = 0) => ({
   workspaceId: ws,
 });
 
-describe("issue", () => {
+describe("create", () => {
   it.live("answers a short address per destination, in order, and the same ones again", () =>
     inWorld([code1, code2])(
       Effect.gen(function* () {
         const other = "https://example.org/";
-        const first = yield* issue(request([destination, "ftp://example.com/file", other, `${base.href}x`]));
+        const first = yield* create(request([destination, "ftp://example.com/file", other, `${base.href}x`]));
         assert.deepStrictEqual(first, [
           `${base.href}${code1}`,
           "ftp://example.com/file",
           `${base.href}${code2}`,
           `${base.href}x`,
         ]);
-        assert.deepStrictEqual(yield* issue(request([other, destination])), [
+        assert.deepStrictEqual(yield* create(request([other, destination])), [
           `${base.href}${code2}`,
           `${base.href}${code1}`,
         ]);
@@ -43,9 +43,9 @@ describe("issue", () => {
   it.live("draws again when another link holds the code drawn", () =>
     inWorld([code1, code1, code3])(
       Effect.gen(function* () {
-        assert.deepStrictEqual(yield* issue(request([destination])), [`${base.href}${code1}`]);
+        assert.deepStrictEqual(yield* create(request([destination])), [`${base.href}${code1}`]);
         // The next part draws code1 again, which the first link holds: code3 is drawn next.
-        assert.deepStrictEqual(yield* issue(request([destination], 1)), [`${base.href}${code3}`]);
+        assert.deepStrictEqual(yield* create(request([destination], 1)), [`${base.href}${code3}`]);
       }),
     ),
   );
@@ -53,8 +53,8 @@ describe("issue", () => {
   it.live("gives up after five draws, as a defect", () =>
     inWorld([code1])(
       Effect.gen(function* () {
-        yield* issue(request([destination]));
-        const exit = yield* issue(request([destination], 1)).pipe(Effect.exit);
+        yield* create(request([destination]));
+        const exit = yield* create(request([destination], 1)).pipe(Effect.exit);
         assert.isTrue(Exit.hasDies(exit));
       }),
     ),
@@ -63,7 +63,7 @@ describe("issue", () => {
   it.live("answers every address as written on a server without a base", () =>
     inWorld([code1], {}, false)(
       Effect.gen(function* () {
-        assert.deepStrictEqual(yield* issue(request([destination])), [destination]);
+        assert.deepStrictEqual(yield* create(request([destination])), [destination]);
       }),
     ),
   );
@@ -79,7 +79,7 @@ describe("follow", () => {
   it.live("finds a live link and counts a person's visit, not a crawler's", () =>
     inWorld([code1])(
       Effect.gen(function* () {
-        yield* issue(request([destination]));
+        yield* create(request([destination]));
         assert.deepStrictEqual(yield* follow(code1, crawler), { _tag: "found", destination });
         assert.deepStrictEqual(yield* follow(code1, human), { _tag: "found", destination });
         assert.deepStrictEqual(yield* follow(code1, { ...human, method: "HEAD" }), { _tag: "found", destination });
@@ -93,7 +93,7 @@ describe("follow", () => {
   it.live("answers disabled once staff turn the link off, and counts nothing", () =>
     inWorld([code1])(
       Effect.gen(function* () {
-        yield* issue(request([destination]));
+        yield* create(request([destination]));
         const desk = yield* asStaff("staff-7");
         const off = yield* desk.DisableLink({ code: code1 }, { consistency: "strong" });
         assert.isTrue(off.reply.disabled);
@@ -118,7 +118,7 @@ describe("follow", () => {
   it.live("answers unknown while the part that holds it is not live", () =>
     inWorld([code1], { live: false })(
       Effect.gen(function* () {
-        yield* issue(request([destination]));
+        yield* create(request([destination]));
         assert.deepStrictEqual(yield* follow(code1, human), { _tag: "unknown" });
       }),
     ),
@@ -127,7 +127,7 @@ describe("follow", () => {
   it.live("answers disabled once its workspace is no longer in good standing", () =>
     inWorld([code1], { active: false })(
       Effect.gen(function* () {
-        yield* issue(request([destination]));
+        yield* create(request([destination]));
         assert.deepStrictEqual(yield* follow(code1, human), { _tag: "disabled" });
       }),
     ),
@@ -163,7 +163,7 @@ describe("who reads what", () => {
   it.live("a link's clicks: analytics:read in the link's workspace; another's reads as not found", () =>
     inWorld([code1])(
       Effect.gen(function* () {
-        yield* issue(request([destination]));
+        yield* create(request([destination]));
         const reader = yield* asMember(ws, ["analytics:read"]);
         const clicks = yield* eventually(reader.Clicks.get(code1), (state) => state !== null);
         assert.strictEqual(clicks?.destination, destination);
@@ -183,7 +183,7 @@ describe("who reads what", () => {
     inWorld([code1])(
       Effect.gen(function* () {
         const internal = yield* ShortLinksInternalApi.Client;
-        const receipt = yield* internal.IssueLink({
+        const receipt = yield* internal.CreateLink({
           code: code1,
           workspaceId: ws,
           channelId: channel,
@@ -193,13 +193,13 @@ describe("who reads what", () => {
           destination,
         });
         const reader = yield* asMember(ws, ["analytics:read"]);
-        const page = yield* reader.Report({}, { atLeast: receipt.commits });
+        const page = yield* reader.List({}, { atLeast: receipt.commits });
         assert.deepStrictEqual(
           page.entries.map((row) => [row.code, row.clicks]),
           [[code1, 0]],
         );
         const stranger = yield* workspaceClient(member(otherWs, ["analytics:read"]));
-        assert.deepStrictEqual((yield* stranger.Report({}, { atLeast: receipt.commits })).entries, []);
+        assert.deepStrictEqual((yield* stranger.List({}, { atLeast: receipt.commits })).entries, []);
       }),
     ),
   );

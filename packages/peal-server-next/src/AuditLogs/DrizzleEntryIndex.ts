@@ -1,5 +1,5 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { EntryIndex, EntryRow, cursorOf } from "peal-domain-audit-logs/EntryIndex";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -42,11 +42,13 @@ export const DrizzleEntryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                       workspaceId: row.workspaceId,
                       day: row.day,
                       occurredAt: new Date(DateTime.toEpochMillis(row.occurredAt)),
-                      operation: row.operation,
-                      outcome: row.outcome,
+                      action: row.action,
+                      result: row.result,
+                      reason: row.reason,
                       surface: row.surface,
-                      actor: row.actor,
-                      objectIds: row.objectIds,
+                      actorType: row.actor.type,
+                      actorId: row.actor.id,
+                      targets: row.targets,
                       requestId: row.requestId,
                     })),
                   )
@@ -62,11 +64,8 @@ export const DrizzleEntryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 .where(
                   and(
                     eq(logs.workspaceId, workspaceId),
-                    ...Option.match(filter.operation, { onNone: () => [], onSome: (op) => [eq(logs.operation, op)] }),
-                    ...Option.match(filter.actorId, {
-                      onNone: () => [],
-                      onSome: (id) => [or(sql`${logs.actor}->>'userId' = ${id}`, sql`${logs.actor}->>'apiKeyId' = ${id}`)],
-                    }),
+                    ...Option.match(filter.action, { onNone: () => [], onSome: (action) => [eq(logs.action, action)] }),
+                    ...Option.match(filter.actorId, { onNone: () => [], onSome: (id) => [eq(logs.actorId, id)] }),
                     ...Option.match(page.after, {
                       onNone: () => [],
                       onSome: (end) => [
@@ -78,8 +77,12 @@ export const DrizzleEntryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 .orderBy(desc(logs.occurredAt), desc(logs.id))
                 .limit(page.take + 1),
             );
-            const entries = yield* Effect.forEach(rows.slice(0, page.take), (row) =>
-              decodeRow({ ...row, occurredAt: DateTime.makeUnsafe(row.occurredAt) }).pipe(Effect.orDie),
+            const entries = yield* Effect.forEach(rows.slice(0, page.take), ({ actorType, actorId, ...row }) =>
+              decodeRow({
+                ...row,
+                actor: { type: actorType, id: actorId },
+                occurredAt: DateTime.makeUnsafe(row.occurredAt),
+              }).pipe(Effect.orDie),
             );
             const last = entries.at(-1);
             return { entries, cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null };

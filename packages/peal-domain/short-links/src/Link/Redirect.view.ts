@@ -5,7 +5,7 @@ import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Link } from "./Link.aggregate.ts";
 
-/** What the view keeps of an issued link. */
+/** What the view keeps of an created link. */
 const linkFields = {
   destination: Schema.String,
   workspaceId: WorkspaceId,
@@ -33,7 +33,7 @@ export class Redirect extends Domain.View(
     state: RedirectState,
     initial: { _tag: "Unknown" },
     evolve: {
-      LinkIssued: (_, e) => ({
+      LinkCreated: (_, e) => ({
         _tag: "Active" as const,
         destination: e.destination,
         workspaceId: e.workspaceId,

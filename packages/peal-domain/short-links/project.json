@@ -1,6 +1,6 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
-  "name": "peal-domain-shortlinks",
+  "name": "peal-domain-short-links",
   "projectType": "library",
   "tags": [
     "domain-next"
