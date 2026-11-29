@@ -3,8 +3,8 @@
 // the release it deploys in it, as packages/peal-site/changelog.json
 // (ignored by Git) into the commit the images build the site from, since
 // they build without the repository's Git. Its `version` says how it is
-// written; a file of another version, or one that cannot be read, is
-// ignored, and the site reads Git instead (load.ts).
+// written; without the file, the site reads Git instead (load.ts), and a
+// file it cannot read stops the build.
 import { existsSync, readFileSync } from "node:fs";
 
 import { Option, Schema } from "effect";
@@ -56,15 +56,22 @@ export const shippedOf = (history: History): Shipped => ({
 export const releaseFile = (history: History): string =>
   `${JSON.stringify({ ...shippedOf(history), version: 1 } satisfies ReleaseFile, null, 2)}\n`;
 
-/** The releases a file holds, or undefined when there is none to read. */
+/**
+ * The releases a file holds, or undefined when there is no file. A file
+ * that cannot be read stops the build: release.yml wrote it, so the page
+ * would otherwise lose every release without a word.
+ */
 export const shippedFromFile = (path: string): Shipped | undefined => {
   if (!existsSync(path)) {
     return undefined;
   }
 
-  return Option.getOrUndefined(
-    decodeFile(readFileSync(path, "utf-8")).pipe(
-      Option.map(({ releases, repository }) => ({ releases, repository }))
-    )
-  );
+  return Option.match(decodeFile(readFileSync(path, "utf-8")), {
+    onNone: () => {
+      throw new Error(
+        `${path} is not a release file of version 1: write it again with scripts/changelog.ts history`
+      );
+    },
+    onSome: ({ releases, repository }) => ({ releases, repository }),
+  });
 };

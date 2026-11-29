@@ -5,7 +5,7 @@ import { getRelativeLocaleUrl } from "astro:i18n";
 import { PixelGlow } from "peal-ui/components/pixel-glow";
 import { Eyebrow } from "peal-ui/components/section-opener";
 
-import { loadShipped } from "../../changelog/load.ts";
+import { loadBuildShipped } from "../../changelog/load.ts";
 import { pageEntries, releasesHref, shippedIn } from "../../changelog/page.ts";
 import { localePaths, pageLocale } from "../../i18n/locales.ts";
 import { messages } from "../../i18n/messages.ts";
@@ -21,7 +21,7 @@ const locale = pageLocale(Astro.currentLocale);
 
 const t = messages(locale).changelog;
 
-const shipped = loadShipped();
+const shipped = loadBuildShipped();
 
 const entries = await Promise.all(
   pageEntries(await getCollection("changelog"), locale, shipped).map(
@@ -142,7 +142,7 @@ const chevron = "m9 18 6-6-6-6";
                 loading="lazy"
               />
             )}
-            <div class="prose prose-neutral mt-6 max-w-[44rem]">
+            <div class="prose prose-neutral prose-headings:font-semibold mt-6 max-w-[44rem]">
               <Content />
             </div>
           </div>

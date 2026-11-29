@@ -3,7 +3,7 @@ import type { APIRoute, GetStaticPaths } from "astro";
 import { getCollection } from "astro:content";
 import { getRelativeLocaleUrl } from "astro:i18n";
 
-import { loadShipped } from "../../../changelog/load.ts";
+import { loadBuildShipped } from "../../../changelog/load.ts";
 import { feedItems, feedSite, pageEntries } from "../../../changelog/page.ts";
 import { localePaths, pageLocale } from "../../../i18n/locales.ts";
 import { messages } from "../../../i18n/messages.ts";
@@ -20,7 +20,7 @@ export const GET: APIRoute = async (context) => {
   const entries = pageEntries(
     await getCollection("changelog"),
     locale,
-    loadShipped()
+    loadBuildShipped()
   );
 
   return await rss({

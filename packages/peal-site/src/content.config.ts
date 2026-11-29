@@ -29,7 +29,10 @@ const changelog = defineCollection({
   schema: z.object({
     date: z.coerce.date(),
     // A picture under public/, shown under the entry's title.
-    image: z.string().optional(),
+    image: z
+      .string()
+      .regex(/^\/(?!\/)\S+$/u)
+      .optional(),
     // The text Peal's accounts publish when the release ships, with the
     // entry's link after it: in the English file only.
     post: z.string().optional(),

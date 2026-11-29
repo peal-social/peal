@@ -16,14 +16,17 @@ import {
   shippedFromFile,
   shippedOf,
 } from "../src/changelog/file.ts";
+import { firstReleaseSummary } from "../src/changelog/first-release.ts";
 import {
+  canShipOn,
   emptyHistory,
-  firstReleaseSummary,
   historyFromGit,
   mergedSinceLastRelease,
   repository,
   upcoming,
 } from "../src/changelog/history.ts";
+import type { Upcoming } from "../src/changelog/history.ts";
+import { loadShipped } from "../src/changelog/load.ts";
 import {
   capitalised,
   escapeMarkdown,
@@ -37,6 +40,15 @@ import {
 } from "../src/changelog/versions.ts";
 
 const site = "https://peal.example";
+
+/** A release the commit takes, or the test fails. */
+const shipping = (next: Upcoming) => {
+  if (next.kind === "behind") {
+    throw new Error(`${next.newest} holds the commit: it takes no release`);
+  }
+
+  return next;
+};
 
 const folders: string[] = [];
 
@@ -292,6 +304,21 @@ describe("markdown", () => {
       "set `PEAL_ADS` to \\{read\\}"
     );
   });
+
+  it("puts an @ name in a code span, so GitHub mentions no one, and keeps addresses", () => {
+    expect(escapeMarkdown("publish @peal-social/n8n-nodes-peal 0.3")).toBe(
+      "publish `@peal-social/n8n-nodes-peal` 0.3"
+    );
+    expect(escapeMarkdown("thanks @someone_else!")).toBe(
+      "thanks `@someone_else`!"
+    );
+    expect(escapeMarkdown("write to hello@peal.social")).toBe(
+      "write to hello@peal.social"
+    );
+    expect(escapeMarkdown("as `@peal-social/cli` says")).toBe(
+      "as `@peal-social/cli` says"
+    );
+  });
 });
 
 describe("history", () => {
@@ -313,12 +340,12 @@ describe("history", () => {
       "Read about it."
     );
 
-    const next = upcoming(folder, headOf(folder), "2026-11-16");
+    const next = shipping(upcoming(folder, headOf(folder), "2026-11-16"));
 
-    expect(next.tagged).toBe(false);
+    expect(next.kind).toBe("new");
     expect(next.release.tag).toBe("v2026.11.16");
     expect(next.release.changes).toEqual([]);
-    expect(next.release.summary).toBe(firstReleaseSummary());
+    expect(next.release.summary).toBe(firstReleaseSummary);
     expect(releaseNotes(next.release, repository, site)).toBe(
       [
         "## Highlights",
@@ -327,10 +354,10 @@ describe("history", () => {
         "",
         "What The first entry brings.",
         "",
-        `${firstReleaseSummary()}\n`,
+        `${firstReleaseSummary}\n`,
       ].join("\n")
     );
-    expect(firstReleaseSummary()).toMatch(/^Peal's first public release/u);
+    expect(firstReleaseSummary).toMatch(/^Peal's first public release/u);
   });
 
   it("opens on the entries added since the last tag, then lists the pull requests in their sections", () => {
@@ -351,7 +378,7 @@ describe("history", () => {
       "fix(web): a fix (#8)"
     );
 
-    const next = upcoming(folder, headOf(folder), "2026-11-17");
+    const next = shipping(upcoming(folder, headOf(folder), "2026-11-17"));
 
     expect(
       next.release.highlights.map(({ post, slug }) => ({ post, slug }))
@@ -387,7 +414,7 @@ describe("history", () => {
     const folder = repositoryOf(subjects);
     git(folder, "tag", "v2026.11.15", "HEAD~4");
 
-    const next = upcoming(folder, headOf(folder), "2026-11-16");
+    const next = shipping(upcoming(folder, headOf(folder), "2026-11-16"));
 
     expect(releaseNotes(next.release, repository, site)).toBe(
       [
@@ -416,7 +443,7 @@ describe("history", () => {
       "ci: x (#9)"
     );
 
-    const next = upcoming(folder, headOf(folder), "2026-11-16");
+    const next = shipping(upcoming(folder, headOf(folder), "2026-11-16"));
 
     expect(releaseNotes(next.release, repository, site)).toBe(
       "Maintenance only: nothing in this release changes how Peal works.\n"
@@ -427,9 +454,11 @@ describe("history", () => {
     const folder = repositoryOf(subjects);
     git(folder, "tag", "v2026.11.15", "HEAD~4");
 
-    const next = upcoming(folder, headOf(folder), "2026-11-16", {
-      excluded: new Set([1, 4]),
-    });
+    const next = shipping(
+      upcoming(folder, headOf(folder), "2026-11-16", {
+        excluded: new Set([1, 4]),
+      })
+    );
 
     expect(next.release.changes.map((change) => change.pull)).toEqual([2]);
   });
@@ -439,7 +468,7 @@ describe("history", () => {
     git(folder, "tag", "v2026.11.16", "HEAD~2");
     git(folder, "tag", "sdk-node-v0.4.0", "HEAD~1");
 
-    const next = upcoming(folder, headOf(folder), "2026-11-16");
+    const next = shipping(upcoming(folder, headOf(folder), "2026-11-16"));
 
     expect(next.release.tag).toBe("v2026.11.16.2");
     expect(next.release.changes.map((change) => change.pull)).toEqual([4]);
@@ -453,9 +482,9 @@ describe("history", () => {
     const folder = repositoryOf(subjects);
     git(folder, "tag", "--annotate", "--message", "Synthetic", "v2026.11.16");
 
-    const next = upcoming(folder, headOf(folder), "2026-11-20");
+    const next = shipping(upcoming(folder, headOf(folder), "2026-11-20"));
 
-    expect(next.tagged).toBe(true);
+    expect(next.kind).toBe("tagged");
     expect(next.release.tag).toBe("v2026.11.16");
     expect(next.history.releases).toHaveLength(1);
   });
@@ -483,10 +512,97 @@ describe("history", () => {
     expect(historyFromGit(repositoryOf(subjects))).toEqual(emptyHistory);
     expect(historyFromGit(scratch())).toEqual(emptyHistory);
   });
+
+  it("gives a roll-back to a commit the newest release holds no release", () => {
+    const folder = repositoryOf(["chore: set up the workspace"]);
+    git(folder, "tag", "v2026.11.16", "HEAD");
+    git(
+      folder,
+      "commit",
+      "--quiet",
+      "--allow-empty",
+      "--message",
+      "fix: a (#1)"
+    );
+    addEntry(folder, "2026-11-17-big.md", "Big", "feat: big (#2)", "Big.");
+    git(folder, "tag", "v2026.11.17", "HEAD");
+
+    const next = upcoming(
+      folder,
+      git(folder, "rev-parse", "HEAD~1"),
+      "2026-11-18"
+    );
+
+    expect(next).toMatchObject({ kind: "behind", newest: "v2026.11.17" });
+    expect(next.history.releases.map(({ tag }) => tag)).toEqual([
+      "v2026.11.17",
+      "v2026.11.16",
+    ]);
+  });
+
+  it("never repeats what an earlier release shipped, after a roll-back", () => {
+    const folder = repositoryOf(["chore: set up the workspace"]);
+    git(folder, "tag", "v2026.11.16", "HEAD");
+    git(
+      folder,
+      "commit",
+      "--quiet",
+      "--allow-empty",
+      "--message",
+      "fix: a (#1)"
+    );
+    addEntry(folder, "2026-11-17-big.md", "Big", "feat: big (#2)", "Big.");
+    git(folder, "tag", "v2026.11.17", "HEAD");
+    // The roll-back ran with no release; main goes on.
+    git(
+      folder,
+      "commit",
+      "--quiet",
+      "--allow-empty",
+      "--message",
+      "fix: c (#3)"
+    );
+
+    const next = shipping(upcoming(folder, headOf(folder), "2026-11-18"));
+
+    expect(next.release.highlights).toEqual([]);
+    expect(next.release.changes.map(({ pull }) => pull)).toEqual([3]);
+  });
+
+  it("lists a hotfix from an older release alone, without the entries of the releases after it", () => {
+    const folder = repositoryOf(["chore: set up the workspace"]);
+    git(folder, "tag", "v2026.11.16", "HEAD");
+    addEntry(folder, "2026-11-17-big.md", "Big", "feat: big (#2)", "Big.");
+    git(folder, "tag", "v2026.11.17", "HEAD");
+    git(folder, "checkout", "--quiet", "-b", "hotfix", "v2026.11.16");
+    git(
+      folder,
+      "commit",
+      "--quiet",
+      "--allow-empty",
+      "--message",
+      "fix: hot (#4)"
+    );
+    addEntry(folder, "2026-11-17-big.md", "Big", "docs: the entry again (#5)");
+
+    const next = shipping(upcoming(folder, headOf(folder), "2026-11-18"));
+
+    expect(next.release.tag).toBe("v2026.11.18");
+    expect(next.release.highlights).toEqual([]);
+    expect(next.release.changes.map(({ pull }) => pull)).toEqual([4]);
+  });
+
+  it("knows whether a release on a day would sort after every tag", () => {
+    const folder = repositoryOf(["chore: set up the workspace"]);
+    git(folder, "tag", "v2026.11.16", "HEAD");
+
+    expect(canShipOn(folder, "2026-11-16")).toBe(true);
+    expect(canShipOn(folder, "2026-11-15")).toBe(false);
+  });
 });
 
 describe("the page's file", () => {
-  it("names the entries each release shipped, reads back the file it writes, and ignores one it cannot read", () => {
+  it("names the entries each release shipped, reads back the file it writes, and refuses one it cannot read", () => {
     const folder = repositoryOf(["chore: set up the workspace"]);
     addEntry(folder, "2026-11-15-first.md", "First", "docs: first (#1)");
     git(folder, "tag", "v2026.11.16", "HEAD");
@@ -507,8 +623,33 @@ describe("the page's file", () => {
 
     expect(shippedFromFile(file)).toEqual(shipped);
 
-    writeFileSync(file, JSON.stringify({ ...shipped, version: 2 }));
-    expect(shippedFromFile(file)).toBeUndefined();
     expect(shippedFromFile(path.join(scratch(), "none.json"))).toBeUndefined();
+
+    writeFileSync(file, JSON.stringify({ ...shipped, version: 2 }));
+    expect(() => shippedFromFile(file)).toThrow(/not a release file/u);
+  });
+
+  it("reads the file in the site's folder, whatever folder the module runs from", () => {
+    const siteFolder = scratch();
+
+    const shipped = {
+      releases: [
+        {
+          commit: "0".repeat(40),
+          date: "2026-11-16",
+          highlights: ["first"],
+          tag: "v2026.11.16",
+        },
+      ],
+      repository: "peal-social/peal",
+    };
+
+    writeFileSync(
+      path.join(siteFolder, "changelog.json"),
+      JSON.stringify({ ...shipped, version: 1 })
+    );
+
+    expect(loadShipped(siteFolder)).toEqual(shipped);
+    expect(loadShipped(scratch())).toEqual(emptyHistory);
   });
 });

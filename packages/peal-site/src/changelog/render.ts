@@ -26,18 +26,38 @@ const markup = /[\\{}<>*_[\]~|]/gu;
 
 const codeSpan = /(?<ticks>`+)[^`][\s\S]*?\k<ticks>/gu;
 
+// A name after an @ (`@peal-social/n8n-nodes-peal`, `@someone`), which
+// GitHub would read as a mention and notify: it goes in a code span, where
+// GitHub mentions no one. An address's @ (`hello@peal.social`) follows a
+// letter, and stays as written.
+const mention = /(?<![\w@`])@[\w.-]+(?:\/[\w.-]+)?/gu;
+
+/** Plain text as Markdown shows it, each @ name in a code span. */
+const escapePlain = (text: string): string => {
+  let escaped = "";
+  let from = 0;
+
+  for (const name of text.matchAll(mention)) {
+    escaped += text.slice(from, name.index).replaceAll(markup, "\\$&");
+    escaped += `\`${name[0]}\``;
+    from = name.index + name[0].length;
+  }
+
+  return escaped + text.slice(from).replaceAll(markup, "\\$&");
+};
+
 /** Text as Markdown shows it, code spans kept. */
 export const escapeMarkdown = (text: string): string => {
   let escaped = "";
   let from = 0;
 
   for (const span of text.matchAll(codeSpan)) {
-    escaped += text.slice(from, span.index).replaceAll(markup, "\\$&");
+    escaped += escapePlain(text.slice(from, span.index));
     escaped += span[0];
     from = span.index + span[0].length;
   }
 
-  return escaped + text.slice(from).replaceAll(markup, "\\$&");
+  return escaped + escapePlain(text.slice(from));
 };
 
 // A plain word, hyphens allowed (`per-account`): a name such as

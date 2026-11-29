@@ -41,7 +41,10 @@ export const entryName = (name: string): EntryName | undefined => {
 
 export const EntryFrontMatterSchema = Schema.Struct({
   date: Schema.String.check(Schema.makeFilter(isDate)),
-  image: Schema.optionalKey(Schema.NonEmptyString),
+  // A picture under public/, by its path on the site: /changelog/a.png.
+  image: Schema.optionalKey(
+    Schema.String.check(Schema.isPattern(/^\/(?!\/)\S+$/u))
+  ),
   post: Schema.optionalKey(Schema.NonEmptyString),
   summary: Schema.NonEmptyString,
   title: Schema.NonEmptyString,
@@ -81,8 +84,28 @@ export const entryLink = (site: string, slug: string): string =>
 export const socialText = (post: string, link: string): string =>
   `${post} ${link}`;
 
-/** Whether X takes the text as one post, a link counted as X counts it. */
-export const fitsX = (text: string): boolean =>
-  platformRules.x.textLimits.every(
-    ({ maximum, unit }) => measureText(text, unit) <= maximum
+/**
+ * The platforms a post of text alone may go to: those that take text
+ * without media. Peal's accounts that get the entries are among them.
+ */
+const textRules = Object.entries(platformRules).filter(
+  ([, rules]) => !rules.mediaRequired
+);
+
+/** Their names, as the contract has them. */
+export const textPlatforms: readonly string[] = textRules.map(
+  ([platform]) => platform
+);
+
+/**
+ * The text platforms that would refuse the text as one post, each counting
+ * it as it does: X a link as 23, Bluesky as written.
+ */
+export const refusingPlatforms = (text: string): readonly string[] =>
+  textRules.flatMap(([platform, rules]) =>
+    rules.textLimits.some(
+      ({ maximum, unit }) => measureText(text, unit) > maximum
+    )
+      ? [platform]
+      : []
   );

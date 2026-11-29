@@ -1,20 +1,23 @@
 // The release history, read from Git: each app tag (versions.ts) is a
-// release. Its highlights are the changelog entries (entry.ts) added in
-// English between the tag before it and its commit; under them, the
-// changes of the squash-merged pull requests on main's first-parent line
-// in that span (changes.ts), but those labelled `no-changelog` when the
-// caller names them. The first release, with no tag before it, has every
-// entry there is as its highlights and, in place of changes, the summary
-// written by hand in first-release.md. Git is read only here, through its
-// command line, and never over the network: a clone without tags, a
-// shallow one or no repository at all gives an empty history.
+// release. Its highlights are the changelog entries (entry.ts) its commit
+// holds in English that no earlier release shipped, by slug, whatever the
+// branch: a release after a roll-back or a hotfix never repeats one. Under
+// them come the changes of the squash-merged pull requests on its
+// first-parent line that no earlier release's commit holds (changes.ts),
+// but those labelled `no-changelog` when the caller names them. The first
+// release, with no tag before it, has every entry there is as its
+// highlights and, in place of changes, the summary written by hand
+// (first-release.ts). Git is read only here, through its command line, and
+// never over the network: a clone without tags or a shallow one gives an
+// empty history, and so does a folder outside a repository or a machine
+// without Git; any other failure is thrown.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { changesOf } from "./changes.ts";
 import type { Change } from "./changes.ts";
 import { englishEntriesFolder, entryFrontMatter, entryName } from "./entry.ts";
+import { firstReleaseSummary } from "./first-release.ts";
 import {
   compareVersions,
   nextVersion,
@@ -64,10 +67,6 @@ export interface Options {
 
 const noOptions: Options = { excluded: new Set() };
 
-/** The first release's summary, as written in first-release.md. */
-export const firstReleaseSummary = (): string =>
-  readFileSync(new URL("first-release.md", import.meta.url), "utf-8").trim();
-
 const git = (folder: string, args: readonly string[]): string =>
   execFileSync("git", ["-C", folder, ...args], {
     encoding: "utf-8",
@@ -77,6 +76,17 @@ const git = (folder: string, args: readonly string[]): string =>
 
 const lines = (text: string): readonly string[] =>
   text.split("\n").filter((line) => line !== "");
+
+/** Whether `folder` is in a repository Git can read. */
+const inRepository = (folder: string): boolean => {
+  try {
+    git(folder, ["rev-parse", "--git-dir"]);
+
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 interface Tagged {
   readonly tag: string;
@@ -104,97 +114,112 @@ const appTags = (folder: string): readonly Tagged[] =>
     })
     .toSorted((left, right) => compareVersions(left.version, right.version));
 
-/** The subjects of main's commits after `from` up to `to`, newest first. */
+/**
+ * The subjects of the commits on `to`'s first-parent line that none of
+ * `earlier` holds, newest first.
+ */
 const subjects = (
   folder: string,
-  from: string,
-  to: string
+  to: string,
+  earlier: readonly string[]
 ): readonly string[] =>
   lines(
-    git(folder, ["log", "--first-parent", "--format=%s", `${from}..${to}`])
+    git(folder, [
+      "log",
+      "--first-parent",
+      "--format=%s",
+      to,
+      "--not",
+      ...earlier,
+      "--",
+    ])
   );
 
-/**
- * The English entries' files `to` adds since `from`, or every one it has
- * without `from`, from the repository's root.
- */
-const addedEntries = (
-  folder: string,
-  from: string | undefined,
-  to: string
-): readonly string[] =>
-  from === undefined
-    ? lines(
-        git(folder, [
-          "ls-tree",
-          "--full-tree",
-          "--name-only",
-          to,
-          `${englishEntriesFolder}/`,
-        ])
-      )
-    : lines(
-        git(folder, [
-          "diff",
-          "--name-only",
-          "--diff-filter=A",
-          from,
-          to,
-          "--",
-          `:(top)${englishEntriesFolder}/`,
-        ])
-      );
+/** The English entries' files a commit holds, from the repository's root. */
+const entryFiles = (folder: string, commit: string): readonly string[] =>
+  lines(
+    git(folder, [
+      "ls-tree",
+      "--full-tree",
+      "--name-only",
+      commit,
+      `${englishEntriesFolder}/`,
+    ])
+  ).filter((file) => path.posix.dirname(file) === englishEntriesFolder);
 
-/** The highlights of the entries `to` adds since `from`, newest first. */
+const slugOf = (file: string): string | undefined =>
+  entryName(path.posix.basename(file))?.slug;
+
+/** The highlights of a commit's entries not in `shipped`, newest first. */
 const highlightsOf = (
   folder: string,
-  from: string | undefined,
-  to: string
+  commit: string,
+  shipped: ReadonlySet<string>
 ): readonly Highlight[] =>
-  addedEntries(folder, from, to)
-    .filter((file) => path.posix.dirname(file) === englishEntriesFolder)
+  entryFiles(folder, commit)
     .toSorted()
     .toReversed()
     .flatMap((file) => {
-      const name = entryName(path.posix.basename(file));
+      const slug = slugOf(file);
 
-      const front =
-        name === undefined
-          ? undefined
-          : entryFrontMatter(git(folder, ["show", `${to}:${file}`]));
+      if (slug === undefined || shipped.has(slug)) {
+        return [];
+      }
 
-      return name === undefined || front === undefined
+      const front = entryFrontMatter(
+        git(folder, ["show", `${commit}:${file}`])
+      );
+
+      return front === undefined
         ? []
         : [
             {
               post: front.post,
-              slug: name.slug,
+              slug,
               summary: front.summary,
               title: front.title,
             },
           ];
     });
 
+/** Every slug the commits' trees hold. */
+const slugsIn = (
+  folder: string,
+  commits: readonly string[]
+): ReadonlySet<string> =>
+  new Set(
+    commits.flatMap((commit) =>
+      entryFiles(folder, commit).flatMap((file) => {
+        const slug = slugOf(file);
+
+        return slug === undefined ? [] : [slug];
+      })
+    )
+  );
+
+/** A release, after the ones `earlier` names (by their commits). */
 const releaseOf = (
   folder: string,
   tagged: Tagged,
-  before: Tagged | undefined,
+  earlier: readonly Tagged[],
   options: Options
 ): Release => {
+  const commits = earlier.map((found) => found.commit);
+
   const release = {
     commit: tagged.commit,
     date: tagged.version.date,
-    highlights: highlightsOf(folder, before?.commit, tagged.commit),
+    highlights: highlightsOf(folder, tagged.commit, slugsIn(folder, commits)),
     tag: tagged.tag,
   };
 
-  if (before === undefined) {
-    return { ...release, changes: [], summary: firstReleaseSummary() };
+  if (earlier.length === 0) {
+    return { ...release, changes: [], summary: firstReleaseSummary };
   }
 
   return {
     ...release,
-    changes: changesOf(subjects(folder, before.commit, tagged.commit)).filter(
+    changes: changesOf(subjects(folder, tagged.commit, commits)).filter(
       (change) => !options.excluded.has(change.pull)
     ),
   };
@@ -206,7 +231,9 @@ const historyOf = (
   options: Options
 ): History => ({
   releases: tags
-    .map((tagged, index) => releaseOf(folder, tagged, tags[index - 1], options))
+    .map((tagged, index) =>
+      releaseOf(folder, tagged, tags.slice(0, index), options)
+    )
     .toReversed(),
   repository,
 });
@@ -225,32 +252,75 @@ export const commitOf = (folder: string, ref: string): string | undefined => {
   }
 };
 
-/** The releases the repository's tags name, or none without Git or tags. */
+/** The releases the repository's tags name, or none outside a repository. */
 export const historyFromGit = (
   folder: string,
   options: Options = noOptions
-): History => {
+): History =>
+  inRepository(folder)
+    ? historyOf(folder, appTags(folder), options)
+    : emptyHistory;
+
+/** Whether `ancestor` is `commit` or comes before it. */
+const isAncestor = (
+  folder: string,
+  ancestor: string,
+  commit: string
+): boolean => {
   try {
-    return historyOf(folder, appTags(folder), options);
+    git(folder, ["merge-base", "--is-ancestor", ancestor, commit]);
+
+    return true;
   } catch {
-    return emptyHistory;
+    return false;
   }
 };
 
-export interface Upcoming {
-  readonly history: History;
-  /** The release of the commit: its own tag's, or the one it is to take. */
-  readonly release: Release;
-  /** Whether a tag names it already, as when the commit is released again. */
-  readonly tagged: boolean;
-}
+/** Whether a release shipping on `date` would sort after every app tag. */
+export const canShipOn = (folder: string, date: string): boolean => {
+  const tags = appTags(folder);
+  const newest = tags.at(-1);
+
+  return (
+    newest === undefined ||
+    compareVersions(
+      nextVersion(
+        tags.map((tagged) => tagged.version),
+        date
+      ),
+      newest.version
+    ) > 0
+  );
+};
+
+export type Upcoming =
+  /** The commit's own tag, as when it is released again. */
+  | {
+      readonly kind: "tagged";
+      readonly history: History;
+      readonly release: Release;
+    }
+  /** The release it takes. */
+  | {
+      readonly kind: "new";
+      readonly history: History;
+      readonly release: Release;
+    }
+  /**
+   * No release: the commit comes before the newest release, as a roll-back
+   * to a commit never released does, so it brings nothing new.
+   */
+  | {
+      readonly kind: "behind";
+      readonly history: History;
+      readonly newest: string;
+    };
 
 /**
- * The history once `commit` ships on `date`. A commit an app tag names
- * keeps that tag (its earliest), and the history stays as it is; any other
- * takes the next version of the day, after every tag there is, and holds
- * what came since the newest release. A commit older than that release,
- * such as a roll-back to one never released, holds nothing.
+ * What shipping `commit` on `date` is. A commit an app tag names keeps that
+ * tag (its earliest), and the history stays as it is. A commit the newest
+ * release holds (a roll-back) takes none. Any other takes the next version
+ * of the day, after every tag there is.
  */
 export const upcoming = (
   folder: string,
@@ -266,16 +336,24 @@ export const upcoming = (
     const release = history.releases.find((found) => found.tag === own.tag);
 
     if (release !== undefined) {
-      return { history, release, tagged: true };
+      return { history, kind: "tagged", release };
     }
+  }
+
+  const newest = tags.at(-1);
+
+  if (newest !== undefined && isAncestor(folder, commit, newest.commit)) {
+    return {
+      history: historyOf(folder, tags, options),
+      kind: "behind",
+      newest: newest.tag,
+    };
   }
 
   const version = nextVersion(
     tags.map((tagged) => tagged.version),
     date
   );
-
-  const newest = tags.at(-1);
 
   // A clock behind the newest release would name one that sorts before it.
   if (newest !== undefined && compareVersions(version, newest.version) <= 0) {
@@ -289,27 +367,21 @@ export const upcoming = (
 
   return {
     history,
-    release: releaseOf(folder, pending, newest, options),
-    tagged: false,
+    kind: "new",
+    release: releaseOf(folder, pending, tags, options),
   };
 };
 
 /**
- * The subjects of main's commits since the newest release, newest first,
- * whatever their type: what an entry is drafted from before a release.
+ * The subjects of main's commits no release holds, newest first, whatever
+ * their type: what an entry is drafted from before a release.
  */
 export const mergedSinceLastRelease = (
   folder: string,
   commit: string
-): readonly string[] => {
-  const newest = appTags(folder).at(-1);
-
-  return lines(
-    git(folder, [
-      "log",
-      "--first-parent",
-      "--format=%s",
-      newest === undefined ? commit : `${newest.commit}..${commit}`,
-    ])
+): readonly string[] =>
+  subjects(
+    folder,
+    commit,
+    appTags(folder).map((tagged) => tagged.commit)
   );
-};
