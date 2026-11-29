@@ -27,3 +27,36 @@ peal_release_build_args: >-
          'DOCS_POSTHOG_ENVIRONMENT': peal_environment,
          'DOCS_PRIVACY_URL': 'https://' ~ peal_hostnames.site ~ '/privacy',
        } if peal_site_measurement | bool else {}) }}
+
+# Whether a release that runs publishes a GitHub release of the app, named
+# after the day (vYYYY.MM.DD, then .2, .3… that day), with the changelog
+# entries it ships as its highlights and the pull requests since the last
+# one under them, and opens its discussion in the repository's
+# Announcements: production's group_vars turn it on, and nothing else
+# does, so the sandbox never publishes. gh publishes it with the
+# operator's own login, on the machine running Ansible; the server holds no
+# GitHub credential.
+peal_release_github: false
+peal_release_github_repo: >-
+  {{ peal_release_repo_url | regex_replace('^https://github\.com/', '') | regex_replace('\.git$', '') }}
+peal_release_discussion_category: Announcements
+# The notes' generator, the one the site's changelog is built with
+# (packages/peal-site/src/changelog), from the repository running Ansible.
+peal_release_changelog_script: >-
+  {{ playbook_dir | dirname | dirname | dirname }}/peal-site/scripts/changelog.ts
+# The origin the highlights link to, at /changelog#<slug>.
+peal_release_site_origin: https://{{ peal_hostnames.site }}
+# The day the release ships, in UTC, which names it.
+peal_release_date: "{{ now(utc=true, fmt='%Y-%m-%d') }}"
+peal_release_bun: bun
+peal_release_gh: gh
+
+# Once GitHub has the release, each changelog entry it ships is published
+# at once on Peal's own accounts through Peal's API: its post, then its
+# link. The key is a Peal API key of the workspace that holds the accounts,
+# with post:schedule and channel:read, in the environment's Git-ignored
+# vault (vault.example.yml); the targets are the ids of its channels, in
+# group_vars. Either one unset, nothing is posted, and the release says so.
+peal_release_changelog_api_url: https://{{ peal_hostnames.app }}/api/v1
+peal_release_changelog_api_key: ""
+peal_release_changelog_targets: []

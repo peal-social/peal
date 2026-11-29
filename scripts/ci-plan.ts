@@ -44,7 +44,7 @@ export const rules: Readonly<Record<Job, Rule>> = {
     // The release, backup, tunnel and uptime tests read the compose files,
     // the server's catalogue, the emails' pictures, the web app's routes, the
     // Pulumi stack, the design system's colours and who the legal pages
-    // name.
+    // name, and run the site's changelog generator.
     paths: [
       "DESIGN.md",
       "packages/peal-docker/",
@@ -52,6 +52,8 @@ export const rules: Readonly<Record<Job, Rule>> = {
       "packages/peal-server/",
       "packages/peal-web/",
       "packages/peal-infra/pulumi/",
+      "packages/peal-site/scripts/changelog.ts",
+      "packages/peal-site/src/changelog/",
       "packages/peal-site/src/content/legal/",
     ],
     project: named("peal-infra-ansible"),

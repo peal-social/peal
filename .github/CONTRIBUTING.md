@@ -112,11 +112,32 @@ you change before you change it. The ones contributors meet first:
    [legal notice](#licence-of-contributions).
 
 Titles follow [Conventional Commits](https://www.conventionalcommits.org):
-`feat:`, `fix:`, `docs:`, `test:`, `style:`, `refactor:`, `chore:`, with a
-scope where it helps (`fix(sdk): …`, `test(infra): …`) and a `!` for a
-breaking change (`feat(sdk)!: …`). Write the title as what the change does,
-in plain words: "fix: keep a post's time zone when it moves on the calendar".
-Pull requests are squash-merged, so the title becomes the commit on `main`.
+`feat:`, `fix:`, `perf:`, `security:`, `docs:`, `test:`, `style:`,
+`refactor:`, `chore:`, with a scope where it helps (`fix(sdk): …`,
+`test(infra): …`) and a `!` for a breaking change (`feat(sdk)!: …`). Write
+the title as what the change does, in plain words: "fix: keep a post's time
+zone when it moves on the calendar". Pull requests are squash-merged, so the
+title becomes the commit on `main`, and the release notes: each production
+release lists the titles of `feat` (Features), `fix` (Fixes), `perf`
+(Performance) and `security`, or any type with the scope `security`
+(Security), linked to their pull requests, on GitHub. The other types stay
+out of them, and so does a pull request labelled `no-changelog`. A title is
+public release notes: write it for the people who use Peal, with no
+personal data (names, email addresses, accounts) and no internal codes. A
+work-package code at its end, such as `(U4)`, is dropped from the notes.
+
+What a release brings to the people who use Peal goes in a changelog
+entry, written by hand in a pull request before the release: one Markdown
+file per language, `packages/peal-site/src/content/changelog/en/<YYYY-MM-DD>-<slug>.md`
+and the same name under `fr/`, with a `title`, a `date`, a one-sentence
+`summary` and, in English only, a `post` that Peal's own accounts publish
+when the release ships, followed by the entry's link
+(`https://peal.social/changelog#<slug>`). `nx run peal-site:test` refuses an
+entry without its other language, and a post too long for X with its link.
+The entries a release adds open its notes, and the site lists every entry
+at [peal.social/changelog](https://peal.social/changelog), with an RSS feed.
+`bun packages/peal-site/scripts/changelog.ts merged` lists the pull
+requests merged since the last release, to write an entry from.
 
 A maintainer reviews each pull request, as
 [CODEOWNERS](CODEOWNERS) says. It merges through the merge queue, which runs
@@ -790,7 +811,12 @@ serves the public status page, [status.peal.social](https://status.peal.social).
 Ansible in [`packages/peal-infra/ansible`](../packages/peal-infra/ansible/README.md) sets the
 servers up and releases a commit: it builds the images on the machine running
 it, uploads them over SSH, and starts the new server, which migrates the
-database.
+database. Each production release then publishes a GitHub release of the
+app, `vYYYY.MM.DD` (`.2` for a second that day), with the operator's `gh`,
+and posts its changelog entries on Peal's own accounts
+([The changelog](../packages/peal-infra/ansible/README.md#the-changelog)).
+`bun packages/peal-site/scripts/changelog.ts notes` shows what the next one
+would hold.
 
 ```sh
 cd packages/peal-infra/ansible

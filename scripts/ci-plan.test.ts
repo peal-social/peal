@@ -82,6 +82,17 @@ describe("the CI plan", () => {
     ).toEqual({ ...none, ansible: true, e2e: true, server: true });
   });
 
+  it("runs Ansible's tests for the changelog generator, which the release's tests run", () => {
+    for (const file of [
+      "packages/peal-site/src/changelog/render.ts",
+      "packages/peal-site/scripts/changelog.ts",
+    ]) {
+      expect(
+        plan({ affected: ["peal-site", "peal-e2e"], files: [file], roots })
+      ).toEqual({ ...none, ansible: true, e2e: true });
+    }
+  });
+
   it("runs Ansible's tests too for a legal page, whose company the emails name", () => {
     expect(
       plan({

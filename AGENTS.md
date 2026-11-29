@@ -392,6 +392,12 @@ self-hoster needs only Postgres and an S3-compatible store:
   for one the owner asked to hold back, and no note to counsel stays in a
   page. Never replace a [bracketed placeholder] with a guess: leave out the
   sentence whose fact does not exist yet, and say so.
+- The changelog is the site's (`/changelog`, with an RSS feed per
+  language), never the docs': one entry per release's change worth telling,
+  `src/content/changelog/<locale>/<YYYY-MM-DD>-<slug>.md` in every
+  language, written in a pull request before the release, and its `post`,
+  in English, goes to Peal's accounts when production ships it
+  (CONTRIBUTING's pull requests, the Ansible README's "The changelog").
 - The privacy policy's retention table is the registry's
   (`peal-contract/data-processing`), which `nx run peal-site:test` checks
   in both languages: change the registry, then the table.
