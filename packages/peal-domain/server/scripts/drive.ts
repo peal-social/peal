@@ -17,14 +17,14 @@ const admin = actor({
   _tag: "Member",
   userId: "user-admin",
   workspaceId,
-  permissions: ["post:read", "organization:update", "analytics:read", "activity:read"],
+  permissions: ["post:read", "organization:update", "analytics:read", "audit-logs:read"],
 });
 const viewer = actor({ _tag: "Member", userId: "user-viewer", workspaceId, permissions: ["post:read"] });
 const stranger = actor({
   _tag: "Member",
   userId: "user-stranger",
   workspaceId: `${workspaceId}-other`,
-  permissions: ["analytics:read", "activity:read"],
+  permissions: ["analytics:read", "audit-logs:read"],
 });
 const staff = actor({ _tag: "Staff", staffId: "staff-synthetic" });
 const browser = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0) AppleWebKit/605.1.15 Safari/605.1.15" };
@@ -116,29 +116,30 @@ check("an admin sets the default", set.status === 200 && set.json.byDefault === 
 const read = await call("GET", "/api/v1/links/status", viewer);
 check("the status reads it back", read.status === 200 && read.json.byDefault === true, read);
 
-// The activity log: both settings changes, the refused one and the one that
-// went through, newest first; only the owner reads it.
+// The audit logs: both settings changes, the refused one and the one that
+// went through, newest first, as having come through the public API; only
+// the owner reads them.
 const logStarted = Date.now();
 const log = await eventually(
-  () => call("GET", "/api/v1/workspace/activity", admin),
+  () => call("GET", "/api/v1/audit-logs", admin),
   (r) => r.json?.items?.length === 2,
   300,
 );
-console.log(`     the projection reached the activity log after ${Date.now() - logStarted} ms`);
+console.log(`     the projection reached the audit logs after ${Date.now() - logStarted} ms`);
 check(
-  "the activity log keeps both settings changes, newest first",
+  "the audit logs keep both settings changes, newest first",
   log.status === 200 &&
-    log.json.items[0]?.operation === "links.setDefault" &&
-    log.json.items[0]?.status === 200 &&
-    log.json.items[1]?.status === 403 &&
-    log.json.items[1]?.errorCode === "forbidden",
+    log.json.items[0]?.operation === "shortlinks.ChooseShortLinkDefault" &&
+    log.json.items[0]?.outcome === "succeeded" &&
+    log.json.items[0]?.surface === "api" &&
+    log.json.items[1]?.outcome === "MissingPermission",
   log.json,
 );
-check("the log names who asked", log.json?.items?.[0]?.actor?.userId === "user-admin", log.json?.items?.[0]?.actor);
-check("a member without activity:read may not read it", (await call("GET", "/api/v1/workspace/activity", viewer)).status === 403);
+check("the audit log names who did it", log.json?.items?.[0]?.actor?.userId === "user-admin", log.json?.items?.[0]?.actor);
+check("a member without audit-logs:read may not read them", (await call("GET", "/api/v1/audit-logs", viewer)).status === 403);
 check(
-  "another workspace's owner sees none of it",
-  (await call("GET", "/api/v1/workspace/activity", stranger)).json?.items?.length === 0,
+  "another workspace's owner sees none of them",
+  (await call("GET", "/api/v1/audit-logs", stranger)).json?.items?.length === 0,
 );
 
 // Staff turn the link off, then on again.

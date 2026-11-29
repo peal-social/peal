@@ -32,7 +32,7 @@ const call = (request: HttpClientRequest.HttpClientRequest, actor?: Actor) =>
     Effect.flatMap((response) => Effect.map(response.json, (body) => ({ status: response.status, body }))),
   );
 
-const admin = member(ws, ["post:read", "organization:update", "analytics:read", "activity:read"]);
+const admin = member(ws, ["post:read", "organization:update", "analytics:read", "audit-logs:read"]);
 const viewer = member(ws, ["post:read"]);
 
 describe("the public API, in the contract's shapes", () => {
@@ -96,38 +96,6 @@ describe("the public API, in the contract's shapes", () => {
       assert.strictEqual(missing.status, 404);
       const stranger = yield* call(HttpClientRequest.get(`/api/v1/links/${code1}`), member("ws-2", ["analytics:read"]));
       assert.strictEqual(stranger.status, 404);
-    }).pipe(Effect.provide(served())),
-  );
-
-  it.live("a changing request, refused or not, is kept in the activity log, which its owner lists", () =>
-    Effect.gen(function* () {
-      const settings = HttpClientRequest.put("/api/v1/links/settings").pipe(
-        HttpClientRequest.bodyJsonUnsafe({ byDefault: true }),
-      );
-      yield* call(settings.pipe(HttpClientRequest.setHeader("x-request-id", "req-synthetic-1")), viewer);
-      yield* call(settings.pipe(HttpClientRequest.setHeader("x-request-id", "req-synthetic-2")), admin);
-      // A retry of the same request is kept once.
-      yield* call(settings.pipe(HttpClientRequest.setHeader("x-request-id", "req-synthetic-2")), admin);
-      // A read is not kept.
-      yield* call(HttpClientRequest.get("/api/v1/links/status"), admin);
-      const log = yield* eventually(
-        call(HttpClientRequest.get("/api/v1/workspace/activity"), admin),
-        ({ body }) => (body as { items?: ReadonlyArray<unknown> }).items?.length === 2,
-      );
-      assert.strictEqual(log.status, 200);
-      const items = (log.body as { items: ReadonlyArray<Record<string, unknown>> }).items;
-      assert.deepStrictEqual(
-        items.map(({ operation, status, errorCode, requestId }) => ({ operation, status, errorCode, requestId })),
-        [
-          { operation: "links.setDefault", status: 200, errorCode: null, requestId: "req-synthetic-2" },
-          { operation: "links.setDefault", status: 403, errorCode: "forbidden", requestId: "req-synthetic-1" },
-        ],
-      );
-      const page = yield* call(HttpClientRequest.get("/api/v1/workspace/activity?limit=1"), admin);
-      assert.strictEqual((page.body as { items: ReadonlyArray<unknown> }).items.length, 1);
-      assert.isString((page.body as { nextCursor: unknown }).nextCursor);
-      const notOwner = yield* call(HttpClientRequest.get("/api/v1/workspace/activity"), viewer);
-      assert.strictEqual(notOwner.status, 403);
     }).pipe(Effect.provide(served())),
   );
 });

@@ -15,8 +15,8 @@
         "typescript": "7.0.2",
       },
     },
-    "activity": {
-      "name": "peal-activity",
+    "audit-logs": {
+      "name": "peal-audit-logs",
       "version": "0.0.0",
       "dependencies": {
         "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/449ba5c",
@@ -38,7 +38,7 @@
         "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/449ba5c",
         "@effect/platform-bun": "4.1.5",
         "effect": "4.1.5",
-        "peal-activity": "workspace:*",
+        "peal-audit-logs": "workspace:*",
         "peal-kernel": "workspace:*",
         "peal-shortlinks": "workspace:*",
       },
@@ -63,7 +63,7 @@
       "dependencies": {
         "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/449ba5c",
         "effect": "4.1.5",
-        "peal-activity": "workspace:*",
+        "peal-audit-logs": "workspace:*",
         "peal-kernel": "workspace:*",
         "peal-shortlinks": "workspace:*",
       },
@@ -85,7 +85,7 @@
         "@effect/sql-pg": "4.1.5",
         "alchemy": "https://pkg.alchemy.run/alchemy/449ba5c",
         "effect": "4.1.5",
-        "peal-activity": "workspace:*",
+        "peal-audit-logs": "workspace:*",
         "peal-kernel": "workspace:*",
         "peal-mcp": "workspace:*",
         "peal-shortlinks": "workspace:*",
@@ -350,7 +350,7 @@
 
     "pathe": ["pathe@2.0.3", "", {}, "sha512-WUjGcAqP1gQacoQe+OBJsFA7Ld4DyXuUIjZ5cc75cLHvJ7dtNsTugphxIADwspS+AraAUePCKrSVtPLFj/F88w=="],
 
-    "peal-activity": ["peal-activity@workspace:activity"],
+    "peal-audit-logs": ["peal-audit-logs@workspace:audit-logs"],
 
     "peal-cli": ["peal-cli@workspace:cli"],
 

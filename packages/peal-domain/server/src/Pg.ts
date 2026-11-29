@@ -1,7 +1,7 @@
 import * as PgClient from "@effect/sql-pg/PgClient";
 import * as Config from "effect/Config";
 import * as Layer from "effect/Layer";
-import { PgActivityIndex } from "./Activity/PgActivityIndex.ts";
+import { PgAuditLogIndex } from "./AuditLogs/PgAuditLogIndex.ts";
 import { PgLinkIndex } from "./ShortLinks/PgLinkIndex.ts";
 
 /**
@@ -16,6 +16,6 @@ const url = Config.Redacted("INDEX_DATABASE_URL").pipe(Config.orElse(() => Confi
  * Both models' indexes on one Postgres pool. No database is a defect: the
  * process cannot serve without its indexes.
  */
-export const PgStores = Layer.mergeAll(PgLinkIndex, PgActivityIndex).pipe(
+export const PgStores = Layer.mergeAll(PgLinkIndex, PgAuditLogIndex).pipe(
   Layer.provide(PgClient.layerConfig({ url }).pipe(Layer.orDie)),
 );

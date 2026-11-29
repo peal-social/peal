@@ -1,4 +1,4 @@
-import { ActivityIndex, ActivityRow, cursorOf } from "peal-activity/Log/ActivityIndex";
+import { AuditLogIndex, AuditLogRow, cursorOf } from "peal-audit-logs/AuditLogIndex";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -6,25 +6,22 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 
-// One table, created when a process starts: today's `activity.events`, in the
+// One table, created when a process starts: the audit logs, in the
 // cluster's database next to `alchemy_domain_objects`.
 const schema = [
-  `CREATE TABLE IF NOT EXISTS activity_events (
+  `CREATE TABLE IF NOT EXISTS audit_logs (
      id text PRIMARY KEY,
      workspace_id text NOT NULL,
      day text NOT NULL,
      occurred_at_ms bigint NOT NULL,
      operation text NOT NULL,
-     status integer,
-     error_code text,
+     outcome text NOT NULL,
+     surface text NOT NULL,
      actor jsonb NOT NULL,
-     via text NOT NULL,
-     application jsonb,
-     impersonated boolean NOT NULL,
      object_ids jsonb NOT NULL,
      request_id text)`,
-  `CREATE INDEX IF NOT EXISTS activity_events_newest ON activity_events (workspace_id, occurred_at_ms DESC, id DESC)`,
-  `CREATE INDEX IF NOT EXISTS activity_events_day ON activity_events (day)`,
+  `CREATE INDEX IF NOT EXISTS audit_logs_newest ON audit_logs (workspace_id, occurred_at_ms DESC, id DESC)`,
+  `CREATE INDEX IF NOT EXISTS audit_logs_day ON audit_logs (day)`,
 ];
 
 const Row = Schema.Struct({
@@ -33,22 +30,19 @@ const Row = Schema.Struct({
   day: Schema.String,
   occurred_at_ms: Schema.Number,
   operation: Schema.String,
-  status: Schema.NullOr(Schema.Number),
-  error_code: Schema.NullOr(Schema.String),
+  outcome: Schema.String,
+  surface: Schema.String,
   actor: Schema.Unknown,
-  via: Schema.String,
-  application: Schema.Unknown,
-  impersonated: Schema.Boolean,
   object_ids: Schema.Unknown,
   request_id: Schema.NullOr(Schema.String),
 });
 
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row));
-const decodeActivityRow = Schema.decodeUnknownEffect(ActivityRow);
+const decodeAuditLogRow = Schema.decodeUnknownEffect(AuditLogRow);
 
-/** The ActivityIndex on Postgres (`Pg.ts` gives it its client). Every failure is a defect: the projection retries its batch. */
-export const PgActivityIndex = Layer.effect(
-  ActivityIndex,
+/** The AuditLogIndex on Postgres (`Pg.ts` gives it its client). Every failure is a defect: the projection retries its batch. */
+export const PgAuditLogIndex = Layer.effect(
+  AuditLogIndex,
   Effect.gen(function* () {
     const sql = yield* SqlClient;
     // Several processes start at once: a lost race on CREATE is retried.
@@ -58,23 +52,20 @@ export const PgActivityIndex = Layer.effect(
     return {
       insert: (rows) =>
         Effect.forEach(rows, (row) =>
-          sql`INSERT INTO activity_events ${sql.insert({
+          sql`INSERT INTO audit_logs ${sql.insert({
                 id: row.id,
                 workspace_id: row.workspaceId,
                 day: row.day,
                 occurred_at_ms: DateTime.toEpochMillis(row.occurredAt),
                 operation: row.operation,
-                status: row.status,
-                error_code: row.errorCode,
+                outcome: row.outcome,
+                surface: row.surface,
                 actor: JSON.stringify(row.actor),
-                via: row.via,
-                application: row.application === null ? null : JSON.stringify(row.application),
-                impersonated: row.impersonated,
                 object_ids: JSON.stringify(row.objectIds),
                 request_id: row.requestId,
           })} ON CONFLICT (id) DO NOTHING`.pipe(Effect.asVoid, Effect.orDie),
         ).pipe(Effect.asVoid),
-      removeDay: (day) => sql`DELETE FROM activity_events WHERE day = ${day}`.pipe(Effect.asVoid, Effect.orDie),
+      removeDay: (day) => sql`DELETE FROM audit_logs WHERE day = ${day}`.pipe(Effect.asVoid, Effect.orDie),
       page: (workspaceId, filter, page) =>
         Effect.gen(function* () {
           const where = [
@@ -90,27 +81,24 @@ export const PgActivityIndex = Layer.effect(
             }),
           ];
           const rows = yield* sql`
-            SELECT id, workspace_id, day, occurred_at_ms::float8 AS occurred_at_ms, operation, status, error_code,
-                   actor, via, application, impersonated, object_ids, request_id
-            FROM activity_events
+            SELECT id, workspace_id, day, occurred_at_ms::float8 AS occurred_at_ms, operation, outcome, surface,
+                   actor, object_ids, request_id
+            FROM audit_logs
             WHERE ${sql.and(where)}
             ORDER BY occurred_at_ms DESC, id DESC
             LIMIT ${page.take + 1}`.pipe(Effect.flatMap(decodeRows), Effect.orDie);
           // jsonb columns come back parsed or as text, by driver: read either.
           const json = (value: unknown) => (typeof value === "string" ? JSON.parse(value) : value);
           const entries = yield* Effect.forEach(rows.slice(0, page.take), (row) =>
-            decodeActivityRow({
+            decodeAuditLogRow({
               id: row.id,
               workspaceId: row.workspace_id,
               day: row.day,
               occurredAt: DateTime.makeUnsafe(row.occurred_at_ms),
               operation: row.operation,
-              status: row.status,
-              errorCode: row.error_code,
+              outcome: row.outcome,
+              surface: row.surface,
               actor: json(row.actor),
-              via: row.via,
-              application: json(row.application),
-              impersonated: row.impersonated,
               objectIds: json(row.object_ids),
               requestId: row.request_id,
             }).pipe(Effect.orDie),

@@ -23,7 +23,7 @@ const Stores = globalThis.__ALCHEMY_RUNTIME__ ? PgStores : MemoryStores;
 /**
  * Both models on Effect Cluster entities, on one object host and one pool:
  * every object is an entity id of the `Peal` entity, named after its model
- * (`ShortLinks.ShortLinkAggregate/…`, `Activity.ActivityDayAggregate/…`).
+ * (`ShortLinks.ShortLinkAggregate/…`, `AuditLogs.AuditLogDayAggregate/…`).
  */
 export const PealHost = hostPeal(
   DomainCluster.layerEntities().pipe(Layer.provide(Cluster.layerObjectHost("Peal", { main: import.meta.url, pool: Pool }))),
@@ -31,4 +31,4 @@ export const PealHost = hostPeal(
 );
 
 /** What the runners load from `main`: both models, hosted. */
-export default Layer.mergeAll(PealHost.shortLinks, PealHost.activity);
+export default Layer.mergeAll(PealHost.shortLinks, PealHost.auditLogs);

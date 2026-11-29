@@ -7,7 +7,7 @@ describe("the MCP tools", () => {
     assert.deepStrictEqual(
       tools.map((tool) => tool.name).sort(),
       [
-        "activity_ActivityList_ask",
+        "audit-logs_AuditLogList_ask",
         "shortlinks_ChooseShortLinkDefault_send",
         "shortlinks_ShortLinkClicks_get",
         "shortlinks_ShortLinkDefault_get",
@@ -19,11 +19,11 @@ describe("the MCP tools", () => {
   it("mark the command as a change and the reads as read-only", () => {
     const byName = new Map(listing().map((tool) => [tool.name, tool.annotations]));
     assert.deepInclude(byName.get("shortlinks_ChooseShortLinkDefault_send"), { readOnlyHint: false, destructiveHint: true });
-    assert.deepInclude(byName.get("activity_ActivityList_ask"), { readOnlyHint: true, idempotentHint: true });
+    assert.deepInclude(byName.get("audit-logs_AuditLogList_ask"), { readOnlyHint: true, idempotentHint: true });
   });
 
   it("describe each call in the model's own words", () => {
-    const activity = listing().find((tool) => tool.name === "activity_ActivityList_ask");
-    assert.include(activity?.description ?? "", "Needs activity:read");
+    const auditLogs = listing().find((tool) => tool.name === "audit-logs_AuditLogList_ask");
+    assert.include(auditLogs?.description ?? "", "Needs audit-logs:read");
   });
 });

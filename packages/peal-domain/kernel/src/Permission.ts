@@ -5,7 +5,7 @@ import { StaffOnly } from "./StaffOnly.rejection.ts";
 import type { WorkspaceId } from "./Workspace.id.ts";
 
 /** The permissions the models check, as a member's role holds them. */
-export type Permission = "post:read" | "organization:update" | "analytics:read" | "activity:read";
+export type Permission = "post:read" | "organization:update" | "analytics:read" | "audit-logs:read";
 
 /**
  * The current actor, when it is a member of `workspaceId` whose role holds

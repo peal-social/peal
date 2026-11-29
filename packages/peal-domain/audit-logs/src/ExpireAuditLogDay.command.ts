@@ -3,17 +3,17 @@ import { CalendarDay } from "peal-kernel/CalendarDay";
 import { WorkspaceId } from "peal-kernel/Workspace.id";
 
 /** The day's book is past its retention: it is removed next. */
-export class ActivityDayExpired extends Domain.Event("ActivityDayExpired", {}) {}
+export class AuditLogDayExpired extends Domain.Event("AuditLogDayExpired", {}) {}
 
 /**
- * The deadline of a day's book, scheduled when it gets its first entry.
+ * The deadline of a day's book, scheduled when it gets its first audit log.
  * Never refused, so it can be scheduled; an expired book records nothing more.
  */
-export class ExpireActivityDay extends Domain.Command(
-  "ExpireActivityDay",
+export class ExpireAuditLogDay extends Domain.Command(
+  "ExpireAuditLogDay",
   {
     input: { workspaceId: WorkspaceId, day: CalendarDay },
-    events: [ActivityDayExpired],
+    events: [AuditLogDayExpired],
   },
-  { description: "Marks a day's activity book as past its retention, so it is removed." },
+  { description: "Marks a day's audit log book as past its retention, so it is removed." },
 ) {}

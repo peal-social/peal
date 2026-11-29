@@ -1,9 +1,14 @@
 import * as DomainAi from "@alchemy.run/domain/Ai";
-import { ActivityApi } from "peal-activity/ActivityApi.api";
+import { AuditLogsApi } from "peal-audit-logs/AuditLogsApi.api";
 import { ShortLinksApi } from "peal-shortlinks/ShortLinksApi.api";
 import * as McpProtocol from "effect/ai/McpProtocol";
 import * as Tool from "effect/ai/Tool";
 import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Headers from "effect/http/Headers";
+import { HttpServerRequest } from "effect/http/HttpServerRequest";
+import * as Option from "effect/Option";
+import { surfaceHeader } from "peal-kernel/Audit.middleware";
 import * as McpServer from "effect/ai/McpServer";
 import * as Layer from "effect/Layer";
 
@@ -21,23 +26,35 @@ export const shortLinksTools = [
   "ShortLinkClicks.get",
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof ShortLinksApi>>;
 
-/** What an agent gets of the activity log: the list, as `list_activity` gives it today. */
-export const activityTools = ["ActivityList"] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof ActivityApi>>;
+/** What an agent gets of the audit logs: the list. */
+export const auditLogsTools = ["AuditLogList"] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof AuditLogsApi>>;
 
 /**
- * Each domain's tools, registered on the `McpServer` in scope. Each call
- * carries the MCP request's headers to the model's Session, so an agent
- * signs in as any other client does. They are two Layers, not one: the host
- * gives each its own model (see `hostPeal` in peal-server).
+ * The headers each tool call carries to the model: the MCP request's, so an
+ * agent signs in as any other client does, with the `mcp` surface set
+ * whatever the client sent, so the audit log says where the call came from.
  */
-export const ShortLinksTools = DomainAi.toMcp(ShortLinksApi, { expose: shortLinksTools });
-export const ActivityTools = DomainAi.toMcp(ActivityApi, { expose: activityTools });
+const headers = Effect.map(Effect.serviceOption(HttpServerRequest), (request) =>
+  Headers.set(
+    Option.match(request, { onNone: () => Headers.empty, onSome: (r) => r.headers }),
+    surfaceHeader,
+    "mcp",
+  ),
+);
+
+/**
+ * Each domain's tools, registered on the `McpServer` in scope. They are two
+ * Layers, not one: the host gives each its own model (see `hostPeal` in
+ * peal-server).
+ */
+export const ShortLinksTools = DomainAi.toMcp(ShortLinksApi, { expose: shortLinksTools, headers });
+export const AuditLogsTools = DomainAi.toMcp(AuditLogsApi, { expose: auditLogsTools, headers });
 
 /** What `tools/list` shows of every tool: name, description, hints and schemas. */
 export const listing = () =>
   [
     DomainAi.toToolkit(ShortLinksApi, { expose: shortLinksTools }).toolkit,
-    DomainAi.toToolkit(ActivityApi, { expose: activityTools }).toolkit,
+    DomainAi.toToolkit(AuditLogsApi, { expose: auditLogsTools }).toolkit,
   ].flatMap((toolkit) =>
     Object.values(toolkit.tools).map((tool) => ({
       name: tool.name,
@@ -61,11 +78,11 @@ export const transport = (path: `/${string}` = "/mcp") =>
 export const layerHttp = <S, ES, RS, A, EA, RA>(
   hosts: {
     readonly shortLinks: Layer.Layer<S, ES, RS>;
-    readonly activity: Layer.Layer<A, EA, RA>;
+    readonly auditLogs: Layer.Layer<A, EA, RA>;
   },
   path: `/${string}` = "/mcp",
 ) =>
   Layer.mergeAll(
     ShortLinksTools.pipe(Layer.provide(hosts.shortLinks)),
-    ActivityTools.pipe(Layer.provide(hosts.activity)),
+    AuditLogsTools.pipe(Layer.provide(hosts.auditLogs)),
   ).pipe(Layer.provide(transport(path)));

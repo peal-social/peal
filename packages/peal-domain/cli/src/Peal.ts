@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import { toCli } from "@alchemy.run/domain/Cli";
 import type * as DomainCli from "@alchemy.run/domain/Cli";
-import { ActivityApi } from "peal-activity/ActivityApi.api";
+import { AuditLogsApi } from "peal-audit-logs/AuditLogsApi.api";
 import { ShortLinksApi } from "peal-shortlinks/ShortLinksApi.api";
 import * as Command from "effect/cli/Command";
 import * as Config from "effect/Config";
@@ -24,11 +24,11 @@ export const shortLinksCommands = [
   "ShortLinkClicks.get",
 ] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof ShortLinksApi>>;
 
-/** What `peal activity` gives: the list, as `peal activity list` reads today. */
-export const activityCommands = ["ActivityList"] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof ActivityApi>>;
+/** What `peal audit-logs` gives: the list. */
+export const auditLogsCommands = ["AuditLogList"] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof AuditLogsApi>>;
 
 /** Where each domain's Api answers on the server, as peal-server mounts them. */
-export const rpcPaths = { shortlinks: "/rpc/shortlinks", activity: "/rpc/activity" } as const;
+export const rpcPaths = { shortlinks: "/rpc/shortlinks", "audit-logs": "/rpc/audit-logs" } as const;
 
 /**
  * The credential each call carries: for now the server's stand-in actor
@@ -57,12 +57,12 @@ export const shortlinks = toCli(ShortLinksApi, { name: "shortlinks", expose: sho
   Command.provide(over(rpcPaths.shortlinks)),
 );
 
-export const activity = toCli(ActivityApi, { name: "activity", expose: activityCommands, headers }).pipe(
-  Command.provide(over(rpcPaths.activity)),
+export const auditLogs = toCli(AuditLogsApi, { name: "audit-logs", expose: auditLogsCommands, headers }).pipe(
+  Command.provide(over(rpcPaths["audit-logs"])),
 );
 
 /** `peal`: one subcommand per domain. */
 export const peal = Command.make("peal").pipe(
   Command.withDescription("Peal from a terminal: one subcommand per domain, each calling that domain's Api on the server PEAL_URL names."),
-  Command.withSubcommands([shortlinks, activity]),
+  Command.withSubcommands([shortlinks, auditLogs]),
 );

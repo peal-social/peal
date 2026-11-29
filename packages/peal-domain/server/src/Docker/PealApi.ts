@@ -7,7 +7,6 @@ import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import { routesOf } from "../Http.ts";
 import { Ports } from "../Ports.ts";
-import { ActivityRecordingLive } from "../Public/ActivityRecordingLive.ts";
 import { Database, PealHost } from "./Peal.ts";
 
 /** Published on the host: http://localhost:8080. */
@@ -42,14 +41,14 @@ export default class PealApi extends Docker.Service<PealApi>()(
     const scope = yield* Effect.scope;
     const build = <A, E, R>(layer: Layer.Layer<A, E, R>) => Layer.buildWithMemoMap(layer, memo, scope);
     const shortLinks = yield* build(PealHost.shortLinks);
-    const activity = yield* build(PealHost.activity);
+    const auditLogs = yield* build(PealHost.auditLogs);
     const clients = yield* build(
-      ActivityRecordingLive.pipe(Layer.provideMerge(Layer.mergeAll(PealHost.clients, Ports(`http://localhost:${PORT}/l/`)))),
+      Layer.mergeAll(PealHost.clients, Ports(`http://localhost:${PORT}/l/`)),
     );
     const fetch = yield* HttpRouter.toHttpEffect(
       routesOf({
         shortLinks: Layer.succeedContext(shortLinks),
-        activity: Layer.succeedContext(activity),
+        auditLogs: Layer.succeedContext(auditLogs),
         clients: Layer.succeedContext(clients),
       }).pipe(Layer.provide(Http.Platform)),
     ).pipe(Effect.catchTag("IllegalArgumentError", Effect.die));

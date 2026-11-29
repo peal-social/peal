@@ -21,7 +21,7 @@
     "effect": "4.1.5",
     "peal-kernel": "workspace:*",
     "peal-shortlinks": "workspace:*",
-    "peal-activity": "workspace:*",
+    "peal-audit-logs": "workspace:*",
     "peal-mcp": "workspace:*",
     "@alchemy.run/docker": "https://pkg.alchemy.run/@alchemy.run/docker/449ba5c",
     "@alchemy.run/effect-cluster": "https://pkg.alchemy.run/@alchemy.run/effect-cluster/449ba5c",

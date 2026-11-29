@@ -8,7 +8,7 @@
   "workspaces": [
     "kernel",
     "shortlinks",
-    "activity",
+    "audit-logs",
     "server",
     "mcp",
     "cli"

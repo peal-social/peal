@@ -16,8 +16,8 @@ const paths = [
   ["shortlinks", "short-link-default", "get"],
   ["shortlinks", "short-link-clicks"],
   ["shortlinks", "short-link-clicks", "get"],
-  ["activity"],
-  ["activity", "activity-list"],
+  ["audit-logs"],
+  ["audit-logs", "audit-log-list"],
 ];
 
 /** Writes every help page of `peal` to out/help.txt. */

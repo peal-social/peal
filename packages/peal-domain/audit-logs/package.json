@@ -1,8 +1,8 @@
 {
-  "name": "peal-activity",
+  "name": "peal-audit-logs",
   "version": "0.0.0",
   "private": true,
-  "description": "The activity model: each workspace's log and its request limit.",
+  "description": "The audit logs model: each workspace's record of the commands its members sent.",
   "license": "FSL-1.1-ALv2",
   "type": "module",
   "sideEffects": false,

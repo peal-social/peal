@@ -341,12 +341,12 @@
         "summary": "Get a short link"
       }
     },
-    "/api/v1/workspace/activity": {
+    "/api/v1/audit-logs": {
       "get": {
         "tags": [
-          "workspace.activity"
+          "auditLogs"
         ],
-        "operationId": "workspace.activity.list",
+        "operationId": "auditLogs.list",
         "parameters": [
           {
             "name": "peal-workspace",
@@ -394,11 +394,11 @@
         "security": [],
         "responses": {
           "200": {
-            "description": "ActivityPage",
+            "description": "AuditLogPage",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ActivityPage"
+                  "$ref": "#/components/schemas/AuditLogPage"
                 }
               }
             }
@@ -434,8 +434,8 @@
             }
           }
         },
-        "description": "Lists the requests that asked to change something in the workspace, newest first, 30 a page unless `limit` (at most 100) says otherwise: who asked, how they authenticated, the key or the application it came through, the operation, the ids its path named, the status answered and, when it was refused or failed, the error's code. Requests that only read are not kept. `operation` keeps one operation, `actor` what one member or one API key asked for. Pass the page's `nextCursor` as `cursor` for the next one. An event is kept 90 days. Needs activity:read, which owners hold.",
-        "summary": "List the workspace's activity"
+        "description": "Lists the workspace's audit logs, newest first, 30 a page unless `limit` (at most 100) says otherwise: every command a member sent through the public API, the command line or MCP, who sent it, through which surface, the operation, the ids it named and how it ended. Reads are not kept. `operation` keeps one operation, `actor` what one member or one API key did. Pass the page's `nextCursor` as `cursor` for the next one. An audit log is kept 90 days. Needs audit-logs:read, which owners hold.",
+        "summary": "List the workspace's audit logs"
       }
     }
   },
@@ -514,13 +514,13 @@
         ],
         "additionalProperties": false
       },
-      "ActivityPage": {
+      "AuditLogPage": {
         "type": "object",
         "properties": {
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ActivityEvent"
+              "$ref": "#/components/schemas/AuditLog"
             }
           },
           "nextCursor": {
@@ -540,49 +540,32 @@
         ],
         "additionalProperties": false
       },
-      "ActivityEvent": {
+      "AuditLog": {
         "type": "object",
         "properties": {
-          "actor": {
-            "$ref": "#/components/schemas/ActivityActor"
-          },
-          "application": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ActivityApplication"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "errorCode": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "id": {
             "type": "string"
-          },
-          "impersonated": {
-            "type": "boolean"
-          },
-          "objectIds": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
           },
           "occurredAt": {
             "type": "string"
           },
           "operation": {
             "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "surface": {
+            "$ref": "#/components/schemas/AuditLogSurface"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/AuditLogActor"
+          },
+          "objectIds": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
           },
           "requestId": {
             "anyOf": [
@@ -593,73 +576,21 @@
                 "type": "null"
               }
             ]
-          },
-          "status": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "via": {
-            "$ref": "#/components/schemas/ActivityVia"
           }
         },
         "required": [
-          "actor",
-          "application",
-          "errorCode",
           "id",
-          "impersonated",
-          "objectIds",
           "occurredAt",
           "operation",
-          "requestId",
-          "status",
-          "via"
+          "outcome",
+          "surface",
+          "actor",
+          "objectIds",
+          "requestId"
         ],
         "additionalProperties": false
       },
-      "ActivityVia": {
-        "type": "string",
-        "enum": [
-          "session",
-          "apiKey",
-          "oauth",
-          "mcp",
-          "partnerKey",
-          "connectLink"
-        ]
-      },
-      "ActivityApplication": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "additionalProperties": false
-      },
-      "ActivityActor": {
+      "AuditLogActor": {
         "anyOf": [
           {
             "type": "object",
@@ -706,6 +637,15 @@
             ],
             "additionalProperties": false
           }
+        ]
+      },
+      "AuditLogSurface": {
+        "type": "string",
+        "enum": [
+          "api",
+          "rpc",
+          "mcp",
+          "internal"
         ]
       },
       "ShortLinkNotFoundEncoded": {
@@ -967,7 +907,7 @@
       "name": "links"
     },
     {
-      "name": "workspace.activity"
+      "name": "auditLogs"
     }
   ]
 }

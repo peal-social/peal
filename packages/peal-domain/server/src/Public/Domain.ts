@@ -1,7 +1,8 @@
+import { surfaceHeader } from "peal-kernel/Audit.middleware";
 import { WorkspaceId } from "peal-kernel/Workspace.id";
 import * as Effect from "effect/Effect";
 import * as HttpApiError from "effect/http-api/HttpApiError";
-import type * as Headers from "effect/http/Headers";
+import * as Headers from "effect/http/Headers";
 import * as Option from "effect/Option";
 import { actorFrom } from "../Session.ts";
 import { Forbidden, InvalidDateRange, ShortLinkNotFound, Unauthenticated } from "./Errors.ts";
@@ -40,3 +41,12 @@ export const workspaceOf = Effect.fn(function* (headers: Headers.Headers, asked:
   if (Option.isNone(workspaceId)) return yield* new Forbidden({ code: "forbidden", reason: "wrongWorkspace" });
   return WorkspaceId.make(workspaceId.value);
 });
+
+/**
+ * The headers a call into a model carries from an entry route: the
+ * request's, with the surface set to the route's own. Whatever a client sent
+ * in that header is replaced, so a caller cannot choose what the audit log
+ * says.
+ */
+export const atSurface = (surface: "api" | "rpc" | "mcp", headers: Headers.Headers): Headers.Headers =>
+  Headers.set(headers, surfaceHeader, surface);

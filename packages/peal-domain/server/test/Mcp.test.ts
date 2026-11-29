@@ -47,7 +47,7 @@ const rpc = (body: object, options: { readonly actor?: Actor; readonly session?:
     ),
   );
 
-const owner = member(ws, ["post:read", "organization:update", "analytics:read", "activity:read"]);
+const owner = member(ws, ["post:read", "organization:update", "analytics:read", "audit-logs:read"]);
 
 const initialize = (actor?: Actor) =>
   Effect.gen(function* () {
@@ -79,7 +79,7 @@ describe("the MCP endpoint", () => {
       const listed = yield* rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" }, as);
       const names = (listed.message?.result?.tools as ReadonlyArray<{ name: string }>).map((tool) => tool.name).sort();
       assert.deepStrictEqual(names, [
-        "activity_ActivityList_ask",
+        "audit-logs_AuditLogList_ask",
         "shortlinks_ChooseShortLinkDefault_send",
         "shortlinks_ShortLinkClicks_get",
         "shortlinks_ShortLinkDefault_get",
@@ -109,14 +109,14 @@ describe("the MCP endpoint", () => {
       );
       assert.deepStrictEqual(report.message?.result?.structuredContent?.entries, []);
 
-      const activity = yield* rpc(
-        { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "activity_ActivityList_ask", arguments: { input: {} } } },
+      const auditLogs = yield* rpc(
+        { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "audit-logs_AuditLogList_ask", arguments: { input: {} } } },
         as,
       );
-      assert.isArray(activity.message?.result?.structuredContent?.entries);
+      assert.isArray(auditLogs.message?.result?.structuredContent?.entries);
 
       const refused = yield* rpc(
-        { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "activity_ActivityList_ask", arguments: { input: {} } } },
+        { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "audit-logs_AuditLogList_ask", arguments: { input: {} } } },
         { actor: member(ws, ["post:read"]), ...(session === undefined ? {} : { session }) },
       );
       assert.strictEqual(refused.message?.result?.isError, true);

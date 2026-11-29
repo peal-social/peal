@@ -19,6 +19,7 @@ import {
   NotFound,
   RpcClientError,
   Unauthorized,
+  atSurface,
   workspaceOf,
 } from "./Domain.ts";
 import { ShortLinkNotFound } from "./Errors.ts";
@@ -77,7 +78,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
         "status",
         Effect.fn(function* ({ headers, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
-          const state = yield* links.ShortLinkDefault.get(workspaceId, { headers: request.headers }).pipe(
+          const state = yield* links.ShortLinkDefault.get(workspaceId, { headers: atSurface("api", request.headers) }).pipe(
             Effect.catchTags({ Unauthorized, MissingPermission, RpcClientError, ConsistencyTimeout }),
           );
           return statusOf(state?.byDefault ?? false);
@@ -90,7 +91,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
           yield* links
             .ChooseShortLinkDefault(
               { workspaceId, byDefault: payload.byDefault },
-              { headers: request.headers, consistency: "strong" },
+              { headers: atSurface("api", request.headers), consistency: "strong" },
             )
             .pipe(Effect.catchTags({ Unauthorized, MissingPermission, RpcClientError, ConsistencyTimeout }));
           return statusOf(payload.byDefault);
@@ -110,7 +111,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
                 ...(query.to === undefined ? {} : { to: query.to }),
               },
               {
-                headers: request.headers,
+                headers: atSurface("api", request.headers),
                 take: query.limit ?? defaultShortLinkPageSize,
                 ...(query.cursor === undefined ? {} : { after: query.cursor }),
               },
@@ -139,7 +140,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
             Effect.mapError(() => new ShortLinkNotFound({ code: "short_link_not_found" })),
           );
           const range = yield* rangeAsked(query).pipe(Effect.catchTags({ InvalidClickRange }));
-          const link = yield* links.ShortLinkClicks.get(code, { headers: request.headers }).pipe(
+          const link = yield* links.ShortLinkClicks.get(code, { headers: atSurface("api", request.headers) }).pipe(
             Effect.catchTags({ Unauthorized, MissingPermission, ShortLinkNotFound: NotFound, RpcClientError, ConsistencyTimeout }),
           );
           if (
