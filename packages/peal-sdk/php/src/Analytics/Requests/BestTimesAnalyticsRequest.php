@@ -7,17 +7,17 @@ use Peal\Core\Json\JsonSerializableType;
 class BestTimesAnalyticsRequest extends JsonSerializableType
 {
     /**
-     * @var string $channelId
+     * @var string $channelId The channel's id, as `channels.list` answers it.
      */
     public string $channelId;
 
     /**
-     * @var ?string $days
+     * @var ?string $days How many days ending today to read: 30, 90 or 180. 90 when left out.
      */
     public ?string $days;
 
     /**
-     * @var string $timeZone
+     * @var string $timeZone The IANA time zone the days run in, such as Europe/Paris.
      */
     public string $timeZone;
 

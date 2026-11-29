@@ -6,16 +6,19 @@ use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 use Peal\Core\Types\ArrayType;
 
+/**
+ * A boost with the journal of the requests Peal sent the ad network for it.
+ */
 class BoostDetail extends JsonSerializableType
 {
     /**
-     * @var Boost $boost
+     * @var Boost $boost The boost.
      */
     #[JsonProperty('boost')]
     public Boost $boost;
 
     /**
-     * @var array<BoostStep> $steps
+     * @var array<BoostStep> $steps The requests Peal sent the network for it, oldest first.
      */
     #[JsonProperty('steps'), ArrayType([BoostStep::class])]
     public array $steps;

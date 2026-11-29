@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A private conversation of a channel's account with other accounts.
     class InboxConversation < Internal::Types::Model
       field :channel_id, -> { String }, optional: false, nullable: false, api_name: "channelId"
 

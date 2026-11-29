@@ -31,13 +31,16 @@ public final class AdSpending {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ad account.
+     */
     @JsonProperty("account")
     public AdAccount getAccount() {
         return account;
     }
 
     /**
-     * @return An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.
+     * @return What the account's boosts made through Peal commit in the current calendar month of its time zone, in its currency's minor units. Above <code>monthlyCeiling</code> when the ceiling was lowered under running boosts.
      */
     @JsonProperty("committedThisMonth")
     public long getCommittedThisMonth() {
@@ -74,6 +77,9 @@ public final class AdSpending {
     }
 
     public interface AccountStage {
+        /**
+         * <p>The ad account.</p>
+         */
         CommittedThisMonthStage account(@NotNull AdAccount account);
 
         Builder from(AdSpending other);
@@ -81,7 +87,7 @@ public final class AdSpending {
 
     public interface CommittedThisMonthStage {
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>What the account's boosts made through Peal commit in the current calendar month of its time zone, in its currency's minor units. Above <code>monthlyCeiling</code> when the ceiling was lowered under running boosts.</p>
          */
         _FinalStage committedThisMonth(long committedThisMonth);
     }
@@ -111,6 +117,10 @@ public final class AdSpending {
             return this;
         }
 
+        /**
+         * <p>The ad account.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("account")
         public CommittedThisMonthStage account(@NotNull AdAccount account) {
@@ -119,7 +129,7 @@ public final class AdSpending {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>What the account's boosts made through Peal commit in the current calendar month of its time zone, in its currency's minor units. Above <code>monthlyCeiling</code> when the ceiling was lowered under running boosts.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override

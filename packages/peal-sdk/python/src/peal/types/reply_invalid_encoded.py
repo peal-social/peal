@@ -11,16 +11,60 @@ from .reply_invalid_encoded_tag import ReplyInvalidEncodedTag
 
 
 class ReplyInvalidEncoded(UniversalBaseModel):
-    tag: typing_extensions.Annotated[ReplyInvalidEncodedTag, FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")]
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The reply says nothing, or is longer than its platform takes, counted as the platform counts. Nothing was sent.
+    """
+
+    tag: typing_extensions.Annotated[
+        ReplyInvalidEncodedTag,
+        FieldMetadata(alias="_tag"),
+        pydantic.Field(alias="_tag", description="The kind of object, always `ReplyInvalid`."),
+    ]
+    """
+    The kind of object, always `ReplyInvalid`.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    length: typing.Optional[int] = None
-    maximum: typing.Optional[int] = None
-    reason: ReplyInvalidEncodedReason
-    unit: typing.Optional[str] = None
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    length: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    How long the text that would go out is, in `unit`; null for `empty`.
+    """
+
+    maximum: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    The most the platform takes, in `unit`; null for `empty`.
+    """
+
+    reason: ReplyInvalidEncodedReason = pydantic.Field()
+    """
+    `empty`: the reply says nothing. `tooLong`: it is longer than `maximum`.
+    """
+
+    unit: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    How the platform counts length, such as characters, graphemes or bytes; null for `empty`.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -31,11 +31,17 @@ public final class CreatedFeed {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The feed just added.
+     */
     @JsonProperty("feed")
     public Feed getFeed() {
         return feed;
     }
 
+    /**
+     * @return How many items the feed held when it was added. Peal records them as seen and never makes posts from them.
+     */
     @JsonProperty("seen")
     public int getSeen() {
         return seen;
@@ -71,12 +77,18 @@ public final class CreatedFeed {
     }
 
     public interface FeedStage {
+        /**
+         * <p>The feed just added.</p>
+         */
         SeenStage feed(@NotNull Feed feed);
 
         Builder from(CreatedFeed other);
     }
 
     public interface SeenStage {
+        /**
+         * <p>How many items the feed held when it was added. Peal records them as seen and never makes posts from them.</p>
+         */
         _FinalStage seen(int seen);
     }
 
@@ -105,6 +117,10 @@ public final class CreatedFeed {
             return this;
         }
 
+        /**
+         * <p>The feed just added.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("feed")
         public SeenStage feed(@NotNull Feed feed) {
@@ -112,6 +128,10 @@ public final class CreatedFeed {
             return this;
         }
 
+        /**
+         * <p>How many items the feed held when it was added. Peal records them as seen and never makes posts from them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("seen")
         public _FinalStage seen(int seen) {

@@ -1,8 +1,11 @@
 pub use crate::prelude::*;
 
+/// A channel moved, and what it left behind.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct MovedChannel {
+    /// The channel in the workspace it went to, under its new id.
     pub channel: Channel,
+    /// How many posts of the workspace it left still had it to go out on (awaiting approval, scheduled or being published). They fail there for this channel, as for a disconnected one, unless changed.
     #[serde(rename = "postsLeft")]
     #[serde(default)]
     pub posts_left: i64,

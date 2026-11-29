@@ -40,8 +40,8 @@ impl VoiceoversClient {
     ///         .voiceovers
     ///         .create(
     ///             &VoiceoverRequest {
-    ///                 text: "text".to_string(),
-    ///                 voice: None,
+    ///                 text: "Our winter menu is here: three new drinks, all week long.".to_string(),
+    ///                 voice: Some("example-voice".to_string()),
     ///             },
     ///             None,
     ///         )

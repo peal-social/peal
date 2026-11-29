@@ -56,36 +56,57 @@ public final class BlueskyOptions {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Labels the media of each part that has any.
+     */
     @JsonProperty("contentLabel")
     public Optional<BlueskyContentLabel> getContentLabel() {
         return contentLabel;
     }
 
+    /**
+     * @return Keeps each part from being quoted. False when left out. Needs the channel to have granted its scope.
+     */
     @JsonProperty("disableQuotes")
     public Optional<Boolean> getDisableQuotes() {
         return disableQuotes;
     }
 
+    /**
+     * @return The languages of the text: 3 BCP 47 tags at most, as &quot;en&quot; or &quot;pt-BR&quot;.
+     */
     @JsonProperty("languages")
     public Optional<List<String>> getLanguages() {
         return languages;
     }
 
+    /**
+     * @return Who may reply to the thread. <code>everyone</code> when left out; any other value needs the channel to have granted its scope.
+     */
     @JsonProperty("replies")
     public Optional<BlueskyReplies> getReplies() {
         return replies;
     }
 
+    /**
+     * @return With <code>replies</code> <code>limited</code>: the author's followers may reply.
+     */
     @JsonProperty("replyFollowers")
     public Optional<Boolean> getReplyFollowers() {
         return replyFollowers;
     }
 
+    /**
+     * @return With <code>replies</code> <code>limited</code>: the accounts the author follows may reply.
+     */
     @JsonProperty("replyFollowing")
     public Optional<Boolean> getReplyFollowing() {
         return replyFollowing;
     }
 
+    /**
+     * @return With <code>replies</code> <code>limited</code>: the accounts the post mentions may reply.
+     */
     @JsonProperty("replyMentioned")
     public Optional<Boolean> getReplyMentioned() {
         return replyMentioned;
@@ -164,6 +185,9 @@ public final class BlueskyOptions {
             return this;
         }
 
+        /**
+         * <p>Labels the media of each part that has any.</p>
+         */
         @JsonSetter(value = "contentLabel", nulls = Nulls.SKIP)
         public Builder contentLabel(Optional<BlueskyContentLabel> contentLabel) {
             this.contentLabel = contentLabel;
@@ -175,6 +199,9 @@ public final class BlueskyOptions {
             return this;
         }
 
+        /**
+         * <p>Keeps each part from being quoted. False when left out. Needs the channel to have granted its scope.</p>
+         */
         @JsonSetter(value = "disableQuotes", nulls = Nulls.SKIP)
         public Builder disableQuotes(Optional<Boolean> disableQuotes) {
             this.disableQuotes = disableQuotes;
@@ -186,6 +213,9 @@ public final class BlueskyOptions {
             return this;
         }
 
+        /**
+         * <p>The languages of the text: 3 BCP 47 tags at most, as &quot;en&quot; or &quot;pt-BR&quot;.</p>
+         */
         @JsonSetter(value = "languages", nulls = Nulls.SKIP)
         public Builder languages(Optional<List<String>> languages) {
             this.languages = languages;
@@ -197,6 +227,9 @@ public final class BlueskyOptions {
             return this;
         }
 
+        /**
+         * <p>Who may reply to the thread. <code>everyone</code> when left out; any other value needs the channel to have granted its scope.</p>
+         */
         @JsonSetter(value = "replies", nulls = Nulls.SKIP)
         public Builder replies(Optional<BlueskyReplies> replies) {
             this.replies = replies;
@@ -208,6 +241,9 @@ public final class BlueskyOptions {
             return this;
         }
 
+        /**
+         * <p>With <code>replies</code> <code>limited</code>: the author's followers may reply.</p>
+         */
         @JsonSetter(value = "replyFollowers", nulls = Nulls.SKIP)
         public Builder replyFollowers(Optional<Boolean> replyFollowers) {
             this.replyFollowers = replyFollowers;
@@ -219,6 +255,9 @@ public final class BlueskyOptions {
             return this;
         }
 
+        /**
+         * <p>With <code>replies</code> <code>limited</code>: the accounts the author follows may reply.</p>
+         */
         @JsonSetter(value = "replyFollowing", nulls = Nulls.SKIP)
         public Builder replyFollowing(Optional<Boolean> replyFollowing) {
             this.replyFollowing = replyFollowing;
@@ -230,6 +269,9 @@ public final class BlueskyOptions {
             return this;
         }
 
+        /**
+         * <p>With <code>replies</code> <code>limited</code>: the accounts the post mentions may reply.</p>
+         */
         @JsonSetter(value = "replyMentioned", nulls = Nulls.SKIP)
         public Builder replyMentioned(Optional<Boolean> replyMentioned) {
             this.replyMentioned = replyMentioned;

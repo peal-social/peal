@@ -41,7 +41,7 @@ impl ImagesClient {
     ///         .create(
     ///             &ImageRequest {
     ///                 aspect: ImageAspect::Square,
-    ///                 prompt: "prompt".to_string(),
+    ///                 prompt: "A cup of coffee on a wooden counter, morning light.".to_string(),
     ///             },
     ///             None,
     ///         )

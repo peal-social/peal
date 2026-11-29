@@ -9,8 +9,19 @@ from .upload_target import UploadTarget
 
 
 class PreparedUpload(UniversalBaseModel):
-    media: Media
-    upload: UploadTarget
+    """
+    The pending media, and how to send its file.
+    """
+
+    media: Media = pydantic.Field()
+    """
+    The new media, `pending` until its upload is completed.
+    """
+
+    upload: UploadTarget = pydantic.Field()
+    """
+    How to send the file, and until when.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

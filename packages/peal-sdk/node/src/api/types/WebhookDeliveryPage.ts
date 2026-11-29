@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A page of webhook deliveries, newest first.
+ */
 export interface WebhookDeliveryPage {
+    /** The page's deliveries, newest first. */
     items: Peal.WebhookDelivery[];
+    /** Pass it as `cursor` for the next page. Null on the last page. */
     nextCursor: string | null;
 }

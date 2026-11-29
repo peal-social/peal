@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct SetAnsweredReviewsRequest {
+    /// `true` says the review needs no answer; `false` says it waits for one again.
     #[serde(default)]
     pub answered: bool,
 }

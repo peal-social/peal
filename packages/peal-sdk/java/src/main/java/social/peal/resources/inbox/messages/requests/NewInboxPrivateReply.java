@@ -37,16 +37,25 @@ public final class NewInboxPrivateReply {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Any text of your choosing, 1 to 255 characters, new for each private reply. Sent again within 24 hours with the same comment and text, it answers what the first request made and makes nothing more.
+     */
     @JsonIgnore
     public Optional<String> getIdempotencyKey() {
         return idempotencyKey;
     }
 
+    /**
+     * @return The id of the comment whose author gets the message.
+     */
     @JsonProperty("commentId")
     public String getCommentId() {
         return commentId;
     }
 
+    /**
+     * @return The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes (1000 UTF-8 bytes on Instagram, 2000 characters on Messenger).
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -84,12 +93,18 @@ public final class NewInboxPrivateReply {
     }
 
     public interface CommentIdStage {
+        /**
+         * <p>The id of the comment whose author gets the message.</p>
+         */
         TextStage commentId(@NotNull String commentId);
 
         Builder from(NewInboxPrivateReply other);
     }
 
     public interface TextStage {
+        /**
+         * <p>The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes (1000 UTF-8 bytes on Instagram, 2000 characters on Messenger).</p>
+         */
         _FinalStage text(@NotNull String text);
     }
 
@@ -100,6 +115,9 @@ public final class NewInboxPrivateReply {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Any text of your choosing, 1 to 255 characters, new for each private reply. Sent again within 24 hours with the same comment and text, it answers what the first request made and makes nothing more.</p>
+         */
         _FinalStage idempotencyKey(Optional<String> idempotencyKey);
 
         _FinalStage idempotencyKey(String idempotencyKey);
@@ -125,6 +143,10 @@ public final class NewInboxPrivateReply {
             return this;
         }
 
+        /**
+         * <p>The id of the comment whose author gets the message.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("commentId")
         public TextStage commentId(@NotNull String commentId) {
@@ -132,6 +154,10 @@ public final class NewInboxPrivateReply {
             return this;
         }
 
+        /**
+         * <p>The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes (1000 UTF-8 bytes on Instagram, 2000 characters on Messenger).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -139,12 +165,19 @@ public final class NewInboxPrivateReply {
             return this;
         }
 
+        /**
+         * <p>Any text of your choosing, 1 to 255 characters, new for each private reply. Sent again within 24 hours with the same comment and text, it answers what the first request made and makes nothing more.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage idempotencyKey(String idempotencyKey) {
             this.idempotencyKey = Optional.ofNullable(idempotencyKey);
             return this;
         }
 
+        /**
+         * <p>Any text of your choosing, 1 to 255 characters, new for each private reply. Sent again within 24 hours with the same comment and text, it answers what the first request made and makes nothing more.</p>
+         */
         @java.lang.Override
         public _FinalStage idempotencyKey(Optional<String> idempotencyKey) {
             this.idempotencyKey = idempotencyKey;

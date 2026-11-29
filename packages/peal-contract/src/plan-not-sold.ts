@@ -3,18 +3,16 @@ import { Schema } from "effect";
 import { BillingIntervalSchema, PaidPlanSchema } from "./billing-plans.ts";
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * An order for a plan or an interval no longer sold: only `payAsYouGo`,
- * monthly, is. The plans priced by tiers of connected channels and yearly
- * billing are kept for the subscriptions that hold them.
- */
 export class PlanNotSold extends Schema.TaggedError<PlanNotSold>()(
   "PlanNotSold",
   {
     ...errorEnvelope,
-    // What the order asked for.
-    interval: BillingIntervalSchema,
-    plan: PaidPlanSchema,
+    interval: BillingIntervalSchema.annotateKey({
+      description: "The billing interval the order asked for.",
+    }),
+    plan: PaidPlanSchema.annotateKey({
+      description: "The plan the order asked for.",
+    }),
   },
   {
     description:

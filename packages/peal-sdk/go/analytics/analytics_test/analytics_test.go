@@ -91,9 +91,13 @@ func TestAnalyticsSummaryWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &peal.SummaryAnalyticsRequest{
-		From:     "from",
+		From: peal.MustParseDate(
+			"2026-11-29",
+		),
 		TimeZone: "timeZone",
-		To:       "to",
+		To: peal.MustParseDate(
+			"2026-11-29",
+		),
 	}
 	_, invocationErr := client.Analytics.Summary(
 		context.TODO(),
@@ -104,7 +108,7 @@ func TestAnalyticsSummaryWithWireMock(
 	)
 
 	require.NoError(t, invocationErr, "Client method call should succeed")
-	VerifyRequestCount(t, "TestAnalyticsSummaryWithWireMock", "GET", "/api/v1/analytics/summary", map[string]interface{}{"from": "from", "timeZone": "timeZone", "to": "to"}, 1)
+	VerifyRequestCount(t, "TestAnalyticsSummaryWithWireMock", "GET", "/api/v1/analytics/summary", map[string]interface{}{"from": "2026-11-29", "timeZone": "timeZone", "to": "2026-11-29"}, 1)
 }
 
 func TestAnalyticsDashboardWithWireMock(
@@ -119,7 +123,17 @@ func TestAnalyticsDashboardWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &peal.DashboardAnalyticsRequest{
+		From: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
 		TimeZone: "timeZone",
+		To: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
 	}
 	_, invocationErr := client.Analytics.Dashboard(
 		context.TODO(),
@@ -130,7 +144,7 @@ func TestAnalyticsDashboardWithWireMock(
 	)
 
 	require.NoError(t, invocationErr, "Client method call should succeed")
-	VerifyRequestCount(t, "TestAnalyticsDashboardWithWireMock", "GET", "/api/v1/analytics/dashboard", map[string]interface{}{"timeZone": "timeZone"}, 1)
+	VerifyRequestCount(t, "TestAnalyticsDashboardWithWireMock", "GET", "/api/v1/analytics/dashboard", map[string]interface{}{"from": "2026-11-29", "timeZone": "timeZone", "to": "2026-11-29"}, 1)
 }
 
 func TestAnalyticsChannelWithWireMock(
@@ -146,7 +160,17 @@ func TestAnalyticsChannelWithWireMock(
 	)
 	request := &peal.ChannelAnalyticsRequest{
 		ChannelID: "channelId",
-		TimeZone:  "timeZone",
+		From: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
+		TimeZone: "timeZone",
+		To: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
 	}
 	_, invocationErr := client.Analytics.Channel(
 		context.TODO(),
@@ -157,7 +181,7 @@ func TestAnalyticsChannelWithWireMock(
 	)
 
 	require.NoError(t, invocationErr, "Client method call should succeed")
-	VerifyRequestCount(t, "TestAnalyticsChannelWithWireMock", "GET", "/api/v1/analytics/channels/channelId", map[string]interface{}{"timeZone": "timeZone"}, 1)
+	VerifyRequestCount(t, "TestAnalyticsChannelWithWireMock", "GET", "/api/v1/analytics/channels/channelId", map[string]interface{}{"from": "2026-11-29", "timeZone": "timeZone", "to": "2026-11-29"}, 1)
 }
 
 func TestAnalyticsExportWithWireMock(

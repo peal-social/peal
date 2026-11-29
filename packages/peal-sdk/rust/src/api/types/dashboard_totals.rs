@@ -1,25 +1,36 @@
 pub use crate::prelude::*;
 
+/// The latest counts of a range's posts, added up. Quotes, impressions, clicks, reach and saves are null when no post had any: unknown, never zero. Engagement is likes, reposts, replies and quotes together.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct DashboardTotals {
+    /// The posts' clicks, added up; null when no post had any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clicks: Option<i64>,
+    /// Likes, reposts, replies and quotes together.
     #[serde(default)]
     pub engagement: i64,
+    /// The posts' impressions, added up; null when no post had any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub impressions: Option<i64>,
+    /// The posts' likes, added up.
     #[serde(default)]
     pub likes: i64,
+    /// How many posts went live, counting each channel a post went out on.
     #[serde(default)]
     pub posts: i64,
+    /// The posts' quotes, added up; null when no post had any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quotes: Option<i64>,
+    /// The posts' reach, added up; null when no post had any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reach: Option<i64>,
+    /// The posts' replies, added up.
     #[serde(default)]
     pub replies: i64,
+    /// The posts' reposts, added up.
     #[serde(default)]
     pub reposts: i64,
+    /// The posts' saves, added up; null when no post had any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub saves: Option<i64>,
 }

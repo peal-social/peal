@@ -6,13 +6,19 @@ import * as Peal from "../../../../index.js";
  * @example
  *     {
  *         platform: "x",
- *         state: "state"
+ *         code: "code_synthetic_7c1e",
+ *         state: "st_synthetic_4f2a"
  *     }
  */
 export interface ConnectCallback {
+    /** The platform of the account, one of `platforms` in `channels.platforms`. */
     platform: Peal.Platform;
+    /** The `code` query parameter the platform added, when the sign-in went through. 2048 characters at most. */
     code?: string;
+    /** The `error` query parameter the platform added, when the sign-in did not go through. 256 characters at most. */
     error?: string;
+    /** The `iss` query parameter, the issuer Bluesky adds. 2048 characters at most. */
     iss?: string;
+    /** The `state` query parameter, which names the connection. 1 to 256 characters. */
     state: string;
 }

@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -26,11 +27,11 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = ApiKey.Builder.class)
 public final class ApiKey {
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final Optional<ApiKeyMaker> createdBy;
 
-    private final Optional<String> expiresAt;
+    private final Optional<OffsetDateTime> expiresAt;
 
     private final String id;
 
@@ -43,9 +44,9 @@ public final class ApiKey {
     private final Map<String, Object> additionalProperties;
 
     private ApiKey(
-            String createdAt,
+            OffsetDateTime createdAt,
             Optional<ApiKeyMaker> createdBy,
-            Optional<String> expiresAt,
+            Optional<OffsetDateTime> expiresAt,
             String id,
             String name,
             List<Permission> permissions,
@@ -61,11 +62,17 @@ public final class ApiKey {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When the key was created, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return The member who made the key. Null for a key made before Peal recorded who made each key, or whose maker is no longer a member: a member's keys stop working once they leave the workspace.
+     */
     @JsonIgnore
     public Optional<ApiKeyMaker> getCreatedBy() {
         if (createdBy == null) {
@@ -74,29 +81,44 @@ public final class ApiKey {
         return createdBy;
     }
 
+    /**
+     * @return When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.
+     */
     @JsonIgnore
-    public Optional<String> getExpiresAt() {
+    public Optional<OffsetDateTime> getExpiresAt() {
         if (expiresAt == null) {
             return Optional.empty();
         }
         return expiresAt;
     }
 
+    /**
+     * @return The key's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The key's name.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return What the key may do.
+     */
     @JsonProperty("permissions")
     public List<Permission> getPermissions() {
         return permissions;
     }
 
+    /**
+     * @return The key's first characters, prefix included, to tell keys apart. Null when none were kept.
+     */
     @JsonIgnore
     public Optional<String> getStart() {
         if (start == null) {
@@ -113,7 +135,7 @@ public final class ApiKey {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("expiresAt")
-    private Optional<String> _getExpiresAt() {
+    private Optional<OffsetDateTime> _getExpiresAt() {
         return expiresAt;
     }
 
@@ -160,16 +182,25 @@ public final class ApiKey {
     }
 
     public interface CreatedAtStage {
-        IdStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the key was created, in UTC (ISO 8601).</p>
+         */
+        IdStage createdAt(@NotNull OffsetDateTime createdAt);
 
         Builder from(ApiKey other);
     }
 
     public interface IdStage {
+        /**
+         * <p>The key's id.</p>
+         */
         NameStage id(@NotNull String id);
     }
 
     public interface NameStage {
+        /**
+         * <p>The key's name.</p>
+         */
         _FinalStage name(@NotNull String name);
     }
 
@@ -180,24 +211,36 @@ public final class ApiKey {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The member who made the key. Null for a key made before Peal recorded who made each key, or whose maker is no longer a member: a member's keys stop working once they leave the workspace.</p>
+         */
         _FinalStage createdBy(Optional<ApiKeyMaker> createdBy);
 
         _FinalStage createdBy(ApiKeyMaker createdBy);
 
         _FinalStage createdBy(Nullable<ApiKeyMaker> createdBy);
 
-        _FinalStage expiresAt(Optional<String> expiresAt);
+        /**
+         * <p>When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.</p>
+         */
+        _FinalStage expiresAt(Optional<OffsetDateTime> expiresAt);
 
-        _FinalStage expiresAt(String expiresAt);
+        _FinalStage expiresAt(OffsetDateTime expiresAt);
 
-        _FinalStage expiresAt(Nullable<String> expiresAt);
+        _FinalStage expiresAt(Nullable<OffsetDateTime> expiresAt);
 
+        /**
+         * <p>What the key may do.</p>
+         */
         _FinalStage permissions(List<Permission> permissions);
 
         _FinalStage addPermissions(Permission permissions);
 
         _FinalStage addAllPermissions(List<Permission> permissions);
 
+        /**
+         * <p>The key's first characters, prefix included, to tell keys apart. Null when none were kept.</p>
+         */
         _FinalStage start(Optional<String> start);
 
         _FinalStage start(String start);
@@ -207,7 +250,7 @@ public final class ApiKey {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements CreatedAtStage, IdStage, NameStage, _FinalStage {
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String id;
 
@@ -217,7 +260,7 @@ public final class ApiKey {
 
         private List<Permission> permissions = new ArrayList<>();
 
-        private Optional<String> expiresAt = Optional.empty();
+        private Optional<OffsetDateTime> expiresAt = Optional.empty();
 
         private Optional<ApiKeyMaker> createdBy = Optional.empty();
 
@@ -237,13 +280,21 @@ public final class ApiKey {
             return this;
         }
 
+        /**
+         * <p>When the key was created, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public IdStage createdAt(@NotNull String createdAt) {
+        public IdStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The key's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public NameStage id(@NotNull String id) {
@@ -251,6 +302,10 @@ public final class ApiKey {
             return this;
         }
 
+        /**
+         * <p>The key's name.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public _FinalStage name(@NotNull String name) {
@@ -258,6 +313,10 @@ public final class ApiKey {
             return this;
         }
 
+        /**
+         * <p>The key's first characters, prefix included, to tell keys apart. Null when none were kept.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage start(Nullable<String> start) {
             if (start.isNull()) {
@@ -270,12 +329,19 @@ public final class ApiKey {
             return this;
         }
 
+        /**
+         * <p>The key's first characters, prefix included, to tell keys apart. Null when none were kept.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage start(String start) {
             this.start = Optional.ofNullable(start);
             return this;
         }
 
+        /**
+         * <p>The key's first characters, prefix included, to tell keys apart. Null when none were kept.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "start", nulls = Nulls.SKIP)
         public _FinalStage start(Optional<String> start) {
@@ -283,6 +349,10 @@ public final class ApiKey {
             return this;
         }
 
+        /**
+         * <p>What the key may do.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllPermissions(List<Permission> permissions) {
             if (permissions != null) {
@@ -291,12 +361,19 @@ public final class ApiKey {
             return this;
         }
 
+        /**
+         * <p>What the key may do.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addPermissions(Permission permissions) {
             this.permissions.add(permissions);
             return this;
         }
 
+        /**
+         * <p>What the key may do.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "permissions", nulls = Nulls.SKIP)
         public _FinalStage permissions(List<Permission> permissions) {
@@ -307,8 +384,12 @@ public final class ApiKey {
             return this;
         }
 
+        /**
+         * <p>When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage expiresAt(Nullable<String> expiresAt) {
+        public _FinalStage expiresAt(Nullable<OffsetDateTime> expiresAt) {
             if (expiresAt.isNull()) {
                 this.expiresAt = null;
             } else if (expiresAt.isEmpty()) {
@@ -319,19 +400,30 @@ public final class ApiKey {
             return this;
         }
 
+        /**
+         * <p>When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage expiresAt(String expiresAt) {
+        public _FinalStage expiresAt(OffsetDateTime expiresAt) {
             this.expiresAt = Optional.ofNullable(expiresAt);
             return this;
         }
 
+        /**
+         * <p>When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "expiresAt", nulls = Nulls.SKIP)
-        public _FinalStage expiresAt(Optional<String> expiresAt) {
+        public _FinalStage expiresAt(Optional<OffsetDateTime> expiresAt) {
             this.expiresAt = expiresAt;
             return this;
         }
 
+        /**
+         * <p>The member who made the key. Null for a key made before Peal recorded who made each key, or whose maker is no longer a member: a member's keys stop working once they leave the workspace.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage createdBy(Nullable<ApiKeyMaker> createdBy) {
             if (createdBy.isNull()) {
@@ -344,12 +436,19 @@ public final class ApiKey {
             return this;
         }
 
+        /**
+         * <p>The member who made the key. Null for a key made before Peal recorded who made each key, or whose maker is no longer a member: a member's keys stop working once they leave the workspace.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage createdBy(ApiKeyMaker createdBy) {
             this.createdBy = Optional.ofNullable(createdBy);
             return this;
         }
 
+        /**
+         * <p>The member who made the key. Null for a key made before Peal recorded who made each key, or whose maker is no longer a member: a member's keys stop working once they leave the workspace.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "createdBy", nulls = Nulls.SKIP)
         public _FinalStage createdBy(Optional<ApiKeyMaker> createdBy) {

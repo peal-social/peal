@@ -8,13 +8,13 @@ use Peal\Core\Json\JsonProperty;
 class AssistantActionShorten extends JsonSerializableType
 {
     /**
-     * @var ?bool $media
+     * @var ?bool $media Whether the post shows images or videos: the text is then held to the platform's limit for a caption, where it sets one (Telegram: 1,024 characters rather than 4,096). False when left out.
      */
     #[JsonProperty('media')]
     public ?bool $media;
 
     /**
-     * @var value-of<Platform> $platform
+     * @var value-of<Platform> $platform The platform whose limits the post must fit.
      */
     #[JsonProperty('platform')]
     public string $platform;

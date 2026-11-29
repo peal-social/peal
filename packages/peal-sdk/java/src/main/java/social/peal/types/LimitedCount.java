@@ -35,11 +35,17 @@ public final class LimitedCount {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many the post holds.
+     */
     @JsonProperty("count")
     public int getCount() {
         return count;
     }
 
+    /**
+     * @return The most the platform takes. Null when Peal knows no limit for the platform.
+     */
     @JsonIgnore
     public Optional<Integer> getMaximum() {
         if (maximum == null) {
@@ -84,6 +90,9 @@ public final class LimitedCount {
     }
 
     public interface CountStage {
+        /**
+         * <p>How many the post holds.</p>
+         */
         _FinalStage count(int count);
 
         Builder from(LimitedCount other);
@@ -96,6 +105,9 @@ public final class LimitedCount {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The most the platform takes. Null when Peal knows no limit for the platform.</p>
+         */
         _FinalStage maximum(Optional<Integer> maximum);
 
         _FinalStage maximum(Integer maximum);
@@ -120,6 +132,10 @@ public final class LimitedCount {
             return this;
         }
 
+        /**
+         * <p>How many the post holds.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("count")
         public _FinalStage count(int count) {
@@ -127,6 +143,10 @@ public final class LimitedCount {
             return this;
         }
 
+        /**
+         * <p>The most the platform takes. Null when Peal knows no limit for the platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maximum(Nullable<Integer> maximum) {
             if (maximum.isNull()) {
@@ -139,12 +159,19 @@ public final class LimitedCount {
             return this;
         }
 
+        /**
+         * <p>The most the platform takes. Null when Peal knows no limit for the platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maximum(Integer maximum) {
             this.maximum = Optional.ofNullable(maximum);
             return this;
         }
 
+        /**
+         * <p>The most the platform takes. Null when Peal knows no limit for the platform.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "maximum", nulls = Nulls.SKIP)
         public _FinalStage maximum(Optional<Integer> maximum) {

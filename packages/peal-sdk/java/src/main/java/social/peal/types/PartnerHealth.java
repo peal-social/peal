@@ -48,6 +48,9 @@ public final class PartnerHealth {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The partner account as a whole, on the first page only. Null on the others.
+     */
     @JsonIgnore
     public Optional<PartnerHealthAccount> getAccount() {
         if (account == null) {
@@ -56,6 +59,9 @@ public final class PartnerHealth {
         return account;
     }
 
+    /**
+     * @return What to pass as <code>before</code> for the next page. Null on the last page.
+     */
     @JsonIgnore
     public Optional<String> getNext() {
         if (next == null) {
@@ -64,11 +70,17 @@ public final class PartnerHealth {
         return next;
     }
 
+    /**
+     * @return How many workspaces the partner owns.
+     */
     @JsonProperty("total")
     public int getTotal() {
         return total;
     }
 
+    /**
+     * @return The page's workspaces, each with what needs attention.
+     */
     @JsonProperty("workspaces")
     public List<CustomerHealth> getWorkspaces() {
         return workspaces;
@@ -119,6 +131,9 @@ public final class PartnerHealth {
     }
 
     public interface TotalStage {
+        /**
+         * <p>How many workspaces the partner owns.</p>
+         */
         _FinalStage total(int total);
 
         Builder from(PartnerHealth other);
@@ -131,18 +146,27 @@ public final class PartnerHealth {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The partner account as a whole, on the first page only. Null on the others.</p>
+         */
         _FinalStage account(Optional<PartnerHealthAccount> account);
 
         _FinalStage account(PartnerHealthAccount account);
 
         _FinalStage account(Nullable<PartnerHealthAccount> account);
 
+        /**
+         * <p>What to pass as <code>before</code> for the next page. Null on the last page.</p>
+         */
         _FinalStage next(Optional<String> next);
 
         _FinalStage next(String next);
 
         _FinalStage next(Nullable<String> next);
 
+        /**
+         * <p>The page's workspaces, each with what needs attention.</p>
+         */
         _FinalStage workspaces(List<CustomerHealth> workspaces);
 
         _FinalStage addWorkspaces(CustomerHealth workspaces);
@@ -173,6 +197,10 @@ public final class PartnerHealth {
             return this;
         }
 
+        /**
+         * <p>How many workspaces the partner owns.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("total")
         public _FinalStage total(int total) {
@@ -180,6 +208,10 @@ public final class PartnerHealth {
             return this;
         }
 
+        /**
+         * <p>The page's workspaces, each with what needs attention.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllWorkspaces(List<CustomerHealth> workspaces) {
             if (workspaces != null) {
@@ -188,12 +220,19 @@ public final class PartnerHealth {
             return this;
         }
 
+        /**
+         * <p>The page's workspaces, each with what needs attention.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addWorkspaces(CustomerHealth workspaces) {
             this.workspaces.add(workspaces);
             return this;
         }
 
+        /**
+         * <p>The page's workspaces, each with what needs attention.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "workspaces", nulls = Nulls.SKIP)
         public _FinalStage workspaces(List<CustomerHealth> workspaces) {
@@ -204,6 +243,10 @@ public final class PartnerHealth {
             return this;
         }
 
+        /**
+         * <p>What to pass as <code>before</code> for the next page. Null on the last page.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage next(Nullable<String> next) {
             if (next.isNull()) {
@@ -216,12 +259,19 @@ public final class PartnerHealth {
             return this;
         }
 
+        /**
+         * <p>What to pass as <code>before</code> for the next page. Null on the last page.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage next(String next) {
             this.next = Optional.ofNullable(next);
             return this;
         }
 
+        /**
+         * <p>What to pass as <code>before</code> for the next page. Null on the last page.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "next", nulls = Nulls.SKIP)
         public _FinalStage next(Optional<String> next) {
@@ -229,6 +279,10 @@ public final class PartnerHealth {
             return this;
         }
 
+        /**
+         * <p>The partner account as a whole, on the first page only. Null on the others.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage account(Nullable<PartnerHealthAccount> account) {
             if (account.isNull()) {
@@ -241,12 +295,19 @@ public final class PartnerHealth {
             return this;
         }
 
+        /**
+         * <p>The partner account as a whole, on the first page only. Null on the others.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage account(PartnerHealthAccount account) {
             this.account = Optional.ofNullable(account);
             return this;
         }
 
+        /**
+         * <p>The partner account as a whole, on the first page only. Null on the others.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "account", nulls = Nulls.SKIP)
         public _FinalStage account(Optional<PartnerHealthAccount> account) {

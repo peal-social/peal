@@ -11,13 +11,44 @@ from .text_unit import TextUnit
 
 
 class ContentViolationPollChoiceLength(UniversalBaseModel):
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
-    part: typing.Optional[int] = None
-    platform: Platform
-    choice: int
-    length: int
-    maximum: int
-    unit: TextUnit
+    channel_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="channelId"),
+        pydantic.Field(alias="channelId", description="The id of the channel it is about."),
+    ]
+    """
+    The id of the channel it is about.
+    """
+
+    part: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+    """
+
+    platform: Platform = pydantic.Field()
+    """
+    The channel's platform.
+    """
+
+    choice: int = pydantic.Field()
+    """
+    The choice's place, from 1.
+    """
+
+    length: int = pydantic.Field()
+    """
+    Its length, counted in `unit`.
+    """
+
+    maximum: int = pydantic.Field()
+    """
+    The most the platform takes, counted in `unit`.
+    """
+
+    unit: TextUnit = pydantic.Field()
+    """
+    What is counted.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

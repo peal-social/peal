@@ -46,26 +46,41 @@ public final class PricesMeters {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The price of the writing assistant's images past the allowance.
+     */
     @JsonProperty("assistantImages")
     public UnitPrice getAssistantImages() {
         return assistantImages;
     }
 
+    /**
+     * @return The price of the writing assistant's requests past the allowance.
+     */
     @JsonProperty("assistantRequests")
     public UnitPrice getAssistantRequests() {
         return assistantRequests;
     }
 
+    /**
+     * @return The price of managed ads past the allowance.
+     */
     @JsonProperty("managedAds")
     public UnitPrice getManagedAds() {
         return managedAds;
     }
 
+    /**
+     * @return The price of inbox messages sent past the allowance.
+     */
     @JsonProperty("outboundMessages")
     public UnitPrice getOutboundMessages() {
         return outboundMessages;
     }
 
+    /**
+     * @return The price of X's API calls past the allowance.
+     */
     @JsonProperty("xApi")
     public UnitPrice getXApi() {
         return xApi;
@@ -106,24 +121,39 @@ public final class PricesMeters {
     }
 
     public interface AssistantImagesStage {
+        /**
+         * <p>The price of the writing assistant's images past the allowance.</p>
+         */
         AssistantRequestsStage assistantImages(@NotNull UnitPrice assistantImages);
 
         Builder from(PricesMeters other);
     }
 
     public interface AssistantRequestsStage {
+        /**
+         * <p>The price of the writing assistant's requests past the allowance.</p>
+         */
         ManagedAdsStage assistantRequests(@NotNull UnitPrice assistantRequests);
     }
 
     public interface ManagedAdsStage {
+        /**
+         * <p>The price of managed ads past the allowance.</p>
+         */
         OutboundMessagesStage managedAds(@NotNull UnitPrice managedAds);
     }
 
     public interface OutboundMessagesStage {
+        /**
+         * <p>The price of inbox messages sent past the allowance.</p>
+         */
         XApiStage outboundMessages(@NotNull UnitPrice outboundMessages);
     }
 
     public interface XApiStage {
+        /**
+         * <p>The price of X's API calls past the allowance.</p>
+         */
         _FinalStage xApi(@NotNull UnitPrice xApi);
     }
 
@@ -167,6 +197,10 @@ public final class PricesMeters {
             return this;
         }
 
+        /**
+         * <p>The price of the writing assistant's images past the allowance.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("assistantImages")
         public AssistantRequestsStage assistantImages(@NotNull UnitPrice assistantImages) {
@@ -174,6 +208,10 @@ public final class PricesMeters {
             return this;
         }
 
+        /**
+         * <p>The price of the writing assistant's requests past the allowance.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("assistantRequests")
         public ManagedAdsStage assistantRequests(@NotNull UnitPrice assistantRequests) {
@@ -181,6 +219,10 @@ public final class PricesMeters {
             return this;
         }
 
+        /**
+         * <p>The price of managed ads past the allowance.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("managedAds")
         public OutboundMessagesStage managedAds(@NotNull UnitPrice managedAds) {
@@ -188,6 +230,10 @@ public final class PricesMeters {
             return this;
         }
 
+        /**
+         * <p>The price of inbox messages sent past the allowance.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("outboundMessages")
         public XApiStage outboundMessages(@NotNull UnitPrice outboundMessages) {
@@ -195,6 +241,10 @@ public final class PricesMeters {
             return this;
         }
 
+        /**
+         * <p>The price of X's API calls past the allowance.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("xApi")
         public _FinalStage xApi(@NotNull UnitPrice xApi) {

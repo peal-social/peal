@@ -5,17 +5,30 @@ import * as Peal from "../../../../index.js";
 /**
  * @example
  *     {
- *         eventTypes: ["post.scheduled"],
- *         url: "url"
+ *         description: "Order desk",
+ *         eventTypes: ["post.published", "post.failed"],
+ *         headers: [{
+ *                 name: "X-Gateway-Token",
+ *                 value: "synthetic-gateway-token"
+ *             }],
+ *         url: "https://hooks.example.com/peal"
  *     }
  */
 export interface NewWebhookEndpoint {
+    /** The ids of the channels the endpoint hears about, 50 at most. Every channel when left out or empty. An event about no channel (a file, a boost) reaches it whatever it lists. */
     channelIds?: string[];
+    /** What the endpoint is for, 200 characters at most. Empty when left out. */
     description?: string;
+    /** Whether the endpoint is on. On when left out. */
     enabled?: boolean;
+    /** The events the endpoint subscribes to: one at least. */
     eventTypes: Peal.SubscribableWebhookEventType[];
+    /** Headers every delivery carries beside Peal's own, 5 at most, each name once whatever its case. None when left out. */
     headers?: Peal.WebhookHeader[];
+    /** What the endpoint hears. `workspace` when left out; `partner` only in a partner account's home workspace. */
     scope?: Peal.WebhookEndpointScope;
+    /** The HTTPS address Peal sends the events to, 2048 characters at most: on the default port, on a public host, without credentials. Peal follows no redirect from it. */
     url: string;
+    /** The ids of the workspaces a `partner` endpoint hears, 200 at most, its home workspace only if listed. Every one when left out or empty. Refused on any other scope. */
     workspaceIds?: string[];
 }

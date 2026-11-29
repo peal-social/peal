@@ -11,6 +11,9 @@ public record ArticleViolationExcerptTooLong : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The longest excerpt Peal takes, in characters.
+    /// </summary>
     [JsonPropertyName("maximum")]
     public required int Maximum { get; set; }
 

@@ -4,47 +4,52 @@ namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
+use DateTime;
+use Peal\Core\Types\Date;
 
+/**
+ * A member's sign-in to an ad network, through which Peal reads the ad accounts it reaches. Its token is never answered.
+ */
 class AdConnection extends JsonSerializableType
 {
     /**
-     * @var value-of<AdAccess> $access
+     * @var value-of<AdAccess> $access Whether the network still takes the sign-in.
      */
     #[JsonProperty('access')]
     public string $access;
 
     /**
-     * @var string $createdAt
+     * @var DateTime $createdAt When the sign-in was created, in UTC (ISO 8601).
      */
-    #[JsonProperty('createdAt')]
-    public string $createdAt;
+    #[JsonProperty('createdAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $createdAt;
 
     /**
-     * @var ?string $expiresAt
+     * @var ?DateTime $expiresAt When the network said the sign-in ends, in UTC (ISO 8601); null when it gave no end.
      */
-    #[JsonProperty('expiresAt')]
-    public ?string $expiresAt;
+    #[JsonProperty('expiresAt'), Date(Date::TYPE_DATETIME)]
+    public ?DateTime $expiresAt;
 
     /**
-     * @var ?string $grantedBy
+     * @var ?string $grantedBy The user id of the member who signed in; null once their account is closed.
      */
     #[JsonProperty('grantedBy')]
     public ?string $grantedBy;
 
     /**
-     * @var string $id
+     * @var string $id The sign-in's id.
      */
     #[JsonProperty('id')]
     public string $id;
 
     /**
-     * @var bool $maySpend
+     * @var bool $maySpend Whether the person allowed what making and running ads takes, on a server that offers spending. Always false on Google Ads, which Peal only reads.
      */
     #[JsonProperty('maySpend')]
     public bool $maySpend;
 
     /**
-     * @var value-of<AdNetwork> $network
+     * @var value-of<AdNetwork> $network The ad network signed in to.
      */
     #[JsonProperty('network')]
     public string $network;
@@ -52,11 +57,11 @@ class AdConnection extends JsonSerializableType
     /**
      * @param array{
      *   access: value-of<AdAccess>,
-     *   createdAt: string,
+     *   createdAt: DateTime,
      *   id: string,
      *   maySpend: bool,
      *   network: value-of<AdNetwork>,
-     *   expiresAt?: ?string,
+     *   expiresAt?: ?DateTime,
      *   grantedBy?: ?string,
      * } $values
      */

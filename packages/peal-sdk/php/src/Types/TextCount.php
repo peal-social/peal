@@ -5,22 +5,25 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * A text's length in one of the units a platform counts in, and its limit.
+ */
 class TextCount extends JsonSerializableType
 {
     /**
-     * @var int $length
+     * @var int $length The text's length, counted in `unit`.
      */
     #[JsonProperty('length')]
     public int $length;
 
     /**
-     * @var int $maximum
+     * @var int $maximum The most the platform takes, in the same unit.
      */
     #[JsonProperty('maximum')]
     public int $maximum;
 
     /**
-     * @var value-of<TextUnit> $unit
+     * @var value-of<TextUnit> $unit What is counted.
      */
     #[JsonProperty('unit')]
     public string $unit;

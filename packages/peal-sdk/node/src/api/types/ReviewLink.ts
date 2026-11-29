@@ -2,13 +2,24 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A link that shows one post to people without an account. Its address is given once, when it is made: Peal keeps only a hash of its token.
+ */
 export interface ReviewLink {
+    /** What whoever opens the link may do. */
     access: Peal.ReviewLinkAccess;
+    /** When the link was made, in UTC (ISO 8601). */
     createdAt: string;
+    /** The user id of the member who made the link. Null when an API key did. */
     createdBy: string | null;
+    /** When the link stops working, in UTC (ISO 8601). */
     expiresAt: string;
+    /** The review link's id. */
     id: string;
+    /** The id of the post the link shows. */
     postId: string;
+    /** When a member revoked the link, in UTC (ISO 8601). Null while it is not revoked. */
     revokedAt: string | null;
+    /** Where the link stands. */
     status: Peal.ReviewLinkStatus;
 }

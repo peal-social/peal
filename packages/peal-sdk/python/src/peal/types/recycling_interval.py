@@ -8,8 +8,19 @@ from .recycling_unit import RecyclingUnit
 
 
 class RecyclingInterval(UniversalBaseModel):
-    count: int
-    unit: RecyclingUnit
+    """
+    How long a recycling rule waits from one post to the next. Each post is due at the same wall-clock time as the source, in its time zone; a month shorter than the source's day takes its last day.
+    """
+
+    count: int = pydantic.Field()
+    """
+    How many units the interval lasts: from 1 to 365 days, 52 weeks or 12 months.
+    """
+
+    unit: RecyclingUnit = pydantic.Field()
+    """
+    What the interval counts in.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What kind of post goes out on an Instagram account: a `feed` post, a post of one video being a reel, or a `story`.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum InstagramFormat {

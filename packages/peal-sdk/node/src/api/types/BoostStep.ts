@@ -2,15 +2,24 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A request Peal sent the ad network for a boost, from the boost's journal.
+ */
 export interface BoostStep {
+    /** When the request ended, in UTC (ISO 8601); null while it is in flight. */
     finishedAt: string | null;
+    /** The network's own code for its refusal; null otherwise. */
     networkCode: string | null;
+    /** How the request ended; null while it is in flight. */
     outcome: Peal.BoostStepOutcome | null;
+    /** When Peal sent the request, in UTC (ISO 8601). */
     startedAt: string;
+    /** What the request did: make the campaign, its ad set or its ad, each paused (`createCampaign`, `createAdSet`, `createAd`); turn the ad, the ad set or the campaign on (`activateAd`, `activateAdSet`, `activateCampaign`, the one request that spends); or `pause` or `resume` the boost. */
     step: BoostStep.Step;
 }
 
 export namespace BoostStep {
+    /** What the request did: make the campaign, its ad set or its ad, each paused (`createCampaign`, `createAdSet`, `createAd`); turn the ad, the ad set or the campaign on (`activateAd`, `activateAdSet`, `activateCampaign`, the one request that spends); or `pause` or `resume` the boost. */
     export const Step = {
             CreateCampaign: "createCampaign",
             CreateAdSet: "createAdSet",

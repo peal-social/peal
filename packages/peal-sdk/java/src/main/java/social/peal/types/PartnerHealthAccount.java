@@ -32,6 +32,9 @@ public final class PartnerHealthAccount {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether the partner's workspaces schedule and publish nothing, as they hold more channels together than the plan allows (with no customer yet, the home workspace's own standing). Null on a server that does not bill.
+     */
     @JsonIgnore
     public Optional<Boolean> getOverPlan() {
         if (overPlan == null) {
@@ -88,6 +91,9 @@ public final class PartnerHealthAccount {
             return this;
         }
 
+        /**
+         * <p>Whether the partner's workspaces schedule and publish nothing, as they hold more channels together than the plan allows (with no customer yet, the home workspace's own standing). Null on a server that does not bill.</p>
+         */
         @JsonSetter(value = "overPlan", nulls = Nulls.SKIP)
         public Builder overPlan(Optional<Boolean> overPlan) {
             this.overPlan = overPlan;

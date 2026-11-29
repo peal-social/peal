@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * What a channel can do with its direct messages: read its conversations, and answer one.
+ */
 class InboxMessageAbilities extends JsonSerializableType
 {
     /**
-     * @var value-of<InboxAbilityStanding> $read
+     * @var value-of<InboxAbilityStanding> $read Whether Peal can read the channel's conversations.
      */
     #[JsonProperty('read')]
     public string $read;
 
     /**
-     * @var value-of<InboxAbilityStanding> $send
+     * @var value-of<InboxAbilityStanding> $send Whether the account can answer a conversation from Peal.
      */
     #[JsonProperty('send')]
     public string $send;

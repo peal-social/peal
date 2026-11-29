@@ -8,6 +8,8 @@
  *     }
  */
 export interface LeaveOutRestPostsRequest {
+    /** The post's id, as `posts.list` answers it. */
     postId: string;
+    /** The id of the post's target on one channel, from the post's `targets`. */
     targetId: string;
 }

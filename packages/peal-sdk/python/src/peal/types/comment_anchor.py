@@ -10,8 +10,25 @@ from .comment_selection import CommentSelection
 
 
 class CommentAnchor(UniversalBaseModel):
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
-    selection: typing.Optional[CommentSelection] = None
+    """
+    What a thread is about when it is about less than the whole post: the post on one channel, or some words of its text there.
+    """
+
+    channel_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="channelId"),
+        pydantic.Field(
+            alias="channelId", description="The id of the channel whose version of the post the thread is about."
+        ),
+    ]
+    """
+    The id of the channel whose version of the post the thread is about.
+    """
+
+    selection: typing.Optional[CommentSelection] = pydantic.Field(default=None)
+    """
+    The words of the post's text on that channel the thread is about. Null when it is about the post on that channel as a whole.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

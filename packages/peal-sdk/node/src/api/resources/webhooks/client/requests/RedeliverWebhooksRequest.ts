@@ -8,6 +8,8 @@
  *     }
  */
 export interface RedeliverWebhooksRequest {
+    /** The endpoint's id, as `webhooks.list` answers it. */
     endpointId: string;
+    /** The delivery's id, as the endpoint's deliveries answer it. */
     deliveryId: string;
 }

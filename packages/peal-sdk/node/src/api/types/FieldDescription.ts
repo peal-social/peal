@@ -2,18 +2,34 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A field of a platform's options, or of a lookup's input. A property that is null does not apply to the field.
+ */
 export interface FieldDescription {
+    /** The types of file a `media` field may name, as `image/jpeg`. Empty for any other type. */
     contentTypes: string[];
+    /** Characters refused anywhere in a text. */
     forbiddenCharacters: string[];
+    /** What the platform does when the field is left out. Null when it says nothing. */
     ifLeftOut: Peal.FieldDefault | null;
+    /** The lookup that answers the values the field takes on an account. Null when there is none. */
     lookup: Peal.LookupName | null;
+    /** The largest file a `media` field may name, in bytes. */
     maxByteSize: number | null;
+    /** The longest text, in code points. For a `textList`, the length of all its texts together, as the platform counts them. */
     maxLength: number | null;
+    /** The largest whole number. For a `mentionList`, the most accounts it names; for a `textList`, the most texts it holds. */
     maximum: number | null;
+    /** The smallest whole number. */
     minimum: number | null;
+    /** The field's name, as the options or the lookup's input write it. */
     name: string;
+    /** A regular expression the whole text matches. For a `textList`, each of its texts matches it. */
     pattern: string | null;
+    /** For an option, whether scheduling the post needs it (a draft may lack it). For a lookup's input, whether running the lookup needs it. */
     required: boolean;
+    /** What the field holds. */
     type: Peal.FieldType;
+    /** The values a `choice` field takes. Empty for any other type. */
     values: string[];
 }

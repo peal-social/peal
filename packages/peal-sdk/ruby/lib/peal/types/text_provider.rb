@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The text provider a workspace brought: the API it speaks, where its drafts go and which model is asked. Its key is
+    # never shown.
     class TextProvider < Internal::Types::Model
       field :base_url, -> { String }, optional: false, nullable: false, api_name: "baseUrl"
 

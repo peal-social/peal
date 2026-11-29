@@ -1,35 +1,49 @@
 pub use crate::prelude::*;
 
+/// A field of a platform's options, or of a lookup's input. A property that is null does not apply to the field.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct FieldDescription {
+    /// The types of file a `media` field may name, as `image/jpeg`. Empty for any other type.
     #[serde(rename = "contentTypes")]
     #[serde(default)]
     pub content_types: Vec<String>,
+    /// Characters refused anywhere in a text.
     #[serde(rename = "forbiddenCharacters")]
     #[serde(default)]
     pub forbidden_characters: Vec<String>,
+    /// What the platform does when the field is left out. Null when it says nothing.
     #[serde(rename = "ifLeftOut")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub if_left_out: Option<FieldDefault>,
+    /// The lookup that answers the values the field takes on an account. Null when there is none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lookup: Option<LookupName>,
+    /// The largest file a `media` field may name, in bytes.
     #[serde(rename = "maxByteSize")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_byte_size: Option<i64>,
+    /// The longest text, in code points. For a `textList`, the length of all its texts together, as the platform counts them.
     #[serde(rename = "maxLength")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_length: Option<i64>,
+    /// The largest whole number. For a `mentionList`, the most accounts it names; for a `textList`, the most texts it holds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub maximum: Option<i64>,
+    /// The smallest whole number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub minimum: Option<i64>,
+    /// The field's name, as the options or the lookup's input write it.
     #[serde(default)]
     pub name: String,
+    /// A regular expression the whole text matches. For a `textList`, each of its texts matches it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pattern: Option<String>,
+    /// For an option, whether scheduling the post needs it (a draft may lack it). For a lookup's input, whether running the lookup needs it.
     #[serde(default)]
     pub required: bool,
+    /// What the field holds.
     pub r#type: FieldType,
+    /// The values a `choice` field takes. Empty for any other type.
     #[serde(default)]
     pub values: Vec<String>,
 }

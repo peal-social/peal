@@ -12,79 +12,79 @@ use Peal\Core\Types\ArrayType;
 class YouTubeOptions extends JsonSerializableType
 {
     /**
-     * @var ?string $categoryId
+     * @var ?string $categoryId The id of the video's category, as the `youtubeVideoCategories` lookup answers it: digits, such as "22".
      */
     #[JsonProperty('categoryId')]
     public ?string $categoryId;
 
     /**
-     * @var ?bool $containsSyntheticMedia
+     * @var ?bool $containsSyntheticMedia Whether the video holds altered or synthetic content that looks real, which YouTube labels. False when left out.
      */
     #[JsonProperty('containsSyntheticMedia')]
     public ?bool $containsSyntheticMedia;
 
     /**
-     * @var ?string $defaultLanguage
+     * @var ?string $defaultLanguage The language of the title and the description, as a BCP 47 tag such as "en" or "pt-BR".
      */
     #[JsonProperty('defaultLanguage')]
     public ?string $defaultLanguage;
 
     /**
-     * @var ?bool $embeddable
+     * @var ?bool $embeddable Whether other sites may embed the video. YouTube decides when left out.
      */
     #[JsonProperty('embeddable')]
     public ?bool $embeddable;
 
     /**
-     * @var ?value-of<YouTubeLicense> $license
+     * @var ?value-of<YouTubeLicense> $license The video's licence. YouTube decides when left out, from the channel's upload defaults.
      */
     #[JsonProperty('license')]
     public ?string $license;
 
     /**
-     * @var ?bool $madeForKids
+     * @var ?bool $madeForKids Whether the video is made for kids, which YouTube asks of every upload. Needed to schedule.
      */
     #[JsonProperty('madeForKids')]
     public ?bool $madeForKids;
 
     /**
-     * @var ?bool $notifySubscribers
+     * @var ?bool $notifySubscribers Whether the channel's subscribers are told about the video. True when left out.
      */
     #[JsonProperty('notifySubscribers')]
     public ?bool $notifySubscribers;
 
     /**
-     * @var ?value-of<YouTubePrivacy> $privacy
+     * @var ?value-of<YouTubePrivacy> $privacy Who can watch the video. `public` when left out.
      */
     #[JsonProperty('privacy')]
     public ?string $privacy;
 
     /**
-     * @var ?bool $publicStatsViewable
+     * @var ?bool $publicStatsViewable Whether the video's extended statistics are public. YouTube decides when left out.
      */
     #[JsonProperty('publicStatsViewable')]
     public ?bool $publicStatsViewable;
 
     /**
-     * @var ?string $recordingDate
+     * @var ?string $recordingDate The day the video was recorded, as `2026-11-27`.
      */
     #[JsonProperty('recordingDate')]
     public ?string $recordingDate;
 
     /**
-     * @var ?array<string> $tags
+     * @var ?array<string> $tags The video's tags, without commas: 500 characters at most together, the commas between them counted, and the quotes YouTube puts around a tag with a space.
      */
     #[JsonProperty('tags'), ArrayType(['string'])]
     public ?array $tags;
 
     /**
-     * @var ?string $thumbnailMediaId
+     * @var ?string $thumbnailMediaId The id of an image of the workspace's library, JPEG or PNG, 8388608 bytes at most, set as the thumbnail once the video is uploaded. A channel YouTube does not allow it keeps its own, and the target is published with `thumbnailNotSet`.
      */
     #[JsonProperty('thumbnailMediaId')]
     public ?string $thumbnailMediaId;
 
     /**
-     * @var ?string $title
+     * @var ?string $title The video's title: 100 characters at most, without "<" or ">". Needed to schedule.
      */
     #[JsonProperty('title')]
     public ?string $title;

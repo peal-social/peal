@@ -1,18 +1,26 @@
 pub use crate::prelude::*;
 
+/// A block of text a workspace keeps to end its posts with. Once added, it is text of the post, counted against each platform's limit.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Signature {
+    /// When the signature was created, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// The signature's id.
     #[serde(default)]
     pub id: String,
+    /// Whether new posts that ask for the default signatures (`defaultSignatures`) take it, in its scope. A scope has one default at most.
     #[serde(rename = "isDefault")]
     #[serde(default)]
     pub is_default: bool,
+    /// The signature's name. No other signature of the workspace has it, whatever its case.
     #[serde(default)]
     pub name: String,
+    /// What it is meant for.
     pub scope: SignatureScope,
+    /// The text it puts under a post's text, after a blank line.
     #[serde(default)]
     pub text: String,
 }
@@ -26,7 +34,7 @@ impl Signature {
 #[derive(Clone, PartialEq, Default, Debug)]
 #[non_exhaustive]
 pub struct SignatureBuilder {
-    created_at: Option<String>,
+    created_at: Option<DateTime<FixedOffset>>,
     id: Option<String>,
     is_default: Option<bool>,
     name: Option<String>,
@@ -35,8 +43,8 @@ pub struct SignatureBuilder {
 }
 
 impl SignatureBuilder {
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 

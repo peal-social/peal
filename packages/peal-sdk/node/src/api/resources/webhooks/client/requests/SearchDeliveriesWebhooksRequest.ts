@@ -7,11 +7,18 @@ import * as Peal from "../../../../index.js";
  *     {}
  */
 export interface SearchDeliveriesWebhooksRequest {
+    /** The `nextCursor` of the page before, for the next page. The first page when left out. */
     cursor?: string;
+    /** How many deliveries to answer, from 1 to 100. 30 when left out. */
     limit?: string;
+    /** Only the deliveries of this event type. */
     eventType?: Peal.WebhookEventType;
+    /** Only the deliveries in this status. */
     status?: Peal.WebhookDeliveryStatus;
+    /** Only the deliveries to this endpoint. */
     endpointId?: string;
+    /** Only the deliveries made at or after this instant, in UTC (ISO 8601). */
     since?: string;
+    /** Only the deliveries made before this instant, in UTC (ISO 8601). */
     until?: string;
 }

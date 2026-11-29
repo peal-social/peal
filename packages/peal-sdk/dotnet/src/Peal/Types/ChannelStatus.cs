@@ -8,6 +8,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// Whether a channel posts. `active`: posts go out. `refreshNeeded`: the platform no longer accepts the channel's token, and someone must reconnect the account. `disabled`: the workspace turned the channel off, and nothing goes out on it.
+/// </summary>
 [JsonConverter(typeof(ChannelStatus.JsonConverter))]
 [Serializable]
 public record ChannelStatus

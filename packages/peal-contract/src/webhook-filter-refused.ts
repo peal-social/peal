@@ -2,17 +2,13 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * A filter the endpoint cannot take: `workspaceIds` on an endpoint of the
- * `workspace` scope, which hears its own workspace only, or a list that is
- * not one of ids.
- */
 export class WebhookFilterRefused extends Schema.TaggedError<WebhookFilterRefused>()(
   "WebhookFilterRefused",
   {
     ...errorEnvelope,
-    // The filter refused.
-    field: Schema.Literals(["channelIds", "workspaceIds"]),
+    field: Schema.Literals(["channelIds", "workspaceIds"]).annotateKey({
+      description: "The filter refused.",
+    }),
   },
   {
     description:

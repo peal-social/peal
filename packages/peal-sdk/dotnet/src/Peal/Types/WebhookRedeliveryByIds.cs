@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// The deliveries to send again, by id.
+/// </summary>
 [Serializable]
 public record WebhookRedeliveryByIds : IJsonOnDeserialized
 {
@@ -11,6 +14,9 @@ public record WebhookRedeliveryByIds : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The ids of the deliveries to send again, from 1 to 100.
+    /// </summary>
     [JsonPropertyName("deliveryIds")]
     public IEnumerable<string> DeliveryIds { get; set; } = new List<string>();
 

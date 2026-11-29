@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// `empty`: the text is blank. `tooLong`: it is longer than `maxLength`.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AssistantInputRejectedEncodedReason {

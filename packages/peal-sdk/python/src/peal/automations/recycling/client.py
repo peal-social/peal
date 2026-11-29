@@ -45,10 +45,13 @@ class RecyclingClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            Where the page starts: the `nextCursor` of the page before. The first page when left out.
 
         limit : typing.Optional[str]
+            How many rules to answer, from 1 to 100. 50 when left out.
 
         status : typing.Optional[RecyclingStatus]
+            Where a recycling rule is. `active`: it makes posts. `paused`: it makes none until it is set going again. `ended`: it makes no more, and `endedReason` says why.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -56,7 +59,7 @@ class RecyclingClient:
         Returns
         -------
         RecyclingRulePage
-            RecyclingRulePage
+            A page of the workspace's recycling rules, oldest first.
 
         Examples
         --------
@@ -88,16 +91,22 @@ class RecyclingClient:
         Parameters
         ----------
         every : RecyclingInterval
+            How long it waits from one post to the next.
 
         post_id : str
+            The id of the post to repeat: scheduled, publishing or already out.
 
         count : typing.Optional[int]
+            How many posts it makes in all, the source counted: from 2 to 100. Left out, the rule ends on `until`, or after 100 posts.
 
         queue_id : typing.Optional[str]
+            The id of the queue it places its posts on, at its first free slot from each due time. Left out, each post goes out at its due time.
 
         until : typing.Optional[CalendarDay]
+            The last day it makes a post on, as YYYY-MM-DD in the source's time zone.
 
         variants : typing.Optional[typing.Sequence[RecyclingVariant]]
+            The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. None when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -105,22 +114,28 @@ class RecyclingClient:
         Returns
         -------
         RecyclingRule
-            RecyclingRule
+            A rule that makes a post repeat: a new post from a source post at an interval, until a count or a day, with text variants taken in turn.
 
         Examples
         --------
-        from peal import Peal, RecyclingInterval
+        from peal import Peal, RecyclingInterval, RecyclingVariant
 
         client = Peal(
             workspace="YOUR_WORKSPACE",
             token="YOUR_TOKEN",
         )
         client.automations.recycling.create(
+            count=6,
             every=RecyclingInterval(
-                count=1,
-                unit="days",
+                count=2,
+                unit="weeks",
             ),
-            post_id="postId",
+            post_id="019a6c55-0f1a-7d2b-e4f5-0a6b2c7d9e74",
+            variants=[
+                RecyclingVariant(
+                    text="Open all summer, as before.",
+                )
+            ],
         )
         """
         _response = self._raw_client.create(
@@ -141,6 +156,7 @@ class RecyclingClient:
         Parameters
         ----------
         rule_id : str
+            The recycling rule's id, as `automations.recycling.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -148,7 +164,7 @@ class RecyclingClient:
         Returns
         -------
         RecyclingRule
-            RecyclingRule
+            A rule that makes a post repeat: a new post from a source post at an interval, until a count or a day, with text variants taken in turn.
 
         Examples
         --------
@@ -172,6 +188,7 @@ class RecyclingClient:
         Parameters
         ----------
         rule_id : str
+            The recycling rule's id, as `automations.recycling.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -211,14 +228,19 @@ class RecyclingClient:
         Parameters
         ----------
         rule_id : str
+            The recycling rule's id, as `automations.recycling.list` answers it.
 
         count : typing.Optional[int]
+            How many posts it makes in all, the source counted: from 2 to 100. Null takes the count away.
 
         paused : typing.Optional[bool]
+            True pauses the rule; false sets a paused rule going again.
 
         until : typing.Optional[CalendarDay]
+            The last day it makes a post on, as YYYY-MM-DD in the source's time zone. Null takes it away.
 
         variants : typing.Optional[typing.Sequence[RecyclingVariant]]
+            The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. An empty array takes them away.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -226,10 +248,12 @@ class RecyclingClient:
         Returns
         -------
         RecyclingRule
-            RecyclingRule
+            A rule that makes a post repeat: a new post from a source post at an interval, until a count or a day, with text variants taken in turn.
 
         Examples
         --------
+        import datetime
+
         from peal import Peal
 
         client = Peal(
@@ -238,6 +262,9 @@ class RecyclingClient:
         )
         client.automations.recycling.update(
             rule_id="ruleId",
+            until=datetime.date.fromisoformat(
+                "2027-03-31",
+            ),
         )
         """
         _response = self._raw_client.update(
@@ -258,8 +285,10 @@ class RecyclingClient:
         Parameters
         ----------
         rule_id : str
+            The recycling rule's id, as `automations.recycling.list` answers it.
 
         variants : typing.Optional[typing.Sequence[RecyclingVariant]]
+            The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. Left out, the rule keeps its own.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -267,11 +296,11 @@ class RecyclingClient:
         Returns
         -------
         RecyclingRule
-            RecyclingRule
+            A rule that makes a post repeat: a new post from a source post at an interval, until a count or a day, with text variants taken in turn.
 
         Examples
         --------
-        from peal import Peal
+        from peal import Peal, RecyclingVariant
 
         client = Peal(
             workspace="YOUR_WORKSPACE",
@@ -279,6 +308,11 @@ class RecyclingClient:
         )
         client.automations.recycling.resume(
             rule_id="ruleId",
+            variants=[
+                RecyclingVariant(
+                    text="Back for the spring, at the same address.",
+                )
+            ],
         )
         """
         _response = self._raw_client.resume(rule_id, variants=variants, request_options=request_options)
@@ -314,10 +348,13 @@ class AsyncRecyclingClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            Where the page starts: the `nextCursor` of the page before. The first page when left out.
 
         limit : typing.Optional[str]
+            How many rules to answer, from 1 to 100. 50 when left out.
 
         status : typing.Optional[RecyclingStatus]
+            Where a recycling rule is. `active`: it makes posts. `paused`: it makes none until it is set going again. `ended`: it makes no more, and `endedReason` says why.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -325,7 +362,7 @@ class AsyncRecyclingClient:
         Returns
         -------
         RecyclingRulePage
-            RecyclingRulePage
+            A page of the workspace's recycling rules, oldest first.
 
         Examples
         --------
@@ -367,16 +404,22 @@ class AsyncRecyclingClient:
         Parameters
         ----------
         every : RecyclingInterval
+            How long it waits from one post to the next.
 
         post_id : str
+            The id of the post to repeat: scheduled, publishing or already out.
 
         count : typing.Optional[int]
+            How many posts it makes in all, the source counted: from 2 to 100. Left out, the rule ends on `until`, or after 100 posts.
 
         queue_id : typing.Optional[str]
+            The id of the queue it places its posts on, at its first free slot from each due time. Left out, each post goes out at its due time.
 
         until : typing.Optional[CalendarDay]
+            The last day it makes a post on, as YYYY-MM-DD in the source's time zone.
 
         variants : typing.Optional[typing.Sequence[RecyclingVariant]]
+            The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. None when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -384,13 +427,13 @@ class AsyncRecyclingClient:
         Returns
         -------
         RecyclingRule
-            RecyclingRule
+            A rule that makes a post repeat: a new post from a source post at an interval, until a count or a day, with text variants taken in turn.
 
         Examples
         --------
         import asyncio
 
-        from peal import AsyncPeal, RecyclingInterval
+        from peal import AsyncPeal, RecyclingInterval, RecyclingVariant
 
         client = AsyncPeal(
             workspace="YOUR_WORKSPACE",
@@ -400,11 +443,17 @@ class AsyncRecyclingClient:
 
         async def main() -> None:
             await client.automations.recycling.create(
+                count=6,
                 every=RecyclingInterval(
-                    count=1,
-                    unit="days",
+                    count=2,
+                    unit="weeks",
                 ),
-                post_id="postId",
+                post_id="019a6c55-0f1a-7d2b-e4f5-0a6b2c7d9e74",
+                variants=[
+                    RecyclingVariant(
+                        text="Open all summer, as before.",
+                    )
+                ],
             )
 
 
@@ -428,6 +477,7 @@ class AsyncRecyclingClient:
         Parameters
         ----------
         rule_id : str
+            The recycling rule's id, as `automations.recycling.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -435,7 +485,7 @@ class AsyncRecyclingClient:
         Returns
         -------
         RecyclingRule
-            RecyclingRule
+            A rule that makes a post repeat: a new post from a source post at an interval, until a count or a day, with text variants taken in turn.
 
         Examples
         --------
@@ -467,6 +517,7 @@ class AsyncRecyclingClient:
         Parameters
         ----------
         rule_id : str
+            The recycling rule's id, as `automations.recycling.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -514,14 +565,19 @@ class AsyncRecyclingClient:
         Parameters
         ----------
         rule_id : str
+            The recycling rule's id, as `automations.recycling.list` answers it.
 
         count : typing.Optional[int]
+            How many posts it makes in all, the source counted: from 2 to 100. Null takes the count away.
 
         paused : typing.Optional[bool]
+            True pauses the rule; false sets a paused rule going again.
 
         until : typing.Optional[CalendarDay]
+            The last day it makes a post on, as YYYY-MM-DD in the source's time zone. Null takes it away.
 
         variants : typing.Optional[typing.Sequence[RecyclingVariant]]
+            The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. An empty array takes them away.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -529,11 +585,12 @@ class AsyncRecyclingClient:
         Returns
         -------
         RecyclingRule
-            RecyclingRule
+            A rule that makes a post repeat: a new post from a source post at an interval, until a count or a day, with text variants taken in turn.
 
         Examples
         --------
         import asyncio
+        import datetime
 
         from peal import AsyncPeal
 
@@ -546,6 +603,9 @@ class AsyncRecyclingClient:
         async def main() -> None:
             await client.automations.recycling.update(
                 rule_id="ruleId",
+                until=datetime.date.fromisoformat(
+                    "2027-03-31",
+                ),
             )
 
 
@@ -569,8 +629,10 @@ class AsyncRecyclingClient:
         Parameters
         ----------
         rule_id : str
+            The recycling rule's id, as `automations.recycling.list` answers it.
 
         variants : typing.Optional[typing.Sequence[RecyclingVariant]]
+            The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. Left out, the rule keeps its own.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -578,13 +640,13 @@ class AsyncRecyclingClient:
         Returns
         -------
         RecyclingRule
-            RecyclingRule
+            A rule that makes a post repeat: a new post from a source post at an interval, until a count or a day, with text variants taken in turn.
 
         Examples
         --------
         import asyncio
 
-        from peal import AsyncPeal
+        from peal import AsyncPeal, RecyclingVariant
 
         client = AsyncPeal(
             workspace="YOUR_WORKSPACE",
@@ -595,6 +657,11 @@ class AsyncRecyclingClient:
         async def main() -> None:
             await client.automations.recycling.resume(
                 rule_id="ruleId",
+                variants=[
+                    RecyclingVariant(
+                        text="Back for the spring, at the same address.",
+                    )
+                ],
             )
 
 

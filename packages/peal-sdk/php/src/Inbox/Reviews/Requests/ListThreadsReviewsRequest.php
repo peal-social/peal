@@ -8,22 +8,22 @@ use Peal\Inbox\Reviews\Types\ListThreadsReviewsRequestUnanswered;
 class ListThreadsReviewsRequest extends JsonSerializableType
 {
     /**
-     * @var ?string $channelId
+     * @var ?string $channelId Lists only the location of this channel.
      */
     public ?string $channelId;
 
     /**
-     * @var ?string $cursor
+     * @var ?string $cursor The `nextCursor` of the previous page, for the next one. Left out, the first page.
      */
     public ?string $cursor;
 
     /**
-     * @var ?string $limit
+     * @var ?string $limit How many locations to answer, from 1 to 100. 30 when left out.
      */
     public ?string $limit;
 
     /**
-     * @var ?value-of<ListThreadsReviewsRequestUnanswered> $unanswered
+     * @var ?value-of<ListThreadsReviewsRequestUnanswered> $unanswered `true` lists only the locations with a review waiting for an answer.
      */
     public ?string $unanswered;
 

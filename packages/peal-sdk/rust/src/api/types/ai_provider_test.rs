@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AiProviderTest {
+    /// The model to ask, on one line, 200 characters at most. Left out, the one the workspace's text is written with when this provider writes it, else the first Peal suggests.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
 }

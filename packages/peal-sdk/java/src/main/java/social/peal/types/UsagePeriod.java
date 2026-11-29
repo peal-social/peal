@@ -31,11 +31,17 @@ public final class UsagePeriod {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The first day, in UTC.
+     */
     @JsonProperty("from")
     public String getFrom() {
         return from;
     }
 
+    /**
+     * @return The last day, in UTC.
+     */
     @JsonProperty("to")
     public String getTo() {
         return to;
@@ -71,12 +77,18 @@ public final class UsagePeriod {
     }
 
     public interface FromStage {
+        /**
+         * <p>The first day, in UTC.</p>
+         */
         ToStage from(@NotNull String from);
 
         Builder from(UsagePeriod other);
     }
 
     public interface ToStage {
+        /**
+         * <p>The last day, in UTC.</p>
+         */
         _FinalStage to(@NotNull String to);
     }
 
@@ -105,6 +117,10 @@ public final class UsagePeriod {
             return this;
         }
 
+        /**
+         * <p>The first day, in UTC.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("from")
         public ToStage from(@NotNull String from) {
@@ -112,6 +128,10 @@ public final class UsagePeriod {
             return this;
         }
 
+        /**
+         * <p>The last day, in UTC.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("to")
         public _FinalStage to(@NotNull String to) {

@@ -11,16 +11,54 @@ from .transcription_rejected_encoded_tag import TranscriptionRejectedEncodedTag
 
 
 class TranscriptionRejectedEncoded(UniversalBaseModel):
+    """
+    The file is no audio or video (`notAudio`), is not ready yet (`notReady`: wait until it is), or is larger than a transcript takes (`tooLarge`: at most `maxBytes`). Nothing was asked or counted.
+    """
+
     tag: typing_extensions.Annotated[
-        TranscriptionRejectedEncodedTag, FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
+        TranscriptionRejectedEncodedTag,
+        FieldMetadata(alias="_tag"),
+        pydantic.Field(alias="_tag", description="The kind of object, always `TranscriptionRejected`."),
     ]
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The kind of object, always `TranscriptionRejected`.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    max_bytes: typing_extensions.Annotated[int, FieldMetadata(alias="maxBytes"), pydantic.Field(alias="maxBytes")]
-    reason: TranscriptionRejectedEncodedReason
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    max_bytes: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="maxBytes"),
+        pydantic.Field(alias="maxBytes", description="The largest file a transcript is made of, in bytes."),
+    ]
+    """
+    The largest file a transcript is made of, in bytes.
+    """
+
+    reason: TranscriptionRejectedEncodedReason = pydantic.Field()
+    """
+    `notAudio`: the file is no audio or video. `notReady`: it is not ready yet. `tooLarge`: it is larger than `maxBytes`.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

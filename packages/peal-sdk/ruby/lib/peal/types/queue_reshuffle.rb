@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What a reshuffle of a queue did.
     class QueueReshuffle < Internal::Types::Model
       field :moved, -> { Integer }, optional: false, nullable: false
 

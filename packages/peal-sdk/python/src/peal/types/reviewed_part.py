@@ -10,11 +10,28 @@ from .reviewed_media import ReviewedMedia
 
 
 class ReviewedPart(UniversalBaseModel):
+    """
+    A part that follows a post on a channel: a reply in its thread, or a comment under it, depending on the platform.
+    """
+
     delay_seconds: typing_extensions.Annotated[
-        int, FieldMetadata(alias="delaySeconds"), pydantic.Field(alias="delaySeconds")
+        int,
+        FieldMetadata(alias="delaySeconds"),
+        pydantic.Field(alias="delaySeconds", description="How many seconds the part waits after the part before it."),
     ]
-    media: typing.List[ReviewedMedia]
-    text: str
+    """
+    How many seconds the part waits after the part before it.
+    """
+
+    media: typing.List[ReviewedMedia] = pydantic.Field()
+    """
+    The files the part shows, in order.
+    """
+
+    text: str = pydantic.Field()
+    """
+    The part's text.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

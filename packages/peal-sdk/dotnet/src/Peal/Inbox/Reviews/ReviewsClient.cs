@@ -877,7 +877,7 @@ public partial class ReviewsClient : IReviewsClient
     /// </summary>
     /// <example><code>
     /// await client.Inbox.Reviews.ReplyAsync(
-    ///     new NewInboxReviewReply { ReviewId = "reviewId", Text = "text" }
+    ///     new NewInboxReviewReply { ReviewId = "reviewId", Text = "Thank you, Jordan. See you soon!" }
     /// );
     /// </code></example>
     public WithRawResponseTask<InboxReviewReply> ReplyAsync(

@@ -7,5 +7,6 @@
  *     }
  */
 export interface CancelPostsRequest {
+    /** The post's id, as `posts.list` answers it. */
     postId: string;
 }

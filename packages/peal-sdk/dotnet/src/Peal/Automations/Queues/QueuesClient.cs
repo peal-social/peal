@@ -1147,12 +1147,20 @@ public partial class QueuesClient : IQueuesClient
     /// await client.Automations.Queues.CreateAsync(
     ///     new QueueDetails
     ///     {
-    ///         Name = "name",
+    ///         ChannelIds = new List&lt;string&gt;()
+    ///         {
+    ///             "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+    ///             "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+    ///         },
+    ///         IsDefault = true,
+    ///         Name = "Weekday mornings",
     ///         Slots = new List&lt;QueueSlot&gt;()
     ///         {
-    ///             new QueueSlot { Day = Weekday.Monday, Time = "time" },
+    ///             new QueueSlot { Day = Weekday.Monday, Time = "09:30" },
+    ///             new QueueSlot { Day = Weekday.Wednesday, Time = "09:30" },
+    ///             new QueueSlot { Day = Weekday.Friday, Time = "11:00" },
     ///         },
-    ///         TimeZone = "timeZone",
+    ///         TimeZone = "Europe/London",
     ///     }
     /// );
     /// </code></example>
@@ -1190,12 +1198,20 @@ public partial class QueuesClient : IQueuesClient
     ///         QueueId = "queueId",
     ///         Body = new QueueDetails
     ///         {
-    ///             Name = "name",
+    ///             ChannelIds = new List&lt;string&gt;()
+    ///             {
+    ///                 "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+    ///                 "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+    ///             },
+    ///             IsDefault = true,
+    ///             Name = "Weekday mornings",
     ///             Slots = new List&lt;QueueSlot&gt;()
     ///             {
-    ///                 new QueueSlot { Day = Weekday.Monday, Time = "time" },
+    ///                 new QueueSlot { Day = Weekday.Monday, Time = "09:30" },
+    ///                 new QueueSlot { Day = Weekday.Wednesday, Time = "09:30" },
+    ///                 new QueueSlot { Day = Weekday.Friday, Time = "11:00" },
     ///             },
-    ///             TimeZone = "timeZone",
+    ///             TimeZone = "Europe/London",
     ///         },
     ///     }
     /// );

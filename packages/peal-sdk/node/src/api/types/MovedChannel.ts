@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A channel moved, and what it left behind.
+ */
 export interface MovedChannel {
+    /** The channel in the workspace it went to, under its new id. */
     channel: Peal.Channel;
+    /** How many posts of the workspace it left still had it to go out on (awaiting approval, scheduled or being published). They fail there for this channel, as for a disconnected one, unless changed. */
     postsLeft: number;
 }

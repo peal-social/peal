@@ -7,6 +7,7 @@ import (
 	fmt "fmt"
 	internal "github.com/peal-social/peal/packages/peal-sdk/go/internal"
 	big "math/big"
+	time "time"
 )
 
 var (
@@ -16,9 +17,12 @@ var (
 )
 
 type GetLinksRequest struct {
-	LinkID string       `json:"-" url:"-"`
-	From   *CalendarDay `json:"-" url:"from,omitempty"`
-	To     *CalendarDay `json:"-" url:"to,omitempty"`
+	// The short link's id, as `links.list` answers it.
+	LinkID string `json:"-" url:"-"`
+	// The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
+	From *CalendarDay `json:"-" url:"from,omitempty" format:"date"`
+	// The last UTC day to count clicks on, YYYY-MM-DD, included.
+	To *CalendarDay `json:"-" url:"to,omitempty" format:"date"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -64,12 +68,18 @@ var (
 )
 
 type ListLinksRequest struct {
-	ChannelID *string      `json:"-" url:"channelId,omitempty"`
-	Cursor    *string      `json:"-" url:"cursor,omitempty"`
-	From      *CalendarDay `json:"-" url:"from,omitempty"`
-	Limit     *string      `json:"-" url:"limit,omitempty"`
-	PostID    *string      `json:"-" url:"postId,omitempty"`
-	To        *CalendarDay `json:"-" url:"to,omitempty"`
+	// Only the short links of this channel: its id.
+	ChannelID *string `json:"-" url:"channelId,omitempty"`
+	// The `nextCursor` of the page before, for the next page.
+	Cursor *string `json:"-" url:"cursor,omitempty"`
+	// The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
+	From *CalendarDay `json:"-" url:"from,omitempty" format:"date"`
+	// How many links to answer, from 1 to 100. 50 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
+	// Only the short links of this post: its id.
+	PostID *string `json:"-" url:"postId,omitempty"`
+	// The last UTC day to count clicks on, YYYY-MM-DD, included.
+	To *CalendarDay `json:"-" url:"to,omitempty" format:"date"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -131,6 +141,7 @@ var (
 )
 
 type ShortLinkSettings struct {
+	// Whether new posts ask for short links unless they say not (`shortenLinks`).
 	ByDefault bool `json:"byDefault" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -192,17 +203,28 @@ var shortLinkNullableFields = map[string]*big.Int{
 	"shortUrl": shortLinkFieldShortURL,
 }
 
+// A short address a post went out with on one channel, and how many visits it had over the period. The count is approximate: automated readers are left out by their names, and nothing about the visitors is kept.
 type ShortLink struct {
-	ChannelID   string  `json:"channelId" url:"channelId"`
-	Clicks      int     `json:"clicks" url:"clicks"`
-	CreatedAt   string  `json:"createdAt" url:"createdAt"`
-	Destination string  `json:"destination" url:"destination"`
-	Disabled    bool    `json:"disabled" url:"disabled"`
-	ID          string  `json:"id" url:"id"`
-	Part        int     `json:"part" url:"part"`
-	PostID      string  `json:"postId" url:"postId"`
-	ShortURL    *string `json:"shortUrl,omitempty" url:"shortUrl,omitempty"`
-	TargetID    string  `json:"targetId" url:"targetId"`
+	// The id of the channel the post went out on with the link.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The clicks counted over the period asked.
+	Clicks int `json:"clicks" url:"clicks"`
+	// When the short link was created, in UTC (ISO 8601).
+	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
+	// Where the link leads: the address the post's text held.
+	Destination string `json:"destination" url:"destination"`
+	// Whether the server's staff turned the link off: it then answers 410.
+	Disabled bool `json:"disabled" url:"disabled"`
+	// The short link's id.
+	ID string `json:"id" url:"id"`
+	// The part of the post the link is in: 0 for the post itself, then the parts of its thread.
+	Part int `json:"part" url:"part"`
+	// The id of the post the link went out with.
+	PostID string `json:"postId" url:"postId"`
+	// The short address, on this server's base; null once the server has none.
+	ShortURL *string `json:"shortUrl,omitempty" url:"shortUrl,omitempty"`
+	// The id of the post's target on the channel, as the post lists it in `targets`.
+	TargetID string `json:"targetId" url:"targetId"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -225,9 +247,9 @@ func (s *ShortLink) GetClicks() int {
 	return s.Clicks
 }
 
-func (s *ShortLink) GetCreatedAt() string {
+func (s *ShortLink) GetCreatedAt() time.Time {
 	if s == nil {
-		return ""
+		return time.Time{}
 	}
 	return s.CreatedAt
 }
@@ -313,7 +335,7 @@ func (s *ShortLink) SetClicks(clicks int) {
 
 // SetCreatedAt sets the CreatedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (s *ShortLink) SetCreatedAt(createdAt string) {
+func (s *ShortLink) SetCreatedAt(createdAt time.Time) {
 	s.CreatedAt = createdAt
 	s.require(shortLinkFieldCreatedAt)
 }
@@ -368,12 +390,18 @@ func (s *ShortLink) SetTargetID(targetID string) {
 }
 
 func (s *ShortLink) UnmarshalJSON(data []byte) error {
-	type unmarshaler ShortLink
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed ShortLink
+	var unmarshaler = struct {
+		embed
+		CreatedAt *internal.DateTime `json:"createdAt"`
+	}{
+		embed: embed(*s),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*s = ShortLink(value)
+	*s = ShortLink(unmarshaler.embed)
+	s.CreatedAt = unmarshaler.CreatedAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *s)
 	if err != nil {
 		return err
@@ -394,8 +422,10 @@ func (s *ShortLink) MarshalJSON() ([]byte, error) {
 	type embed ShortLink
 	var marshaler = struct {
 		embed
+		CreatedAt *internal.DateTime `json:"createdAt"`
 	}{
-		embed: embed(*s),
+		embed:     embed(*s),
+		CreatedAt: internal.NewDateTime(s.CreatedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, s.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -421,9 +451,12 @@ var (
 	shortLinkDayFieldDay    = big.NewInt(1 << 1)
 )
 
+// A day's clicks of one short link.
 type ShortLinkDay struct {
-	Clicks int         `json:"clicks" url:"clicks"`
-	Day    CalendarDay `json:"day" url:"day"`
+	// The clicks counted that day.
+	Clicks int `json:"clicks" url:"clicks"`
+	// The UTC day.
+	Day CalendarDay `json:"day" url:"day" format:"date"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -441,7 +474,7 @@ func (s *ShortLinkDay) GetClicks() int {
 
 func (s *ShortLinkDay) GetDay() CalendarDay {
 	if s == nil {
-		return ""
+		return time.Time{}
 	}
 	return s.Day
 }
@@ -477,12 +510,18 @@ func (s *ShortLinkDay) SetDay(day CalendarDay) {
 }
 
 func (s *ShortLinkDay) UnmarshalJSON(data []byte) error {
-	type unmarshaler ShortLinkDay
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed ShortLinkDay
+	var unmarshaler = struct {
+		embed
+		Day *internal.Date `json:"day"`
+	}{
+		embed: embed(*s),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*s = ShortLinkDay(value)
+	*s = ShortLinkDay(unmarshaler.embed)
+	s.Day = unmarshaler.Day.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *s)
 	if err != nil {
 		return err
@@ -496,8 +535,10 @@ func (s *ShortLinkDay) MarshalJSON() ([]byte, error) {
 	type embed ShortLinkDay
 	var marshaler = struct {
 		embed
+		Day *internal.Date `json:"day"`
 	}{
 		embed: embed(*s),
+		Day:   internal.NewDate(s.Day),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, s.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -529,10 +570,14 @@ var shortLinkPageNullableFields = map[string]*big.Int{
 	"nextCursor": shortLinkPageFieldNextCursor,
 }
 
+// A page of the workspace's short links, with their clicks.
 type ShortLinkPage struct {
-	Items      []*ShortLink     `json:"items" url:"items"`
-	NextCursor *string          `json:"nextCursor,omitempty" url:"nextCursor,omitempty"`
-	Period     *ShortLinkPeriod `json:"period" url:"period"`
+	// The page's short links, newest first.
+	Items []*ShortLink `json:"items" url:"items"`
+	// Pass it as `cursor` for the next page; null on the last one.
+	NextCursor *string `json:"nextCursor,omitempty" url:"nextCursor,omitempty"`
+	// The days the clicks were counted over.
+	Period *ShortLinkPeriod `json:"period" url:"period"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -653,9 +698,12 @@ var (
 	shortLinkPeriodFieldTo   = big.NewInt(1 << 1)
 )
 
+// The UTC days clicks were counted over, both included.
 type ShortLinkPeriod struct {
-	From CalendarDay `json:"from" url:"from"`
-	To   CalendarDay `json:"to" url:"to"`
+	// The first UTC day clicks were counted on.
+	From CalendarDay `json:"from" url:"from" format:"date"`
+	// The last UTC day clicks were counted on, included.
+	To CalendarDay `json:"to" url:"to" format:"date"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -666,14 +714,14 @@ type ShortLinkPeriod struct {
 
 func (s *ShortLinkPeriod) GetFrom() CalendarDay {
 	if s == nil {
-		return ""
+		return time.Time{}
 	}
 	return s.From
 }
 
 func (s *ShortLinkPeriod) GetTo() CalendarDay {
 	if s == nil {
-		return ""
+		return time.Time{}
 	}
 	return s.To
 }
@@ -709,12 +757,20 @@ func (s *ShortLinkPeriod) SetTo(to CalendarDay) {
 }
 
 func (s *ShortLinkPeriod) UnmarshalJSON(data []byte) error {
-	type unmarshaler ShortLinkPeriod
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed ShortLinkPeriod
+	var unmarshaler = struct {
+		embed
+		From *internal.Date `json:"from"`
+		To   *internal.Date `json:"to"`
+	}{
+		embed: embed(*s),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*s = ShortLinkPeriod(value)
+	*s = ShortLinkPeriod(unmarshaler.embed)
+	s.From = unmarshaler.From.Time()
+	s.To = unmarshaler.To.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *s)
 	if err != nil {
 		return err
@@ -728,8 +784,12 @@ func (s *ShortLinkPeriod) MarshalJSON() ([]byte, error) {
 	type embed ShortLinkPeriod
 	var marshaler = struct {
 		embed
+		From *internal.Date `json:"from"`
+		To   *internal.Date `json:"to"`
 	}{
 		embed: embed(*s),
+		From:  internal.NewDate(s.From),
+		To:    internal.NewDate(s.To),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, s.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -756,9 +816,13 @@ var (
 	shortLinkReportFieldPeriod = big.NewInt(1 << 2)
 )
 
+// One short link, with its clicks each day of the period.
 type ShortLinkReport struct {
-	Days   []*ShortLinkDay  `json:"days" url:"days"`
-	Link   *ShortLink       `json:"link" url:"link"`
+	// The link's clicks each day of the period, oldest first.
+	Days []*ShortLinkDay `json:"days" url:"days"`
+	// The short link.
+	Link *ShortLink `json:"link" url:"link"`
+	// The days the clicks were counted over.
 	Period *ShortLinkPeriod `json:"period" url:"period"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -881,11 +945,16 @@ var shortLinkStatusNullableFields = map[string]*big.Int{
 	"shortLength": shortLinkStatusFieldShortLength,
 }
 
+// Whether this server shortens links, and what the workspace chose for its new posts.
 type ShortLinkStatus struct {
-	Available   bool    `json:"available" url:"available"`
-	Base        *string `json:"base,omitempty" url:"base,omitempty"`
-	ByDefault   bool    `json:"byDefault" url:"byDefault"`
-	ShortLength *int    `json:"shortLength,omitempty" url:"shortLength,omitempty"`
+	// Whether the server has short links: off unless its operator set where they live.
+	Available bool `json:"available" url:"available"`
+	// What every short address starts with; null when short links are not available.
+	Base *string `json:"base,omitempty" url:"base,omitempty"`
+	// Whether new posts ask for short links unless they say not, whatever makes them: a post that leaves `shortenLinks` out takes it when it is made. On a server without short links, nothing is shortened whatever it says.
+	ByDefault bool `json:"byDefault" url:"byDefault"`
+	// How long a short address is, in UTF-16 code units: only a link longer than this is replaced. Null when short links are not available.
+	ShortLength *int `json:"shortLength,omitempty" url:"shortLength,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`

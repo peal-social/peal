@@ -12,11 +12,34 @@ from .platform import Platform
 
 
 class InboxThreadDetail(UniversalBaseModel):
-    abilities: InboxAbilities
-    comments: typing.List[InboxComment]
-    platform: typing.Optional[Platform] = None
-    replies: typing.List[InboxReply]
-    thread: InboxThread
+    """
+    A thread whole: its comments, the replies sent from Peal, and what its channel can do.
+    """
+
+    abilities: InboxAbilities = pydantic.Field()
+    """
+    What the thread's channel can do about its comments.
+    """
+
+    comments: typing.List[InboxComment] = pydantic.Field()
+    """
+    The thread's comments, oldest first.
+    """
+
+    platform: typing.Optional[Platform] = pydantic.Field(default=None)
+    """
+    The channel's platform. Null once the channel was disconnected.
+    """
+
+    replies: typing.List[InboxReply] = pydantic.Field()
+    """
+    The replies sent from Peal, oldest first.
+    """
+
+    thread: InboxThread = pydantic.Field()
+    """
+    The thread.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

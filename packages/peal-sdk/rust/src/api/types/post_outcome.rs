@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// How a post ended across its channels, once it finished. `published`: every channel has it whole. `partiallyPublished`: some channels have it, or a channel has some of its parts only. `unconfirmed`: a channel may have it live, and someone must check (`posts.confirm`). `failed`: no channel published it. `cancelled`: every channel was cancelled before it went out.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PostOutcome {

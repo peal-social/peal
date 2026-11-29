@@ -2,10 +2,18 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * How much of each limit the workspace uses now.
+ */
 export interface Usage {
+    /** The writing assistant's requests today (UTC). */
     assistantRequests: Peal.PeriodUsage;
+    /** The channels connected. */
     channels: number;
+    /** The bytes of media stored, uploads in progress included. */
     mediaStorage: number;
+    /** The workspace's members. */
     members: number;
+    /** The posts going out this month (UTC). */
     scheduledPosts: Peal.PeriodUsage;
 }

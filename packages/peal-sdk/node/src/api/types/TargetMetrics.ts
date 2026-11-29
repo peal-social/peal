@@ -2,13 +2,24 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A post on one of its channels, and its counts over time.
+ */
 export interface TargetMetrics {
+    /** The channel's id, as `channels.list` answers it. */
     channelId: string;
+    /** Whether its counts are still read: every hour for 48 hours after it went live, then every day until it is 30 days old. */
     collecting: boolean;
+    /** When its counts were read last, in UTC (ISO 8601); null when they were not read yet. */
     lastCollectedAt: string | null;
+    /** Its counts as read last; null when they were not read yet. */
     latest: Peal.PostMetrics | null;
+    /** The post's address on the platform; null when the platform gave none. */
     permalink: string | null;
+    /** When the post went live on the channel, in UTC (ISO 8601). */
     publishedAt: string;
+    /** Every reading of its counts, oldest first. */
     snapshots: Peal.MetricsSnapshot[];
+    /** The id of the post's target on the channel, as the post lists it in `targets`. */
     targetId: string;
 }

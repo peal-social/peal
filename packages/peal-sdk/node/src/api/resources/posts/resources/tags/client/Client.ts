@@ -98,8 +98,8 @@ export class TagsClient {
      *
      * @example
      *     await client.posts.tags.create({
-     *         colour: "gray",
-     *         name: "name"
+     *         colour: "teal",
+     *         name: "Product launch"
      *     })
      */
     public create(request: Peal.TagDetails, requestOptions?: TagsClient.RequestOptions): core.HttpResponsePromise<Peal.Tag> {
@@ -225,8 +225,8 @@ export class TagsClient {
      *     await client.posts.tags.update({
      *         tagId: "tagId",
      *         body: {
-     *             colour: "gray",
-     *             name: "name"
+     *             colour: "teal",
+     *             name: "Product launch"
      *         }
      *     })
      */

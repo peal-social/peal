@@ -40,16 +40,25 @@ public final class PlatformCapabilitiesAnalytics {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The numbers of the account Peal reads day by day. Empty where it reads none; a number left out is one the platform does not give.
+     */
     @JsonProperty("accountNumbers")
     public List<PlatformCapabilitiesAnalyticsAccountNumbersItem> getAccountNumbers() {
         return accountNumbers;
     }
 
+    /**
+     * @return Whether Peal reads the counts of each post published there: for a platform, on any of its channels; for a channel, on that one (a LinkedIn company page, not a profile).
+     */
     @JsonProperty("perPost")
     public boolean getPerPost() {
         return perPost;
     }
 
+    /**
+     * @return The counts Peal reads of each post there. Empty where it reads none; a count left out is one the platform does not give.
+     */
     @JsonProperty("postCounts")
     public List<PlatformCapabilitiesAnalyticsPostCountsItem> getPostCounts() {
         return postCounts;
@@ -87,6 +96,9 @@ public final class PlatformCapabilitiesAnalytics {
     }
 
     public interface PerPostStage {
+        /**
+         * <p>Whether Peal reads the counts of each post published there: for a platform, on any of its channels; for a channel, on that one (a LinkedIn company page, not a profile).</p>
+         */
         _FinalStage perPost(boolean perPost);
 
         Builder from(PlatformCapabilitiesAnalytics other);
@@ -99,12 +111,18 @@ public final class PlatformCapabilitiesAnalytics {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The numbers of the account Peal reads day by day. Empty where it reads none; a number left out is one the platform does not give.</p>
+         */
         _FinalStage accountNumbers(List<PlatformCapabilitiesAnalyticsAccountNumbersItem> accountNumbers);
 
         _FinalStage addAccountNumbers(PlatformCapabilitiesAnalyticsAccountNumbersItem accountNumbers);
 
         _FinalStage addAllAccountNumbers(List<PlatformCapabilitiesAnalyticsAccountNumbersItem> accountNumbers);
 
+        /**
+         * <p>The counts Peal reads of each post there. Empty where it reads none; a count left out is one the platform does not give.</p>
+         */
         _FinalStage postCounts(List<PlatformCapabilitiesAnalyticsPostCountsItem> postCounts);
 
         _FinalStage addPostCounts(PlatformCapabilitiesAnalyticsPostCountsItem postCounts);
@@ -132,6 +150,10 @@ public final class PlatformCapabilitiesAnalytics {
             return this;
         }
 
+        /**
+         * <p>Whether Peal reads the counts of each post published there: for a platform, on any of its channels; for a channel, on that one (a LinkedIn company page, not a profile).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("perPost")
         public _FinalStage perPost(boolean perPost) {
@@ -139,6 +161,10 @@ public final class PlatformCapabilitiesAnalytics {
             return this;
         }
 
+        /**
+         * <p>The counts Peal reads of each post there. Empty where it reads none; a count left out is one the platform does not give.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllPostCounts(List<PlatformCapabilitiesAnalyticsPostCountsItem> postCounts) {
             if (postCounts != null) {
@@ -147,12 +173,19 @@ public final class PlatformCapabilitiesAnalytics {
             return this;
         }
 
+        /**
+         * <p>The counts Peal reads of each post there. Empty where it reads none; a count left out is one the platform does not give.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addPostCounts(PlatformCapabilitiesAnalyticsPostCountsItem postCounts) {
             this.postCounts.add(postCounts);
             return this;
         }
 
+        /**
+         * <p>The counts Peal reads of each post there. Empty where it reads none; a count left out is one the platform does not give.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "postCounts", nulls = Nulls.SKIP)
         public _FinalStage postCounts(List<PlatformCapabilitiesAnalyticsPostCountsItem> postCounts) {
@@ -163,6 +196,10 @@ public final class PlatformCapabilitiesAnalytics {
             return this;
         }
 
+        /**
+         * <p>The numbers of the account Peal reads day by day. Empty where it reads none; a number left out is one the platform does not give.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllAccountNumbers(List<PlatformCapabilitiesAnalyticsAccountNumbersItem> accountNumbers) {
             if (accountNumbers != null) {
@@ -171,12 +208,19 @@ public final class PlatformCapabilitiesAnalytics {
             return this;
         }
 
+        /**
+         * <p>The numbers of the account Peal reads day by day. Empty where it reads none; a number left out is one the platform does not give.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAccountNumbers(PlatformCapabilitiesAnalyticsAccountNumbersItem accountNumbers) {
             this.accountNumbers.add(accountNumbers);
             return this;
         }
 
+        /**
+         * <p>The numbers of the account Peal reads day by day. Empty where it reads none; a number left out is one the platform does not give.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "accountNumbers", nulls = Nulls.SKIP)
         public _FinalStage accountNumbers(List<PlatformCapabilitiesAnalyticsAccountNumbersItem> accountNumbers) {

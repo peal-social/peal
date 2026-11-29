@@ -7,7 +7,10 @@ import * as Peal from "../../../../../../index.js";
  *     {}
  */
 export interface ListCommentRulesRequest {
+    /** The `nextCursor` of the previous page, for the next one. Left out, the first page. */
     cursor?: string;
+    /** How many comment rules to answer, from 1 to 100. 50 when left out. */
     limit?: string;
+    /** Lists only the rules in this status. */
     status?: Peal.CommentRuleStatus;
 }

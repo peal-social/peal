@@ -2,8 +2,10 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PollCapabilitiesDurationMinutes {
+    /// The longest a poll stays open, in minutes.
     #[serde(default)]
     pub maximum: i64,
+    /// The shortest a poll stays open, in minutes.
     #[serde(default)]
     pub minimum: i64,
 }

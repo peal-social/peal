@@ -28,6 +28,9 @@ public final class MediaStatusRejected {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Why the stored file was refused.
+     */
     @JsonProperty("reason")
     public RejectionReason getReason() {
         return reason;
@@ -63,6 +66,9 @@ public final class MediaStatusRejected {
     }
 
     public interface ReasonStage {
+        /**
+         * <p>Why the stored file was refused.</p>
+         */
         _FinalStage reason(@NotNull RejectionReason reason);
 
         Builder from(MediaStatusRejected other);
@@ -90,6 +96,10 @@ public final class MediaStatusRejected {
             return this;
         }
 
+        /**
+         * <p>Why the stored file was refused.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reason")
         public _FinalStage reason(@NotNull RejectionReason reason) {

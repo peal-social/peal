@@ -28,6 +28,9 @@ public final class UsageSharing {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the partner's home workspace, whose plan this workspace is on.
+     */
     @JsonProperty("partnerWorkspaceId")
     public String getPartnerWorkspaceId() {
         return partnerWorkspaceId;
@@ -63,6 +66,9 @@ public final class UsageSharing {
     }
 
     public interface PartnerWorkspaceIdStage {
+        /**
+         * <p>The id of the partner's home workspace, whose plan this workspace is on.</p>
+         */
         _FinalStage partnerWorkspaceId(@NotNull String partnerWorkspaceId);
 
         Builder from(UsageSharing other);
@@ -90,6 +96,10 @@ public final class UsageSharing {
             return this;
         }
 
+        /**
+         * <p>The id of the partner's home workspace, whose plan this workspace is on.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("partnerWorkspaceId")
         public _FinalStage partnerWorkspaceId(@NotNull String partnerWorkspaceId) {

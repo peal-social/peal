@@ -45,7 +45,7 @@ class AccountClient:
         Returns
         -------
         PartnerStanding
-            PartnerStanding
+            What a workspace's people read of its partner account: the account and what it holds, if it has one, and whether they may open one themselves.
 
         Examples
         --------
@@ -67,6 +67,7 @@ class AccountClient:
         Parameters
         ----------
         name : str
+            The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -74,7 +75,7 @@ class AccountClient:
         Returns
         -------
         Partner
-            Partner
+            A partner account, as its people and its keys read it.
 
         Examples
         --------
@@ -85,7 +86,7 @@ class AccountClient:
             token="YOUR_TOKEN",
         )
         client.partner.account.open(
-            name="name",
+            name="Brightloop",
         )
         """
         _response = self._raw_client.open(name=name, request_options=request_options)
@@ -132,12 +133,16 @@ class AccountClient:
         Parameters
         ----------
         accent_color : typing.Optional[str]
+            The accent colour, as `#RRGGBB`, with at least 3:1 contrast against white and against `#FAFAF9`. Null removes it.
 
         logo_url : typing.Optional[str]
+            The logo's HTTPS address, 2048 characters at most, shown from there on the hosted pages. Null removes it.
 
         name : typing.Optional[str]
+            The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
 
         return_origins : typing.Optional[typing.Sequence[str]]
+            The origins a hosted page may send a customer back to, 20 at most, in place of the whole list. Each is an origin as browsers write it (`https://app.example.com`).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -145,7 +150,7 @@ class AccountClient:
         Returns
         -------
         Partner
-            Partner
+            A partner account, as its people and its keys read it.
 
         Examples
         --------
@@ -155,7 +160,10 @@ class AccountClient:
             workspace="YOUR_WORKSPACE",
             token="YOUR_TOKEN",
         )
-        client.partner.account.update()
+        client.partner.account.update(
+            accent_color="#1D4ED8",
+            return_origins=["https://app.example.com"],
+        )
         """
         _response = self._raw_client.update(
             accent_color=accent_color,
@@ -208,12 +216,16 @@ class AccountClient:
         Parameters
         ----------
         name : str
+            The key's name, from 1 to 80 characters.
 
         permissions : typing.Sequence[Permission]
+            What the key may do in each workspace the partner owns. Members, invitations, API keys and billing changes are refused (422).
 
         scopes : typing.Sequence[PartnerScope]
+            What the key may do with those workspaces themselves.
 
         expires_in_days : typing.Optional[int]
+            How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -221,7 +233,7 @@ class AccountClient:
         Returns
         -------
         CreatedPartnerKey
-            CreatedPartnerKey
+            A new partner key, with its secret, which is shown this once.
 
         Examples
         --------
@@ -232,9 +244,10 @@ class AccountClient:
             token="YOUR_TOKEN",
         )
         client.partner.account.create_key(
-            name="name",
-            permissions=["activity:read"],
-            scopes=["workspaces:read"],
+            expires_in_days=365,
+            name="Production backend",
+            permissions=["channel:read", "post:create", "post:schedule"],
+            scopes=["workspaces:read", "workspaces:write"],
         )
         """
         _response = self._raw_client.create_key(
@@ -253,6 +266,7 @@ class AccountClient:
         Parameters
         ----------
         partner_key_id : str
+            The key's id, as `partner.account.listKeys` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -289,8 +303,10 @@ class AccountClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -298,7 +314,7 @@ class AccountClient:
         Returns
         -------
         PartnerHealth
-            PartnerHealth
+            A page of a partner's customers, each with what needs attention.
 
         Examples
         --------
@@ -328,12 +344,16 @@ class AccountClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         external_id : typing.Optional[str]
+            Only the workspace with this external id, exactly.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         name : typing.Optional[str]
+            Only the workspaces whose name holds this text, whatever its case.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -341,7 +361,7 @@ class AccountClient:
         Returns
         -------
         CustomerWorkspacePage
-            CustomerWorkspacePage
+            A page of the workspaces a partner owns, newest first.
 
         Examples
         --------
@@ -386,7 +406,7 @@ class AsyncAccountClient:
         Returns
         -------
         PartnerStanding
-            PartnerStanding
+            What a workspace's people read of its partner account: the account and what it holds, if it has one, and whether they may open one themselves.
 
         Examples
         --------
@@ -416,6 +436,7 @@ class AsyncAccountClient:
         Parameters
         ----------
         name : str
+            The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -423,7 +444,7 @@ class AsyncAccountClient:
         Returns
         -------
         Partner
-            Partner
+            A partner account, as its people and its keys read it.
 
         Examples
         --------
@@ -439,7 +460,7 @@ class AsyncAccountClient:
 
         async def main() -> None:
             await client.partner.account.open(
-                name="name",
+                name="Brightloop",
             )
 
 
@@ -497,12 +518,16 @@ class AsyncAccountClient:
         Parameters
         ----------
         accent_color : typing.Optional[str]
+            The accent colour, as `#RRGGBB`, with at least 3:1 contrast against white and against `#FAFAF9`. Null removes it.
 
         logo_url : typing.Optional[str]
+            The logo's HTTPS address, 2048 characters at most, shown from there on the hosted pages. Null removes it.
 
         name : typing.Optional[str]
+            The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
 
         return_origins : typing.Optional[typing.Sequence[str]]
+            The origins a hosted page may send a customer back to, 20 at most, in place of the whole list. Each is an origin as browsers write it (`https://app.example.com`).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -510,7 +535,7 @@ class AsyncAccountClient:
         Returns
         -------
         Partner
-            Partner
+            A partner account, as its people and its keys read it.
 
         Examples
         --------
@@ -525,7 +550,10 @@ class AsyncAccountClient:
 
 
         async def main() -> None:
-            await client.partner.account.update()
+            await client.partner.account.update(
+                accent_color="#1D4ED8",
+                return_origins=["https://app.example.com"],
+            )
 
 
         asyncio.run(main())
@@ -589,12 +617,16 @@ class AsyncAccountClient:
         Parameters
         ----------
         name : str
+            The key's name, from 1 to 80 characters.
 
         permissions : typing.Sequence[Permission]
+            What the key may do in each workspace the partner owns. Members, invitations, API keys and billing changes are refused (422).
 
         scopes : typing.Sequence[PartnerScope]
+            What the key may do with those workspaces themselves.
 
         expires_in_days : typing.Optional[int]
+            How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -602,7 +634,7 @@ class AsyncAccountClient:
         Returns
         -------
         CreatedPartnerKey
-            CreatedPartnerKey
+            A new partner key, with its secret, which is shown this once.
 
         Examples
         --------
@@ -618,9 +650,10 @@ class AsyncAccountClient:
 
         async def main() -> None:
             await client.partner.account.create_key(
-                name="name",
-                permissions=["activity:read"],
-                scopes=["workspaces:read"],
+                expires_in_days=365,
+                name="Production backend",
+                permissions=["channel:read", "post:create", "post:schedule"],
+                scopes=["workspaces:read", "workspaces:write"],
             )
 
 
@@ -642,6 +675,7 @@ class AsyncAccountClient:
         Parameters
         ----------
         partner_key_id : str
+            The key's id, as `partner.account.listKeys` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -686,8 +720,10 @@ class AsyncAccountClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -695,7 +731,7 @@ class AsyncAccountClient:
         Returns
         -------
         PartnerHealth
-            PartnerHealth
+            A page of a partner's customers, each with what needs attention.
 
         Examples
         --------
@@ -733,12 +769,16 @@ class AsyncAccountClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         external_id : typing.Optional[str]
+            Only the workspace with this external id, exactly.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         name : typing.Optional[str]
+            Only the workspaces whose name holds this text, whatever its case.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -746,7 +786,7 @@ class AsyncAccountClient:
         Returns
         -------
         CustomerWorkspacePage
-            CustomerWorkspacePage
+            A page of the workspaces a partner owns, newest first.
 
         Examples
         --------

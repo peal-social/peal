@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A short address a post went out with on one channel, and how many visits it had over the period. The count is
+    # approximate: automated readers are left out by their names, and nothing about the visitors is kept.
     class ShortLink < Internal::Types::Model
       field :channel_id, -> { String }, optional: false, nullable: false, api_name: "channelId"
 

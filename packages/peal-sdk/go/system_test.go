@@ -7,6 +7,7 @@ import (
 	assert "github.com/stretchr/testify/assert"
 	require "github.com/stretchr/testify/require"
 	testing "testing"
+	time "time"
 )
 
 func TestSettersAPIChangelog(t *testing.T) {
@@ -109,7 +110,7 @@ func TestSettersAPIChangelogEntry(t *testing.T) {
 
 	t.Run("SetDate", func(t *testing.T) {
 		obj := &APIChangelogEntry{}
-		var fernTestValueDate string
+		var fernTestValueDate time.Time
 		obj.SetDate(fernTestValueDate)
 		assert.Equal(t, fernTestValueDate, obj.Date)
 		assert.NotNil(t, obj.explicitFields)
@@ -202,7 +203,7 @@ func TestGettersAPIChangelogEntry(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &APIChangelogEntry{}
-		var expected string
+		var expected time.Time
 		obj.Date = expected
 
 		// Act & Assert
@@ -379,7 +380,7 @@ func TestSettersMarkExplicitAPIChangelogEntry(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &APIChangelogEntry{}
-		var fernTestValueDate string
+		var fernTestValueDate time.Time
 
 		// Act
 		obj.SetDate(fernTestValueDate)

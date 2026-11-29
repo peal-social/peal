@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What a plan allows a workspace, limit by limit.
     class PlanAllowances < Internal::Types::Model
       field :assistant_requests, -> { Integer }, optional: false, nullable: true, api_name: "assistantRequests"
 

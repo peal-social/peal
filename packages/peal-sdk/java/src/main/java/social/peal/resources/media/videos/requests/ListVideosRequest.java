@@ -30,6 +30,9 @@ public final class ListVideosRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Only the videos in this status. Left out, all of them.
+     */
     @JsonProperty("status")
     public Optional<VideoGenerationStatus> getStatus() {
         return status;
@@ -77,6 +80,9 @@ public final class ListVideosRequest {
             return this;
         }
 
+        /**
+         * <p>Only the videos in this status. Left out, all of them.</p>
+         */
         @JsonSetter(value = "status", nulls = Nulls.SKIP)
         public Builder status(Optional<VideoGenerationStatus> status) {
             this.status = status;

@@ -3,18 +3,24 @@ import { Schema } from "effect";
 import { errorEnvelope } from "./error-envelope.ts";
 import { ContentViolationSchema } from "./post-content-invalid.ts";
 
-/** Some text variants break the rules of the source's channels. */
 export class RecyclingVariantsInvalid extends Schema.TaggedError<RecyclingVariantsInvalid>()(
   "RecyclingVariantsInvalid",
   {
     ...errorEnvelope,
     variants: Schema.Array(
       Schema.Struct({
-        // The variant's place in the list, from 1.
-        variant: Schema.Int,
-        violations: Schema.Array(ContentViolationSchema),
+        variant: Schema.Int.annotateKey({
+          description: "The variant's place in the list, from 1.",
+        }),
+        violations: Schema.Array(ContentViolationSchema).annotateKey({
+          description:
+            "Every rule the post breaks with this variant, as scheduling it would answer them.",
+        }),
       })
-    ),
+    ).annotateKey({
+      description:
+        "Each text variant that breaks the rules, with its violations.",
+    }),
   },
   {
     description:

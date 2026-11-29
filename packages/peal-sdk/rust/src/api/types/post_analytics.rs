@@ -1,10 +1,13 @@
 pub use crate::prelude::*;
 
+/// What analytics read of a post, channel by channel.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PostAnalytics {
+    /// The post's id.
     #[serde(rename = "postId")]
     #[serde(default)]
     pub post_id: String,
+    /// One entry per channel the post went live on, in the order it did. Empty while the post is not published, or its counts were not read yet.
     #[serde(default)]
     pub targets: Vec<TargetMetrics>,
 }

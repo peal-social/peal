@@ -129,6 +129,7 @@ class RawCapabilitiesClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -136,7 +137,7 @@ class RawCapabilitiesClient:
         Returns
         -------
         HttpResponse[ChannelCapabilities]
-            ChannelCapabilities
+            What a post on one channel may hold: its platform's rules, and what its account narrows in them.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/channels/{encode_path_param(channel_id)}/capabilities",
@@ -326,6 +327,7 @@ class AsyncRawCapabilitiesClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -333,7 +335,7 @@ class AsyncRawCapabilitiesClient:
         Returns
         -------
         AsyncHttpResponse[ChannelCapabilities]
-            ChannelCapabilities
+            What a post on one channel may hold: its platform's rules, and what its account narrows in them.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/channels/{encode_path_param(channel_id)}/capabilities",

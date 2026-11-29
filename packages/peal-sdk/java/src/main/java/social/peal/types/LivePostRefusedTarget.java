@@ -31,11 +31,17 @@ public final class LivePostRefusedTarget {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Why it could not be unpublished there.
+     */
     @JsonProperty("reason")
     public LivePostRefusal getReason() {
         return reason;
     }
 
+    /**
+     * @return The id of the post's target on that channel.
+     */
     @JsonProperty("targetId")
     public String getTargetId() {
         return targetId;
@@ -71,12 +77,18 @@ public final class LivePostRefusedTarget {
     }
 
     public interface ReasonStage {
+        /**
+         * <p>Why it could not be unpublished there.</p>
+         */
         TargetIdStage reason(@NotNull LivePostRefusal reason);
 
         Builder from(LivePostRefusedTarget other);
     }
 
     public interface TargetIdStage {
+        /**
+         * <p>The id of the post's target on that channel.</p>
+         */
         _FinalStage targetId(@NotNull String targetId);
     }
 
@@ -105,6 +117,10 @@ public final class LivePostRefusedTarget {
             return this;
         }
 
+        /**
+         * <p>Why it could not be unpublished there.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reason")
         public TargetIdStage reason(@NotNull LivePostRefusal reason) {
@@ -112,6 +128,10 @@ public final class LivePostRefusedTarget {
             return this;
         }
 
+        /**
+         * <p>The id of the post's target on that channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("targetId")
         public _FinalStage targetId(@NotNull String targetId) {

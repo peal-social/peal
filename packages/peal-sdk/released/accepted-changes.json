@@ -378,5 +378,473 @@
     "change": "Every endpoint that takes an API key, a partner key or an OAuth access token answers 401 Unauthenticated to a request whose token is refused (never issued, revoked, expired, a token that does not verify, or any token in the DPoP scheme, which the API never took), even when the request also carries a valid session cookie, which it acted as before",
     "kind": "behaviour",
     "reason": "A request with both credentials ran as the person signed in to the web app once its bearer token stopped working, so a restricted key (read only, one workspace) gained the person's whole role instead of being refused. Peal's own clients never send both: the web app sends its cookie alone, the command line and the SDKs a bearer token alone. A request carries both when a browser that holds a session sends a token itself, or when a proxy in front of Peal adds its own Authorization: Bearer header, such as an identity proxy that passes the person's ID token upstream: the web app forwards that header to the API with the cookie. Such a proxy used to have its token ignored, and now gets a 401 on every API call: it must remove the header before the request reaches Peal, as the self-hosting docs say. A valid bearer token still acts as itself, a request with a cookie and no token is unchanged, and an Authorization header that carries no token (empty, a scheme with no token after it, or a proxy's Basic, Negotiate, NTLM or Digest sign-in) still leaves the cookie to decide."
+  },
+  {
+    "change": "apiKeys.revoke: path parameter apiKeyId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "channels.reconnect: path parameter channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "channels.disconnect: path parameter channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "posts.list: query parameter from was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "posts.list: query parameter to was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "posts.get: path parameter postId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "posts.update: path parameter postId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "posts.attempts: path parameter postId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "posts.schedule: path parameter postId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "posts.reschedule: path parameter postId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "posts.unschedule: path parameter postId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "posts.repost: path parameter postId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "posts.repost: path parameter targetId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "posts.confirm: path parameter postId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "posts.confirm: path parameter targetId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "posts.cancel: path parameter postId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "media.get: path parameter mediaId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "media.delete: path parameter mediaId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "media.describe: path parameter mediaId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "media.complete: path parameter mediaId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "media.usage: path parameter mediaId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "invitations.revoke: path parameter invitationId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "analytics.post: path parameter postId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "tiktok.creator: path parameter channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ApiKey.createdAt was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "ApiKey.expiresAt (string) was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "ApiKey.id was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "AssistantQuotaExceededEncoded.resetsAt was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "AssistantStatus.resetsAt was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "Authorization.authorizationUrl was string, and is string (uri)",
+    "reason": "The document now says the string is a URI, as it always was: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "BillingSubscription.currentPeriodEnd (string) was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "CalendarDay was string, and is string (date)",
+    "reason": "The document now says the string is a date, the YYYY-MM-DD day it always was: nothing changes on the wire. .NET types it as DateOnly, Rust as chrono::NaiveDate and Python as date; the other SDKs keep a string. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "Channel.id was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "Channel.tokenExpiresAt (string) was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "ChannelMetrics.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ChannelOptions.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ConnectOutcomeChoose.expiresAt was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "ContentViolationAltTextTooLong.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationAltTextTooLong.mediaId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationAspectRatioUnsupported.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationAspectRatioUnsupported.mediaId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationEmpty.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationForbiddenCharacters.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationMediaRequired.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationMediaTooLarge.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationMediaTooLarge.mediaId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationMediaTooSmall.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationMediaTooSmall.mediaId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationMediaTypeUnsupported.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationMediaTypeUnsupported.mediaId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationMixedMedia.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationOptionInvalid.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationOptionMissing.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationOptionTooLong.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationOptionsForOtherPlatform.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationOptionsWithoutChannel.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationOverrideWithoutChannel.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationSideOutOfRange.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationSideOutOfRange.mediaId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationTextTooLong.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationTooManyHashtags.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationTooManyLinks.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationTooManyMedia.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationTooManyMentions.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationTooManyPixels.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationTooManyPixels.mediaId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationTooManyVideos.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationVideoTooLong.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationVideoTooLong.mediaId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationVideoTooShort.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "ContentViolationVideoTooShort.mediaId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "Invitation.createdAt was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "Invitation.email was string, and is string (email)",
+    "reason": "The document now says the string is an email address, as it always was: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "Invitation.expiresAt was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "Invitation.id was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "Invitation.inviterId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "Media.createdAt was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "Media.id was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "Media.updatedAt was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "Media.url (string) was string, and is string (uri)",
+    "reason": "The document now says the string is a URI, as it always was: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "MediaAttachment.mediaId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "MediaInUseEncoded.postIds[] was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "MediaUsage.drafts[] was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "MediaUsage.scheduled[] was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "MetricsSnapshot.collectedAt was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "PeriodUsage.resetsAt was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "Post.authorId (string) was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "Post.id was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "PostAnalytics.postId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "PostDraft.channelIds[] was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "PostSchedule.at was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "PostTarget.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "PostTarget.id was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "PostTarget.publishedAt (string) was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "PublicationAttempt.finishedAt was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "PublicationAttempt.retryAt (string) was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "PublicationAttempt.startedAt was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "PublicationAttempt.targetId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "SchedulePost.at was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "SchedulePost.channelIds[] was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "SignedRequest.url was string, and is string (uri)",
+    "reason": "The document now says the string is a URI, as it always was: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "TargetMetrics.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "TargetMetrics.lastCollectedAt (string) was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "TargetMetrics.permalink (string) was string, and is string (uri)",
+    "reason": "The document now says the string is a URI, as it always was: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "TargetMetrics.publishedAt was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "TargetMetrics.targetId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "TextOverride.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "TopPost.channelId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "TopPost.permalink (string) was string, and is string (uri)",
+    "reason": "The document now says the string is a URI, as it always was: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "TopPost.postId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "TopPost.publishedAt was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "TopPost.targetId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "UploadTargetMultipart.expiresAt was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "UploadTargetSingle.expiresAt was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "WorkspaceMember.email was string, and is string (email)",
+    "reason": "The document now says the string is an email address, as it always was: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
+  },
+  {
+    "change": "WorkspaceMember.joinedAt was string, and is string (date-time)",
+    "reason": "The document now says the string is a date-time, the ISO 8601 instant in UTC it always was: nothing changes on the wire. The typed SDKs read the format and type the field as a date (Go time.Time, Java OffsetDateTime, .NET DateTime, PHP DateTime, Python datetime, Rust chrono::DateTime<FixedOffset>); Node.js and Ruby keep a string. Code that handled the value as a string changes its type. The SDKs are 0.x: this ships in their next minor release."
+  },
+  {
+    "change": "WorkspaceMember.userId was string, and is string (uuid)",
+    "reason": "The document now says the string is a UUID, as Peal's ids always are: nothing changes on the wire, and every SDK keeps a string. Only the document's format is new."
   }
 ]

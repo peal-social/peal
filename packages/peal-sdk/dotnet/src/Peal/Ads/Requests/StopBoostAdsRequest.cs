@@ -6,6 +6,9 @@ namespace Peal;
 [Serializable]
 public record StopBoostAdsRequest
 {
+    /// <summary>
+    /// The boost's id, as `listBoosts` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string BoostId { get; set; }
 

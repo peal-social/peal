@@ -27,6 +27,9 @@ public final class AccountRestrictionVideoDuration {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The longest video the account may post, in milliseconds.
+     */
     @JsonProperty("maximumMs")
     public int getMaximumMs() {
         return maximumMs;
@@ -62,6 +65,9 @@ public final class AccountRestrictionVideoDuration {
     }
 
     public interface MaximumMsStage {
+        /**
+         * <p>The longest video the account may post, in milliseconds.</p>
+         */
         _FinalStage maximumMs(int maximumMs);
 
         Builder from(AccountRestrictionVideoDuration other);
@@ -89,6 +95,10 @@ public final class AccountRestrictionVideoDuration {
             return this;
         }
 
+        /**
+         * <p>The longest video the account may post, in milliseconds.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maximumMs")
         public _FinalStage maximumMs(int maximumMs) {

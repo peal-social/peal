@@ -2,14 +2,26 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A period's usage, added up.
+ */
 export interface UsageTotals {
+    /** The days' `assistantImages` added up. */
     assistantImages: number;
+    /** The days' `billableAccounts` added up: the account-days per-account pricing bills over the period. Null when no day has them. */
     billableAccountDays: number | null;
+    /** The period's posts, by platform. */
     byPlatform: Peal.PlatformPosts[];
+    /** The days' `channels` added up, the days without a snapshot left out. */
     channelDays: number;
+    /** How many days `channelDays` counts. */
     daysCounted: number;
+    /** The managed ads counted active over the period, on a server that bills (0 elsewhere): each ad counts once in a calendar month, on the day a sync first saw it delivering or in review. */
     managedAds: number;
+    /** The posts of each calendar month (UTC) the period touches, whole, on each platform that bills the server per post. */
     meteredPosts: Peal.MeteredPosts[];
+    /** The days' `outboundMessages` added up. */
     outboundMessages: number;
+    /** The days' `publishedPosts` added up. */
     publishedPosts: number;
 }

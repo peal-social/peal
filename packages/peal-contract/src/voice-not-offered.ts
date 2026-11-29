@@ -2,10 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * A voice was named for a provider that takes none from Peal: its model
- * speaks with its own.
- */
 export class VoiceNotOffered extends Schema.TaggedError<VoiceNotOffered>()(
   "VoiceNotOffered",
   { ...errorEnvelope },

@@ -30,11 +30,17 @@ public final class PollCapabilitiesDurationMinutes {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The longest a poll stays open, in minutes.
+     */
     @JsonProperty("maximum")
     public int getMaximum() {
         return maximum;
     }
 
+    /**
+     * @return The shortest a poll stays open, in minutes.
+     */
     @JsonProperty("minimum")
     public int getMinimum() {
         return minimum;
@@ -70,12 +76,18 @@ public final class PollCapabilitiesDurationMinutes {
     }
 
     public interface MaximumStage {
+        /**
+         * <p>The longest a poll stays open, in minutes.</p>
+         */
         MinimumStage maximum(int maximum);
 
         Builder from(PollCapabilitiesDurationMinutes other);
     }
 
     public interface MinimumStage {
+        /**
+         * <p>The shortest a poll stays open, in minutes.</p>
+         */
         _FinalStage minimum(int minimum);
     }
 
@@ -104,6 +116,10 @@ public final class PollCapabilitiesDurationMinutes {
             return this;
         }
 
+        /**
+         * <p>The longest a poll stays open, in minutes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maximum")
         public MinimumStage maximum(int maximum) {
@@ -111,6 +127,10 @@ public final class PollCapabilitiesDurationMinutes {
             return this;
         }
 
+        /**
+         * <p>The shortest a poll stays open, in minutes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("minimum")
         public _FinalStage minimum(int minimum) {

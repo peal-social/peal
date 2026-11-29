@@ -1,27 +1,37 @@
 pub use crate::prelude::*;
 
+/// Every price, band, allowance and default of per-account pricing. Prices are cents excluding tax, billed monthly for the month past; every allowance is per billing account, across the workspaces it pays for.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct RateCard {
+    /// API requests a minute, per key and per application. With a payment method, the server's setting decides.
     #[serde(rename = "apiRequestsPerMinute")]
     #[serde(default)]
     pub api_requests_per_minute: RateCardApiRequestsPerMinute,
+    /// How the writing assistant's prices are made: its cost, plus a margin.
     #[serde(default)]
     pub assistant: RateCardAssistant,
+    /// An account-day costs this fraction of an account's monthly rate.
     #[serde(rename = "daysPerMonth")]
     #[serde(default)]
     pub days_per_month: i64,
+    /// The VAT rate, in percent, of the amount pages show beside the price: France's.
     #[serde(rename = "displayVatRate")]
     #[serde(default)]
     pub display_vat_rate: i64,
+    /// Each meter's allowances and ceiling.
     #[serde(default)]
     pub meters: RateCardMeters,
+    /// The prices, by currency: US dollars only.
     #[serde(default)]
     pub prices: RateCardPrices,
+    /// Media stored across the billing account, in decimal bytes (fair use).
     #[serde(default)]
     pub storage: RateCardStorage,
+    /// The most accounts a billing account connects until it paid an invoice.
     #[serde(rename = "unverifiedCeiling")]
     #[serde(default)]
     pub unverified_ceiling: i64,
+    /// X's API, which X bills per call and Peal passes through at X's rates.
     #[serde(default)]
     pub x: RateCardX,
 }

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a meter refused. `paymentMethodRequired`: the billing account has no payment method and used what its month includes without one (none at all of the writing assistant on the server's models). `ceilingReached`: it pays, and the units would pass the monthly ceiling it set (the writing assistant's, and X's). `spendCapReached`: it pays but has paid no invoice yet, and what its meters billed and is unpaid would pass the cap until then, whatever its ceilings. `planAllowance`: its legacy plan includes no more (per-account pricing bills past the allowance). `paymentFailed`: its payment is failing, so nothing past the allowance until it goes through. `notEnabled`: the meter is not turned on for it.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AllowanceReason {

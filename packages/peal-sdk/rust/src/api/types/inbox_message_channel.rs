@@ -1,13 +1,18 @@
 pub use crate::prelude::*;
 
+/// A channel whose direct messages its workspace turned on.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct InboxMessageChannel {
+    /// The channel's id.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// When a member turned the channel's direct messages on, in UTC (ISO 8601).
     #[serde(rename = "enabledAt")]
     #[serde(default)]
-    pub enabled_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub enabled_at: DateTime<FixedOffset>,
+    /// The user id of the member who turned them on. Null once their account is closed.
     #[serde(rename = "enabledBy")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enabled_by: Option<String>,
@@ -23,7 +28,7 @@ impl InboxMessageChannel {
 #[non_exhaustive]
 pub struct InboxMessageChannelBuilder {
     channel_id: Option<String>,
-    enabled_at: Option<String>,
+    enabled_at: Option<DateTime<FixedOffset>>,
     enabled_by: Option<String>,
 }
 
@@ -33,8 +38,8 @@ impl InboxMessageChannelBuilder {
         self
     }
 
-    pub fn enabled_at(mut self, value: impl Into<String>) -> Self {
-        self.enabled_at = Some(value.into());
+    pub fn enabled_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.enabled_at = Some(value);
         self
     }
 

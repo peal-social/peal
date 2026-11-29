@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// The days a report covers, both included.
+/// </summary>
 [Serializable]
 public record UsagePeriod : IJsonOnDeserialized
 {
@@ -11,11 +14,17 @@ public record UsagePeriod : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The first day, in UTC.
+    /// </summary>
     [JsonPropertyName("from")]
-    public required string From { get; set; }
+    public required DateOnly From { get; set; }
 
+    /// <summary>
+    /// The last day, in UTC.
+    /// </summary>
     [JsonPropertyName("to")]
-    public required string To { get; set; }
+    public required DateOnly To { get; set; }
 
     [JsonIgnore]
     public ReadOnlyAdditionalProperties AdditionalProperties { get; private set; } = new();

@@ -49,10 +49,10 @@ public class GetAbilitiesTest : BaseMockServerTest
     {
         const string mockResponse = """
             {
-              "delete": "available",
-              "hide": "available",
+              "delete": "unsupported",
+              "hide": "unsupported",
               "like": "available",
-              "privateReply": "available",
+              "privateReply": "unsupported",
               "read": "available",
               "reply": "available",
               "withdraw": "available"

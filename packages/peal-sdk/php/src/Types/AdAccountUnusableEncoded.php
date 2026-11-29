@@ -5,28 +5,31 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * The ad account cannot take a boost now. `status`: its network does not let it run ads (disabled, unpaid, in review, closed). `reconnectNeeded`: the network refused its sign-in, whose person signs in again. `permission`: its sign-in did not allow making and running ads.
+ */
 class AdAccountUnusableEncoded extends JsonSerializableType
 {
     /**
-     * @var ?string $code
+     * @var ?string $code The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
      */
     #[JsonProperty('code')]
     public ?string $code;
 
     /**
-     * @var ?string $message
+     * @var ?string $message One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
      */
     #[JsonProperty('message')]
     public ?string $message;
 
     /**
-     * @var ?string $requestId
+     * @var ?string $requestId The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
      */
     #[JsonProperty('requestId')]
     public ?string $requestId;
 
     /**
-     * @var value-of<AdAccountUnusableEncodedReason> $reason
+     * @var value-of<AdAccountUnusableEncodedReason> $reason Why the account cannot take a boost. `status`: its network does not let it run ads. `reconnectNeeded`: the person who connected it signs in again. `permission`: its sign-in did not allow making and running ads.
      */
     #[JsonProperty('reason')]
     public string $reason;

@@ -2,10 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * The change the agent asked to make no longer waits for an answer: it was
- * answered already, or the chat moved on since.
- */
 export class AgentApprovalNotPending extends Schema.TaggedError<AgentApprovalNotPending>()(
   "AgentApprovalNotPending",
   { ...errorEnvelope },

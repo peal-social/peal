@@ -97,6 +97,9 @@ public final class Post {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the user who created it. Null when an API key did.
+     */
     @JsonIgnore
     public Optional<String> getAuthorId() {
         if (authorId == null) {
@@ -105,11 +108,17 @@ public final class Post {
         return authorId;
     }
 
+    /**
+     * @return What it says.
+     */
     @JsonProperty("content")
     public PostContent getContent() {
         return content;
     }
 
+    /**
+     * @return How it was created. Null on a post from before Peal kept this.
+     */
     @JsonIgnore
     public Optional<PostOrigin> getCreatedVia() {
         if (createdVia == null) {
@@ -118,11 +127,17 @@ public final class Post {
         return createdVia;
     }
 
+    /**
+     * @return The post's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return Its place among the posts of the recycling rule that made it, the source post being the first. Null unless a recycling rule made it.
+     */
     @JsonIgnore
     public Optional<Integer> getOccurrence() {
         if (occurrence == null) {
@@ -131,6 +146,9 @@ public final class Post {
         return occurrence;
     }
 
+    /**
+     * @return How it ended. Null until its status is <code>finished</code>.
+     */
     @JsonIgnore
     public Optional<PostOutcome> getOutcome() {
         if (outcome == null) {
@@ -139,6 +157,9 @@ public final class Post {
         return outcome;
     }
 
+    /**
+     * @return The id of the queue that gave it its time. Null for a time chosen by hand, and once that queue is deleted. A post moved by hand keeps it, and holds the queue's slot only while it is on that slot's instant.
+     */
     @JsonIgnore
     public Optional<String> getQueueId() {
         if (queueId == null) {
@@ -147,6 +168,9 @@ public final class Post {
         return queueId;
     }
 
+    /**
+     * @return The id of the recycling rule that made it. Null for any other post.
+     */
     @JsonIgnore
     public Optional<String> getRecyclingId() {
         if (recyclingId == null) {
@@ -155,6 +179,9 @@ public final class Post {
         return recyclingId;
     }
 
+    /**
+     * @return When it goes out. Null on a draft. A cancelled post keeps the time it had.
+     */
     @JsonIgnore
     public Optional<PostSchedule> getSchedule() {
         if (schedule == null) {
@@ -163,6 +190,9 @@ public final class Post {
         return schedule;
     }
 
+    /**
+     * @return The id of the user who last scheduled or moved it. Null on a draft, when an API key did, or on a post from before Peal kept this.
+     */
     @JsonIgnore
     public Optional<String> getScheduledBy() {
         if (scheduledBy == null) {
@@ -171,6 +201,9 @@ public final class Post {
         return scheduledBy;
     }
 
+    /**
+     * @return How it was last scheduled or moved. Null on a draft, or on a post from before Peal kept this.
+     */
     @JsonIgnore
     public Optional<PostOrigin> getScheduledVia() {
         if (scheduledVia == null) {
@@ -179,26 +212,41 @@ public final class Post {
         return scheduledVia;
     }
 
+    /**
+     * @return Whether its links go out shortened, where the server has short links: as its request said, or else the workspace's default when it was made.
+     */
     @JsonProperty("shortenLinks")
     public boolean getShortenLinks() {
         return shortenLinks;
     }
 
+    /**
+     * @return Where the post is in its life.
+     */
     @JsonProperty("status")
     public PostStatus getStatus() {
         return status;
     }
 
+    /**
+     * @return The ids of the workspace's tags it is filed under, as <code>posts.tags.list</code> answers them.
+     */
     @JsonProperty("tagIds")
     public List<String> getTagIds() {
         return tagIds;
     }
 
+    /**
+     * @return One per channel it goes to, oldest first.
+     */
     @JsonProperty("targets")
     public List<PostTarget> getTargets() {
         return targets;
     }
 
+    /**
+     * @return What the request that made it should know of, on that request's answer only, such as channels of a set it named that are no longer connected, which the post was made without. Left out when there is nothing to say.
+     */
     @JsonProperty("warnings")
     public Optional<List<PostWarning>> getWarnings() {
         return warnings;
@@ -319,20 +367,32 @@ public final class Post {
     }
 
     public interface ContentStage {
+        /**
+         * <p>What it says.</p>
+         */
         IdStage content(@NotNull PostContent content);
 
         Builder from(Post other);
     }
 
     public interface IdStage {
+        /**
+         * <p>The post's id.</p>
+         */
         ShortenLinksStage id(@NotNull String id);
     }
 
     public interface ShortenLinksStage {
+        /**
+         * <p>Whether its links go out shortened, where the server has short links: as its request said, or else the workspace's default when it was made.</p>
+         */
         StatusStage shortenLinks(boolean shortenLinks);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Where the post is in its life.</p>
+         */
         _FinalStage status(@NotNull PostStatus status);
     }
 
@@ -343,72 +403,108 @@ public final class Post {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The id of the user who created it. Null when an API key did.</p>
+         */
         _FinalStage authorId(Optional<String> authorId);
 
         _FinalStage authorId(String authorId);
 
         _FinalStage authorId(Nullable<String> authorId);
 
+        /**
+         * <p>How it was created. Null on a post from before Peal kept this.</p>
+         */
         _FinalStage createdVia(Optional<PostOrigin> createdVia);
 
         _FinalStage createdVia(PostOrigin createdVia);
 
         _FinalStage createdVia(Nullable<PostOrigin> createdVia);
 
+        /**
+         * <p>Its place among the posts of the recycling rule that made it, the source post being the first. Null unless a recycling rule made it.</p>
+         */
         _FinalStage occurrence(Optional<Integer> occurrence);
 
         _FinalStage occurrence(Integer occurrence);
 
         _FinalStage occurrence(Nullable<Integer> occurrence);
 
+        /**
+         * <p>How it ended. Null until its status is <code>finished</code>.</p>
+         */
         _FinalStage outcome(Optional<PostOutcome> outcome);
 
         _FinalStage outcome(PostOutcome outcome);
 
         _FinalStage outcome(Nullable<PostOutcome> outcome);
 
+        /**
+         * <p>The id of the queue that gave it its time. Null for a time chosen by hand, and once that queue is deleted. A post moved by hand keeps it, and holds the queue's slot only while it is on that slot's instant.</p>
+         */
         _FinalStage queueId(Optional<String> queueId);
 
         _FinalStage queueId(String queueId);
 
         _FinalStage queueId(Nullable<String> queueId);
 
+        /**
+         * <p>The id of the recycling rule that made it. Null for any other post.</p>
+         */
         _FinalStage recyclingId(Optional<String> recyclingId);
 
         _FinalStage recyclingId(String recyclingId);
 
         _FinalStage recyclingId(Nullable<String> recyclingId);
 
+        /**
+         * <p>When it goes out. Null on a draft. A cancelled post keeps the time it had.</p>
+         */
         _FinalStage schedule(Optional<PostSchedule> schedule);
 
         _FinalStage schedule(PostSchedule schedule);
 
         _FinalStage schedule(Nullable<PostSchedule> schedule);
 
+        /**
+         * <p>The id of the user who last scheduled or moved it. Null on a draft, when an API key did, or on a post from before Peal kept this.</p>
+         */
         _FinalStage scheduledBy(Optional<String> scheduledBy);
 
         _FinalStage scheduledBy(String scheduledBy);
 
         _FinalStage scheduledBy(Nullable<String> scheduledBy);
 
+        /**
+         * <p>How it was last scheduled or moved. Null on a draft, or on a post from before Peal kept this.</p>
+         */
         _FinalStage scheduledVia(Optional<PostOrigin> scheduledVia);
 
         _FinalStage scheduledVia(PostOrigin scheduledVia);
 
         _FinalStage scheduledVia(Nullable<PostOrigin> scheduledVia);
 
+        /**
+         * <p>The ids of the workspace's tags it is filed under, as <code>posts.tags.list</code> answers them.</p>
+         */
         _FinalStage tagIds(List<String> tagIds);
 
         _FinalStage addTagIds(String tagIds);
 
         _FinalStage addAllTagIds(List<String> tagIds);
 
+        /**
+         * <p>One per channel it goes to, oldest first.</p>
+         */
         _FinalStage targets(List<PostTarget> targets);
 
         _FinalStage addTargets(PostTarget targets);
 
         _FinalStage addAllTargets(List<PostTarget> targets);
 
+        /**
+         * <p>What the request that made it should know of, on that request's answer only, such as channels of a set it named that are no longer connected, which the post was made without. Left out when there is nothing to say.</p>
+         */
         _FinalStage warnings(Optional<List<PostWarning>> warnings);
 
         _FinalStage warnings(List<PostWarning> warnings);
@@ -473,6 +569,10 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>What it says.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("content")
         public IdStage content(@NotNull PostContent content) {
@@ -480,6 +580,10 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>The post's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public ShortenLinksStage id(@NotNull String id) {
@@ -487,6 +591,10 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>Whether its links go out shortened, where the server has short links: as its request said, or else the workspace's default when it was made.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("shortenLinks")
         public StatusStage shortenLinks(boolean shortenLinks) {
@@ -494,6 +602,10 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>Where the post is in its life.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public _FinalStage status(@NotNull PostStatus status) {
@@ -501,12 +613,19 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>What the request that made it should know of, on that request's answer only, such as channels of a set it named that are no longer connected, which the post was made without. Left out when there is nothing to say.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage warnings(List<PostWarning> warnings) {
             this.warnings = Optional.ofNullable(warnings);
             return this;
         }
 
+        /**
+         * <p>What the request that made it should know of, on that request's answer only, such as channels of a set it named that are no longer connected, which the post was made without. Left out when there is nothing to say.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "warnings", nulls = Nulls.SKIP)
         public _FinalStage warnings(Optional<List<PostWarning>> warnings) {
@@ -514,6 +633,10 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>One per channel it goes to, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllTargets(List<PostTarget> targets) {
             if (targets != null) {
@@ -522,12 +645,19 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>One per channel it goes to, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addTargets(PostTarget targets) {
             this.targets.add(targets);
             return this;
         }
 
+        /**
+         * <p>One per channel it goes to, oldest first.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "targets", nulls = Nulls.SKIP)
         public _FinalStage targets(List<PostTarget> targets) {
@@ -538,6 +668,10 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>The ids of the workspace's tags it is filed under, as <code>posts.tags.list</code> answers them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllTagIds(List<String> tagIds) {
             if (tagIds != null) {
@@ -546,12 +680,19 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>The ids of the workspace's tags it is filed under, as <code>posts.tags.list</code> answers them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addTagIds(String tagIds) {
             this.tagIds.add(tagIds);
             return this;
         }
 
+        /**
+         * <p>The ids of the workspace's tags it is filed under, as <code>posts.tags.list</code> answers them.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "tagIds", nulls = Nulls.SKIP)
         public _FinalStage tagIds(List<String> tagIds) {
@@ -562,6 +703,10 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>How it was last scheduled or moved. Null on a draft, or on a post from before Peal kept this.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage scheduledVia(Nullable<PostOrigin> scheduledVia) {
             if (scheduledVia.isNull()) {
@@ -574,12 +719,19 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>How it was last scheduled or moved. Null on a draft, or on a post from before Peal kept this.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage scheduledVia(PostOrigin scheduledVia) {
             this.scheduledVia = Optional.ofNullable(scheduledVia);
             return this;
         }
 
+        /**
+         * <p>How it was last scheduled or moved. Null on a draft, or on a post from before Peal kept this.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "scheduledVia", nulls = Nulls.SKIP)
         public _FinalStage scheduledVia(Optional<PostOrigin> scheduledVia) {
@@ -587,6 +739,10 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>The id of the user who last scheduled or moved it. Null on a draft, when an API key did, or on a post from before Peal kept this.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage scheduledBy(Nullable<String> scheduledBy) {
             if (scheduledBy.isNull()) {
@@ -599,12 +755,19 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>The id of the user who last scheduled or moved it. Null on a draft, when an API key did, or on a post from before Peal kept this.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage scheduledBy(String scheduledBy) {
             this.scheduledBy = Optional.ofNullable(scheduledBy);
             return this;
         }
 
+        /**
+         * <p>The id of the user who last scheduled or moved it. Null on a draft, when an API key did, or on a post from before Peal kept this.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "scheduledBy", nulls = Nulls.SKIP)
         public _FinalStage scheduledBy(Optional<String> scheduledBy) {
@@ -612,6 +775,10 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>When it goes out. Null on a draft. A cancelled post keeps the time it had.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage schedule(Nullable<PostSchedule> schedule) {
             if (schedule.isNull()) {
@@ -624,12 +791,19 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>When it goes out. Null on a draft. A cancelled post keeps the time it had.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage schedule(PostSchedule schedule) {
             this.schedule = Optional.ofNullable(schedule);
             return this;
         }
 
+        /**
+         * <p>When it goes out. Null on a draft. A cancelled post keeps the time it had.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "schedule", nulls = Nulls.SKIP)
         public _FinalStage schedule(Optional<PostSchedule> schedule) {
@@ -637,6 +811,10 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>The id of the recycling rule that made it. Null for any other post.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage recyclingId(Nullable<String> recyclingId) {
             if (recyclingId.isNull()) {
@@ -649,12 +827,19 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>The id of the recycling rule that made it. Null for any other post.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage recyclingId(String recyclingId) {
             this.recyclingId = Optional.ofNullable(recyclingId);
             return this;
         }
 
+        /**
+         * <p>The id of the recycling rule that made it. Null for any other post.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "recyclingId", nulls = Nulls.SKIP)
         public _FinalStage recyclingId(Optional<String> recyclingId) {
@@ -662,6 +847,10 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>The id of the queue that gave it its time. Null for a time chosen by hand, and once that queue is deleted. A post moved by hand keeps it, and holds the queue's slot only while it is on that slot's instant.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage queueId(Nullable<String> queueId) {
             if (queueId.isNull()) {
@@ -674,12 +863,19 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>The id of the queue that gave it its time. Null for a time chosen by hand, and once that queue is deleted. A post moved by hand keeps it, and holds the queue's slot only while it is on that slot's instant.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage queueId(String queueId) {
             this.queueId = Optional.ofNullable(queueId);
             return this;
         }
 
+        /**
+         * <p>The id of the queue that gave it its time. Null for a time chosen by hand, and once that queue is deleted. A post moved by hand keeps it, and holds the queue's slot only while it is on that slot's instant.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "queueId", nulls = Nulls.SKIP)
         public _FinalStage queueId(Optional<String> queueId) {
@@ -687,6 +883,10 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>How it ended. Null until its status is <code>finished</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage outcome(Nullable<PostOutcome> outcome) {
             if (outcome.isNull()) {
@@ -699,12 +899,19 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>How it ended. Null until its status is <code>finished</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage outcome(PostOutcome outcome) {
             this.outcome = Optional.ofNullable(outcome);
             return this;
         }
 
+        /**
+         * <p>How it ended. Null until its status is <code>finished</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "outcome", nulls = Nulls.SKIP)
         public _FinalStage outcome(Optional<PostOutcome> outcome) {
@@ -712,6 +919,10 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>Its place among the posts of the recycling rule that made it, the source post being the first. Null unless a recycling rule made it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage occurrence(Nullable<Integer> occurrence) {
             if (occurrence.isNull()) {
@@ -724,12 +935,19 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>Its place among the posts of the recycling rule that made it, the source post being the first. Null unless a recycling rule made it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage occurrence(Integer occurrence) {
             this.occurrence = Optional.ofNullable(occurrence);
             return this;
         }
 
+        /**
+         * <p>Its place among the posts of the recycling rule that made it, the source post being the first. Null unless a recycling rule made it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "occurrence", nulls = Nulls.SKIP)
         public _FinalStage occurrence(Optional<Integer> occurrence) {
@@ -737,6 +955,10 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>How it was created. Null on a post from before Peal kept this.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage createdVia(Nullable<PostOrigin> createdVia) {
             if (createdVia.isNull()) {
@@ -749,12 +971,19 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>How it was created. Null on a post from before Peal kept this.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage createdVia(PostOrigin createdVia) {
             this.createdVia = Optional.ofNullable(createdVia);
             return this;
         }
 
+        /**
+         * <p>How it was created. Null on a post from before Peal kept this.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "createdVia", nulls = Nulls.SKIP)
         public _FinalStage createdVia(Optional<PostOrigin> createdVia) {
@@ -762,6 +991,10 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>The id of the user who created it. Null when an API key did.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage authorId(Nullable<String> authorId) {
             if (authorId.isNull()) {
@@ -774,12 +1007,19 @@ public final class Post {
             return this;
         }
 
+        /**
+         * <p>The id of the user who created it. Null when an API key did.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage authorId(String authorId) {
             this.authorId = Optional.ofNullable(authorId);
             return this;
         }
 
+        /**
+         * <p>The id of the user who created it. Null when an API key did.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "authorId", nulls = Nulls.SKIP)
         public _FinalStage authorId(Optional<String> authorId) {

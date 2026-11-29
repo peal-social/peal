@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A TikTok creator's posting settings, fresh from TikTok, which a client shows before a post as TikTok's content
+    # sharing guidelines ask.
     class TikTokCreator < Internal::Types::Model
       field :avatar_url, -> { String }, optional: false, nullable: true, api_name: "avatarUrl"
 

@@ -42,8 +42,10 @@ class DraftsClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            Where the page starts: the `nextCursor` of the page before. Left out, the first page.
 
         limit : typing.Optional[str]
+            How many drafts to answer, from 1 to 50. 20 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -51,7 +53,7 @@ class DraftsClient:
         Returns
         -------
         DraftPage
-            DraftPage
+            A page of drafts, newest first.
 
         Examples
         --------
@@ -85,20 +87,28 @@ class DraftsClient:
         Parameters
         ----------
         channel_ids : typing.Sequence[str]
+            The ids of the channels it is for so far, as `channels.list` answers them. May be empty.
 
         content : PostContent
+            What it says.
 
         channel_sets : typing.Optional[typing.Sequence[str]]
+            The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
 
         default_signatures : typing.Optional[bool]
+            True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
 
         options : typing.Optional[typing.Sequence[ChannelOptions]]
+            The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options. Left out, none: an update replaces them all.
 
         shorten_links : typing.Optional[bool]
+            True to send its links shortened, where the server has short links (`links.status`): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, a new draft takes the workspace's default (`byDefault`) when it is made, and keeps it; an update keeps the draft's own.
 
         signature_id : typing.Optional[str]
+            The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
 
         tag_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the workspace's tags to file it under, 10 at most, each once. Left out, a new draft has none and an update keeps those the draft has.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -106,19 +116,37 @@ class DraftsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
-        from peal import MediaAttachment, Peal, PostContent, TextOverride
+        from peal import MediaAttachment, Peal, PostContent, PostPart, TextOverride
 
         client = Peal(
             workspace="YOUR_WORKSPACE",
             token="YOUR_TOKEN",
         )
         client.posts.drafts.create(
-            channel_ids=["channelIds"],
+            channel_ids=["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34"],
             content=PostContent(
+                follow_ups=[
+                    PostPart(
+                        delay_seconds=1,
+                        media=[
+                            MediaAttachment(
+                                alt_text="altText",
+                                media_id="mediaId",
+                            )
+                        ],
+                        overrides=[
+                            TextOverride(
+                                channel_id="channelId",
+                                text="text",
+                            )
+                        ],
+                        text="text",
+                    )
+                ],
                 media=[
                     MediaAttachment(
                         alt_text="altText",
@@ -131,7 +159,7 @@ class DraftsClient:
                         text="text",
                     )
                 ],
-                text="text",
+                text="Draft: our opening hours over the holidays.",
             ),
         )
         """
@@ -155,6 +183,7 @@ class DraftsClient:
         Parameters
         ----------
         post_id : str
+            The draft's id, as `posts.drafts.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -207,8 +236,10 @@ class AsyncDraftsClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            Where the page starts: the `nextCursor` of the page before. Left out, the first page.
 
         limit : typing.Optional[str]
+            How many drafts to answer, from 1 to 50. 20 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -216,7 +247,7 @@ class AsyncDraftsClient:
         Returns
         -------
         DraftPage
-            DraftPage
+            A page of drafts, newest first.
 
         Examples
         --------
@@ -258,20 +289,28 @@ class AsyncDraftsClient:
         Parameters
         ----------
         channel_ids : typing.Sequence[str]
+            The ids of the channels it is for so far, as `channels.list` answers them. May be empty.
 
         content : PostContent
+            What it says.
 
         channel_sets : typing.Optional[typing.Sequence[str]]
+            The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
 
         default_signatures : typing.Optional[bool]
+            True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
 
         options : typing.Optional[typing.Sequence[ChannelOptions]]
+            The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options. Left out, none: an update replaces them all.
 
         shorten_links : typing.Optional[bool]
+            True to send its links shortened, where the server has short links (`links.status`): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, a new draft takes the workspace's default (`byDefault`) when it is made, and keeps it; an update keeps the draft's own.
 
         signature_id : typing.Optional[str]
+            The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
 
         tag_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the workspace's tags to file it under, 10 at most, each once. Left out, a new draft has none and an update keeps those the draft has.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -279,13 +318,13 @@ class AsyncDraftsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
         import asyncio
 
-        from peal import AsyncPeal, MediaAttachment, PostContent, TextOverride
+        from peal import AsyncPeal, MediaAttachment, PostContent, PostPart, TextOverride
 
         client = AsyncPeal(
             workspace="YOUR_WORKSPACE",
@@ -295,8 +334,26 @@ class AsyncDraftsClient:
 
         async def main() -> None:
             await client.posts.drafts.create(
-                channel_ids=["channelIds"],
+                channel_ids=["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34"],
                 content=PostContent(
+                    follow_ups=[
+                        PostPart(
+                            delay_seconds=1,
+                            media=[
+                                MediaAttachment(
+                                    alt_text="altText",
+                                    media_id="mediaId",
+                                )
+                            ],
+                            overrides=[
+                                TextOverride(
+                                    channel_id="channelId",
+                                    text="text",
+                                )
+                            ],
+                            text="text",
+                        )
+                    ],
                     media=[
                         MediaAttachment(
                             alt_text="altText",
@@ -309,7 +366,7 @@ class AsyncDraftsClient:
                             text="text",
                         )
                     ],
-                    text="text",
+                    text="Draft: our opening hours over the holidays.",
                 ),
             )
 
@@ -336,6 +393,7 @@ class AsyncDraftsClient:
         Parameters
         ----------
         post_id : str
+            The draft's id, as `posts.drafts.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.

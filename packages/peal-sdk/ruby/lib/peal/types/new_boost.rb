@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A boost as asked for: which published post, on which channel and ad account, for whom, with what budget and over
+    # which days. `quoteBoost` checks one, `createBoost` makes it.
     class NewBoost < Internal::Types::Model
       field :account_id, -> { String }, optional: false, nullable: false, api_name: "accountId"
 

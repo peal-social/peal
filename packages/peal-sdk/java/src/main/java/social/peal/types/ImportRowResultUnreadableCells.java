@@ -30,11 +30,17 @@ public final class ImportRowResultUnreadableCells {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many cells the first line names.
+     */
     @JsonProperty("expected")
     public int getExpected() {
         return expected;
     }
 
+    /**
+     * @return How many cells the row has.
+     */
     @JsonProperty("found")
     public int getFound() {
         return found;
@@ -70,12 +76,18 @@ public final class ImportRowResultUnreadableCells {
     }
 
     public interface ExpectedStage {
+        /**
+         * <p>How many cells the first line names.</p>
+         */
         FoundStage expected(int expected);
 
         Builder from(ImportRowResultUnreadableCells other);
     }
 
     public interface FoundStage {
+        /**
+         * <p>How many cells the row has.</p>
+         */
         _FinalStage found(int found);
     }
 
@@ -104,6 +116,10 @@ public final class ImportRowResultUnreadableCells {
             return this;
         }
 
+        /**
+         * <p>How many cells the first line names.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("expected")
         public FoundStage expected(int expected) {
@@ -111,6 +127,10 @@ public final class ImportRowResultUnreadableCells {
             return this;
         }
 
+        /**
+         * <p>How many cells the row has.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("found")
         public _FinalStage found(int found) {

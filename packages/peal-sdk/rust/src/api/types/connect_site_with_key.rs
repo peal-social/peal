@@ -2,10 +2,13 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct ConnectSiteWithKey {
+    /// The key the member made for Peal: a DEV API key, or a Hashnode personal access token. 200 characters at most. Peal keeps it encrypted and never shows it again.
     #[serde(rename = "apiKey")]
     #[serde(default)]
     pub api_key: String,
+    /// The publishing platform: `devto` or `hashnode`.
     pub platform: KeySitePlatform,
+    /// Hashnode: the address of the publication to publish to, such as blog.example.com. Left out, the only publication the token's member has.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub publication: Option<String>,
 }

@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -19,23 +20,30 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = ArticleStateScheduled.Builder.class)
 public final class ArticleStateScheduled {
-    private final String scheduledAt;
+    private final OffsetDateTime scheduledAt;
 
     private final String timeZone;
 
     private final Map<String, Object> additionalProperties;
 
-    private ArticleStateScheduled(String scheduledAt, String timeZone, Map<String, Object> additionalProperties) {
+    private ArticleStateScheduled(
+            OffsetDateTime scheduledAt, String timeZone, Map<String, Object> additionalProperties) {
         this.scheduledAt = scheduledAt;
         this.timeZone = timeZone;
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When Peal sends the article, in UTC (ISO 8601).
+     */
     @JsonProperty("scheduledAt")
-    public String getScheduledAt() {
+    public OffsetDateTime getScheduledAt() {
         return scheduledAt;
     }
 
+    /**
+     * @return The IANA time zone the article is scheduled in.
+     */
     @JsonProperty("timeZone")
     public String getTimeZone() {
         return timeZone;
@@ -71,12 +79,18 @@ public final class ArticleStateScheduled {
     }
 
     public interface ScheduledAtStage {
-        TimeZoneStage scheduledAt(@NotNull String scheduledAt);
+        /**
+         * <p>When Peal sends the article, in UTC (ISO 8601).</p>
+         */
+        TimeZoneStage scheduledAt(@NotNull OffsetDateTime scheduledAt);
 
         Builder from(ArticleStateScheduled other);
     }
 
     public interface TimeZoneStage {
+        /**
+         * <p>The IANA time zone the article is scheduled in.</p>
+         */
         _FinalStage timeZone(@NotNull String timeZone);
     }
 
@@ -90,7 +104,7 @@ public final class ArticleStateScheduled {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements ScheduledAtStage, TimeZoneStage, _FinalStage {
-        private String scheduledAt;
+        private OffsetDateTime scheduledAt;
 
         private String timeZone;
 
@@ -105,13 +119,21 @@ public final class ArticleStateScheduled {
             return this;
         }
 
+        /**
+         * <p>When Peal sends the article, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("scheduledAt")
-        public TimeZoneStage scheduledAt(@NotNull String scheduledAt) {
+        public TimeZoneStage scheduledAt(@NotNull OffsetDateTime scheduledAt) {
             this.scheduledAt = Objects.requireNonNull(scheduledAt, "scheduledAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The IANA time zone the article is scheduled in.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("timeZone")
         public _FinalStage timeZone(@NotNull String timeZone) {

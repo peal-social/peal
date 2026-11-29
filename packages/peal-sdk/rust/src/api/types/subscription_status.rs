@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where a subscription stands, as Stripe names it.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SubscriptionStatus {

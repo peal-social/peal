@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Whether a channel can carry a rule's private reply. `available`: it can. `noApi`: the platform has no private replies (all but Instagram and Facebook Pages). `unsupported`: this server does not read the platform's comments or messages. `messagesOff`: the channel's direct messages are off in the workspace; the inbox's messages settings turn them on. `reconnect`: the channel must be connected again for its messages. `textTooLong`: the private text is longer than the platform's messages take.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CommentRulePrivateAbility {

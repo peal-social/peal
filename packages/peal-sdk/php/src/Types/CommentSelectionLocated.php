@@ -8,13 +8,13 @@ use Peal\Core\Json\JsonProperty;
 class CommentSelectionLocated extends JsonSerializableType
 {
     /**
-     * @var int $end
+     * @var int $end Where the words end now, just past their last character.
      */
     #[JsonProperty('end')]
     public int $end;
 
     /**
-     * @var int $start
+     * @var int $start Where the words start now.
      */
     #[JsonProperty('start')]
     public int $start;

@@ -27,6 +27,9 @@ public final class RateCardAssistant {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The margin added to the assistant's cost, in percent.
+     */
     @JsonProperty("margin")
     public int getMargin() {
         return margin;
@@ -62,6 +65,9 @@ public final class RateCardAssistant {
     }
 
     public interface MarginStage {
+        /**
+         * <p>The margin added to the assistant's cost, in percent.</p>
+         */
         _FinalStage margin(int margin);
 
         Builder from(RateCardAssistant other);
@@ -89,6 +95,10 @@ public final class RateCardAssistant {
             return this;
         }
 
+        /**
+         * <p>The margin added to the assistant's cost, in percent.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("margin")
         public _FinalStage margin(int margin) {

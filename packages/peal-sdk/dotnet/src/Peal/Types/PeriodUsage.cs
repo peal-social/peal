@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A count that starts again from zero at `resetsAt`.
+/// </summary>
 [Serializable]
 public record PeriodUsage : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record PeriodUsage : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// When the count starts again from zero, in UTC (ISO 8601).
+    /// </summary>
     [JsonPropertyName("resetsAt")]
-    public required string ResetsAt { get; set; }
+    public required DateTime ResetsAt { get; set; }
 
+    /// <summary>
+    /// How many were used so far.
+    /// </summary>
     [JsonPropertyName("used")]
     public required int Used { get; set; }
 

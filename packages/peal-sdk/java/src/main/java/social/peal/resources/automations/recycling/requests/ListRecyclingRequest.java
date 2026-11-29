@@ -40,16 +40,25 @@ public final class ListRecyclingRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Where the page starts: the <code>nextCursor</code> of the page before. The first page when left out.
+     */
     @JsonProperty("cursor")
     public Optional<String> getCursor() {
         return cursor;
     }
 
+    /**
+     * @return How many rules to answer, from 1 to 100. 50 when left out.
+     */
     @JsonProperty("limit")
     public Optional<String> getLimit() {
         return limit;
     }
 
+    /**
+     * @return Where a recycling rule is. <code>active</code>: it makes posts. <code>paused</code>: it makes none until it is set going again. <code>ended</code>: it makes no more, and <code>endedReason</code> says why.
+     */
     @JsonProperty("status")
     public Optional<RecyclingStatus> getStatus() {
         return status;
@@ -103,6 +112,9 @@ public final class ListRecyclingRequest {
             return this;
         }
 
+        /**
+         * <p>Where the page starts: the <code>nextCursor</code> of the page before. The first page when left out.</p>
+         */
         @JsonSetter(value = "cursor", nulls = Nulls.SKIP)
         public Builder cursor(Optional<String> cursor) {
             this.cursor = cursor;
@@ -114,6 +126,9 @@ public final class ListRecyclingRequest {
             return this;
         }
 
+        /**
+         * <p>How many rules to answer, from 1 to 100. 50 when left out.</p>
+         */
         @JsonSetter(value = "limit", nulls = Nulls.SKIP)
         public Builder limit(Optional<String> limit) {
             this.limit = limit;
@@ -125,6 +140,9 @@ public final class ListRecyclingRequest {
             return this;
         }
 
+        /**
+         * <p>Where a recycling rule is. <code>active</code>: it makes posts. <code>paused</code>: it makes none until it is set going again. <code>ended</code>: it makes no more, and <code>endedReason</code> says why.</p>
+         */
         @JsonSetter(value = "status", nulls = Nulls.SKIP)
         public Builder status(Optional<RecyclingStatus> status) {
             this.status = status;

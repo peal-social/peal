@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// The field at fault: `categories` or `tags`.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ArticleViolationTooManyTermsField {

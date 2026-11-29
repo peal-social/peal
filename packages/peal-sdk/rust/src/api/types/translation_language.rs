@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// A language the assistant translates or writes into, as a BCP 47 tag.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TranslationLanguage {

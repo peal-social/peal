@@ -8,9 +8,24 @@ from .review_link import ReviewLink
 
 
 class CreatedReviewLink(UniversalBaseModel):
-    link: ReviewLink
-    token: str
-    url: str
+    """
+    A review link just made, with its address: give it to whoever reviews the post. It is not shown again.
+    """
+
+    link: ReviewLink = pydantic.Field()
+    """
+    The new link.
+    """
+
+    token: str = pydantic.Field()
+    """
+    The link's secret, which its address ends with. Peal keeps only its hash, so it is never shown again.
+    """
+
+    url: str = pydantic.Field()
+    """
+    The page in the web app that shows the post. Give it to whoever reviews the post.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

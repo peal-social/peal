@@ -3,6 +3,8 @@
 import * as Peal from "../index.js";
 
 export interface LookupResultPinterestBoards {
+    /** The items of this page. */
     items: Peal.PinterestBoard[];
+    /** Pass it as `cursor` for the next page. Null on the last page. */
     nextCursor: string | null;
 }

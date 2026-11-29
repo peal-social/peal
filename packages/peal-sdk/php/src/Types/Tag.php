@@ -4,29 +4,34 @@ namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
+use DateTime;
+use Peal\Core\Types\Date;
 
+/**
+ * A label a workspace files its posts under. Tags stay inside Peal: nothing of a tag goes out with a post.
+ */
 class Tag extends JsonSerializableType
 {
     /**
-     * @var value-of<TagColour> $colour
+     * @var value-of<TagColour> $colour The tag's colour.
      */
     #[JsonProperty('colour')]
     public string $colour;
 
     /**
-     * @var string $createdAt
+     * @var DateTime $createdAt When the tag was created, in UTC (ISO 8601).
      */
-    #[JsonProperty('createdAt')]
-    public string $createdAt;
+    #[JsonProperty('createdAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $createdAt;
 
     /**
-     * @var string $id
+     * @var string $id The tag's id.
      */
     #[JsonProperty('id')]
     public string $id;
 
     /**
-     * @var string $name
+     * @var string $name The tag's name. No other tag of the workspace has it, whatever its case.
      */
     #[JsonProperty('name')]
     public string $name;
@@ -34,7 +39,7 @@ class Tag extends JsonSerializableType
     /**
      * @param array{
      *   colour: value-of<TagColour>,
-     *   createdAt: string,
+     *   createdAt: DateTime,
      *   id: string,
      *   name: string,
      * } $values

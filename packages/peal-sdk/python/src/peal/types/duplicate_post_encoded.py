@@ -10,12 +10,36 @@ from .duplicate_on_channel import DuplicateOnChannel
 
 
 class DuplicatePostEncoded(UniversalBaseModel):
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    Another post of the workspace sends the same content (the text the channel receives and the same media, in the same order) to some of the same channels, less than 23 hours from this one's time: nothing was made. `duplicates` names each such channel and that post. Only posts that go out or went out count, those that wait for an approval among them: not drafts, cancelled posts, nor a channel where the post failed. When it is meant, send the request again with `allowDuplicate: true`.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    duplicates: typing.List[DuplicateOnChannel]
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    duplicates: typing.List[DuplicateOnChannel] = pydantic.Field()
+    """
+    One entry per channel that has the content, with the earliest post that sends it there in that time. Empty when another row of the same imported file has it, which is no post yet: `message` names the row.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

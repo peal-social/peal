@@ -111,8 +111,8 @@ class TagsClient
      * ```php
      * $client->posts->tags->create(
      *     new TagDetails([
-     *         'colour' => TagColour::Gray->value,
-     *         'name' => 'name',
+     *         'colour' => TagColour::Teal->value,
+     *         'name' => 'Product launch',
      *     ]),
      * );
      * ```
@@ -174,7 +174,7 @@ class TagsClient
      * );
      * ```
      *
-     * @param string $tagId
+     * @param string $tagId The id of the tag.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -221,14 +221,14 @@ class TagsClient
      *     'tagId',
      *     new UpdateTagsRequest([
      *         'body' => new TagDetails([
-     *             'colour' => TagColour::Gray->value,
-     *             'name' => 'name',
+     *             'colour' => TagColour::Teal->value,
+     *             'name' => 'Product launch',
      *         ]),
      *     ]),
      * );
      * ```
      *
-     * @param string $tagId
+     * @param string $tagId The id of the tag.
      * @param UpdateTagsRequest $request
      * @param ?array{
      *   baseUrl?: string,

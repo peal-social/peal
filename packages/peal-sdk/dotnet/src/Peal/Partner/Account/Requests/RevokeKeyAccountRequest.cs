@@ -6,6 +6,9 @@ namespace Peal.Partner_;
 [Serializable]
 public record RevokeKeyAccountRequest
 {
+    /// <summary>
+    /// The key's id, as `partner.account.listKeys` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string PartnerKeyId { get; set; }
 

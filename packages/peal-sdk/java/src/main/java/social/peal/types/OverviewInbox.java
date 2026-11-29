@@ -27,6 +27,9 @@ public final class OverviewInbox {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many threads of the inbox have a comment waiting for an answer.
+     */
     @JsonProperty("unanswered")
     public int getUnanswered() {
         return unanswered;
@@ -62,6 +65,9 @@ public final class OverviewInbox {
     }
 
     public interface UnansweredStage {
+        /**
+         * <p>How many threads of the inbox have a comment waiting for an answer.</p>
+         */
         _FinalStage unanswered(int unanswered);
 
         Builder from(OverviewInbox other);
@@ -89,6 +95,10 @@ public final class OverviewInbox {
             return this;
         }
 
+        /**
+         * <p>How many threads of the inbox have a comment waiting for an answer.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("unanswered")
         public _FinalStage unanswered(int unanswered) {

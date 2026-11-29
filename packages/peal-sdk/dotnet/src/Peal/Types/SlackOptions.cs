@@ -14,6 +14,9 @@ public record SlackOptions : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// True shows previews of the pages and the media the text links to. Left out, the message shows none.
+    /// </summary>
     [JsonPropertyName("unfurlLinks")]
     public bool? UnfurlLinks { get; set; }
 

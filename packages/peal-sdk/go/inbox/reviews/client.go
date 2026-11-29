@@ -93,7 +93,7 @@ func (c *Client) GetThread(
 //
 //	request := &inbox.NewInboxReviewReply{
 //	    ReviewID: "reviewId",
-//	    Text: "text",
+//	    Text: "Thank you, Jordan. See you soon!",
 //	}
 //	_, err := client.Inbox.Reviews.Reply(
 //	    context.TODO(),

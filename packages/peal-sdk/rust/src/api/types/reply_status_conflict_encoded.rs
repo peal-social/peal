@@ -1,16 +1,22 @@
 pub use crate::prelude::*;
 
+/// The reply is not in a state that allows this: only an unconfirmed reply is confirmed, and only a sent one, which Peal knows the address of, is taken back.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct ReplyStatusConflictEncoded {
+    /// The kind of object, always `ReplyStatusConflict`.
     #[serde(rename = "_tag")]
     pub tag: ReplyStatusConflictEncodedTag,
+    /// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
     #[serde(rename = "requestId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// The reply's status: `sending`, `sent`, `failed`, `unconfirmed` or `withdrawn`.
     #[serde(default)]
     pub status: String,
 }

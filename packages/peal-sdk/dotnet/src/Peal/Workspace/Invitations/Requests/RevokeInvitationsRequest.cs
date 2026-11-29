@@ -6,6 +6,9 @@ namespace Peal.Workspace;
 [Serializable]
 public record RevokeInvitationsRequest
 {
+    /// <summary>
+    /// The invitation's id, as `workspace.invitations.list` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string InvitationId { get; set; }
 

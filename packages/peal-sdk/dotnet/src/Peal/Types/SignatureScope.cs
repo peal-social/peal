@@ -8,6 +8,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// What a signature is meant for: every channel of the workspace (`workspace`), those of one `platform`, or one `channel`.
+/// </summary>
 [JsonConverter(typeof(SignatureScope.JsonConverter))]
 [Serializable]
 public record SignatureScope

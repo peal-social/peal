@@ -31,11 +31,17 @@ public final class ShortLinkDay {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The clicks counted that day.
+     */
     @JsonProperty("clicks")
     public int getClicks() {
         return clicks;
     }
 
+    /**
+     * @return The UTC day.
+     */
     @JsonProperty("day")
     public String getDay() {
         return day;
@@ -71,12 +77,18 @@ public final class ShortLinkDay {
     }
 
     public interface ClicksStage {
+        /**
+         * <p>The clicks counted that day.</p>
+         */
         DayStage clicks(int clicks);
 
         Builder from(ShortLinkDay other);
     }
 
     public interface DayStage {
+        /**
+         * <p>The UTC day.</p>
+         */
         _FinalStage day(@NotNull String day);
     }
 
@@ -105,6 +117,10 @@ public final class ShortLinkDay {
             return this;
         }
 
+        /**
+         * <p>The clicks counted that day.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("clicks")
         public DayStage clicks(int clicks) {
@@ -112,6 +128,10 @@ public final class ShortLinkDay {
             return this;
         }
 
+        /**
+         * <p>The UTC day.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("day")
         public _FinalStage day(@NotNull String day) {

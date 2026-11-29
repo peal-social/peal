@@ -3,6 +3,7 @@ pub use crate::prelude::*;
 /// Query parameters for slots
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct SlotsQueryRequest {
+    /// How many slots to list, from 1 to 50. 10 when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<String>,
 }

@@ -109,6 +109,12 @@ impl LinksClient {
     ///
     /// # Arguments
     ///
+    /// * `channel_id` - Only the short links of this channel: its id.
+    /// * `cursor` - The `nextCursor` of the page before, for the next page.
+    /// * `from` - The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
+    /// * `limit` - How many links to answer, from 1 to 100. 50 when left out.
+    /// * `post_id` - Only the short links of this post: its id.
+    /// * `to` - The last UTC day to count clicks on, YYYY-MM-DD, included.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -131,6 +137,12 @@ impl LinksClient {
     ///         .links
     ///         .list(
     ///             &LinksListQueryRequest {
+    ///                 from: Some(CalendarDay(
+    ///                     NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+    ///                 )),
+    ///                 to: Some(CalendarDay(
+    ///                     NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+    ///                 )),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -172,6 +184,9 @@ impl LinksClient {
     ///
     /// # Arguments
     ///
+    /// * `link_id` - The short link's id, as `links.list` answers it.
+    /// * `from` - The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
+    /// * `to` - The last UTC day to count clicks on, YYYY-MM-DD, included.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -195,6 +210,12 @@ impl LinksClient {
     ///         .get(
     ///             &"linkId".to_string(),
     ///             &LinksGetQueryRequest {
+    ///                 from: Some(CalendarDay(
+    ///                     NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+    ///                 )),
+    ///                 to: Some(CalendarDay(
+    ///                     NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+    ///                 )),
     ///                 ..Default::default()
     ///             },
     ///             None,

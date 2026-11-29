@@ -11,73 +11,73 @@ use Peal\Core\Json\JsonProperty;
 class TikTokOptions extends JsonSerializableType
 {
     /**
-     * @var ?bool $aiGenerated
+     * @var ?bool $aiGenerated Labels the post as AI-generated content. False when left out.
      */
     #[JsonProperty('aiGenerated')]
     public ?bool $aiGenerated;
 
     /**
-     * @var ?bool $autoAddMusic
+     * @var ?bool $autoAddMusic For a photo post: adds the music TikTok recommends. False when left out.
      */
     #[JsonProperty('autoAddMusic')]
     public ?bool $autoAddMusic;
 
     /**
-     * @var ?bool $brandContent
+     * @var ?bool $brandContent A paid partnership with a third party, labelled "Paid partnership". Never with `privacyLevel` `SELF_ONLY`.
      */
     #[JsonProperty('brandContent')]
     public ?bool $brandContent;
 
     /**
-     * @var ?bool $brandOrganic
+     * @var ?bool $brandOrganic Promotes the creator's own business, labelled "Promotional content".
      */
     #[JsonProperty('brandOrganic')]
     public ?bool $brandOrganic;
 
     /**
-     * @var ?bool $commercialContent
+     * @var ?bool $commercialContent The creator says the post promotes a brand, a product or a service: `brandOrganic`, `brandContent` or both then say whose.
      */
     #[JsonProperty('commercialContent')]
     public ?bool $commercialContent;
 
     /**
-     * @var ?bool $disableComment
+     * @var ?bool $disableComment Turns comments off. Comments are off when left out, until the creator turns them on.
      */
     #[JsonProperty('disableComment')]
     public ?bool $disableComment;
 
     /**
-     * @var ?bool $disableDuet
+     * @var ?bool $disableDuet Turns Duets off. Duets are off when left out, until the creator turns them on.
      */
     #[JsonProperty('disableDuet')]
     public ?bool $disableDuet;
 
     /**
-     * @var ?bool $disableStitch
+     * @var ?bool $disableStitch Turns Stitches off. Stitches are off when left out, until the creator turns them on.
      */
     #[JsonProperty('disableStitch')]
     public ?bool $disableStitch;
 
     /**
-     * @var ?int $photoCoverIndex
+     * @var ?int $photoCoverIndex For a photo post: the place of its cover among its photos, from 0. The first when left out.
      */
     #[JsonProperty('photoCoverIndex')]
     public ?int $photoCoverIndex;
 
     /**
-     * @var ?string $photoTitle
+     * @var ?string $photoTitle For a photo post: its title, 90 UTF-16 units at most. None when left out; the post's text is its description.
      */
     #[JsonProperty('photoTitle')]
     public ?string $photoTitle;
 
     /**
-     * @var ?value-of<TikTokPrivacyLevel> $privacyLevel
+     * @var ?value-of<TikTokPrivacyLevel> $privacyLevel Who can see the post. Needed to schedule, with no default: the creator chooses.
      */
     #[JsonProperty('privacyLevel')]
     public ?string $privacyLevel;
 
     /**
-     * @var ?int $videoCoverTimestampMs
+     * @var ?int $videoCoverTimestampMs For a video: the frame used as its cover, in milliseconds from its start, within the video. The first frame when left out.
      */
     #[JsonProperty('videoCoverTimestampMs')]
     public ?int $videoCoverTimestampMs;

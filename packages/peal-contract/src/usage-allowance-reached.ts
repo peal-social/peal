@@ -1,21 +1,9 @@
 import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
+import { InstantSchema } from "./instant.ts";
 import { MeterSchema } from "./rate-card.ts";
 
-/**
- * Why a meter refused: `paymentMethodRequired`, the billing account has no
- * payment method and used what its month includes without one (none at
- * all of the writing assistant on the server's models); `ceilingReached`,
- * it pays, and the units would pass the monthly ceiling it set (the
- * writing assistant's, and X's); `spendCapReached`, it pays but no invoice
- * of its was paid yet, and what its meters billed and is unpaid would pass
- * the cap until then, whatever its ceilings; `planAllowance`, its legacy plan includes no more
- * (per-account pricing bills past the allowance); `paymentFailed`, its
- * payment is failing: nothing past the allowance until it goes through;
- * `notEnabled`, the meter is not turned on
- * for it.
- */
 export const AllowanceReasonSchema = Schema.Literals([
   "paymentMethodRequired",
   "ceilingReached",
@@ -23,31 +11,39 @@ export const AllowanceReasonSchema = Schema.Literals([
   "planAllowance",
   "paymentFailed",
   "spendCapReached",
-]).annotate({ identifier: "AllowanceReason" });
+]).annotate({
+  description:
+    "Why a meter refused. `paymentMethodRequired`: the billing account has no payment method and used what its month includes without one (none at all of the writing assistant on the server's models). `ceilingReached`: it pays, and the units would pass the monthly ceiling it set (the writing assistant's, and X's). `spendCapReached`: it pays but has paid no invoice yet, and what its meters billed and is unpaid would pass the cap until then, whatever its ceilings. `planAllowance`: its legacy plan includes no more (per-account pricing bills past the allowance). `paymentFailed`: its payment is failing, so nothing past the allowance until it goes through. `notEnabled`: the meter is not turned on for it.",
+  identifier: "AllowanceReason",
+});
 
 export type AllowanceReason = typeof AllowanceReasonSchema.Type;
 
-/**
- * The workspace's billing account used what a meter allows it this
- * calendar month (UTC): nothing was counted, nor done. Reading, analytics
- * and publishing go on. Only a server that bills answers it.
- */
 export class UsageAllowanceReached extends Schema.TaggedError<UsageAllowanceReached>()(
   "UsageAllowanceReached",
   {
     ...errorEnvelope,
-    // How many units of the meter the account may use this month.
-    allowed: Schema.Int,
-    // The billing page of the workspace that bills the account, where an
-    // owner or an admin adds a payment method or raises a ceiling.
-    billingUrl: Schema.String,
-    meter: MeterSchema,
-    reason: AllowanceReasonSchema,
-    // The first of next month, 00:00 UTC, when the meter counts from zero
-    // again.
-    resetsAt: Schema.DateTimeUtc,
-    // How many units of the meter the account used this month.
-    used: Schema.Int,
+    allowed: Schema.Int.annotateKey({
+      description:
+        "How many units of the meter the account may use this month.",
+    }),
+    billingUrl: Schema.String.annotate({ format: "uri" }).annotateKey({
+      description:
+        "The billing page of the workspace that bills the account, where an owner or an admin adds a payment method or raises a ceiling.",
+    }),
+    meter: MeterSchema.annotateKey({
+      description: "The meter that refused.",
+    }),
+    reason: AllowanceReasonSchema.annotateKey({
+      description: "Why the meter refused, which says the way out.",
+    }),
+    resetsAt: InstantSchema.annotateKey({
+      description:
+        "When the meter counts from zero again: the first of next month, at 00:00 UTC (ISO 8601).",
+    }),
+    used: Schema.Int.annotateKey({
+      description: "How many units of the meter the account used this month.",
+    }),
   },
   {
     description:

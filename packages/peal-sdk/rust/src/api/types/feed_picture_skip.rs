@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why an item's picture was not attached, its post made without it. `notPublic`: its address is not public. `unreachable`: its address gave nothing. `tooLarge`: the file is too large. `notAnImage`: the file is not an image. `storageFull`: the plan's storage is full. `busy`: the imports are busy. `notAllowed`: whoever added the feed may not upload media. `failed`: anything else.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FeedPictureSkip {

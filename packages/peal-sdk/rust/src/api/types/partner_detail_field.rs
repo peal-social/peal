@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// A field of a partner account, a partner key or a workspace: `name`, `logoUrl`, `accentColor`, `returnOrigins`, `externalId` or `permissions`.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PartnerDetailField {

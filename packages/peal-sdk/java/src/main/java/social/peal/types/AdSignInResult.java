@@ -35,11 +35,17 @@ public final class AdSignInResult {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ad accounts the sign-in reaches. None is connected yet.
+     */
     @JsonProperty("accounts")
     public List<ReachableAdAccount> getAccounts() {
         return accounts;
     }
 
+    /**
+     * @return The sign-in.
+     */
     @JsonProperty("connection")
     public AdConnection getConnection() {
         return connection;
@@ -75,6 +81,9 @@ public final class AdSignInResult {
     }
 
     public interface ConnectionStage {
+        /**
+         * <p>The sign-in.</p>
+         */
         _FinalStage connection(@NotNull AdConnection connection);
 
         Builder from(AdSignInResult other);
@@ -87,6 +96,9 @@ public final class AdSignInResult {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The ad accounts the sign-in reaches. None is connected yet.</p>
+         */
         _FinalStage accounts(List<ReachableAdAccount> accounts);
 
         _FinalStage addAccounts(ReachableAdAccount accounts);
@@ -111,6 +123,10 @@ public final class AdSignInResult {
             return this;
         }
 
+        /**
+         * <p>The sign-in.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("connection")
         public _FinalStage connection(@NotNull AdConnection connection) {
@@ -118,6 +134,10 @@ public final class AdSignInResult {
             return this;
         }
 
+        /**
+         * <p>The ad accounts the sign-in reaches. None is connected yet.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllAccounts(List<ReachableAdAccount> accounts) {
             if (accounts != null) {
@@ -126,12 +146,19 @@ public final class AdSignInResult {
             return this;
         }
 
+        /**
+         * <p>The ad accounts the sign-in reaches. None is connected yet.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAccounts(ReachableAdAccount accounts) {
             this.accounts.add(accounts);
             return this;
         }
 
+        /**
+         * <p>The ad accounts the sign-in reaches. None is connected yet.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "accounts", nulls = Nulls.SKIP)
         public _FinalStage accounts(List<ReachableAdAccount> accounts) {

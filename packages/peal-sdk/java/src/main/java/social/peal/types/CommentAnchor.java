@@ -37,11 +37,17 @@ public final class CommentAnchor {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel whose version of the post the thread is about.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The words of the post's text on that channel the thread is about. Null when it is about the post on that channel as a whole.
+     */
     @JsonIgnore
     public Optional<CommentSelection> getSelection() {
         if (selection == null) {
@@ -86,6 +92,9 @@ public final class CommentAnchor {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the channel whose version of the post the thread is about.</p>
+         */
         _FinalStage channelId(@NotNull String channelId);
 
         Builder from(CommentAnchor other);
@@ -98,6 +107,9 @@ public final class CommentAnchor {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The words of the post's text on that channel the thread is about. Null when it is about the post on that channel as a whole.</p>
+         */
         _FinalStage selection(Optional<CommentSelection> selection);
 
         _FinalStage selection(CommentSelection selection);
@@ -122,6 +134,10 @@ public final class CommentAnchor {
             return this;
         }
 
+        /**
+         * <p>The id of the channel whose version of the post the thread is about.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public _FinalStage channelId(@NotNull String channelId) {
@@ -129,6 +145,10 @@ public final class CommentAnchor {
             return this;
         }
 
+        /**
+         * <p>The words of the post's text on that channel the thread is about. Null when it is about the post on that channel as a whole.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage selection(Nullable<CommentSelection> selection) {
             if (selection.isNull()) {
@@ -141,12 +161,19 @@ public final class CommentAnchor {
             return this;
         }
 
+        /**
+         * <p>The words of the post's text on that channel the thread is about. Null when it is about the post on that channel as a whole.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage selection(CommentSelection selection) {
             this.selection = Optional.ofNullable(selection);
             return this;
         }
 
+        /**
+         * <p>The words of the post's text on that channel the thread is about. Null when it is about the post on that channel as a whole.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "selection", nulls = Nulls.SKIP)
         public _FinalStage selection(Optional<CommentSelection> selection) {

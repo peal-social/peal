@@ -3,11 +3,14 @@ pub use crate::prelude::*;
 /// Query parameters for summary
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct SummaryQueryRequest {
+    /// The range's first day, YYYY-MM-DD: at most 366 days before `to`, both included.
     #[serde(default)]
     pub from: CalendarDay,
+    /// The IANA time zone the days run in, such as Europe/Paris.
     #[serde(rename = "timeZone")]
     #[serde(default)]
     pub time_zone: String,
+    /// The range's last day, YYYY-MM-DD, included.
     #[serde(default)]
     pub to: CalendarDay,
 }

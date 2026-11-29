@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A page of the inbox's threads.
     class InboxThreadPage < Internal::Types::Model
       field :items, -> { Internal::Types::Array[Peal::Types::InboxThread] }, optional: false, nullable: false
 

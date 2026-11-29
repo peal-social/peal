@@ -3,13 +3,17 @@ pub use crate::prelude::*;
 /// Query parameters for listConversations
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ListConversationsQueryRequest {
+    /// Lists only the conversations of this channel.
     #[serde(rename = "channelId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,
+    /// The `nextCursor` of the previous page, for the next one. Left out, the first page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
+    /// How many conversations to answer, from 1 to 100. 30 when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<String>,
+    /// `true` lists only the conversations someone wrote in since a member last read them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unread: Option<ListConversationsMessagesRequestUnread>,
 }

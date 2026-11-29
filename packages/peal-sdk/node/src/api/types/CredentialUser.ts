@@ -3,7 +3,10 @@
 import * as Peal from "../index.js";
 
 export interface CredentialUser {
+    /** The OAuth client the token was issued to. Null in a session of the person's own. */
     application: Peal.CredentialApplication | null;
+    /** The user id of the staff member acting as the person, in a session they opened as them. Null otherwise. */
     impersonatedBy: string | null;
+    /** The person's user id. */
     userId: string;
 }

@@ -7,8 +7,19 @@ from ...core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class NewCommentAnchorSelection(UniversalBaseModel):
-    quote: str
-    start: int
+    """
+    Some words of the post's text on the channel. Leave it out for a thread about the post on that channel as a whole.
+    """
+
+    quote: str = pydantic.Field()
+    """
+    The words the thread is about, as the post's text on the channel holds them: 1 to 500 characters.
+    """
+
+    start: int = pydantic.Field()
+    """
+    Where the words start in the post's text on the channel, in UTF-16 code units from 0. The text must hold `quote` there.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

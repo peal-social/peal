@@ -9,7 +9,8 @@ pub enum UploadTarget {
     Single {
         #[serde(rename = "expiresAt")]
         #[serde(default)]
-        expires_at: String,
+        #[serde(with = "crate::core::flexible_datetime::offset")]
+        expires_at: DateTime<FixedOffset>,
         request: SignedRequest,
     },
 
@@ -18,7 +19,8 @@ pub enum UploadTarget {
     Multipart {
         #[serde(rename = "expiresAt")]
         #[serde(default)]
-        expires_at: String,
+        #[serde(with = "crate::core::flexible_datetime::offset")]
+        expires_at: DateTime<FixedOffset>,
         #[serde(rename = "partSize")]
         #[serde(default)]
         part_size: i64,
@@ -34,14 +36,18 @@ pub enum UploadTarget {
 }
 
 impl UploadTarget {
-    pub fn single(expires_at: String, request: SignedRequest) -> Self {
+    pub fn single(expires_at: DateTime<FixedOffset>, request: SignedRequest) -> Self {
         Self::Single {
             expires_at,
             request,
         }
     }
 
-    pub fn multipart(expires_at: String, part_size: i64, parts: Vec<UploadPart>) -> Self {
+    pub fn multipart(
+        expires_at: DateTime<FixedOffset>,
+        part_size: i64,
+        parts: Vec<UploadPart>,
+    ) -> Self {
         Self::Multipart {
             expires_at,
             part_size,

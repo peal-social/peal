@@ -106,11 +106,15 @@ export class RecyclingClient {
      *
      * @example
      *     await client.automations.recycling.create({
+     *         count: 6,
      *         every: {
-     *             count: 1,
-     *             unit: "days"
+     *             count: 2,
+     *             unit: "weeks"
      *         },
-     *         postId: "postId"
+     *         postId: "019a6c55-0f1a-7d2b-e4f5-0a6b2c7d9e74",
+     *         variants: [{
+     *                 text: "Open all summer, as before."
+     *             }]
      *     })
      */
     public create(request: Peal.automations.NewRecyclingRule, requestOptions?: RecyclingClient.RequestOptions): core.HttpResponsePromise<Peal.RecyclingRule> {
@@ -296,7 +300,8 @@ export class RecyclingClient {
      *
      * @example
      *     await client.automations.recycling.update({
-     *         ruleId: "ruleId"
+     *         ruleId: "ruleId",
+     *         until: "2027-03-31"
      *     })
      */
     public update(request: Peal.automations.RecyclingRuleChange, requestOptions?: RecyclingClient.RequestOptions): core.HttpResponsePromise<Peal.RecyclingRule> {
@@ -363,7 +368,10 @@ export class RecyclingClient {
      *
      * @example
      *     await client.automations.recycling.resume({
-     *         ruleId: "ruleId"
+     *         ruleId: "ruleId",
+     *         variants: [{
+     *                 text: "Back for the spring, at the same address."
+     *             }]
      *     })
      */
     public resume(request: Peal.automations.RecyclingResume, requestOptions?: RecyclingClient.RequestOptions): core.HttpResponsePromise<Peal.RecyclingRule> {

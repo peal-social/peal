@@ -1,13 +1,18 @@
 pub use crate::prelude::*;
 
+/// Who commented on a post, or decided on its approval.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct Reviewer {
+    /// What kind of reviewer this is.
     pub kind: ReviewerKind,
+    /// The id of the review link a visitor came through. Null for other reviewers, and to whoever reads through a review link.
     #[serde(rename = "linkId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub link_id: Option<String>,
+    /// A member's name, or the name a visitor gave. Null for an API key, for a member who is gone, and for a visitor's name once Peal no longer keeps it (24 months).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// The member's user id. Null for other reviewers, for a member who is gone, and to whoever reads through a review link.
     #[serde(rename = "userId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user_id: Option<String>,

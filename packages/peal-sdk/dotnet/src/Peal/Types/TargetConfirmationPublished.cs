@@ -11,6 +11,9 @@ public record TargetConfirmationPublished : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The post's address on the platform, an http or https URL of 2048 characters at most. Null when you do not have it.
+    /// </summary>
     [JsonPropertyName("permalink")]
     public string? Permalink { get; set; }
 

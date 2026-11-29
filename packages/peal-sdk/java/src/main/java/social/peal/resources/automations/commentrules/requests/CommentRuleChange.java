@@ -47,16 +47,25 @@ public final class CommentRuleChange {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The rule's new keywords. The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.
+     */
     @JsonProperty("keywords")
     public Optional<List<String>> getKeywords() {
         return keywords;
     }
 
+    /**
+     * @return <code>true</code> pauses the rule; <code>false</code> sets it going again.
+     */
     @JsonProperty("paused")
     public Optional<Boolean> getPaused() {
         return paused;
     }
 
+    /**
+     * @return The rule's new private reply, 5000 characters at most, not empty. Null takes it off.
+     */
     @JsonIgnore
     public Optional<String> getPrivateReply() {
         if (privateReply == null) {
@@ -65,6 +74,9 @@ public final class CommentRuleChange {
         return privateReply;
     }
 
+    /**
+     * @return The rule's new public reply, 5000 characters at most, not empty.
+     */
     @JsonProperty("reply")
     public Optional<String> getReply() {
         return reply;
@@ -130,6 +142,9 @@ public final class CommentRuleChange {
             return this;
         }
 
+        /**
+         * <p>The rule's new keywords. The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.</p>
+         */
         @JsonSetter(value = "keywords", nulls = Nulls.SKIP)
         public Builder keywords(Optional<List<String>> keywords) {
             this.keywords = keywords;
@@ -141,6 +156,9 @@ public final class CommentRuleChange {
             return this;
         }
 
+        /**
+         * <p><code>true</code> pauses the rule; <code>false</code> sets it going again.</p>
+         */
         @JsonSetter(value = "paused", nulls = Nulls.SKIP)
         public Builder paused(Optional<Boolean> paused) {
             this.paused = paused;
@@ -152,6 +170,9 @@ public final class CommentRuleChange {
             return this;
         }
 
+        /**
+         * <p>The rule's new private reply, 5000 characters at most, not empty. Null takes it off.</p>
+         */
         @JsonSetter(value = "privateReply", nulls = Nulls.SKIP)
         public Builder privateReply(Optional<String> privateReply) {
             this.privateReply = privateReply;
@@ -174,6 +195,9 @@ public final class CommentRuleChange {
             return this;
         }
 
+        /**
+         * <p>The rule's new public reply, 5000 characters at most, not empty.</p>
+         */
         @JsonSetter(value = "reply", nulls = Nulls.SKIP)
         public Builder reply(Optional<String> reply) {
             this.reply = reply;

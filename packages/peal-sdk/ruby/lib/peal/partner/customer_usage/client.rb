@@ -42,7 +42,10 @@ module Peal
         # @option params [String, nil] :to
         #
         # @example
-        #   client.partner.customer_usage.get
+        #   client.partner.customer_usage.get(
+        #     from: "2026-11-29",
+        #     to: "2026-11-29"
+        #   )
         #
         # @return [Peal::Types::PartnerUsageReport]
         def get(request_options: {}, **params)

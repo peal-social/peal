@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A page of the workspace's boosts.
     class BoostPage < Internal::Types::Model
       field :boosts, -> { Internal::Types::Array[Peal::Types::Boost] }, optional: false, nullable: false
 

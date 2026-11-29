@@ -8,8 +8,19 @@ from .connect_link import ConnectLink
 
 
 class CreatedConnectLink(UniversalBaseModel):
-    link: ConnectLink
-    url: str
+    """
+    A connect link just created, with the address that opens it.
+    """
+
+    link: ConnectLink = pydantic.Field()
+    """
+    The link, as `channels.connectLinks.get` answers it.
+    """
+
+    url: str = pydantic.Field()
+    """
+    The address to hand to the account's owner, shown this once: it holds the link's token, of which Peal keeps only a digest.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

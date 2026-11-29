@@ -30,6 +30,9 @@ public final class Slideshows {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The jobs, newest first, 50 at most.
+     */
     @JsonProperty("slideshows")
     public List<Slideshow> getSlideshows() {
         return slideshows;
@@ -77,6 +80,9 @@ public final class Slideshows {
             return this;
         }
 
+        /**
+         * <p>The jobs, newest first, 50 at most.</p>
+         */
         @JsonSetter(value = "slideshows", nulls = Nulls.SKIP)
         public Builder slideshows(List<Slideshow> slideshows) {
             this.slideshows.clear();

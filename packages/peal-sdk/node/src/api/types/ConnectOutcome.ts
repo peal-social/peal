@@ -2,6 +2,9 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * How completing a connection ended: the account became a channel (`connected`), or the sign-in reached several accounts (`choose`), among which the member picks before `expiresAt` with `channels.chooseAccounts`.
+ */
 export type ConnectOutcome = 
     | Peal.ConnectOutcome.Connected
     | Peal.ConnectOutcome.Choose;

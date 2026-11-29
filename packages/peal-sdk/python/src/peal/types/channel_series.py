@@ -14,14 +14,59 @@ from .platform import Platform
 
 
 class ChannelSeries(UniversalBaseModel):
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
-    days: typing.List[ChannelDay]
-    followers: FollowerChange
-    from_: typing_extensions.Annotated[CalendarDay, FieldMetadata(alias="from"), pydantic.Field(alias="from")]
-    platform: typing.Optional[Platform] = None
-    time_zone: typing_extensions.Annotated[str, FieldMetadata(alias="timeZone"), pydantic.Field(alias="timeZone")]
-    to: CalendarDay
-    totals: DashboardTotals
+    """
+    A channel's numbers day by day over a range.
+    """
+
+    channel_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="channelId"),
+        pydantic.Field(alias="channelId", description="The channel's id, as `channels.list` answers it."),
+    ]
+    """
+    The channel's id, as `channels.list` answers it.
+    """
+
+    days: typing.List[ChannelDay] = pydantic.Field()
+    """
+    Every day of the range, in order.
+    """
+
+    followers: FollowerChange = pydantic.Field()
+    """
+    The channel's followers at the end of the range, and their change over it.
+    """
+
+    from_: typing_extensions.Annotated[
+        CalendarDay, FieldMetadata(alias="from"), pydantic.Field(alias="from", description="The range's first day.")
+    ]
+    """
+    The range's first day.
+    """
+
+    platform: typing.Optional[Platform] = pydantic.Field(default=None)
+    """
+    The channel's platform; null for a channel that left the workspace before Peal noted it.
+    """
+
+    time_zone: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="timeZone"),
+        pydantic.Field(alias="timeZone", description="The IANA time zone the days run in, such as Europe/Paris."),
+    ]
+    """
+    The IANA time zone the days run in, such as Europe/Paris.
+    """
+
+    to: CalendarDay = pydantic.Field()
+    """
+    The range's last day, included.
+    """
+
+    totals: DashboardTotals = pydantic.Field()
+    """
+    The totals of the channel's posts published over the range.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

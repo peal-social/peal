@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A paid plan's prices, in cents of `Billing.currency`, excluding VAT.
+/// </summary>
 [Serializable]
 public record PlanPrice : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record PlanPrice : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The price of a month.
+    /// </summary>
     [JsonPropertyName("month")]
     public required int Month { get; set; }
 
+    /// <summary>
+    /// The price of a year.
+    /// </summary>
     [JsonPropertyName("year")]
     public required int Year { get; set; }
 

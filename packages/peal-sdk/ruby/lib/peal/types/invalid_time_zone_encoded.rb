@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The time zone is not an IANA time zone such as Europe/Paris. Offsets such as +01:00 are refused.
     class InvalidTimeZoneEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::InvalidTimeZoneEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

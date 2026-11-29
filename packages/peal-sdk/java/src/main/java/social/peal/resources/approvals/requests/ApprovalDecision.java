@@ -31,11 +31,17 @@ public final class ApprovalDecision {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The <code>id</code> of the pending approval, as the review you read gave it.
+     */
     @JsonProperty("approvalId")
     public String getApprovalId() {
         return approvalId;
     }
 
+    /**
+     * @return The <code>subjectHash</code> of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.
+     */
     @JsonProperty("subjectHash")
     public String getSubjectHash() {
         return subjectHash;
@@ -71,12 +77,18 @@ public final class ApprovalDecision {
     }
 
     public interface ApprovalIdStage {
+        /**
+         * <p>The <code>id</code> of the pending approval, as the review you read gave it.</p>
+         */
         SubjectHashStage approvalId(@NotNull String approvalId);
 
         Builder from(ApprovalDecision other);
     }
 
     public interface SubjectHashStage {
+        /**
+         * <p>The <code>subjectHash</code> of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.</p>
+         */
         _FinalStage subjectHash(@NotNull String subjectHash);
     }
 
@@ -105,6 +117,10 @@ public final class ApprovalDecision {
             return this;
         }
 
+        /**
+         * <p>The <code>id</code> of the pending approval, as the review you read gave it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("approvalId")
         public SubjectHashStage approvalId(@NotNull String approvalId) {
@@ -112,6 +128,10 @@ public final class ApprovalDecision {
             return this;
         }
 
+        /**
+         * <p>The <code>subjectHash</code> of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("subjectHash")
         public _FinalStage subjectHash(@NotNull String subjectHash) {

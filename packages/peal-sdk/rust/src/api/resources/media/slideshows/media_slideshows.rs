@@ -17,6 +17,7 @@ impl SlideshowsClient {
     ///
     /// # Arguments
     ///
+    /// * `status` - Only the jobs in this status.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -99,14 +100,24 @@ impl SlideshowsClient {
     ///         .slideshows
     ///         .create(
     ///             &SlideshowRequest {
-    ///                 aspect: ImageAspect::Square,
-    ///                 slides: vec![Slide {
-    ///                     media_id: "mediaId".to_string(),
-    ///                     ..Default::default()
-    ///                 }],
-    ///                 seconds_per_slide: None,
-    ///                 transition: None,
-    ///                 voiceover_media_id: None,
+    ///                 aspect: ImageAspect::Portrait,
+    ///                 seconds_per_slide: Some(4),
+    ///                 slides: vec![
+    ///                     Slide {
+    ///                         caption: Some("Winter blend".to_string()),
+    ///                         media_id: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01".to_string(),
+    ///                         motion: Some(SlideMotion::ZoomIn),
+    ///                         ..Default::default()
+    ///                     },
+    ///                     Slide {
+    ///                         caption: Some("Back on Friday".to_string()),
+    ///                         media_id: "019a6c91-2b3c-7d4e-9f50-6b7c8d9e0f12".to_string(),
+    ///                         motion: Some(SlideMotion::Slide),
+    ///                         ..Default::default()
+    ///                     },
+    ///                 ],
+    ///                 transition: Some(SlideTransition::Fade),
+    ///                 voiceover_media_id: Some("019a6c92-3c4d-7e5f-a061-7c8d9e0f1a23".to_string()),
     ///             },
     ///             None,
     ///         )
@@ -159,16 +170,9 @@ impl SlideshowsClient {
     ///         ..Default::default()
     ///     };
     ///     let client = PealClient::new(config).expect("Failed to build client");
-    ///     client
-    ///         .media
-    ///         .slideshows
-    ///         .create_from_edit(
-    ///             &EditRenderRequest {
-    ///                 edit: HashMap::from([("key".to_string(), serde_json::json!("value"))]),
-    ///             },
-    ///             None,
-    ///         )
-    ///         .await;
+    ///     client.media.slideshows.create_from_edit(&EditRenderRequest {
+    ///         edit: HashMap::from([("output".to_string(), serde_json::json!({"format":"mp4","resolution":"hd"})), ("timeline".to_string(), serde_json::json!({"tracks":[{"clips":[{"asset":{"src":"peal:media/019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01","type":"image"},"length":5,"start":0}]}]}))])
+    ///     }, None).await;
     /// }
     /// ```
     pub async fn create_from_edit(
@@ -199,6 +203,7 @@ impl SlideshowsClient {
     ///
     /// # Arguments
     ///
+    /// * `slideshow_id` - The job's id, as `media.slideshows.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -34,7 +35,7 @@ public final class InboxDirectMessage {
 
     private final Optional<String> senderPlatformId;
 
-    private final String sentAt;
+    private final OffsetDateTime sentAt;
 
     private final String text;
 
@@ -46,7 +47,7 @@ public final class InboxDirectMessage {
             boolean fromAccount,
             String id,
             Optional<String> senderPlatformId,
-            String sentAt,
+            OffsetDateTime sentAt,
             String text,
             Map<String, Object> additionalProperties) {
         this.attachments = attachments;
@@ -59,26 +60,41 @@ public final class InboxDirectMessage {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many files the message carries. Peal keeps none of them.
+     */
     @JsonProperty("attachments")
     public int getAttachments() {
         return attachments;
     }
 
+    /**
+     * @return The id of the conversation.
+     */
     @JsonProperty("conversationId")
     public String getConversationId() {
         return conversationId;
     }
 
+    /**
+     * @return Whether the channel's own account sent it, from Peal or elsewhere.
+     */
     @JsonProperty("fromAccount")
     public boolean getFromAccount() {
         return fromAccount;
     }
 
+    /**
+     * @return The message's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The sender's id on the platform. Null for the account's own messages.
+     */
     @JsonIgnore
     public Optional<String> getSenderPlatformId() {
         if (senderPlatformId == null) {
@@ -87,11 +103,17 @@ public final class InboxDirectMessage {
         return senderPlatformId;
     }
 
+    /**
+     * @return When the message was sent, in UTC (ISO 8601).
+     */
     @JsonProperty("sentAt")
-    public String getSentAt() {
+    public OffsetDateTime getSentAt() {
         return sentAt;
     }
 
+    /**
+     * @return The message, in plain text. Empty for a message of files alone.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -146,28 +168,46 @@ public final class InboxDirectMessage {
     }
 
     public interface AttachmentsStage {
+        /**
+         * <p>How many files the message carries. Peal keeps none of them.</p>
+         */
         ConversationIdStage attachments(int attachments);
 
         Builder from(InboxDirectMessage other);
     }
 
     public interface ConversationIdStage {
+        /**
+         * <p>The id of the conversation.</p>
+         */
         FromAccountStage conversationId(@NotNull String conversationId);
     }
 
     public interface FromAccountStage {
+        /**
+         * <p>Whether the channel's own account sent it, from Peal or elsewhere.</p>
+         */
         IdStage fromAccount(boolean fromAccount);
     }
 
     public interface IdStage {
+        /**
+         * <p>The message's id.</p>
+         */
         SentAtStage id(@NotNull String id);
     }
 
     public interface SentAtStage {
-        TextStage sentAt(@NotNull String sentAt);
+        /**
+         * <p>When the message was sent, in UTC (ISO 8601).</p>
+         */
+        TextStage sentAt(@NotNull OffsetDateTime sentAt);
     }
 
     public interface TextStage {
+        /**
+         * <p>The message, in plain text. Empty for a message of files alone.</p>
+         */
         _FinalStage text(@NotNull String text);
     }
 
@@ -178,6 +218,9 @@ public final class InboxDirectMessage {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The sender's id on the platform. Null for the account's own messages.</p>
+         */
         _FinalStage senderPlatformId(Optional<String> senderPlatformId);
 
         _FinalStage senderPlatformId(String senderPlatformId);
@@ -202,7 +245,7 @@ public final class InboxDirectMessage {
 
         private String id;
 
-        private String sentAt;
+        private OffsetDateTime sentAt;
 
         private String text;
 
@@ -224,6 +267,10 @@ public final class InboxDirectMessage {
             return this;
         }
 
+        /**
+         * <p>How many files the message carries. Peal keeps none of them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("attachments")
         public ConversationIdStage attachments(int attachments) {
@@ -231,6 +278,10 @@ public final class InboxDirectMessage {
             return this;
         }
 
+        /**
+         * <p>The id of the conversation.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("conversationId")
         public FromAccountStage conversationId(@NotNull String conversationId) {
@@ -238,6 +289,10 @@ public final class InboxDirectMessage {
             return this;
         }
 
+        /**
+         * <p>Whether the channel's own account sent it, from Peal or elsewhere.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("fromAccount")
         public IdStage fromAccount(boolean fromAccount) {
@@ -245,6 +300,10 @@ public final class InboxDirectMessage {
             return this;
         }
 
+        /**
+         * <p>The message's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public SentAtStage id(@NotNull String id) {
@@ -252,13 +311,21 @@ public final class InboxDirectMessage {
             return this;
         }
 
+        /**
+         * <p>When the message was sent, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("sentAt")
-        public TextStage sentAt(@NotNull String sentAt) {
+        public TextStage sentAt(@NotNull OffsetDateTime sentAt) {
             this.sentAt = Objects.requireNonNull(sentAt, "sentAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The message, in plain text. Empty for a message of files alone.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -266,6 +333,10 @@ public final class InboxDirectMessage {
             return this;
         }
 
+        /**
+         * <p>The sender's id on the platform. Null for the account's own messages.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage senderPlatformId(Nullable<String> senderPlatformId) {
             if (senderPlatformId.isNull()) {
@@ -278,12 +349,19 @@ public final class InboxDirectMessage {
             return this;
         }
 
+        /**
+         * <p>The sender's id on the platform. Null for the account's own messages.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage senderPlatformId(String senderPlatformId) {
             this.senderPlatformId = Optional.ofNullable(senderPlatformId);
             return this;
         }
 
+        /**
+         * <p>The sender's id on the platform. Null for the account's own messages.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "senderPlatformId", nulls = Nulls.SKIP)
         public _FinalStage senderPlatformId(Optional<String> senderPlatformId) {

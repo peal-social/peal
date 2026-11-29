@@ -9,27 +9,27 @@ use Peal\Types\ChannelStatusName;
 class FindChannelsRequest extends JsonSerializableType
 {
     /**
-     * @var ?string $cursor
+     * @var ?string $cursor The page to read, as the page before named it in `nextCursor`, with the same filters. Left out, the first page.
      */
     public ?string $cursor;
 
     /**
-     * @var ?string $limit
+     * @var ?string $limit How many channels to answer, from 1 to 100. 50 when left out.
      */
     public ?string $limit;
 
     /**
-     * @var ?value-of<Platform> $platform
+     * @var ?value-of<Platform> $platform Only the channels of this platform.
      */
     public ?string $platform;
 
     /**
-     * @var ?string $q
+     * @var ?string $q Only the channels whose handle, name on the platform or name in the workspace holds this text, whatever its case. 1 to 100 characters.
      */
     public ?string $q;
 
     /**
-     * @var ?value-of<ChannelStatusName> $status
+     * @var ?value-of<ChannelStatusName> $status Only the channels in this status.
      */
     public ?string $status;
 

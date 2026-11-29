@@ -11,11 +11,31 @@ from .channel_page_counts import ChannelPageCounts
 
 
 class ChannelPage(UniversalBaseModel):
-    counts: ChannelPageCounts
-    items: typing.List[Channel]
+    """
+    A page of the workspace's channels, oldest first.
+    """
+
+    counts: ChannelPageCounts = pydantic.Field()
+    """
+    How many channels match the `platform` and `q` asked for, by status, whatever `status` asked for.
+    """
+
+    items: typing.List[Channel] = pydantic.Field()
+    """
+    The channels of this page, oldest first.
+    """
+
     next_cursor: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="nextCursor"), pydantic.Field(alias="nextCursor")
+        typing.Optional[str],
+        FieldMetadata(alias="nextCursor"),
+        pydantic.Field(
+            alias="nextCursor",
+            description="Pass it as `cursor`, with the same filters, for the next page. Null on the last page.",
+        ),
     ] = None
+    """
+    Pass it as `cursor`, with the same filters, for the next page. Null on the last page.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

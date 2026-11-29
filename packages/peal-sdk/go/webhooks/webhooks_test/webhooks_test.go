@@ -111,10 +111,20 @@ func TestWebhooksCreateWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &peal.NewWebhookEndpoint{
+		Description: peal.String(
+			"Order desk",
+		),
 		EventTypes: []peal.SubscribableWebhookEventType{
-			peal.SubscribableWebhookEventTypePostScheduled,
+			peal.SubscribableWebhookEventTypePostPublished,
+			peal.SubscribableWebhookEventTypePostFailed,
 		},
-		URL: "url",
+		Headers: []*peal.WebhookHeader{
+			&peal.WebhookHeader{
+				Name:  "X-Gateway-Token",
+				Value: "synthetic-gateway-token",
+			},
+		},
+		URL: "https://hooks.example.com/peal",
 	}
 	_, invocationErr := client.Webhooks.Create(
 		context.TODO(),
@@ -247,6 +257,14 @@ func TestWebhooksUpdateWithWireMock(
 	)
 	request := &peal.WebhookEndpointChange{
 		EndpointID: "endpointId",
+		ChannelIDs: []string{
+			"019a8f10-2c3d-7e4f-8a5b-6c7d8e9f0a1b",
+		},
+		EventTypes: []peal.SubscribableWebhookEventType{
+			peal.SubscribableWebhookEventTypePostPublished,
+			peal.SubscribableWebhookEventTypePostFailed,
+			peal.SubscribableWebhookEventTypePostUnconfirmed,
+		},
 	}
 	_, invocationErr := client.Webhooks.Update(
 		context.TODO(),

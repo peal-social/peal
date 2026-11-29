@@ -31,11 +31,17 @@ public final class ChannelOptions {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The channel's id, as <code>channels.list</code> answers it.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The options, of the channel's own platform.
+     */
     @JsonProperty("options")
     public TargetOptions getOptions() {
         return options;
@@ -71,12 +77,18 @@ public final class ChannelOptions {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         */
         OptionsStage channelId(@NotNull String channelId);
 
         Builder from(ChannelOptions other);
     }
 
     public interface OptionsStage {
+        /**
+         * <p>The options, of the channel's own platform.</p>
+         */
         _FinalStage options(@NotNull TargetOptions options);
     }
 
@@ -105,6 +117,10 @@ public final class ChannelOptions {
             return this;
         }
 
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public OptionsStage channelId(@NotNull String channelId) {
@@ -112,6 +128,10 @@ public final class ChannelOptions {
             return this;
         }
 
+        /**
+         * <p>The options, of the channel's own platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("options")
         public _FinalStage options(@NotNull TargetOptions options) {

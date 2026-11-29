@@ -495,9 +495,25 @@ public partial class DraftsClient : IDraftsClient
     /// await client.Posts.Drafts.CreateAsync(
     ///     new PostDraft
     ///     {
-    ///         ChannelIds = new List&lt;string&gt;() { "channelIds" },
+    ///         ChannelIds = new List&lt;string&gt;() { "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34" },
     ///         Content = new PostContent
     ///         {
+    ///             FollowUps = new List&lt;PostPart&gt;()
+    ///             {
+    ///                 new PostPart
+    ///                 {
+    ///                     DelaySeconds = 1,
+    ///                     Media = new List&lt;MediaAttachment&gt;()
+    ///                     {
+    ///                         new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+    ///                     },
+    ///                     Overrides = new List&lt;TextOverride&gt;()
+    ///                     {
+    ///                         new TextOverride { ChannelId = "channelId", Text = "text" },
+    ///                     },
+    ///                     Text = "text",
+    ///                 },
+    ///             },
     ///             Media = new List&lt;MediaAttachment&gt;()
     ///             {
     ///                 new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
@@ -506,7 +522,7 @@ public partial class DraftsClient : IDraftsClient
     ///             {
     ///                 new TextOverride { ChannelId = "channelId", Text = "text" },
     ///             },
-    ///             Text = "text",
+    ///             Text = "Draft: our opening hours over the holidays.",
     ///         },
     ///     }
     /// );

@@ -5,10 +5,13 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * The workspace's text provider, or null when it brought none.
+ */
 class TextProviderSetting extends JsonSerializableType
 {
     /**
-     * @var ?TextProvider $provider
+     * @var ?TextProvider $provider The workspace's text provider, or null when it brought none.
      */
     #[JsonProperty('provider')]
     public ?TextProvider $provider;

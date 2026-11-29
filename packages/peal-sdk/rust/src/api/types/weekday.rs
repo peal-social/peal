@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// A day of the week.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Weekday {

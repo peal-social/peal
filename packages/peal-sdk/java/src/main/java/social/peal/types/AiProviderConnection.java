@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -27,7 +28,7 @@ public final class AiProviderConnection {
 
     private final AiProvider provider;
 
-    private final String updatedAt;
+    private final OffsetDateTime updatedAt;
 
     private final Map<String, Object> additionalProperties;
 
@@ -36,7 +37,7 @@ public final class AiProviderConnection {
             boolean keySet,
             boolean keyUnreadable,
             AiProvider provider,
-            String updatedAt,
+            OffsetDateTime updatedAt,
             Map<String, Object> additionalProperties) {
         this.baseUrl = baseUrl;
         this.keySet = keySet;
@@ -46,28 +47,43 @@ public final class AiProviderConnection {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Where the provider is reached: its own address, or the one the workspace gave, such as a proxy's. Each use's address follows from it.
+     */
     @JsonProperty("baseUrl")
     public String getBaseUrl() {
         return baseUrl;
     }
 
+    /**
+     * @return Always true: a key is stored. Peal never shows it again.
+     */
     @JsonProperty("keySet")
     public boolean getKeySet() {
         return keySet;
     }
 
+    /**
+     * @return Whether the stored key can no longer be read (the server's keys changed). It must then be typed again.
+     */
     @JsonProperty("keyUnreadable")
     public boolean getKeyUnreadable() {
         return keyUnreadable;
     }
 
+    /**
+     * @return The provider.
+     */
     @JsonProperty("provider")
     public AiProvider getProvider() {
         return provider;
     }
 
+    /**
+     * @return When the settings were last saved, in UTC (ISO 8601).
+     */
     @JsonProperty("updatedAt")
-    public String getUpdatedAt() {
+    public OffsetDateTime getUpdatedAt() {
         return updatedAt;
     }
 
@@ -105,25 +121,40 @@ public final class AiProviderConnection {
     }
 
     public interface BaseUrlStage {
+        /**
+         * <p>Where the provider is reached: its own address, or the one the workspace gave, such as a proxy's. Each use's address follows from it.</p>
+         */
         KeySetStage baseUrl(@NotNull String baseUrl);
 
         Builder from(AiProviderConnection other);
     }
 
     public interface KeySetStage {
+        /**
+         * <p>Always true: a key is stored. Peal never shows it again.</p>
+         */
         KeyUnreadableStage keySet(boolean keySet);
     }
 
     public interface KeyUnreadableStage {
+        /**
+         * <p>Whether the stored key can no longer be read (the server's keys changed). It must then be typed again.</p>
+         */
         ProviderStage keyUnreadable(boolean keyUnreadable);
     }
 
     public interface ProviderStage {
+        /**
+         * <p>The provider.</p>
+         */
         UpdatedAtStage provider(@NotNull AiProvider provider);
     }
 
     public interface UpdatedAtStage {
-        _FinalStage updatedAt(@NotNull String updatedAt);
+        /**
+         * <p>When the settings were last saved, in UTC (ISO 8601).</p>
+         */
+        _FinalStage updatedAt(@NotNull OffsetDateTime updatedAt);
     }
 
     public interface _FinalStage {
@@ -145,7 +176,7 @@ public final class AiProviderConnection {
 
         private AiProvider provider;
 
-        private String updatedAt;
+        private OffsetDateTime updatedAt;
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -161,6 +192,10 @@ public final class AiProviderConnection {
             return this;
         }
 
+        /**
+         * <p>Where the provider is reached: its own address, or the one the workspace gave, such as a proxy's. Each use's address follows from it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("baseUrl")
         public KeySetStage baseUrl(@NotNull String baseUrl) {
@@ -168,6 +203,10 @@ public final class AiProviderConnection {
             return this;
         }
 
+        /**
+         * <p>Always true: a key is stored. Peal never shows it again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("keySet")
         public KeyUnreadableStage keySet(boolean keySet) {
@@ -175,6 +214,10 @@ public final class AiProviderConnection {
             return this;
         }
 
+        /**
+         * <p>Whether the stored key can no longer be read (the server's keys changed). It must then be typed again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("keyUnreadable")
         public ProviderStage keyUnreadable(boolean keyUnreadable) {
@@ -182,6 +225,10 @@ public final class AiProviderConnection {
             return this;
         }
 
+        /**
+         * <p>The provider.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("provider")
         public UpdatedAtStage provider(@NotNull AiProvider provider) {
@@ -189,9 +236,13 @@ public final class AiProviderConnection {
             return this;
         }
 
+        /**
+         * <p>When the settings were last saved, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("updatedAt")
-        public _FinalStage updatedAt(@NotNull String updatedAt) {
+        public _FinalStage updatedAt(@NotNull OffsetDateTime updatedAt) {
             this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt must not be null");
             return this;
         }

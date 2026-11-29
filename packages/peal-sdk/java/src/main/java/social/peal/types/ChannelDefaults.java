@@ -32,6 +32,9 @@ public final class ChannelDefaults {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The options new posts take on the channel when they give none there. Null when the channel has none.
+     */
     @JsonIgnore
     public Optional<TargetOptions> getOptions() {
         if (options == null) {
@@ -88,6 +91,9 @@ public final class ChannelDefaults {
             return this;
         }
 
+        /**
+         * <p>The options new posts take on the channel when they give none there. Null when the channel has none.</p>
+         */
         @JsonSetter(value = "options", nulls = Nulls.SKIP)
         public Builder options(Optional<TargetOptions> options) {
             this.options = options;

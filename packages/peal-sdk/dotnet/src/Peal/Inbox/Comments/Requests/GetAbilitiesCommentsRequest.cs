@@ -6,6 +6,9 @@ namespace Peal.Inbox;
 [Serializable]
 public record GetAbilitiesCommentsRequest
 {
+    /// <summary>
+    /// The id of the channel.
+    /// </summary>
     [JsonIgnore]
     public required string ChannelId { get; set; }
 

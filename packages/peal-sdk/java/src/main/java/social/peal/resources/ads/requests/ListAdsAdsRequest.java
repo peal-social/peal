@@ -39,16 +39,25 @@ public final class ListAdsAdsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The first day, YYYY-MM-DD on the account's calendar. With <code>to</code>, at most 366 days, both included; the last 30 days when left out.
+     */
     @JsonProperty("from")
     public Optional<String> getFrom() {
         return from;
     }
 
+    /**
+     * @return The last day, YYYY-MM-DD on the account's calendar, included.
+     */
     @JsonProperty("to")
     public Optional<String> getTo() {
         return to;
     }
 
+    /**
+     * @return Only the ads of this campaign: its id at the network, as <code>listCampaigns</code> answers it (<code>externalId</code>).
+     */
     @JsonProperty("campaignId")
     public Optional<String> getCampaignId() {
         return campaignId;
@@ -102,6 +111,9 @@ public final class ListAdsAdsRequest {
             return this;
         }
 
+        /**
+         * <p>The first day, YYYY-MM-DD on the account's calendar. With <code>to</code>, at most 366 days, both included; the last 30 days when left out.</p>
+         */
         @JsonSetter(value = "from", nulls = Nulls.SKIP)
         public Builder from(Optional<String> from) {
             this.from = from;
@@ -113,6 +125,9 @@ public final class ListAdsAdsRequest {
             return this;
         }
 
+        /**
+         * <p>The last day, YYYY-MM-DD on the account's calendar, included.</p>
+         */
         @JsonSetter(value = "to", nulls = Nulls.SKIP)
         public Builder to(Optional<String> to) {
             this.to = to;
@@ -124,6 +139,9 @@ public final class ListAdsAdsRequest {
             return this;
         }
 
+        /**
+         * <p>Only the ads of this campaign: its id at the network, as <code>listCampaigns</code> answers it (<code>externalId</code>).</p>
+         */
         @JsonSetter(value = "campaignId", nulls = Nulls.SKIP)
         public Builder campaignId(Optional<String> campaignId) {
             this.campaignId = campaignId;

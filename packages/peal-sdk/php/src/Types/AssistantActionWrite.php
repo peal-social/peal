@@ -8,25 +8,25 @@ use Peal\Core\Json\JsonProperty;
 class AssistantActionWrite extends JsonSerializableType
 {
     /**
-     * @var ?value-of<TranslationLanguage> $language
+     * @var ?value-of<TranslationLanguage> $language The language to write in. Left out, the subject's own language.
      */
     #[JsonProperty('language')]
     public ?string $language;
 
     /**
-     * @var ?bool $media
+     * @var ?bool $media Whether the post shows images or videos: the text is then held to the platform's limit for a caption, where it sets one (Telegram: 1,024 characters rather than 4,096). False when left out.
      */
     #[JsonProperty('media')]
     public ?bool $media;
 
     /**
-     * @var ?value-of<Platform> $platform
+     * @var ?value-of<Platform> $platform The platform whose limits the post must fit. Left out, none.
      */
     #[JsonProperty('platform')]
     public ?string $platform;
 
     /**
-     * @var ?value-of<AssistantTone> $tone
+     * @var ?value-of<AssistantTone> $tone The tone to write in, when one is wanted.
      */
     #[JsonProperty('tone')]
     public ?string $tone;

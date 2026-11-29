@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # An offer to hand a workspace to another payer, not yet taken.
     class BillingTransfer < Internal::Types::Model
       field :expires_at, -> { String }, optional: false, nullable: false, api_name: "expiresAt"
 

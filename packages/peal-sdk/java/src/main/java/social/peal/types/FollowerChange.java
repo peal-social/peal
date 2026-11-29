@@ -36,6 +36,9 @@ public final class FollowerChange {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many followers there were at the range's end; null where Peal has read none.
+     */
     @JsonIgnore
     public Optional<Integer> getCurrent() {
         if (current == null) {
@@ -44,6 +47,9 @@ public final class FollowerChange {
         return current;
     }
 
+    /**
+     * @return How many more followers than at the range's start, fewer when negative; null where Peal has read none.
+     */
     @JsonIgnore
     public Optional<Integer> getGained() {
         if (gained == null) {
@@ -109,6 +115,9 @@ public final class FollowerChange {
             return this;
         }
 
+        /**
+         * <p>How many followers there were at the range's end; null where Peal has read none.</p>
+         */
         @JsonSetter(value = "current", nulls = Nulls.SKIP)
         public Builder current(Optional<Integer> current) {
             this.current = current;
@@ -131,6 +140,9 @@ public final class FollowerChange {
             return this;
         }
 
+        /**
+         * <p>How many more followers than at the range's start, fewer when negative; null where Peal has read none.</p>
+         */
         @JsonSetter(value = "gained", nulls = Nulls.SKIP)
         public Builder gained(Optional<Integer> gained) {
             this.gained = gained;

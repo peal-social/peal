@@ -60,7 +60,7 @@ class DefaultOptionsClient
      * );
      * ```
      *
-     * @param string $channelId
+     * @param string $channelId The channel's id, as `channels.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -118,7 +118,7 @@ class DefaultOptionsClient
      * );
      * ```
      *
-     * @param string $channelId
+     * @param string $channelId The channel's id, as `channels.list` answers it.
      * @param NewChannelDefaults $request
      * @param ?array{
      *   baseUrl?: string,
@@ -175,7 +175,7 @@ class DefaultOptionsClient
      * );
      * ```
      *
-     * @param string $channelId
+     * @param string $channelId The channel's id, as `channels.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

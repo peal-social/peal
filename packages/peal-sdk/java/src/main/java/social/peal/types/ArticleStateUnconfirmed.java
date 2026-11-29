@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -19,20 +20,20 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = ArticleStateUnconfirmed.Builder.class)
 public final class ArticleStateUnconfirmed {
-    private final String scheduledAt;
+    private final OffsetDateTime scheduledAt;
 
     private final String timeZone;
 
-    private final String attemptedAt;
+    private final OffsetDateTime attemptedAt;
 
     private final UnconfirmedReason reason;
 
     private final Map<String, Object> additionalProperties;
 
     private ArticleStateUnconfirmed(
-            String scheduledAt,
+            OffsetDateTime scheduledAt,
             String timeZone,
-            String attemptedAt,
+            OffsetDateTime attemptedAt,
             UnconfirmedReason reason,
             Map<String, Object> additionalProperties) {
         this.scheduledAt = scheduledAt;
@@ -42,21 +43,33 @@ public final class ArticleStateUnconfirmed {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When Peal sends the article, in UTC (ISO 8601).
+     */
     @JsonProperty("scheduledAt")
-    public String getScheduledAt() {
+    public OffsetDateTime getScheduledAt() {
         return scheduledAt;
     }
 
+    /**
+     * @return The IANA time zone the article is scheduled in.
+     */
     @JsonProperty("timeZone")
     public String getTimeZone() {
         return timeZone;
     }
 
+    /**
+     * @return When Peal last tried to send it, in UTC (ISO 8601).
+     */
     @JsonProperty("attemptedAt")
-    public String getAttemptedAt() {
+    public OffsetDateTime getAttemptedAt() {
         return attemptedAt;
     }
 
+    /**
+     * @return Why Peal cannot tell whether it reached the site.
+     */
     @JsonProperty("reason")
     public UnconfirmedReason getReason() {
         return reason;
@@ -95,20 +108,32 @@ public final class ArticleStateUnconfirmed {
     }
 
     public interface ScheduledAtStage {
-        TimeZoneStage scheduledAt(@NotNull String scheduledAt);
+        /**
+         * <p>When Peal sends the article, in UTC (ISO 8601).</p>
+         */
+        TimeZoneStage scheduledAt(@NotNull OffsetDateTime scheduledAt);
 
         Builder from(ArticleStateUnconfirmed other);
     }
 
     public interface TimeZoneStage {
+        /**
+         * <p>The IANA time zone the article is scheduled in.</p>
+         */
         AttemptedAtStage timeZone(@NotNull String timeZone);
     }
 
     public interface AttemptedAtStage {
-        ReasonStage attemptedAt(@NotNull String attemptedAt);
+        /**
+         * <p>When Peal last tried to send it, in UTC (ISO 8601).</p>
+         */
+        ReasonStage attemptedAt(@NotNull OffsetDateTime attemptedAt);
     }
 
     public interface ReasonStage {
+        /**
+         * <p>Why Peal cannot tell whether it reached the site.</p>
+         */
         _FinalStage reason(@NotNull UnconfirmedReason reason);
     }
 
@@ -123,11 +148,11 @@ public final class ArticleStateUnconfirmed {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder
             implements ScheduledAtStage, TimeZoneStage, AttemptedAtStage, ReasonStage, _FinalStage {
-        private String scheduledAt;
+        private OffsetDateTime scheduledAt;
 
         private String timeZone;
 
-        private String attemptedAt;
+        private OffsetDateTime attemptedAt;
 
         private UnconfirmedReason reason;
 
@@ -144,13 +169,21 @@ public final class ArticleStateUnconfirmed {
             return this;
         }
 
+        /**
+         * <p>When Peal sends the article, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("scheduledAt")
-        public TimeZoneStage scheduledAt(@NotNull String scheduledAt) {
+        public TimeZoneStage scheduledAt(@NotNull OffsetDateTime scheduledAt) {
             this.scheduledAt = Objects.requireNonNull(scheduledAt, "scheduledAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The IANA time zone the article is scheduled in.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("timeZone")
         public AttemptedAtStage timeZone(@NotNull String timeZone) {
@@ -158,13 +191,21 @@ public final class ArticleStateUnconfirmed {
             return this;
         }
 
+        /**
+         * <p>When Peal last tried to send it, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("attemptedAt")
-        public ReasonStage attemptedAt(@NotNull String attemptedAt) {
+        public ReasonStage attemptedAt(@NotNull OffsetDateTime attemptedAt) {
             this.attemptedAt = Objects.requireNonNull(attemptedAt, "attemptedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>Why Peal cannot tell whether it reached the site.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reason")
         public _FinalStage reason(@NotNull UnconfirmedReason reason) {

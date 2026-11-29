@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A page of drafts, newest first.
+ */
 export interface DraftPage {
+    /** The drafts of the page, newest first. */
     items: Peal.Post[];
+    /** The cursor of the next page, to send as `cursor`. Null on the last page. */
     nextCursor: string | null;
 }

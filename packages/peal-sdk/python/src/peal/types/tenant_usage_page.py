@@ -8,9 +8,24 @@ from .tenant_usage import TenantUsage
 
 
 class TenantUsagePage(UniversalBaseModel):
-    next: typing.Optional[str] = None
-    total: int
-    workspaces: typing.List[TenantUsage]
+    """
+    A page of a partner's workspaces and what each used.
+    """
+
+    next: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    What to pass as `before` for the next page. Null on the last page.
+    """
+
+    total: int = pydantic.Field()
+    """
+    How many workspaces the partner owns, its home workspace left out.
+    """
+
+    workspaces: typing.List[TenantUsage] = pydantic.Field()
+    """
+    The page's workspaces, newest first, as the list of the partner's workspaces orders them. The home workspace comes first, on the first page only.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -30,6 +30,9 @@ public final class ListSlideshowsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Only the jobs in this status.
+     */
     @JsonProperty("status")
     public Optional<SlideshowStatus> getStatus() {
         return status;
@@ -77,6 +80,9 @@ public final class ListSlideshowsRequest {
             return this;
         }
 
+        /**
+         * <p>Only the jobs in this status.</p>
+         */
         @JsonSetter(value = "status", nulls = Nulls.SKIP)
         public Builder status(Optional<SlideshowStatus> status) {
             this.status = status;

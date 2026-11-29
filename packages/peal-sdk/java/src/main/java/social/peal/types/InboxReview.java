@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -32,7 +33,7 @@ public final class InboxReview {
 
     private final int rating;
 
-    private final String receivedAt;
+    private final OffsetDateTime receivedAt;
 
     private final Optional<InboxOwnerReply> reply;
 
@@ -44,9 +45,9 @@ public final class InboxReview {
 
     private final String threadId;
 
-    private final String updatedAt;
+    private final OffsetDateTime updatedAt;
 
-    private final String writtenAt;
+    private final OffsetDateTime writtenAt;
 
     private final Map<String, Object> additionalProperties;
 
@@ -55,14 +56,14 @@ public final class InboxReview {
             boolean markedAnswered,
             int photos,
             int rating,
-            String receivedAt,
+            OffsetDateTime receivedAt,
             Optional<InboxOwnerReply> reply,
             Optional<String> reviewerName,
             InboxReviewState state,
             String text,
             String threadId,
-            String updatedAt,
-            String writtenAt,
+            OffsetDateTime updatedAt,
+            OffsetDateTime writtenAt,
             Map<String, Object> additionalProperties) {
         this.id = id;
         this.markedAnswered = markedAnswered;
@@ -79,31 +80,49 @@ public final class InboxReview {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The review's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return Whether a member said the review needs no answer.
+     */
     @JsonProperty("markedAnswered")
     public boolean getMarkedAnswered() {
         return markedAnswered;
     }
 
+    /**
+     * @return How many photos the review holds. Peal keeps none.
+     */
     @JsonProperty("photos")
     public int getPhotos() {
         return photos;
     }
 
+    /**
+     * @return The stars the review gives, from 1 to 5.
+     */
     @JsonProperty("rating")
     public int getRating() {
         return rating;
     }
 
+    /**
+     * @return When Peal first read the review, in UTC (ISO 8601).
+     */
     @JsonProperty("receivedAt")
-    public String getReceivedAt() {
+    public OffsetDateTime getReceivedAt() {
         return receivedAt;
     }
 
+    /**
+     * @return The location's reply. Null while the review has none.
+     */
     @JsonIgnore
     public Optional<InboxOwnerReply> getReply() {
         if (reply == null) {
@@ -112,6 +131,9 @@ public final class InboxReview {
         return reply;
     }
 
+    /**
+     * @return The name the review's author shows. Null when they chose to stay anonymous.
+     */
     @JsonIgnore
     public Optional<String> getReviewerName() {
         if (reviewerName == null) {
@@ -120,28 +142,43 @@ public final class InboxReview {
         return reviewerName;
     }
 
+    /**
+     * @return Where the review stands.
+     */
     @JsonProperty("state")
     public InboxReviewState getState() {
         return state;
     }
 
+    /**
+     * @return The review, in plain text. Empty for a rating alone.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
     }
 
+    /**
+     * @return The id of the location's thread.
+     */
     @JsonProperty("threadId")
     public String getThreadId() {
         return threadId;
     }
 
+    /**
+     * @return When its author last changed the review, as the platform says, in UTC (ISO 8601).
+     */
     @JsonProperty("updatedAt")
-    public String getUpdatedAt() {
+    public OffsetDateTime getUpdatedAt() {
         return updatedAt;
     }
 
+    /**
+     * @return When its author wrote the review, as the platform says, in UTC (ISO 8601).
+     */
     @JsonProperty("writtenAt")
-    public String getWrittenAt() {
+    public OffsetDateTime getWrittenAt() {
         return writtenAt;
     }
 
@@ -210,45 +247,75 @@ public final class InboxReview {
     }
 
     public interface IdStage {
+        /**
+         * <p>The review's id.</p>
+         */
         MarkedAnsweredStage id(@NotNull String id);
 
         Builder from(InboxReview other);
     }
 
     public interface MarkedAnsweredStage {
+        /**
+         * <p>Whether a member said the review needs no answer.</p>
+         */
         PhotosStage markedAnswered(boolean markedAnswered);
     }
 
     public interface PhotosStage {
+        /**
+         * <p>How many photos the review holds. Peal keeps none.</p>
+         */
         RatingStage photos(int photos);
     }
 
     public interface RatingStage {
+        /**
+         * <p>The stars the review gives, from 1 to 5.</p>
+         */
         ReceivedAtStage rating(int rating);
     }
 
     public interface ReceivedAtStage {
-        StateStage receivedAt(@NotNull String receivedAt);
+        /**
+         * <p>When Peal first read the review, in UTC (ISO 8601).</p>
+         */
+        StateStage receivedAt(@NotNull OffsetDateTime receivedAt);
     }
 
     public interface StateStage {
+        /**
+         * <p>Where the review stands.</p>
+         */
         TextStage state(@NotNull InboxReviewState state);
     }
 
     public interface TextStage {
+        /**
+         * <p>The review, in plain text. Empty for a rating alone.</p>
+         */
         ThreadIdStage text(@NotNull String text);
     }
 
     public interface ThreadIdStage {
+        /**
+         * <p>The id of the location's thread.</p>
+         */
         UpdatedAtStage threadId(@NotNull String threadId);
     }
 
     public interface UpdatedAtStage {
-        WrittenAtStage updatedAt(@NotNull String updatedAt);
+        /**
+         * <p>When its author last changed the review, as the platform says, in UTC (ISO 8601).</p>
+         */
+        WrittenAtStage updatedAt(@NotNull OffsetDateTime updatedAt);
     }
 
     public interface WrittenAtStage {
-        _FinalStage writtenAt(@NotNull String writtenAt);
+        /**
+         * <p>When its author wrote the review, as the platform says, in UTC (ISO 8601).</p>
+         */
+        _FinalStage writtenAt(@NotNull OffsetDateTime writtenAt);
     }
 
     public interface _FinalStage {
@@ -258,12 +325,18 @@ public final class InboxReview {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The location's reply. Null while the review has none.</p>
+         */
         _FinalStage reply(Optional<InboxOwnerReply> reply);
 
         _FinalStage reply(InboxOwnerReply reply);
 
         _FinalStage reply(Nullable<InboxOwnerReply> reply);
 
+        /**
+         * <p>The name the review's author shows. Null when they chose to stay anonymous.</p>
+         */
         _FinalStage reviewerName(Optional<String> reviewerName);
 
         _FinalStage reviewerName(String reviewerName);
@@ -292,7 +365,7 @@ public final class InboxReview {
 
         private int rating;
 
-        private String receivedAt;
+        private OffsetDateTime receivedAt;
 
         private InboxReviewState state;
 
@@ -300,9 +373,9 @@ public final class InboxReview {
 
         private String threadId;
 
-        private String updatedAt;
+        private OffsetDateTime updatedAt;
 
-        private String writtenAt;
+        private OffsetDateTime writtenAt;
 
         private Optional<String> reviewerName = Optional.empty();
 
@@ -329,6 +402,10 @@ public final class InboxReview {
             return this;
         }
 
+        /**
+         * <p>The review's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public MarkedAnsweredStage id(@NotNull String id) {
@@ -336,6 +413,10 @@ public final class InboxReview {
             return this;
         }
 
+        /**
+         * <p>Whether a member said the review needs no answer.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("markedAnswered")
         public PhotosStage markedAnswered(boolean markedAnswered) {
@@ -343,6 +424,10 @@ public final class InboxReview {
             return this;
         }
 
+        /**
+         * <p>How many photos the review holds. Peal keeps none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("photos")
         public RatingStage photos(int photos) {
@@ -350,6 +435,10 @@ public final class InboxReview {
             return this;
         }
 
+        /**
+         * <p>The stars the review gives, from 1 to 5.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("rating")
         public ReceivedAtStage rating(int rating) {
@@ -357,13 +446,21 @@ public final class InboxReview {
             return this;
         }
 
+        /**
+         * <p>When Peal first read the review, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("receivedAt")
-        public StateStage receivedAt(@NotNull String receivedAt) {
+        public StateStage receivedAt(@NotNull OffsetDateTime receivedAt) {
             this.receivedAt = Objects.requireNonNull(receivedAt, "receivedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>Where the review stands.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("state")
         public TextStage state(@NotNull InboxReviewState state) {
@@ -371,6 +468,10 @@ public final class InboxReview {
             return this;
         }
 
+        /**
+         * <p>The review, in plain text. Empty for a rating alone.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public ThreadIdStage text(@NotNull String text) {
@@ -378,6 +479,10 @@ public final class InboxReview {
             return this;
         }
 
+        /**
+         * <p>The id of the location's thread.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("threadId")
         public UpdatedAtStage threadId(@NotNull String threadId) {
@@ -385,20 +490,32 @@ public final class InboxReview {
             return this;
         }
 
+        /**
+         * <p>When its author last changed the review, as the platform says, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("updatedAt")
-        public WrittenAtStage updatedAt(@NotNull String updatedAt) {
+        public WrittenAtStage updatedAt(@NotNull OffsetDateTime updatedAt) {
             this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>When its author wrote the review, as the platform says, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("writtenAt")
-        public _FinalStage writtenAt(@NotNull String writtenAt) {
+        public _FinalStage writtenAt(@NotNull OffsetDateTime writtenAt) {
             this.writtenAt = Objects.requireNonNull(writtenAt, "writtenAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The name the review's author shows. Null when they chose to stay anonymous.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reviewerName(Nullable<String> reviewerName) {
             if (reviewerName.isNull()) {
@@ -411,12 +528,19 @@ public final class InboxReview {
             return this;
         }
 
+        /**
+         * <p>The name the review's author shows. Null when they chose to stay anonymous.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reviewerName(String reviewerName) {
             this.reviewerName = Optional.ofNullable(reviewerName);
             return this;
         }
 
+        /**
+         * <p>The name the review's author shows. Null when they chose to stay anonymous.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "reviewerName", nulls = Nulls.SKIP)
         public _FinalStage reviewerName(Optional<String> reviewerName) {
@@ -424,6 +548,10 @@ public final class InboxReview {
             return this;
         }
 
+        /**
+         * <p>The location's reply. Null while the review has none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reply(Nullable<InboxOwnerReply> reply) {
             if (reply.isNull()) {
@@ -436,12 +564,19 @@ public final class InboxReview {
             return this;
         }
 
+        /**
+         * <p>The location's reply. Null while the review has none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reply(InboxOwnerReply reply) {
             this.reply = Optional.ofNullable(reply);
             return this;
         }
 
+        /**
+         * <p>The location's reply. Null while the review has none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "reply", nulls = Nulls.SKIP)
         public _FinalStage reply(Optional<InboxOwnerReply> reply) {

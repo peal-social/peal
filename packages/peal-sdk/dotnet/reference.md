@@ -27,7 +27,13 @@ Lists the posts scheduled from `from` (included) to `to` (excluded), at most 62 
 <dd>
 
 ```csharp
-await client.Posts.CalendarAsync(new CalendarPostsRequest { From = "from", To = "to" });
+await client.Posts.CalendarAsync(
+    new CalendarPostsRequest
+    {
+        From = new DateTime(2024, 01, 15, 09, 30, 00, 000),
+        To = new DateTime(2024, 01, 15, 09, 30, 00, 000),
+    }
+);
 ```
 </dd>
 </dl>
@@ -138,20 +144,53 @@ Creates a post and sends it to some of the workspace's channels in one call: `wh
 await client.Posts.CreateAsync(
     new NewPost
     {
-        ChannelIds = new List<string>() { "channelIds" },
+        ChannelIds = new List<string>()
+        {
+            "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+            "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+        },
         Content = new PostContent
         {
+            FollowUps = new List<PostPart>()
+            {
+                new PostPart
+                {
+                    DelaySeconds = 1,
+                    Media = new List<MediaAttachment>()
+                    {
+                        new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+                    },
+                    Overrides = new List<TextOverride>()
+                    {
+                        new TextOverride { ChannelId = "channelId", Text = "text" },
+                    },
+                    Text = "text",
+                },
+            },
             Media = new List<MediaAttachment>()
             {
-                new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+                new MediaAttachment
+                {
+                    AltText = "A cup of coffee on a wooden counter",
+                    MediaId = "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+                },
             },
             Overrides = new List<TextOverride>()
             {
                 new TextOverride { ChannelId = "channelId", Text = "text" },
             },
-            Text = "text",
+            Text = "Our winter blend is back on Friday. Come early for a free tasting! #coffee",
         },
-        When = new PostTiming(new PostTiming.Now(new PostTimingNow())),
+        TagIds = new List<string>() { "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03" },
+        When = new PostTiming(
+            new PostTiming.At(
+                new PostTimingAt
+                {
+                    At = new DateTime(2024, 01, 15, 09, 30, 00, 000),
+                    TimeZone = "timeZone",
+                }
+            )
+        ),
     }
 );
 ```
@@ -214,20 +253,107 @@ await client.Posts.BulkAsync(
         {
             new BulkPost
             {
-                ChannelIds = new List<string>() { "channelIds" },
+                ChannelIds = new List<string>()
+                {
+                    "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                    "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+                },
                 Content = new PostContent
                 {
+                    FollowUps = new List<PostPart>()
+                    {
+                        new PostPart
+                        {
+                            DelaySeconds = 1,
+                            Media = new List<MediaAttachment>()
+                            {
+                                new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+                            },
+                            Overrides = new List<TextOverride>()
+                            {
+                                new TextOverride { ChannelId = "channelId", Text = "text" },
+                            },
+                            Text = "text",
+                        },
+                    },
                     Media = new List<MediaAttachment>()
                     {
-                        new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+                        new MediaAttachment
+                        {
+                            AltText = "A cup of coffee on a wooden counter",
+                            MediaId = "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+                        },
                     },
                     Overrides = new List<TextOverride>()
                     {
                         new TextOverride { ChannelId = "channelId", Text = "text" },
                     },
-                    Text = "text",
+                    Text =
+                        "Our winter blend is back on Friday. Come early for a free tasting! #coffee",
                 },
-                When = new PostTiming(new PostTiming.Now(new PostTimingNow())),
+                TagIds = new List<string>() { "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03" },
+                When = new PostTiming(
+                    new PostTiming.At(
+                        new PostTimingAt
+                        {
+                            At = new DateTime(2024, 01, 15, 09, 30, 00, 000),
+                            TimeZone = "timeZone",
+                        }
+                    )
+                ),
+                IdempotencyKey = "winter-blend-friday",
+            },
+            new BulkPost
+            {
+                ChannelIds = new List<string>()
+                {
+                    "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                    "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+                },
+                Content = new PostContent
+                {
+                    FollowUps = new List<PostPart>()
+                    {
+                        new PostPart
+                        {
+                            DelaySeconds = 1,
+                            Media = new List<MediaAttachment>()
+                            {
+                                new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+                            },
+                            Overrides = new List<TextOverride>()
+                            {
+                                new TextOverride { ChannelId = "channelId", Text = "text" },
+                            },
+                            Text = "text",
+                        },
+                    },
+                    Media = new List<MediaAttachment>()
+                    {
+                        new MediaAttachment
+                        {
+                            AltText = "A cup of coffee on a wooden counter",
+                            MediaId = "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+                        },
+                    },
+                    Overrides = new List<TextOverride>()
+                    {
+                        new TextOverride { ChannelId = "channelId", Text = "text" },
+                    },
+                    Text =
+                        "Our winter blend is back on Friday. Come early for a free tasting! #coffee",
+                },
+                TagIds = new List<string>() { "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03" },
+                When = new PostTiming(
+                    new PostTiming.At(
+                        new PostTimingAt
+                        {
+                            At = new DateTime(2024, 01, 15, 09, 30, 00, 000),
+                            TimeZone = "timeZone",
+                        }
+                    )
+                ),
+                IdempotencyKey = "winter-blend-saturday",
             },
         },
     }
@@ -285,7 +411,14 @@ Creates and sends the posts a CSV file lists, one per row, at most 100 rows unde
 <dd>
 
 ```csharp
-await client.Posts.ImportAsync(new PostImport { Csv = "csv" });
+await client.Posts.ImportAsync(
+    new PostImport
+    {
+        Csv =
+            "text,channels,at,time_zone\n\"Winter blend is back, come early!\",019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34,2026-11-20 09:00,Europe/London\n",
+        DryRun = true,
+    }
+);
 ```
 </dd>
 </dl>
@@ -342,19 +475,52 @@ Checks a post without making it, and changes nothing: send what `create` takes, 
 await client.Posts.ValidateAsync(
     new PostToValidate
     {
-        ChannelIds = new List<string>() { "channelIds" },
+        ChannelIds = new List<string>()
+        {
+            "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+            "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+        },
         Content = new PostContent
         {
+            FollowUps = new List<PostPart>()
+            {
+                new PostPart
+                {
+                    DelaySeconds = 1,
+                    Media = new List<MediaAttachment>()
+                    {
+                        new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+                    },
+                    Overrides = new List<TextOverride>()
+                    {
+                        new TextOverride { ChannelId = "channelId", Text = "text" },
+                    },
+                    Text = "text",
+                },
+            },
             Media = new List<MediaAttachment>()
             {
-                new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+                new MediaAttachment
+                {
+                    AltText = "A cup of coffee on a wooden counter",
+                    MediaId = "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+                },
             },
             Overrides = new List<TextOverride>()
             {
                 new TextOverride { ChannelId = "channelId", Text = "text" },
             },
-            Text = "text",
+            Text = "Our winter blend is back on Friday. Come early for a free tasting! #coffee",
         },
+        When = new PostTiming(
+            new PostTiming.At(
+                new PostTimingAt
+                {
+                    At = new DateTime(2024, 01, 15, 09, 30, 00, 000),
+                    TimeZone = "timeZone",
+                }
+            )
+        ),
     }
 );
 ```
@@ -470,9 +636,25 @@ await client.Posts.UpdateAsync(
         PostId = "postId",
         Body = new PostDraft
         {
-            ChannelIds = new List<string>() { "channelIds" },
+            ChannelIds = new List<string>() { "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34" },
             Content = new PostContent
             {
+                FollowUps = new List<PostPart>()
+                {
+                    new PostPart
+                    {
+                        DelaySeconds = 1,
+                        Media = new List<MediaAttachment>()
+                        {
+                            new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+                        },
+                        Overrides = new List<TextOverride>()
+                        {
+                            new TextOverride { ChannelId = "channelId", Text = "text" },
+                        },
+                        Text = "text",
+                    },
+                },
                 Media = new List<MediaAttachment>()
                 {
                     new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
@@ -481,7 +663,7 @@ await client.Posts.UpdateAsync(
                 {
                     new TextOverride { ChannelId = "channelId", Text = "text" },
                 },
-                Text = "text",
+                Text = "Draft: our opening hours over the holidays.",
             },
         },
     }
@@ -651,7 +833,7 @@ await client.Posts.SetTagsAsync(
     new PostTags
     {
         PostId = "postId",
-        TagIds = new List<string>() { "tagIds" },
+        TagIds = new List<string>() { "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03" },
     }
 );
 ```
@@ -765,9 +947,13 @@ await client.Posts.ScheduleAsync(
     new SchedulePost
     {
         PostId = "postId",
-        At = "at",
-        ChannelIds = new List<string>() { "channelIds" },
-        TimeZone = "timeZone",
+        At = new DateTime(2026, 11, 20, 09, 00, 00, 000),
+        ChannelIds = new List<string>()
+        {
+            "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+            "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+        },
+        TimeZone = "Europe/London",
     }
 );
 ```
@@ -827,7 +1013,11 @@ await client.Posts.RescheduleAsync(
     new ReschedulePostsRequest
     {
         PostId = "postId",
-        Body = new PostSchedule { At = "at", TimeZone = "timeZone" },
+        Body = new PostSchedule
+        {
+            At = new DateTime(2026, 11, 20, 09, 00, 00, 000),
+            TimeZone = "Europe/London",
+        },
     }
 );
 ```
@@ -883,7 +1073,9 @@ Puts a post on the next free slot of a queue (`queueId`, or the workspace's defa
 <dd>
 
 ```csharp
-await client.Posts.EnqueueAsync(new QueuePost { PostId = "postId" });
+await client.Posts.EnqueueAsync(
+    new QueuePost { PostId = "postId", QueueId = "019a5a12-3b4c-7d5e-8f60-7a8b9c0d1e2f" }
+);
 ```
 </dd>
 </dl>
@@ -1281,7 +1473,8 @@ await client.Posts.EditTargetAsync(
     {
         PostId = "postId",
         TargetId = "targetId",
-        Text = "text",
+        Part = 0,
+        Text = "Our winter blend is back on Friday. Free tasting from 8am! #coffee",
     }
 );
 ```
@@ -1540,7 +1733,7 @@ Chooses the workspace's approval policy. It applies to posts scheduled from then
 
 ```csharp
 await client.Approvals.UpdateSettingsAsync(
-    new ReviewSettings { ApprovalPolicy = ApprovalPolicy.Never }
+    new ReviewSettings { ApprovalPolicy = ApprovalPolicy.ContributorsAndApplications }
 );
 ```
 </dd>
@@ -1688,7 +1881,18 @@ Comments on a post, starts a thread about one of its channels or some words of i
 <dd>
 
 ```csharp
-await client.Approvals.CommentAsync(new NewComment { PostId = "postId", Text = "text" });
+await client.Approvals.CommentAsync(
+    new NewComment
+    {
+        PostId = "postId",
+        Anchor = new NewCommentAnchor
+        {
+            ChannelId = "019a4c20-3d1e-7a42-8b6f-2c9d4e7a1b05",
+            Selection = new NewCommentAnchorSelection { Quote = "winter blend", Start = 8 },
+        },
+        Text = "Can we say which days it is on sale?",
+    }
+);
 ```
 </dd>
 </dl>
@@ -1807,8 +2011,8 @@ await client.Approvals.ApproveAsync(
     new ApprovalDecision
     {
         PostId = "postId",
-        ApprovalId = "approvalId",
-        SubjectHash = "subjectHash",
+        ApprovalId = "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+        SubjectHash = "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e",
     }
 );
 ```
@@ -1868,9 +2072,9 @@ await client.Approvals.RequestChangesAsync(
     new ChangesRequest
     {
         PostId = "postId",
-        ApprovalId = "approvalId",
-        SubjectHash = "subjectHash",
-        Comment = "comment",
+        ApprovalId = "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+        SubjectHash = "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e",
+        Comment = "Please add the opening hours to the last line.",
     }
 );
 ```
@@ -1981,7 +2185,12 @@ Makes a link that shows a draft, a post that waits for an approval or a schedule
 
 ```csharp
 await client.Approvals.CreateLinkAsync(
-    new NewReviewLink { PostId = "postId", Access = ReviewLinkAccess.View }
+    new NewReviewLink
+    {
+        PostId = "postId",
+        Access = ReviewLinkAccess.Comment,
+        ExpiresInHours = 336,
+    }
 );
 ```
 </dd>
@@ -2226,10 +2435,10 @@ Connects a website, to publish articles to it: a WordPress site, by its address,
 await client.Channels.ConnectSiteAsync(
     new ConnectSite
     {
-        Address = "address",
-        ApplicationPassword = "applicationPassword",
+        Address = "https://blog.example.com",
+        ApplicationPassword = "synthetic-app-password",
         Platform = SitePlatform.Wordpress,
-        UserName = "userName",
+        UserName = "editor",
     }
 );
 ```
@@ -2286,7 +2495,12 @@ Connects an account on a publishing platform, to publish articles to it, with a 
 
 ```csharp
 await client.Channels.ConnectSiteWithKeyAsync(
-    new ConnectSiteWithKey { ApiKey = "apiKey", Platform = KeySitePlatform.Devto }
+    new ConnectSiteWithKey
+    {
+        ApiKey = "synthetic-hashnode-token",
+        Platform = KeySitePlatform.Hashnode,
+        Publication = "blog.example.com",
+    }
 );
 ```
 </dd>
@@ -2454,7 +2668,12 @@ Completes a website sign-in with what the platform sent back: the site becomes a
 
 ```csharp
 await client.Channels.CompleteSiteSignInAsync(
-    new SiteSignInCallback { Platform = OAuthSitePlatform.WordpressCom, State = "state" }
+    new SiteSignInCallback
+    {
+        Platform = OAuthSitePlatform.WordpressCom,
+        Code = "code_synthetic_2d8f",
+        State = "st_synthetic_6a1c",
+    }
 );
 ```
 </dd>
@@ -2509,7 +2728,9 @@ Starts connecting an account of the platform: answers with the platform's sign-i
 <dd>
 
 ```csharp
-await client.Channels.ConnectAsync(new ConnectChannel { Platform = Platform.X });
+await client.Channels.ConnectAsync(
+    new ConnectChannel { Platform = Platform.X, Instance = "mastodon.example" }
+);
 ```
 </dd>
 </dl>
@@ -2564,7 +2785,12 @@ Completes a connection with what the platform sent back: the account becomes a c
 
 ```csharp
 await client.Channels.CompleteConnectAsync(
-    new ConnectCallback { Platform = Platform.X, State = "state" }
+    new ConnectCallback
+    {
+        Platform = Platform.X,
+        Code = "code_synthetic_7c1e",
+        State = "st_synthetic_4f2a",
+    }
 );
 ```
 </dd>
@@ -2623,8 +2849,8 @@ await client.Channels.ChooseAccountsAsync(
     new ChooseAccounts
     {
         Platform = Platform.X,
-        AccountIds = new List<string>() { "accountIds" },
-        Selection = "selection",
+        AccountIds = new List<string>() { "100200300400500" },
+        Selection = "sel_synthetic_9b3d",
     }
 );
 ```
@@ -3005,7 +3231,14 @@ Records pending media and signs the upload of its file: one PUT for an image or 
 <dd>
 
 ```csharp
-await client.Media.CreateAsync(new NewUpload { ByteSize = 1000000, ContentType = "contentType" });
+await client.Media.CreateAsync(
+    new NewUpload
+    {
+        ByteSize = 24117248,
+        ContentType = "video/mp4",
+        FileName = "opening-day.mp4",
+    }
+);
 ```
 </dd>
 </dl>
@@ -3059,7 +3292,13 @@ Fetches a file from a public address, stores it as media of the workspace and pr
 <dd>
 
 ```csharp
-await client.Media.ImportFromUrlAsync(new MediaImport { Url = "url" });
+await client.Media.ImportFromUrlAsync(
+    new MediaImport
+    {
+        AltText = "The shop front of Harbour Coffee at dawn.",
+        Url = "https://files.example.com/photos/shop-front.jpg",
+    }
+);
 ```
 </dd>
 </dl>
@@ -3221,7 +3460,13 @@ Sets the media's description, which platforms show to people who cannot see it. 
 <dd>
 
 ```csharp
-await client.Media.DescribeAsync(new MediaDescription { MediaId = "mediaId", AltText = null });
+await client.Media.DescribeAsync(
+    new MediaDescription
+    {
+        MediaId = "mediaId",
+        AltText = "A barista pouring milk into a flat white on a wooden counter.",
+    }
+);
 ```
 </dd>
 </dl>
@@ -3314,7 +3559,7 @@ await client.Media.CompleteAsync(new CompleteMediaRequest { MediaId = "mediaId" 
 <dl>
 <dd>
 
-Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
 </dd>
 </dl>
 </dd>
@@ -3387,9 +3632,9 @@ Sums up the posts published from `from` to `to`, both included and at most 366 d
 await client.Analytics.SummaryAsync(
     new SummaryAnalyticsRequest
     {
-        From = "from",
+        From = new DateOnly(2026, 11, 29),
         TimeZone = "timeZone",
-        To = "to",
+        To = new DateOnly(2026, 11, 29),
     }
 );
 ```
@@ -3445,7 +3690,14 @@ Answers a workspace's analytics over a range in one call: the totals of the post
 <dd>
 
 ```csharp
-await client.Analytics.DashboardAsync(new DashboardAnalyticsRequest { TimeZone = "timeZone" });
+await client.Analytics.DashboardAsync(
+    new DashboardAnalyticsRequest
+    {
+        From = new DateOnly(2026, 11, 29),
+        TimeZone = "timeZone",
+        To = new DateOnly(2026, 11, 29),
+    }
+);
 ```
 </dd>
 </dl>
@@ -3500,7 +3752,13 @@ Answers one channel's numbers day by day: its followers, the accounts it follows
 
 ```csharp
 await client.Analytics.ChannelAsync(
-    new ChannelAnalyticsRequest { ChannelId = "channelId", TimeZone = "timeZone" }
+    new ChannelAnalyticsRequest
+    {
+        ChannelId = "channelId",
+        From = new DateOnly(2026, 11, 29),
+        TimeZone = "timeZone",
+        To = new DateOnly(2026, 11, 29),
+    }
 );
 ```
 </dd>
@@ -3855,7 +4113,12 @@ Completes a sign-in with what the network's page sent back, and answers the ad a
 
 ```csharp
 await client.Ads.CompleteConnectAsync(
-    new AdSignInCallback { Network = AdNetwork.Meta, State = "state" }
+    new AdSignInCallback
+    {
+        Network = AdNetwork.Meta,
+        Code = "synthetic-authorization-code",
+        State = "synthetic-state",
+    }
 );
 ```
 </dd>
@@ -3970,7 +4233,7 @@ await client.Ads.ConnectAccountsAsync(
     new AdAccountsToConnect
     {
         ConnectionId = "connectionId",
-        ExternalIds = new List<string>() { "externalIds" },
+        ExternalIds = new List<string>() { "act_4815162342" },
     }
 );
 ```
@@ -4228,7 +4491,12 @@ Decides whether an ad account may spend through Peal, and how much: `enabled` wi
 
 ```csharp
 await client.Ads.SetSpendingAsync(
-    new AdSpendingDecision { AccountId = "accountId", Enabled = true }
+    new AdSpendingDecision
+    {
+        AccountId = "accountId",
+        Enabled = true,
+        MonthlyCeiling = new AdMoney { Amount = 50000, Currency = "EUR" },
+    }
 );
 ```
 </dd>
@@ -4283,7 +4551,14 @@ Lists an ad account's campaigns as last read from its network (every hour on Met
 <dd>
 
 ```csharp
-await client.Ads.ListCampaignsAsync(new ListCampaignsAdsRequest { AccountId = "accountId" });
+await client.Ads.ListCampaignsAsync(
+    new ListCampaignsAdsRequest
+    {
+        AccountId = "accountId",
+        From = new DateOnly(2026, 11, 29),
+        To = new DateOnly(2026, 11, 29),
+    }
+);
 ```
 </dd>
 </dl>
@@ -4337,7 +4612,14 @@ Lists an ad account's ads as last read, those of one campaign with `campaignId` 
 <dd>
 
 ```csharp
-await client.Ads.ListAdsAsync(new ListAdsAdsRequest { AccountId = "accountId" });
+await client.Ads.ListAdsAsync(
+    new ListAdsAdsRequest
+    {
+        AccountId = "accountId",
+        From = new DateOnly(2026, 11, 29),
+        To = new DateOnly(2026, 11, 29),
+    }
+);
 ```
 </dd>
 </dl>
@@ -4391,7 +4673,14 @@ Sums what an ad account's ads, or its campaigns on Google Ads, did each day: spe
 <dd>
 
 ```csharp
-await client.Ads.ListInsightsAsync(new ListInsightsAdsRequest { AccountId = "accountId" });
+await client.Ads.ListInsightsAsync(
+    new ListInsightsAdsRequest
+    {
+        AccountId = "accountId",
+        From = new DateOnly(2026, 11, 29),
+        To = new DateOnly(2026, 11, 29),
+    }
+);
 ```
 </dd>
 </dl>
@@ -4502,19 +4791,22 @@ Checks a boost as `createBoost` would, and says what it would commit and the roo
 await client.Ads.QuoteBoostAsync(
     new NewBoost
     {
-        AccountId = "accountId",
+        AccountId = "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
         Audience = new BoostAudience
         {
-            AgeMax = 1,
-            AgeMin = 1,
-            Countries = new List<string>() { "countries" },
+            AgeMax = 45,
+            AgeMin = 25,
+            Countries = new List<string>() { "FR", "BE" },
         },
-        Budget = new BoostBudget { Amount = 1000000, Kind = BoostBudgetKind.Total },
-        ChannelId = "channelId",
-        Currency = "currency",
-        EndsAt = "endsAt",
-        PostId = "postId",
+        Beneficiary = "Harbour Coffee",
+        Budget = new BoostBudget { Amount = 5000, Kind = BoostBudgetKind.Total },
+        ChannelId = "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+        Currency = "EUR",
+        EndsAt = new DateTime(2026, 12, 06, 09, 00, 00, 000),
+        Payer = "Harbour Coffee",
+        PostId = "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
         SpecialAdCategory = SpecialAdCategory.None,
+        StartsAt = new DateTime(2026, 11, 30, 09, 00, 00, 000),
     }
 );
 ```
@@ -4630,19 +4922,22 @@ await client.Ads.CreateBoostAsync(
         IdempotencyKey = "idempotency-key",
         Body = new NewBoost
         {
-            AccountId = "accountId",
+            AccountId = "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
             Audience = new BoostAudience
             {
-                AgeMax = 1,
-                AgeMin = 1,
-                Countries = new List<string>() { "countries" },
+                AgeMax = 45,
+                AgeMin = 25,
+                Countries = new List<string>() { "FR", "BE" },
             },
-            Budget = new BoostBudget { Amount = 1000000, Kind = BoostBudgetKind.Total },
-            ChannelId = "channelId",
-            Currency = "currency",
-            EndsAt = "endsAt",
-            PostId = "postId",
+            Beneficiary = "Harbour Coffee",
+            Budget = new BoostBudget { Amount = 5000, Kind = BoostBudgetKind.Total },
+            ChannelId = "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+            Currency = "EUR",
+            EndsAt = new DateTime(2026, 12, 06, 09, 00, 00, 000),
+            Payer = "Harbour Coffee",
+            PostId = "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
             SpecialAdCategory = SpecialAdCategory.None,
+            StartsAt = new DateTime(2026, 11, 30, 09, 00, 00, 000),
         },
     }
 );
@@ -5029,11 +5324,56 @@ await client.Articles.CreateAsync(
     {
         Body = new ArticleBody
         {
-            Content = new List<object>() { },
+            Content = new List<object>()
+            {
+                new Dictionary<object, object?>()
+                {
+                    {
+                        "attrs",
+                        new Dictionary<object, object?>() { { "level", 2 } }
+                    },
+                    {
+                        "content",
+                        new List<object?>()
+                        {
+                            new Dictionary<object, object?>()
+                            {
+                                { "text", "Our winter menu" },
+                                { "type", "text" },
+                            },
+                        }
+                    },
+                    { "type", "heading" },
+                },
+                new Dictionary<object, object?>()
+                {
+                    {
+                        "content",
+                        new List<object?>()
+                        {
+                            new Dictionary<object, object?>()
+                            {
+                                { "text", "Three new drinks arrive at Harbour Coffee this week." },
+                                { "type", "text" },
+                            },
+                        }
+                    },
+                    { "type", "paragraph" },
+                },
+            },
             Type = ArticleBodyType.Doc,
         },
-        Title = "title",
-        ChannelId = "channelId",
+        Categories = new List<string>() { "News" },
+        CoverMediaId = "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+        Excerpt = "Three new drinks for the cold months.",
+        Tags = new List<string>() { "winter", "menu" },
+        Title = "Our winter menu is here",
+        ChannelId = "019a3c90-6f15-7b2d-9e48-c1a7d3f05b62",
+        Schedule = new ArticleTime
+        {
+            At = new DateTime(2026, 11, 12, 08, 00, 00, 000),
+            TimeZone = "Europe/Paris",
+        },
     }
 );
 ```
@@ -5205,10 +5545,54 @@ await client.Articles.UpdateAsync(
         {
             Body = new ArticleBody
             {
-                Content = new List<object>() { },
+                Content = new List<object>()
+                {
+                    new Dictionary<object, object?>()
+                    {
+                        {
+                            "attrs",
+                            new Dictionary<object, object?>() { { "level", 2 } }
+                        },
+                        {
+                            "content",
+                            new List<object?>()
+                            {
+                                new Dictionary<object, object?>()
+                                {
+                                    { "text", "Our winter menu" },
+                                    { "type", "text" },
+                                },
+                            }
+                        },
+                        { "type", "heading" },
+                    },
+                    new Dictionary<object, object?>()
+                    {
+                        {
+                            "content",
+                            new List<object?>()
+                            {
+                                new Dictionary<object, object?>()
+                                {
+                                    {
+                                        "text",
+                                        "Three new drinks arrive at Harbour Coffee this week."
+                                    },
+                                    { "type", "text" },
+                                },
+                            }
+                        },
+                        { "type", "paragraph" },
+                    },
+                },
                 Type = ArticleBodyType.Doc,
             },
-            Title = "title",
+            Categories = new List<string>() { "News" },
+            CoverMediaId = "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+            Excerpt = "Three new drinks for the cold months.",
+            SiteStatus = ArticleSiteStatus.Publish,
+            Tags = new List<string>() { "winter", "menu" },
+            Title = "Our winter menu is here",
         },
     }
 );
@@ -5269,7 +5653,11 @@ await client.Articles.ScheduleAsync(
     new ScheduleArticlesRequest
     {
         ArticleId = "articleId",
-        Body = new ArticleTime { TimeZone = "timeZone" },
+        Body = new ArticleTime
+        {
+            At = new DateTime(2026, 11, 12, 08, 00, 00, 000),
+            TimeZone = "Europe/Paris",
+        },
     }
 );
 ```
@@ -5495,10 +5883,54 @@ await client.Articles.UpdateOnSiteAsync(
         {
             Body = new ArticleBody
             {
-                Content = new List<object>() { },
+                Content = new List<object>()
+                {
+                    new Dictionary<object, object?>()
+                    {
+                        {
+                            "attrs",
+                            new Dictionary<object, object?>() { { "level", 2 } }
+                        },
+                        {
+                            "content",
+                            new List<object?>()
+                            {
+                                new Dictionary<object, object?>()
+                                {
+                                    { "text", "Our winter menu" },
+                                    { "type", "text" },
+                                },
+                            }
+                        },
+                        { "type", "heading" },
+                    },
+                    new Dictionary<object, object?>()
+                    {
+                        {
+                            "content",
+                            new List<object?>()
+                            {
+                                new Dictionary<object, object?>()
+                                {
+                                    {
+                                        "text",
+                                        "Three new drinks arrive at Harbour Coffee this week."
+                                    },
+                                    { "type", "text" },
+                                },
+                            }
+                        },
+                        { "type", "paragraph" },
+                    },
+                },
                 Type = ArticleBodyType.Doc,
             },
-            Title = "title",
+            Categories = new List<string>() { "News" },
+            CoverMediaId = "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+            Excerpt = "Three new drinks for the cold months.",
+            SiteStatus = ArticleSiteStatus.Publish,
+            Tags = new List<string>() { "winter", "menu" },
+            Title = "Our winter menu is here",
         },
     }
 );
@@ -5649,7 +6081,9 @@ Lists the workspace's short links, newest first, 50 a page unless `limit` (at mo
 <dd>
 
 ```csharp
-await client.Links.ListAsync(new ListLinksRequest());
+await client.Links.ListAsync(
+    new ListLinksRequest { From = new DateOnly(2026, 11, 29), To = new DateOnly(2026, 11, 29) }
+);
 ```
 </dd>
 </dl>
@@ -5703,7 +6137,14 @@ Answers one short link with its clicks each day from `from` to `to` (UTC days, b
 <dd>
 
 ```csharp
-await client.Links.GetAsync(new GetLinksRequest { LinkId = "linkId" });
+await client.Links.GetAsync(
+    new GetLinksRequest
+    {
+        LinkId = "linkId",
+        From = new DateOnly(2026, 11, 29),
+        To = new DateOnly(2026, 11, 29),
+    }
+);
 ```
 </dd>
 </dl>
@@ -5800,11 +6241,17 @@ Adds a webhook endpoint to the workspace, and answers with its signing secret, w
 await client.Webhooks.CreateAsync(
     new NewWebhookEndpoint
     {
+        Description = "Order desk",
         EventTypes = new List<SubscribableWebhookEventType>()
         {
-            SubscribableWebhookEventType.PostScheduled,
+            SubscribableWebhookEventType.PostPublished,
+            SubscribableWebhookEventType.PostFailed,
         },
-        Url = "url",
+        Headers = new List<WebhookHeader>()
+        {
+            new WebhookHeader { Name = "X-Gateway-Token", Value = "synthetic-gateway-token" },
+        },
+        Url = "https://hooks.example.com/peal",
     }
 );
 ```
@@ -6078,7 +6525,19 @@ Changes an endpoint's address, description, events, filters or headers, or turns
 <dd>
 
 ```csharp
-await client.Webhooks.UpdateAsync(new WebhookEndpointChange { EndpointId = "endpointId" });
+await client.Webhooks.UpdateAsync(
+    new WebhookEndpointChange
+    {
+        EndpointId = "endpointId",
+        ChannelIds = new List<string>() { "019a8f10-2c3d-7e4f-8a5b-6c7d8e9f0a1b" },
+        EventTypes = new List<SubscribableWebhookEventType>()
+        {
+            SubscribableWebhookEventType.PostPublished,
+            SubscribableWebhookEventType.PostFailed,
+            SubscribableWebhookEventType.PostUnconfirmed,
+        },
+    }
+);
 ```
 </dd>
 </dl>
@@ -6402,7 +6861,7 @@ await client.Assistant.SuggestAsync(
                 new AssistantActionRewrite { Tone = AssistantTone.Professional }
             )
         ),
-        Text = "text",
+        Text = "Our winter menu is available from Monday in every shop.",
     }
 );
 ```
@@ -6497,7 +6956,15 @@ Sets the image provider the workspace brings, a provider Peal knows by name (Ope
 <dd>
 
 ```csharp
-await client.Assistant.SetImageProviderAsync(new ImageProviderChange { Model = "model" });
+await client.Assistant.SetImageProviderAsync(
+    new ImageProviderChange
+    {
+        ApiKey = "sk-synthetic-image-key",
+        BaseUrl = "https://images.example.com/v1",
+        Model = "example-image-model",
+        Provider = AiImageProvider.OpenaiCompatible,
+    }
+);
 ```
 </dd>
 </dl>
@@ -6629,7 +7096,16 @@ Sets the text provider the workspace brings, Anthropic's Messages API or an endp
 <dd>
 
 ```csharp
-await client.Assistant.SetTextProviderAsync(new TextProviderChange { Model = "model" });
+await client.Assistant.SetTextProviderAsync(
+    new TextProviderChange
+    {
+        ApiKey = "sk-synthetic-text-key",
+        BaseUrl = "https://text.example.com/v1",
+        Kind = TextProviderKind.OpenaiCompatible,
+        Model = "example-text-model",
+        Provider = AiProvider.OpenaiCompatible,
+    }
+);
 ```
 </dd>
 </dl>
@@ -6801,7 +7277,12 @@ Connects a provider of Peal's catalogue (`peal-contract/ai-providers`), or `open
 
 ```csharp
 await client.Assistant.ConnectProviderAsync(
-    new AiProviderConnectionChange { Provider = AiProvider.Anthropic }
+    new AiProviderConnectionChange
+    {
+        Provider = AiProvider.Anthropic,
+        ApiKey = "sk-synthetic-provider-key",
+        BaseUrl = "https://ai.example.com/v1",
+    }
 );
 ```
 </dd>
@@ -6912,7 +7393,9 @@ Sends a connected provider one short request for text, a rewrite of a fixed sent
 <dd>
 
 ```csharp
-await client.Assistant.TestProviderAsync(new AiProviderTest { Provider = AiProvider.Anthropic });
+await client.Assistant.TestProviderAsync(
+    new AiProviderTest { Provider = AiProvider.Anthropic, Model = "example-text-model" }
+);
 ```
 </dd>
 </dl>
@@ -7006,7 +7489,12 @@ Chooses the provider and the model for one use: the provider must be connected (
 
 ```csharp
 await client.Assistant.SetModelAsync(
-    new AiCapabilityModelChange { Capability = AiCapability.Text, Provider = AiProvider.Anthropic }
+    new AiCapabilityModelChange
+    {
+        Capability = AiCapability.Text,
+        Model = "example-text-model",
+        Provider = AiProvider.OpenaiCompatible,
+    }
 );
 ```
 </dd>
@@ -7265,7 +7753,9 @@ Creates a workspace for one of the partner's customers: it has no members, share
 <dd>
 
 ```csharp
-await client.Partner.CreateWorkspaceAsync(new NewCustomerWorkspace { Name = "name" });
+await client.Partner.CreateWorkspaceAsync(
+    new NewCustomerWorkspace { ExternalId = "cust_4821", Name = "Harbour Coffee" }
+);
 ```
 </dd>
 </dl>
@@ -7432,7 +7922,7 @@ Changes a workspace's name or external id: what is left out stays as it is, and 
 
 ```csharp
 await client.Partner.UpdateWorkspaceAsync(
-    new CustomerWorkspaceChange { WorkspaceId = "workspaceId" }
+    new CustomerWorkspaceChange { WorkspaceId = "workspaceId", Name = "Harbour Coffee Roasters" }
 );
 ```
 </dd>
@@ -7492,7 +7982,7 @@ await client.Partner.MoveChannelAsync(
     {
         WorkspaceId = "workspaceId",
         ChannelId = "channelId",
-        ToWorkspaceId = "toWorkspaceId",
+        ToWorkspaceId = "3d6f9b2e-4a7c-4e1d-8f3b-5c7e9a1d3f6b",
     }
 );
 ```
@@ -7764,8 +8254,10 @@ Starts a rule on the comments of a post that went out (`postId`) or of every pos
 await client.Automations.CommentRules.CreateAsync(
     new NewCommentRule
     {
-        Keywords = new List<string>() { "keywords" },
-        Reply = "reply",
+        Keywords = new List<string>() { "menu", "price" },
+        PostId = "019a4c21-5e8f-7b13-9a2c-6d1e3f8b4c07",
+        PrivateReply = "Here is our full menu: https://example.com/menu",
+        Reply = "Thanks! We sent you the menu in a private message.",
     }
 );
 ```
@@ -7970,7 +8462,9 @@ Changes a rule's keywords, reply or private reply (`privateReply` null takes it 
 <dd>
 
 ```csharp
-await client.Automations.CommentRules.UpdateAsync(new CommentRuleChange { RuleId = "ruleId" });
+await client.Automations.CommentRules.UpdateAsync(
+    new CommentRuleChange { RuleId = "ruleId", Paused = true }
+);
 ```
 </dd>
 </dl>
@@ -8067,12 +8561,20 @@ Saves a queue. A slot is a weekday and a time of day (`HH:mm`) in the queue's IA
 await client.Automations.Queues.CreateAsync(
     new QueueDetails
     {
-        Name = "name",
+        ChannelIds = new List<string>()
+        {
+            "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+            "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+        },
+        IsDefault = true,
+        Name = "Weekday mornings",
         Slots = new List<QueueSlot>()
         {
-            new QueueSlot { Day = Weekday.Monday, Time = "time" },
+            new QueueSlot { Day = Weekday.Monday, Time = "09:30" },
+            new QueueSlot { Day = Weekday.Wednesday, Time = "09:30" },
+            new QueueSlot { Day = Weekday.Friday, Time = "11:00" },
         },
-        TimeZone = "timeZone",
+        TimeZone = "Europe/London",
     }
 );
 ```
@@ -8188,12 +8690,20 @@ await client.Automations.Queues.UpdateAsync(
         QueueId = "queueId",
         Body = new QueueDetails
         {
-            Name = "name",
+            ChannelIds = new List<string>()
+            {
+                "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+            },
+            IsDefault = true,
+            Name = "Weekday mornings",
             Slots = new List<QueueSlot>()
             {
-                new QueueSlot { Day = Weekday.Monday, Time = "time" },
+                new QueueSlot { Day = Weekday.Monday, Time = "09:30" },
+                new QueueSlot { Day = Weekday.Wednesday, Time = "09:30" },
+                new QueueSlot { Day = Weekday.Friday, Time = "11:00" },
             },
-            TimeZone = "timeZone",
+            TimeZone = "Europe/London",
         },
     }
 );
@@ -8470,8 +8980,13 @@ Starts a rule that repeats a post that is scheduled, publishing or went out (del
 await client.Automations.Recycling.CreateAsync(
     new NewRecyclingRule
     {
-        Every = new RecyclingInterval { Count = 1, Unit = RecyclingUnit.Days },
-        PostId = "postId",
+        Count = 6,
+        Every = new RecyclingInterval { Count = 2, Unit = RecyclingUnit.Weeks },
+        PostId = "019a6c55-0f1a-7d2b-e4f5-0a6b2c7d9e74",
+        Variants = new List<RecyclingVariant>()
+        {
+            new RecyclingVariant { Text = "Open all summer, as before." },
+        },
     }
 );
 ```
@@ -8635,7 +9150,9 @@ Changes a rule's variants, its `count` or `until` (null takes it away), or pause
 <dd>
 
 ```csharp
-await client.Automations.Recycling.UpdateAsync(new RecyclingRuleChange { RuleId = "ruleId" });
+await client.Automations.Recycling.UpdateAsync(
+    new RecyclingRuleChange { RuleId = "ruleId", Until = new DateOnly(2027, 3, 31) }
+);
 ```
 </dd>
 </dl>
@@ -8689,7 +9206,16 @@ Sets a paused rule going again, or one that ended for a reason that can be put r
 <dd>
 
 ```csharp
-await client.Automations.Recycling.ResumeAsync(new RecyclingResume { RuleId = "ruleId" });
+await client.Automations.Recycling.ResumeAsync(
+    new RecyclingResume
+    {
+        RuleId = "ruleId",
+        Variants = new List<RecyclingVariant>()
+        {
+            new RecyclingVariant { Text = "Back for the spring, at the same address." },
+        },
+    }
+);
 ```
 </dd>
 </dl>
@@ -8798,7 +9324,15 @@ Starts a rule on a post (`postId`) or on every post a channel publishes from now
 <dd>
 
 ```csharp
-await client.Automations.FollowUps.CreateAsync(new NewFollowUpRule { Likes = 1 });
+await client.Automations.FollowUps.CreateAsync(
+    new NewFollowUpRule
+    {
+        Comment = "Thank you all for reading! The winter blend is in shops this week.",
+        Likes = 50,
+        PostId = "019a8e47-1b2c-7d53-a4e6-3c9d5b8f0e27",
+        Repost = true,
+    }
+);
 ```
 </dd>
 </dl>
@@ -8999,7 +9533,14 @@ Changes a rule's `likes`, its `comment` (null takes it away) or whether it repos
 <dd>
 
 ```csharp
-await client.Automations.FollowUps.UpdateAsync(new FollowUpRuleChange { RuleId = "ruleId" });
+await client.Automations.FollowUps.UpdateAsync(
+    new FollowUpRuleChange
+    {
+        RuleId = "ruleId",
+        Likes = 100,
+        Paused = false,
+    }
+);
 ```
 </dd>
 </dl>
@@ -9162,7 +9703,19 @@ Follows a feed at `url`: it is read once, and refused when it is not a feed; eve
 <dd>
 
 ```csharp
-await client.Automations.Feeds.CreateAsync(new NewFeed { Url = "url" });
+await client.Automations.Feeds.CreateAsync(
+    new NewFeed
+    {
+        AttachPicture = true,
+        ChannelIds = new List<string>()
+        {
+            "019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e01",
+            "019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e02",
+        },
+        Template = "New on the blog: {title}\n\n{link}",
+        Url = "https://blog.example.com/feed.xml",
+    }
+);
 ```
 </dd>
 </dl>
@@ -9216,7 +9769,13 @@ Reads an address and answers its title and its 3 newest items, each with what `t
 <dd>
 
 ```csharp
-await client.Automations.Feeds.PreviewAsync(new FeedPreviewRequest { Url = "url" });
+await client.Automations.Feeds.PreviewAsync(
+    new FeedPreviewRequest
+    {
+        Template = "New on the blog: {title}\n\n{link}",
+        Url = "https://blog.example.com/feed.xml",
+    }
+);
 ```
 </dd>
 </dl>
@@ -9378,7 +9937,9 @@ Changes a feed; what the request leaves out stays. A new `url` is read at once, 
 <dd>
 
 ```csharp
-await client.Automations.Feeds.UpdateAsync(new FeedChange { FeedId = "feedId" });
+await client.Automations.Feeds.UpdateAsync(
+    new FeedChange { FeedId = "feedId", Status = FeedChangeStatus.Paused }
+);
 ```
 </dd>
 </dl>
@@ -9808,7 +10369,15 @@ Runs one of the channel's lookups: asks the platform now, with the channel's tok
 <dd>
 
 ```csharp
-await client.Channels.Lookups.RunAsync(new LookupInput { ChannelId = "channelId", Name = "name" });
+await client.Channels.Lookups.RunAsync(
+    new LookupInput
+    {
+        ChannelId = "channelId",
+        Name = "name",
+        Language = "en",
+        RegionCode = "US",
+    }
+);
 ```
 </dd>
 </dl>
@@ -9905,8 +10474,20 @@ Saves a selection of the workspace's channels under a name no other set of the w
 await client.Channels.Sets.CreateAsync(
     new ChannelSetDetails
     {
-        ChannelIds = new List<string>() { "channelIds" },
-        Name = "name",
+        ChannelIds = new List<string>()
+        {
+            "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+            "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+        },
+        Name = "Social",
+        Options = new List<ChannelOptions>()
+        {
+            new ChannelOptions
+            {
+                ChannelId = "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                Options = new TargetOptions(new TargetOptions.Mastodon(new MastodonOptions())),
+            },
+        },
     }
 );
 ```
@@ -9968,8 +10549,20 @@ await client.Channels.Sets.UpdateAsync(
         ChannelSetId = "channelSetId",
         Body = new ChannelSetDetails
         {
-            ChannelIds = new List<string>() { "channelIds" },
-            Name = "name",
+            ChannelIds = new List<string>()
+            {
+                "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+            },
+            Name = "Social",
+            Options = new List<ChannelOptions>()
+            {
+                new ChannelOptions
+                {
+                    ChannelId = "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                    Options = new TargetOptions(new TargetOptions.Mastodon(new MastodonOptions())),
+                },
+            },
         },
     }
 );
@@ -10120,7 +10713,15 @@ Creates a link to hand to whoever owns an account of `platform`, or accounts of 
 <dd>
 
 ```csharp
-await client.Channels.ConnectLinks.CreateAsync(new NewConnectLink());
+await client.Channels.ConnectLinks.CreateAsync(
+    new NewConnectLink
+    {
+        ExpiresInHours = 72,
+        Locale = ConnectLinkLocale.En,
+        Platforms = new List<Platform>() { Platform.Instagram, Platform.Facebook },
+        ReturnUrl = "https://app.example.com/settings/social",
+    }
+);
 ```
 </dd>
 </dl>
@@ -10505,7 +11106,7 @@ Answers a comment in public, as the channel's account: everyone who sees the pos
 
 ```csharp
 await client.Inbox.Comments.ReplyAsync(
-    new NewInboxReply { CommentId = "commentId", Text = "text" }
+    new NewInboxReply { CommentId = "commentId", Text = "Yes, from Thursday morning." }
 );
 ```
 </dd>
@@ -10896,7 +11497,11 @@ Answers a conversation privately, as the channel's account: the message goes to 
 
 ```csharp
 await client.Inbox.Messages.SendAsync(
-    new NewInboxMessage { ConversationId = "conversationId", Text = "text" }
+    new NewInboxMessage
+    {
+        ConversationId = "conversationId",
+        Text = "Hi Alex, the order ships tomorrow.",
+    }
 );
 ```
 </dd>
@@ -10952,7 +11557,11 @@ Sends the author of a comment under the workspace's post one private message, as
 
 ```csharp
 await client.Inbox.Messages.SendPrivateReplyAsync(
-    new NewInboxPrivateReply { CommentId = "commentId", Text = "text" }
+    new NewInboxPrivateReply
+    {
+        CommentId = "019a4c30-4e5f-7a57-9b6c-0d5e7f2a8b4c",
+        Text = "Thanks for asking. Here is the link: https://example.com/tasting",
+    }
 );
 ```
 </dd>
@@ -11271,7 +11880,7 @@ Lets an application connected through OAuth (by its client id) read and answer t
 
 ```csharp
 await client.Inbox.Messages.SetApplicationAsync(
-    new SetApplicationMessagesRequest { Allowed = true, ClientId = "clientId" }
+    new SetApplicationMessagesRequest { Allowed = true, ClientId = "example-assistant" }
 );
 ```
 </dd>
@@ -11492,7 +12101,7 @@ Answers a review in public, as the location: the reply replaces the one the revi
 
 ```csharp
 await client.Inbox.Reviews.ReplyAsync(
-    new NewInboxReviewReply { ReviewId = "reviewId", Text = "text" }
+    new NewInboxReviewReply { ReviewId = "reviewId", Text = "Thank you, Jordan. See you soon!" }
 );
 ```
 </dd>
@@ -11661,7 +12270,11 @@ Asks for one image from the prompt, in the aspect asked for, and answers with it
 
 ```csharp
 await client.Media.Images.CreateAsync(
-    new ImageRequest { Aspect = ImageAspect.Square, Prompt = "prompt" }
+    new ImageRequest
+    {
+        Aspect = ImageAspect.Square,
+        Prompt = "A cup of coffee on a wooden counter, morning light.",
+    }
 );
 ```
 </dd>
@@ -11717,7 +12330,13 @@ Asks the provider the workspace chose for voice-overs (`PUT .../assistant/models
 <dd>
 
 ```csharp
-await client.Media.Voiceovers.CreateAsync(new VoiceoverRequest { Text = "text" });
+await client.Media.Voiceovers.CreateAsync(
+    new VoiceoverRequest
+    {
+        Text = "Our winter menu is here: three new drinks, all week long.",
+        Voice = "example-voice",
+    }
+);
 ```
 </dd>
 </dl>
@@ -11772,7 +12391,9 @@ Sends a ready audio or video file of the media library, of at most 25000000 byte
 <dd>
 
 ```csharp
-await client.Media.Transcriptions.CreateAsync(new TranscriptionRequest { MediaId = "mediaId" });
+await client.Media.Transcriptions.CreateAsync(
+    new TranscriptionRequest { MediaId = "mediaId", SaveAsDescription = true }
+);
 ```
 </dd>
 </dl>
@@ -11882,7 +12503,13 @@ Asks the provider the workspace chose for videos (`PUT .../assistant/models/vide
 
 ```csharp
 await client.Media.Videos.CreateAsync(
-    new VideoGenerationRequest { Aspect = ImageAspect.Square, Prompt = "prompt" }
+    new VideoGenerationRequest
+    {
+        Aspect = ImageAspect.Portrait,
+        DurationSeconds = 8,
+        ImageMediaId = "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+        Prompt = "Steam rising slowly from a cup of coffee on a wooden counter.",
+    }
 );
 ```
 </dd>
@@ -12049,8 +12676,25 @@ Asks the service the workspace chose for slide videos (`PUT .../assistant/models
 await client.Media.Slideshows.CreateAsync(
     new SlideshowRequest
     {
-        Aspect = ImageAspect.Square,
-        Slides = new List<Slide>() { new Slide { MediaId = "mediaId" } },
+        Aspect = ImageAspect.Portrait,
+        SecondsPerSlide = 4,
+        Slides = new List<Slide>()
+        {
+            new Slide
+            {
+                Caption = "Winter blend",
+                MediaId = "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+                Motion = SlideMotion.ZoomIn,
+            },
+            new Slide
+            {
+                Caption = "Back on Friday",
+                MediaId = "019a6c91-2b3c-7d4e-9f50-6b7c8d9e0f12",
+                Motion = SlideMotion.Slide,
+            },
+        },
+        Transition = SlideTransition.Fade,
+        VoiceoverMediaId = "019a6c92-3c4d-7e5f-a061-7c8d9e0f1a23",
     }
 );
 ```
@@ -12107,7 +12751,53 @@ Asks the service the workspace chose for slide videos (`PUT .../assistant/models
 
 ```csharp
 await client.Media.Slideshows.CreateFromEditAsync(
-    new EditRenderRequest { Edit = new Dictionary<string, object?>() { { "key", "value" } } }
+    new EditRenderRequest
+    {
+        Edit = new Dictionary<string, object?>()
+        {
+            {
+                "output",
+                new Dictionary<object, object?>() { { "format", "mp4" }, { "resolution", "hd" } }
+            },
+            {
+                "timeline",
+                new Dictionary<object, object?>()
+                {
+                    {
+                        "tracks",
+                        new List<object?>()
+                        {
+                            new Dictionary<object, object?>()
+                            {
+                                {
+                                    "clips",
+                                    new List<object?>()
+                                    {
+                                        new Dictionary<object, object?>()
+                                        {
+                                            {
+                                                "asset",
+                                                new Dictionary<object, object?>()
+                                                {
+                                                    {
+                                                        "src",
+                                                        "peal:media/019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
+                                                    },
+                                                    { "type", "image" },
+                                                }
+                                            },
+                                            { "length", 5 },
+                                            { "start", 0 },
+                                        },
+                                    }
+                                },
+                            },
+                        }
+                    },
+                }
+            },
+        },
+    }
 );
 ```
 </dd>
@@ -12256,7 +12946,7 @@ Opens a partner account for the workspace, which becomes its home workspace, und
 <dd>
 
 ```csharp
-await client.Partner.Account.OpenAsync(new OpenPartner { Name = "name" });
+await client.Partner.Account.OpenAsync(new OpenPartner { Name = "Brightloop" });
 ```
 </dd>
 </dl>
@@ -12349,7 +13039,13 @@ Changes the partner account's name, its logo (an HTTPS URL, shown from that addr
 <dd>
 
 ```csharp
-await client.Partner.Account.UpdateAsync(new PartnerChange());
+await client.Partner.Account.UpdateAsync(
+    new PartnerChange
+    {
+        AccentColor = "#1D4ED8",
+        ReturnOrigins = new List<string>() { "https://app.example.com" },
+    }
+);
 ```
 </dd>
 </dl>
@@ -12445,9 +13141,19 @@ Creates a partner key, and answers with the key itself, which is not shown again
 await client.Partner.Account.CreateKeyAsync(
     new NewPartnerKey
     {
-        Name = "name",
-        Permissions = new List<Permission>() { Permission.ActivityRead },
-        Scopes = new List<PartnerScope>() { PartnerScope.WorkspacesRead },
+        ExpiresInDays = 365,
+        Name = "Production backend",
+        Permissions = new List<Permission>()
+        {
+            Permission.ChannelRead,
+            Permission.PostCreate,
+            Permission.PostSchedule,
+        },
+        Scopes = new List<PartnerScope>()
+        {
+            PartnerScope.WorkspacesRead,
+            PartnerScope.WorkspacesWrite,
+        },
     }
 );
 ```
@@ -12668,7 +13374,13 @@ Answers what the partner account uses across the workspaces it holds, from `from
 <dd>
 
 ```csharp
-await client.Partner.CustomerUsage.GetAsync(new GetCustomerUsageRequest());
+await client.Partner.CustomerUsage.GetAsync(
+    new GetCustomerUsageRequest
+    {
+        From = new DateOnly(2026, 11, 29),
+        To = new DateOnly(2026, 11, 29),
+    }
+);
 ```
 </dd>
 </dl>
@@ -12780,9 +13492,25 @@ Creates a draft for some of the workspace's channels, possibly none yet, with op
 await client.Posts.Drafts.CreateAsync(
     new PostDraft
     {
-        ChannelIds = new List<string>() { "channelIds" },
+        ChannelIds = new List<string>() { "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34" },
         Content = new PostContent
         {
+            FollowUps = new List<PostPart>()
+            {
+                new PostPart
+                {
+                    DelaySeconds = 1,
+                    Media = new List<MediaAttachment>()
+                    {
+                        new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+                    },
+                    Overrides = new List<TextOverride>()
+                    {
+                        new TextOverride { ChannelId = "channelId", Text = "text" },
+                    },
+                    Text = "text",
+                },
+            },
             Media = new List<MediaAttachment>()
             {
                 new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
@@ -12791,7 +13519,7 @@ await client.Posts.Drafts.CreateAsync(
             {
                 new TextOverride { ChannelId = "channelId", Text = "text" },
             },
-            Text = "text",
+            Text = "Draft: our opening hours over the holidays.",
         },
     }
 );
@@ -12942,7 +13670,9 @@ Adds a tag to the workspace: a name of 40 characters at most, on one line, which
 <dd>
 
 ```csharp
-await client.Posts.Tags.CreateAsync(new TagDetails { Colour = TagColour.Gray, Name = "name" });
+await client.Posts.Tags.CreateAsync(
+    new TagDetails { Colour = TagColour.Teal, Name = "Product launch" }
+);
 ```
 </dd>
 </dl>
@@ -13054,7 +13784,7 @@ await client.Posts.Tags.UpdateAsync(
     new UpdateTagsRequest
     {
         TagId = "tagId",
-        Body = new TagDetails { Colour = TagColour.Gray, Name = "name" },
+        Body = new TagDetails { Colour = TagColour.Teal, Name = "Product launch" },
     }
 );
 ```
@@ -13150,7 +13880,15 @@ Adds a signature to the workspace: a name no other signature of the workspace ha
 <dd>
 
 ```csharp
-await client.Posts.Signatures.CreateAsync(new SignatureDetails { Name = "name", Text = "text" });
+await client.Posts.Signatures.CreateAsync(
+    new SignatureDetails
+    {
+        IsDefault = true,
+        Name = "Shop footer",
+        Scope = new SignatureScope(new SignatureScope.Workspace(new SignatureScopeWorkspace())),
+        Text = "Harbour Coffee, 12 Quay Street. Open daily from 7am.",
+    }
+);
 ```
 </dd>
 </dl>
@@ -13208,7 +13946,13 @@ await client.Posts.Signatures.UpdateAsync(
     new UpdateSignaturesRequest
     {
         SignatureId = "signatureId",
-        Body = new SignatureDetails { Name = "name", Text = "text" },
+        Body = new SignatureDetails
+        {
+            IsDefault = true,
+            Name = "Shop footer",
+            Scope = new SignatureScope(new SignatureScope.Workspace(new SignatureScopeWorkspace())),
+            Text = "Harbour Coffee, 12 Quay Street. Open daily from 7am.",
+        },
     }
 );
 ```
@@ -13458,8 +14202,14 @@ Creates an API key for the workspace with some of the caller's permissions, and 
 await client.Workspace.ApiKeys.CreateAsync(
     new NewApiKey
     {
-        Name = "name",
-        Permissions = new List<Permission>() { Permission.ActivityRead },
+        ExpiresInDays = 90,
+        Name = "Order desk sync",
+        Permissions = new List<Permission>()
+        {
+            Permission.PostRead,
+            Permission.PostCreate,
+            Permission.PostSchedule,
+        },
     }
 );
 ```
@@ -13650,7 +14400,7 @@ Invites someone to the workspace with a role: Peal emails them a link that works
 
 ```csharp
 await client.Workspace.Invitations.CreateAsync(
-    new NewInvitation { Email = "email", Role = Role.Owner }
+    new NewInvitation { Email = "sam@example.com", Role = Role.Editor }
 );
 ```
 </dd>
@@ -13841,7 +14591,9 @@ Answers what the workspace uses of its plan now, and day by day from `from` to `
 <dd>
 
 ```csharp
-await client.Workspace.Usage.GetAsync(new GetUsageRequest());
+await client.Workspace.Usage.GetAsync(
+    new GetUsageRequest { From = new DateOnly(2026, 11, 29), To = new DateOnly(2026, 11, 29) }
+);
 ```
 </dd>
 </dl>
@@ -13895,7 +14647,9 @@ Answers what the partner account uses across the workspaces it holds, from `from
 <dd>
 
 ```csharp
-await client.Workspace.Usage.PartnerAsync(new PartnerUsageRequest());
+await client.Workspace.Usage.PartnerAsync(
+    new PartnerUsageRequest { From = new DateOnly(2026, 11, 29), To = new DateOnly(2026, 11, 29) }
+);
 ```
 </dd>
 </dl>

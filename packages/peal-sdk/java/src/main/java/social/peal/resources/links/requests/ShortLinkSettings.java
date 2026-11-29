@@ -27,6 +27,9 @@ public final class ShortLinkSettings {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether new posts ask for short links unless they say not (<code>shortenLinks</code>).
+     */
     @JsonProperty("byDefault")
     public boolean getByDefault() {
         return byDefault;
@@ -62,6 +65,9 @@ public final class ShortLinkSettings {
     }
 
     public interface ByDefaultStage {
+        /**
+         * <p>Whether new posts ask for short links unless they say not (<code>shortenLinks</code>).</p>
+         */
         _FinalStage byDefault(boolean byDefault);
 
         Builder from(ShortLinkSettings other);
@@ -89,6 +95,10 @@ public final class ShortLinkSettings {
             return this;
         }
 
+        /**
+         * <p>Whether new posts ask for short links unless they say not (<code>shortenLinks</code>).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("byDefault")
         public _FinalStage byDefault(boolean byDefault) {

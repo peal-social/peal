@@ -8,7 +8,10 @@ from .tik_tok_block import TikTokBlock
 
 
 class TikTokAccountPostingBlocked(UniversalBaseModel):
-    reason: TikTokBlock
+    reason: TikTokBlock = pydantic.Field()
+    """
+    Why the creator cannot post now.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

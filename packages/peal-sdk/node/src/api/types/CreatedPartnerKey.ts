@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A new partner key, with its secret, which is shown this once.
+ */
 export interface CreatedPartnerKey {
+    /** The secret, shown this once: send it as `Authorization: Bearer <key>`. */
     key: string;
+    /** The key, as listed. */
     partnerKey: Peal.PartnerKey;
 }

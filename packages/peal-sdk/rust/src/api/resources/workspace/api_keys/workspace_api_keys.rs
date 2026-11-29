@@ -84,9 +84,13 @@ impl ApiKeysClient {
     ///         .api_keys
     ///         .create(
     ///             &NewApiKey {
-    ///                 name: "name".to_string(),
-    ///                 permissions: vec![Permission::ActivityRead],
-    ///                 expires_in_days: None,
+    ///                 expires_in_days: Some(90),
+    ///                 name: "Order desk sync".to_string(),
+    ///                 permissions: vec![
+    ///                     Permission::PostRead,
+    ///                     Permission::PostCreate,
+    ///                     Permission::PostSchedule,
+    ///                 ],
     ///             },
     ///             None,
     ///         )
@@ -121,6 +125,7 @@ impl ApiKeysClient {
     ///
     /// # Arguments
     ///
+    /// * `api_key_id` - The key's id, as `workspace.apiKeys.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** The request needs a Turnstile token, and had none that passes. */
 export class CaptchaRefused extends Schema.TaggedError<CaptchaRefused>()(
   "CaptchaRefused",
   { ...errorEnvelope },

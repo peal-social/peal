@@ -1,17 +1,24 @@
 pub use crate::prelude::*;
 
+/// The limit of the workspace's plan a post would pass, as PlanLimitReached tells it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct PlanShortfall {
+    /// How many of `limit` the plan allows, across every workspace of its billing account.
     #[serde(default)]
     pub allowed: i64,
+    /// The workspace's billing page in the web app, where an owner or an admin orders a plan.
     #[serde(rename = "billingUrl")]
     #[serde(default)]
     pub billing_url: String,
+    /// The limit the post would pass.
     pub limit: PlanLimit,
+    /// The workspace's plan.
     pub plan: Plan,
+    /// The plan with room for the post: `payAsYouGo` when a payment method gives room. Null when no plan holds that much.
     #[serde(rename = "planWithRoom")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan_with_room: Option<PaidPlan>,
+    /// How many the workspace holds now, counted as the limit counts them.
     #[serde(default)]
     pub used: i64,
 }

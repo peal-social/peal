@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # How many channels match the `platform` and `q` asked for, by status, whatever `status` asked for.
     class ChannelPageCounts < Internal::Types::Model
       field :active, -> { Integer }, optional: false, nullable: false
 

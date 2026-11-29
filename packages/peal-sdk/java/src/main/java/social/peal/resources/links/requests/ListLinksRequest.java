@@ -51,31 +51,49 @@ public final class ListLinksRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Only the short links of this channel: its id.
+     */
     @JsonProperty("channelId")
     public Optional<String> getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The <code>nextCursor</code> of the page before, for the next page.
+     */
     @JsonProperty("cursor")
     public Optional<String> getCursor() {
         return cursor;
     }
 
+    /**
+     * @return The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
+     */
     @JsonProperty("from")
     public Optional<String> getFrom() {
         return from;
     }
 
+    /**
+     * @return How many links to answer, from 1 to 100. 50 when left out.
+     */
     @JsonProperty("limit")
     public Optional<String> getLimit() {
         return limit;
     }
 
+    /**
+     * @return Only the short links of this post: its id.
+     */
     @JsonProperty("postId")
     public Optional<String> getPostId() {
         return postId;
     }
 
+    /**
+     * @return The last UTC day to count clicks on, YYYY-MM-DD, included.
+     */
     @JsonProperty("to")
     public Optional<String> getTo() {
         return to;
@@ -143,6 +161,9 @@ public final class ListLinksRequest {
             return this;
         }
 
+        /**
+         * <p>Only the short links of this channel: its id.</p>
+         */
         @JsonSetter(value = "channelId", nulls = Nulls.SKIP)
         public Builder channelId(Optional<String> channelId) {
             this.channelId = channelId;
@@ -154,6 +175,9 @@ public final class ListLinksRequest {
             return this;
         }
 
+        /**
+         * <p>The <code>nextCursor</code> of the page before, for the next page.</p>
+         */
         @JsonSetter(value = "cursor", nulls = Nulls.SKIP)
         public Builder cursor(Optional<String> cursor) {
             this.cursor = cursor;
@@ -165,6 +189,9 @@ public final class ListLinksRequest {
             return this;
         }
 
+        /**
+         * <p>The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.</p>
+         */
         @JsonSetter(value = "from", nulls = Nulls.SKIP)
         public Builder from(Optional<String> from) {
             this.from = from;
@@ -176,6 +203,9 @@ public final class ListLinksRequest {
             return this;
         }
 
+        /**
+         * <p>How many links to answer, from 1 to 100. 50 when left out.</p>
+         */
         @JsonSetter(value = "limit", nulls = Nulls.SKIP)
         public Builder limit(Optional<String> limit) {
             this.limit = limit;
@@ -187,6 +217,9 @@ public final class ListLinksRequest {
             return this;
         }
 
+        /**
+         * <p>Only the short links of this post: its id.</p>
+         */
         @JsonSetter(value = "postId", nulls = Nulls.SKIP)
         public Builder postId(Optional<String> postId) {
             this.postId = postId;
@@ -198,6 +231,9 @@ public final class ListLinksRequest {
             return this;
         }
 
+        /**
+         * <p>The last UTC day to count clicks on, YYYY-MM-DD, included.</p>
+         */
         @JsonSetter(value = "to", nulls = Nulls.SKIP)
         public Builder to(Optional<String> to) {
             this.to = to;

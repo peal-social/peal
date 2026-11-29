@@ -2,17 +2,30 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A boost as asked for: which published post, on which channel and ad account, for whom, with what budget and over which days. `quoteBoost` checks one, `createBoost` makes it.
+ */
 export interface NewBoost {
+    /** The id of the ad account to spend from, as `listAccounts` answers it. An owner must have allowed it to spend. */
     accountId: string;
+    /** Who the boost is shown to. */
     audience: Peal.BoostAudience;
+    /** Who benefits from the ad, 1 to 512 characters. Required when the audience is in the European Union. */
     beneficiary?: string | undefined;
+    /** The boost's budget. */
     budget: Peal.BoostBudget;
+    /** The id of the channel the post is boosted on, one it was published on: a Facebook Page, or an Instagram account connected through its Page. */
     channelId: string;
-    /** An ISO 4217 currency code, in capitals: `EUR`, `USD`. */
+    /** The budget's currency, an ISO 4217 code in capitals, which must be the ad account's. */
     currency: string;
+    /** When the run ends, in UTC (ISO 8601). Required: a boost never runs without an end, and runs 90 days at most. */
     endsAt: string;
+    /** Who pays for the ad, 1 to 512 characters. Required when the audience is in the European Union. */
     payer?: string | undefined;
+    /** The id of the published post to boost. */
     postId: string;
+    /** What the ad is about. Only `none` is taken. */
     specialAdCategory: Peal.SpecialAdCategory;
+    /** When the run starts, in UTC (ISO 8601), at most 30 days ahead; now when left out. */
     startsAt?: string | undefined;
 }

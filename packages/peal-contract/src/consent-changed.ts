@@ -2,18 +2,18 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * The order box the client showed is not the one the server records
- * consent to.
- */
 export class ConsentChanged extends Schema.TaggedError<ConsentChanged>()(
   "ConsentChanged",
   {
     ...errorEnvelope,
-    // The version of the words the server records consent to now.
-    current: Schema.String,
-    // The version the order said it showed; absent when it named none.
-    shown: Schema.optionalKey(Schema.String),
+    current: Schema.String.annotateKey({
+      description:
+        "The version of the order box's words the server records consent to now.",
+    }),
+    shown: Schema.optionalKey(Schema.String).annotateKey({
+      description:
+        "The version the order said it showed; absent when it named none.",
+    }),
   },
   {
     description:

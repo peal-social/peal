@@ -63,31 +63,40 @@ public final class ReachableAdAccount {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether the workspace already connects the account.
+     */
     @JsonProperty("connected")
     public boolean getConnected() {
         return connected;
     }
 
     /**
-     * @return An ISO 4217 currency code, in capitals: <code>EUR</code>, <code>USD</code>.
+     * @return The account's currency, an ISO 4217 code in capitals.
      */
     @JsonProperty("currency")
     public String getCurrency() {
         return currency;
     }
 
+    /**
+     * @return The account's id at its network, which <code>connectAccounts</code> takes in <code>externalIds</code>.
+     */
     @JsonProperty("externalId")
     public String getExternalId() {
         return externalId;
     }
 
+    /**
+     * @return The account's name at its network.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
     /**
-     * @return An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.
+     * @return The account's own spending cap at its network, in its currency's minor units; null when it has none.
      */
     @JsonIgnore
     public Optional<Long> getSpendCap() {
@@ -97,11 +106,17 @@ public final class ReachableAdAccount {
         return spendCap;
     }
 
+    /**
+     * @return Where the account stands at its network.
+     */
     @JsonProperty("status")
     public AdAccountStatus getStatus() {
         return status;
     }
 
+    /**
+     * @return The account's time zone, an IANA name such as Europe/Paris; null when the network gave one Peal does not know.
+     */
     @JsonIgnore
     public Optional<String> getTimeZone() {
         if (timeZone == null) {
@@ -110,6 +125,9 @@ public final class ReachableAdAccount {
         return timeZone;
     }
 
+    /**
+     * @return Why Peal cannot connect the account; null when it can.
+     */
     @JsonIgnore
     public Optional<AdAccountUnsupported> getUnsupported() {
         if (unsupported == null) {
@@ -181,6 +199,9 @@ public final class ReachableAdAccount {
     }
 
     public interface ConnectedStage {
+        /**
+         * <p>Whether the workspace already connects the account.</p>
+         */
         CurrencyStage connected(boolean connected);
 
         Builder from(ReachableAdAccount other);
@@ -188,20 +209,29 @@ public final class ReachableAdAccount {
 
     public interface CurrencyStage {
         /**
-         * <p>An ISO 4217 currency code, in capitals: <code>EUR</code>, <code>USD</code>.</p>
+         * <p>The account's currency, an ISO 4217 code in capitals.</p>
          */
         ExternalIdStage currency(@NotNull String currency);
     }
 
     public interface ExternalIdStage {
+        /**
+         * <p>The account's id at its network, which <code>connectAccounts</code> takes in <code>externalIds</code>.</p>
+         */
         NameStage externalId(@NotNull String externalId);
     }
 
     public interface NameStage {
+        /**
+         * <p>The account's name at its network.</p>
+         */
         StatusStage name(@NotNull String name);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Where the account stands at its network.</p>
+         */
         _FinalStage status(@NotNull AdAccountStatus status);
     }
 
@@ -213,7 +243,7 @@ public final class ReachableAdAccount {
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The account's own spending cap at its network, in its currency's minor units; null when it has none.</p>
          */
         _FinalStage spendCap(Optional<Long> spendCap);
 
@@ -221,12 +251,18 @@ public final class ReachableAdAccount {
 
         _FinalStage spendCap(Nullable<Long> spendCap);
 
+        /**
+         * <p>The account's time zone, an IANA name such as Europe/Paris; null when the network gave one Peal does not know.</p>
+         */
         _FinalStage timeZone(Optional<String> timeZone);
 
         _FinalStage timeZone(String timeZone);
 
         _FinalStage timeZone(Nullable<String> timeZone);
 
+        /**
+         * <p>Why Peal cannot connect the account; null when it can.</p>
+         */
         _FinalStage unsupported(Optional<AdAccountUnsupported> unsupported);
 
         _FinalStage unsupported(AdAccountUnsupported unsupported);
@@ -270,6 +306,10 @@ public final class ReachableAdAccount {
             return this;
         }
 
+        /**
+         * <p>Whether the workspace already connects the account.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("connected")
         public CurrencyStage connected(boolean connected) {
@@ -278,7 +318,7 @@ public final class ReachableAdAccount {
         }
 
         /**
-         * <p>An ISO 4217 currency code, in capitals: <code>EUR</code>, <code>USD</code>.</p>
+         * <p>The account's currency, an ISO 4217 code in capitals.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -288,6 +328,10 @@ public final class ReachableAdAccount {
             return this;
         }
 
+        /**
+         * <p>The account's id at its network, which <code>connectAccounts</code> takes in <code>externalIds</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("externalId")
         public NameStage externalId(@NotNull String externalId) {
@@ -295,6 +339,10 @@ public final class ReachableAdAccount {
             return this;
         }
 
+        /**
+         * <p>The account's name at its network.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public StatusStage name(@NotNull String name) {
@@ -302,6 +350,10 @@ public final class ReachableAdAccount {
             return this;
         }
 
+        /**
+         * <p>Where the account stands at its network.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public _FinalStage status(@NotNull AdAccountStatus status) {
@@ -309,6 +361,10 @@ public final class ReachableAdAccount {
             return this;
         }
 
+        /**
+         * <p>Why Peal cannot connect the account; null when it can.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage unsupported(Nullable<AdAccountUnsupported> unsupported) {
             if (unsupported.isNull()) {
@@ -321,12 +377,19 @@ public final class ReachableAdAccount {
             return this;
         }
 
+        /**
+         * <p>Why Peal cannot connect the account; null when it can.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage unsupported(AdAccountUnsupported unsupported) {
             this.unsupported = Optional.ofNullable(unsupported);
             return this;
         }
 
+        /**
+         * <p>Why Peal cannot connect the account; null when it can.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "unsupported", nulls = Nulls.SKIP)
         public _FinalStage unsupported(Optional<AdAccountUnsupported> unsupported) {
@@ -334,6 +397,10 @@ public final class ReachableAdAccount {
             return this;
         }
 
+        /**
+         * <p>The account's time zone, an IANA name such as Europe/Paris; null when the network gave one Peal does not know.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage timeZone(Nullable<String> timeZone) {
             if (timeZone.isNull()) {
@@ -346,12 +413,19 @@ public final class ReachableAdAccount {
             return this;
         }
 
+        /**
+         * <p>The account's time zone, an IANA name such as Europe/Paris; null when the network gave one Peal does not know.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage timeZone(String timeZone) {
             this.timeZone = Optional.ofNullable(timeZone);
             return this;
         }
 
+        /**
+         * <p>The account's time zone, an IANA name such as Europe/Paris; null when the network gave one Peal does not know.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "timeZone", nulls = Nulls.SKIP)
         public _FinalStage timeZone(Optional<String> timeZone) {
@@ -360,7 +434,7 @@ public final class ReachableAdAccount {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The account's own spending cap at its network, in its currency's minor units; null when it has none.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -376,7 +450,7 @@ public final class ReachableAdAccount {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The account's own spending cap at its network, in its currency's minor units; null when it has none.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -386,7 +460,7 @@ public final class ReachableAdAccount {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The account's own spending cap at its network, in its currency's minor units; null when it has none.</p>
          */
         @java.lang.Override
         @JsonSetter(value = "spendCap", nulls = Nulls.SKIP)

@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -24,7 +25,7 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = RecyclingComing.Builder.class)
 public final class RecyclingComing {
-    private final String at;
+    private final OffsetDateTime at;
 
     private final int occurrence;
 
@@ -33,23 +34,32 @@ public final class RecyclingComing {
     private final Map<String, Object> additionalProperties;
 
     private RecyclingComing(
-            String at, int occurrence, Optional<Integer> variant, Map<String, Object> additionalProperties) {
+            OffsetDateTime at, int occurrence, Optional<Integer> variant, Map<String, Object> additionalProperties) {
         this.at = at;
         this.occurrence = occurrence;
         this.variant = variant;
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When the post is due, in UTC (ISO 8601). On a queue, it takes the queue's first free slot from then.
+     */
     @JsonProperty("at")
-    public String getAt() {
+    public OffsetDateTime getAt() {
         return at;
     }
 
+    /**
+     * @return Its place among the rule's posts, from 1 for the source.
+     */
     @JsonProperty("occurrence")
     public int getOccurrence() {
         return occurrence;
     }
 
+    /**
+     * @return The place of the variant it will say, from 1; null for the source's own text.
+     */
     @JsonIgnore
     public Optional<Integer> getVariant() {
         if (variant == null) {
@@ -94,12 +104,18 @@ public final class RecyclingComing {
     }
 
     public interface AtStage {
-        OccurrenceStage at(@NotNull String at);
+        /**
+         * <p>When the post is due, in UTC (ISO 8601). On a queue, it takes the queue's first free slot from then.</p>
+         */
+        OccurrenceStage at(@NotNull OffsetDateTime at);
 
         Builder from(RecyclingComing other);
     }
 
     public interface OccurrenceStage {
+        /**
+         * <p>Its place among the rule's posts, from 1 for the source.</p>
+         */
         _FinalStage occurrence(int occurrence);
     }
 
@@ -110,6 +126,9 @@ public final class RecyclingComing {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The place of the variant it will say, from 1; null for the source's own text.</p>
+         */
         _FinalStage variant(Optional<Integer> variant);
 
         _FinalStage variant(Integer variant);
@@ -119,7 +138,7 @@ public final class RecyclingComing {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements AtStage, OccurrenceStage, _FinalStage {
-        private String at;
+        private OffsetDateTime at;
 
         private int occurrence;
 
@@ -137,13 +156,21 @@ public final class RecyclingComing {
             return this;
         }
 
+        /**
+         * <p>When the post is due, in UTC (ISO 8601). On a queue, it takes the queue's first free slot from then.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("at")
-        public OccurrenceStage at(@NotNull String at) {
+        public OccurrenceStage at(@NotNull OffsetDateTime at) {
             this.at = Objects.requireNonNull(at, "at must not be null");
             return this;
         }
 
+        /**
+         * <p>Its place among the rule's posts, from 1 for the source.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("occurrence")
         public _FinalStage occurrence(int occurrence) {
@@ -151,6 +178,10 @@ public final class RecyclingComing {
             return this;
         }
 
+        /**
+         * <p>The place of the variant it will say, from 1; null for the source's own text.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage variant(Nullable<Integer> variant) {
             if (variant.isNull()) {
@@ -163,12 +194,19 @@ public final class RecyclingComing {
             return this;
         }
 
+        /**
+         * <p>The place of the variant it will say, from 1; null for the source's own text.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage variant(Integer variant) {
             this.variant = Optional.ofNullable(variant);
             return this;
         }
 
+        /**
+         * <p>The place of the variant it will say, from 1; null for the source's own text.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "variant", nulls = Nulls.SKIP)
         public _FinalStage variant(Optional<Integer> variant) {

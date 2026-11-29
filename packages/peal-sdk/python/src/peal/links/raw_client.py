@@ -42,7 +42,7 @@ class RawLinksClient:
         Returns
         -------
         HttpResponse[ShortLinkStatus]
-            ShortLinkStatus
+            Whether this server shortens links, and what the workspace chose for its new posts.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/links/status",
@@ -132,6 +132,7 @@ class RawLinksClient:
         Parameters
         ----------
         by_default : bool
+            Whether new posts ask for short links unless they say not (`shortenLinks`).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -139,7 +140,7 @@ class RawLinksClient:
         Returns
         -------
         HttpResponse[ShortLinkStatus]
-            ShortLinkStatus
+            Whether this server shortens links, and what the workspace chose for its new posts.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/links/settings",
@@ -244,16 +245,22 @@ class RawLinksClient:
         Parameters
         ----------
         channel_id : typing.Optional[str]
+            Only the short links of this channel: its id.
 
         cursor : typing.Optional[str]
+            The `nextCursor` of the page before, for the next page.
 
         from_ : typing.Optional[CalendarDay]
+            The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
 
         limit : typing.Optional[str]
+            How many links to answer, from 1 to 100. 50 when left out.
 
         post_id : typing.Optional[str]
+            Only the short links of this post: its id.
 
         to : typing.Optional[CalendarDay]
+            The last UTC day to count clicks on, YYYY-MM-DD, included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -261,7 +268,7 @@ class RawLinksClient:
         Returns
         -------
         HttpResponse[ShortLinkPage]
-            ShortLinkPage
+            A page of the workspace's short links, with their clicks.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/links",
@@ -269,10 +276,10 @@ class RawLinksClient:
             params={
                 "channelId": channel_id,
                 "cursor": cursor,
-                "from": from_,
+                "from": str(from_) if from_ is not None else None,
                 "limit": limit,
                 "postId": post_id,
-                "to": to,
+                "to": str(to) if to is not None else None,
             },
             request_options=request_options,
         )
@@ -364,10 +371,13 @@ class RawLinksClient:
         Parameters
         ----------
         link_id : str
+            The short link's id, as `links.list` answers it.
 
         from_ : typing.Optional[CalendarDay]
+            The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
 
         to : typing.Optional[CalendarDay]
+            The last UTC day to count clicks on, YYYY-MM-DD, included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -375,14 +385,14 @@ class RawLinksClient:
         Returns
         -------
         HttpResponse[ShortLinkReport]
-            ShortLinkReport
+            One short link, with its clicks each day of the period.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/links/{encode_path_param(link_id)}",
             method="GET",
             params={
-                "from": from_,
-                "to": to,
+                "from": str(from_) if from_ is not None else None,
+                "to": str(to) if to is not None else None,
             },
             request_options=request_options,
         )
@@ -479,7 +489,7 @@ class AsyncRawLinksClient:
         Returns
         -------
         AsyncHttpResponse[ShortLinkStatus]
-            ShortLinkStatus
+            Whether this server shortens links, and what the workspace chose for its new posts.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/links/status",
@@ -569,6 +579,7 @@ class AsyncRawLinksClient:
         Parameters
         ----------
         by_default : bool
+            Whether new posts ask for short links unless they say not (`shortenLinks`).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -576,7 +587,7 @@ class AsyncRawLinksClient:
         Returns
         -------
         AsyncHttpResponse[ShortLinkStatus]
-            ShortLinkStatus
+            Whether this server shortens links, and what the workspace chose for its new posts.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/links/settings",
@@ -681,16 +692,22 @@ class AsyncRawLinksClient:
         Parameters
         ----------
         channel_id : typing.Optional[str]
+            Only the short links of this channel: its id.
 
         cursor : typing.Optional[str]
+            The `nextCursor` of the page before, for the next page.
 
         from_ : typing.Optional[CalendarDay]
+            The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
 
         limit : typing.Optional[str]
+            How many links to answer, from 1 to 100. 50 when left out.
 
         post_id : typing.Optional[str]
+            Only the short links of this post: its id.
 
         to : typing.Optional[CalendarDay]
+            The last UTC day to count clicks on, YYYY-MM-DD, included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -698,7 +715,7 @@ class AsyncRawLinksClient:
         Returns
         -------
         AsyncHttpResponse[ShortLinkPage]
-            ShortLinkPage
+            A page of the workspace's short links, with their clicks.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/links",
@@ -706,10 +723,10 @@ class AsyncRawLinksClient:
             params={
                 "channelId": channel_id,
                 "cursor": cursor,
-                "from": from_,
+                "from": str(from_) if from_ is not None else None,
                 "limit": limit,
                 "postId": post_id,
-                "to": to,
+                "to": str(to) if to is not None else None,
             },
             request_options=request_options,
         )
@@ -801,10 +818,13 @@ class AsyncRawLinksClient:
         Parameters
         ----------
         link_id : str
+            The short link's id, as `links.list` answers it.
 
         from_ : typing.Optional[CalendarDay]
+            The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
 
         to : typing.Optional[CalendarDay]
+            The last UTC day to count clicks on, YYYY-MM-DD, included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -812,14 +832,14 @@ class AsyncRawLinksClient:
         Returns
         -------
         AsyncHttpResponse[ShortLinkReport]
-            ShortLinkReport
+            One short link, with its clicks each day of the period.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/links/{encode_path_param(link_id)}",
             method="GET",
             params={
-                "from": from_,
-                "to": to,
+                "from": str(from_) if from_ is not None else None,
+                "to": str(to) if to is not None else None,
             },
             request_options=request_options,
         )

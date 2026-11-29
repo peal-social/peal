@@ -7,5 +7,6 @@
  *     }
  */
 export interface GetWebhooksRequest {
+    /** The endpoint's id, as `webhooks.list` answers it. */
     endpointId: string;
 }

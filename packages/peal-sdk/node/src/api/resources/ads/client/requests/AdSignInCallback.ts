@@ -6,12 +6,17 @@ import * as Peal from "../../../../index.js";
  * @example
  *     {
  *         network: "meta",
- *         state: "state"
+ *         code: "synthetic-authorization-code",
+ *         state: "synthetic-state"
  *     }
  */
 export interface AdSignInCallback {
+    /** The ad network to sign in to. */
     network: Peal.AdNetwork;
+    /** The `code` the network's page sent back, when the person allowed Peal. */
     code?: string;
+    /** The `error` the network's page sent back, when the person refused or the sign-in failed. */
     error?: string;
+    /** The `state` the network's page sent back. */
     state: string;
 }

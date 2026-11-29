@@ -260,10 +260,10 @@ export class ChannelsClient {
      *
      * @example
      *     await client.channels.connectSite({
-     *         address: "address",
-     *         applicationPassword: "applicationPassword",
+     *         address: "https://blog.example.com",
+     *         applicationPassword: "synthetic-app-password",
      *         platform: "wordpress",
-     *         userName: "userName"
+     *         userName: "editor"
      *     })
      */
     public connectSite(request: Peal.ConnectSite, requestOptions?: ChannelsClient.RequestOptions): core.HttpResponsePromise<Peal.Channel> {
@@ -331,8 +331,9 @@ export class ChannelsClient {
      *
      * @example
      *     await client.channels.connectSiteWithKey({
-     *         apiKey: "apiKey",
-     *         platform: "devto"
+     *         apiKey: "synthetic-hashnode-token",
+     *         platform: "hashnode",
+     *         publication: "blog.example.com"
      *     })
      */
     public connectSiteWithKey(request: Peal.ConnectSiteWithKey, requestOptions?: ChannelsClient.RequestOptions): core.HttpResponsePromise<Peal.Channel> {
@@ -539,7 +540,8 @@ export class ChannelsClient {
      * @example
      *     await client.channels.completeSiteSignIn({
      *         platform: "wordpressCom",
-     *         state: "state"
+     *         code: "code_synthetic_2d8f",
+     *         state: "st_synthetic_6a1c"
      *     })
      */
     public completeSiteSignIn(request: Peal.SiteSignInCallback, requestOptions?: ChannelsClient.RequestOptions): core.HttpResponsePromise<Peal.Channel> {
@@ -608,7 +610,8 @@ export class ChannelsClient {
      *
      * @example
      *     await client.channels.connect({
-     *         platform: "x"
+     *         platform: "x",
+     *         instance: "mastodon.example"
      *     })
      */
     public connect(request: Peal.ConnectChannel, requestOptions?: ChannelsClient.RequestOptions): core.HttpResponsePromise<Peal.Authorization> {
@@ -678,7 +681,8 @@ export class ChannelsClient {
      * @example
      *     await client.channels.completeConnect({
      *         platform: "x",
-     *         state: "state"
+     *         code: "code_synthetic_7c1e",
+     *         state: "st_synthetic_4f2a"
      *     })
      */
     public completeConnect(request: Peal.ConnectCallback, requestOptions?: ChannelsClient.RequestOptions): core.HttpResponsePromise<Peal.ConnectOutcome> {
@@ -748,8 +752,8 @@ export class ChannelsClient {
      * @example
      *     await client.channels.chooseAccounts({
      *         platform: "x",
-     *         accountIds: ["accountIds"],
-     *         selection: "selection"
+     *         accountIds: ["100200300400500"],
+     *         selection: "sel_synthetic_9b3d"
      *     })
      */
     public chooseAccounts(request: Peal.ChooseAccounts, requestOptions?: ChannelsClient.RequestOptions): core.HttpResponsePromise<Peal.Channel[]> {

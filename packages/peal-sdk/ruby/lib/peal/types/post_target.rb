@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A post on one of its channels, called a target: its status there, its parts, and how it went.
     class PostTarget < Internal::Types::Model
       field :channel_id, -> { String }, optional: false, nullable: false, api_name: "channelId"
 
@@ -21,13 +22,13 @@ module Peal
 
       field :parts, -> { Peal::Types::TargetParts }, optional: false, nullable: false
 
+      field :parts_left_out, -> { Internal::Types::Boolean }, optional: true, nullable: false, api_name: "partsLeftOut"
+
       field :permalink, -> { String }, optional: false, nullable: true
 
       field :published_at, -> { String }, optional: false, nullable: true, api_name: "publishedAt"
 
       field :removed_at, -> { String }, optional: false, nullable: true, api_name: "removedAt"
-
-      field :parts_left_out, -> { Internal::Types::Boolean }, optional: true, nullable: false, api_name: "partsLeftOut"
 
       field :round, -> { Integer }, optional: false, nullable: false
 

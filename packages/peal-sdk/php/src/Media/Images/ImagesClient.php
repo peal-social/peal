@@ -58,7 +58,7 @@ class ImagesClient
      * $client->media->images->create(
      *     new ImageRequest([
      *         'aspect' => ImageAspect::Square->value,
-     *         'prompt' => 'prompt',
+     *         'prompt' => 'A cup of coffee on a wooden counter, morning light.',
      *     ]),
      * );
      * ```

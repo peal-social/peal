@@ -1,19 +1,25 @@
 pub use crate::prelude::*;
 
+/// The price of each unit past a meter's allowance.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PricesMeters {
+    /// The price of the writing assistant's images past the allowance.
     #[serde(rename = "assistantImages")]
     #[serde(default)]
     pub assistant_images: UnitPrice,
+    /// The price of the writing assistant's requests past the allowance.
     #[serde(rename = "assistantRequests")]
     #[serde(default)]
     pub assistant_requests: UnitPrice,
+    /// The price of managed ads past the allowance.
     #[serde(rename = "managedAds")]
     #[serde(default)]
     pub managed_ads: UnitPrice,
+    /// The price of inbox messages sent past the allowance.
     #[serde(rename = "outboundMessages")]
     #[serde(default)]
     pub outbound_messages: UnitPrice,
+    /// The price of X's API calls past the allowance.
     #[serde(rename = "xApi")]
     #[serde(default)]
     pub x_api: UnitPrice,

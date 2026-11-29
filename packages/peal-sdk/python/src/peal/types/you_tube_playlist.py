@@ -7,9 +7,24 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class YouTubePlaylist(UniversalBaseModel):
-    id: str
-    privacy: typing.Optional[str] = None
-    title: str
+    """
+    A playlist of a YouTube channel.
+    """
+
+    id: str = pydantic.Field()
+    """
+    The playlist's id on YouTube.
+    """
+
+    privacy: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    Who can see the playlist, as YouTube says: public, unlisted or private. Null when YouTube does not say.
+    """
+
+    title: str = pydantic.Field()
+    """
+    The playlist's title.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The image provider a workspace brought: where its prompts go and which model is asked. Its key is never shown.
     class ImageProvider < Internal::Types::Model
       field :base_url, -> { String }, optional: false, nullable: false, api_name: "baseUrl"
 

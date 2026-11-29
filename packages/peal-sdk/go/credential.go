@@ -7,8 +7,10 @@ import (
 	fmt "fmt"
 	internal "github.com/peal-social/peal/packages/peal-sdk/go/internal"
 	big "math/big"
+	time "time"
 )
 
+// Who a credential is and what it may do, by its kind: `user`, a person in a session or through an OAuth client (a session names no workspace); `apiKey`, a workspace's API key; `partnerKey`, a partner's key, which names none of the partner's workspaces (`partner.listWorkspaces` lists them). Never the key or the token itself, nor anything a workspace holds beyond its name.
 type Credential struct {
 	Type       string
 	User       *CredentialUser
@@ -175,12 +177,18 @@ var credentialAPIKeyNullableFields = map[string]*big.Int{
 }
 
 type CredentialAPIKey struct {
-	ExpiresAt   *string              `json:"expiresAt,omitempty" url:"expiresAt,omitempty"`
-	ID          string               `json:"id" url:"id"`
-	Name        string               `json:"name" url:"name"`
-	Permissions []Permission         `json:"permissions" url:"permissions"`
-	Start       *string              `json:"start,omitempty" url:"start,omitempty"`
-	Workspace   *CredentialWorkspace `json:"workspace" url:"workspace"`
+	// When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.
+	ExpiresAt *time.Time `json:"expiresAt,omitempty" url:"expiresAt,omitempty"`
+	// The key's id.
+	ID string `json:"id" url:"id"`
+	// The key's name.
+	Name string `json:"name" url:"name"`
+	// What the key may do in its workspace.
+	Permissions []Permission `json:"permissions" url:"permissions"`
+	// The key's first characters, to tell keys apart. Null when none were kept.
+	Start *string `json:"start,omitempty" url:"start,omitempty"`
+	// The workspace the key belongs to.
+	Workspace *CredentialWorkspace `json:"workspace" url:"workspace"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -189,7 +197,7 @@ type CredentialAPIKey struct {
 	rawJSON         json.RawMessage
 }
 
-func (c *CredentialAPIKey) GetExpiresAt() *string {
+func (c *CredentialAPIKey) GetExpiresAt() *time.Time {
 	if c == nil {
 		return nil
 	}
@@ -249,7 +257,7 @@ func (c *CredentialAPIKey) require(field *big.Int) {
 
 // SetExpiresAt sets the ExpiresAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (c *CredentialAPIKey) SetExpiresAt(expiresAt *string) {
+func (c *CredentialAPIKey) SetExpiresAt(expiresAt *time.Time) {
 	c.ExpiresAt = expiresAt
 	c.require(credentialAPIKeyFieldExpiresAt)
 }
@@ -290,12 +298,18 @@ func (c *CredentialAPIKey) SetWorkspace(workspace *CredentialWorkspace) {
 }
 
 func (c *CredentialAPIKey) UnmarshalJSON(data []byte) error {
-	type unmarshaler CredentialAPIKey
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed CredentialAPIKey
+	var unmarshaler = struct {
+		embed
+		ExpiresAt *internal.DateTime `json:"expiresAt,omitempty"`
+	}{
+		embed: embed(*c),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*c = CredentialAPIKey(value)
+	*c = CredentialAPIKey(unmarshaler.embed)
+	c.ExpiresAt = unmarshaler.ExpiresAt.TimePtr()
 	extraProperties, err := internal.ExtractExtraProperties(data, *c)
 	if err != nil {
 		return err
@@ -316,8 +330,10 @@ func (c *CredentialAPIKey) MarshalJSON() ([]byte, error) {
 	type embed CredentialAPIKey
 	var marshaler = struct {
 		embed
+		ExpiresAt *internal.DateTime `json:"expiresAt,omitempty"`
 	}{
-		embed: embed(*c),
+		embed:     embed(*c),
+		ExpiresAt: internal.NewOptionalDateTime(c.ExpiresAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, c.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -344,10 +360,14 @@ var (
 	credentialApplicationFieldScopes   = big.NewInt(1 << 2)
 )
 
+// The OAuth client a token was issued to, with what the person allowed it.
 type CredentialApplication struct {
-	Binding  *CredentialBinding `json:"binding" url:"binding"`
-	ClientID string             `json:"clientId" url:"clientId"`
-	Scopes   []string           `json:"scopes" url:"scopes"`
+	// Which workspace the token acts in.
+	Binding *CredentialBinding `json:"binding" url:"binding"`
+	// The OAuth client's `client_id`.
+	ClientID string `json:"clientId" url:"clientId"`
+	// The scopes the person allowed the client.
+	Scopes []string `json:"scopes" url:"scopes"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -456,6 +476,7 @@ func (c *CredentialApplication) String() string {
 	return fmt.Sprintf("%#v", c)
 }
 
+// Which workspace an OAuth client's token acts in. `unbound`: none, as the command line's, and it acts in the person's workspaces as each decides; `bound`: the workspace it was bound to (MCP clients), with what it may do there; `left`: the workspace it was bound to, which the person has left since, so it may do nothing anywhere until the client connects again.
 type CredentialBinding struct {
 	Type    string
 	Unbound *CredentialBindingUnbound
@@ -619,10 +640,14 @@ var credentialBindingBoundNullableFields = map[string]*big.Int{
 }
 
 type CredentialBindingBound struct {
-	ID          string           `json:"id" url:"id"`
-	Name        string           `json:"name" url:"name"`
-	Permissions []Permission     `json:"permissions" url:"permissions"`
-	Refused     *OverviewRefusal `json:"refused,omitempty" url:"refused,omitempty"`
+	// The id of the workspace the token is bound to.
+	ID string `json:"id" url:"id"`
+	// The workspace's name.
+	Name string `json:"name" url:"name"`
+	// What the token may do there: the member's role, less what the scopes leave out.
+	Permissions []Permission `json:"permissions" url:"permissions"`
+	// Why the workspace refuses the person, who may then do nothing there. Null when it does not.
+	Refused *OverviewRefusal `json:"refused,omitempty" url:"refused,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -757,6 +782,7 @@ var (
 )
 
 type CredentialBindingLeft struct {
+	// The id of the workspace the token was bound to.
 	ID string `json:"id" url:"id"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -910,8 +936,11 @@ var (
 	credentialPartnerFieldName = big.NewInt(1 << 1)
 )
 
+// The partner account a partner key belongs to.
 type CredentialPartner struct {
-	ID   string `json:"id" url:"id"`
+	// The partner account's id.
+	ID string `json:"id" url:"id"`
+	// The partner account's name.
 	Name string `json:"name" url:"name"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -1023,13 +1052,20 @@ var credentialPartnerKeyNullableFields = map[string]*big.Int{
 }
 
 type CredentialPartnerKey struct {
-	ExpiresAt   *string            `json:"expiresAt,omitempty" url:"expiresAt,omitempty"`
-	ID          string             `json:"id" url:"id"`
-	Name        string             `json:"name" url:"name"`
-	Partner     *CredentialPartner `json:"partner" url:"partner"`
-	Permissions []Permission       `json:"permissions" url:"permissions"`
-	Scopes      []PartnerScope     `json:"scopes" url:"scopes"`
-	Start       string             `json:"start" url:"start"`
+	// When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.
+	ExpiresAt *time.Time `json:"expiresAt,omitempty" url:"expiresAt,omitempty"`
+	// The key's id.
+	ID string `json:"id" url:"id"`
+	// The key's name.
+	Name string `json:"name" url:"name"`
+	// The partner account the key belongs to.
+	Partner *CredentialPartner `json:"partner" url:"partner"`
+	// What the key may do in each workspace its partner owns.
+	Permissions []Permission `json:"permissions" url:"permissions"`
+	// What the key may do over the partner's workspaces.
+	Scopes []PartnerScope `json:"scopes" url:"scopes"`
+	// The key's first characters, to tell keys apart.
+	Start string `json:"start" url:"start"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1038,7 +1074,7 @@ type CredentialPartnerKey struct {
 	rawJSON         json.RawMessage
 }
 
-func (c *CredentialPartnerKey) GetExpiresAt() *string {
+func (c *CredentialPartnerKey) GetExpiresAt() *time.Time {
 	if c == nil {
 		return nil
 	}
@@ -1105,7 +1141,7 @@ func (c *CredentialPartnerKey) require(field *big.Int) {
 
 // SetExpiresAt sets the ExpiresAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (c *CredentialPartnerKey) SetExpiresAt(expiresAt *string) {
+func (c *CredentialPartnerKey) SetExpiresAt(expiresAt *time.Time) {
 	c.ExpiresAt = expiresAt
 	c.require(credentialPartnerKeyFieldExpiresAt)
 }
@@ -1153,12 +1189,18 @@ func (c *CredentialPartnerKey) SetStart(start string) {
 }
 
 func (c *CredentialPartnerKey) UnmarshalJSON(data []byte) error {
-	type unmarshaler CredentialPartnerKey
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed CredentialPartnerKey
+	var unmarshaler = struct {
+		embed
+		ExpiresAt *internal.DateTime `json:"expiresAt,omitempty"`
+	}{
+		embed: embed(*c),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*c = CredentialPartnerKey(value)
+	*c = CredentialPartnerKey(unmarshaler.embed)
+	c.ExpiresAt = unmarshaler.ExpiresAt.TimePtr()
 	extraProperties, err := internal.ExtractExtraProperties(data, *c)
 	if err != nil {
 		return err
@@ -1179,8 +1221,10 @@ func (c *CredentialPartnerKey) MarshalJSON() ([]byte, error) {
 	type embed CredentialPartnerKey
 	var marshaler = struct {
 		embed
+		ExpiresAt *internal.DateTime `json:"expiresAt,omitempty"`
 	}{
-		embed: embed(*c),
+		embed:     embed(*c),
+		ExpiresAt: internal.NewOptionalDateTime(c.ExpiresAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, c.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -1214,9 +1258,12 @@ var credentialUserNullableFields = map[string]*big.Int{
 }
 
 type CredentialUser struct {
-	Application    *CredentialApplication `json:"application,omitempty" url:"application,omitempty"`
-	ImpersonatedBy *string                `json:"impersonatedBy,omitempty" url:"impersonatedBy,omitempty"`
-	UserID         string                 `json:"userId" url:"userId"`
+	// The OAuth client the token was issued to. Null in a session of the person's own.
+	Application *CredentialApplication `json:"application,omitempty" url:"application,omitempty"`
+	// The user id of the staff member acting as the person, in a session they opened as them. Null otherwise.
+	ImpersonatedBy *string `json:"impersonatedBy,omitempty" url:"impersonatedBy,omitempty"`
+	// The person's user id.
+	UserID string `json:"userId" url:"userId"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1337,8 +1384,11 @@ var (
 	credentialWorkspaceFieldName = big.NewInt(1 << 1)
 )
 
+// A workspace a credential names: its id and its name, nothing of it.
 type CredentialWorkspace struct {
-	ID   string `json:"id" url:"id"`
+	// The workspace's id.
+	ID string `json:"id" url:"id"`
+	// The workspace's name.
 	Name string `json:"name" url:"name"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -1434,6 +1484,7 @@ func (c *CredentialWorkspace) String() string {
 	return fmt.Sprintf("%#v", c)
 }
 
+// Why a workspace shows no figure. `twoStepRequired`: the workspace requires two-step verification, and the person's account does not have it on.
 type OverviewRefusal string
 
 const (

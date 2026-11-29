@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -27,7 +28,7 @@ public final class FeedPreviewItem {
 
     private final Optional<String> picture;
 
-    private final Optional<String> publishedAt;
+    private final Optional<OffsetDateTime> publishedAt;
 
     private final Optional<String> summary;
 
@@ -40,7 +41,7 @@ public final class FeedPreviewItem {
     private FeedPreviewItem(
             Optional<String> link,
             Optional<String> picture,
-            Optional<String> publishedAt,
+            Optional<OffsetDateTime> publishedAt,
             Optional<String> summary,
             Optional<String> text,
             Optional<String> title,
@@ -54,6 +55,9 @@ public final class FeedPreviewItem {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The item's link, an HTTP(S) address; null when it gives none.
+     */
     @JsonIgnore
     public Optional<String> getLink() {
         if (link == null) {
@@ -62,6 +66,9 @@ public final class FeedPreviewItem {
         return link;
     }
 
+    /**
+     * @return The address of the item's picture, HTTP(S); null when it gives none.
+     */
     @JsonIgnore
     public Optional<String> getPicture() {
         if (picture == null) {
@@ -70,14 +77,20 @@ public final class FeedPreviewItem {
         return picture;
     }
 
+    /**
+     * @return The date the item gives, in UTC (ISO 8601); null when it gives none.
+     */
     @JsonIgnore
-    public Optional<String> getPublishedAt() {
+    public Optional<OffsetDateTime> getPublishedAt() {
         if (publishedAt == null) {
             return Optional.empty();
         }
         return publishedAt;
     }
 
+    /**
+     * @return The item's summary, as plain text; null when it gives none.
+     */
     @JsonIgnore
     public Optional<String> getSummary() {
         if (summary == null) {
@@ -86,6 +99,9 @@ public final class FeedPreviewItem {
         return summary;
     }
 
+    /**
+     * @return What a post made from the item would say; null when the template would write nothing.
+     */
     @JsonIgnore
     public Optional<String> getText() {
         if (text == null) {
@@ -94,6 +110,9 @@ public final class FeedPreviewItem {
         return text;
     }
 
+    /**
+     * @return The item's title; null when it gives none.
+     */
     @JsonIgnore
     public Optional<String> getTitle() {
         if (title == null) {
@@ -116,7 +135,7 @@ public final class FeedPreviewItem {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("publishedAt")
-    private Optional<String> _getPublishedAt() {
+    private Optional<OffsetDateTime> _getPublishedAt() {
         return publishedAt;
     }
 
@@ -178,7 +197,7 @@ public final class FeedPreviewItem {
 
         private Optional<String> picture = Optional.empty();
 
-        private Optional<String> publishedAt = Optional.empty();
+        private Optional<OffsetDateTime> publishedAt = Optional.empty();
 
         private Optional<String> summary = Optional.empty();
 
@@ -200,6 +219,9 @@ public final class FeedPreviewItem {
             return this;
         }
 
+        /**
+         * <p>The item's link, an HTTP(S) address; null when it gives none.</p>
+         */
         @JsonSetter(value = "link", nulls = Nulls.SKIP)
         public Builder link(Optional<String> link) {
             this.link = link;
@@ -222,6 +244,9 @@ public final class FeedPreviewItem {
             return this;
         }
 
+        /**
+         * <p>The address of the item's picture, HTTP(S); null when it gives none.</p>
+         */
         @JsonSetter(value = "picture", nulls = Nulls.SKIP)
         public Builder picture(Optional<String> picture) {
             this.picture = picture;
@@ -244,18 +269,21 @@ public final class FeedPreviewItem {
             return this;
         }
 
+        /**
+         * <p>The date the item gives, in UTC (ISO 8601); null when it gives none.</p>
+         */
         @JsonSetter(value = "publishedAt", nulls = Nulls.SKIP)
-        public Builder publishedAt(Optional<String> publishedAt) {
+        public Builder publishedAt(Optional<OffsetDateTime> publishedAt) {
             this.publishedAt = publishedAt;
             return this;
         }
 
-        public Builder publishedAt(String publishedAt) {
+        public Builder publishedAt(OffsetDateTime publishedAt) {
             this.publishedAt = Optional.ofNullable(publishedAt);
             return this;
         }
 
-        public Builder publishedAt(Nullable<String> publishedAt) {
+        public Builder publishedAt(Nullable<OffsetDateTime> publishedAt) {
             if (publishedAt.isNull()) {
                 this.publishedAt = null;
             } else if (publishedAt.isEmpty()) {
@@ -266,6 +294,9 @@ public final class FeedPreviewItem {
             return this;
         }
 
+        /**
+         * <p>The item's summary, as plain text; null when it gives none.</p>
+         */
         @JsonSetter(value = "summary", nulls = Nulls.SKIP)
         public Builder summary(Optional<String> summary) {
             this.summary = summary;
@@ -288,6 +319,9 @@ public final class FeedPreviewItem {
             return this;
         }
 
+        /**
+         * <p>What a post made from the item would say; null when the template would write nothing.</p>
+         */
         @JsonSetter(value = "text", nulls = Nulls.SKIP)
         public Builder text(Optional<String> text) {
             this.text = text;
@@ -310,6 +344,9 @@ public final class FeedPreviewItem {
             return this;
         }
 
+        /**
+         * <p>The item's title; null when it gives none.</p>
+         */
         @JsonSetter(value = "title", nulls = Nulls.SKIP)
         public Builder title(Optional<String> title) {
             this.title = title;

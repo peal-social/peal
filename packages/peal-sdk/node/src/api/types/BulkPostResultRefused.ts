@@ -3,6 +3,8 @@
 import * as Peal from "../index.js";
 
 export interface BulkPostResultRefused {
+    /** The post's place in the request, from 0. */
     index: number;
+    /** What `posts.create` would have answered for it alone. */
     refusal: Peal.PostRefusal;
 }

@@ -1,5 +1,7 @@
 import { Schema } from "effect";
 
+import { InstantSchema } from "./instant.ts";
+
 // A skill is instructions a person saves for a task they repeat ("plan
 // next week", "answer a review in our voice"): they pick it in a message,
 // or the agent reads it when a request fits it. A personal skill is its
@@ -38,7 +40,7 @@ const instructions = Schema.String.check(
 
 /** A skill the person may use. */
 export const AgentSkillSchema = Schema.Struct({
-  createdAt: Schema.DateTimeUtc,
+  createdAt: InstantSchema,
   // Whether the person may change or delete it: their own personal one,
   // or a workspace skill when they manage the assistant's settings.
   editable: Schema.Boolean,
@@ -46,7 +48,7 @@ export const AgentSkillSchema = Schema.Struct({
   instructions: Schema.String,
   name: Schema.String,
   scope: AgentSkillScopeSchema,
-  updatedAt: Schema.DateTimeUtc,
+  updatedAt: InstantSchema,
 }).annotate({ identifier: "AgentSkill" });
 
 export type AgentSkill = typeof AgentSkillSchema.Type;

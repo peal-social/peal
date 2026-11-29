@@ -89,8 +89,12 @@ func TestPostsCalendarWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &peal.CalendarPostsRequest{
-		From: "from",
-		To:   "to",
+		From: peal.MustParseDateTime(
+			"2024-01-15T09:30:00Z",
+		),
+		To: peal.MustParseDateTime(
+			"2024-01-15T09:30:00Z",
+		),
 	}
 	_, invocationErr := client.Posts.Calendar(
 		context.TODO(),
@@ -101,7 +105,7 @@ func TestPostsCalendarWithWireMock(
 	)
 
 	require.NoError(t, invocationErr, "Client method call should succeed")
-	VerifyRequestCount(t, "TestPostsCalendarWithWireMock", "GET", "/api/v1/posts/calendar", map[string]interface{}{"from": "from", "to": "to"}, 1)
+	VerifyRequestCount(t, "TestPostsCalendarWithWireMock", "GET", "/api/v1/posts/calendar", map[string]interface{}{"from": "2024-01-15T09:30:00.000Z", "to": "2024-01-15T09:30:00.000Z"}, 1)
 }
 
 func TestPostsListWithWireMock(
@@ -141,13 +145,32 @@ func TestPostsCreateWithWireMock(
 	)
 	request := &peal.NewPost{
 		ChannelIDs: []string{
-			"channelIds",
+			"019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+			"019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
 		},
 		Content: &peal.PostContent{
+			FollowUps: []*peal.PostPart{
+				&peal.PostPart{
+					DelaySeconds: 1,
+					Media: []*peal.MediaAttachment{
+						&peal.MediaAttachment{
+							AltText: "altText",
+							MediaID: "mediaId",
+						},
+					},
+					Overrides: []*peal.TextOverride{
+						&peal.TextOverride{
+							ChannelID: "channelId",
+							Text:      "text",
+						},
+					},
+					Text: "text",
+				},
+			},
 			Media: []*peal.MediaAttachment{
 				&peal.MediaAttachment{
-					AltText: "altText",
-					MediaID: "mediaId",
+					AltText: "A cup of coffee on a wooden counter",
+					MediaID: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
 				},
 			},
 			Overrides: []*peal.TextOverride{
@@ -156,10 +179,18 @@ func TestPostsCreateWithWireMock(
 					Text:      "text",
 				},
 			},
-			Text: "text",
+			Text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee",
+		},
+		TagIDs: []string{
+			"019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03",
 		},
 		When: &peal.PostTiming{
-			Now: &peal.PostTimingNow{},
+			At: &peal.PostTimingAt{
+				At: peal.MustParseDateTime(
+					"2024-01-15T09:30:00Z",
+				),
+				TimeZone: "timeZone",
+			},
 		},
 	}
 	_, invocationErr := client.Posts.Create(
@@ -189,13 +220,32 @@ func TestPostsBulkWithWireMock(
 		Posts: []*peal.BulkPost{
 			&peal.BulkPost{
 				ChannelIDs: []string{
-					"channelIds",
+					"019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+					"019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
 				},
 				Content: &peal.PostContent{
+					FollowUps: []*peal.PostPart{
+						&peal.PostPart{
+							DelaySeconds: 1,
+							Media: []*peal.MediaAttachment{
+								&peal.MediaAttachment{
+									AltText: "altText",
+									MediaID: "mediaId",
+								},
+							},
+							Overrides: []*peal.TextOverride{
+								&peal.TextOverride{
+									ChannelID: "channelId",
+									Text:      "text",
+								},
+							},
+							Text: "text",
+						},
+					},
 					Media: []*peal.MediaAttachment{
 						&peal.MediaAttachment{
-							AltText: "altText",
-							MediaID: "mediaId",
+							AltText: "A cup of coffee on a wooden counter",
+							MediaID: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
 						},
 					},
 					Overrides: []*peal.TextOverride{
@@ -204,11 +254,75 @@ func TestPostsBulkWithWireMock(
 							Text:      "text",
 						},
 					},
-					Text: "text",
+					Text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee",
+				},
+				TagIDs: []string{
+					"019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03",
 				},
 				When: &peal.PostTiming{
-					Now: &peal.PostTimingNow{},
+					At: &peal.PostTimingAt{
+						At: peal.MustParseDateTime(
+							"2024-01-15T09:30:00Z",
+						),
+						TimeZone: "timeZone",
+					},
 				},
+				IdempotencyKey: peal.String(
+					"winter-blend-friday",
+				),
+			},
+			&peal.BulkPost{
+				ChannelIDs: []string{
+					"019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+					"019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+				},
+				Content: &peal.PostContent{
+					FollowUps: []*peal.PostPart{
+						&peal.PostPart{
+							DelaySeconds: 1,
+							Media: []*peal.MediaAttachment{
+								&peal.MediaAttachment{
+									AltText: "altText",
+									MediaID: "mediaId",
+								},
+							},
+							Overrides: []*peal.TextOverride{
+								&peal.TextOverride{
+									ChannelID: "channelId",
+									Text:      "text",
+								},
+							},
+							Text: "text",
+						},
+					},
+					Media: []*peal.MediaAttachment{
+						&peal.MediaAttachment{
+							AltText: "A cup of coffee on a wooden counter",
+							MediaID: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+						},
+					},
+					Overrides: []*peal.TextOverride{
+						&peal.TextOverride{
+							ChannelID: "channelId",
+							Text:      "text",
+						},
+					},
+					Text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee",
+				},
+				TagIDs: []string{
+					"019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03",
+				},
+				When: &peal.PostTiming{
+					At: &peal.PostTimingAt{
+						At: peal.MustParseDateTime(
+							"2024-01-15T09:30:00Z",
+						),
+						TimeZone: "timeZone",
+					},
+				},
+				IdempotencyKey: peal.String(
+					"winter-blend-saturday",
+				),
 			},
 		},
 	}
@@ -236,7 +350,12 @@ func TestPostsImportWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &peal.PostImport{
-		Csv: "csv",
+		Csv: `text,channels,at,time_zone
+            "Winter blend is back, come early!",019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34,2026-11-20 09:00,Europe/London
+            `,
+		DryRun: peal.Bool(
+			true,
+		),
 	}
 	_, invocationErr := client.Posts.Import(
 		context.TODO(),
@@ -263,13 +382,32 @@ func TestPostsValidateWithWireMock(
 	)
 	request := &peal.PostToValidate{
 		ChannelIDs: []string{
-			"channelIds",
+			"019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+			"019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
 		},
 		Content: &peal.PostContent{
+			FollowUps: []*peal.PostPart{
+				&peal.PostPart{
+					DelaySeconds: 1,
+					Media: []*peal.MediaAttachment{
+						&peal.MediaAttachment{
+							AltText: "altText",
+							MediaID: "mediaId",
+						},
+					},
+					Overrides: []*peal.TextOverride{
+						&peal.TextOverride{
+							ChannelID: "channelId",
+							Text:      "text",
+						},
+					},
+					Text: "text",
+				},
+			},
 			Media: []*peal.MediaAttachment{
 				&peal.MediaAttachment{
-					AltText: "altText",
-					MediaID: "mediaId",
+					AltText: "A cup of coffee on a wooden counter",
+					MediaID: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
 				},
 			},
 			Overrides: []*peal.TextOverride{
@@ -278,7 +416,15 @@ func TestPostsValidateWithWireMock(
 					Text:      "text",
 				},
 			},
-			Text: "text",
+			Text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee",
+		},
+		When: &peal.PostTiming{
+			At: &peal.PostTimingAt{
+				At: peal.MustParseDateTime(
+					"2024-01-15T09:30:00Z",
+				),
+				TimeZone: "timeZone",
+			},
 		},
 	}
 	_, invocationErr := client.Posts.Validate(
@@ -334,9 +480,27 @@ func TestPostsUpdateWithWireMock(
 		PostID: "postId",
 		Body: &peal.PostDraft{
 			ChannelIDs: []string{
-				"channelIds",
+				"019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
 			},
 			Content: &peal.PostContent{
+				FollowUps: []*peal.PostPart{
+					&peal.PostPart{
+						DelaySeconds: 1,
+						Media: []*peal.MediaAttachment{
+							&peal.MediaAttachment{
+								AltText: "altText",
+								MediaID: "mediaId",
+							},
+						},
+						Overrides: []*peal.TextOverride{
+							&peal.TextOverride{
+								ChannelID: "channelId",
+								Text:      "text",
+							},
+						},
+						Text: "text",
+					},
+				},
 				Media: []*peal.MediaAttachment{
 					&peal.MediaAttachment{
 						AltText: "altText",
@@ -349,7 +513,7 @@ func TestPostsUpdateWithWireMock(
 						Text:      "text",
 					},
 				},
-				Text: "text",
+				Text: "Draft: our opening hours over the holidays.",
 			},
 		},
 	}
@@ -431,7 +595,7 @@ func TestPostsSetTagsWithWireMock(
 	request := &peal.PostTags{
 		PostID: "postId",
 		TagIDs: []string{
-			"tagIds",
+			"019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03",
 		},
 	}
 	_, invocationErr := client.Posts.SetTags(
@@ -485,11 +649,14 @@ func TestPostsScheduleWithWireMock(
 	)
 	request := &peal.SchedulePost{
 		PostID: "postId",
-		At:     "at",
+		At: peal.MustParseDateTime(
+			"2026-11-20T09:00:00Z",
+		),
 		ChannelIDs: []string{
-			"channelIds",
+			"019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+			"019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
 		},
-		TimeZone: "timeZone",
+		TimeZone: "Europe/London",
 	}
 	_, invocationErr := client.Posts.Schedule(
 		context.TODO(),
@@ -517,8 +684,10 @@ func TestPostsRescheduleWithWireMock(
 	request := &peal.ReschedulePostsRequest{
 		PostID: "postId",
 		Body: &peal.PostSchedule{
-			At:       "at",
-			TimeZone: "timeZone",
+			At: peal.MustParseDateTime(
+				"2026-11-20T09:00:00Z",
+			),
+			TimeZone: "Europe/London",
 		},
 	}
 	_, invocationErr := client.Posts.Reschedule(
@@ -546,6 +715,9 @@ func TestPostsEnqueueWithWireMock(
 	)
 	request := &peal.QueuePost{
 		PostID: "postId",
+		QueueID: peal.String(
+			"019a5a12-3b4c-7d5e-8f60-7a8b9c0d1e2f",
+		),
 	}
 	_, invocationErr := client.Posts.Enqueue(
 		context.TODO(),
@@ -737,7 +909,10 @@ func TestPostsEditTargetWithWireMock(
 	request := &peal.LivePostEdit{
 		PostID:   "postId",
 		TargetID: "targetId",
-		Text:     "text",
+		Part: peal.Int(
+			0,
+		),
+		Text: "Our winter blend is back on Friday. Free tasting from 8am! #coffee",
 	}
 	_, invocationErr := client.Posts.EditTarget(
 		context.TODO(),

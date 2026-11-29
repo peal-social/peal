@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The post has no such comment.
     class CommentNotFoundEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

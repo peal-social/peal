@@ -3,39 +3,41 @@
 namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
+use DateTime;
 use Peal\Core\Json\JsonProperty;
+use Peal\Core\Types\Date;
 
 class ArticleStateUnconfirmed extends JsonSerializableType
 {
     /**
-     * @var string $scheduledAt
+     * @var DateTime $scheduledAt When Peal sends the article, in UTC (ISO 8601).
      */
-    #[JsonProperty('scheduledAt')]
-    public string $scheduledAt;
+    #[JsonProperty('scheduledAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $scheduledAt;
 
     /**
-     * @var string $timeZone
+     * @var string $timeZone The IANA time zone the article is scheduled in.
      */
     #[JsonProperty('timeZone')]
     public string $timeZone;
 
     /**
-     * @var string $attemptedAt
+     * @var DateTime $attemptedAt When Peal last tried to send it, in UTC (ISO 8601).
      */
-    #[JsonProperty('attemptedAt')]
-    public string $attemptedAt;
+    #[JsonProperty('attemptedAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $attemptedAt;
 
     /**
-     * @var value-of<UnconfirmedReason> $reason
+     * @var value-of<UnconfirmedReason> $reason Why Peal cannot tell whether it reached the site.
      */
     #[JsonProperty('reason')]
     public string $reason;
 
     /**
      * @param array{
-     *   scheduledAt: string,
+     *   scheduledAt: DateTime,
      *   timeZone: string,
-     *   attemptedAt: string,
+     *   attemptedAt: DateTime,
      *   reason: value-of<UnconfirmedReason>,
      * } $values
      */

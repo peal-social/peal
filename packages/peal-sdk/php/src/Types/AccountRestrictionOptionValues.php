@@ -9,13 +9,13 @@ use Peal\Core\Types\ArrayType;
 class AccountRestrictionOptionValues extends JsonSerializableType
 {
     /**
-     * @var string $field
+     * @var string $field The option narrowed.
      */
     #[JsonProperty('field')]
     public string $field;
 
     /**
-     * @var array<string> $values
+     * @var array<string> $values The only values the option takes on this channel.
      */
     #[JsonProperty('values'), ArrayType(['string'])]
     public array $values;

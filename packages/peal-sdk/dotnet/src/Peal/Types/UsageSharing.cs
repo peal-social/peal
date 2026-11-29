@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// Whose plan a workspace's channels count against, when not its own.
+/// </summary>
 [Serializable]
 public record UsageSharing : IJsonOnDeserialized
 {
@@ -11,6 +14,9 @@ public record UsageSharing : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The id of the partner's home workspace, whose plan this workspace is on.
+    /// </summary>
     [JsonPropertyName("partnerWorkspaceId")]
     public required string PartnerWorkspaceId { get; set; }
 

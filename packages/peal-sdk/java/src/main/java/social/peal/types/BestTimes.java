@@ -85,71 +85,113 @@ public final class BestTimes {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The best hours, 5 at most, by median then by posts; empty when the range has too few posts.
+     */
     @JsonProperty("best")
     public List<BestTimesHour> getBest() {
         return best;
     }
 
+    /**
+     * @return Every weekday and hour with a post, by weekday then hour.
+     */
     @JsonProperty("buckets")
     public List<BestTimesHour> getBuckets() {
         return buckets;
     }
 
+    /**
+     * @return The channel's id, as <code>channels.list</code> answers it.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return Whether the platform gives any of likes, reposts, replies and quotes.
+     */
     @JsonProperty("counted")
     public boolean getCounted() {
         return counted;
     }
 
+    /**
+     * @return How many days were read: those asked, or fewer where the platform lets Peal keep less.
+     */
     @JsonProperty("days")
     public int getDays() {
         return days;
     }
 
+    /**
+     * @return Whether the range holds enough posts to rank its hours.
+     */
     @JsonProperty("enough")
     public boolean getEnough() {
         return enough;
     }
 
+    /**
+     * @return The range's first day.
+     */
     @JsonProperty("from")
     public String getFrom() {
         return from;
     }
 
+    /**
+     * @return The fewest posts the range needs for its hours to be ranked.
+     */
     @JsonProperty("minimumPosts")
     public int getMinimumPosts() {
         return minimumPosts;
     }
 
+    /**
+     * @return The fewest posts an hour needs to have a median.
+     */
     @JsonProperty("minimumPostsPerHour")
     public int getMinimumPostsPerHour() {
         return minimumPostsPerHour;
     }
 
+    /**
+     * @return The channel's platform.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return How many posts were weighed.
+     */
     @JsonProperty("posts")
     public int getPosts() {
         return posts;
     }
 
+    /**
+     * @return How many posts were left out because they went live less than 48 hours ago.
+     */
     @JsonProperty("recent")
     public int getRecent() {
         return recent;
     }
 
+    /**
+     * @return The IANA time zone the days run in, such as Europe/Paris.
+     */
     @JsonProperty("timeZone")
     public String getTimeZone() {
         return timeZone;
     }
 
+    /**
+     * @return The range's last day, included.
+     */
     @JsonProperty("to")
     public String getTo() {
         return to;
@@ -212,52 +254,88 @@ public final class BestTimes {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         */
         CountedStage channelId(@NotNull String channelId);
 
         Builder from(BestTimes other);
     }
 
     public interface CountedStage {
+        /**
+         * <p>Whether the platform gives any of likes, reposts, replies and quotes.</p>
+         */
         DaysStage counted(boolean counted);
     }
 
     public interface DaysStage {
+        /**
+         * <p>How many days were read: those asked, or fewer where the platform lets Peal keep less.</p>
+         */
         EnoughStage days(int days);
     }
 
     public interface EnoughStage {
+        /**
+         * <p>Whether the range holds enough posts to rank its hours.</p>
+         */
         FromStage enough(boolean enough);
     }
 
     public interface FromStage {
+        /**
+         * <p>The range's first day.</p>
+         */
         MinimumPostsStage from(@NotNull String from);
     }
 
     public interface MinimumPostsStage {
+        /**
+         * <p>The fewest posts the range needs for its hours to be ranked.</p>
+         */
         MinimumPostsPerHourStage minimumPosts(int minimumPosts);
     }
 
     public interface MinimumPostsPerHourStage {
+        /**
+         * <p>The fewest posts an hour needs to have a median.</p>
+         */
         PlatformStage minimumPostsPerHour(int minimumPostsPerHour);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The channel's platform.</p>
+         */
         PostsStage platform(@NotNull Platform platform);
     }
 
     public interface PostsStage {
+        /**
+         * <p>How many posts were weighed.</p>
+         */
         RecentStage posts(int posts);
     }
 
     public interface RecentStage {
+        /**
+         * <p>How many posts were left out because they went live less than 48 hours ago.</p>
+         */
         TimeZoneStage recent(int recent);
     }
 
     public interface TimeZoneStage {
+        /**
+         * <p>The IANA time zone the days run in, such as Europe/Paris.</p>
+         */
         ToStage timeZone(@NotNull String timeZone);
     }
 
     public interface ToStage {
+        /**
+         * <p>The range's last day, included.</p>
+         */
         _FinalStage to(@NotNull String to);
     }
 
@@ -268,12 +346,18 @@ public final class BestTimes {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The best hours, 5 at most, by median then by posts; empty when the range has too few posts.</p>
+         */
         _FinalStage best(List<BestTimesHour> best);
 
         _FinalStage addBest(BestTimesHour best);
 
         _FinalStage addAllBest(List<BestTimesHour> best);
 
+        /**
+         * <p>Every weekday and hour with a post, by weekday then hour.</p>
+         */
         _FinalStage buckets(List<BestTimesHour> buckets);
 
         _FinalStage addBuckets(BestTimesHour buckets);
@@ -347,6 +431,10 @@ public final class BestTimes {
             return this;
         }
 
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public CountedStage channelId(@NotNull String channelId) {
@@ -354,6 +442,10 @@ public final class BestTimes {
             return this;
         }
 
+        /**
+         * <p>Whether the platform gives any of likes, reposts, replies and quotes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("counted")
         public DaysStage counted(boolean counted) {
@@ -361,6 +453,10 @@ public final class BestTimes {
             return this;
         }
 
+        /**
+         * <p>How many days were read: those asked, or fewer where the platform lets Peal keep less.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("days")
         public EnoughStage days(int days) {
@@ -368,6 +464,10 @@ public final class BestTimes {
             return this;
         }
 
+        /**
+         * <p>Whether the range holds enough posts to rank its hours.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("enough")
         public FromStage enough(boolean enough) {
@@ -375,6 +475,10 @@ public final class BestTimes {
             return this;
         }
 
+        /**
+         * <p>The range's first day.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("from")
         public MinimumPostsStage from(@NotNull String from) {
@@ -382,6 +486,10 @@ public final class BestTimes {
             return this;
         }
 
+        /**
+         * <p>The fewest posts the range needs for its hours to be ranked.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("minimumPosts")
         public MinimumPostsPerHourStage minimumPosts(int minimumPosts) {
@@ -389,6 +497,10 @@ public final class BestTimes {
             return this;
         }
 
+        /**
+         * <p>The fewest posts an hour needs to have a median.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("minimumPostsPerHour")
         public PlatformStage minimumPostsPerHour(int minimumPostsPerHour) {
@@ -396,6 +508,10 @@ public final class BestTimes {
             return this;
         }
 
+        /**
+         * <p>The channel's platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public PostsStage platform(@NotNull Platform platform) {
@@ -403,6 +519,10 @@ public final class BestTimes {
             return this;
         }
 
+        /**
+         * <p>How many posts were weighed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("posts")
         public RecentStage posts(int posts) {
@@ -410,6 +530,10 @@ public final class BestTimes {
             return this;
         }
 
+        /**
+         * <p>How many posts were left out because they went live less than 48 hours ago.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("recent")
         public TimeZoneStage recent(int recent) {
@@ -417,6 +541,10 @@ public final class BestTimes {
             return this;
         }
 
+        /**
+         * <p>The IANA time zone the days run in, such as Europe/Paris.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("timeZone")
         public ToStage timeZone(@NotNull String timeZone) {
@@ -424,6 +552,10 @@ public final class BestTimes {
             return this;
         }
 
+        /**
+         * <p>The range's last day, included.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("to")
         public _FinalStage to(@NotNull String to) {
@@ -431,6 +563,10 @@ public final class BestTimes {
             return this;
         }
 
+        /**
+         * <p>Every weekday and hour with a post, by weekday then hour.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllBuckets(List<BestTimesHour> buckets) {
             if (buckets != null) {
@@ -439,12 +575,19 @@ public final class BestTimes {
             return this;
         }
 
+        /**
+         * <p>Every weekday and hour with a post, by weekday then hour.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addBuckets(BestTimesHour buckets) {
             this.buckets.add(buckets);
             return this;
         }
 
+        /**
+         * <p>Every weekday and hour with a post, by weekday then hour.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "buckets", nulls = Nulls.SKIP)
         public _FinalStage buckets(List<BestTimesHour> buckets) {
@@ -455,6 +598,10 @@ public final class BestTimes {
             return this;
         }
 
+        /**
+         * <p>The best hours, 5 at most, by median then by posts; empty when the range has too few posts.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllBest(List<BestTimesHour> best) {
             if (best != null) {
@@ -463,12 +610,19 @@ public final class BestTimes {
             return this;
         }
 
+        /**
+         * <p>The best hours, 5 at most, by median then by posts; empty when the range has too few posts.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addBest(BestTimesHour best) {
             this.best.add(best);
             return this;
         }
 
+        /**
+         * <p>The best hours, 5 at most, by median then by posts; empty when the range has too few posts.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "best", nulls = Nulls.SKIP)
         public _FinalStage best(List<BestTimesHour> best) {

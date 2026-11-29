@@ -30,11 +30,17 @@ public final class PartnerHoldings {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The channels connected across its home workspace and every workspace it owns, which its plan's channel limit counts.
+     */
     @JsonProperty("channels")
     public int getChannels() {
         return channels;
     }
 
+    /**
+     * @return The workspaces it owns, its home workspace left out.
+     */
     @JsonProperty("workspaces")
     public int getWorkspaces() {
         return workspaces;
@@ -70,12 +76,18 @@ public final class PartnerHoldings {
     }
 
     public interface ChannelsStage {
+        /**
+         * <p>The channels connected across its home workspace and every workspace it owns, which its plan's channel limit counts.</p>
+         */
         WorkspacesStage channels(int channels);
 
         Builder from(PartnerHoldings other);
     }
 
     public interface WorkspacesStage {
+        /**
+         * <p>The workspaces it owns, its home workspace left out.</p>
+         */
         _FinalStage workspaces(int workspaces);
     }
 
@@ -104,6 +116,10 @@ public final class PartnerHoldings {
             return this;
         }
 
+        /**
+         * <p>The channels connected across its home workspace and every workspace it owns, which its plan's channel limit counts.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channels")
         public WorkspacesStage channels(int channels) {
@@ -111,6 +127,10 @@ public final class PartnerHoldings {
             return this;
         }
 
+        /**
+         * <p>The workspaces it owns, its home workspace left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("workspaces")
         public _FinalStage workspaces(int workspaces) {

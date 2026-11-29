@@ -45,21 +45,33 @@ public final class VideoGenerationRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The video's shape, among those the chosen provider makes (the <code>aspects</code> of its <code>video</code> offer).
+     */
     @JsonProperty("aspect")
     public ImageAspect getAspect() {
         return aspect;
     }
 
+    /**
+     * @return How long the video lasts, in whole seconds, from 1 to 60 and within what the chosen provider takes (the <code>durations</code> of its <code>video</code> offer). Left out, the provider picks.
+     */
     @JsonProperty("durationSeconds")
     public Optional<Integer> getDurationSeconds() {
         return durationSeconds;
     }
 
+    /**
+     * @return The id of a ready image of the media library to start the video from, for a provider that takes one (<code>imageInput</code> in its <code>video</code> offer).
+     */
     @JsonProperty("imageMediaId")
     public Optional<String> getImageMediaId() {
         return imageMediaId;
     }
 
+    /**
+     * @return What the video should show, as plain text, sent to the provider as it is: 1 to 1000 characters (AssistantInputRejected otherwise).
+     */
     @JsonProperty("prompt")
     public String getPrompt() {
         return prompt;
@@ -98,12 +110,18 @@ public final class VideoGenerationRequest {
     }
 
     public interface AspectStage {
+        /**
+         * <p>The video's shape, among those the chosen provider makes (the <code>aspects</code> of its <code>video</code> offer).</p>
+         */
         PromptStage aspect(@NotNull ImageAspect aspect);
 
         Builder from(VideoGenerationRequest other);
     }
 
     public interface PromptStage {
+        /**
+         * <p>What the video should show, as plain text, sent to the provider as it is: 1 to 1000 characters (AssistantInputRejected otherwise).</p>
+         */
         _FinalStage prompt(@NotNull String prompt);
     }
 
@@ -114,10 +132,16 @@ public final class VideoGenerationRequest {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>How long the video lasts, in whole seconds, from 1 to 60 and within what the chosen provider takes (the <code>durations</code> of its <code>video</code> offer). Left out, the provider picks.</p>
+         */
         _FinalStage durationSeconds(Optional<Integer> durationSeconds);
 
         _FinalStage durationSeconds(Integer durationSeconds);
 
+        /**
+         * <p>The id of a ready image of the media library to start the video from, for a provider that takes one (<code>imageInput</code> in its <code>video</code> offer).</p>
+         */
         _FinalStage imageMediaId(Optional<String> imageMediaId);
 
         _FinalStage imageMediaId(String imageMediaId);
@@ -146,6 +170,10 @@ public final class VideoGenerationRequest {
             return this;
         }
 
+        /**
+         * <p>The video's shape, among those the chosen provider makes (the <code>aspects</code> of its <code>video</code> offer).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("aspect")
         public PromptStage aspect(@NotNull ImageAspect aspect) {
@@ -153,6 +181,10 @@ public final class VideoGenerationRequest {
             return this;
         }
 
+        /**
+         * <p>What the video should show, as plain text, sent to the provider as it is: 1 to 1000 characters (AssistantInputRejected otherwise).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("prompt")
         public _FinalStage prompt(@NotNull String prompt) {
@@ -160,12 +192,19 @@ public final class VideoGenerationRequest {
             return this;
         }
 
+        /**
+         * <p>The id of a ready image of the media library to start the video from, for a provider that takes one (<code>imageInput</code> in its <code>video</code> offer).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage imageMediaId(String imageMediaId) {
             this.imageMediaId = Optional.ofNullable(imageMediaId);
             return this;
         }
 
+        /**
+         * <p>The id of a ready image of the media library to start the video from, for a provider that takes one (<code>imageInput</code> in its <code>video</code> offer).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "imageMediaId", nulls = Nulls.SKIP)
         public _FinalStage imageMediaId(Optional<String> imageMediaId) {
@@ -173,12 +212,19 @@ public final class VideoGenerationRequest {
             return this;
         }
 
+        /**
+         * <p>How long the video lasts, in whole seconds, from 1 to 60 and within what the chosen provider takes (the <code>durations</code> of its <code>video</code> offer). Left out, the provider picks.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage durationSeconds(Integer durationSeconds) {
             this.durationSeconds = Optional.ofNullable(durationSeconds);
             return this;
         }
 
+        /**
+         * <p>How long the video lasts, in whole seconds, from 1 to 60 and within what the chosen provider takes (the <code>durations</code> of its <code>video</code> offer). Left out, the provider picks.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "durationSeconds", nulls = Nulls.SKIP)
         public _FinalStage durationSeconds(Optional<Integer> durationSeconds) {

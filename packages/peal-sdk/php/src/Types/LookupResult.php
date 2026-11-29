@@ -5,6 +5,9 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Exception;
 
+/**
+ * A page of what a lookup answered, tagged by the lookup's name. A lookup that reads one thing, as `tiktokCreator`, answers it as the only item.
+ */
 class LookupResult extends JsonSerializableType
 {
     /**

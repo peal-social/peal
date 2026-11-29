@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The CSV file cannot be read as posts, and nothing was made: `problem` says why, and `column` which column when it
+    # is about one.
     class ImportUnreadableEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::ImportUnreadableEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

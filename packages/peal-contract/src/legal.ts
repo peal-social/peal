@@ -6,6 +6,7 @@ import {
   OpenApi,
 } from "effect/http-api";
 
+import { InstantSchema } from "./instant.ts";
 import { StaffAccess } from "./staff-access.ts";
 
 /**
@@ -68,9 +69,9 @@ export const LegalRequestSchema = Schema.Struct({
   reference: LegalTextSchema,
   // The period of the connections it asks for, when it names one: from
   // `since`, to `until`, both included.
-  since: Schema.optionalKey(Schema.DateTimeUtc),
+  since: Schema.optionalKey(InstantSchema),
   subject: LegalSubjectSchema,
-  until: Schema.optionalKey(Schema.DateTimeUtc),
+  until: Schema.optionalKey(InstantSchema),
 }).annotate({ identifier: "LegalRequest" });
 
 export type LegalRequest = typeof LegalRequestSchema.Type;
@@ -83,7 +84,7 @@ export type LegalRequest = typeof LegalRequestSchema.Type;
  * customers that find its payments, which are empty after that.
  */
 export const LegalHeldAccountSchema = Schema.Struct({
-  closedAt: Schema.DateTimeUtc,
+  closedAt: InstantSchema,
   identity: Schema.NullOr(
     Schema.Struct({
       email: Schema.String,
@@ -107,7 +108,7 @@ export const LegalHeldAccountSchema = Schema.Struct({
 export const LegalConnectionSchema = Schema.Struct({
   access: Schema.String,
   apiKeyId: Schema.NullOr(Schema.String),
-  at: Schema.DateTimeUtc,
+  at: InstantSchema,
   ipAddress: Schema.NullOr(Schema.String),
   protocol: Schema.String,
   userId: Schema.NullOr(Schema.String),
@@ -119,7 +120,7 @@ export const LegalConnectionSchema = Schema.Struct({
  * null when the request did not cover them.
  */
 export const LegalAnswerSchema = Schema.Struct({
-  at: Schema.DateTimeUtc,
+  at: InstantSchema,
   connections: Schema.NullOr(Schema.Array(LegalConnectionSchema)),
   held: Schema.Array(LegalHeldAccountSchema),
   id: Schema.String,
@@ -134,7 +135,7 @@ export type LegalAnswer = typeof LegalAnswerSchema.Type;
  * data handed over.
  */
 export const LegalDisclosureSchema = Schema.Struct({
-  at: Schema.DateTimeUtc,
+  at: InstantSchema,
   authority: Schema.String,
   connections: Schema.Int,
   covers: Schema.Array(LegalCoverSchema),
@@ -142,11 +143,11 @@ export const LegalDisclosureSchema = Schema.Struct({
   id: Schema.String,
   legalBasis: Schema.String,
   reference: Schema.String,
-  since: Schema.NullOr(Schema.DateTimeUtc),
+  since: Schema.NullOr(InstantSchema),
   // The staff member who answered.
   staffId: Schema.String,
   subject: LegalSubjectSchema,
-  until: Schema.NullOr(Schema.DateTimeUtc),
+  until: Schema.NullOr(InstantSchema),
 }).annotate({ identifier: "LegalDisclosure" });
 
 export type LegalDisclosure = typeof LegalDisclosureSchema.Type;

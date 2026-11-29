@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A webhook endpoint with its signing secret, answered once, when the endpoint is created or its secret rotated.
+/// </summary>
 [Serializable]
 public record WebhookEndpointSecret : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record WebhookEndpointSecret : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The endpoint.
+    /// </summary>
     [JsonPropertyName("endpoint")]
     public required WebhookEndpoint Endpoint { get; set; }
 
+    /// <summary>
+    /// The signing secret (`whsec_…`), shown this once: verify each delivery's `webhook-signature` with it.
+    /// </summary>
     [JsonPropertyName("secret")]
     public required string Secret { get; set; }
 

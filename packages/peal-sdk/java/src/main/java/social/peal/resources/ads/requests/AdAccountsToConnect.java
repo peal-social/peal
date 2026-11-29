@@ -30,6 +30,9 @@ public final class AdAccountsToConnect {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ids at the network of the accounts to connect, as <code>reachableAccounts</code> answers them (<code>externalId</code>): 1 to 25.
+     */
     @JsonProperty("externalIds")
     public List<String> getExternalIds() {
         return externalIds;
@@ -77,6 +80,9 @@ public final class AdAccountsToConnect {
             return this;
         }
 
+        /**
+         * <p>The ids at the network of the accounts to connect, as <code>reachableAccounts</code> answers them (<code>externalId</code>): 1 to 25.</p>
+         */
         @JsonSetter(value = "externalIds", nulls = Nulls.SKIP)
         public Builder externalIds(List<String> externalIds) {
             this.externalIds.clear();

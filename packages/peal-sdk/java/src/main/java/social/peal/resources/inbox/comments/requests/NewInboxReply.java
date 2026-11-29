@@ -33,11 +33,17 @@ public final class NewInboxReply {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Any text of your choosing, 1 to 255 characters, new for each reply. Sent again within 24 hours with the same comment and text, it answers what the first request made and makes nothing more.
+     */
     @JsonIgnore
     public Optional<String> getIdempotencyKey() {
         return idempotencyKey;
     }
 
+    /**
+     * @return The reply, in plain text: 1 to 5000 characters, and no longer than the platform takes.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -73,6 +79,9 @@ public final class NewInboxReply {
     }
 
     public interface TextStage {
+        /**
+         * <p>The reply, in plain text: 1 to 5000 characters, and no longer than the platform takes.</p>
+         */
         _FinalStage text(@NotNull String text);
 
         Builder from(NewInboxReply other);
@@ -85,6 +94,9 @@ public final class NewInboxReply {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Any text of your choosing, 1 to 255 characters, new for each reply. Sent again within 24 hours with the same comment and text, it answers what the first request made and makes nothing more.</p>
+         */
         _FinalStage idempotencyKey(Optional<String> idempotencyKey);
 
         _FinalStage idempotencyKey(String idempotencyKey);
@@ -107,6 +119,10 @@ public final class NewInboxReply {
             return this;
         }
 
+        /**
+         * <p>The reply, in plain text: 1 to 5000 characters, and no longer than the platform takes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -114,12 +130,19 @@ public final class NewInboxReply {
             return this;
         }
 
+        /**
+         * <p>Any text of your choosing, 1 to 255 characters, new for each reply. Sent again within 24 hours with the same comment and text, it answers what the first request made and makes nothing more.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage idempotencyKey(String idempotencyKey) {
             this.idempotencyKey = Optional.ofNullable(idempotencyKey);
             return this;
         }
 
+        /**
+         * <p>Any text of your choosing, 1 to 255 characters, new for each reply. Sent again within 24 hours with the same comment and text, it answers what the first request made and makes nothing more.</p>
+         */
         @java.lang.Override
         public _FinalStage idempotencyKey(Optional<String> idempotencyKey) {
             this.idempotencyKey = idempotencyKey;

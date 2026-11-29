@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The comment rule ended (`reason`) and changes no more: start another one. Nothing was changed.
     class CommentRuleEndedEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::CommentRuleEndedEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

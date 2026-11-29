@@ -48,7 +48,7 @@ class ApprovalsClient:
         Returns
         -------
         ReviewSettings
-            ReviewSettings
+            A workspace's review settings.
 
         Examples
         --------
@@ -72,6 +72,7 @@ class ApprovalsClient:
         Parameters
         ----------
         approval_policy : ApprovalPolicy
+            Which of the workspace's posts wait for an approval before they are scheduled.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -79,7 +80,7 @@ class ApprovalsClient:
         Returns
         -------
         ReviewSettings
-            ReviewSettings
+            A workspace's review settings.
 
         Examples
         --------
@@ -90,7 +91,7 @@ class ApprovalsClient:
             token="YOUR_TOKEN",
         )
         client.approvals.update_settings(
-            approval_policy="never",
+            approval_policy="contributorsAndApplications",
         )
         """
         _response = self._raw_client.update_settings(approval_policy=approval_policy, request_options=request_options)
@@ -130,6 +131,7 @@ class ApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -137,7 +139,7 @@ class ApprovalsClient:
         Returns
         -------
         PostReview
-            PostReview
+            A post's review: its comments, oldest first, its approvals, newest first, and the post as each of its channels will receive it now, which is what the pending approval is for. Decide on what this answer shows, with the `id` and `subjectHash` of its pending approval.
 
         Examples
         --------
@@ -169,12 +171,16 @@ class ApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         text : str
+            The comment, in plain text: 1 to 2000 characters, without NUL characters.
 
         anchor : typing.Optional[NewCommentAnchor]
+            What the new thread is about: the post on one channel, or some words of its text there. Leave it out for a comment on the whole post, and for an answer.
 
         parent_id : typing.Optional[str]
+            The id of the comment that started the thread this one answers. Leave it out to start a thread.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -182,11 +188,12 @@ class ApprovalsClient:
         Returns
         -------
         ReviewComment
-            ReviewComment
+            A comment on a post. A comment without a `parentId` starts a thread, and the others answer it. `text` is plain text: show it as text, never as markup.
 
         Examples
         --------
         from peal import Peal
+        from peal.approvals import NewCommentAnchor, NewCommentAnchorSelection
 
         client = Peal(
             workspace="YOUR_WORKSPACE",
@@ -194,7 +201,14 @@ class ApprovalsClient:
         )
         client.approvals.comment(
             post_id="postId",
-            text="text",
+            anchor=NewCommentAnchor(
+                channel_id="019a4c20-3d1e-7a42-8b6f-2c9d4e7a1b05",
+                selection=NewCommentAnchorSelection(
+                    quote="winter blend",
+                    start=8,
+                ),
+            ),
+            text="Can we say which days it is on sale?",
         )
         """
         _response = self._raw_client.comment(
@@ -211,10 +225,13 @@ class ApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         comment_id : str
+            The id of the comment that started the thread.
 
         resolved : bool
+            `true` resolves the thread, `false` reopens it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -222,7 +239,7 @@ class ApprovalsClient:
         Returns
         -------
         ReviewComment
-            ReviewComment
+            A comment on a post. A comment without a `parentId` starts a thread, and the others answer it. `text` is plain text: show it as text, never as markup.
 
         Examples
         --------
@@ -255,10 +272,13 @@ class ApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         approval_id : str
+            The `id` of the pending approval, as the review you read gave it.
 
         subject_hash : str
+            The `subjectHash` of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -266,7 +286,7 @@ class ApprovalsClient:
         Returns
         -------
         ApprovalOutcome
-            ApprovalOutcome
+            What approving a post did: the post is scheduled, or, when `late`, back to draft and still approved.
 
         Examples
         --------
@@ -278,8 +298,8 @@ class ApprovalsClient:
         )
         client.approvals.approve(
             post_id="postId",
-            approval_id="approvalId",
-            subject_hash="subjectHash",
+            approval_id="019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+            subject_hash="9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e",
         )
         """
         _response = self._raw_client.approve(
@@ -302,12 +322,16 @@ class ApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         approval_id : str
+            The `id` of the pending approval, as the review you read gave it.
 
         subject_hash : str
+            The `subjectHash` of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.
 
         comment : str
+            What to change, kept as a comment on the post: plain text, 1 to 2000 characters, without NUL characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -315,7 +339,7 @@ class ApprovalsClient:
         Returns
         -------
         ChangesOutcome
-            ChangesOutcome
+            What asking for changes did: the post is a draft again, with the comment.
 
         Examples
         --------
@@ -327,9 +351,9 @@ class ApprovalsClient:
         )
         client.approvals.request_changes(
             post_id="postId",
-            approval_id="approvalId",
-            subject_hash="subjectHash",
-            comment="comment",
+            approval_id="019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+            subject_hash="9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e",
+            comment="Please add the opening hours to the last line.",
         )
         """
         _response = self._raw_client.request_changes(
@@ -350,6 +374,7 @@ class ApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -388,10 +413,13 @@ class ApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         access : ReviewLinkAccess
+            What whoever opens the link may do. An API key or an OAuth client may not make a link that approves.
 
         expires_in_hours : typing.Optional[int]
+            How many hours the link works, from 1 to 2160 (90 days). 336 (14 days) when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -399,7 +427,7 @@ class ApprovalsClient:
         Returns
         -------
         CreatedReviewLink
-            CreatedReviewLink
+            A review link just made, with its address: give it to whoever reviews the post. It is not shown again.
 
         Examples
         --------
@@ -411,7 +439,8 @@ class ApprovalsClient:
         )
         client.approvals.create_link(
             post_id="postId",
-            access="view",
+            access="comment",
+            expires_in_hours=336,
         )
         """
         _response = self._raw_client.create_link(
@@ -426,6 +455,7 @@ class ApprovalsClient:
         Parameters
         ----------
         link_id : str
+            The id of the review link.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -433,7 +463,7 @@ class ApprovalsClient:
         Returns
         -------
         ReviewLink
-            ReviewLink
+            A link that shows one post to people without an account. Its address is given once, when it is made: Peal keeps only a hash of its token.
 
         Examples
         --------
@@ -478,7 +508,7 @@ class AsyncApprovalsClient:
         Returns
         -------
         ReviewSettings
-            ReviewSettings
+            A workspace's review settings.
 
         Examples
         --------
@@ -510,6 +540,7 @@ class AsyncApprovalsClient:
         Parameters
         ----------
         approval_policy : ApprovalPolicy
+            Which of the workspace's posts wait for an approval before they are scheduled.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -517,7 +548,7 @@ class AsyncApprovalsClient:
         Returns
         -------
         ReviewSettings
-            ReviewSettings
+            A workspace's review settings.
 
         Examples
         --------
@@ -533,7 +564,7 @@ class AsyncApprovalsClient:
 
         async def main() -> None:
             await client.approvals.update_settings(
-                approval_policy="never",
+                approval_policy="contributorsAndApplications",
             )
 
 
@@ -586,6 +617,7 @@ class AsyncApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -593,7 +625,7 @@ class AsyncApprovalsClient:
         Returns
         -------
         PostReview
-            PostReview
+            A post's review: its comments, oldest first, its approvals, newest first, and the post as each of its channels will receive it now, which is what the pending approval is for. Decide on what this answer shows, with the `id` and `subjectHash` of its pending approval.
 
         Examples
         --------
@@ -633,12 +665,16 @@ class AsyncApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         text : str
+            The comment, in plain text: 1 to 2000 characters, without NUL characters.
 
         anchor : typing.Optional[NewCommentAnchor]
+            What the new thread is about: the post on one channel, or some words of its text there. Leave it out for a comment on the whole post, and for an answer.
 
         parent_id : typing.Optional[str]
+            The id of the comment that started the thread this one answers. Leave it out to start a thread.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -646,13 +682,14 @@ class AsyncApprovalsClient:
         Returns
         -------
         ReviewComment
-            ReviewComment
+            A comment on a post. A comment without a `parentId` starts a thread, and the others answer it. `text` is plain text: show it as text, never as markup.
 
         Examples
         --------
         import asyncio
 
         from peal import AsyncPeal
+        from peal.approvals import NewCommentAnchor, NewCommentAnchorSelection
 
         client = AsyncPeal(
             workspace="YOUR_WORKSPACE",
@@ -663,7 +700,14 @@ class AsyncApprovalsClient:
         async def main() -> None:
             await client.approvals.comment(
                 post_id="postId",
-                text="text",
+                anchor=NewCommentAnchor(
+                    channel_id="019a4c20-3d1e-7a42-8b6f-2c9d4e7a1b05",
+                    selection=NewCommentAnchorSelection(
+                        quote="winter blend",
+                        start=8,
+                    ),
+                ),
+                text="Can we say which days it is on sale?",
             )
 
 
@@ -683,10 +727,13 @@ class AsyncApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         comment_id : str
+            The id of the comment that started the thread.
 
         resolved : bool
+            `true` resolves the thread, `false` reopens it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -694,7 +741,7 @@ class AsyncApprovalsClient:
         Returns
         -------
         ReviewComment
-            ReviewComment
+            A comment on a post. A comment without a `parentId` starts a thread, and the others answer it. `text` is plain text: show it as text, never as markup.
 
         Examples
         --------
@@ -737,10 +784,13 @@ class AsyncApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         approval_id : str
+            The `id` of the pending approval, as the review you read gave it.
 
         subject_hash : str
+            The `subjectHash` of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -748,7 +798,7 @@ class AsyncApprovalsClient:
         Returns
         -------
         ApprovalOutcome
-            ApprovalOutcome
+            What approving a post did: the post is scheduled, or, when `late`, back to draft and still approved.
 
         Examples
         --------
@@ -765,8 +815,8 @@ class AsyncApprovalsClient:
         async def main() -> None:
             await client.approvals.approve(
                 post_id="postId",
-                approval_id="approvalId",
-                subject_hash="subjectHash",
+                approval_id="019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+                subject_hash="9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e",
             )
 
 
@@ -792,12 +842,16 @@ class AsyncApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         approval_id : str
+            The `id` of the pending approval, as the review you read gave it.
 
         subject_hash : str
+            The `subjectHash` of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.
 
         comment : str
+            What to change, kept as a comment on the post: plain text, 1 to 2000 characters, without NUL characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -805,7 +859,7 @@ class AsyncApprovalsClient:
         Returns
         -------
         ChangesOutcome
-            ChangesOutcome
+            What asking for changes did: the post is a draft again, with the comment.
 
         Examples
         --------
@@ -822,9 +876,9 @@ class AsyncApprovalsClient:
         async def main() -> None:
             await client.approvals.request_changes(
                 post_id="postId",
-                approval_id="approvalId",
-                subject_hash="subjectHash",
-                comment="comment",
+                approval_id="019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+                subject_hash="9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e",
+                comment="Please add the opening hours to the last line.",
             )
 
 
@@ -848,6 +902,7 @@ class AsyncApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -894,10 +949,13 @@ class AsyncApprovalsClient:
         Parameters
         ----------
         post_id : str
+            The id of the post.
 
         access : ReviewLinkAccess
+            What whoever opens the link may do. An API key or an OAuth client may not make a link that approves.
 
         expires_in_hours : typing.Optional[int]
+            How many hours the link works, from 1 to 2160 (90 days). 336 (14 days) when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -905,7 +963,7 @@ class AsyncApprovalsClient:
         Returns
         -------
         CreatedReviewLink
-            CreatedReviewLink
+            A review link just made, with its address: give it to whoever reviews the post. It is not shown again.
 
         Examples
         --------
@@ -922,7 +980,8 @@ class AsyncApprovalsClient:
         async def main() -> None:
             await client.approvals.create_link(
                 post_id="postId",
-                access="view",
+                access="comment",
+                expires_in_hours=336,
             )
 
 
@@ -940,6 +999,7 @@ class AsyncApprovalsClient:
         Parameters
         ----------
         link_id : str
+            The id of the review link.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -947,7 +1007,7 @@ class AsyncApprovalsClient:
         Returns
         -------
         ReviewLink
-            ReviewLink
+            A link that shows one post to people without an account. Its address is given once, when it is made: Peal keeps only a hash of its token.
 
         Examples
         --------

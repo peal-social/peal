@@ -24,7 +24,7 @@ public class DisableTest : BaseMockServerTest
               "status": {
                 "_tag": "active"
               },
-              "tokenExpiresAt": "tokenExpiresAt"
+              "tokenExpiresAt": "2024-01-15T09:30:00.000Z"
             }
             """;
 
@@ -53,17 +53,15 @@ public class DisableTest : BaseMockServerTest
     {
         const string mockResponse = """
             {
-              "avatarUrl": "avatarUrl",
-              "connection": "instagramLogin",
-              "displayName": "displayName",
-              "handle": "handle",
-              "id": "id",
-              "label": "label",
-              "platform": "x",
+              "avatarUrl": "https://cdn.example.com/avatars/harbour-coffee.jpg",
+              "displayName": "Harbour Coffee",
+              "handle": "harbourcoffee.example.com",
+              "id": "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f10",
+              "label": "Main account",
+              "platform": "bluesky",
               "status": {
                 "_tag": "active"
-              },
-              "tokenExpiresAt": "tokenExpiresAt"
+              }
             }
             """;
 

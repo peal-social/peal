@@ -9,11 +9,34 @@ from ..core.serialization import FieldMetadata
 
 
 class RateCardStorage(UniversalBaseModel):
-    minimum: int
-    per_account: typing_extensions.Annotated[int, FieldMetadata(alias="perAccount"), pydantic.Field(alias="perAccount")]
-    without_payment_method: typing_extensions.Annotated[
-        int, FieldMetadata(alias="withoutPaymentMethod"), pydantic.Field(alias="withoutPaymentMethod")
+    """
+    Media stored across the billing account, in decimal bytes (fair use).
+    """
+
+    minimum: int = pydantic.Field()
+    """
+    The least a billing account with a payment method may store.
+    """
+
+    per_account: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="perAccount"),
+        pydantic.Field(alias="perAccount", description="What each connected account adds, with a payment method."),
     ]
+    """
+    What each connected account adds, with a payment method.
+    """
+
+    without_payment_method: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="withoutPaymentMethod"),
+        pydantic.Field(
+            alias="withoutPaymentMethod", description="What a billing account without a payment method may store."
+        ),
+    ]
+    """
+    What a billing account without a payment method may store.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

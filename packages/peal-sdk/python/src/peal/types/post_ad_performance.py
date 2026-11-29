@@ -10,9 +10,24 @@ from .post_ad_performance_paid_item import PostAdPerformancePaidItem
 
 
 class PostAdPerformance(UniversalBaseModel):
-    boosts: typing.List[Boost]
-    organic: typing.List[OrganicCounts]
-    paid: typing.List[PostAdPerformancePaidItem]
+    """
+    A published post's organic counts and paid numbers side by side, never summed: paid numbers are part of what a platform counts on the post.
+    """
+
+    boosts: typing.List[Boost] = pydantic.Field()
+    """
+    The post's boosts made through Peal.
+    """
+
+    organic: typing.List[OrganicCounts] = pydantic.Field()
+    """
+    The post's organic counts, one entry per channel it went out on. Empty for someone who may not read analytics.
+    """
+
+    paid: typing.List[PostAdPerformancePaidItem] = pydantic.Field()
+    """
+    What the ads that promote the post did, one entry per ad account, as amounts of different currencies never add.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

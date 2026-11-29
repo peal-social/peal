@@ -1,8 +1,11 @@
 pub use crate::prelude::*;
 
+/// A cell of a CSV row that cannot be read, and why.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct ImportCellProblem {
+    /// The cell's column.
     pub column: ImportColumn,
+    /// `missing`: the row needs the cell, and it is empty. `invalid`: what it holds is not valid for its column.
     pub problem: ImportCellProblemProblem,
 }
 

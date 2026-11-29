@@ -13,6 +13,10 @@ from .rejection_reason import RejectionReason
 
 
 class MediaStatus_Pending(UniversalBaseModel):
+    """
+    Where a media is in its life. `pending`: waiting for the client to upload the file. `uploaded`: stored with the declared size and type, not probed yet (`probe` says why). `ready`: probed, and usable in posts. `rejected`: the stored file was not the declared one, and was deleted.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["pending"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "pending"
@@ -28,6 +32,10 @@ class MediaStatus_Pending(UniversalBaseModel):
 
 
 class MediaStatus_Uploaded(UniversalBaseModel):
+    """
+    Where a media is in its life. `pending`: waiting for the client to upload the file. `uploaded`: stored with the declared size and type, not probed yet (`probe` says why). `ready`: probed, and usable in posts. `rejected`: the stored file was not the declared one, and was deleted.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["uploaded"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "uploaded"
@@ -44,6 +52,10 @@ class MediaStatus_Uploaded(UniversalBaseModel):
 
 
 class MediaStatus_Ready(UniversalBaseModel):
+    """
+    Where a media is in its life. `pending`: waiting for the client to upload the file. `uploaded`: stored with the declared size and type, not probed yet (`probe` says why). `ready`: probed, and usable in posts. `rejected`: the stored file was not the declared one, and was deleted.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["ready"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "ready"
@@ -59,6 +71,10 @@ class MediaStatus_Ready(UniversalBaseModel):
 
 
 class MediaStatus_Rejected(UniversalBaseModel):
+    """
+    Where a media is in its life. `pending`: waiting for the client to upload the file. `uploaded`: stored with the declared size and type, not probed yet (`probe` says why). `ready`: probed, and usable in posts. `rejected`: the stored file was not the declared one, and was deleted.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["rejected"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "rejected"

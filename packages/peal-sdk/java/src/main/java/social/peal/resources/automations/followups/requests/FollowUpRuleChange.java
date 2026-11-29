@@ -46,6 +46,9 @@ public final class FollowUpRuleChange {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. Null takes the comment away.
+     */
     @JsonIgnore
     public Optional<String> getComment() {
         if (comment == null) {
@@ -54,16 +57,25 @@ public final class FollowUpRuleChange {
         return comment;
     }
 
+    /**
+     * @return How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.
+     */
     @JsonProperty("likes")
     public Optional<Integer> getLikes() {
         return likes;
     }
 
+    /**
+     * @return True pauses the rule; false sets a paused rule going again.
+     */
     @JsonProperty("paused")
     public Optional<Boolean> getPaused() {
         return paused;
     }
 
+    /**
+     * @return Whether it reposts the post.
+     */
     @JsonProperty("repost")
     public Optional<Boolean> getRepost() {
         return repost;
@@ -129,6 +141,9 @@ public final class FollowUpRuleChange {
             return this;
         }
 
+        /**
+         * <p>The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. Null takes the comment away.</p>
+         */
         @JsonSetter(value = "comment", nulls = Nulls.SKIP)
         public Builder comment(Optional<String> comment) {
             this.comment = comment;
@@ -151,6 +166,9 @@ public final class FollowUpRuleChange {
             return this;
         }
 
+        /**
+         * <p>How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.</p>
+         */
         @JsonSetter(value = "likes", nulls = Nulls.SKIP)
         public Builder likes(Optional<Integer> likes) {
             this.likes = likes;
@@ -162,6 +180,9 @@ public final class FollowUpRuleChange {
             return this;
         }
 
+        /**
+         * <p>True pauses the rule; false sets a paused rule going again.</p>
+         */
         @JsonSetter(value = "paused", nulls = Nulls.SKIP)
         public Builder paused(Optional<Boolean> paused) {
             this.paused = paused;
@@ -173,6 +194,9 @@ public final class FollowUpRuleChange {
             return this;
         }
 
+        /**
+         * <p>Whether it reposts the post.</p>
+         */
         @JsonSetter(value = "repost", nulls = Nulls.SKIP)
         public Builder repost(Optional<Boolean> repost) {
             this.repost = repost;

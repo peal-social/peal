@@ -8,7 +8,10 @@ from .article_violation_term_invalid_field import ArticleViolationTermInvalidFie
 
 
 class ArticleViolationTermInvalid(UniversalBaseModel):
-    field: ArticleViolationTermInvalidField
+    field: ArticleViolationTermInvalidField = pydantic.Field()
+    """
+    The field at fault: `categories` or `tags`.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

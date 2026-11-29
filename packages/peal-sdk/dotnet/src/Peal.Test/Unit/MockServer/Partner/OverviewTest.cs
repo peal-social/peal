@@ -88,29 +88,28 @@ public class OverviewTest : BaseMockServerTest
         const string mockResponse = """
             {
               "account": {
-                "overPlan": true
+                "overPlan": false
               },
-              "next": "next",
-              "total": 1,
+              "total": 6,
               "workspaces": [
                 {
                   "channels": {
-                    "connected": 1,
-                    "off": 1,
+                    "connected": 3,
+                    "off": 0,
                     "toReconnect": 1
                   },
-                  "externalId": "externalId",
-                  "id": "id",
+                  "externalId": "cust_4821",
+                  "id": "8a3c5e7f-9b1d-4f2a-a4c6-e8f0a2b4c6d8",
                   "inbox": {
-                    "unanswered": 1
+                    "unanswered": 2
                   },
-                  "name": "name",
+                  "name": "Harbour Coffee",
                   "posts": {
                     "awaitingApproval": 1,
-                    "failedLast7Days": 1,
+                    "failedLast7Days": 0,
                     "mayApprove": true,
-                    "scheduledNext7Days": 1,
-                    "unconfirmedLast7Days": 1
+                    "scheduledNext7Days": 5,
+                    "unconfirmedLast7Days": 0
                   }
                 }
               ]

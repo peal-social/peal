@@ -28,6 +28,9 @@ public final class TikTokAccountPostingReady {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The creator's posting settings.
+     */
     @JsonProperty("creator")
     public TikTokCreator getCreator() {
         return creator;
@@ -63,6 +66,9 @@ public final class TikTokAccountPostingReady {
     }
 
     public interface CreatorStage {
+        /**
+         * <p>The creator's posting settings.</p>
+         */
         _FinalStage creator(@NotNull TikTokCreator creator);
 
         Builder from(TikTokAccountPostingReady other);
@@ -90,6 +96,10 @@ public final class TikTokAccountPostingReady {
             return this;
         }
 
+        /**
+         * <p>The creator's posting settings.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("creator")
         public _FinalStage creator(@NotNull TikTokCreator creator) {

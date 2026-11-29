@@ -31,11 +31,17 @@ public final class ApprovalOutcome {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The approval request, now <code>approved</code>.
+     */
     @JsonProperty("approval")
     public ApprovalRequest getApproval() {
         return approval;
     }
 
+    /**
+     * @return Whether the approval came after the time asked for, by more than a minute. When true, nothing was published: the post is back to draft, still approved, for a member to give it a new time.
+     */
     @JsonProperty("late")
     public boolean getLate() {
         return late;
@@ -71,12 +77,18 @@ public final class ApprovalOutcome {
     }
 
     public interface ApprovalStage {
+        /**
+         * <p>The approval request, now <code>approved</code>.</p>
+         */
         LateStage approval(@NotNull ApprovalRequest approval);
 
         Builder from(ApprovalOutcome other);
     }
 
     public interface LateStage {
+        /**
+         * <p>Whether the approval came after the time asked for, by more than a minute. When true, nothing was published: the post is back to draft, still approved, for a member to give it a new time.</p>
+         */
         _FinalStage late(boolean late);
     }
 
@@ -105,6 +117,10 @@ public final class ApprovalOutcome {
             return this;
         }
 
+        /**
+         * <p>The approval request, now <code>approved</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("approval")
         public LateStage approval(@NotNull ApprovalRequest approval) {
@@ -112,6 +128,10 @@ public final class ApprovalOutcome {
             return this;
         }
 
+        /**
+         * <p>Whether the approval came after the time asked for, by more than a minute. When true, nothing was published: the post is back to draft, still approved, for a member to give it a new time.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("late")
         public _FinalStage late(boolean late) {

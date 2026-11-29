@@ -44,8 +44,10 @@ class RawTranscriptionsClient:
         Parameters
         ----------
         media_id : str
+            The id of the audio or video file to transcribe, as `media.list` answers it.
 
         save_as_description : typing.Optional[bool]
+            Whether to save the transcript as the file's description, when it fits one (`descriptionSaved` says whether it did).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -53,7 +55,7 @@ class RawTranscriptionsClient:
         Returns
         -------
         HttpResponse[Transcript]
-            Transcript
+            What was said in a file of the media library, as the provider wrote it.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -206,8 +208,10 @@ class AsyncRawTranscriptionsClient:
         Parameters
         ----------
         media_id : str
+            The id of the audio or video file to transcribe, as `media.list` answers it.
 
         save_as_description : typing.Optional[bool]
+            Whether to save the transcript as the file's description, when it fits one (`descriptionSaved` says whether it did).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -215,7 +219,7 @@ class AsyncRawTranscriptionsClient:
         Returns
         -------
         AsyncHttpResponse[Transcript]
-            Transcript
+            What was said in a file of the media library, as the provider wrote it.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}

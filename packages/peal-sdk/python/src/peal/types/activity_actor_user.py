@@ -10,8 +10,13 @@ from ..core.serialization import FieldMetadata
 
 class ActivityActorUser(UniversalBaseModel):
     user_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="userId"), pydantic.Field(alias="userId")
+        typing.Optional[str],
+        FieldMetadata(alias="userId"),
+        pydantic.Field(alias="userId", description="The member's user id. Null once the member closed their account."),
     ] = None
+    """
+    The member's user id. Null once the member closed their account.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

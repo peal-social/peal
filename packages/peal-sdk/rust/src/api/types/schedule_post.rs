@@ -2,11 +2,15 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct SchedulePost {
+    /// When the post goes out, in UTC (ISO 8601). A time less than a minute ago publishes now.
     #[serde(default)]
-    pub at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub at: DateTime<FixedOffset>,
+    /// The ids of the channels it goes to, one at least, as `channels.list` answers them.
     #[serde(rename = "channelIds")]
     #[serde(default)]
     pub channel_ids: Vec<String>,
+    /// The IANA time zone the time was chosen in, such as `Europe/Paris`, which calendars show the post in. An offset such as `+01:00` is refused.
     #[serde(rename = "timeZone")]
     #[serde(default)]
     pub time_zone: String,
@@ -21,14 +25,14 @@ impl SchedulePost {
 #[derive(Clone, PartialEq, Default, Debug)]
 #[non_exhaustive]
 pub struct SchedulePostBuilder {
-    at: Option<String>,
+    at: Option<DateTime<FixedOffset>>,
     channel_ids: Option<Vec<String>>,
     time_zone: Option<String>,
 }
 
 impl SchedulePostBuilder {
-    pub fn at(mut self, value: impl Into<String>) -> Self {
-        self.at = Some(value.into());
+    pub fn at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.at = Some(value);
         self
     }
 

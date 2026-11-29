@@ -9,13 +9,13 @@ use Peal\Types\AdMoney;
 class AdSpendingDecision extends JsonSerializableType
 {
     /**
-     * @var bool $enabled
+     * @var bool $enabled Whether the account may spend through Peal.
      */
     #[JsonProperty('enabled')]
     public bool $enabled;
 
     /**
-     * @var ?AdMoney $monthlyCeiling
+     * @var ?AdMoney $monthlyCeiling The most the account's boosts may commit in one calendar month of its time zone: `amount` in minor units, and `currency`, which must be the account's. Required to turn spending on.
      */
     #[JsonProperty('monthlyCeiling')]
     public ?AdMoney $monthlyCeiling;

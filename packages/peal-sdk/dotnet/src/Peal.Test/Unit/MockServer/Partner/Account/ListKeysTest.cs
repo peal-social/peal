@@ -14,12 +14,12 @@ public class ListKeysTest : BaseMockServerTest
         const string mockResponse = """
             [
               {
-                "createdAt": "createdAt",
+                "createdAt": "2024-01-15T09:30:00.000Z",
                 "createdBy": {
                   "id": "id",
                   "name": "name"
                 },
-                "expiresAt": "expiresAt",
+                "expiresAt": "2024-01-15T09:30:00.000Z",
                 "id": "id",
                 "name": "name",
                 "permissions": [
@@ -33,12 +33,12 @@ public class ListKeysTest : BaseMockServerTest
                 "start": "start"
               },
               {
-                "createdAt": "createdAt",
+                "createdAt": "2024-01-15T09:30:00.000Z",
                 "createdBy": {
                   "id": "id",
                   "name": "name"
                 },
-                "expiresAt": "expiresAt",
+                "expiresAt": "2024-01-15T09:30:00.000Z",
                 "id": "id",
                 "name": "name",
                 "permissions": [
@@ -78,21 +78,23 @@ public class ListKeysTest : BaseMockServerTest
         const string mockResponse = """
             [
               {
-                "createdAt": "createdAt",
+                "createdAt": "2026-10-02T09:00:00.000Z",
                 "createdBy": {
-                  "id": "id",
-                  "name": "name"
+                  "id": "7c1e9a42-3b5d-4f86-a0c2-9d4e6b8f1a37",
+                  "name": "Ada Moreau"
                 },
-                "expiresAt": "expiresAt",
-                "id": "id",
-                "name": "name",
+                "id": "019a2b3d-6f7a-7b8c-9d0e-1f2a3b4c5d6e",
+                "name": "Production backend",
                 "permissions": [
-                  "activity:read"
+                  "channel:read",
+                  "post:create",
+                  "post:schedule"
                 ],
                 "scopes": [
-                  "workspaces:read"
+                  "workspaces:read",
+                  "workspaces:write"
                 ],
-                "start": "start"
+                "start": "peal_partner_Vb2"
               }
             ]
             """;

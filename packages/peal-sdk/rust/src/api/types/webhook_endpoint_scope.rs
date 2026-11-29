@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What an endpoint hears, chosen when it is created. `workspace`: the events of its own workspace; `partner`: in a partner account's home workspace, those of every workspace the partner owns too.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum WebhookEndpointScope {

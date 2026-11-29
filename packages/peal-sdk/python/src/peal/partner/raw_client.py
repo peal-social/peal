@@ -48,7 +48,7 @@ class RawPartnerClient:
         Returns
         -------
         HttpResponse[PartnerOverview]
-            PartnerOverview
+            A partner account, with what it holds.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/partner",
@@ -120,8 +120,10 @@ class RawPartnerClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -129,7 +131,7 @@ class RawPartnerClient:
         Returns
         -------
         HttpResponse[PartnerHealth]
-            PartnerHealth
+            A page of a partner's customers, each with what needs attention.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/partner/overview",
@@ -218,12 +220,16 @@ class RawPartnerClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         external_id : typing.Optional[str]
+            Only the workspace with this external id, exactly.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         name : typing.Optional[str]
+            Only the workspaces whose name holds this text, whatever its case.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -231,7 +237,7 @@ class RawPartnerClient:
         Returns
         -------
         HttpResponse[CustomerWorkspacePage]
-            CustomerWorkspacePage
+            A page of the workspaces a partner owns, newest first.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/partner/workspaces",
@@ -321,10 +327,13 @@ class RawPartnerClient:
         Parameters
         ----------
         name : str
+            The workspace's name, from 1 to 120 characters.
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.
 
         external_id : typing.Optional[str]
+            The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. None when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -332,7 +341,7 @@ class RawPartnerClient:
         Returns
         -------
         HttpResponse[CustomerWorkspace]
-            CustomerWorkspace
+            A workspace a partner owns: one of its customers.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -445,6 +454,7 @@ class RawPartnerClient:
         Parameters
         ----------
         workspace_id : str
+            The workspace's id, as `partner.listWorkspaces` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -452,7 +462,7 @@ class RawPartnerClient:
         Returns
         -------
         HttpResponse[CustomerWorkspace]
-            CustomerWorkspace
+            A workspace a partner owns: one of its customers.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/partner/workspaces/{encode_path_param(workspace_id)}",
@@ -531,6 +541,7 @@ class RawPartnerClient:
         Parameters
         ----------
         workspace_id : str
+            The workspace's id, as `partner.listWorkspaces` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -647,10 +658,13 @@ class RawPartnerClient:
         Parameters
         ----------
         workspace_id : str
+            The workspace's id, as `partner.listWorkspaces` answers it.
 
         external_id : typing.Optional[str]
+            The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. Null removes it.
 
         name : typing.Optional[str]
+            The workspace's name, from 1 to 120 characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -658,7 +672,7 @@ class RawPartnerClient:
         Returns
         -------
         HttpResponse[CustomerWorkspace]
-            CustomerWorkspace
+            A workspace a partner owns: one of its customers.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -776,12 +790,16 @@ class RawPartnerClient:
         Parameters
         ----------
         workspace_id : str
+            The workspace's id, as `partner.listWorkspaces` answers it.
 
         channel_id : str
+            The id of the channel to move, in that workspace.
 
         to_workspace_id : str
+            The id of the workspace the channel goes to, which the partner owns.
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -789,7 +807,7 @@ class RawPartnerClient:
         Returns
         -------
         HttpResponse[MovedChannel]
-            MovedChannel
+            A channel moved, and what it left behind.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -900,7 +918,7 @@ class AsyncRawPartnerClient:
         Returns
         -------
         AsyncHttpResponse[PartnerOverview]
-            PartnerOverview
+            A partner account, with what it holds.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/partner",
@@ -972,8 +990,10 @@ class AsyncRawPartnerClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -981,7 +1001,7 @@ class AsyncRawPartnerClient:
         Returns
         -------
         AsyncHttpResponse[PartnerHealth]
-            PartnerHealth
+            A page of a partner's customers, each with what needs attention.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/partner/overview",
@@ -1070,12 +1090,16 @@ class AsyncRawPartnerClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         external_id : typing.Optional[str]
+            Only the workspace with this external id, exactly.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         name : typing.Optional[str]
+            Only the workspaces whose name holds this text, whatever its case.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1083,7 +1107,7 @@ class AsyncRawPartnerClient:
         Returns
         -------
         AsyncHttpResponse[CustomerWorkspacePage]
-            CustomerWorkspacePage
+            A page of the workspaces a partner owns, newest first.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/partner/workspaces",
@@ -1173,10 +1197,13 @@ class AsyncRawPartnerClient:
         Parameters
         ----------
         name : str
+            The workspace's name, from 1 to 120 characters.
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.
 
         external_id : typing.Optional[str]
+            The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. None when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1184,7 +1211,7 @@ class AsyncRawPartnerClient:
         Returns
         -------
         AsyncHttpResponse[CustomerWorkspace]
-            CustomerWorkspace
+            A workspace a partner owns: one of its customers.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1297,6 +1324,7 @@ class AsyncRawPartnerClient:
         Parameters
         ----------
         workspace_id : str
+            The workspace's id, as `partner.listWorkspaces` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1304,7 +1332,7 @@ class AsyncRawPartnerClient:
         Returns
         -------
         AsyncHttpResponse[CustomerWorkspace]
-            CustomerWorkspace
+            A workspace a partner owns: one of its customers.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/partner/workspaces/{encode_path_param(workspace_id)}",
@@ -1383,6 +1411,7 @@ class AsyncRawPartnerClient:
         Parameters
         ----------
         workspace_id : str
+            The workspace's id, as `partner.listWorkspaces` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1499,10 +1528,13 @@ class AsyncRawPartnerClient:
         Parameters
         ----------
         workspace_id : str
+            The workspace's id, as `partner.listWorkspaces` answers it.
 
         external_id : typing.Optional[str]
+            The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. Null removes it.
 
         name : typing.Optional[str]
+            The workspace's name, from 1 to 120 characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1510,7 +1542,7 @@ class AsyncRawPartnerClient:
         Returns
         -------
         AsyncHttpResponse[CustomerWorkspace]
-            CustomerWorkspace
+            A workspace a partner owns: one of its customers.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1628,12 +1660,16 @@ class AsyncRawPartnerClient:
         Parameters
         ----------
         workspace_id : str
+            The workspace's id, as `partner.listWorkspaces` answers it.
 
         channel_id : str
+            The id of the channel to move, in that workspace.
 
         to_workspace_id : str
+            The id of the workspace the channel goes to, which the partner owns.
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1641,7 +1677,7 @@ class AsyncRawPartnerClient:
         Returns
         -------
         AsyncHttpResponse[MovedChannel]
-            MovedChannel
+            A channel moved, and what it left behind.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}

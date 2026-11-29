@@ -1,25 +1,33 @@
 pub use crate::prelude::*;
 
+/// X's published pay-per-use rates, in thousandths of a dollar.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct RateCardXRates {
+    /// X's rate for sending a direct message, in thousandths of a dollar.
     #[serde(rename = "dmCreate")]
     #[serde(default)]
     pub dm_create: i64,
+    /// X's rate for reading a direct message event, in thousandths of a dollar.
     #[serde(rename = "dmEventRead")]
     #[serde(default)]
     pub dm_event_read: i64,
+    /// X's rate for reading the account's own data, in thousandths of a dollar.
     #[serde(rename = "ownedRead")]
     #[serde(default)]
     pub owned_read: i64,
+    /// X's rate for creating a post, in thousandths of a dollar.
     #[serde(rename = "postCreate")]
     #[serde(default)]
     pub post_create: i64,
+    /// X's rate for creating a post with a link, in thousandths of a dollar.
     #[serde(rename = "postCreateWithUrl")]
     #[serde(default)]
     pub post_create_with_url: i64,
+    /// X's rate for reading a post, in thousandths of a dollar.
     #[serde(rename = "postRead")]
     #[serde(default)]
     pub post_read: i64,
+    /// X's rate for reading a user, in thousandths of a dollar.
     #[serde(rename = "userRead")]
     #[serde(default)]
     pub user_read: i64,

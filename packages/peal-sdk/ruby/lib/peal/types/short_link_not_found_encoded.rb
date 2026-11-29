@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace has no short link with this id.
     class ShortLinkNotFoundEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

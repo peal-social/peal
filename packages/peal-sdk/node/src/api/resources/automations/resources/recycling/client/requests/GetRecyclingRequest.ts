@@ -7,5 +7,6 @@
  *     }
  */
 export interface GetRecyclingRequest {
+    /** The recycling rule's id, as `automations.recycling.list` answers it. */
     ruleId: string;
 }

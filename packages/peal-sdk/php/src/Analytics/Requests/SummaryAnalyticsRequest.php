@@ -3,29 +3,30 @@
 namespace Peal\Analytics\Requests;
 
 use Peal\Core\Json\JsonSerializableType;
+use DateTime;
 
 class SummaryAnalyticsRequest extends JsonSerializableType
 {
     /**
-     * @var string $from
+     * @var DateTime $from The range's first day, YYYY-MM-DD: at most 366 days before `to`, both included.
      */
-    public string $from;
+    public DateTime $from;
 
     /**
-     * @var string $timeZone
+     * @var string $timeZone The IANA time zone the days run in, such as Europe/Paris.
      */
     public string $timeZone;
 
     /**
-     * @var string $to
+     * @var DateTime $to The range's last day, YYYY-MM-DD, included.
      */
-    public string $to;
+    public DateTime $to;
 
     /**
      * @param array{
-     *   from: string,
+     *   from: DateTime,
      *   timeZone: string,
-     *   to: string,
+     *   to: DateTime,
      * } $values
      */
     public function __construct(

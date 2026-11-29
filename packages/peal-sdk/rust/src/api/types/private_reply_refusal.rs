@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a comment cannot get a private reply. `ownComment`: the channel's own account wrote it. `gone`: the platform no longer shows it. `tooOld`: it was written longer ago than the platform's seven days allow, less an hour Peal keeps in hand.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PrivateReplyRefusal {

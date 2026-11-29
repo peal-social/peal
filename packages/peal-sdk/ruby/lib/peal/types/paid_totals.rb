@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What some ads did over some days, as their network counted them.
     class PaidTotals < Internal::Types::Model
       field :clicks, -> { Integer }, optional: false, nullable: false
 

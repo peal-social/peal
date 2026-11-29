@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # This server cannot keep a signing secret: its operator has not set the keys that encrypt them (`PEAL_TOKEN_KEYS`).
+    # Nothing was saved.
     class WebhooksNotConfiguredEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::WebhooksNotConfiguredEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

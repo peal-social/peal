@@ -2,8 +2,10 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct SetApplicationMessagesRequest {
+    /// `true` lets the application read and answer the direct messages; `false` takes that back.
     #[serde(default)]
     pub allowed: bool,
+    /// The application's OAuth client id, 1 to 255 characters.
     #[serde(rename = "clientId")]
     #[serde(default)]
     pub client_id: String,

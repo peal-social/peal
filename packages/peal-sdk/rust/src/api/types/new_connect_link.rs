@@ -2,20 +2,27 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct NewConnectLink {
+    /// The id of a channel to reconnect, as `channels.list` answers it, instead of connecting a new account: only a sign-in to the channel's own account goes through.
     #[serde(rename = "channelId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,
+    /// The way in, on the platforms that have several: for Instagram, Instagram Login or Facebook Login; for LinkedIn, the member's profile or the company pages they manage. Left out, the server's first. With several platforms, it applies to the one it belongs to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub connection: Option<ChannelConnection>,
+    /// How long the link works, in hours, from 1 to 720. 168 when left out.
     #[serde(rename = "expiresInHours")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expires_in_hours: Option<i64>,
+    /// The language the hosted page opens in. Left out, the visitor's own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locale: Option<ConnectLinkLocale>,
+    /// The platform the link connects. Give it or `platforms`, never both.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platform: Option<Platform>,
+    /// Several platforms the link connects, each once, in the order its page offers them. Give it or `platform`, never both; only one with `channelId`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platforms: Option<Vec<Platform>>,
+    /// Where the hosted page sends people once done, 2048 characters at most. Its origin must be one the workspace's partner account registered.
     #[serde(rename = "returnUrl")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub return_url: Option<String>,

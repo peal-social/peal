@@ -2,8 +2,11 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct ReviewCommentResolved {
+    /// When the thread was resolved, in UTC (ISO 8601).
     #[serde(default)]
-    pub at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub at: DateTime<FixedOffset>,
+    /// Who resolved the thread.
     pub by: Reviewer,
 }
 
@@ -16,13 +19,13 @@ impl ReviewCommentResolved {
 #[derive(Clone, PartialEq, Default, Debug)]
 #[non_exhaustive]
 pub struct ReviewCommentResolvedBuilder {
-    at: Option<String>,
+    at: Option<DateTime<FixedOffset>>,
     by: Option<Reviewer>,
 }
 
 impl ReviewCommentResolvedBuilder {
-    pub fn at(mut self, value: impl Into<String>) -> Self {
-        self.at = Some(value.into());
+    pub fn at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.at = Some(value);
         self
     }
 

@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -27,7 +28,7 @@ public final class RecyclingEndsTooSoonEncoded {
 
     private final Optional<String> requestId;
 
-    private final String firstDueAt;
+    private final OffsetDateTime firstDueAt;
 
     private final Map<String, Object> additionalProperties;
 
@@ -35,7 +36,7 @@ public final class RecyclingEndsTooSoonEncoded {
             Optional<String> code,
             Optional<String> message,
             Optional<String> requestId,
-            String firstDueAt,
+            OffsetDateTime firstDueAt,
             Map<String, Object> additionalProperties) {
         this.code = code;
         this.message = message;
@@ -44,23 +45,35 @@ public final class RecyclingEndsTooSoonEncoded {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.
+     */
     @JsonProperty("code")
     public Optional<String> getCode() {
         return code;
     }
 
+    /**
+     * @return One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+     */
     @JsonProperty("message")
     public Optional<String> getMessage() {
         return message;
     }
 
+    /**
+     * @return The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.
+     */
     @JsonProperty("requestId")
     public Optional<String> getRequestId() {
         return requestId;
     }
 
+    /**
+     * @return When the rule's next post would be due, in UTC (ISO 8601).
+     */
     @JsonProperty("firstDueAt")
-    public String getFirstDueAt() {
+    public OffsetDateTime getFirstDueAt() {
         return firstDueAt;
     }
 
@@ -97,7 +110,10 @@ public final class RecyclingEndsTooSoonEncoded {
     }
 
     public interface FirstDueAtStage {
-        _FinalStage firstDueAt(@NotNull String firstDueAt);
+        /**
+         * <p>When the rule's next post would be due, in UTC (ISO 8601).</p>
+         */
+        _FinalStage firstDueAt(@NotNull OffsetDateTime firstDueAt);
 
         Builder from(RecyclingEndsTooSoonEncoded other);
     }
@@ -109,14 +125,23 @@ public final class RecyclingEndsTooSoonEncoded {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         _FinalStage code(Optional<String> code);
 
         _FinalStage code(String code);
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         _FinalStage message(Optional<String> message);
 
         _FinalStage message(String message);
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         _FinalStage requestId(Optional<String> requestId);
 
         _FinalStage requestId(String requestId);
@@ -124,7 +149,7 @@ public final class RecyclingEndsTooSoonEncoded {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements FirstDueAtStage, _FinalStage {
-        private String firstDueAt;
+        private OffsetDateTime firstDueAt;
 
         private Optional<String> requestId = Optional.empty();
 
@@ -145,19 +170,30 @@ public final class RecyclingEndsTooSoonEncoded {
             return this;
         }
 
+        /**
+         * <p>When the rule's next post would be due, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("firstDueAt")
-        public _FinalStage firstDueAt(@NotNull String firstDueAt) {
+        public _FinalStage firstDueAt(@NotNull OffsetDateTime firstDueAt) {
             this.firstDueAt = Objects.requireNonNull(firstDueAt, "firstDueAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage requestId(String requestId) {
             this.requestId = Optional.ofNullable(requestId);
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "requestId", nulls = Nulls.SKIP)
         public _FinalStage requestId(Optional<String> requestId) {
@@ -165,12 +201,19 @@ public final class RecyclingEndsTooSoonEncoded {
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage message(String message) {
             this.message = Optional.ofNullable(message);
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "message", nulls = Nulls.SKIP)
         public _FinalStage message(Optional<String> message) {
@@ -178,12 +221,19 @@ public final class RecyclingEndsTooSoonEncoded {
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(String code) {
             this.code = Optional.ofNullable(code);
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "code", nulls = Nulls.SKIP)
         public _FinalStage code(Optional<String> code) {

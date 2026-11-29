@@ -12,11 +12,28 @@ from .platform_comment_rule_reply import PlatformCommentRuleReply
 
 
 class PlatformCommentRule(UniversalBaseModel):
-    platform: Platform
+    """
+    What a comment rule can carry on a platform, on this server, before any channel's own standing. A channel there may still need to be connected again, or, for the private message, its messages turned on, and an Instagram account connected through Meta's unified login sends none.
+    """
+
+    platform: Platform = pydantic.Field()
+    """
+    The platform.
+    """
+
     private_reply: typing_extensions.Annotated[
-        PlatformCommentRulePrivate, FieldMetadata(alias="privateReply"), pydantic.Field(alias="privateReply")
+        PlatformCommentRulePrivate,
+        FieldMetadata(alias="privateReply"),
+        pydantic.Field(alias="privateReply", description="Whether a rule sends its private reply there."),
     ]
-    reply: PlatformCommentRuleReply
+    """
+    Whether a rule sends its private reply there.
+    """
+
+    reply: PlatformCommentRuleReply = pydantic.Field()
+    """
+    Whether a rule answers there.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

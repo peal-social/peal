@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// An amount of money, in the currency's smallest unit (cents).
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct Money {
+    /// The amount, in the currency's smallest unit (cents).
     #[serde(default)]
     pub amount: i64,
+    /// The currency, as an ISO 4217 code (`usd`).
     #[serde(default)]
     pub currency: String,
 }

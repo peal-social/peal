@@ -43,7 +43,7 @@ public class ConnectTest : BaseMockServerTest
     {
         const string mockResponse = """
             {
-              "authorizationUrl": "authorizationUrl"
+              "authorizationUrl": "https://example.com/oauth/authorize?client_id=synthetic&state=synthetic-state"
             }
             """;
 

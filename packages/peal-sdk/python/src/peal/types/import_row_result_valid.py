@@ -7,7 +7,10 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class ImportRowResultValid(UniversalBaseModel):
-    row: int
+    row: int = pydantic.Field()
+    """
+    The row's place under the file's first line, from 1. Blank lines are not counted.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

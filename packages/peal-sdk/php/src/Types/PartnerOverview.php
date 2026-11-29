@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * A partner account, with what it holds.
+ */
 class PartnerOverview extends JsonSerializableType
 {
     /**
-     * @var Partner $partner
+     * @var Partner $partner The partner account.
      */
     #[JsonProperty('partner')]
     public Partner $partner;
 
     /**
-     * @var PartnerUsage $usage
+     * @var PartnerUsage $usage What the partner account holds.
      */
     #[JsonProperty('usage')]
     public PartnerUsage $usage;

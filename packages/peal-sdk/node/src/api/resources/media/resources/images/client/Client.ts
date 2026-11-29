@@ -46,7 +46,7 @@ export class ImagesClient {
      * @example
      *     await client.media.images.create({
      *         aspect: "square",
-     *         prompt: "prompt"
+     *         prompt: "A cup of coffee on a wooden counter, morning light."
      *     })
      */
     public create(request: Peal.media.ImageRequest, requestOptions?: ImagesClient.RequestOptions): core.HttpResponsePromise<Peal.Media> {

@@ -40,16 +40,25 @@ public final class PlanOffer {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What the plan allows the billing account.
+     */
     @JsonProperty("allowances")
     public PlanAllowances getAllowances() {
         return allowances;
     }
 
+    /**
+     * @return The plan.
+     */
     @JsonProperty("plan")
     public Plan getPlan() {
         return plan;
     }
 
+    /**
+     * @return The plan's prices. Null for <code>free</code> and <code>payAsYouGo</code>, which the rate card prices.
+     */
     @JsonIgnore
     public Optional<PlanPrice> getPrice() {
         if (price == null) {
@@ -94,12 +103,18 @@ public final class PlanOffer {
     }
 
     public interface AllowancesStage {
+        /**
+         * <p>What the plan allows the billing account.</p>
+         */
         PlanStage allowances(@NotNull PlanAllowances allowances);
 
         Builder from(PlanOffer other);
     }
 
     public interface PlanStage {
+        /**
+         * <p>The plan.</p>
+         */
         _FinalStage plan(@NotNull Plan plan);
     }
 
@@ -110,6 +125,9 @@ public final class PlanOffer {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The plan's prices. Null for <code>free</code> and <code>payAsYouGo</code>, which the rate card prices.</p>
+         */
         _FinalStage price(Optional<PlanPrice> price);
 
         _FinalStage price(PlanPrice price);
@@ -137,6 +155,10 @@ public final class PlanOffer {
             return this;
         }
 
+        /**
+         * <p>What the plan allows the billing account.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("allowances")
         public PlanStage allowances(@NotNull PlanAllowances allowances) {
@@ -144,6 +166,10 @@ public final class PlanOffer {
             return this;
         }
 
+        /**
+         * <p>The plan.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("plan")
         public _FinalStage plan(@NotNull Plan plan) {
@@ -151,6 +177,10 @@ public final class PlanOffer {
             return this;
         }
 
+        /**
+         * <p>The plan's prices. Null for <code>free</code> and <code>payAsYouGo</code>, which the rate card prices.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage price(Nullable<PlanPrice> price) {
             if (price.isNull()) {
@@ -163,12 +193,19 @@ public final class PlanOffer {
             return this;
         }
 
+        /**
+         * <p>The plan's prices. Null for <code>free</code> and <code>payAsYouGo</code>, which the rate card prices.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage price(PlanPrice price) {
             this.price = Optional.ofNullable(price);
             return this;
         }
 
+        /**
+         * <p>The plan's prices. Null for <code>free</code> and <code>payAsYouGo</code>, which the rate card prices.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "price", nulls = Nulls.SKIP)
         public _FinalStage price(Optional<PlanPrice> price) {

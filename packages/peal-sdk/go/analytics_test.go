@@ -7,6 +7,7 @@ import (
 	assert "github.com/stretchr/testify/assert"
 	require "github.com/stretchr/testify/require"
 	testing "testing"
+	time "time"
 )
 
 func TestSettersBestTimesAnalyticsRequest(t *testing.T) {
@@ -7946,7 +7947,7 @@ func TestSettersMarkExplicitMetricTotals(t *testing.T) {
 func TestSettersMetricsSnapshot(t *testing.T) {
 	t.Run("SetCollectedAt", func(t *testing.T) {
 		obj := &MetricsSnapshot{}
-		var fernTestValueCollectedAt string
+		var fernTestValueCollectedAt time.Time
 		obj.SetCollectedAt(fernTestValueCollectedAt)
 		assert.Equal(t, fernTestValueCollectedAt, obj.CollectedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -7967,7 +7968,7 @@ func TestGettersMetricsSnapshot(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &MetricsSnapshot{}
-		var expected string
+		var expected time.Time
 		obj.CollectedAt = expected
 
 		// Act & Assert
@@ -8026,7 +8027,7 @@ func TestSettersMarkExplicitMetricsSnapshot(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &MetricsSnapshot{}
-		var fernTestValueCollectedAt string
+		var fernTestValueCollectedAt time.Time
 
 		// Act
 		obj.SetCollectedAt(fernTestValueCollectedAt)
@@ -9224,7 +9225,7 @@ func TestSettersTargetMetrics(t *testing.T) {
 
 	t.Run("SetLastCollectedAt", func(t *testing.T) {
 		obj := &TargetMetrics{}
-		var fernTestValueLastCollectedAt *string
+		var fernTestValueLastCollectedAt *time.Time
 		obj.SetLastCollectedAt(fernTestValueLastCollectedAt)
 		assert.Equal(t, fernTestValueLastCollectedAt, obj.LastCollectedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -9248,7 +9249,7 @@ func TestSettersTargetMetrics(t *testing.T) {
 
 	t.Run("SetPublishedAt", func(t *testing.T) {
 		obj := &TargetMetrics{}
-		var fernTestValuePublishedAt string
+		var fernTestValuePublishedAt time.Time
 		obj.SetPublishedAt(fernTestValuePublishedAt)
 		assert.Equal(t, fernTestValuePublishedAt, obj.PublishedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -9323,7 +9324,7 @@ func TestGettersTargetMetrics(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &TargetMetrics{}
-		var expected *string
+		var expected *time.Time
 		obj.LastCollectedAt = expected
 
 		// Act & Assert
@@ -9422,7 +9423,7 @@ func TestGettersTargetMetrics(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &TargetMetrics{}
-		var expected string
+		var expected time.Time
 		obj.PublishedAt = expected
 
 		// Act & Assert
@@ -9566,7 +9567,7 @@ func TestSettersMarkExplicitTargetMetrics(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &TargetMetrics{}
-		var fernTestValueLastCollectedAt *string
+		var fernTestValueLastCollectedAt *time.Time
 
 		// Act
 		obj.SetLastCollectedAt(fernTestValueLastCollectedAt)
@@ -9659,7 +9660,7 @@ func TestSettersMarkExplicitTargetMetrics(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &TargetMetrics{}
-		var fernTestValuePublishedAt string
+		var fernTestValuePublishedAt time.Time
 
 		// Act
 		obj.SetPublishedAt(fernTestValuePublishedAt)
@@ -9793,7 +9794,7 @@ func TestSettersTopPost(t *testing.T) {
 
 	t.Run("SetPublishedAt", func(t *testing.T) {
 		obj := &TopPost{}
-		var fernTestValuePublishedAt string
+		var fernTestValuePublishedAt time.Time
 		obj.SetPublishedAt(fernTestValuePublishedAt)
 		assert.Equal(t, fernTestValuePublishedAt, obj.PublishedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -9949,7 +9950,7 @@ func TestGettersTopPost(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &TopPost{}
-		var expected string
+		var expected time.Time
 		obj.PublishedAt = expected
 
 		// Act & Assert
@@ -10153,7 +10154,7 @@ func TestSettersMarkExplicitTopPost(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &TopPost{}
-		var fernTestValuePublishedAt string
+		var fernTestValuePublishedAt time.Time
 
 		// Act
 		obj.SetPublishedAt(fernTestValuePublishedAt)

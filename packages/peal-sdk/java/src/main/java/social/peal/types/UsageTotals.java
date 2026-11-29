@@ -68,11 +68,17 @@ public final class UsageTotals {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The days' <code>assistantImages</code> added up.
+     */
     @JsonProperty("assistantImages")
     public int getAssistantImages() {
         return assistantImages;
     }
 
+    /**
+     * @return The days' <code>billableAccounts</code> added up: the account-days per-account pricing bills over the period. Null when no day has them.
+     */
     @JsonIgnore
     public Optional<Long> getBillableAccountDays() {
         if (billableAccountDays == null) {
@@ -81,36 +87,57 @@ public final class UsageTotals {
         return billableAccountDays;
     }
 
+    /**
+     * @return The period's posts, by platform.
+     */
     @JsonProperty("byPlatform")
     public List<PlatformPosts> getByPlatform() {
         return byPlatform;
     }
 
+    /**
+     * @return The days' <code>channels</code> added up, the days without a snapshot left out.
+     */
     @JsonProperty("channelDays")
     public long getChannelDays() {
         return channelDays;
     }
 
+    /**
+     * @return How many days <code>channelDays</code> counts.
+     */
     @JsonProperty("daysCounted")
     public int getDaysCounted() {
         return daysCounted;
     }
 
+    /**
+     * @return The managed ads counted active over the period, on a server that bills (0 elsewhere): each ad counts once in a calendar month, on the day a sync first saw it delivering or in review.
+     */
     @JsonProperty("managedAds")
     public int getManagedAds() {
         return managedAds;
     }
 
+    /**
+     * @return The posts of each calendar month (UTC) the period touches, whole, on each platform that bills the server per post.
+     */
     @JsonProperty("meteredPosts")
     public List<MeteredPosts> getMeteredPosts() {
         return meteredPosts;
     }
 
+    /**
+     * @return The days' <code>outboundMessages</code> added up.
+     */
     @JsonProperty("outboundMessages")
     public int getOutboundMessages() {
         return outboundMessages;
     }
 
+    /**
+     * @return The days' <code>publishedPosts</code> added up.
+     */
     @JsonProperty("publishedPosts")
     public int getPublishedPosts() {
         return publishedPosts;
@@ -169,28 +196,46 @@ public final class UsageTotals {
     }
 
     public interface AssistantImagesStage {
+        /**
+         * <p>The days' <code>assistantImages</code> added up.</p>
+         */
         ChannelDaysStage assistantImages(int assistantImages);
 
         Builder from(UsageTotals other);
     }
 
     public interface ChannelDaysStage {
+        /**
+         * <p>The days' <code>channels</code> added up, the days without a snapshot left out.</p>
+         */
         DaysCountedStage channelDays(long channelDays);
     }
 
     public interface DaysCountedStage {
+        /**
+         * <p>How many days <code>channelDays</code> counts.</p>
+         */
         ManagedAdsStage daysCounted(int daysCounted);
     }
 
     public interface ManagedAdsStage {
+        /**
+         * <p>The managed ads counted active over the period, on a server that bills (0 elsewhere): each ad counts once in a calendar month, on the day a sync first saw it delivering or in review.</p>
+         */
         OutboundMessagesStage managedAds(int managedAds);
     }
 
     public interface OutboundMessagesStage {
+        /**
+         * <p>The days' <code>outboundMessages</code> added up.</p>
+         */
         PublishedPostsStage outboundMessages(int outboundMessages);
     }
 
     public interface PublishedPostsStage {
+        /**
+         * <p>The days' <code>publishedPosts</code> added up.</p>
+         */
         _FinalStage publishedPosts(int publishedPosts);
     }
 
@@ -201,18 +246,27 @@ public final class UsageTotals {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The days' <code>billableAccounts</code> added up: the account-days per-account pricing bills over the period. Null when no day has them.</p>
+         */
         _FinalStage billableAccountDays(Optional<Long> billableAccountDays);
 
         _FinalStage billableAccountDays(Long billableAccountDays);
 
         _FinalStage billableAccountDays(Nullable<Long> billableAccountDays);
 
+        /**
+         * <p>The period's posts, by platform.</p>
+         */
         _FinalStage byPlatform(List<PlatformPosts> byPlatform);
 
         _FinalStage addByPlatform(PlatformPosts byPlatform);
 
         _FinalStage addAllByPlatform(List<PlatformPosts> byPlatform);
 
+        /**
+         * <p>The posts of each calendar month (UTC) the period touches, whole, on each platform that bills the server per post.</p>
+         */
         _FinalStage meteredPosts(List<MeteredPosts> meteredPosts);
 
         _FinalStage addMeteredPosts(MeteredPosts meteredPosts);
@@ -265,6 +319,10 @@ public final class UsageTotals {
             return this;
         }
 
+        /**
+         * <p>The days' <code>assistantImages</code> added up.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("assistantImages")
         public ChannelDaysStage assistantImages(int assistantImages) {
@@ -272,6 +330,10 @@ public final class UsageTotals {
             return this;
         }
 
+        /**
+         * <p>The days' <code>channels</code> added up, the days without a snapshot left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelDays")
         public DaysCountedStage channelDays(long channelDays) {
@@ -279,6 +341,10 @@ public final class UsageTotals {
             return this;
         }
 
+        /**
+         * <p>How many days <code>channelDays</code> counts.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("daysCounted")
         public ManagedAdsStage daysCounted(int daysCounted) {
@@ -286,6 +352,10 @@ public final class UsageTotals {
             return this;
         }
 
+        /**
+         * <p>The managed ads counted active over the period, on a server that bills (0 elsewhere): each ad counts once in a calendar month, on the day a sync first saw it delivering or in review.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("managedAds")
         public OutboundMessagesStage managedAds(int managedAds) {
@@ -293,6 +363,10 @@ public final class UsageTotals {
             return this;
         }
 
+        /**
+         * <p>The days' <code>outboundMessages</code> added up.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("outboundMessages")
         public PublishedPostsStage outboundMessages(int outboundMessages) {
@@ -300,6 +374,10 @@ public final class UsageTotals {
             return this;
         }
 
+        /**
+         * <p>The days' <code>publishedPosts</code> added up.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("publishedPosts")
         public _FinalStage publishedPosts(int publishedPosts) {
@@ -307,6 +385,10 @@ public final class UsageTotals {
             return this;
         }
 
+        /**
+         * <p>The posts of each calendar month (UTC) the period touches, whole, on each platform that bills the server per post.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllMeteredPosts(List<MeteredPosts> meteredPosts) {
             if (meteredPosts != null) {
@@ -315,12 +397,19 @@ public final class UsageTotals {
             return this;
         }
 
+        /**
+         * <p>The posts of each calendar month (UTC) the period touches, whole, on each platform that bills the server per post.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addMeteredPosts(MeteredPosts meteredPosts) {
             this.meteredPosts.add(meteredPosts);
             return this;
         }
 
+        /**
+         * <p>The posts of each calendar month (UTC) the period touches, whole, on each platform that bills the server per post.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "meteredPosts", nulls = Nulls.SKIP)
         public _FinalStage meteredPosts(List<MeteredPosts> meteredPosts) {
@@ -331,6 +420,10 @@ public final class UsageTotals {
             return this;
         }
 
+        /**
+         * <p>The period's posts, by platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllByPlatform(List<PlatformPosts> byPlatform) {
             if (byPlatform != null) {
@@ -339,12 +432,19 @@ public final class UsageTotals {
             return this;
         }
 
+        /**
+         * <p>The period's posts, by platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addByPlatform(PlatformPosts byPlatform) {
             this.byPlatform.add(byPlatform);
             return this;
         }
 
+        /**
+         * <p>The period's posts, by platform.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "byPlatform", nulls = Nulls.SKIP)
         public _FinalStage byPlatform(List<PlatformPosts> byPlatform) {
@@ -355,6 +455,10 @@ public final class UsageTotals {
             return this;
         }
 
+        /**
+         * <p>The days' <code>billableAccounts</code> added up: the account-days per-account pricing bills over the period. Null when no day has them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage billableAccountDays(Nullable<Long> billableAccountDays) {
             if (billableAccountDays.isNull()) {
@@ -367,12 +471,19 @@ public final class UsageTotals {
             return this;
         }
 
+        /**
+         * <p>The days' <code>billableAccounts</code> added up: the account-days per-account pricing bills over the period. Null when no day has them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage billableAccountDays(Long billableAccountDays) {
             this.billableAccountDays = Optional.ofNullable(billableAccountDays);
             return this;
         }
 
+        /**
+         * <p>The days' <code>billableAccounts</code> added up: the account-days per-account pricing bills over the period. Null when no day has them.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "billableAccountDays", nulls = Nulls.SKIP)
         public _FinalStage billableAccountDays(Optional<Long> billableAccountDays) {

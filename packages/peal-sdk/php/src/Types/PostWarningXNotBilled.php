@@ -9,13 +9,13 @@ use Peal\Core\Types\ArrayType;
 class PostWarningXNotBilled extends JsonSerializableType
 {
     /**
-     * @var array<string> $channelIds
+     * @var array<string> $channelIds The ids of its channels on X that the billing account cannot pay for now.
      */
     #[JsonProperty('channelIds'), ArrayType(['string'])]
     public array $channelIds;
 
     /**
-     * @var value-of<AllowanceReason> $reason
+     * @var value-of<AllowanceReason> $reason Why, as UsageAllowanceReached says it.
      */
     #[JsonProperty('reason')]
     public string $reason;

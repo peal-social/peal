@@ -2490,7 +2490,7 @@ public partial class AssistantClient : IAssistantClient
     ///                 new AssistantActionRewrite { Tone = AssistantTone.Professional }
     ///             )
     ///         ),
-    ///         Text = "text",
+    ///         Text = "Our winter menu is available from Monday in every shop.",
     ///     }
     /// );
     /// </code></example>
@@ -2525,7 +2525,15 @@ public partial class AssistantClient : IAssistantClient
     /// Sets the image provider the workspace brings, a provider Peal knows by name (OpenAI, Google Gemini, xAI, Together AI) or an endpoint that speaks the OpenAI images API (`POST {baseUrl}/images/generations`), whose images then spend none of the workspace's daily assistant requests. The workspace's image prompts then go to `baseUrl` (the provider's own address when left out) with `apiKey`, through the API `provider` names (`openai-compatible` when left out); the images still take room in the plan's media storage. Peal keeps the key encrypted for this workspace and this address, never shows it again, and never sends it to another address: `apiKey` may be left out to keep the stored one only while `baseUrl` stays exactly the same (to change the model alone). The address must be public HTTPS; it is checked now, and before every call. The provider is not called: the first image tells whether the settings work. Needs assistant:configure, which no OAuth client holds but Peal's command line (since 2026-11-13; before, any client with workspace:write did).
     /// </summary>
     /// <example><code>
-    /// await client.Assistant.SetImageProviderAsync(new ImageProviderChange { Model = "model" });
+    /// await client.Assistant.SetImageProviderAsync(
+    ///     new ImageProviderChange
+    ///     {
+    ///         ApiKey = "sk-synthetic-image-key",
+    ///         BaseUrl = "https://images.example.com/v1",
+    ///         Model = "example-image-model",
+    ///         Provider = AiImageProvider.OpenaiCompatible,
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<ImageProvider> SetImageProviderAsync(
         ImageProviderChange request,
@@ -2572,7 +2580,16 @@ public partial class AssistantClient : IAssistantClient
     /// Sets the text provider the workspace brings, Anthropic's Messages API or an endpoint that speaks the OpenAI chat completions API, whose suggestions then spend none of the workspace's daily assistant requests. The workspace's drafts, and the subjects of the posts it asks the assistant to write, then go to `baseUrl` with `apiKey`, under that provider's terms. Peal keeps the key encrypted for this workspace and this address, never shows it again, and never sends it to another address: `apiKey` may be left out to keep the stored one only while `baseUrl` stays exactly the same (to change the model alone). The address must be public HTTPS; it is checked now, and before every call. A provider that writes no text (ElevenLabs, fal) is AiCapabilityNotOffered. The provider is not called: test it with `POST .../text-provider/test`. Needs assistant:configure, which no OAuth client holds but Peal's command line.
     /// </summary>
     /// <example><code>
-    /// await client.Assistant.SetTextProviderAsync(new TextProviderChange { Model = "model" });
+    /// await client.Assistant.SetTextProviderAsync(
+    ///     new TextProviderChange
+    ///     {
+    ///         ApiKey = "sk-synthetic-text-key",
+    ///         BaseUrl = "https://text.example.com/v1",
+    ///         Kind = TextProviderKind.OpenaiCompatible,
+    ///         Model = "example-text-model",
+    ///         Provider = AiProvider.OpenaiCompatible,
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<TextProvider> SetTextProviderAsync(
         TextProviderChange request,
@@ -2634,7 +2651,12 @@ public partial class AssistantClient : IAssistantClient
     /// </summary>
     /// <example><code>
     /// await client.Assistant.ConnectProviderAsync(
-    ///     new AiProviderConnectionChange { Provider = AiProvider.Anthropic }
+    ///     new AiProviderConnectionChange
+    ///     {
+    ///         Provider = AiProvider.Anthropic,
+    ///         ApiKey = "sk-synthetic-provider-key",
+    ///         BaseUrl = "https://ai.example.com/v1",
+    ///     }
     /// );
     /// </code></example>
     public WithRawResponseTask<AiProviderConnection> ConnectProviderAsync(
@@ -2671,7 +2693,9 @@ public partial class AssistantClient : IAssistantClient
     /// Sends a connected provider one short request for text, a rewrite of a fixed sentence, as a member's request would go, with `model` (left out, the model the workspace's text is written with when this provider writes it, else the first Peal suggests for it), and answers 204 once the provider gave a suggestion the assistant can use. Otherwise the answer says why, as a suggestion's would: TextProviderRefused (its settings, a redirect, its address or its key) or AssistantFailed (unreachable, timed out, declined, or an answer the assistant cannot use: often a model without structured output). It counts as one of the day's requests to the workspace's own providers, and nothing of Peal's. Needs assistant:configure, which no OAuth client holds but Peal's command line.
     /// </summary>
     /// <example><code>
-    /// await client.Assistant.TestProviderAsync(new AiProviderTest { Provider = AiProvider.Anthropic });
+    /// await client.Assistant.TestProviderAsync(
+    ///     new AiProviderTest { Provider = AiProvider.Anthropic, Model = "example-text-model" }
+    /// );
     /// </code></example>
     public WithRawResponseTask TestProviderAsync(
         AiProviderTest request,
@@ -2703,7 +2727,12 @@ public partial class AssistantClient : IAssistantClient
     /// </summary>
     /// <example><code>
     /// await client.Assistant.SetModelAsync(
-    ///     new AiCapabilityModelChange { Capability = AiCapability.Text, Provider = AiProvider.Anthropic }
+    ///     new AiCapabilityModelChange
+    ///     {
+    ///         Capability = AiCapability.Text,
+    ///         Model = "example-text-model",
+    ///         Provider = AiProvider.OpenaiCompatible,
+    ///     }
     /// );
     /// </code></example>
     public WithRawResponseTask<AiCapabilityModel> SetModelAsync(

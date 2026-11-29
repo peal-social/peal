@@ -8,6 +8,7 @@ import {
 
 import { Authentication } from "./authentication.ts";
 import { Forbidden } from "./forbidden.ts";
+import { InstantSchema } from "./instant.ts";
 import { TagNameTaken } from "./tag-name-taken.ts";
 import { TagNotFound } from "./tag-not-found.ts";
 import { TooManyTags } from "./too-many-tags.ts";
@@ -37,7 +38,11 @@ export const TagColourSchema = Schema.Literals([
   "blue",
   "purple",
   "pink",
-]).annotate({ identifier: "TagColour" });
+]).annotate({
+  description:
+    "A tag's colour: the name of a colour in the palette, which each client draws with its own theme.",
+  identifier: "TagColour",
+});
 
 export type TagColour = typeof TagColourSchema.Type;
 
@@ -56,21 +61,33 @@ export const TagNameSchema = Schema.String.check(
   )
 );
 
-/** A label a workspace files its posts under. */
 export const TagSchema = Schema.Struct({
-  colour: TagColourSchema,
-  createdAt: Schema.DateTimeUtc,
-  id: Schema.String,
-  name: Schema.String,
-}).annotate({ identifier: "Tag" });
+  colour: TagColourSchema.annotateKey({ description: "The tag's colour." }),
+  createdAt: InstantSchema.annotateKey({
+    description: "When the tag was created, in UTC (ISO 8601).",
+  }),
+  id: Schema.String.annotateKey({ description: "The tag's id." }),
+  name: Schema.String.annotateKey({
+    description:
+      "The tag's name. No other tag of the workspace has it, whatever its case.",
+  }),
+}).annotate({
+  description:
+    "A label a workspace files its posts under. Tags stay inside Peal: nothing of a tag goes out with a post.",
+  identifier: "Tag",
+});
 
 export type Tag = typeof TagSchema.Type;
 
-/** A tag's name and colour, as a member writes them. */
 export const TagDetailsSchema = Schema.Struct({
-  colour: TagColourSchema,
-  name: TagNameSchema,
-}).annotate({ identifier: "TagDetails" });
+  colour: TagColourSchema.annotateKey({ description: "The tag's colour." }),
+  name: TagNameSchema.annotateKey({
+    description: `The tag's name: ${String(maxTagNameLength)} characters at most, on one line, with no spaces at either end. No other tag of the workspace may have it, whatever its case.`,
+  }),
+}).annotate({
+  description: "A tag's name and colour, as a member writes them.",
+  identifier: "TagDetails",
+});
 
 export type TagDetails = typeof TagDetailsSchema.Type;
 
@@ -83,7 +100,9 @@ export const PostTagIdsSchema = Schema.Array(Schema.String).check(
   )
 );
 
-const tag = { tagId: Schema.String };
+const tag = {
+  tagId: Schema.String.annotate({ description: "The id of the tag." }),
+};
 
 /** A workspace's tags: the labels it files its posts under. */
 export class TagsApi extends HttpApiGroup.make("posts.tags")

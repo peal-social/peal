@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// The kind of object, always `VideoUnavailable`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum VideoUnavailableEncodedTag {
     VideoUnavailable,

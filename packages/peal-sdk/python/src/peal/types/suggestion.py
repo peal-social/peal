@@ -11,6 +11,10 @@ from ..core.serialization import FieldMetadata
 
 
 class Suggestion_Text(UniversalBaseModel):
+    """
+    What the assistant offers, for the person to accept or discard: a `text` that replaces the post's, or `hashtags` to add to it. Nothing of it is saved.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["text"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "text"
@@ -27,6 +31,10 @@ class Suggestion_Text(UniversalBaseModel):
 
 
 class Suggestion_Hashtags(UniversalBaseModel):
+    """
+    What the assistant offers, for the person to accept or discard: a `text` that replaces the post's, or `hashtags` to add to it. Nothing of it is saved.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["hashtags"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "hashtags"

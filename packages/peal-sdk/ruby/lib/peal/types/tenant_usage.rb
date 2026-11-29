@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # One workspace of a partner's usage report, its home workspace or one it owns for a customer, and what it used over
+    # the period.
     class TenantUsage < Internal::Types::Model
       field :assistant_images, -> { Integer }, optional: false, nullable: false, api_name: "assistantImages"
 

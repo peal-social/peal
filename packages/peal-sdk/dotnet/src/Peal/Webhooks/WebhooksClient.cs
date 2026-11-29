@@ -1813,11 +1813,17 @@ public partial class WebhooksClient : IWebhooksClient
     /// await client.Webhooks.CreateAsync(
     ///     new NewWebhookEndpoint
     ///     {
+    ///         Description = "Order desk",
     ///         EventTypes = new List&lt;SubscribableWebhookEventType&gt;()
     ///         {
-    ///             SubscribableWebhookEventType.PostScheduled,
+    ///             SubscribableWebhookEventType.PostPublished,
+    ///             SubscribableWebhookEventType.PostFailed,
     ///         },
-    ///         Url = "url",
+    ///         Headers = new List&lt;WebhookHeader&gt;()
+    ///         {
+    ///             new WebhookHeader { Name = "X-Gateway-Token", Value = "synthetic-gateway-token" },
+    ///         },
+    ///         Url = "https://hooks.example.com/peal",
     ///     }
     /// );
     /// </code></example>
@@ -1904,7 +1910,19 @@ public partial class WebhooksClient : IWebhooksClient
     /// Changes an endpoint's address, description, events, filters or headers, or turns it off or back on: what is left out stays as it is, and an empty filter hears everything again; `workspaceIds` is for an endpoint of the `partner` scope only (422 `WebhookFilterRefused`). `headers` replaces every header it had, `[]` removing them all: a header given without `value` keeps the value it has under that name, as none is ever shown, and one it does not have needs a value. A value is sent only to the origin (scheme, host and port) it was given for: a new `url` on another origin, on an endpoint with headers, needs `headers` in the same request, each with its `value`, or `[]` (422 `WebhookHeaderValuesRequired`). Filters apply to the events that happen after the change. Turned off, it is sent nothing, its pending deliveries fail, and events that happen meanwhile are not kept for it. Turning it back on forgets the failures that turned it off. Needs webhook:manage.
     /// </summary>
     /// <example><code>
-    /// await client.Webhooks.UpdateAsync(new WebhookEndpointChange { EndpointId = "endpointId" });
+    /// await client.Webhooks.UpdateAsync(
+    ///     new WebhookEndpointChange
+    ///     {
+    ///         EndpointId = "endpointId",
+    ///         ChannelIds = new List&lt;string&gt;() { "019a8f10-2c3d-7e4f-8a5b-6c7d8e9f0a1b" },
+    ///         EventTypes = new List&lt;SubscribableWebhookEventType&gt;()
+    ///         {
+    ///             SubscribableWebhookEventType.PostPublished,
+    ///             SubscribableWebhookEventType.PostFailed,
+    ///             SubscribableWebhookEventType.PostUnconfirmed,
+    ///         },
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<WebhookEndpoint> UpdateAsync(
         WebhookEndpointChange request,

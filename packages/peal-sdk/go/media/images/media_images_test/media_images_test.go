@@ -91,7 +91,7 @@ func TestMediaImagesCreateWithWireMock(
 	)
 	request := &media.ImageRequest{
 		Aspect: peal.ImageAspectSquare,
-		Prompt: "prompt",
+		Prompt: "A cup of coffee on a wooden counter, morning light.",
 	}
 	_, invocationErr := client.Media.Images.Create(
 		context.TODO(),

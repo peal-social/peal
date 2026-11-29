@@ -27,6 +27,9 @@ public final class ArticleViolationTitleTooLong {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The longest title the site takes, in characters.
+     */
     @JsonProperty("maximum")
     public int getMaximum() {
         return maximum;
@@ -62,6 +65,9 @@ public final class ArticleViolationTitleTooLong {
     }
 
     public interface MaximumStage {
+        /**
+         * <p>The longest title the site takes, in characters.</p>
+         */
         _FinalStage maximum(int maximum);
 
         Builder from(ArticleViolationTitleTooLong other);
@@ -89,6 +95,10 @@ public final class ArticleViolationTitleTooLong {
             return this;
         }
 
+        /**
+         * <p>The longest title the site takes, in characters.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maximum")
         public _FinalStage maximum(int maximum) {

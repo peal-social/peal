@@ -7,6 +7,7 @@ import (
 	fmt "fmt"
 	internal "github.com/peal-social/peal/packages/peal-sdk/go/internal"
 	big "math/big"
+	time "time"
 )
 
 var (
@@ -21,14 +22,22 @@ var (
 )
 
 type NewWebhookEndpoint struct {
-	ChannelIDs   []string                       `json:"channelIds,omitempty" url:"-"`
-	Description  *string                        `json:"description,omitempty" url:"-"`
-	Enabled      *bool                          `json:"enabled,omitempty" url:"-"`
-	EventTypes   []SubscribableWebhookEventType `json:"eventTypes" url:"-"`
-	Headers      []*WebhookHeader               `json:"headers,omitempty" url:"-"`
-	Scope        *WebhookEndpointScope          `json:"scope,omitempty" url:"-"`
-	URL          string                         `json:"url" url:"-"`
-	WorkspaceIDs []string                       `json:"workspaceIds,omitempty" url:"-"`
+	// The ids of the channels the endpoint hears about, 50 at most. Every channel when left out or empty. An event about no channel (a file, a boost) reaches it whatever it lists.
+	ChannelIDs []string `json:"channelIds,omitempty" url:"-"`
+	// What the endpoint is for, 200 characters at most. Empty when left out.
+	Description *string `json:"description,omitempty" url:"-"`
+	// Whether the endpoint is on. On when left out.
+	Enabled *bool `json:"enabled,omitempty" url:"-"`
+	// The events the endpoint subscribes to: one at least.
+	EventTypes []SubscribableWebhookEventType `json:"eventTypes" url:"-"`
+	// Headers every delivery carries beside Peal's own, 5 at most, each name once whatever its case. None when left out.
+	Headers []*WebhookHeader `json:"headers,omitempty" url:"-"`
+	// What the endpoint hears. `workspace` when left out; `partner` only in a partner account's home workspace.
+	Scope *WebhookEndpointScope `json:"scope,omitempty" url:"-"`
+	// The HTTPS address Peal sends the events to, 2048 characters at most: on the default port, on a public host, without credentials. Peal follows no redirect from it.
+	URL string `json:"url" url:"-"`
+	// The ids of the workspaces a `partner` endpoint hears, 200 at most, its home workspace only if listed. Every one when left out or empty. Refused on any other scope.
+	WorkspaceIDs []string `json:"workspaceIds,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -125,6 +134,7 @@ var (
 )
 
 type DeleteWebhooksRequest struct {
+	// The endpoint's id, as `webhooks.list` answers it.
 	EndpointID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -152,6 +162,7 @@ var (
 )
 
 type GetWebhooksRequest struct {
+	// The endpoint's id, as `webhooks.list` answers it.
 	EndpointID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -183,11 +194,16 @@ var (
 )
 
 type ListDeliveriesWebhooksRequest struct {
-	EndpointID string                 `json:"-" url:"-"`
-	Cursor     *string                `json:"-" url:"cursor,omitempty"`
-	Limit      *string                `json:"-" url:"limit,omitempty"`
-	EventType  *WebhookEventType      `json:"-" url:"eventType,omitempty"`
-	Status     *WebhookDeliveryStatus `json:"-" url:"status,omitempty"`
+	// The endpoint's id, as `webhooks.list` answers it.
+	EndpointID string `json:"-" url:"-"`
+	// The `nextCursor` of the page before, for the next page. The first page when left out.
+	Cursor *string `json:"-" url:"cursor,omitempty"`
+	// How many deliveries to answer, from 1 to 100. 30 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
+	// Only the deliveries of this event type.
+	EventType *WebhookEventType `json:"-" url:"eventType,omitempty"`
+	// Only the deliveries in this status.
+	Status *WebhookDeliveryStatus `json:"-" url:"status,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -243,7 +259,9 @@ var (
 )
 
 type RedeliverWebhooksRequest struct {
+	// The endpoint's id, as `webhooks.list` answers it.
 	EndpointID string `json:"-" url:"-"`
+	// The delivery's id, as the endpoint's deliveries answer it.
 	DeliveryID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -278,6 +296,7 @@ var (
 )
 
 type RotateSecretWebhooksRequest struct {
+	// The endpoint's id, as `webhooks.list` answers it.
 	EndpointID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -311,13 +330,20 @@ var (
 )
 
 type SearchDeliveriesWebhooksRequest struct {
-	Cursor     *string                `json:"-" url:"cursor,omitempty"`
-	Limit      *string                `json:"-" url:"limit,omitempty"`
-	EventType  *WebhookEventType      `json:"-" url:"eventType,omitempty"`
-	Status     *WebhookDeliveryStatus `json:"-" url:"status,omitempty"`
-	EndpointID *string                `json:"-" url:"endpointId,omitempty"`
-	Since      *string                `json:"-" url:"since,omitempty"`
-	Until      *string                `json:"-" url:"until,omitempty"`
+	// The `nextCursor` of the page before, for the next page. The first page when left out.
+	Cursor *string `json:"-" url:"cursor,omitempty"`
+	// How many deliveries to answer, from 1 to 100. 30 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
+	// Only the deliveries of this event type.
+	EventType *WebhookEventType `json:"-" url:"eventType,omitempty"`
+	// Only the deliveries in this status.
+	Status *WebhookDeliveryStatus `json:"-" url:"status,omitempty"`
+	// Only the deliveries to this endpoint.
+	EndpointID *string `json:"-" url:"endpointId,omitempty"`
+	// Only the deliveries made at or after this instant, in UTC (ISO 8601).
+	Since *time.Time `json:"-" url:"since,omitempty"`
+	// Only the deliveries made before this instant, in UTC (ISO 8601).
+	Until *time.Time `json:"-" url:"until,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -369,14 +395,14 @@ func (s *SearchDeliveriesWebhooksRequest) SetEndpointID(endpointID *string) {
 
 // SetSince sets the Since field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (s *SearchDeliveriesWebhooksRequest) SetSince(since *string) {
+func (s *SearchDeliveriesWebhooksRequest) SetSince(since *time.Time) {
 	s.Since = since
 	s.require(searchDeliveriesWebhooksRequestFieldSince)
 }
 
 // SetUntil sets the Until field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (s *SearchDeliveriesWebhooksRequest) SetUntil(until *string) {
+func (s *SearchDeliveriesWebhooksRequest) SetUntil(until *time.Time) {
 	s.Until = until
 	s.require(searchDeliveriesWebhooksRequestFieldUntil)
 }
@@ -387,8 +413,10 @@ var (
 )
 
 type SendTestWebhooksRequest struct {
-	EndpointID string                        `json:"-" url:"-"`
-	EventType  *SubscribableWebhookEventType `json:"-" url:"eventType,omitempty"`
+	// The endpoint's id, as `webhooks.list` answers it.
+	EndpointID string `json:"-" url:"-"`
+	// Send a sample of this event type in place of `webhook.test`.
+	EventType *SubscribableWebhookEventType `json:"-" url:"eventType,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -548,6 +576,7 @@ func (s SubscribableWebhookEventType) Ptr() *SubscribableWebhookEventType {
 	return &s
 }
 
+// Why an attempt got no answer. `timeout`: none came in time; `connection`: the connection could not be made, or broke; `refused`: Peal did not send it, as the address is no longer HTTPS on a public host.
 type WebhookAttemptError string
 
 const (
@@ -579,10 +608,14 @@ var (
 	webhookBulkRedeliveryFieldSkipped     = big.NewInt(1 << 2)
 )
 
+// What a call to send many deliveries again did.
 type WebhookBulkRedelivery struct {
-	Redelivered []*WebhookDelivery          `json:"redelivered" url:"redelivered"`
-	Remaining   int                         `json:"remaining" url:"remaining"`
-	Skipped     []*WebhookRedeliverySkipped `json:"skipped" url:"skipped"`
+	// The new deliveries, still pending: one per delivery sent again.
+	Redelivered []*WebhookDelivery `json:"redelivered" url:"redelivered"`
+	// How many more failed deliveries the selection holds: call again for them. 0 for a call by ids.
+	Remaining int `json:"remaining" url:"remaining"`
+	// The deliveries asked for that were not sent again.
+	Skipped []*WebhookRedeliverySkipped `json:"skipped" url:"skipped"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -726,25 +759,44 @@ var webhookDeliveryNullableFields = map[string]*big.Int{
 	"workspaceExternalId": webhookDeliveryFieldWorkspaceExternalID,
 }
 
+// One event on its way to an endpoint, as the endpoint's log keeps it.
 type WebhookDelivery struct {
-	Attempts            int                     `json:"attempts" url:"attempts"`
-	CompletedAt         *string                 `json:"completedAt,omitempty" url:"completedAt,omitempty"`
-	CreatedAt           string                  `json:"createdAt" url:"createdAt"`
-	DurationMs          *int                    `json:"durationMs,omitempty" url:"durationMs,omitempty"`
-	EndpointID          string                  `json:"endpointId" url:"endpointId"`
-	Error               *WebhookAttemptError    `json:"error,omitempty" url:"error,omitempty"`
-	EventID             string                  `json:"eventId" url:"eventId"`
-	EventType           WebhookEventType        `json:"eventType" url:"eventType"`
-	FailureReason       *WebhookDeliveryFailure `json:"failureReason,omitempty" url:"failureReason,omitempty"`
-	ID                  string                  `json:"id" url:"id"`
-	LastAttemptAt       *string                 `json:"lastAttemptAt,omitempty" url:"lastAttemptAt,omitempty"`
-	NextAttemptAt       *string                 `json:"nextAttemptAt,omitempty" url:"nextAttemptAt,omitempty"`
-	RedeliveryOf        *string                 `json:"redeliveryOf,omitempty" url:"redeliveryOf,omitempty"`
-	ResponseExcerpt     *string                 `json:"responseExcerpt,omitempty" url:"responseExcerpt,omitempty"`
-	ResponseStatus      *int                    `json:"responseStatus,omitempty" url:"responseStatus,omitempty"`
-	Status              WebhookDeliveryStatus   `json:"status" url:"status"`
-	WorkspaceExternalID *string                 `json:"workspaceExternalId,omitempty" url:"workspaceExternalId,omitempty"`
-	WorkspaceID         string                  `json:"workspaceId" url:"workspaceId"`
+	// How many attempts were made so far, out of 8.
+	Attempts int `json:"attempts" url:"attempts"`
+	// When the delivery succeeded or failed for good, in UTC (ISO 8601). Null while it is pending.
+	CompletedAt *time.Time `json:"completedAt,omitempty" url:"completedAt,omitempty"`
+	// When the delivery was created, in UTC (ISO 8601).
+	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
+	// How long the last attempt took, in milliseconds. Null before the first attempt.
+	DurationMs *int `json:"durationMs,omitempty" url:"durationMs,omitempty"`
+	// The id of the endpoint the delivery goes to.
+	EndpointID string `json:"endpointId" url:"endpointId"`
+	// Why the last attempt got no answer, when it got none. Null otherwise.
+	Error *WebhookAttemptError `json:"error,omitempty" url:"error,omitempty"`
+	// The event's id, which the receiver gets as `webhook-id`.
+	EventID string `json:"eventId" url:"eventId"`
+	// The event's type.
+	EventType WebhookEventType `json:"eventType" url:"eventType"`
+	// Why the delivery failed for good, once it has. Null otherwise.
+	FailureReason *WebhookDeliveryFailure `json:"failureReason,omitempty" url:"failureReason,omitempty"`
+	// The delivery's id.
+	ID string `json:"id" url:"id"`
+	// When the last attempt was made, in UTC (ISO 8601). Null before the first.
+	LastAttemptAt *time.Time `json:"lastAttemptAt,omitempty" url:"lastAttemptAt,omitempty"`
+	// When the next attempt is made, in UTC (ISO 8601), while one is left. Null otherwise.
+	NextAttemptAt *time.Time `json:"nextAttemptAt,omitempty" url:"nextAttemptAt,omitempty"`
+	// The id of the delivery this one sends again. Null for an event's first delivery.
+	RedeliveryOf *string `json:"redeliveryOf,omitempty" url:"redeliveryOf,omitempty"`
+	// The start of what the receiver answered the last attempt with, when that was not a success: one line, 256 characters at most. Null otherwise.
+	ResponseExcerpt *string `json:"responseExcerpt,omitempty" url:"responseExcerpt,omitempty"`
+	// The HTTP status the receiver answered the last attempt with. Null before the first attempt, and when the last one got no answer.
+	ResponseStatus *int `json:"responseStatus,omitempty" url:"responseStatus,omitempty"`
+	// Where the delivery is.
+	Status WebhookDeliveryStatus `json:"status" url:"status"`
+	// For a partner endpoint, the partner's own id for the workspace the event happened in. Null when the partner gave none, and for any other workspace.
+	WorkspaceExternalID *string `json:"workspaceExternalId,omitempty" url:"workspaceExternalId,omitempty"`
+	// The id of the workspace the event happened in: for a partner endpoint, one of the partner's workspaces.
+	WorkspaceID string `json:"workspaceId" url:"workspaceId"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -760,16 +812,16 @@ func (w *WebhookDelivery) GetAttempts() int {
 	return w.Attempts
 }
 
-func (w *WebhookDelivery) GetCompletedAt() *string {
+func (w *WebhookDelivery) GetCompletedAt() *time.Time {
 	if w == nil {
 		return nil
 	}
 	return w.CompletedAt
 }
 
-func (w *WebhookDelivery) GetCreatedAt() string {
+func (w *WebhookDelivery) GetCreatedAt() time.Time {
 	if w == nil {
-		return ""
+		return time.Time{}
 	}
 	return w.CreatedAt
 }
@@ -823,14 +875,14 @@ func (w *WebhookDelivery) GetID() string {
 	return w.ID
 }
 
-func (w *WebhookDelivery) GetLastAttemptAt() *string {
+func (w *WebhookDelivery) GetLastAttemptAt() *time.Time {
 	if w == nil {
 		return nil
 	}
 	return w.LastAttemptAt
 }
 
-func (w *WebhookDelivery) GetNextAttemptAt() *string {
+func (w *WebhookDelivery) GetNextAttemptAt() *time.Time {
 	if w == nil {
 		return nil
 	}
@@ -904,14 +956,14 @@ func (w *WebhookDelivery) SetAttempts(attempts int) {
 
 // SetCompletedAt sets the CompletedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (w *WebhookDelivery) SetCompletedAt(completedAt *string) {
+func (w *WebhookDelivery) SetCompletedAt(completedAt *time.Time) {
 	w.CompletedAt = completedAt
 	w.require(webhookDeliveryFieldCompletedAt)
 }
 
 // SetCreatedAt sets the CreatedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (w *WebhookDelivery) SetCreatedAt(createdAt string) {
+func (w *WebhookDelivery) SetCreatedAt(createdAt time.Time) {
 	w.CreatedAt = createdAt
 	w.require(webhookDeliveryFieldCreatedAt)
 }
@@ -967,14 +1019,14 @@ func (w *WebhookDelivery) SetID(id string) {
 
 // SetLastAttemptAt sets the LastAttemptAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (w *WebhookDelivery) SetLastAttemptAt(lastAttemptAt *string) {
+func (w *WebhookDelivery) SetLastAttemptAt(lastAttemptAt *time.Time) {
 	w.LastAttemptAt = lastAttemptAt
 	w.require(webhookDeliveryFieldLastAttemptAt)
 }
 
 // SetNextAttemptAt sets the NextAttemptAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (w *WebhookDelivery) SetNextAttemptAt(nextAttemptAt *string) {
+func (w *WebhookDelivery) SetNextAttemptAt(nextAttemptAt *time.Time) {
 	w.NextAttemptAt = nextAttemptAt
 	w.require(webhookDeliveryFieldNextAttemptAt)
 }
@@ -1022,12 +1074,24 @@ func (w *WebhookDelivery) SetWorkspaceID(workspaceID string) {
 }
 
 func (w *WebhookDelivery) UnmarshalJSON(data []byte) error {
-	type unmarshaler WebhookDelivery
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed WebhookDelivery
+	var unmarshaler = struct {
+		embed
+		CompletedAt   *internal.DateTime `json:"completedAt,omitempty"`
+		CreatedAt     *internal.DateTime `json:"createdAt"`
+		LastAttemptAt *internal.DateTime `json:"lastAttemptAt,omitempty"`
+		NextAttemptAt *internal.DateTime `json:"nextAttemptAt,omitempty"`
+	}{
+		embed: embed(*w),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*w = WebhookDelivery(value)
+	*w = WebhookDelivery(unmarshaler.embed)
+	w.CompletedAt = unmarshaler.CompletedAt.TimePtr()
+	w.CreatedAt = unmarshaler.CreatedAt.Time()
+	w.LastAttemptAt = unmarshaler.LastAttemptAt.TimePtr()
+	w.NextAttemptAt = unmarshaler.NextAttemptAt.TimePtr()
 	extraProperties, err := internal.ExtractExtraProperties(data, *w)
 	if err != nil {
 		return err
@@ -1048,8 +1112,16 @@ func (w *WebhookDelivery) MarshalJSON() ([]byte, error) {
 	type embed WebhookDelivery
 	var marshaler = struct {
 		embed
+		CompletedAt   *internal.DateTime `json:"completedAt,omitempty"`
+		CreatedAt     *internal.DateTime `json:"createdAt"`
+		LastAttemptAt *internal.DateTime `json:"lastAttemptAt,omitempty"`
+		NextAttemptAt *internal.DateTime `json:"nextAttemptAt,omitempty"`
 	}{
-		embed: embed(*w),
+		embed:         embed(*w),
+		CompletedAt:   internal.NewOptionalDateTime(w.CompletedAt),
+		CreatedAt:     internal.NewDateTime(w.CreatedAt),
+		LastAttemptAt: internal.NewOptionalDateTime(w.LastAttemptAt),
+		NextAttemptAt: internal.NewOptionalDateTime(w.NextAttemptAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, w.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -1070,6 +1142,7 @@ func (w *WebhookDelivery) String() string {
 	return fmt.Sprintf("%#v", w)
 }
 
+// Why a delivery failed for good. `exhausted`: all 8 attempts failed; `gone`: the receiver answered 410 Gone; `endpointDisabled`: its endpoint was turned off before it got through; `notConfigured`: the server can no longer read the endpoint's secret.
 type WebhookDeliveryFailure string
 
 const (
@@ -1108,9 +1181,12 @@ var webhookDeliveryPageNullableFields = map[string]*big.Int{
 	"nextCursor": webhookDeliveryPageFieldNextCursor,
 }
 
+// A page of webhook deliveries, newest first.
 type WebhookDeliveryPage struct {
-	Items      []*WebhookDelivery `json:"items" url:"items"`
-	NextCursor *string            `json:"nextCursor,omitempty" url:"nextCursor,omitempty"`
+	// The page's deliveries, newest first.
+	Items []*WebhookDelivery `json:"items" url:"items"`
+	// Pass it as `cursor` for the next page. Null on the last page.
+	NextCursor *string `json:"nextCursor,omitempty" url:"nextCursor,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1212,6 +1288,7 @@ func (w *WebhookDeliveryPage) String() string {
 	return fmt.Sprintf("%#v", w)
 }
 
+// Where a delivery is. `pending`: still being attempted; `succeeded`: the receiver took it; `failed`: given up.
 type WebhookDeliveryStatus string
 
 const (
@@ -1237,6 +1314,7 @@ func (w WebhookDeliveryStatus) Ptr() *WebhookDeliveryStatus {
 	return &w
 }
 
+// Why an endpoint is off. `manual`: a member turned it off; `failing`: every attempt failed for 5 days; `gone`: the receiver answered 410 Gone.
 type WebhookDisabledReason string
 
 const (
@@ -1288,22 +1366,38 @@ var webhookEndpointNullableFields = map[string]*big.Int{
 	"previousSecretExpiresAt": webhookEndpointFieldPreviousSecretExpiresAt,
 }
 
+// Where a workspace is told what happens in it. It never shows its signing secret, which is shown once, when it is created or rotated.
 type WebhookEndpoint struct {
-	ChannelIDs              []string                       `json:"channelIds" url:"channelIds"`
-	CreatedAt               string                         `json:"createdAt" url:"createdAt"`
-	Description             string                         `json:"description" url:"description"`
-	DisabledAt              *string                        `json:"disabledAt,omitempty" url:"disabledAt,omitempty"`
-	DisabledReason          *WebhookDisabledReason         `json:"disabledReason,omitempty" url:"disabledReason,omitempty"`
-	Enabled                 bool                           `json:"enabled" url:"enabled"`
-	EventTypes              []SubscribableWebhookEventType `json:"eventTypes" url:"eventTypes"`
-	FailingSince            *string                        `json:"failingSince,omitempty" url:"failingSince,omitempty"`
-	HeaderNames             []string                       `json:"headerNames" url:"headerNames"`
-	ID                      string                         `json:"id" url:"id"`
-	PreviousSecretExpiresAt *string                        `json:"previousSecretExpiresAt,omitempty" url:"previousSecretExpiresAt,omitempty"`
-	Scope                   WebhookEndpointScope           `json:"scope" url:"scope"`
-	UpdatedAt               string                         `json:"updatedAt" url:"updatedAt"`
-	URL                     string                         `json:"url" url:"url"`
-	WorkspaceIDs            []string                       `json:"workspaceIds" url:"workspaceIds"`
+	// The ids of the channels it hears about, as saved. Empty for every channel. An event about no channel (a file, a boost) reaches it whatever it lists.
+	ChannelIDs []string `json:"channelIds" url:"channelIds"`
+	// When the endpoint was created, in UTC (ISO 8601).
+	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
+	// What the endpoint is for. Empty when none was given.
+	Description string `json:"description" url:"description"`
+	// When the endpoint was turned off, in UTC (ISO 8601). Null while it is on.
+	DisabledAt *time.Time `json:"disabledAt,omitempty" url:"disabledAt,omitempty"`
+	// Why the endpoint was turned off. Null while it is on.
+	DisabledReason *WebhookDisabledReason `json:"disabledReason,omitempty" url:"disabledReason,omitempty"`
+	// Whether the endpoint is on. Off, it is sent nothing, and events that happen meanwhile are not kept for it.
+	Enabled bool `json:"enabled" url:"enabled"`
+	// The events the endpoint subscribes to.
+	EventTypes []SubscribableWebhookEventType `json:"eventTypes" url:"eventTypes"`
+	// Since when every attempt has failed, in UTC (ISO 8601). Null once one succeeded.
+	FailingSince *time.Time `json:"failingSince,omitempty" url:"failingSince,omitempty"`
+	// The names of the headers its deliveries carry beside Peal's own. Their values are never shown: send them again to change them.
+	HeaderNames []string `json:"headerNames" url:"headerNames"`
+	// The endpoint's id.
+	ID string `json:"id" url:"id"`
+	// Until when the secret before the last rotation still signs deliveries beside the current one, in UTC (ISO 8601). Null when only the current one does.
+	PreviousSecretExpiresAt *time.Time `json:"previousSecretExpiresAt,omitempty" url:"previousSecretExpiresAt,omitempty"`
+	// What the endpoint hears.
+	Scope WebhookEndpointScope `json:"scope" url:"scope"`
+	// When the endpoint was last changed, in UTC (ISO 8601).
+	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
+	// The HTTPS address Peal sends the events to.
+	URL string `json:"url" url:"url"`
+	// The ids of the workspaces a `partner` endpoint hears, as saved. Empty for every one it hears, and always empty on an endpoint of the `workspace` scope.
+	WorkspaceIDs []string `json:"workspaceIds" url:"workspaceIds"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1319,9 +1413,9 @@ func (w *WebhookEndpoint) GetChannelIDs() []string {
 	return w.ChannelIDs
 }
 
-func (w *WebhookEndpoint) GetCreatedAt() string {
+func (w *WebhookEndpoint) GetCreatedAt() time.Time {
 	if w == nil {
-		return ""
+		return time.Time{}
 	}
 	return w.CreatedAt
 }
@@ -1333,7 +1427,7 @@ func (w *WebhookEndpoint) GetDescription() string {
 	return w.Description
 }
 
-func (w *WebhookEndpoint) GetDisabledAt() *string {
+func (w *WebhookEndpoint) GetDisabledAt() *time.Time {
 	if w == nil {
 		return nil
 	}
@@ -1361,7 +1455,7 @@ func (w *WebhookEndpoint) GetEventTypes() []SubscribableWebhookEventType {
 	return w.EventTypes
 }
 
-func (w *WebhookEndpoint) GetFailingSince() *string {
+func (w *WebhookEndpoint) GetFailingSince() *time.Time {
 	if w == nil {
 		return nil
 	}
@@ -1382,7 +1476,7 @@ func (w *WebhookEndpoint) GetID() string {
 	return w.ID
 }
 
-func (w *WebhookEndpoint) GetPreviousSecretExpiresAt() *string {
+func (w *WebhookEndpoint) GetPreviousSecretExpiresAt() *time.Time {
 	if w == nil {
 		return nil
 	}
@@ -1396,9 +1490,9 @@ func (w *WebhookEndpoint) GetScope() WebhookEndpointScope {
 	return w.Scope
 }
 
-func (w *WebhookEndpoint) GetUpdatedAt() string {
+func (w *WebhookEndpoint) GetUpdatedAt() time.Time {
 	if w == nil {
-		return ""
+		return time.Time{}
 	}
 	return w.UpdatedAt
 }
@@ -1442,7 +1536,7 @@ func (w *WebhookEndpoint) SetChannelIDs(channelIDs []string) {
 
 // SetCreatedAt sets the CreatedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (w *WebhookEndpoint) SetCreatedAt(createdAt string) {
+func (w *WebhookEndpoint) SetCreatedAt(createdAt time.Time) {
 	w.CreatedAt = createdAt
 	w.require(webhookEndpointFieldCreatedAt)
 }
@@ -1456,7 +1550,7 @@ func (w *WebhookEndpoint) SetDescription(description string) {
 
 // SetDisabledAt sets the DisabledAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (w *WebhookEndpoint) SetDisabledAt(disabledAt *string) {
+func (w *WebhookEndpoint) SetDisabledAt(disabledAt *time.Time) {
 	w.DisabledAt = disabledAt
 	w.require(webhookEndpointFieldDisabledAt)
 }
@@ -1484,7 +1578,7 @@ func (w *WebhookEndpoint) SetEventTypes(eventTypes []SubscribableWebhookEventTyp
 
 // SetFailingSince sets the FailingSince field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (w *WebhookEndpoint) SetFailingSince(failingSince *string) {
+func (w *WebhookEndpoint) SetFailingSince(failingSince *time.Time) {
 	w.FailingSince = failingSince
 	w.require(webhookEndpointFieldFailingSince)
 }
@@ -1505,7 +1599,7 @@ func (w *WebhookEndpoint) SetID(id string) {
 
 // SetPreviousSecretExpiresAt sets the PreviousSecretExpiresAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (w *WebhookEndpoint) SetPreviousSecretExpiresAt(previousSecretExpiresAt *string) {
+func (w *WebhookEndpoint) SetPreviousSecretExpiresAt(previousSecretExpiresAt *time.Time) {
 	w.PreviousSecretExpiresAt = previousSecretExpiresAt
 	w.require(webhookEndpointFieldPreviousSecretExpiresAt)
 }
@@ -1519,7 +1613,7 @@ func (w *WebhookEndpoint) SetScope(scope WebhookEndpointScope) {
 
 // SetUpdatedAt sets the UpdatedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (w *WebhookEndpoint) SetUpdatedAt(updatedAt string) {
+func (w *WebhookEndpoint) SetUpdatedAt(updatedAt time.Time) {
 	w.UpdatedAt = updatedAt
 	w.require(webhookEndpointFieldUpdatedAt)
 }
@@ -1539,12 +1633,26 @@ func (w *WebhookEndpoint) SetWorkspaceIDs(workspaceIDs []string) {
 }
 
 func (w *WebhookEndpoint) UnmarshalJSON(data []byte) error {
-	type unmarshaler WebhookEndpoint
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed WebhookEndpoint
+	var unmarshaler = struct {
+		embed
+		CreatedAt               *internal.DateTime `json:"createdAt"`
+		DisabledAt              *internal.DateTime `json:"disabledAt,omitempty"`
+		FailingSince            *internal.DateTime `json:"failingSince,omitempty"`
+		PreviousSecretExpiresAt *internal.DateTime `json:"previousSecretExpiresAt,omitempty"`
+		UpdatedAt               *internal.DateTime `json:"updatedAt"`
+	}{
+		embed: embed(*w),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*w = WebhookEndpoint(value)
+	*w = WebhookEndpoint(unmarshaler.embed)
+	w.CreatedAt = unmarshaler.CreatedAt.Time()
+	w.DisabledAt = unmarshaler.DisabledAt.TimePtr()
+	w.FailingSince = unmarshaler.FailingSince.TimePtr()
+	w.PreviousSecretExpiresAt = unmarshaler.PreviousSecretExpiresAt.TimePtr()
+	w.UpdatedAt = unmarshaler.UpdatedAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *w)
 	if err != nil {
 		return err
@@ -1565,8 +1673,18 @@ func (w *WebhookEndpoint) MarshalJSON() ([]byte, error) {
 	type embed WebhookEndpoint
 	var marshaler = struct {
 		embed
+		CreatedAt               *internal.DateTime `json:"createdAt"`
+		DisabledAt              *internal.DateTime `json:"disabledAt,omitempty"`
+		FailingSince            *internal.DateTime `json:"failingSince,omitempty"`
+		PreviousSecretExpiresAt *internal.DateTime `json:"previousSecretExpiresAt,omitempty"`
+		UpdatedAt               *internal.DateTime `json:"updatedAt"`
 	}{
-		embed: embed(*w),
+		embed:                   embed(*w),
+		CreatedAt:               internal.NewDateTime(w.CreatedAt),
+		DisabledAt:              internal.NewOptionalDateTime(w.DisabledAt),
+		FailingSince:            internal.NewOptionalDateTime(w.FailingSince),
+		PreviousSecretExpiresAt: internal.NewOptionalDateTime(w.PreviousSecretExpiresAt),
+		UpdatedAt:               internal.NewDateTime(w.UpdatedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, w.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -1587,6 +1705,7 @@ func (w *WebhookEndpoint) String() string {
 	return fmt.Sprintf("%#v", w)
 }
 
+// What an endpoint hears, chosen when it is created. `workspace`: the events of its own workspace; `partner`: in a partner account's home workspace, those of every workspace the partner owns too.
 type WebhookEndpointScope string
 
 const (
@@ -1614,9 +1733,12 @@ var (
 	webhookEndpointSecretFieldSecret   = big.NewInt(1 << 1)
 )
 
+// A webhook endpoint with its signing secret, answered once, when the endpoint is created or its secret rotated.
 type WebhookEndpointSecret struct {
+	// The endpoint.
 	Endpoint *WebhookEndpoint `json:"endpoint" url:"endpoint"`
-	Secret   string           `json:"secret" url:"secret"`
+	// The signing secret (`whsec_…`), shown this once: verify each delivery's `webhook-signature` with it.
+	Secret string `json:"secret" url:"secret"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1850,8 +1972,11 @@ var (
 	webhookHeaderFieldValue = big.NewInt(1 << 1)
 )
 
+// A header every delivery to the endpoint carries, as a gateway in front of the receiver may ask.
 type WebhookHeader struct {
-	Name  string `json:"name" url:"name"`
+	// The header's name: an HTTP token of 64 characters at most, neither one Peal sets nor one that changes how the request is delivered.
+	Name string `json:"name" url:"name"`
+	// The header's value: visible ASCII on one line, 1024 characters at most, spaces inside it but at neither end. Write-only: sent with each delivery, never shown again.
 	Value string `json:"value" url:"value"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -1952,8 +2077,11 @@ var (
 	webhookHeaderChangeFieldValue = big.NewInt(1 << 1)
 )
 
+// A header in a change of an endpoint's list. Without `value`, it keeps the value the endpoint has under that name.
 type WebhookHeaderChange struct {
-	Name  string  `json:"name" url:"name"`
+	// The header's name: an HTTP token of 64 characters at most, neither one Peal sets nor one that changes how the request is delivered.
+	Name string `json:"name" url:"name"`
+	// The header's value: visible ASCII on one line, 1024 characters at most, spaces inside it but at neither end. Write-only: sent with each delivery, never shown again. Left out, the header keeps the value the endpoint has under that name, whatever its case.
 	Value *string `json:"value,omitempty" url:"value,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -2053,7 +2181,9 @@ var (
 	webhookRedeliveryByIDsFieldDeliveryIDs = big.NewInt(1 << 0)
 )
 
+// The deliveries to send again, by id.
 type WebhookRedeliveryByIDs struct {
+	// The ids of the deliveries to send again, from 1 to 100.
 	DeliveryIDs []string `json:"deliveryIds" url:"deliveryIds"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -2142,11 +2272,16 @@ var (
 	webhookRedeliveryOfFailedFieldUntil      = big.NewInt(1 << 3)
 )
 
+// An endpoint's failed deliveries to send again, made in a time range, of a type.
 type WebhookRedeliveryOfFailed struct {
-	EndpointID string                        `json:"endpointId" url:"endpointId"`
-	EventType  *SubscribableWebhookEventType `json:"eventType,omitempty" url:"eventType,omitempty"`
-	Since      *string                       `json:"since,omitempty" url:"since,omitempty"`
-	Until      *string                       `json:"until,omitempty" url:"until,omitempty"`
+	// The id of the endpoint whose failed deliveries to send.
+	EndpointID string `json:"endpointId" url:"endpointId"`
+	// Only the deliveries of this event type. Any when left out.
+	EventType *SubscribableWebhookEventType `json:"eventType,omitempty" url:"eventType,omitempty"`
+	// Only the deliveries made at or after this instant, in UTC (ISO 8601).
+	Since *time.Time `json:"since,omitempty" url:"since,omitempty"`
+	// Only the deliveries made before this instant, in UTC (ISO 8601).
+	Until *time.Time `json:"until,omitempty" url:"until,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2169,14 +2304,14 @@ func (w *WebhookRedeliveryOfFailed) GetEventType() *SubscribableWebhookEventType
 	return w.EventType
 }
 
-func (w *WebhookRedeliveryOfFailed) GetSince() *string {
+func (w *WebhookRedeliveryOfFailed) GetSince() *time.Time {
 	if w == nil {
 		return nil
 	}
 	return w.Since
 }
 
-func (w *WebhookRedeliveryOfFailed) GetUntil() *string {
+func (w *WebhookRedeliveryOfFailed) GetUntil() *time.Time {
 	if w == nil {
 		return nil
 	}
@@ -2215,25 +2350,33 @@ func (w *WebhookRedeliveryOfFailed) SetEventType(eventType *SubscribableWebhookE
 
 // SetSince sets the Since field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (w *WebhookRedeliveryOfFailed) SetSince(since *string) {
+func (w *WebhookRedeliveryOfFailed) SetSince(since *time.Time) {
 	w.Since = since
 	w.require(webhookRedeliveryOfFailedFieldSince)
 }
 
 // SetUntil sets the Until field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (w *WebhookRedeliveryOfFailed) SetUntil(until *string) {
+func (w *WebhookRedeliveryOfFailed) SetUntil(until *time.Time) {
 	w.Until = until
 	w.require(webhookRedeliveryOfFailedFieldUntil)
 }
 
 func (w *WebhookRedeliveryOfFailed) UnmarshalJSON(data []byte) error {
-	type unmarshaler WebhookRedeliveryOfFailed
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed WebhookRedeliveryOfFailed
+	var unmarshaler = struct {
+		embed
+		Since *internal.DateTime `json:"since,omitempty"`
+		Until *internal.DateTime `json:"until,omitempty"`
+	}{
+		embed: embed(*w),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*w = WebhookRedeliveryOfFailed(value)
+	*w = WebhookRedeliveryOfFailed(unmarshaler.embed)
+	w.Since = unmarshaler.Since.TimePtr()
+	w.Until = unmarshaler.Until.TimePtr()
 	extraProperties, err := internal.ExtractExtraProperties(data, *w)
 	if err != nil {
 		return err
@@ -2247,8 +2390,12 @@ func (w *WebhookRedeliveryOfFailed) MarshalJSON() ([]byte, error) {
 	type embed WebhookRedeliveryOfFailed
 	var marshaler = struct {
 		embed
+		Since *internal.DateTime `json:"since,omitempty"`
+		Until *internal.DateTime `json:"until,omitempty"`
 	}{
 		embed: embed(*w),
+		Since: internal.NewOptionalDateTime(w.Since),
+		Until: internal.NewOptionalDateTime(w.Until),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, w.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -2269,6 +2416,7 @@ func (w *WebhookRedeliveryOfFailed) String() string {
 	return fmt.Sprintf("%#v", w)
 }
 
+// Which deliveries to send again: these (`deliveryIds`), or an endpoint's failed deliveries made in a time range, of a type.
 type WebhookRedeliveryRequest struct {
 	WebhookRedeliveryByIDs    *WebhookRedeliveryByIDs
 	WebhookRedeliveryOfFailed *WebhookRedeliveryOfFailed
@@ -2363,6 +2511,7 @@ func (w *WebhookRedeliveryRequest) Accept(visitor WebhookRedeliveryRequestVisito
 	return fmt.Errorf("type %T does not include a non-empty union type", w)
 }
 
+// Why a delivery asked for was not sent again. `alreadySent`: its event was sent again already, and that delivery is pending or went through, so calling again sends nothing twice; `endpointDisabled`: its endpoint is off; `notFound`: it is not one of the workspace's.
 type WebhookRedeliverySkip string
 
 const (
@@ -2393,9 +2542,12 @@ var (
 	webhookRedeliverySkippedFieldReason     = big.NewInt(1 << 1)
 )
 
+// A delivery a call did not send again, and why.
 type WebhookRedeliverySkipped struct {
-	DeliveryID string                `json:"deliveryId" url:"deliveryId"`
-	Reason     WebhookRedeliverySkip `json:"reason" url:"reason"`
+	// The id of the delivery that was not sent again.
+	DeliveryID string `json:"deliveryId" url:"deliveryId"`
+	// Why it was not sent again.
+	Reason WebhookRedeliverySkip `json:"reason" url:"reason"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2502,14 +2654,22 @@ var (
 )
 
 type WebhookEndpointChange struct {
-	EndpointID   string                         `json:"-" url:"-"`
-	ChannelIDs   []string                       `json:"channelIds,omitempty" url:"-"`
-	Description  *string                        `json:"description,omitempty" url:"-"`
-	Enabled      *bool                          `json:"enabled,omitempty" url:"-"`
-	EventTypes   []SubscribableWebhookEventType `json:"eventTypes,omitempty" url:"-"`
-	Headers      []*WebhookHeaderChange         `json:"headers,omitempty" url:"-"`
-	URL          *string                        `json:"url,omitempty" url:"-"`
-	WorkspaceIDs []string                       `json:"workspaceIds,omitempty" url:"-"`
+	// The endpoint's id, as `webhooks.list` answers it.
+	EndpointID string `json:"-" url:"-"`
+	// The ids of the channels the endpoint hears about, 50 at most. Empty for every channel again.
+	ChannelIDs []string `json:"channelIds,omitempty" url:"-"`
+	// What the endpoint is for, 200 characters at most.
+	Description *string `json:"description,omitempty" url:"-"`
+	// Whether the endpoint is on. Turned off, it is sent nothing and its pending deliveries fail; turned back on, it forgets the failures that turned it off.
+	Enabled *bool `json:"enabled,omitempty" url:"-"`
+	// The events the endpoint subscribes to: one at least.
+	EventTypes []SubscribableWebhookEventType `json:"eventTypes,omitempty" url:"-"`
+	// The whole list of headers, 5 at most, in place of those the endpoint had: `[]` removes them, and leaving it out keeps them.
+	Headers []*WebhookHeaderChange `json:"headers,omitempty" url:"-"`
+	// The HTTPS address Peal sends the events to, 2048 characters at most: on the default port, on a public host, without credentials. Peal follows no redirect from it. On another origin, on an endpoint with headers, `headers` must come with it, each with its `value`, or `[]`.
+	URL *string `json:"url,omitempty" url:"-"`
+	// The ids of the workspaces the endpoint hears, 200 at most. Empty for every one again. Only for an endpoint of the `partner` scope (422 `WebhookFilterRefused` on any other).
+	WorkspaceIDs []string `json:"workspaceIds,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`

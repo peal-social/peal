@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// Another workspace of the same billing account.
+/// </summary>
 [Serializable]
 public record AccountWorkspace : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record AccountWorkspace : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The workspace's name.
+    /// </summary>
     [JsonPropertyName("name")]
     public required string Name { get; set; }
 
+    /// <summary>
+    /// The workspace's id.
+    /// </summary>
     [JsonPropertyName("workspaceId")]
     public required string WorkspaceId { get; set; }
 

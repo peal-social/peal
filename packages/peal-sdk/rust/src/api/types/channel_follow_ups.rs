@@ -1,12 +1,17 @@
 pub use crate::prelude::*;
 
+/// What a channel can carry of a follow-up rule, kind by kind.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct ChannelFollowUps {
+    /// The channel's id.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// Whether the rule's comment can go out on the channel, or why not.
     pub comment: FollowUpAbility,
+    /// The channel's platform.
     pub platform: Platform,
+    /// Whether the rule's repost can go out on the channel, or why not.
     pub repost: FollowUpAbility,
 }
 

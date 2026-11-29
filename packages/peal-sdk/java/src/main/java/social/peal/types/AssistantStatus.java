@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -38,7 +39,7 @@ public final class AssistantStatus {
 
     private final int remaining;
 
-    private final String resetsAt;
+    private final OffsetDateTime resetsAt;
 
     private final AssistantSlideshowsStatus slideshows;
 
@@ -60,7 +61,7 @@ public final class AssistantStatus {
             Optional<AssistantMonth> month,
             Optional<AssistantOffReason> reason,
             int remaining,
-            String resetsAt,
+            OffsetDateTime resetsAt,
             AssistantSlideshowsStatus slideshows,
             Optional<AssistantTextSource> source,
             AssistantTranscriptionsStatus transcriptions,
@@ -83,26 +84,41 @@ public final class AssistantStatus {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether the assistant writes for the workspace: it brought its own text provider, or the server has a language model. Clients hide the assistant otherwise.
+     */
     @JsonProperty("available")
     public boolean getAvailable() {
         return available;
     }
 
+    /**
+     * @return How many requests of the server's model the workspace may send each UTC day. It bounds nothing while <code>source</code> is <code>workspace</code>. With <code>month</code>, the month's most.
+     */
     @JsonProperty("dailyLimit")
     public int getDailyLimit() {
         return dailyLimit;
     }
 
+    /**
+     * @return Whether the assistant makes images, and on what terms.
+     */
     @JsonProperty("images")
     public AssistantImagesStatus getImages() {
         return images;
     }
 
+    /**
+     * @return The longest text the assistant takes, in UTF-16 code units.
+     */
     @JsonProperty("maxTextLength")
     public int getMaxTextLength() {
         return maxTextLength;
     }
 
+    /**
+     * @return On a server that bills, the month of the server's requests; <code>dailyLimit</code>, <code>remaining</code> and <code>resetsAt</code> then tell the month. Null elsewhere, and while <code>source</code> is <code>workspace</code>.
+     */
     @JsonIgnore
     public Optional<AssistantMonth> getMonth() {
         if (month == null) {
@@ -111,6 +127,9 @@ public final class AssistantStatus {
         return month;
     }
 
+    /**
+     * @return Why the assistant is off when the server could write, or null.
+     */
     @JsonIgnore
     public Optional<AssistantOffReason> getReason() {
         if (reason == null) {
@@ -119,21 +138,33 @@ public final class AssistantStatus {
         return reason;
     }
 
+    /**
+     * @return How many requests of the server's model are left today, or this month with <code>month</code>.
+     */
     @JsonProperty("remaining")
     public int getRemaining() {
         return remaining;
     }
 
+    /**
+     * @return When the count starts again, in UTC (ISO 8601): midnight UTC, or the first of next month with <code>month</code>.
+     */
     @JsonProperty("resetsAt")
-    public String getResetsAt() {
+    public OffsetDateTime getResetsAt() {
         return resetsAt;
     }
 
+    /**
+     * @return Whether the workspace composes slide videos, and how many are left today.
+     */
     @JsonProperty("slideshows")
     public AssistantSlideshowsStatus getSlideshows() {
         return slideshows;
     }
 
+    /**
+     * @return Who writes the workspace's text, or null when nobody does (<code>available</code> false).
+     */
     @JsonIgnore
     public Optional<AssistantTextSource> getSource() {
         if (source == null) {
@@ -142,16 +173,25 @@ public final class AssistantStatus {
         return source;
     }
 
+    /**
+     * @return Whether the workspace transcribes its audio and videos, and how many are left today.
+     */
     @JsonProperty("transcriptions")
     public AssistantTranscriptionsStatus getTranscriptions() {
         return transcriptions;
     }
 
+    /**
+     * @return Whether the workspace makes videos, and how many are left today.
+     */
     @JsonProperty("videos")
     public AssistantVideosStatus getVideos() {
         return videos;
     }
 
+    /**
+     * @return Whether the workspace makes voice-overs, and how many are left today.
+     */
     @JsonProperty("voiceovers")
     public AssistantVoiceoversStatus getVoiceovers() {
         return voiceovers;
@@ -230,44 +270,74 @@ public final class AssistantStatus {
     }
 
     public interface AvailableStage {
+        /**
+         * <p>Whether the assistant writes for the workspace: it brought its own text provider, or the server has a language model. Clients hide the assistant otherwise.</p>
+         */
         DailyLimitStage available(boolean available);
 
         Builder from(AssistantStatus other);
     }
 
     public interface DailyLimitStage {
+        /**
+         * <p>How many requests of the server's model the workspace may send each UTC day. It bounds nothing while <code>source</code> is <code>workspace</code>. With <code>month</code>, the month's most.</p>
+         */
         ImagesStage dailyLimit(int dailyLimit);
     }
 
     public interface ImagesStage {
+        /**
+         * <p>Whether the assistant makes images, and on what terms.</p>
+         */
         MaxTextLengthStage images(@NotNull AssistantImagesStatus images);
     }
 
     public interface MaxTextLengthStage {
+        /**
+         * <p>The longest text the assistant takes, in UTF-16 code units.</p>
+         */
         RemainingStage maxTextLength(int maxTextLength);
     }
 
     public interface RemainingStage {
+        /**
+         * <p>How many requests of the server's model are left today, or this month with <code>month</code>.</p>
+         */
         ResetsAtStage remaining(int remaining);
     }
 
     public interface ResetsAtStage {
-        SlideshowsStage resetsAt(@NotNull String resetsAt);
+        /**
+         * <p>When the count starts again, in UTC (ISO 8601): midnight UTC, or the first of next month with <code>month</code>.</p>
+         */
+        SlideshowsStage resetsAt(@NotNull OffsetDateTime resetsAt);
     }
 
     public interface SlideshowsStage {
+        /**
+         * <p>Whether the workspace composes slide videos, and how many are left today.</p>
+         */
         TranscriptionsStage slideshows(@NotNull AssistantSlideshowsStatus slideshows);
     }
 
     public interface TranscriptionsStage {
+        /**
+         * <p>Whether the workspace transcribes its audio and videos, and how many are left today.</p>
+         */
         VideosStage transcriptions(@NotNull AssistantTranscriptionsStatus transcriptions);
     }
 
     public interface VideosStage {
+        /**
+         * <p>Whether the workspace makes videos, and how many are left today.</p>
+         */
         VoiceoversStage videos(@NotNull AssistantVideosStatus videos);
     }
 
     public interface VoiceoversStage {
+        /**
+         * <p>Whether the workspace makes voice-overs, and how many are left today.</p>
+         */
         _FinalStage voiceovers(@NotNull AssistantVoiceoversStatus voiceovers);
     }
 
@@ -278,18 +348,27 @@ public final class AssistantStatus {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>On a server that bills, the month of the server's requests; <code>dailyLimit</code>, <code>remaining</code> and <code>resetsAt</code> then tell the month. Null elsewhere, and while <code>source</code> is <code>workspace</code>.</p>
+         */
         _FinalStage month(Optional<AssistantMonth> month);
 
         _FinalStage month(AssistantMonth month);
 
         _FinalStage month(Nullable<AssistantMonth> month);
 
+        /**
+         * <p>Why the assistant is off when the server could write, or null.</p>
+         */
         _FinalStage reason(Optional<AssistantOffReason> reason);
 
         _FinalStage reason(AssistantOffReason reason);
 
         _FinalStage reason(Nullable<AssistantOffReason> reason);
 
+        /**
+         * <p>Who writes the workspace's text, or null when nobody does (<code>available</code> false).</p>
+         */
         _FinalStage source(Optional<AssistantTextSource> source);
 
         _FinalStage source(AssistantTextSource source);
@@ -320,7 +399,7 @@ public final class AssistantStatus {
 
         private int remaining;
 
-        private String resetsAt;
+        private OffsetDateTime resetsAt;
 
         private AssistantSlideshowsStatus slideshows;
 
@@ -358,6 +437,10 @@ public final class AssistantStatus {
             return this;
         }
 
+        /**
+         * <p>Whether the assistant writes for the workspace: it brought its own text provider, or the server has a language model. Clients hide the assistant otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("available")
         public DailyLimitStage available(boolean available) {
@@ -365,6 +448,10 @@ public final class AssistantStatus {
             return this;
         }
 
+        /**
+         * <p>How many requests of the server's model the workspace may send each UTC day. It bounds nothing while <code>source</code> is <code>workspace</code>. With <code>month</code>, the month's most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("dailyLimit")
         public ImagesStage dailyLimit(int dailyLimit) {
@@ -372,6 +459,10 @@ public final class AssistantStatus {
             return this;
         }
 
+        /**
+         * <p>Whether the assistant makes images, and on what terms.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("images")
         public MaxTextLengthStage images(@NotNull AssistantImagesStatus images) {
@@ -379,6 +470,10 @@ public final class AssistantStatus {
             return this;
         }
 
+        /**
+         * <p>The longest text the assistant takes, in UTF-16 code units.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maxTextLength")
         public RemainingStage maxTextLength(int maxTextLength) {
@@ -386,6 +481,10 @@ public final class AssistantStatus {
             return this;
         }
 
+        /**
+         * <p>How many requests of the server's model are left today, or this month with <code>month</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("remaining")
         public ResetsAtStage remaining(int remaining) {
@@ -393,13 +492,21 @@ public final class AssistantStatus {
             return this;
         }
 
+        /**
+         * <p>When the count starts again, in UTC (ISO 8601): midnight UTC, or the first of next month with <code>month</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("resetsAt")
-        public SlideshowsStage resetsAt(@NotNull String resetsAt) {
+        public SlideshowsStage resetsAt(@NotNull OffsetDateTime resetsAt) {
             this.resetsAt = Objects.requireNonNull(resetsAt, "resetsAt must not be null");
             return this;
         }
 
+        /**
+         * <p>Whether the workspace composes slide videos, and how many are left today.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("slideshows")
         public TranscriptionsStage slideshows(@NotNull AssistantSlideshowsStatus slideshows) {
@@ -407,6 +514,10 @@ public final class AssistantStatus {
             return this;
         }
 
+        /**
+         * <p>Whether the workspace transcribes its audio and videos, and how many are left today.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("transcriptions")
         public VideosStage transcriptions(@NotNull AssistantTranscriptionsStatus transcriptions) {
@@ -414,6 +525,10 @@ public final class AssistantStatus {
             return this;
         }
 
+        /**
+         * <p>Whether the workspace makes videos, and how many are left today.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("videos")
         public VoiceoversStage videos(@NotNull AssistantVideosStatus videos) {
@@ -421,6 +536,10 @@ public final class AssistantStatus {
             return this;
         }
 
+        /**
+         * <p>Whether the workspace makes voice-overs, and how many are left today.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("voiceovers")
         public _FinalStage voiceovers(@NotNull AssistantVoiceoversStatus voiceovers) {
@@ -428,6 +547,10 @@ public final class AssistantStatus {
             return this;
         }
 
+        /**
+         * <p>Who writes the workspace's text, or null when nobody does (<code>available</code> false).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage source(Nullable<AssistantTextSource> source) {
             if (source.isNull()) {
@@ -440,12 +563,19 @@ public final class AssistantStatus {
             return this;
         }
 
+        /**
+         * <p>Who writes the workspace's text, or null when nobody does (<code>available</code> false).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage source(AssistantTextSource source) {
             this.source = Optional.ofNullable(source);
             return this;
         }
 
+        /**
+         * <p>Who writes the workspace's text, or null when nobody does (<code>available</code> false).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "source", nulls = Nulls.SKIP)
         public _FinalStage source(Optional<AssistantTextSource> source) {
@@ -453,6 +583,10 @@ public final class AssistantStatus {
             return this;
         }
 
+        /**
+         * <p>Why the assistant is off when the server could write, or null.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reason(Nullable<AssistantOffReason> reason) {
             if (reason.isNull()) {
@@ -465,12 +599,19 @@ public final class AssistantStatus {
             return this;
         }
 
+        /**
+         * <p>Why the assistant is off when the server could write, or null.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reason(AssistantOffReason reason) {
             this.reason = Optional.ofNullable(reason);
             return this;
         }
 
+        /**
+         * <p>Why the assistant is off when the server could write, or null.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "reason", nulls = Nulls.SKIP)
         public _FinalStage reason(Optional<AssistantOffReason> reason) {
@@ -478,6 +619,10 @@ public final class AssistantStatus {
             return this;
         }
 
+        /**
+         * <p>On a server that bills, the month of the server's requests; <code>dailyLimit</code>, <code>remaining</code> and <code>resetsAt</code> then tell the month. Null elsewhere, and while <code>source</code> is <code>workspace</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage month(Nullable<AssistantMonth> month) {
             if (month.isNull()) {
@@ -490,12 +635,19 @@ public final class AssistantStatus {
             return this;
         }
 
+        /**
+         * <p>On a server that bills, the month of the server's requests; <code>dailyLimit</code>, <code>remaining</code> and <code>resetsAt</code> then tell the month. Null elsewhere, and while <code>source</code> is <code>workspace</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage month(AssistantMonth month) {
             this.month = Optional.ofNullable(month);
             return this;
         }
 
+        /**
+         * <p>On a server that bills, the month of the server's requests; <code>dailyLimit</code>, <code>remaining</code> and <code>resetsAt</code> then tell the month. Null elsewhere, and while <code>source</code> is <code>workspace</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "month", nulls = Nulls.SKIP)
         public _FinalStage month(Optional<AssistantMonth> month) {

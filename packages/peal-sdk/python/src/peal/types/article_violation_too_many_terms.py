@@ -8,8 +8,15 @@ from .article_violation_too_many_terms_field import ArticleViolationTooManyTerms
 
 
 class ArticleViolationTooManyTerms(UniversalBaseModel):
-    field: ArticleViolationTooManyTermsField
-    maximum: int
+    field: ArticleViolationTooManyTermsField = pydantic.Field()
+    """
+    The field at fault: `categories` or `tags`.
+    """
+
+    maximum: int = pydantic.Field()
+    """
+    The most names the site takes in that field.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

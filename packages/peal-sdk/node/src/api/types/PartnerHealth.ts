@@ -2,9 +2,16 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A page of a partner's customers, each with what needs attention.
+ */
 export interface PartnerHealth {
+    /** The partner account as a whole, on the first page only. Null on the others. */
     account: Peal.PartnerHealthAccount | null;
+    /** What to pass as `before` for the next page. Null on the last page. */
     next: string | null;
+    /** How many workspaces the partner owns. */
     total: number;
+    /** The page's workspaces, each with what needs attention. */
     workspaces: Peal.CustomerHealth[];
 }

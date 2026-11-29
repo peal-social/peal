@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ConfirmMessagesRequest {
+    /// `true` when the message is on the platform; `false` when it never went out.
     #[serde(default)]
     pub sent: bool,
 }

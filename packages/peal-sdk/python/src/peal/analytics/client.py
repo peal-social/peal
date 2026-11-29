@@ -44,10 +44,13 @@ class AnalyticsClient:
         Parameters
         ----------
         from_ : CalendarDay
+            The range's first day, YYYY-MM-DD: at most 366 days before `to`, both included.
 
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         to : CalendarDay
+            The range's last day, YYYY-MM-DD, included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -55,10 +58,12 @@ class AnalyticsClient:
         Returns
         -------
         AnalyticsSummary
-            AnalyticsSummary
+            The workspace's posts published over a range of days, in a time zone: their latest counts, in all and by channel, what they gained each day, and the five people did the most with.
 
         Examples
         --------
+        import datetime
+
         from peal import Peal
 
         client = Peal(
@@ -66,9 +71,13 @@ class AnalyticsClient:
             token="YOUR_TOKEN",
         )
         client.analytics.summary(
-            from_="from",
+            from_=datetime.date.fromisoformat(
+                "2026-11-29",
+            ),
             time_zone="timeZone",
-            to="to",
+            to=datetime.date.fromisoformat(
+                "2026-11-29",
+            ),
         )
         """
         _response = self._raw_client.summary(from_=from_, time_zone=time_zone, to=to, request_options=request_options)
@@ -90,14 +99,19 @@ class AnalyticsClient:
         Parameters
         ----------
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         days : typing.Optional[str]
+            The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
 
         from_ : typing.Optional[CalendarDay]
+            The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
 
         to : typing.Optional[CalendarDay]
+            The range's last day, YYYY-MM-DD, included.
 
         top_posts : typing.Optional[str]
+            How many posts to rank, from 0 to 25. 5 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -105,10 +119,12 @@ class AnalyticsClient:
         Returns
         -------
         AnalyticsDashboard
-            AnalyticsDashboard
+            A workspace's analytics over a range of days, in one answer: the range and the one before it, the totals and followers of each with what changed, the same by channel and by platform, each day, and the posts people did the most with.
 
         Examples
         --------
+        import datetime
+
         from peal import Peal
 
         client = Peal(
@@ -116,7 +132,13 @@ class AnalyticsClient:
             token="YOUR_TOKEN",
         )
         client.analytics.dashboard(
+            from_=datetime.date.fromisoformat(
+                "2026-11-29",
+            ),
             time_zone="timeZone",
+            to=datetime.date.fromisoformat(
+                "2026-11-29",
+            ),
         )
         """
         _response = self._raw_client.dashboard(
@@ -140,14 +162,19 @@ class AnalyticsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         days : typing.Optional[str]
+            The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
 
         from_ : typing.Optional[CalendarDay]
+            The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
 
         to : typing.Optional[CalendarDay]
+            The range's last day, YYYY-MM-DD, included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -155,10 +182,12 @@ class AnalyticsClient:
         Returns
         -------
         ChannelSeries
-            ChannelSeries
+            A channel's numbers day by day over a range.
 
         Examples
         --------
+        import datetime
+
         from peal import Peal
 
         client = Peal(
@@ -167,7 +196,13 @@ class AnalyticsClient:
         )
         client.analytics.channel(
             channel_id="channelId",
+            from_=datetime.date.fromisoformat(
+                "2026-11-29",
+            ),
             time_zone="timeZone",
+            to=datetime.date.fromisoformat(
+                "2026-11-29",
+            ),
         )
         """
         _response = self._raw_client.channel(
@@ -192,16 +227,22 @@ class AnalyticsClient:
         Parameters
         ----------
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         kind : AnalyticsExportKind
+            What the file lists: `posts`, each post published in the range on each channel with its latest counts; `accounts`, each channel's account day by day.
 
         days : typing.Optional[str]
+            The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
 
         from_ : typing.Optional[CalendarDay]
+            The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
 
         to : typing.Optional[CalendarDay]
+            The range's last day, YYYY-MM-DD, included.
 
         format : typing.Optional[AnalyticsExportFormat]
+            How the file is written: `csv` (the default), RFC 4180 with a header line first, or `json`, one JSON object a line.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration. You can pass in configuration such as `chunk_size`, and more to customize the request and response.
@@ -249,10 +290,13 @@ class AnalyticsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         days : typing.Optional[str]
+            How many days ending today to read: 30, 90 or 180. 90 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -260,7 +304,7 @@ class AnalyticsClient:
         Returns
         -------
         BestTimes
-            BestTimes
+            When one channel's posts did best over a range, by weekday and hour: a description of its past, never a prediction.
 
         Examples
         --------
@@ -287,6 +331,7 @@ class AnalyticsClient:
         Parameters
         ----------
         post_id : str
+            The post's id.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -294,7 +339,7 @@ class AnalyticsClient:
         Returns
         -------
         PostAnalytics
-            PostAnalytics
+            What analytics read of a post, channel by channel.
 
         Examples
         --------
@@ -341,10 +386,13 @@ class AsyncAnalyticsClient:
         Parameters
         ----------
         from_ : CalendarDay
+            The range's first day, YYYY-MM-DD: at most 366 days before `to`, both included.
 
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         to : CalendarDay
+            The range's last day, YYYY-MM-DD, included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -352,11 +400,12 @@ class AsyncAnalyticsClient:
         Returns
         -------
         AnalyticsSummary
-            AnalyticsSummary
+            The workspace's posts published over a range of days, in a time zone: their latest counts, in all and by channel, what they gained each day, and the five people did the most with.
 
         Examples
         --------
         import asyncio
+        import datetime
 
         from peal import AsyncPeal
 
@@ -368,9 +417,13 @@ class AsyncAnalyticsClient:
 
         async def main() -> None:
             await client.analytics.summary(
-                from_="from",
+                from_=datetime.date.fromisoformat(
+                    "2026-11-29",
+                ),
                 time_zone="timeZone",
-                to="to",
+                to=datetime.date.fromisoformat(
+                    "2026-11-29",
+                ),
             )
 
 
@@ -397,14 +450,19 @@ class AsyncAnalyticsClient:
         Parameters
         ----------
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         days : typing.Optional[str]
+            The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
 
         from_ : typing.Optional[CalendarDay]
+            The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
 
         to : typing.Optional[CalendarDay]
+            The range's last day, YYYY-MM-DD, included.
 
         top_posts : typing.Optional[str]
+            How many posts to rank, from 0 to 25. 5 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -412,11 +470,12 @@ class AsyncAnalyticsClient:
         Returns
         -------
         AnalyticsDashboard
-            AnalyticsDashboard
+            A workspace's analytics over a range of days, in one answer: the range and the one before it, the totals and followers of each with what changed, the same by channel and by platform, each day, and the posts people did the most with.
 
         Examples
         --------
         import asyncio
+        import datetime
 
         from peal import AsyncPeal
 
@@ -428,7 +487,13 @@ class AsyncAnalyticsClient:
 
         async def main() -> None:
             await client.analytics.dashboard(
+                from_=datetime.date.fromisoformat(
+                    "2026-11-29",
+                ),
                 time_zone="timeZone",
+                to=datetime.date.fromisoformat(
+                    "2026-11-29",
+                ),
             )
 
 
@@ -455,14 +520,19 @@ class AsyncAnalyticsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         days : typing.Optional[str]
+            The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
 
         from_ : typing.Optional[CalendarDay]
+            The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
 
         to : typing.Optional[CalendarDay]
+            The range's last day, YYYY-MM-DD, included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -470,11 +540,12 @@ class AsyncAnalyticsClient:
         Returns
         -------
         ChannelSeries
-            ChannelSeries
+            A channel's numbers day by day over a range.
 
         Examples
         --------
         import asyncio
+        import datetime
 
         from peal import AsyncPeal
 
@@ -487,7 +558,13 @@ class AsyncAnalyticsClient:
         async def main() -> None:
             await client.analytics.channel(
                 channel_id="channelId",
+                from_=datetime.date.fromisoformat(
+                    "2026-11-29",
+                ),
                 time_zone="timeZone",
+                to=datetime.date.fromisoformat(
+                    "2026-11-29",
+                ),
             )
 
 
@@ -515,16 +592,22 @@ class AsyncAnalyticsClient:
         Parameters
         ----------
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         kind : AnalyticsExportKind
+            What the file lists: `posts`, each post published in the range on each channel with its latest counts; `accounts`, each channel's account day by day.
 
         days : typing.Optional[str]
+            The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
 
         from_ : typing.Optional[CalendarDay]
+            The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
 
         to : typing.Optional[CalendarDay]
+            The range's last day, YYYY-MM-DD, included.
 
         format : typing.Optional[AnalyticsExportFormat]
+            How the file is written: `csv` (the default), RFC 4180 with a header line first, or `json`, one JSON object a line.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration. You can pass in configuration such as `chunk_size`, and more to customize the request and response.
@@ -581,10 +664,13 @@ class AsyncAnalyticsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         days : typing.Optional[str]
+            How many days ending today to read: 30, 90 or 180. 90 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -592,7 +678,7 @@ class AsyncAnalyticsClient:
         Returns
         -------
         BestTimes
-            BestTimes
+            When one channel's posts did best over a range, by weekday and hour: a description of its past, never a prediction.
 
         Examples
         --------
@@ -627,6 +713,7 @@ class AsyncAnalyticsClient:
         Parameters
         ----------
         post_id : str
+            The post's id.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -634,7 +721,7 @@ class AsyncAnalyticsClient:
         Returns
         -------
         PostAnalytics
-            PostAnalytics
+            What analytics read of a post, channel by channel.
 
         Examples
         --------

@@ -2,12 +2,22 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What an article says, and how it lands on the site.
+ */
 export interface ArticleInput {
+    /** The article's body. */
     body: Peal.ArticleBody;
+    /** The categories' names, as the site shows them: 20 at most, of 200 characters each. The site finds each whatever its case, or makes it (a category, when the account may manage them). */
     categories?: string[] | undefined;
+    /** The id of an image of the workspace's library, the post's featured image on the site. Null or left out, none. */
     coverMediaId?: (string | null) | undefined;
+    /** A short summary the site shows with the post, as plain text, 1000 characters at most. Null or left out, none. */
     excerpt?: (string | null) | undefined;
+    /** What the site makes of the article when Peal sends it. `publish` when left out. */
     siteStatus?: Peal.ArticleSiteStatus | undefined;
+    /** The tags' names, as the site shows them: 20 at most, of 200 characters each, within what the site takes. The site finds each whatever its case, or makes it. */
     tags?: string[] | undefined;
+    /** The article's title, as plain text, 500 characters at most, or fewer when the site takes fewer. It may be blank while a draft. */
     title: string;
 }

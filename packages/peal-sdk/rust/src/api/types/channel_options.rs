@@ -1,10 +1,13 @@
 pub use crate::prelude::*;
 
+/// The options a post is given on one of its channels.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ChannelOptions {
+    /// The channel's id, as `channels.list` answers it.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// The options, of the channel's own platform.
     pub options: TargetOptions,
 }
 

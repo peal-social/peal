@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A day (UTC) of a partner's usage, across the workspaces it holds.
     class PartnerUsageReportDay < Internal::Types::Model
       field :by_platform, -> { Internal::Types::Array[Peal::Types::PlatformPosts] }, optional: false, nullable: false, api_name: "byPlatform"
 

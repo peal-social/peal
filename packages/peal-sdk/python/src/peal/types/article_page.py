@@ -10,10 +10,25 @@ from .article import Article
 
 
 class ArticlePage(UniversalBaseModel):
-    items: typing.List[Article]
+    """
+    A page of the workspace's articles, newest first.
+    """
+
+    items: typing.List[Article] = pydantic.Field()
+    """
+    The page's articles, newest first.
+    """
+
     next_cursor: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="nextCursor"), pydantic.Field(alias="nextCursor")
+        typing.Optional[str],
+        FieldMetadata(alias="nextCursor"),
+        pydantic.Field(
+            alias="nextCursor", description="The cursor of the next page, to pass as `cursor`. Null on the last page."
+        ),
     ] = None
+    """
+    The cursor of the next page, to pass as `cursor`. Null on the last page.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

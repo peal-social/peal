@@ -62,46 +62,73 @@ public final class RateCard {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return API requests a minute, per key and per application. With a payment method, the server's setting decides.
+     */
     @JsonProperty("apiRequestsPerMinute")
     public RateCardApiRequestsPerMinute getApiRequestsPerMinute() {
         return apiRequestsPerMinute;
     }
 
+    /**
+     * @return How the writing assistant's prices are made: its cost, plus a margin.
+     */
     @JsonProperty("assistant")
     public RateCardAssistant getAssistant() {
         return assistant;
     }
 
+    /**
+     * @return An account-day costs this fraction of an account's monthly rate.
+     */
     @JsonProperty("daysPerMonth")
     public int getDaysPerMonth() {
         return daysPerMonth;
     }
 
+    /**
+     * @return The VAT rate, in percent, of the amount pages show beside the price: France's.
+     */
     @JsonProperty("displayVatRate")
     public int getDisplayVatRate() {
         return displayVatRate;
     }
 
+    /**
+     * @return Each meter's allowances and ceiling.
+     */
     @JsonProperty("meters")
     public RateCardMeters getMeters() {
         return meters;
     }
 
+    /**
+     * @return The prices, by currency: US dollars only.
+     */
     @JsonProperty("prices")
     public RateCardPrices getPrices() {
         return prices;
     }
 
+    /**
+     * @return Media stored across the billing account, in decimal bytes (fair use).
+     */
     @JsonProperty("storage")
     public RateCardStorage getStorage() {
         return storage;
     }
 
+    /**
+     * @return The most accounts a billing account connects until it paid an invoice.
+     */
     @JsonProperty("unverifiedCeiling")
     public int getUnverifiedCeiling() {
         return unverifiedCeiling;
     }
 
+    /**
+     * @return X's API, which X bills per call and Peal passes through at X's rates.
+     */
     @JsonProperty("x")
     public RateCardX getX() {
         return x;
@@ -154,40 +181,67 @@ public final class RateCard {
     }
 
     public interface ApiRequestsPerMinuteStage {
+        /**
+         * <p>API requests a minute, per key and per application. With a payment method, the server's setting decides.</p>
+         */
         AssistantStage apiRequestsPerMinute(@NotNull RateCardApiRequestsPerMinute apiRequestsPerMinute);
 
         Builder from(RateCard other);
     }
 
     public interface AssistantStage {
+        /**
+         * <p>How the writing assistant's prices are made: its cost, plus a margin.</p>
+         */
         DaysPerMonthStage assistant(@NotNull RateCardAssistant assistant);
     }
 
     public interface DaysPerMonthStage {
+        /**
+         * <p>An account-day costs this fraction of an account's monthly rate.</p>
+         */
         DisplayVatRateStage daysPerMonth(int daysPerMonth);
     }
 
     public interface DisplayVatRateStage {
+        /**
+         * <p>The VAT rate, in percent, of the amount pages show beside the price: France's.</p>
+         */
         MetersStage displayVatRate(int displayVatRate);
     }
 
     public interface MetersStage {
+        /**
+         * <p>Each meter's allowances and ceiling.</p>
+         */
         PricesStage meters(@NotNull RateCardMeters meters);
     }
 
     public interface PricesStage {
+        /**
+         * <p>The prices, by currency: US dollars only.</p>
+         */
         StorageStage prices(@NotNull RateCardPrices prices);
     }
 
     public interface StorageStage {
+        /**
+         * <p>Media stored across the billing account, in decimal bytes (fair use).</p>
+         */
         UnverifiedCeilingStage storage(@NotNull RateCardStorage storage);
     }
 
     public interface UnverifiedCeilingStage {
+        /**
+         * <p>The most accounts a billing account connects until it paid an invoice.</p>
+         */
         XStage unverifiedCeiling(int unverifiedCeiling);
     }
 
     public interface XStage {
+        /**
+         * <p>X's API, which X bills per call and Peal passes through at X's rates.</p>
+         */
         _FinalStage x(@NotNull RateCardX x);
     }
 
@@ -247,6 +301,10 @@ public final class RateCard {
             return this;
         }
 
+        /**
+         * <p>API requests a minute, per key and per application. With a payment method, the server's setting decides.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("apiRequestsPerMinute")
         public AssistantStage apiRequestsPerMinute(@NotNull RateCardApiRequestsPerMinute apiRequestsPerMinute) {
@@ -255,6 +313,10 @@ public final class RateCard {
             return this;
         }
 
+        /**
+         * <p>How the writing assistant's prices are made: its cost, plus a margin.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("assistant")
         public DaysPerMonthStage assistant(@NotNull RateCardAssistant assistant) {
@@ -262,6 +324,10 @@ public final class RateCard {
             return this;
         }
 
+        /**
+         * <p>An account-day costs this fraction of an account's monthly rate.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("daysPerMonth")
         public DisplayVatRateStage daysPerMonth(int daysPerMonth) {
@@ -269,6 +335,10 @@ public final class RateCard {
             return this;
         }
 
+        /**
+         * <p>The VAT rate, in percent, of the amount pages show beside the price: France's.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("displayVatRate")
         public MetersStage displayVatRate(int displayVatRate) {
@@ -276,6 +346,10 @@ public final class RateCard {
             return this;
         }
 
+        /**
+         * <p>Each meter's allowances and ceiling.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("meters")
         public PricesStage meters(@NotNull RateCardMeters meters) {
@@ -283,6 +357,10 @@ public final class RateCard {
             return this;
         }
 
+        /**
+         * <p>The prices, by currency: US dollars only.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("prices")
         public StorageStage prices(@NotNull RateCardPrices prices) {
@@ -290,6 +368,10 @@ public final class RateCard {
             return this;
         }
 
+        /**
+         * <p>Media stored across the billing account, in decimal bytes (fair use).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("storage")
         public UnverifiedCeilingStage storage(@NotNull RateCardStorage storage) {
@@ -297,6 +379,10 @@ public final class RateCard {
             return this;
         }
 
+        /**
+         * <p>The most accounts a billing account connects until it paid an invoice.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("unverifiedCeiling")
         public XStage unverifiedCeiling(int unverifiedCeiling) {
@@ -304,6 +390,10 @@ public final class RateCard {
             return this;
         }
 
+        /**
+         * <p>X's API, which X bills per call and Peal passes through at X's rates.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("x")
         public _FinalStage x(@NotNull RateCardX x) {

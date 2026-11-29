@@ -384,7 +384,15 @@ public partial class LookupsClient : ILookupsClient
     /// Runs one of the channel's lookups: asks the platform now, with the channel's token, and answers a page of items tagged by the lookup's name. It changes nothing, on Peal or on the platform. A paged lookup names the next page in `nextCursor`, to send back as `cursor`. A name the channel's platform does not have is LookupNotFound; an input the lookup does not take, LookupInputInvalid; a channel turned off or to reconnect, ChannelCannotPost; a platform that did not answer, PlatformUnreachable, and one that asked to slow down, PlatformRateLimited. Needs channel:read.
     /// </summary>
     /// <example><code>
-    /// await client.Channels.Lookups.RunAsync(new LookupInput { ChannelId = "channelId", Name = "name" });
+    /// await client.Channels.Lookups.RunAsync(
+    ///     new LookupInput
+    ///     {
+    ///         ChannelId = "channelId",
+    ///         Name = "name",
+    ///         Language = "en",
+    ///         RegionCode = "US",
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<LookupResult> RunAsync(
         LookupInput request,

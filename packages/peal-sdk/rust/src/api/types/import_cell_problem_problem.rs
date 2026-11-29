@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// `missing`: the row needs the cell, and it is empty. `invalid`: what it holds is not valid for its column.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ImportCellProblemProblem {

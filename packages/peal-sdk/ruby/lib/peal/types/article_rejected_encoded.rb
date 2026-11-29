@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The article was refused: `violations` lists every reason at once. Nothing was saved.
     class ArticleRejectedEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

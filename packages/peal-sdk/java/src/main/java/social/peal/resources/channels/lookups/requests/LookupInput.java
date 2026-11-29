@@ -51,31 +51,49 @@ public final class LookupInput {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the Pinterest board whose sections are listed, as <code>pinterestBoards</code> answers it: digits. <code>pinterestBoardSections</code> needs it.
+     */
     @JsonProperty("boardId")
     public Optional<String> getBoardId() {
         return boardId;
     }
 
+    /**
+     * @return The page to read, as the page before named it in <code>nextCursor</code>. 512 characters at most. Left out, the first page.
+     */
     @JsonProperty("cursor")
     public Optional<String> getCursor() {
         return cursor;
     }
 
+    /**
+     * @return The language titles come in, as a BCP 47 tag such as &quot;fr&quot; or &quot;pt-BR&quot;.
+     */
     @JsonProperty("language")
     public Optional<String> getLanguage() {
         return language;
     }
 
+    /**
+     * @return How many items a page holds, from 1 to 50. 25 when left out.
+     */
     @JsonProperty("limit")
     public Optional<Integer> getLimit() {
         return limit;
     }
 
+    /**
+     * @return A country, as two capital letters (ISO 3166-1 alpha-2). &quot;US&quot; when left out.
+     */
     @JsonProperty("regionCode")
     public Optional<String> getRegionCode() {
         return regionCode;
     }
 
+    /**
+     * @return The name in a LinkedIn page's address (linkedin.com/company/&lt;name&gt;): 1 to 100 characters, without spaces, /, ? or #.
+     */
     @JsonProperty("vanityName")
     public Optional<String> getVanityName() {
         return vanityName;
@@ -143,6 +161,9 @@ public final class LookupInput {
             return this;
         }
 
+        /**
+         * <p>The id of the Pinterest board whose sections are listed, as <code>pinterestBoards</code> answers it: digits. <code>pinterestBoardSections</code> needs it.</p>
+         */
         @JsonSetter(value = "boardId", nulls = Nulls.SKIP)
         public Builder boardId(Optional<String> boardId) {
             this.boardId = boardId;
@@ -154,6 +175,9 @@ public final class LookupInput {
             return this;
         }
 
+        /**
+         * <p>The page to read, as the page before named it in <code>nextCursor</code>. 512 characters at most. Left out, the first page.</p>
+         */
         @JsonSetter(value = "cursor", nulls = Nulls.SKIP)
         public Builder cursor(Optional<String> cursor) {
             this.cursor = cursor;
@@ -165,6 +189,9 @@ public final class LookupInput {
             return this;
         }
 
+        /**
+         * <p>The language titles come in, as a BCP 47 tag such as &quot;fr&quot; or &quot;pt-BR&quot;.</p>
+         */
         @JsonSetter(value = "language", nulls = Nulls.SKIP)
         public Builder language(Optional<String> language) {
             this.language = language;
@@ -176,6 +203,9 @@ public final class LookupInput {
             return this;
         }
 
+        /**
+         * <p>How many items a page holds, from 1 to 50. 25 when left out.</p>
+         */
         @JsonSetter(value = "limit", nulls = Nulls.SKIP)
         public Builder limit(Optional<Integer> limit) {
             this.limit = limit;
@@ -187,6 +217,9 @@ public final class LookupInput {
             return this;
         }
 
+        /**
+         * <p>A country, as two capital letters (ISO 3166-1 alpha-2). &quot;US&quot; when left out.</p>
+         */
         @JsonSetter(value = "regionCode", nulls = Nulls.SKIP)
         public Builder regionCode(Optional<String> regionCode) {
             this.regionCode = regionCode;
@@ -198,6 +231,9 @@ public final class LookupInput {
             return this;
         }
 
+        /**
+         * <p>The name in a LinkedIn page's address (linkedin.com/company/&lt;name&gt;): 1 to 100 characters, without spaces, /, ? or #.</p>
+         */
         @JsonSetter(value = "vanityName", nulls = Nulls.SKIP)
         public Builder vanityName(Optional<String> vanityName) {
             this.vanityName = vanityName;

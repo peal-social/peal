@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # When one channel's posts did best over a range, by weekday and hour: a description of its past, never a
+    # prediction.
     class BestTimes < Internal::Types::Model
       field :best, -> { Internal::Types::Array[Peal::Types::BestTimesHour] }, optional: false, nullable: false
 

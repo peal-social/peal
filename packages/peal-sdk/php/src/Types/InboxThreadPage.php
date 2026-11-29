@@ -6,16 +6,19 @@ use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 use Peal\Core\Types\ArrayType;
 
+/**
+ * A page of the inbox's threads.
+ */
 class InboxThreadPage extends JsonSerializableType
 {
     /**
-     * @var array<InboxThread> $items
+     * @var array<InboxThread> $items The threads on this page.
      */
     #[JsonProperty('items'), ArrayType([InboxThread::class])]
     public array $items;
 
     /**
-     * @var ?string $nextCursor
+     * @var ?string $nextCursor Pass it as `cursor` for the next page. Null on the last one.
      */
     #[JsonProperty('nextCursor')]
     public ?string $nextCursor;

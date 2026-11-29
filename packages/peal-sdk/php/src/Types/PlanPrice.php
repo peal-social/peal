@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * A paid plan's prices, in cents of `Billing.currency`, excluding VAT.
+ */
 class PlanPrice extends JsonSerializableType
 {
     /**
-     * @var int $month
+     * @var int $month The price of a month.
      */
     #[JsonProperty('month')]
     public int $month;
 
     /**
-     * @var int $year
+     * @var int $year The price of a year.
      */
     #[JsonProperty('year')]
     public int $year;

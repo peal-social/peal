@@ -35,16 +35,25 @@ public final class RateCardX {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What a billing account spends on X a month unless it changes it, in cents.
+     */
     @JsonProperty("defaultCeiling")
     public int getDefaultCeiling() {
         return defaultCeiling;
     }
 
+    /**
+     * @return X's published pay-per-use rates, in thousandths of a dollar.
+     */
     @JsonProperty("rates")
     public RateCardXRates getRates() {
         return rates;
     }
 
+    /**
+     * @return The UTC day the rates were read on X's developer pricing page, which carries no date of its own, as <code>2026-11-20</code>.
+     */
     @JsonProperty("ratesReadOn")
     public String getRatesReadOn() {
         return ratesReadOn;
@@ -82,16 +91,25 @@ public final class RateCardX {
     }
 
     public interface DefaultCeilingStage {
+        /**
+         * <p>What a billing account spends on X a month unless it changes it, in cents.</p>
+         */
         RatesStage defaultCeiling(int defaultCeiling);
 
         Builder from(RateCardX other);
     }
 
     public interface RatesStage {
+        /**
+         * <p>X's published pay-per-use rates, in thousandths of a dollar.</p>
+         */
         RatesReadOnStage rates(@NotNull RateCardXRates rates);
     }
 
     public interface RatesReadOnStage {
+        /**
+         * <p>The UTC day the rates were read on X's developer pricing page, which carries no date of its own, as <code>2026-11-20</code>.</p>
+         */
         _FinalStage ratesReadOn(@NotNull String ratesReadOn);
     }
 
@@ -123,6 +141,10 @@ public final class RateCardX {
             return this;
         }
 
+        /**
+         * <p>What a billing account spends on X a month unless it changes it, in cents.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("defaultCeiling")
         public RatesStage defaultCeiling(int defaultCeiling) {
@@ -130,6 +152,10 @@ public final class RateCardX {
             return this;
         }
 
+        /**
+         * <p>X's published pay-per-use rates, in thousandths of a dollar.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("rates")
         public RatesReadOnStage rates(@NotNull RateCardXRates rates) {
@@ -137,6 +163,10 @@ public final class RateCardX {
             return this;
         }
 
+        /**
+         * <p>The UTC day the rates were read on X's developer pricing page, which carries no date of its own, as <code>2026-11-20</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("ratesReadOn")
         public _FinalStage ratesReadOn(@NotNull String ratesReadOn) {

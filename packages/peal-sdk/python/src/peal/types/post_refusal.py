@@ -19,6 +19,10 @@ from .queue_no_room import QueueNoRoom
 
 
 class PostRefusal_PostContentInvalid(UniversalBaseModel):
+    """
+    Why one post of several was not made: the error `posts.create` would have answered for it alone, with the same fields. `Forbidden` is a post that needs a permission the others do not, such as media:read for one that shows media.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["PostContentInvalid"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "PostContentInvalid"
@@ -40,6 +44,10 @@ class PostRefusal_PostContentInvalid(UniversalBaseModel):
 
 
 class PostRefusal_UnknownChannels(UniversalBaseModel):
+    """
+    Why one post of several was not made: the error `posts.create` would have answered for it alone, with the same fields. `Forbidden` is a post that needs a permission the others do not, such as media:read for one that shows media.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["UnknownChannels"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "UnknownChannels"
@@ -63,6 +71,10 @@ class PostRefusal_UnknownChannels(UniversalBaseModel):
 
 
 class PostRefusal_UnknownMedia(UniversalBaseModel):
+    """
+    Why one post of several was not made: the error `posts.create` would have answered for it alone, with the same fields. `Forbidden` is a post that needs a permission the others do not, such as media:read for one that shows media.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["UnknownMedia"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "UnknownMedia"
@@ -86,6 +98,10 @@ class PostRefusal_UnknownMedia(UniversalBaseModel):
 
 
 class PostRefusal_ScheduleInPast(UniversalBaseModel):
+    """
+    Why one post of several was not made: the error `posts.create` would have answered for it alone, with the same fields. `Forbidden` is a post that needs a permission the others do not, such as media:read for one that shows media.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["ScheduleInPast"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "ScheduleInPast"
@@ -106,6 +122,10 @@ class PostRefusal_ScheduleInPast(UniversalBaseModel):
 
 
 class PostRefusal_InvalidTimeZone(UniversalBaseModel):
+    """
+    Why one post of several was not made: the error `posts.create` would have answered for it alone, with the same fields. `Forbidden` is a post that needs a permission the others do not, such as media:read for one that shows media.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["InvalidTimeZone"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "InvalidTimeZone"
@@ -127,6 +147,10 @@ class PostRefusal_InvalidTimeZone(UniversalBaseModel):
 
 
 class PostRefusal_PlanLimitReached(UniversalBaseModel):
+    """
+    Why one post of several was not made: the error `posts.create` would have answered for it alone, with the same fields. `Forbidden` is a post that needs a permission the others do not, such as media:read for one that shows media.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["PlanLimitReached"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "PlanLimitReached"
@@ -155,6 +179,10 @@ class PostRefusal_PlanLimitReached(UniversalBaseModel):
 
 
 class PostRefusal_IdempotencyKeyReused(UniversalBaseModel):
+    """
+    Why one post of several was not made: the error `posts.create` would have answered for it alone, with the same fields. `Forbidden` is a post that needs a permission the others do not, such as media:read for one that shows media.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["IdempotencyKeyReused"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "IdempotencyKeyReused"
@@ -175,6 +203,10 @@ class PostRefusal_IdempotencyKeyReused(UniversalBaseModel):
 
 
 class PostRefusal_PostNotFound(UniversalBaseModel):
+    """
+    Why one post of several was not made: the error `posts.create` would have answered for it alone, with the same fields. `Forbidden` is a post that needs a permission the others do not, such as media:read for one that shows media.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["PostNotFound"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "PostNotFound"
@@ -195,6 +227,10 @@ class PostRefusal_PostNotFound(UniversalBaseModel):
 
 
 class PostRefusal_DuplicatePost(UniversalBaseModel):
+    """
+    Why one post of several was not made: the error `posts.create` would have answered for it alone, with the same fields. `Forbidden` is a post that needs a permission the others do not, such as media:read for one that shows media.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["DuplicatePost"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "DuplicatePost"
@@ -216,6 +252,10 @@ class PostRefusal_DuplicatePost(UniversalBaseModel):
 
 
 class PostRefusal_Forbidden(UniversalBaseModel):
+    """
+    Why one post of several was not made: the error `posts.create` would have answered for it alone, with the same fields. `Forbidden` is a post that needs a permission the others do not, such as media:read for one that shows media.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["Forbidden"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "Forbidden"
@@ -239,6 +279,10 @@ class PostRefusal_Forbidden(UniversalBaseModel):
 
 
 class PostRefusal_UnknownTags(UniversalBaseModel):
+    """
+    Why one post of several was not made: the error `posts.create` would have answered for it alone, with the same fields. `Forbidden` is a post that needs a permission the others do not, such as media:read for one that shows media.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["UnknownTags"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "UnknownTags"
@@ -262,6 +306,10 @@ class PostRefusal_UnknownTags(UniversalBaseModel):
 
 
 class PostRefusal_ChannelSetNotFound(UniversalBaseModel):
+    """
+    Why one post of several was not made: the error `posts.create` would have answered for it alone, with the same fields. `Forbidden` is a post that needs a permission the others do not, such as media:read for one that shows media.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["ChannelSetNotFound"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "ChannelSetNotFound"
@@ -282,6 +330,10 @@ class PostRefusal_ChannelSetNotFound(UniversalBaseModel):
 
 
 class PostRefusal_SignatureNotFound(UniversalBaseModel):
+    """
+    Why one post of several was not made: the error `posts.create` would have answered for it alone, with the same fields. `Forbidden` is a post that needs a permission the others do not, such as media:read for one that shows media.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["SignatureNotFound"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "SignatureNotFound"
@@ -302,6 +354,10 @@ class PostRefusal_SignatureNotFound(UniversalBaseModel):
 
 
 class PostRefusal_QueueNotFound(UniversalBaseModel):
+    """
+    Why one post of several was not made: the error `posts.create` would have answered for it alone, with the same fields. `Forbidden` is a post that needs a permission the others do not, such as media:read for one that shows media.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["QueueNotFound"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "QueueNotFound"
@@ -322,6 +378,10 @@ class PostRefusal_QueueNotFound(UniversalBaseModel):
 
 
 class PostRefusal_QueueHasNoRoom(UniversalBaseModel):
+    """
+    Why one post of several was not made: the error `posts.create` would have answered for it alone, with the same fields. `Forbidden` is a post that needs a permission the others do not, such as media:read for one that shows media.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["QueueHasNoRoom"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "QueueHasNoRoom"

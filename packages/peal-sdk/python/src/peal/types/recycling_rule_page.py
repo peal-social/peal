@@ -10,10 +10,23 @@ from .recycling_rule import RecyclingRule
 
 
 class RecyclingRulePage(UniversalBaseModel):
-    items: typing.List[RecyclingRule]
+    """
+    A page of the workspace's recycling rules, oldest first.
+    """
+
+    items: typing.List[RecyclingRule] = pydantic.Field()
+    """
+    The rules of this page, oldest first.
+    """
+
     next_cursor: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="nextCursor"), pydantic.Field(alias="nextCursor")
+        typing.Optional[str],
+        FieldMetadata(alias="nextCursor"),
+        pydantic.Field(alias="nextCursor", description="Pass it as `cursor` for the next page; null on the last page."),
     ] = None
+    """
+    Pass it as `cursor` for the next page; null on the last page.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -123,9 +123,27 @@ class DraftsClient
      * $client->posts->drafts->create(
      *     new PostDraft([
      *         'channelIds' => [
-     *             'channelIds',
+     *             '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
      *         ],
      *         'content' => new PostContent([
+     *             'followUps' => [
+     *                 new PostPart([
+     *                     'delaySeconds' => 1,
+     *                     'media' => [
+     *                         new MediaAttachment([
+     *                             'altText' => 'altText',
+     *                             'mediaId' => 'mediaId',
+     *                         ]),
+     *                     ],
+     *                     'overrides' => [
+     *                         new TextOverride([
+     *                             'channelId' => 'channelId',
+     *                             'text' => 'text',
+     *                         ]),
+     *                     ],
+     *                     'text' => 'text',
+     *                 ]),
+     *             ],
      *             'media' => [
      *                 new MediaAttachment([
      *                     'altText' => 'altText',
@@ -138,7 +156,7 @@ class DraftsClient
      *                     'text' => 'text',
      *                 ]),
      *             ],
-     *             'text' => 'text',
+     *             'text' => 'Draft: our opening hours over the holidays.',
      *         ]),
      *     ]),
      * );
@@ -201,7 +219,7 @@ class DraftsClient
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The draft's id, as `posts.drafts.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

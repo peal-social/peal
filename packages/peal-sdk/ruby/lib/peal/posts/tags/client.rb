@@ -63,8 +63,8 @@ module Peal
         #
         # @example
         #   client.posts.tags.create(
-        #     colour: "gray",
-        #     name: "name"
+        #     colour: "teal",
+        #     name: "Product launch"
         #   )
         #
         # @return [Peal::Types::Tag]
@@ -149,8 +149,8 @@ module Peal
         # @example
         #   client.posts.tags.update(
         #     tag_id: "tagId",
-        #     colour: "gray",
-        #     name: "name"
+        #     colour: "teal",
+        #     name: "Product launch"
         #   )
         #
         # @return [Peal::Types::Tag]

@@ -50,26 +50,41 @@ public final class NewCommentRule {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel whose posts' comments the rule answers. Give exactly one of <code>channelId</code> and <code>postId</code>.
+     */
     @JsonProperty("channelId")
     public Optional<String> getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.
+     */
     @JsonProperty("keywords")
     public List<String> getKeywords() {
         return keywords;
     }
 
+    /**
+     * @return The id of a post that went out, whose comments the rule answers on the channels the post is for. Give exactly one of <code>channelId</code> and <code>postId</code>.
+     */
     @JsonProperty("postId")
     public Optional<String> getPostId() {
         return postId;
     }
 
+    /**
+     * @return The one private message sent to the author of each comment the rule answers, after its public reply is out: on Instagram and Facebook Pages, within 7 days of the comment, on the channels whose messages are on. Plain text, 5000 characters at most, not empty. Left out, the rule answers in public only.
+     */
     @JsonProperty("privateReply")
     public Optional<String> getPrivateReply() {
         return privateReply;
     }
 
+    /**
+     * @return The public reply the rule sends. Plain text, 5000 characters at most, not empty, and no longer than each platform takes.
+     */
     @JsonProperty("reply")
     public String getReply() {
         return reply;
@@ -109,6 +124,9 @@ public final class NewCommentRule {
     }
 
     public interface ReplyStage {
+        /**
+         * <p>The public reply the rule sends. Plain text, 5000 characters at most, not empty, and no longer than each platform takes.</p>
+         */
         _FinalStage reply(@NotNull String reply);
 
         Builder from(NewCommentRule other);
@@ -121,20 +139,32 @@ public final class NewCommentRule {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The id of the channel whose posts' comments the rule answers. Give exactly one of <code>channelId</code> and <code>postId</code>.</p>
+         */
         _FinalStage channelId(Optional<String> channelId);
 
         _FinalStage channelId(String channelId);
 
+        /**
+         * <p>The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.</p>
+         */
         _FinalStage keywords(List<String> keywords);
 
         _FinalStage addKeywords(String keywords);
 
         _FinalStage addAllKeywords(List<String> keywords);
 
+        /**
+         * <p>The id of a post that went out, whose comments the rule answers on the channels the post is for. Give exactly one of <code>channelId</code> and <code>postId</code>.</p>
+         */
         _FinalStage postId(Optional<String> postId);
 
         _FinalStage postId(String postId);
 
+        /**
+         * <p>The one private message sent to the author of each comment the rule answers, after its public reply is out: on Instagram and Facebook Pages, within 7 days of the comment, on the channels whose messages are on. Plain text, 5000 characters at most, not empty. Left out, the rule answers in public only.</p>
+         */
         _FinalStage privateReply(Optional<String> privateReply);
 
         _FinalStage privateReply(String privateReply);
@@ -166,6 +196,10 @@ public final class NewCommentRule {
             return this;
         }
 
+        /**
+         * <p>The public reply the rule sends. Plain text, 5000 characters at most, not empty, and no longer than each platform takes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reply")
         public _FinalStage reply(@NotNull String reply) {
@@ -173,12 +207,19 @@ public final class NewCommentRule {
             return this;
         }
 
+        /**
+         * <p>The one private message sent to the author of each comment the rule answers, after its public reply is out: on Instagram and Facebook Pages, within 7 days of the comment, on the channels whose messages are on. Plain text, 5000 characters at most, not empty. Left out, the rule answers in public only.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage privateReply(String privateReply) {
             this.privateReply = Optional.ofNullable(privateReply);
             return this;
         }
 
+        /**
+         * <p>The one private message sent to the author of each comment the rule answers, after its public reply is out: on Instagram and Facebook Pages, within 7 days of the comment, on the channels whose messages are on. Plain text, 5000 characters at most, not empty. Left out, the rule answers in public only.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "privateReply", nulls = Nulls.SKIP)
         public _FinalStage privateReply(Optional<String> privateReply) {
@@ -186,12 +227,19 @@ public final class NewCommentRule {
             return this;
         }
 
+        /**
+         * <p>The id of a post that went out, whose comments the rule answers on the channels the post is for. Give exactly one of <code>channelId</code> and <code>postId</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage postId(String postId) {
             this.postId = Optional.ofNullable(postId);
             return this;
         }
 
+        /**
+         * <p>The id of a post that went out, whose comments the rule answers on the channels the post is for. Give exactly one of <code>channelId</code> and <code>postId</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "postId", nulls = Nulls.SKIP)
         public _FinalStage postId(Optional<String> postId) {
@@ -199,6 +247,10 @@ public final class NewCommentRule {
             return this;
         }
 
+        /**
+         * <p>The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllKeywords(List<String> keywords) {
             if (keywords != null) {
@@ -207,12 +259,19 @@ public final class NewCommentRule {
             return this;
         }
 
+        /**
+         * <p>The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addKeywords(String keywords) {
             this.keywords.add(keywords);
             return this;
         }
 
+        /**
+         * <p>The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "keywords", nulls = Nulls.SKIP)
         public _FinalStage keywords(List<String> keywords) {
@@ -223,12 +282,19 @@ public final class NewCommentRule {
             return this;
         }
 
+        /**
+         * <p>The id of the channel whose posts' comments the rule answers. Give exactly one of <code>channelId</code> and <code>postId</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelId(String channelId) {
             this.channelId = Optional.ofNullable(channelId);
             return this;
         }
 
+        /**
+         * <p>The id of the channel whose posts' comments the rule answers. Give exactly one of <code>channelId</code> and <code>postId</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelId", nulls = Nulls.SKIP)
         public _FinalStage channelId(Optional<String> channelId) {

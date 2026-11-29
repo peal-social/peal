@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -28,14 +29,14 @@ public final class InboxOwnerReply {
 
     private final String text;
 
-    private final String updatedAt;
+    private final OffsetDateTime updatedAt;
 
     private final Map<String, Object> additionalProperties;
 
     private InboxOwnerReply(
             Optional<InboxOwnerReplyModeration> moderation,
             String text,
-            String updatedAt,
+            OffsetDateTime updatedAt,
             Map<String, Object> additionalProperties) {
         this.moderation = moderation;
         this.text = text;
@@ -43,6 +44,9 @@ public final class InboxOwnerReply {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Where Google's moderation has the reply. Null when the platform does not say.
+     */
     @JsonIgnore
     public Optional<InboxOwnerReplyModeration> getModeration() {
         if (moderation == null) {
@@ -51,13 +55,19 @@ public final class InboxOwnerReply {
         return moderation;
     }
 
+    /**
+     * @return The reply, in plain text.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
     }
 
+    /**
+     * @return When the reply was last changed, in UTC (ISO 8601).
+     */
     @JsonProperty("updatedAt")
-    public String getUpdatedAt() {
+    public OffsetDateTime getUpdatedAt() {
         return updatedAt;
     }
 
@@ -97,13 +107,19 @@ public final class InboxOwnerReply {
     }
 
     public interface TextStage {
+        /**
+         * <p>The reply, in plain text.</p>
+         */
         UpdatedAtStage text(@NotNull String text);
 
         Builder from(InboxOwnerReply other);
     }
 
     public interface UpdatedAtStage {
-        _FinalStage updatedAt(@NotNull String updatedAt);
+        /**
+         * <p>When the reply was last changed, in UTC (ISO 8601).</p>
+         */
+        _FinalStage updatedAt(@NotNull OffsetDateTime updatedAt);
     }
 
     public interface _FinalStage {
@@ -113,6 +129,9 @@ public final class InboxOwnerReply {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Where Google's moderation has the reply. Null when the platform does not say.</p>
+         */
         _FinalStage moderation(Optional<InboxOwnerReplyModeration> moderation);
 
         _FinalStage moderation(InboxOwnerReplyModeration moderation);
@@ -124,7 +143,7 @@ public final class InboxOwnerReply {
     public static final class Builder implements TextStage, UpdatedAtStage, _FinalStage {
         private String text;
 
-        private String updatedAt;
+        private OffsetDateTime updatedAt;
 
         private Optional<InboxOwnerReplyModeration> moderation = Optional.empty();
 
@@ -140,6 +159,10 @@ public final class InboxOwnerReply {
             return this;
         }
 
+        /**
+         * <p>The reply, in plain text.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public UpdatedAtStage text(@NotNull String text) {
@@ -147,13 +170,21 @@ public final class InboxOwnerReply {
             return this;
         }
 
+        /**
+         * <p>When the reply was last changed, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("updatedAt")
-        public _FinalStage updatedAt(@NotNull String updatedAt) {
+        public _FinalStage updatedAt(@NotNull OffsetDateTime updatedAt) {
             this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>Where Google's moderation has the reply. Null when the platform does not say.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage moderation(Nullable<InboxOwnerReplyModeration> moderation) {
             if (moderation.isNull()) {
@@ -166,12 +197,19 @@ public final class InboxOwnerReply {
             return this;
         }
 
+        /**
+         * <p>Where Google's moderation has the reply. Null when the platform does not say.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage moderation(InboxOwnerReplyModeration moderation) {
             this.moderation = Optional.ofNullable(moderation);
             return this;
         }
 
+        /**
+         * <p>Where Google's moderation has the reply. Null when the platform does not say.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "moderation", nulls = Nulls.SKIP)
         public _FinalStage moderation(Optional<InboxOwnerReplyModeration> moderation) {

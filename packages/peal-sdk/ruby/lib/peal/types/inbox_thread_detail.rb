@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A thread whole: its comments, the replies sent from Peal, and what its channel can do.
     class InboxThreadDetail < Internal::Types::Model
       field :abilities, -> { Peal::Types::InboxAbilities }, optional: false, nullable: false
 

@@ -8,13 +8,13 @@ use Peal\Core\Json\JsonProperty;
 class ArticleViolationTooManyTerms extends JsonSerializableType
 {
     /**
-     * @var value-of<ArticleViolationTooManyTermsField> $field
+     * @var value-of<ArticleViolationTooManyTermsField> $field The field at fault: `categories` or `tags`.
      */
     #[JsonProperty('field')]
     public string $field;
 
     /**
-     * @var int $maximum
+     * @var int $maximum The most names the site takes in that field.
      */
     #[JsonProperty('maximum')]
     public int $maximum;

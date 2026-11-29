@@ -1,41 +1,59 @@
 pub use crate::prelude::*;
 
+/// An image, a video, a document (a PDF) or an audio file of the workspace's media library.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Media {
+    /// Whether AI made the file: an image, a video or a voice-over the writing assistant made, or a slide video made of such a file. The file is stored as the provider gave it, and Peal sets no platform's AI label on its own: set it in the post's options (YouTube `containsSyntheticMedia`, TikTok `aiGenerated`, X `madeWithAi`).
     #[serde(rename = "aiGenerated")]
     #[serde(default)]
     pub ai_generated: bool,
+    /// What the file shows, for people who cannot see it, or null when it has no description.
     #[serde(rename = "altText")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alt_text: Option<String>,
+    /// The file's size, in bytes.
     #[serde(rename = "byteSize")]
     #[serde(default)]
     pub byte_size: i64,
+    /// A video's codec, or an audio file's, as ffprobe names it (`h264`, `hevc`, `mp3`). Null until the file is probed, and for images and documents.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub codec: Option<String>,
+    /// The file's content type.
     #[serde(rename = "contentType")]
     pub content_type: MediaContentType,
+    /// When the media was created, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// An image's or a video's width and height as displayed. Null until the file is probed, and for documents and audio.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dimensions: Option<MediaDimensions>,
+    /// A video's or an audio file's duration, in milliseconds. Null until the file is probed, and for images and documents.
     #[serde(rename = "durationMs")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<i64>,
+    /// What the file was called where it came from: the name its upload gave, or the last segment of the address it was imported from. One line without control characters, 255 characters at most. Null for an image the assistant made, for an upload that gave none, and for files added before Peal kept names. Show it as text: a member wrote it.
     #[serde(rename = "fileName")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file_name: Option<String>,
+    /// The media's id.
     #[serde(default)]
     pub id: String,
+    /// What the file is.
     pub kind: MediaKind,
+    /// How many pages a document has. Null until it is probed, when its bytes do not tell, and for other kinds.
     #[serde(rename = "pageCount")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub page_count: Option<i64>,
+    /// Where the media is in its life: only `ready` media goes in posts.
     pub status: MediaStatus,
+    /// When the media last changed, in UTC (ISO 8601).
     #[serde(rename = "updatedAt")]
     #[serde(default)]
-    pub updated_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub updated_at: DateTime<FixedOffset>,
+    /// An address the file can be read from for an hour, to show it. Ask for the media again for a fresh one. Null while the file is not stored.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
 }
@@ -54,7 +72,7 @@ pub struct MediaBuilder {
     byte_size: Option<i64>,
     codec: Option<String>,
     content_type: Option<MediaContentType>,
-    created_at: Option<String>,
+    created_at: Option<DateTime<FixedOffset>>,
     dimensions: Option<MediaDimensions>,
     duration_ms: Option<i64>,
     file_name: Option<String>,
@@ -62,7 +80,7 @@ pub struct MediaBuilder {
     kind: Option<MediaKind>,
     page_count: Option<i64>,
     status: Option<MediaStatus>,
-    updated_at: Option<String>,
+    updated_at: Option<DateTime<FixedOffset>>,
     url: Option<String>,
 }
 
@@ -92,8 +110,8 @@ impl MediaBuilder {
         self
     }
 
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 
@@ -132,8 +150,8 @@ impl MediaBuilder {
         self
     }
 
-    pub fn updated_at(mut self, value: impl Into<String>) -> Self {
-        self.updated_at = Some(value.into());
+    pub fn updated_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.updated_at = Some(value);
         self
     }
 

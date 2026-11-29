@@ -2,10 +2,18 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * Whether the workspace makes videos, with the provider it chose and its own key (the server's operator offers none), and how many it may still ask for today.
+ */
 export interface AssistantVideosStatus {
+    /** Whether the workspace makes videos: a provider and a model are chosen for `video`, and its key can be read. Clients hide them otherwise. */
     available: boolean;
+    /** How many the workspace may ask for each UTC day. */
     dailyLimit: number;
+    /** The longest description a video is made from, in UTF-16 code units. */
     maxPromptLength: number;
+    /** The provider chosen for videos, whose `video` offer says the aspects, lengths and first frames it takes, or null when none is. */
     provider: Peal.AiProvider | null;
+    /** How many the workspace may still ask for today. Midnight UTC starts the count again. */
     remaining: number;
 }

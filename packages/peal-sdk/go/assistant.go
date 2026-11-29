@@ -7,6 +7,7 @@ import (
 	fmt "fmt"
 	internal "github.com/peal-social/peal/packages/peal-sdk/go/internal"
 	big "math/big"
+	time "time"
 )
 
 var (
@@ -16,9 +17,12 @@ var (
 )
 
 type AiProviderConnectionChange struct {
+	// The provider, by its name in Peal's catalogue.
 	Provider AiProvider `json:"-" url:"-"`
-	APIKey   *string    `json:"apiKey,omitempty" url:"-"`
-	BaseURL  *string    `json:"baseUrl,omitempty" url:"-"`
+	// The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored for this provider that can be read and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
+	APIKey *string `json:"apiKey,omitempty" url:"-"`
+	// Where the provider is reached, public HTTPS, 2048 characters at most. Left out, its own address; `openai-compatible` has none, and needs the one `/chat/completions` and `/images/generations` follow, such as `https://ai.example.com/v1`.
+	BaseURL *string `json:"baseUrl,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -80,6 +84,7 @@ var (
 )
 
 type DisconnectProviderAssistantRequest struct {
+	// The provider, by its name in Peal's catalogue.
 	Provider AiProvider `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -110,9 +115,13 @@ var (
 )
 
 type ImageProviderChange struct {
-	APIKey   *string          `json:"apiKey,omitempty" url:"-"`
-	BaseURL  *string          `json:"baseUrl,omitempty" url:"-"`
-	Model    string           `json:"model" url:"-"`
+	// The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
+	APIKey *string `json:"apiKey,omitempty" url:"-"`
+	// The API's base address, public HTTPS, 2048 characters at most: for `openai-compatible`, the one `/images/generations` follows, such as `https://images.example.com/v1`. Left out, the provider's own address; `openai-compatible` has none, and needs it.
+	BaseURL *string `json:"baseUrl,omitempty" url:"-"`
+	// The model the provider is asked for, on one line, 200 characters at most.
+	Model string `json:"model" url:"-"`
+	// The provider by name, which sets the API it speaks and its default address. `openai-compatible` when left out.
 	Provider *AiImageProvider `json:"provider,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -184,9 +193,12 @@ var (
 )
 
 type AiCapabilityModelChange struct {
+	// The use to choose a provider and a model for.
 	Capability AiCapability `json:"-" url:"-"`
-	Model      *string      `json:"model,omitempty" url:"-"`
-	Provider   AiProvider   `json:"provider" url:"-"`
+	// The model the provider is asked for, on one line, 200 characters at most. Every use needs one (AiModelRequired otherwise) but `composition`, which takes none: its model is always `edit`.
+	Model *string `json:"model,omitempty" url:"-"`
+	// A provider the workspace connected that offers this use.
+	Provider AiProvider `json:"provider" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -252,11 +264,16 @@ var (
 )
 
 type TextProviderChange struct {
-	APIKey   *string           `json:"apiKey,omitempty" url:"-"`
-	BaseURL  *string           `json:"baseUrl,omitempty" url:"-"`
-	Kind     *TextProviderKind `json:"kind,omitempty" url:"-"`
-	Model    string            `json:"model" url:"-"`
-	Provider *AiProvider       `json:"provider,omitempty" url:"-"`
+	// The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
+	APIKey *string `json:"apiKey,omitempty" url:"-"`
+	// The API's base address, public HTTPS, 2048 characters at most: `https://api.anthropic.com` for Anthropic, which `/v1/messages` follows; for an OpenAI-compatible endpoint, the one `/chat/completions` follows, such as `https://text.example.com/v1`. Left out, the provider's own address; `openai-compatible` has none, and needs it.
+	BaseURL *string `json:"baseUrl,omitempty" url:"-"`
+	// The API it speaks, read only when `provider` is left out: `anthropic` names Anthropic, `openai-compatible` (or nothing) another endpoint.
+	Kind *TextProviderKind `json:"kind,omitempty" url:"-"`
+	// The model the provider is asked for, on one line, 200 characters at most.
+	Model string `json:"model" url:"-"`
+	// The provider by name, which sets the API it speaks and its default address. Left out, `kind` says it.
+	Provider *AiProvider `json:"provider,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -333,8 +350,10 @@ var (
 )
 
 type SuggestionRequest struct {
+	// What the assistant does with the text.
 	Action *AssistantAction `json:"action" url:"-"`
-	Text   string           `json:"text" url:"-"`
+	// The post's text, as plain text, or for `write` the post's subject. At most the status's `maxTextLength` characters (AssistantInputRejected otherwise).
+	Text string `json:"text" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -390,8 +409,10 @@ var (
 )
 
 type AiProviderTest struct {
+	// The provider, by its name in Peal's catalogue.
 	Provider AiProvider `json:"-" url:"-"`
-	Model    *string    `json:"model,omitempty" url:"-"`
+	// The model to ask, on one line, 200 characters at most. Left out, the one the workspace's text is written with when this provider writes it, else the first Peal suggests.
+	Model *string `json:"model,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -441,6 +462,7 @@ func (a *AiProviderTest) MarshalJSON() ([]byte, error) {
 	return json.Marshal(explicitMarshaler)
 }
 
+// What a workspace asks of its AI providers, one provider and model each. `text`: the writing assistant's and the agent's language model. `image`: the images it makes. `video`: the videos it makes. `speech`: the voice-overs it makes. `transcription`: the transcripts of its audio and videos. `composition`: the slide videos composed from its own files, by a service that renders what it is given and takes no model. New uses join the end of the list; a client leaves alone a use it does not know.
 type AiCapability string
 
 const (
@@ -490,12 +512,18 @@ var aiCapabilityModelNullableFields = map[string]*big.Int{
 	"updatedAt": aiCapabilityModelFieldUpdatedAt,
 }
 
+// What the workspace uses for one use: the provider it connected and the model asked, or null for both when it chose none, and its requests then go to the server's model, when `serverModel` says there is one, or to nobody.
 type AiCapabilityModel struct {
-	Capability  AiCapability `json:"capability" url:"capability"`
-	Model       *string      `json:"model,omitempty" url:"model,omitempty"`
-	Provider    *AiProvider  `json:"provider,omitempty" url:"provider,omitempty"`
-	ServerModel bool         `json:"serverModel" url:"serverModel"`
-	UpdatedAt   *string      `json:"updatedAt,omitempty" url:"updatedAt,omitempty"`
+	// The use.
+	Capability AiCapability `json:"capability" url:"capability"`
+	// The model asked for this use, or null when none is chosen.
+	Model *string `json:"model,omitempty" url:"model,omitempty"`
+	// The connected provider chosen for this use, or null when none is.
+	Provider *AiProvider `json:"provider,omitempty" url:"provider,omitempty"`
+	// Whether the server's operator set up a model of their own for this use, which works for the workspace while it chooses none.
+	ServerModel bool `json:"serverModel" url:"serverModel"`
+	// When the choice was saved, in UTC (ISO 8601), or null while there is none.
+	UpdatedAt *time.Time `json:"updatedAt,omitempty" url:"updatedAt,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -532,7 +560,7 @@ func (a *AiCapabilityModel) GetServerModel() bool {
 	return a.ServerModel
 }
 
-func (a *AiCapabilityModel) GetUpdatedAt() *string {
+func (a *AiCapabilityModel) GetUpdatedAt() *time.Time {
 	if a == nil {
 		return nil
 	}
@@ -585,18 +613,24 @@ func (a *AiCapabilityModel) SetServerModel(serverModel bool) {
 
 // SetUpdatedAt sets the UpdatedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *AiCapabilityModel) SetUpdatedAt(updatedAt *string) {
+func (a *AiCapabilityModel) SetUpdatedAt(updatedAt *time.Time) {
 	a.UpdatedAt = updatedAt
 	a.require(aiCapabilityModelFieldUpdatedAt)
 }
 
 func (a *AiCapabilityModel) UnmarshalJSON(data []byte) error {
-	type unmarshaler AiCapabilityModel
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed AiCapabilityModel
+	var unmarshaler = struct {
+		embed
+		UpdatedAt *internal.DateTime `json:"updatedAt,omitempty"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = AiCapabilityModel(value)
+	*a = AiCapabilityModel(unmarshaler.embed)
+	a.UpdatedAt = unmarshaler.UpdatedAt.TimePtr()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -617,8 +651,10 @@ func (a *AiCapabilityModel) MarshalJSON() ([]byte, error) {
 	type embed AiCapabilityModel
 	var marshaler = struct {
 		embed
+		UpdatedAt *internal.DateTime `json:"updatedAt,omitempty"`
 	}{
-		embed: embed(*a),
+		embed:     embed(*a),
+		UpdatedAt: internal.NewOptionalDateTime(a.UpdatedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -643,7 +679,9 @@ var (
 	aiCapabilityModelsFieldModels = big.NewInt(1 << 0)
 )
 
+// What the workspace uses for each use, chosen or not.
 type AiCapabilityModels struct {
+	// Every use, chosen or not, in the order `AiCapability` lists them.
 	Models []*AiCapabilityModel `json:"models" url:"models"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -725,6 +763,7 @@ func (a *AiCapabilityModels) String() string {
 	return fmt.Sprintf("%#v", a)
 }
 
+// A provider Peal makes images with, each through its own images API. `openai-compatible` is any other endpoint that serves `/images/generations`.
 type AiImageProvider string
 
 const (
@@ -759,6 +798,7 @@ func (a AiImageProvider) Ptr() *AiImageProvider {
 	return &a
 }
 
+// An AI provider Peal knows by name, for the writing assistant, the agent, and the images, videos and audio it makes. Each speaks its own API, or the chat completions API. ElevenLabs and fal write no text, and Shotstack only composes videos. `openai-compatible` is any other endpoint that serves `/chat/completions` with a strict JSON schema. New providers join the end of the list.
 type AiProvider string
 
 const (
@@ -828,12 +868,18 @@ var (
 	aiProviderConnectionFieldUpdatedAt     = big.NewInt(1 << 4)
 )
 
+// A provider the workspace connected with a key of its own: where it is reached, and that its key is kept. The key is never shown. What the workspace uses it for is `assistant.models`' to say.
 type AiProviderConnection struct {
-	BaseURL       string     `json:"baseUrl" url:"baseUrl"`
-	KeySet        bool       `json:"keySet" url:"keySet"`
-	KeyUnreadable bool       `json:"keyUnreadable" url:"keyUnreadable"`
-	Provider      AiProvider `json:"provider" url:"provider"`
-	UpdatedAt     string     `json:"updatedAt" url:"updatedAt"`
+	// Where the provider is reached: its own address, or the one the workspace gave, such as a proxy's. Each use's address follows from it.
+	BaseURL string `json:"baseUrl" url:"baseUrl"`
+	// Always true: a key is stored. Peal never shows it again.
+	KeySet bool `json:"keySet" url:"keySet"`
+	// Whether the stored key can no longer be read (the server's keys changed). It must then be typed again.
+	KeyUnreadable bool `json:"keyUnreadable" url:"keyUnreadable"`
+	// The provider.
+	Provider AiProvider `json:"provider" url:"provider"`
+	// When the settings were last saved, in UTC (ISO 8601).
+	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -870,9 +916,9 @@ func (a *AiProviderConnection) GetProvider() AiProvider {
 	return a.Provider
 }
 
-func (a *AiProviderConnection) GetUpdatedAt() string {
+func (a *AiProviderConnection) GetUpdatedAt() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.UpdatedAt
 }
@@ -923,18 +969,24 @@ func (a *AiProviderConnection) SetProvider(provider AiProvider) {
 
 // SetUpdatedAt sets the UpdatedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *AiProviderConnection) SetUpdatedAt(updatedAt string) {
+func (a *AiProviderConnection) SetUpdatedAt(updatedAt time.Time) {
 	a.UpdatedAt = updatedAt
 	a.require(aiProviderConnectionFieldUpdatedAt)
 }
 
 func (a *AiProviderConnection) UnmarshalJSON(data []byte) error {
-	type unmarshaler AiProviderConnection
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed AiProviderConnection
+	var unmarshaler = struct {
+		embed
+		UpdatedAt *internal.DateTime `json:"updatedAt"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = AiProviderConnection(value)
+	*a = AiProviderConnection(unmarshaler.embed)
+	a.UpdatedAt = unmarshaler.UpdatedAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -948,8 +1000,10 @@ func (a *AiProviderConnection) MarshalJSON() ([]byte, error) {
 	type embed AiProviderConnection
 	var marshaler = struct {
 		embed
+		UpdatedAt *internal.DateTime `json:"updatedAt"`
 	}{
-		embed: embed(*a),
+		embed:     embed(*a),
+		UpdatedAt: internal.NewDateTime(a.UpdatedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -974,7 +1028,9 @@ var (
 	aiProviderConnectionsFieldProviders = big.NewInt(1 << 0)
 )
 
+// The providers the workspace connected, in the catalogue's order.
 type AiProviderConnections struct {
+	// The connected providers, in the catalogue's order.
 	Providers []*AiProviderConnection `json:"providers" url:"providers"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -1056,6 +1112,7 @@ func (a *AiProviderConnections) String() string {
 	return fmt.Sprintf("%#v", a)
 }
 
+// What the assistant does with the text. `rewrite`: the same post in another `tone`. `shorten`: the post cut down to fit `platform`'s limits. `translate`: the post in another `language`. `hashtags`: hashtags that suit the post, to add to it. `write`: a first post from a subject, which the request's `text` gives in the person's words, optionally in a `tone`, in a `language` and within the limits of a `platform`.
 type AssistantAction struct {
 	Type      string
 	Rewrite   *AssistantActionRewrite
@@ -1326,6 +1383,7 @@ var (
 )
 
 type AssistantActionRewrite struct {
+	// The tone to rewrite the post in.
 	Tone AssistantTone `json:"tone" url:"tone"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -1413,7 +1471,9 @@ var (
 )
 
 type AssistantActionShorten struct {
-	Media    *bool    `json:"media,omitempty" url:"media,omitempty"`
+	// Whether the post shows images or videos: the text is then held to the platform's limit for a caption, where it sets one (Telegram: 1,024 characters rather than 4,096). False when left out.
+	Media *bool `json:"media,omitempty" url:"media,omitempty"`
+	// The platform whose limits the post must fit.
 	Platform Platform `json:"platform" url:"platform"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -1514,6 +1574,7 @@ var (
 )
 
 type AssistantActionTranslate struct {
+	// The language to translate the post into.
 	Language TranslationLanguage `json:"language" url:"language"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -1603,10 +1664,14 @@ var (
 )
 
 type AssistantActionWrite struct {
+	// The language to write in. Left out, the subject's own language.
 	Language *TranslationLanguage `json:"language,omitempty" url:"language,omitempty"`
-	Media    *bool                `json:"media,omitempty" url:"media,omitempty"`
-	Platform *Platform            `json:"platform,omitempty" url:"platform,omitempty"`
-	Tone     *AssistantTone       `json:"tone,omitempty" url:"tone,omitempty"`
+	// Whether the post shows images or videos: the text is then held to the platform's limit for a caption, where it sets one (Telegram: 1,024 characters rather than 4,096). False when left out.
+	Media *bool `json:"media,omitempty" url:"media,omitempty"`
+	// The platform whose limits the post must fit. Left out, none.
+	Platform *Platform `json:"platform,omitempty" url:"platform,omitempty"`
+	// The tone to write in, when one is wanted.
+	Tone *AssistantTone `json:"tone,omitempty" url:"tone,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1729,6 +1794,7 @@ func (a *AssistantActionWrite) String() string {
 	return fmt.Sprintf("%#v", a)
 }
 
+// Who makes the workspace's images. `workspace`: the image provider the workspace brought, with its own key, outside Peal's allowance. `server`: the image model the server's operator set up.
 type AssistantImageSource string
 
 const (
@@ -1756,9 +1822,9 @@ var (
 	assistantImagesStatusFieldAvailable       = big.NewInt(1 << 1)
 	assistantImagesStatusFieldDailyLimit      = big.NewInt(1 << 2)
 	assistantImagesStatusFieldMaxPromptLength = big.NewInt(1 << 3)
-	assistantImagesStatusFieldRequestCost     = big.NewInt(1 << 4)
-	assistantImagesStatusFieldMonth           = big.NewInt(1 << 5)
-	assistantImagesStatusFieldReason          = big.NewInt(1 << 6)
+	assistantImagesStatusFieldMonth           = big.NewInt(1 << 4)
+	assistantImagesStatusFieldReason          = big.NewInt(1 << 5)
+	assistantImagesStatusFieldRequestCost     = big.NewInt(1 << 6)
 	assistantImagesStatusFieldSource          = big.NewInt(1 << 7)
 )
 
@@ -1769,15 +1835,24 @@ var assistantImagesStatusNullableFields = map[string]*big.Int{
 	"source": assistantImagesStatusFieldSource,
 }
 
+// Whether the workspace makes images, who makes them, and what one costs.
 type AssistantImagesStatus struct {
-	Aspects         []ImageAspect         `json:"aspects" url:"aspects"`
-	Available       bool                  `json:"available" url:"available"`
-	DailyLimit      int                   `json:"dailyLimit" url:"dailyLimit"`
-	MaxPromptLength int                   `json:"maxPromptLength" url:"maxPromptLength"`
-	RequestCost     int                   `json:"requestCost" url:"requestCost"`
-	Month           *AssistantMonth       `json:"month,omitempty" url:"month,omitempty"`
-	Reason          *AssistantOffReason   `json:"reason,omitempty" url:"reason,omitempty"`
-	Source          *AssistantImageSource `json:"source,omitempty" url:"source,omitempty"`
+	// The shapes an image can be made in.
+	Aspects []ImageAspect `json:"aspects" url:"aspects"`
+	// Whether images can be made: the workspace brought its own image provider, or the server has an image model. Clients hide images otherwise.
+	Available bool `json:"available" url:"available"`
+	// How many of the day's requests images of the server's model may take: the day's limit, but none while the workspace's plan is on trial. Under `requestCost`, the workspace makes no image with it (AssistantQuotaExceeded). It bounds nothing while `source` is `workspace`.
+	DailyLimit int `json:"dailyLimit" url:"dailyLimit"`
+	// The longest description an image is made from, in UTF-16 code units.
+	MaxPromptLength int `json:"maxPromptLength" url:"maxPromptLength"`
+	// On a server that bills, the month of the server's images. Null elsewhere, and while `source` is `workspace`.
+	Month *AssistantMonth `json:"month,omitempty" url:"month,omitempty"`
+	// Why images are off when the server could make them, or null.
+	Reason *AssistantOffReason `json:"reason,omitempty" url:"reason,omitempty"`
+	// How many of the day's requests an image costs: 0 when `source` is `workspace`.
+	RequestCost int `json:"requestCost" url:"requestCost"`
+	// Who makes the images, or null when nobody does (`available` false).
+	Source *AssistantImageSource `json:"source,omitempty" url:"source,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1814,13 +1889,6 @@ func (a *AssistantImagesStatus) GetMaxPromptLength() int {
 	return a.MaxPromptLength
 }
 
-func (a *AssistantImagesStatus) GetRequestCost() int {
-	if a == nil {
-		return 0
-	}
-	return a.RequestCost
-}
-
 func (a *AssistantImagesStatus) GetMonth() *AssistantMonth {
 	if a == nil {
 		return nil
@@ -1833,6 +1901,13 @@ func (a *AssistantImagesStatus) GetReason() *AssistantOffReason {
 		return nil
 	}
 	return a.Reason
+}
+
+func (a *AssistantImagesStatus) GetRequestCost() int {
+	if a == nil {
+		return 0
+	}
+	return a.RequestCost
 }
 
 func (a *AssistantImagesStatus) GetSource() *AssistantImageSource {
@@ -1886,13 +1961,6 @@ func (a *AssistantImagesStatus) SetMaxPromptLength(maxPromptLength int) {
 	a.require(assistantImagesStatusFieldMaxPromptLength)
 }
 
-// SetRequestCost sets the RequestCost field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (a *AssistantImagesStatus) SetRequestCost(requestCost int) {
-	a.RequestCost = requestCost
-	a.require(assistantImagesStatusFieldRequestCost)
-}
-
 // SetMonth sets the Month field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
 func (a *AssistantImagesStatus) SetMonth(month *AssistantMonth) {
@@ -1905,6 +1973,13 @@ func (a *AssistantImagesStatus) SetMonth(month *AssistantMonth) {
 func (a *AssistantImagesStatus) SetReason(reason *AssistantOffReason) {
 	a.Reason = reason
 	a.require(assistantImagesStatusFieldReason)
+}
+
+// SetRequestCost sets the RequestCost field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AssistantImagesStatus) SetRequestCost(requestCost int) {
+	a.RequestCost = requestCost
+	a.require(assistantImagesStatusFieldRequestCost)
 }
 
 // SetSource sets the Source field and marks it as non-optional;
@@ -1973,14 +2048,22 @@ var (
 	assistantMonthFieldUsed           = big.NewInt(1 << 6)
 )
 
+// One of the assistant's meters this calendar month (UTC), on a server that bills, for the server's models: what the billing account's month includes, what its workspaces used, the most they may use, and the price past the allowance.
 type AssistantMonth struct {
-	Allowance      int        `json:"allowance" url:"allowance"`
-	Ceiling        *Money     `json:"ceiling" url:"ceiling"`
-	Most           int        `json:"most" url:"most"`
-	Price          *UnitPrice `json:"price" url:"price"`
-	PriceConfirmed bool       `json:"priceConfirmed" url:"priceConfirmed"`
-	ResetsAt       string     `json:"resetsAt" url:"resetsAt"`
-	Used           int        `json:"used" url:"used"`
+	// How many units the billing account's month includes.
+	Allowance int `json:"allowance" url:"allowance"`
+	// The most the account may spend past the allowance a month.
+	Ceiling *Money `json:"ceiling" url:"ceiling"`
+	// The most units it may use this month: the allowance, and what the ceiling pays for past it.
+	Most int `json:"most" url:"most"`
+	// What units past the allowance cost: `cents` for every `per`, in US dollar cents excluding tax.
+	Price *UnitPrice `json:"price" url:"price"`
+	// Whether the allowance and the price are decided. While false, clients show them as coming.
+	PriceConfirmed bool `json:"priceConfirmed" url:"priceConfirmed"`
+	// The first of next month, when the month's count starts again, in UTC (ISO 8601).
+	ResetsAt time.Time `json:"resetsAt" url:"resetsAt"`
+	// How many units the account's workspaces used this month.
+	Used int `json:"used" url:"used"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2024,9 +2107,9 @@ func (a *AssistantMonth) GetPriceConfirmed() bool {
 	return a.PriceConfirmed
 }
 
-func (a *AssistantMonth) GetResetsAt() string {
+func (a *AssistantMonth) GetResetsAt() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.ResetsAt
 }
@@ -2091,7 +2174,7 @@ func (a *AssistantMonth) SetPriceConfirmed(priceConfirmed bool) {
 
 // SetResetsAt sets the ResetsAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *AssistantMonth) SetResetsAt(resetsAt string) {
+func (a *AssistantMonth) SetResetsAt(resetsAt time.Time) {
 	a.ResetsAt = resetsAt
 	a.require(assistantMonthFieldResetsAt)
 }
@@ -2104,12 +2187,18 @@ func (a *AssistantMonth) SetUsed(used int) {
 }
 
 func (a *AssistantMonth) UnmarshalJSON(data []byte) error {
-	type unmarshaler AssistantMonth
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed AssistantMonth
+	var unmarshaler = struct {
+		embed
+		ResetsAt *internal.DateTime `json:"resetsAt"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = AssistantMonth(value)
+	*a = AssistantMonth(unmarshaler.embed)
+	a.ResetsAt = unmarshaler.ResetsAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -2123,8 +2212,10 @@ func (a *AssistantMonth) MarshalJSON() ([]byte, error) {
 	type embed AssistantMonth
 	var marshaler = struct {
 		embed
+		ResetsAt *internal.DateTime `json:"resetsAt"`
 	}{
-		embed: embed(*a),
+		embed:    embed(*a),
+		ResetsAt: internal.NewDateTime(a.ResetsAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -2145,6 +2236,7 @@ func (a *AssistantMonth) String() string {
 	return fmt.Sprintf("%#v", a)
 }
 
+// Why the assistant does not write, or make images, for the workspace when the server could. `paymentMethod`: the billing account has no payment method, which the server's models need on a server that bills (a provider of the workspace's own needs none).
 type AssistantOffReason string
 
 const (
@@ -2178,13 +2270,20 @@ var assistantSlideshowsStatusNullableFields = map[string]*big.Int{
 	"provider": assistantSlideshowsStatusFieldProvider,
 }
 
+// Whether the workspace composes slide videos, with the service it chose for `composition` and its own key, and how many it may still ask for today.
 type AssistantSlideshowsStatus struct {
-	Available             bool        `json:"available" url:"available"`
-	DailyLimit            int         `json:"dailyLimit" url:"dailyLimit"`
-	PaymentMethodRequired bool        `json:"paymentMethodRequired" url:"paymentMethodRequired"`
-	Provider              *AiProvider `json:"provider,omitempty" url:"provider,omitempty"`
-	Remaining             int         `json:"remaining" url:"remaining"`
-	Sandbox               bool        `json:"sandbox" url:"sandbox"`
+	// Whether slide videos can be composed: a service is chosen for `composition` and its key can be read. Clients hide them otherwise. It stays true without a payment method, when `paymentMethodRequired` says a request would be refused.
+	Available bool `json:"available" url:"available"`
+	// How many the workspace may ask for each UTC day.
+	DailyLimit int `json:"dailyLimit" url:"dailyLimit"`
+	// On a server that bills, whether the billing account needs a payment method first (CompositionNeedsPayment), so clients offer the upgrade instead. False elsewhere.
+	PaymentMethodRequired bool `json:"paymentMethodRequired" url:"paymentMethodRequired"`
+	// The service chosen for `composition`, or null when none is.
+	Provider *AiProvider `json:"provider,omitempty" url:"provider,omitempty"`
+	// How many the workspace may still ask for today. Midnight UTC starts the count again.
+	Remaining int `json:"remaining" url:"remaining"`
+	// Whether the chosen service's connection is its sandbox, which watermarks every video.
+	Sandbox bool `json:"sandbox" url:"sandbox"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2365,20 +2464,34 @@ var assistantStatusNullableFields = map[string]*big.Int{
 	"source": assistantStatusFieldSource,
 }
 
+// What the writing assistant does for the workspace, who does it, and how many requests are left.
 type AssistantStatus struct {
-	Available      bool                           `json:"available" url:"available"`
-	DailyLimit     int                            `json:"dailyLimit" url:"dailyLimit"`
-	Images         *AssistantImagesStatus         `json:"images" url:"images"`
-	MaxTextLength  int                            `json:"maxTextLength" url:"maxTextLength"`
-	Month          *AssistantMonth                `json:"month,omitempty" url:"month,omitempty"`
-	Reason         *AssistantOffReason            `json:"reason,omitempty" url:"reason,omitempty"`
-	Remaining      int                            `json:"remaining" url:"remaining"`
-	ResetsAt       string                         `json:"resetsAt" url:"resetsAt"`
-	Slideshows     *AssistantSlideshowsStatus     `json:"slideshows" url:"slideshows"`
-	Source         *AssistantTextSource           `json:"source,omitempty" url:"source,omitempty"`
+	// Whether the assistant writes for the workspace: it brought its own text provider, or the server has a language model. Clients hide the assistant otherwise.
+	Available bool `json:"available" url:"available"`
+	// How many requests of the server's model the workspace may send each UTC day. It bounds nothing while `source` is `workspace`. With `month`, the month's most.
+	DailyLimit int `json:"dailyLimit" url:"dailyLimit"`
+	// Whether the assistant makes images, and on what terms.
+	Images *AssistantImagesStatus `json:"images" url:"images"`
+	// The longest text the assistant takes, in UTF-16 code units.
+	MaxTextLength int `json:"maxTextLength" url:"maxTextLength"`
+	// On a server that bills, the month of the server's requests; `dailyLimit`, `remaining` and `resetsAt` then tell the month. Null elsewhere, and while `source` is `workspace`.
+	Month *AssistantMonth `json:"month,omitempty" url:"month,omitempty"`
+	// Why the assistant is off when the server could write, or null.
+	Reason *AssistantOffReason `json:"reason,omitempty" url:"reason,omitempty"`
+	// How many requests of the server's model are left today, or this month with `month`.
+	Remaining int `json:"remaining" url:"remaining"`
+	// When the count starts again, in UTC (ISO 8601): midnight UTC, or the first of next month with `month`.
+	ResetsAt time.Time `json:"resetsAt" url:"resetsAt"`
+	// Whether the workspace composes slide videos, and how many are left today.
+	Slideshows *AssistantSlideshowsStatus `json:"slideshows" url:"slideshows"`
+	// Who writes the workspace's text, or null when nobody does (`available` false).
+	Source *AssistantTextSource `json:"source,omitempty" url:"source,omitempty"`
+	// Whether the workspace transcribes its audio and videos, and how many are left today.
 	Transcriptions *AssistantTranscriptionsStatus `json:"transcriptions" url:"transcriptions"`
-	Videos         *AssistantVideosStatus         `json:"videos" url:"videos"`
-	Voiceovers     *AssistantVoiceoversStatus     `json:"voiceovers" url:"voiceovers"`
+	// Whether the workspace makes videos, and how many are left today.
+	Videos *AssistantVideosStatus `json:"videos" url:"videos"`
+	// Whether the workspace makes voice-overs, and how many are left today.
+	Voiceovers *AssistantVoiceoversStatus `json:"voiceovers" url:"voiceovers"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2436,9 +2549,9 @@ func (a *AssistantStatus) GetRemaining() int {
 	return a.Remaining
 }
 
-func (a *AssistantStatus) GetResetsAt() string {
+func (a *AssistantStatus) GetResetsAt() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.ResetsAt
 }
@@ -2545,7 +2658,7 @@ func (a *AssistantStatus) SetRemaining(remaining int) {
 
 // SetResetsAt sets the ResetsAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *AssistantStatus) SetResetsAt(resetsAt string) {
+func (a *AssistantStatus) SetResetsAt(resetsAt time.Time) {
 	a.ResetsAt = resetsAt
 	a.require(assistantStatusFieldResetsAt)
 }
@@ -2586,12 +2699,18 @@ func (a *AssistantStatus) SetVoiceovers(voiceovers *AssistantVoiceoversStatus) {
 }
 
 func (a *AssistantStatus) UnmarshalJSON(data []byte) error {
-	type unmarshaler AssistantStatus
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed AssistantStatus
+	var unmarshaler = struct {
+		embed
+		ResetsAt *internal.DateTime `json:"resetsAt"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = AssistantStatus(value)
+	*a = AssistantStatus(unmarshaler.embed)
+	a.ResetsAt = unmarshaler.ResetsAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -2612,8 +2731,10 @@ func (a *AssistantStatus) MarshalJSON() ([]byte, error) {
 	type embed AssistantStatus
 	var marshaler = struct {
 		embed
+		ResetsAt *internal.DateTime `json:"resetsAt"`
 	}{
-		embed: embed(*a),
+		embed:    embed(*a),
+		ResetsAt: internal.NewDateTime(a.ResetsAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -2634,6 +2755,7 @@ func (a *AssistantStatus) String() string {
 	return fmt.Sprintf("%#v", a)
 }
 
+// Who writes the workspace's text. `workspace`: the text provider the workspace brought, with its own key, outside Peal's allowance. `server`: the language model the server's operator set up.
 type AssistantTextSource string
 
 const (
@@ -2656,6 +2778,7 @@ func (a AssistantTextSource) Ptr() *AssistantTextSource {
 	return &a
 }
 
+// A tone the assistant rewrites or writes a post in.
 type AssistantTone string
 
 const (
@@ -2700,12 +2823,18 @@ var assistantTranscriptionsStatusNullableFields = map[string]*big.Int{
 	"provider": assistantTranscriptionsStatusFieldProvider,
 }
 
+// Whether the workspace transcribes its audio and videos, with the provider it chose and its own key, and how many it may still ask for today.
 type AssistantTranscriptionsStatus struct {
-	Available  bool        `json:"available" url:"available"`
-	DailyLimit int         `json:"dailyLimit" url:"dailyLimit"`
-	MaxBytes   int         `json:"maxBytes" url:"maxBytes"`
-	Provider   *AiProvider `json:"provider,omitempty" url:"provider,omitempty"`
-	Remaining  int         `json:"remaining" url:"remaining"`
+	// Whether the workspace makes transcripts: a provider and a model are chosen for `transcription`, and its key can be read. Clients hide them otherwise.
+	Available bool `json:"available" url:"available"`
+	// How many the workspace may ask for each UTC day.
+	DailyLimit int `json:"dailyLimit" url:"dailyLimit"`
+	// The largest file a transcript is made of, in bytes.
+	MaxBytes int `json:"maxBytes" url:"maxBytes"`
+	// The provider chosen for transcripts, or null when none is.
+	Provider *AiProvider `json:"provider,omitempty" url:"provider,omitempty"`
+	// How many the workspace may still ask for today. Midnight UTC starts the count again.
+	Remaining int `json:"remaining" url:"remaining"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2862,12 +2991,18 @@ var assistantVideosStatusNullableFields = map[string]*big.Int{
 	"provider": assistantVideosStatusFieldProvider,
 }
 
+// Whether the workspace makes videos, with the provider it chose and its own key (the server's operator offers none), and how many it may still ask for today.
 type AssistantVideosStatus struct {
-	Available       bool        `json:"available" url:"available"`
-	DailyLimit      int         `json:"dailyLimit" url:"dailyLimit"`
-	MaxPromptLength int         `json:"maxPromptLength" url:"maxPromptLength"`
-	Provider        *AiProvider `json:"provider,omitempty" url:"provider,omitempty"`
-	Remaining       int         `json:"remaining" url:"remaining"`
+	// Whether the workspace makes videos: a provider and a model are chosen for `video`, and its key can be read. Clients hide them otherwise.
+	Available bool `json:"available" url:"available"`
+	// How many the workspace may ask for each UTC day.
+	DailyLimit int `json:"dailyLimit" url:"dailyLimit"`
+	// The longest description a video is made from, in UTF-16 code units.
+	MaxPromptLength int `json:"maxPromptLength" url:"maxPromptLength"`
+	// The provider chosen for videos, whose `video` offer says the aspects, lengths and first frames it takes, or null when none is.
+	Provider *AiProvider `json:"provider,omitempty" url:"provider,omitempty"`
+	// How many the workspace may still ask for today. Midnight UTC starts the count again.
+	Remaining int `json:"remaining" url:"remaining"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -3024,12 +3159,18 @@ var assistantVoiceoversStatusNullableFields = map[string]*big.Int{
 	"provider": assistantVoiceoversStatusFieldProvider,
 }
 
+// Whether the workspace makes voice-overs, with the provider it chose and its own key (the server's operator offers none), and how many it may still ask for today.
 type AssistantVoiceoversStatus struct {
-	Available     bool        `json:"available" url:"available"`
-	DailyLimit    int         `json:"dailyLimit" url:"dailyLimit"`
-	MaxTextLength int         `json:"maxTextLength" url:"maxTextLength"`
-	Provider      *AiProvider `json:"provider,omitempty" url:"provider,omitempty"`
-	Remaining     int         `json:"remaining" url:"remaining"`
+	// Whether the workspace makes voice-overs: a provider and a model are chosen for `speech`, and its key can be read. Clients hide them otherwise.
+	Available bool `json:"available" url:"available"`
+	// How many the workspace may ask for each UTC day.
+	DailyLimit int `json:"dailyLimit" url:"dailyLimit"`
+	// The longest text a voice-over is made from, in UTF-16 code units.
+	MaxTextLength int `json:"maxTextLength" url:"maxTextLength"`
+	// The provider chosen for voice-overs, whose `speech` offer says the voices it suggests, or null when none is.
+	Provider *AiProvider `json:"provider,omitempty" url:"provider,omitempty"`
+	// How many the workspace may still ask for today. Midnight UTC starts the count again.
+	Remaining int `json:"remaining" url:"remaining"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -3182,13 +3323,20 @@ var (
 	imageProviderFieldUpdatedAt     = big.NewInt(1 << 5)
 )
 
+// The image provider a workspace brought: where its prompts go and which model is asked. Its key is never shown.
 type ImageProvider struct {
-	BaseURL       string          `json:"baseUrl" url:"baseUrl"`
-	KeySet        bool            `json:"keySet" url:"keySet"`
-	KeyUnreadable bool            `json:"keyUnreadable" url:"keyUnreadable"`
-	Model         string          `json:"model" url:"model"`
-	Provider      AiImageProvider `json:"provider" url:"provider"`
-	UpdatedAt     string          `json:"updatedAt" url:"updatedAt"`
+	// Where the provider is reached, a public HTTPS address of 2048 characters at most. The image prompts go there.
+	BaseURL string `json:"baseUrl" url:"baseUrl"`
+	// Always true: a key is stored. Peal never shows it again.
+	KeySet bool `json:"keySet" url:"keySet"`
+	// Whether the stored key can no longer be read (the server's keys changed). It must then be typed again.
+	KeyUnreadable bool `json:"keyUnreadable" url:"keyUnreadable"`
+	// The model the provider is asked for.
+	Model string `json:"model" url:"model"`
+	// The provider by name. One saved before providers had names reads as `openai-compatible`.
+	Provider AiImageProvider `json:"provider" url:"provider"`
+	// When the settings were last saved, in UTC (ISO 8601).
+	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -3232,9 +3380,9 @@ func (i *ImageProvider) GetProvider() AiImageProvider {
 	return i.Provider
 }
 
-func (i *ImageProvider) GetUpdatedAt() string {
+func (i *ImageProvider) GetUpdatedAt() time.Time {
 	if i == nil {
-		return ""
+		return time.Time{}
 	}
 	return i.UpdatedAt
 }
@@ -3292,18 +3440,24 @@ func (i *ImageProvider) SetProvider(provider AiImageProvider) {
 
 // SetUpdatedAt sets the UpdatedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (i *ImageProvider) SetUpdatedAt(updatedAt string) {
+func (i *ImageProvider) SetUpdatedAt(updatedAt time.Time) {
 	i.UpdatedAt = updatedAt
 	i.require(imageProviderFieldUpdatedAt)
 }
 
 func (i *ImageProvider) UnmarshalJSON(data []byte) error {
-	type unmarshaler ImageProvider
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed ImageProvider
+	var unmarshaler = struct {
+		embed
+		UpdatedAt *internal.DateTime `json:"updatedAt"`
+	}{
+		embed: embed(*i),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*i = ImageProvider(value)
+	*i = ImageProvider(unmarshaler.embed)
+	i.UpdatedAt = unmarshaler.UpdatedAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *i)
 	if err != nil {
 		return err
@@ -3317,8 +3471,10 @@ func (i *ImageProvider) MarshalJSON() ([]byte, error) {
 	type embed ImageProvider
 	var marshaler = struct {
 		embed
+		UpdatedAt *internal.DateTime `json:"updatedAt"`
 	}{
-		embed: embed(*i),
+		embed:     embed(*i),
+		UpdatedAt: internal.NewDateTime(i.UpdatedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, i.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -3348,7 +3504,9 @@ var imageProviderSettingNullableFields = map[string]*big.Int{
 	"provider": imageProviderSettingFieldProvider,
 }
 
+// The workspace's image provider, or null when it brought none.
 type ImageProviderSetting struct {
+	// The workspace's image provider, or null when it brought none.
 	Provider *ImageProvider `json:"provider,omitempty" url:"provider,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -3437,6 +3595,7 @@ func (i *ImageProviderSetting) String() string {
 	return fmt.Sprintf("%#v", i)
 }
 
+// What the assistant offers, for the person to accept or discard: a `text` that replaces the post's, or `hashtags` to add to it. Nothing of it is saved.
 type Suggestion struct {
 	Type     string
 	Text     *SuggestionText
@@ -3568,6 +3727,7 @@ var (
 )
 
 type SuggestionHashtags struct {
+	// The hashtags to add to the post, each with its #.
 	Hashtags []string `json:"hashtags" url:"hashtags"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -3654,6 +3814,7 @@ var (
 )
 
 type SuggestionText struct {
+	// The text that replaces the post's.
 	Text string `json:"text" url:"text"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -3745,14 +3906,22 @@ var (
 	textProviderFieldUpdatedAt     = big.NewInt(1 << 6)
 )
 
+// The text provider a workspace brought: the API it speaks, where its drafts go and which model is asked. Its key is never shown.
 type TextProvider struct {
-	BaseURL       string           `json:"baseUrl" url:"baseUrl"`
-	KeySet        bool             `json:"keySet" url:"keySet"`
-	KeyUnreadable bool             `json:"keyUnreadable" url:"keyUnreadable"`
-	Kind          TextProviderKind `json:"kind" url:"kind"`
-	Model         string           `json:"model" url:"model"`
-	Provider      AiProvider       `json:"provider" url:"provider"`
-	UpdatedAt     string           `json:"updatedAt" url:"updatedAt"`
+	// Where the provider is reached, a public HTTPS address of 2048 characters at most. The drafts go there.
+	BaseURL string `json:"baseUrl" url:"baseUrl"`
+	// Always true: a key is stored. Peal never shows it again.
+	KeySet bool `json:"keySet" url:"keySet"`
+	// Whether the stored key can no longer be read (the server's keys changed). It must then be typed again.
+	KeyUnreadable bool `json:"keyUnreadable" url:"keyUnreadable"`
+	// The API the provider speaks.
+	Kind TextProviderKind `json:"kind" url:"kind"`
+	// The model the provider is asked for.
+	Model string `json:"model" url:"model"`
+	// The provider by name. One saved before providers had names reads as its kind's: `anthropic`, else `openai-compatible`.
+	Provider AiProvider `json:"provider" url:"provider"`
+	// When the settings were last saved, in UTC (ISO 8601).
+	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -3803,9 +3972,9 @@ func (t *TextProvider) GetProvider() AiProvider {
 	return t.Provider
 }
 
-func (t *TextProvider) GetUpdatedAt() string {
+func (t *TextProvider) GetUpdatedAt() time.Time {
 	if t == nil {
-		return ""
+		return time.Time{}
 	}
 	return t.UpdatedAt
 }
@@ -3870,18 +4039,24 @@ func (t *TextProvider) SetProvider(provider AiProvider) {
 
 // SetUpdatedAt sets the UpdatedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (t *TextProvider) SetUpdatedAt(updatedAt string) {
+func (t *TextProvider) SetUpdatedAt(updatedAt time.Time) {
 	t.UpdatedAt = updatedAt
 	t.require(textProviderFieldUpdatedAt)
 }
 
 func (t *TextProvider) UnmarshalJSON(data []byte) error {
-	type unmarshaler TextProvider
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed TextProvider
+	var unmarshaler = struct {
+		embed
+		UpdatedAt *internal.DateTime `json:"updatedAt"`
+	}{
+		embed: embed(*t),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*t = TextProvider(value)
+	*t = TextProvider(unmarshaler.embed)
+	t.UpdatedAt = unmarshaler.UpdatedAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *t)
 	if err != nil {
 		return err
@@ -3895,8 +4070,10 @@ func (t *TextProvider) MarshalJSON() ([]byte, error) {
 	type embed TextProvider
 	var marshaler = struct {
 		embed
+		UpdatedAt *internal.DateTime `json:"updatedAt"`
 	}{
-		embed: embed(*t),
+		embed:     embed(*t),
+		UpdatedAt: internal.NewDateTime(t.UpdatedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, t.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -3917,6 +4094,7 @@ func (t *TextProvider) String() string {
 	return fmt.Sprintf("%#v", t)
 }
 
+// The API a workspace's text provider speaks. `anthropic`: Anthropic's Messages API (`POST {baseUrl}/v1/messages`, its key as `x-api-key`). `openai-compatible`: any endpoint that serves the chat completions API (`POST {baseUrl}/chat/completions`, its key as a bearer token).
 type TextProviderKind string
 
 const (
@@ -3948,7 +4126,9 @@ var textProviderSettingNullableFields = map[string]*big.Int{
 	"provider": textProviderSettingFieldProvider,
 }
 
+// The workspace's text provider, or null when it brought none.
 type TextProviderSetting struct {
+	// The workspace's text provider, or null when it brought none.
 	Provider *TextProvider `json:"provider,omitempty" url:"provider,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -4037,6 +4217,7 @@ func (t *TextProviderSetting) String() string {
 	return fmt.Sprintf("%#v", t)
 }
 
+// A language the assistant translates or writes into, as a BCP 47 tag.
 type TranslationLanguage string
 
 const (
@@ -4088,6 +4269,7 @@ var (
 )
 
 type UnsetModelAssistantRequest struct {
+	// The use to choose a provider and a model for.
 	Capability AiCapability `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

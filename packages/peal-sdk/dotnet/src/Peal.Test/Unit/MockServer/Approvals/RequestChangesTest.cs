@@ -24,7 +24,7 @@ public class RequestChangesTest : BaseMockServerTest
             {
               "approval": {
                 "decision": {
-                  "at": "at",
+                  "at": "2024-01-15T09:30:00.000Z",
                   "by": {
                     "kind": "member",
                     "linkId": "linkId",
@@ -34,12 +34,12 @@ public class RequestChangesTest : BaseMockServerTest
                 },
                 "id": "id",
                 "postId": "postId",
-                "requestedAt": "requestedAt",
+                "requestedAt": "2024-01-15T09:30:00.000Z",
                 "requestedBy": "requestedBy",
                 "requestedByName": "requestedByName",
                 "requestedVia": "member",
                 "schedule": {
-                  "at": "at",
+                  "at": "2024-01-15T09:30:00.000Z",
                   "timeZone": "timeZone"
                 },
                 "status": "pending",
@@ -63,12 +63,12 @@ public class RequestChangesTest : BaseMockServerTest
                   "name": "name",
                   "userId": "userId"
                 },
-                "createdAt": "createdAt",
+                "createdAt": "2024-01-15T09:30:00.000Z",
                 "id": "id",
                 "parentId": "parentId",
                 "postId": "postId",
                 "resolved": {
-                  "at": "at",
+                  "at": "2024-01-15T09:30:00.000Z",
                   "by": {
                     "kind": "member",
                     "linkId": "linkId",
@@ -114,9 +114,9 @@ public class RequestChangesTest : BaseMockServerTest
     {
         const string requestJson = """
             {
-              "approvalId": "approvalId",
-              "subjectHash": "subjectHash",
-              "comment": "comment"
+              "approvalId": "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+              "subjectHash": "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e",
+              "comment": "Please add the opening hours to the last line."
             }
             """;
 
@@ -124,49 +124,36 @@ public class RequestChangesTest : BaseMockServerTest
             {
               "approval": {
                 "decision": {
-                  "at": "at",
+                  "at": "2026-11-08T09:00:00.000Z",
                   "by": {
-                    "kind": "member"
+                    "kind": "member",
+                    "name": "Robin Clarke",
+                    "userId": "019a4c1f-2b7c-7d35-9e4f-8a3b5c0d6e29"
                   }
                 },
-                "id": "id",
-                "postId": "postId",
-                "requestedAt": "requestedAt",
-                "requestedBy": "requestedBy",
-                "requestedByName": "requestedByName",
+                "id": "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+                "postId": "019a4c21-5e8f-7b13-9a2c-6d1e3f8b4c07",
+                "requestedAt": "2026-11-07T15:00:00.000Z",
+                "requestedBy": "019a4c1f-4d9e-7f57-9b6c-0d5e7f2a8b4d",
+                "requestedByName": "Casey Martin",
                 "requestedVia": "member",
                 "schedule": {
-                  "at": "at",
-                  "timeZone": "timeZone"
+                  "at": "2026-11-10T08:00:00.000Z",
+                  "timeZone": "Europe/Paris"
                 },
-                "status": "pending",
-                "subjectHash": "subjectHash"
+                "status": "changesRequested",
+                "subjectHash": "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e"
               },
               "comment": {
-                "anchor": {
-                  "channelId": "channelId",
-                  "selection": {
-                    "quote": "quote",
-                    "start": 1
-                  }
-                },
                 "author": {
                   "kind": "member",
-                  "linkId": "linkId",
-                  "name": "name",
-                  "userId": "userId"
+                  "name": "Robin Clarke",
+                  "userId": "019a4c1f-2b7c-7d35-9e4f-8a3b5c0d6e29"
                 },
-                "createdAt": "createdAt",
-                "id": "id",
-                "parentId": "parentId",
-                "postId": "postId",
-                "resolved": {
-                  "at": "at",
-                  "by": {
-                    "kind": "member"
-                  }
-                },
-                "text": "text"
+                "createdAt": "2026-11-08T09:00:00.000Z",
+                "id": "019a4c61-3c4d-7e0a-9f6a-0b5c8d2e9f4a",
+                "postId": "019a4c21-5e8f-7b13-9a2c-6d1e3f8b4c07",
+                "text": "Please add the opening hours to the last line."
               }
             }
             """;
@@ -191,9 +178,9 @@ public class RequestChangesTest : BaseMockServerTest
             new ChangesRequest
             {
                 PostId = "postId",
-                ApprovalId = "approvalId",
-                SubjectHash = "subjectHash",
-                Comment = "comment",
+                ApprovalId = "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+                SubjectHash = "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e",
+                Comment = "Please add the opening hours to the last line.",
             }
         );
         JsonAssert.AreEqual(response, mockResponse);

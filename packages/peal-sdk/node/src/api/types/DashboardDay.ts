@@ -2,13 +2,24 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * One day of a dashboard: what the range's posts gained (a count can go down), the followers of the channels Peal had read by then, added up, and the views and reach the platforms counted for the accounts that day (a UTC day), null where none tells them.
+ */
 export interface DashboardDay {
+    /** The day, on the range's calendar. */
     date: Peal.CalendarDay;
+    /** The followers of the channels Peal had read by then, added up; null where it had read none. */
     followers: number | null;
+    /** The likes the range's posts gained that day; negative when more were taken back. */
     likes: number;
+    /** The quotes the range's posts gained that day; negative when more were taken back. */
     quotes: number;
+    /** The reach the platforms counted for the accounts that UTC day; null where no platform tells it. */
     reach: number | null;
+    /** The replies the range's posts gained that day; negative when more were taken back. */
     replies: number;
+    /** The reposts the range's posts gained that day; negative when more were taken back. */
     reposts: number;
+    /** The views the platforms counted for the accounts that UTC day; null where no platform tells it. */
     views: number | null;
 }

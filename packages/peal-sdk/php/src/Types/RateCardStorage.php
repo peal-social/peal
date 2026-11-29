@@ -5,22 +5,25 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * Media stored across the billing account, in decimal bytes (fair use).
+ */
 class RateCardStorage extends JsonSerializableType
 {
     /**
-     * @var int $minimum
+     * @var int $minimum The least a billing account with a payment method may store.
      */
     #[JsonProperty('minimum')]
     public int $minimum;
 
     /**
-     * @var int $perAccount
+     * @var int $perAccount What each connected account adds, with a payment method.
      */
     #[JsonProperty('perAccount')]
     public int $perAccount;
 
     /**
-     * @var int $withoutPaymentMethod
+     * @var int $withoutPaymentMethod What a billing account without a payment method may store.
      */
     #[JsonProperty('withoutPaymentMethod')]
     public int $withoutPaymentMethod;

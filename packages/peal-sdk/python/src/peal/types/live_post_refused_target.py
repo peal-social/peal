@@ -10,8 +10,23 @@ from .live_post_refusal import LivePostRefusal
 
 
 class LivePostRefusedTarget(UniversalBaseModel):
-    reason: LivePostRefusal
-    target_id: typing_extensions.Annotated[str, FieldMetadata(alias="targetId"), pydantic.Field(alias="targetId")]
+    """
+    A channel of the post that could not be unpublished, and why.
+    """
+
+    reason: LivePostRefusal = pydantic.Field()
+    """
+    Why it could not be unpublished there.
+    """
+
+    target_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="targetId"),
+        pydantic.Field(alias="targetId", description="The id of the post's target on that channel."),
+    ]
+    """
+    The id of the post's target on that channel.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

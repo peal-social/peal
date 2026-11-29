@@ -11,10 +11,16 @@ public record LookupResultPinterestBoardSections : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The items of this page.
+    /// </summary>
     [JsonPropertyName("items")]
     public IEnumerable<PinterestBoardSection> Items { get; set; } =
         new List<PinterestBoardSection>();
 
+    /// <summary>
+    /// Pass it as `cursor` for the next page. Null on the last page.
+    /// </summary>
     [JsonPropertyName("nextCursor")]
     public string? NextCursor { get; set; }
 

@@ -31,11 +31,17 @@ public final class SetApplicationMessagesRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return <code>true</code> lets the application read and answer the direct messages; <code>false</code> takes that back.
+     */
     @JsonProperty("allowed")
     public boolean getAllowed() {
         return allowed;
     }
 
+    /**
+     * @return The application's OAuth client id, 1 to 255 characters.
+     */
     @JsonProperty("clientId")
     public String getClientId() {
         return clientId;
@@ -71,12 +77,18 @@ public final class SetApplicationMessagesRequest {
     }
 
     public interface AllowedStage {
+        /**
+         * <p><code>true</code> lets the application read and answer the direct messages; <code>false</code> takes that back.</p>
+         */
         ClientIdStage allowed(boolean allowed);
 
         Builder from(SetApplicationMessagesRequest other);
     }
 
     public interface ClientIdStage {
+        /**
+         * <p>The application's OAuth client id, 1 to 255 characters.</p>
+         */
         _FinalStage clientId(@NotNull String clientId);
     }
 
@@ -105,6 +117,10 @@ public final class SetApplicationMessagesRequest {
             return this;
         }
 
+        /**
+         * <p><code>true</code> lets the application read and answer the direct messages; <code>false</code> takes that back.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("allowed")
         public ClientIdStage allowed(boolean allowed) {
@@ -112,6 +128,10 @@ public final class SetApplicationMessagesRequest {
             return this;
         }
 
+        /**
+         * <p>The application's OAuth client id, 1 to 255 characters.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("clientId")
         public _FinalStage clientId(@NotNull String clientId) {

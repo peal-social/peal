@@ -1,17 +1,23 @@
 pub use crate::prelude::*;
 
+/// The rule's ending leaves no post to make: its `until` date comes before the next post is due (`firstDueAt`), or its `count` is already reached. Nothing was changed.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct RecyclingEndsTooSoonEncoded {
+    /// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
     #[serde(rename = "requestId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// When the rule's next post would be due, in UTC (ISO 8601).
     #[serde(rename = "firstDueAt")]
     #[serde(default)]
-    pub first_due_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub first_due_at: DateTime<FixedOffset>,
 }
 
 impl RecyclingEndsTooSoonEncoded {
@@ -26,7 +32,7 @@ pub struct RecyclingEndsTooSoonEncodedBuilder {
     code: Option<String>,
     message: Option<String>,
     request_id: Option<String>,
-    first_due_at: Option<String>,
+    first_due_at: Option<DateTime<FixedOffset>>,
 }
 
 impl RecyclingEndsTooSoonEncodedBuilder {
@@ -45,8 +51,8 @@ impl RecyclingEndsTooSoonEncodedBuilder {
         self
     }
 
-    pub fn first_due_at(mut self, value: impl Into<String>) -> Self {
-        self.first_due_at = Some(value.into());
+    pub fn first_due_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.first_due_at = Some(value);
         self
     }
 

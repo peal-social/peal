@@ -28,6 +28,9 @@ public final class ConnectOutcomeConnected {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The channel the account became, or the one it reconnected.
+     */
     @JsonProperty("channel")
     public Channel getChannel() {
         return channel;
@@ -63,6 +66,9 @@ public final class ConnectOutcomeConnected {
     }
 
     public interface ChannelStage {
+        /**
+         * <p>The channel the account became, or the one it reconnected.</p>
+         */
         _FinalStage channel(@NotNull Channel channel);
 
         Builder from(ConnectOutcomeConnected other);
@@ -90,6 +96,10 @@ public final class ConnectOutcomeConnected {
             return this;
         }
 
+        /**
+         * <p>The channel the account became, or the one it reconnected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channel")
         public _FinalStage channel(@NotNull Channel channel) {

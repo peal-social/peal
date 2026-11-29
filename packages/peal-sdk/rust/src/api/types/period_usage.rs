@@ -1,10 +1,14 @@
 pub use crate::prelude::*;
 
+/// A count that starts again from zero at `resetsAt`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PeriodUsage {
+    /// When the count starts again from zero, in UTC (ISO 8601).
     #[serde(rename = "resetsAt")]
     #[serde(default)]
-    pub resets_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub resets_at: DateTime<FixedOffset>,
+    /// How many were used so far.
     #[serde(default)]
     pub used: i64,
 }
@@ -18,13 +22,13 @@ impl PeriodUsage {
 #[derive(Clone, PartialEq, Default, Debug)]
 #[non_exhaustive]
 pub struct PeriodUsageBuilder {
-    resets_at: Option<String>,
+    resets_at: Option<DateTime<FixedOffset>>,
     used: Option<i64>,
 }
 
 impl PeriodUsageBuilder {
-    pub fn resets_at(mut self, value: impl Into<String>) -> Self {
-        self.resets_at = Some(value.into());
+    pub fn resets_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.resets_at = Some(value);
         self
     }
 

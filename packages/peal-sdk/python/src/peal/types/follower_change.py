@@ -7,8 +7,19 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class FollowerChange(UniversalBaseModel):
-    current: typing.Optional[int] = None
-    gained: typing.Optional[int] = None
+    """
+    Followers over a range: how many at its end, and how many more than at its start. `gained` counts from the first day Peal read the account when that is within the range, as Peal keeps followers from the day a channel is connected.
+    """
+
+    current: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    How many followers there were at the range's end; null where Peal has read none.
+    """
+
+    gained: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    How many more followers than at the range's start, fewer when negative; null where Peal has read none.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

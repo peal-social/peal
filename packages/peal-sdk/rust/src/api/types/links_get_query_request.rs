@@ -3,8 +3,10 @@ pub use crate::prelude::*;
 /// Query parameters for get
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct LinksGetQueryRequest {
+    /// The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from: Option<CalendarDay>,
+    /// The last UTC day to count clicks on, YYYY-MM-DD, included.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to: Option<CalendarDay>,
 }

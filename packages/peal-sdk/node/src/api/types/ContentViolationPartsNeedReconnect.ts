@@ -3,7 +3,10 @@
 import * as Peal from "../index.js";
 
 export interface ContentViolationPartsNeedReconnect {
+    /** The id of the channel it is about. */
     channelId: string;
+    /** The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel. */
     part?: number | undefined;
+    /** The channel's platform. */
     platform: Peal.Platform;
 }

@@ -62,7 +62,7 @@ class LookupsClient
      * );
      * ```
      *
-     * @param string $channelId
+     * @param string $channelId The channel's id, as `channels.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -115,12 +115,15 @@ class LookupsClient
      * $client->channels->lookups->run(
      *     'channelId',
      *     'name',
-     *     new LookupInput([]),
+     *     new LookupInput([
+     *         'language' => 'en',
+     *         'regionCode' => 'US',
+     *     ]),
      * );
      * ```
      *
-     * @param string $channelId
-     * @param string $name
+     * @param string $channelId The channel's id, as `channels.list` answers it.
+     * @param string $name The lookup's name, as `channels.lookups.list` answers it.
      * @param LookupInput $request
      * @param ?array{
      *   baseUrl?: string,

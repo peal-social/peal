@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A page of webhook deliveries, newest first.
     class WebhookDeliveryPage < Internal::Types::Model
       field :items, -> { Internal::Types::Array[Peal::Types::WebhookDelivery] }, optional: false, nullable: false
 

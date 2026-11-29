@@ -31,11 +31,17 @@ public final class YouTubeVideoCategory {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The category's id on YouTube, which <code>categoryId</code> takes.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The category's title, in the language asked for.
+     */
     @JsonProperty("title")
     public String getTitle() {
         return title;
@@ -71,12 +77,18 @@ public final class YouTubeVideoCategory {
     }
 
     public interface IdStage {
+        /**
+         * <p>The category's id on YouTube, which <code>categoryId</code> takes.</p>
+         */
         TitleStage id(@NotNull String id);
 
         Builder from(YouTubeVideoCategory other);
     }
 
     public interface TitleStage {
+        /**
+         * <p>The category's title, in the language asked for.</p>
+         */
         _FinalStage title(@NotNull String title);
     }
 
@@ -105,6 +117,10 @@ public final class YouTubeVideoCategory {
             return this;
         }
 
+        /**
+         * <p>The category's id on YouTube, which <code>categoryId</code> takes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public TitleStage id(@NotNull String id) {
@@ -112,6 +128,10 @@ public final class YouTubeVideoCategory {
             return this;
         }
 
+        /**
+         * <p>The category's title, in the language asked for.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("title")
         public _FinalStage title(@NotNull String title) {

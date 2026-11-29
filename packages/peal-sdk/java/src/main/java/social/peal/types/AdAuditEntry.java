@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -31,7 +32,7 @@ public final class AdAuditEntry {
 
     private final Map<String, Long> amounts;
 
-    private final String at;
+    private final OffsetDateTime at;
 
     private final Optional<String> boostId;
 
@@ -47,7 +48,7 @@ public final class AdAuditEntry {
             Optional<String> accountId,
             AdAuditAction action,
             Map<String, Long> amounts,
-            String at,
+            OffsetDateTime at,
             Optional<String> boostId,
             Optional<AdAuditEntryBy> by,
             Optional<String> currency,
@@ -64,6 +65,9 @@ public final class AdAuditEntry {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the ad account the entry is about; null when it is about none.
+     */
     @JsonIgnore
     public Optional<String> getAccountId() {
         if (accountId == null) {
@@ -72,21 +76,33 @@ public final class AdAuditEntry {
         return accountId;
     }
 
+    /**
+     * @return What happened.
+     */
     @JsonProperty("action")
     public AdAuditAction getAction() {
         return action;
     }
 
+    /**
+     * @return The amounts the entry records, by name (<code>ceiling</code>, <code>previousCeiling</code>, <code>budget</code>, <code>committed</code>), in the minor units of <code>currency</code>.
+     */
     @JsonProperty("amounts")
     public Map<String, Long> getAmounts() {
         return amounts;
     }
 
+    /**
+     * @return When it happened, in UTC (ISO 8601).
+     */
     @JsonProperty("at")
-    public String getAt() {
+    public OffsetDateTime getAt() {
         return at;
     }
 
+    /**
+     * @return The id of the boost the entry is about; null when it is about none.
+     */
     @JsonIgnore
     public Optional<String> getBoostId() {
         if (boostId == null) {
@@ -95,6 +111,9 @@ public final class AdAuditEntry {
         return boostId;
     }
 
+    /**
+     * @return Who did it: a member, or an API key. Null for what Peal's own jobs found (a start confirmed, an end, a failure), and once the member's account is closed.
+     */
     @JsonIgnore
     public Optional<AdAuditEntryBy> getBy() {
         if (by == null) {
@@ -103,6 +122,9 @@ public final class AdAuditEntry {
         return by;
     }
 
+    /**
+     * @return The currency of <code>amounts</code>, an ISO 4217 code in capitals; null when the entry gives none.
+     */
     @JsonIgnore
     public Optional<String> getCurrency() {
         if (currency == null) {
@@ -111,6 +133,9 @@ public final class AdAuditEntry {
         return currency;
     }
 
+    /**
+     * @return The entry's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
@@ -178,16 +203,25 @@ public final class AdAuditEntry {
     }
 
     public interface ActionStage {
+        /**
+         * <p>What happened.</p>
+         */
         AtStage action(@NotNull AdAuditAction action);
 
         Builder from(AdAuditEntry other);
     }
 
     public interface AtStage {
-        IdStage at(@NotNull String at);
+        /**
+         * <p>When it happened, in UTC (ISO 8601).</p>
+         */
+        IdStage at(@NotNull OffsetDateTime at);
     }
 
     public interface IdStage {
+        /**
+         * <p>The entry's id.</p>
+         */
         _FinalStage id(@NotNull String id);
     }
 
@@ -198,30 +232,45 @@ public final class AdAuditEntry {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The id of the ad account the entry is about; null when it is about none.</p>
+         */
         _FinalStage accountId(Optional<String> accountId);
 
         _FinalStage accountId(String accountId);
 
         _FinalStage accountId(Nullable<String> accountId);
 
+        /**
+         * <p>The amounts the entry records, by name (<code>ceiling</code>, <code>previousCeiling</code>, <code>budget</code>, <code>committed</code>), in the minor units of <code>currency</code>.</p>
+         */
         _FinalStage amounts(Map<String, Long> amounts);
 
         _FinalStage putAllAmounts(Map<String, Long> amounts);
 
         _FinalStage amounts(String key, Long value);
 
+        /**
+         * <p>The id of the boost the entry is about; null when it is about none.</p>
+         */
         _FinalStage boostId(Optional<String> boostId);
 
         _FinalStage boostId(String boostId);
 
         _FinalStage boostId(Nullable<String> boostId);
 
+        /**
+         * <p>Who did it: a member, or an API key. Null for what Peal's own jobs found (a start confirmed, an end, a failure), and once the member's account is closed.</p>
+         */
         _FinalStage by(Optional<AdAuditEntryBy> by);
 
         _FinalStage by(AdAuditEntryBy by);
 
         _FinalStage by(Nullable<AdAuditEntryBy> by);
 
+        /**
+         * <p>The currency of <code>amounts</code>, an ISO 4217 code in capitals; null when the entry gives none.</p>
+         */
         _FinalStage currency(Optional<String> currency);
 
         _FinalStage currency(String currency);
@@ -233,7 +282,7 @@ public final class AdAuditEntry {
     public static final class Builder implements ActionStage, AtStage, IdStage, _FinalStage {
         private AdAuditAction action;
 
-        private String at;
+        private OffsetDateTime at;
 
         private String id;
 
@@ -264,6 +313,10 @@ public final class AdAuditEntry {
             return this;
         }
 
+        /**
+         * <p>What happened.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("action")
         public AtStage action(@NotNull AdAuditAction action) {
@@ -271,13 +324,21 @@ public final class AdAuditEntry {
             return this;
         }
 
+        /**
+         * <p>When it happened, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("at")
-        public IdStage at(@NotNull String at) {
+        public IdStage at(@NotNull OffsetDateTime at) {
             this.at = Objects.requireNonNull(at, "at must not be null");
             return this;
         }
 
+        /**
+         * <p>The entry's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public _FinalStage id(@NotNull String id) {
@@ -285,6 +346,10 @@ public final class AdAuditEntry {
             return this;
         }
 
+        /**
+         * <p>The currency of <code>amounts</code>, an ISO 4217 code in capitals; null when the entry gives none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage currency(Nullable<String> currency) {
             if (currency.isNull()) {
@@ -297,12 +362,19 @@ public final class AdAuditEntry {
             return this;
         }
 
+        /**
+         * <p>The currency of <code>amounts</code>, an ISO 4217 code in capitals; null when the entry gives none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage currency(String currency) {
             this.currency = Optional.ofNullable(currency);
             return this;
         }
 
+        /**
+         * <p>The currency of <code>amounts</code>, an ISO 4217 code in capitals; null when the entry gives none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "currency", nulls = Nulls.SKIP)
         public _FinalStage currency(Optional<String> currency) {
@@ -310,6 +382,10 @@ public final class AdAuditEntry {
             return this;
         }
 
+        /**
+         * <p>Who did it: a member, or an API key. Null for what Peal's own jobs found (a start confirmed, an end, a failure), and once the member's account is closed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage by(Nullable<AdAuditEntryBy> by) {
             if (by.isNull()) {
@@ -322,12 +398,19 @@ public final class AdAuditEntry {
             return this;
         }
 
+        /**
+         * <p>Who did it: a member, or an API key. Null for what Peal's own jobs found (a start confirmed, an end, a failure), and once the member's account is closed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage by(AdAuditEntryBy by) {
             this.by = Optional.ofNullable(by);
             return this;
         }
 
+        /**
+         * <p>Who did it: a member, or an API key. Null for what Peal's own jobs found (a start confirmed, an end, a failure), and once the member's account is closed.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "by", nulls = Nulls.SKIP)
         public _FinalStage by(Optional<AdAuditEntryBy> by) {
@@ -335,6 +418,10 @@ public final class AdAuditEntry {
             return this;
         }
 
+        /**
+         * <p>The id of the boost the entry is about; null when it is about none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage boostId(Nullable<String> boostId) {
             if (boostId.isNull()) {
@@ -347,12 +434,19 @@ public final class AdAuditEntry {
             return this;
         }
 
+        /**
+         * <p>The id of the boost the entry is about; null when it is about none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage boostId(String boostId) {
             this.boostId = Optional.ofNullable(boostId);
             return this;
         }
 
+        /**
+         * <p>The id of the boost the entry is about; null when it is about none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "boostId", nulls = Nulls.SKIP)
         public _FinalStage boostId(Optional<String> boostId) {
@@ -360,12 +454,20 @@ public final class AdAuditEntry {
             return this;
         }
 
+        /**
+         * <p>The amounts the entry records, by name (<code>ceiling</code>, <code>previousCeiling</code>, <code>budget</code>, <code>committed</code>), in the minor units of <code>currency</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage amounts(String key, Long value) {
             this.amounts.put(key, value);
             return this;
         }
 
+        /**
+         * <p>The amounts the entry records, by name (<code>ceiling</code>, <code>previousCeiling</code>, <code>budget</code>, <code>committed</code>), in the minor units of <code>currency</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage putAllAmounts(Map<String, Long> amounts) {
             if (amounts != null) {
@@ -374,6 +476,9 @@ public final class AdAuditEntry {
             return this;
         }
 
+        /**
+         * <p>The amounts the entry records, by name (<code>ceiling</code>, <code>previousCeiling</code>, <code>budget</code>, <code>committed</code>), in the minor units of <code>currency</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "amounts", nulls = Nulls.SKIP)
         public _FinalStage amounts(Map<String, Long> amounts) {
@@ -384,6 +489,10 @@ public final class AdAuditEntry {
             return this;
         }
 
+        /**
+         * <p>The id of the ad account the entry is about; null when it is about none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage accountId(Nullable<String> accountId) {
             if (accountId.isNull()) {
@@ -396,12 +505,19 @@ public final class AdAuditEntry {
             return this;
         }
 
+        /**
+         * <p>The id of the ad account the entry is about; null when it is about none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage accountId(String accountId) {
             this.accountId = Optional.ofNullable(accountId);
             return this;
         }
 
+        /**
+         * <p>The id of the ad account the entry is about; null when it is about none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "accountId", nulls = Nulls.SKIP)
         public _FinalStage accountId(Optional<String> accountId) {

@@ -35,8 +35,10 @@ class VoiceoversClient:
         Parameters
         ----------
         text : str
+            What is said, as plain text, sent to the provider as it is: 1 to 4000 characters (AssistantInputRejected otherwise).
 
         voice : typing.Optional[str]
+            The voice that speaks, as the provider names it: one its `speech` offer suggests, or another it knows. One line, 200 characters at most. Left out, the provider's default voice.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -44,7 +46,7 @@ class VoiceoversClient:
         Returns
         -------
         Media
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
 
         Examples
         --------
@@ -55,7 +57,8 @@ class VoiceoversClient:
             token="YOUR_TOKEN",
         )
         client.media.voiceovers.create(
-            text="text",
+            text="Our winter menu is here: three new drinks, all week long.",
+            voice="example-voice",
         )
         """
         _response = self._raw_client.create(text=text, voice=voice, request_options=request_options)
@@ -86,8 +89,10 @@ class AsyncVoiceoversClient:
         Parameters
         ----------
         text : str
+            What is said, as plain text, sent to the provider as it is: 1 to 4000 characters (AssistantInputRejected otherwise).
 
         voice : typing.Optional[str]
+            The voice that speaks, as the provider names it: one its `speech` offer suggests, or another it knows. One line, 200 characters at most. Left out, the provider's default voice.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -95,7 +100,7 @@ class AsyncVoiceoversClient:
         Returns
         -------
         Media
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
 
         Examples
         --------
@@ -111,7 +116,8 @@ class AsyncVoiceoversClient:
 
         async def main() -> None:
             await client.media.voiceovers.create(
-                text="text",
+                text="Our winter menu is here: three new drinks, all week long.",
+                voice="example-voice",
             )
 
 

@@ -7,7 +7,9 @@ import {
 } from "effect/http-api";
 
 import { Authentication } from "./authentication.ts";
+import { docsLink } from "./docs-link.ts";
 import { Forbidden } from "./forbidden.ts";
+import { InstantSchema } from "./instant.ts";
 import { PlatformSchema } from "./platform.ts";
 import { SignatureNameTaken } from "./signature-name-taken.ts";
 import { SignatureNotFound } from "./signature-not-found.ts";
@@ -31,35 +33,61 @@ const isTrimmed = Schema.makeFilter((text: string) => text === text.trim(), {
 
 const nul = String.fromCodePoint(0);
 
-/**
- * Where a signature is meant for: every channel of the workspace, those of
- * one platform, or one channel.
- */
 export const SignatureScopeSchema = Schema.Union([
   Schema.TaggedStruct("workspace", {}),
-  Schema.TaggedStruct("platform", { platform: PlatformSchema }),
-  Schema.TaggedStruct("channel", { channelId: Schema.String }),
-]).annotate({ identifier: "SignatureScope" });
+  Schema.TaggedStruct("platform", {
+    platform: PlatformSchema.annotateKey({
+      description: "The platform whose channels it is meant for.",
+    }),
+  }),
+  Schema.TaggedStruct("channel", {
+    channelId: Schema.String.annotate({ format: "uuid" }).annotateKey({
+      description:
+        "The id of the channel it is meant for, as `channels.list` answers it.",
+    }),
+  }),
+]).annotate({
+  description:
+    "What a signature is meant for: every channel of the workspace (`workspace`), those of one `platform`, or one `channel`.",
+  identifier: "SignatureScope",
+});
 
 export type SignatureScope = typeof SignatureScopeSchema.Type;
 
-/** A block of text a workspace keeps to end its posts with. */
 export const SignatureSchema = Schema.Struct({
-  createdAt: Schema.DateTimeUtc,
-  id: Schema.String,
-  // Whether new posts that ask for the defaults take it, in its scope.
-  isDefault: Schema.Boolean,
-  name: Schema.String,
-  scope: SignatureScopeSchema,
-  text: Schema.String,
-}).annotate({ identifier: "Signature" });
+  createdAt: InstantSchema.annotateKey({
+    description: "When the signature was created, in UTC (ISO 8601).",
+  }),
+  id: Schema.String.annotate({ format: "uuid" }).annotateKey({
+    description: "The signature's id.",
+  }),
+  isDefault: Schema.Boolean.annotateKey({
+    description:
+      "Whether new posts that ask for the default signatures (`defaultSignatures`) take it, in its scope. A scope has one default at most.",
+  }),
+  name: Schema.String.annotateKey({
+    description:
+      "The signature's name. No other signature of the workspace has it, whatever its case.",
+  }),
+  scope: SignatureScopeSchema.annotateKey({
+    description: "What it is meant for.",
+  }),
+  text: Schema.String.annotateKey({
+    description: "The text it puts under a post's text, after a blank line.",
+  }),
+}).annotate({
+  description:
+    "A block of text a workspace keeps to end its posts with. Once added, it is text of the post, counted against each platform's limit.",
+  identifier: "Signature",
+});
 
 export type Signature = typeof SignatureSchema.Type;
 
-/** A signature, as a member writes it. */
 export const SignatureDetailsSchema = Schema.Struct({
-  // Left out, it is no default.
-  isDefault: Schema.optionalKey(Schema.Boolean),
+  isDefault: Schema.optionalKey(Schema.Boolean).annotateKey({
+    description:
+      "True to make it the default of its scope, instead of the one that was. Left out, it is no default.",
+  }),
   name: Schema.String.check(
     Schema.isBetweenLength(1, maxSignatureNameLength),
     isTrimmed,
@@ -70,9 +98,12 @@ export const SignatureDetailsSchema = Schema.Struct({
           "a name on one line, without control characters or marks that override its direction",
       }
     )
-  ),
-  // Left out, the whole workspace.
-  scope: Schema.optionalKey(SignatureScopeSchema),
+  ).annotateKey({
+    description: `The signature's name: ${String(maxSignatureNameLength)} characters at most, on one line, with no spaces at either end. No other signature of the workspace may have it, whatever its case.`,
+  }),
+  scope: Schema.optionalKey(SignatureScopeSchema).annotateKey({
+    description: "What it is meant for. Left out, the whole workspace.",
+  }),
   text: Schema.String.check(
     Schema.isBetweenLength(1, maxSignatureLength),
     isTrimmed,
@@ -82,8 +113,14 @@ export const SignatureDetailsSchema = Schema.Struct({
         expected: "text without NUL characters or unpaired surrogates",
       }
     )
-  ),
-}).annotate({ identifier: "SignatureDetails" });
+  ).annotateKey({
+    description: `The text it adds, 1 to ${String(maxSignatureLength)} characters, with no spaces at either end.`,
+  }),
+}).annotate({
+  description:
+    "A signature's name, text, scope and default, as a member writes them.",
+  identifier: "SignatureDetails",
+});
 
 export type SignatureDetails = typeof SignatureDetailsSchema.Type;
 
@@ -107,7 +144,12 @@ export const signedText = (text: string, signature: string): string => {
   return body === "" ? signature : `${body}\n\n${signature}`;
 };
 
-const signature = { signatureId: Schema.String };
+const signature = {
+  signatureId: Schema.String.annotate({
+    description: "The signature's id, as `posts.signatures.list` answers it.",
+    format: "uuid",
+  }),
+};
 
 /** A workspace's signatures: the text it ends its posts with. */
 export class SignaturesApi extends HttpApiGroup.make("posts.signatures")
@@ -121,6 +163,10 @@ export class SignaturesApi extends HttpApiGroup.make("posts.signatures")
       OpenApi.annotations({
         description:
           "Lists the workspace's signatures, oldest first. Needs post:read.",
+        externalDocs: docsLink(
+          "/guides/posts/organise",
+          "Tags, signatures and channel sets"
+        ),
         summary: "List signatures",
       })
     ),
@@ -138,6 +184,10 @@ export class SignaturesApi extends HttpApiGroup.make("posts.signatures")
     }).annotateMerge(
       OpenApi.annotations({
         description: `Adds a signature to the workspace: a name no other signature of the workspace has whatever its case, a text of ${maxSignatureLength} characters at most, and the \`scope\` it is meant for (the whole \`workspace\`, a \`platform\`, or one \`channel\` of the workspace). With \`isDefault\`, new posts that ask for the default signatures take it in its scope, and the signature that was the default of that scope is one no longer. A signature is text of the post once added: it counts against each platform's limit when the post is scheduled. A workspace keeps ${maxSignaturesPerWorkspace} signatures at most. Needs post:update, and channel:read for a channel's.`,
+        externalDocs: docsLink(
+          "/guides/posts/organise",
+          "Tags, signatures and channel sets"
+        ),
         summary: "Create a signature",
       })
     ),
@@ -156,6 +206,10 @@ export class SignaturesApi extends HttpApiGroup.make("posts.signatures")
       OpenApi.annotations({
         description:
           "Replaces a signature's name, text, scope and whether it is a default. Posts that already hold its text keep it as it was. Needs post:update, and channel:read for a channel's.",
+        externalDocs: docsLink(
+          "/guides/posts/organise",
+          "Tags, signatures and channel sets"
+        ),
         summary: "Update a signature",
       })
     ),
@@ -168,6 +222,10 @@ export class SignaturesApi extends HttpApiGroup.make("posts.signatures")
       OpenApi.annotations({
         description:
           "Deletes a signature. Posts that already hold its text keep it. Needs post:update.",
+        externalDocs: docsLink(
+          "/guides/posts/organise",
+          "Tags, signatures and channel sets"
+        ),
         summary: "Delete a signature",
       })
     )

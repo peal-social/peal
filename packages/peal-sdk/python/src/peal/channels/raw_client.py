@@ -153,14 +153,19 @@ class RawChannelsClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            The page to read, as the page before named it in `nextCursor`, with the same filters. Left out, the first page.
 
         limit : typing.Optional[str]
+            How many channels to answer, from 1 to 100. 50 when left out.
 
         platform : typing.Optional[Platform]
+            Only the channels of this platform.
 
         q : typing.Optional[str]
+            Only the channels whose handle, name on the platform or name in the workspace holds this text, whatever its case. 1 to 100 characters.
 
         status : typing.Optional[ChannelStatusName]
+            Only the channels in this status.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -168,7 +173,7 @@ class RawChannelsClient:
         Returns
         -------
         HttpResponse[ChannelPage]
-            ChannelPage
+            A page of the workspace's channels, oldest first.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/channels/search",
@@ -270,7 +275,7 @@ class RawChannelsClient:
         Returns
         -------
         HttpResponse[ConnectablePlatforms]
-            ConnectablePlatforms
+            The platforms this server can connect accounts of: those Peal has a way to connect, and whose settings the server has, such as an app registered on the platform or a Google OAuth client. Clients offer only these.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/channels/platforms",
@@ -366,12 +371,16 @@ class RawChannelsClient:
         Parameters
         ----------
         address : str
+            The site's address as a visitor types it: its home page, on HTTPS. 2048 characters at most.
 
         application_password : str
+            An application password made for Peal on the user's profile page, 200 characters at most. Peal keeps it encrypted and never shows it again.
 
         platform : SitePlatform
+            The kind of website: `wordpress`.
 
         user_name : str
+            The login name of the user Peal publishes as, 200 characters at most.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -379,7 +388,7 @@ class RawChannelsClient:
         Returns
         -------
         HttpResponse[Channel]
-            Channel
+            An account or a website connected to the workspace. Its tokens are never shown.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -520,10 +529,13 @@ class RawChannelsClient:
         Parameters
         ----------
         api_key : str
+            The key the member made for Peal: a DEV API key, or a Hashnode personal access token. 200 characters at most. Peal keeps it encrypted and never shows it again.
 
         platform : KeySitePlatform
+            The publishing platform: `devto` or `hashnode`.
 
         publication : typing.Optional[str]
+            Hashnode: the address of the publication to publish to, such as blog.example.com. Left out, the only publication the token's member has.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -531,7 +543,7 @@ class RawChannelsClient:
         Returns
         -------
         HttpResponse[Channel]
-            Channel
+            An account or a website connected to the workspace. Its tokens are never shown.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -673,7 +685,7 @@ class RawChannelsClient:
         Returns
         -------
         HttpResponse[Channel]
-            Channel
+            An account or a website connected to the workspace. Its tokens are never shown.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -805,8 +817,10 @@ class RawChannelsClient:
         Parameters
         ----------
         platform : OAuthSitePlatform
+            The website's platform: `wordpressCom`.
 
         channel_id : typing.Optional[str]
+            The id of the channel to reconnect, as `channels.list` answers it. The sign-in must reach that channel's site again. Left out, the sign-in connects a new site.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -814,7 +828,7 @@ class RawChannelsClient:
         Returns
         -------
         HttpResponse[Authorization]
-            Authorization
+            Where to send the browser to sign in to the platform. The platform sends it back to the web app's callback page, which completes the connection.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -953,12 +967,16 @@ class RawChannelsClient:
         Parameters
         ----------
         platform : OAuthSitePlatform
+            The website's platform: `wordpressCom`.
 
         state : str
+            The `state` query parameter, which names the sign-in. 1 to 256 characters.
 
         code : typing.Optional[str]
+            The `code` query parameter the platform added, when the sign-in went through. 2048 characters at most.
 
         error : typing.Optional[str]
+            The `error` query parameter the platform added, when the sign-in did not go through. 256 characters at most.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -966,7 +984,7 @@ class RawChannelsClient:
         Returns
         -------
         HttpResponse[Channel]
-            Channel
+            An account or a website connected to the workspace. Its tokens are never shown.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1107,12 +1125,16 @@ class RawChannelsClient:
         Parameters
         ----------
         platform : Platform
+            The platform of the account, one of `platforms` in `channels.platforms`.
 
         connection : typing.Optional[ChannelConnection]
+            The way in, on the platforms that have several. On Instagram: Instagram Login, Facebook Login or Meta's Unified login. On LinkedIn: the member's profile or the pages they administer. Left out, the server's first way for the platform (`instagramConnections`, `linkedinConnections` in `channels.platforms`). Ignored on other platforms.
 
         handle : typing.Optional[str]
+            Bluesky: the account's handle, such as "harbour.bsky.social", its DID, or its server's address, so the sign-in page knows it. 256 characters at most.
 
         instance : typing.Optional[str]
+            Mastodon: the instance the account lives on, as "mastodon.example" or "https://mastodon.example". 256 characters at most.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1120,7 +1142,7 @@ class RawChannelsClient:
         Returns
         -------
         HttpResponse[Authorization]
-            Authorization
+            Where to send the browser to sign in to the platform. The platform sends it back to the web app's callback page, which completes the connection.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1262,14 +1284,19 @@ class RawChannelsClient:
         Parameters
         ----------
         platform : Platform
+            The platform of the account, one of `platforms` in `channels.platforms`.
 
         state : str
+            The `state` query parameter, which names the connection. 1 to 256 characters.
 
         code : typing.Optional[str]
+            The `code` query parameter the platform added, when the sign-in went through. 2048 characters at most.
 
         error : typing.Optional[str]
+            The `error` query parameter the platform added, when the sign-in did not go through. 256 characters at most.
 
         iss : typing.Optional[str]
+            The `iss` query parameter, the issuer Bluesky adds. 2048 characters at most.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1277,7 +1304,7 @@ class RawChannelsClient:
         Returns
         -------
         HttpResponse[ConnectOutcome]
-            ConnectOutcome
+            How completing a connection ended: the account became a channel (`connected`), or the sign-in reached several accounts (`choose`), among which the member picks before `expiresAt` with `channels.chooseAccounts`.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1418,10 +1445,13 @@ class RawChannelsClient:
         Parameters
         ----------
         platform : Platform
+            The platform of the account, one of `platforms` in `channels.platforms`.
 
         account_ids : typing.Sequence[str]
+            The `accountId` of each account to connect, from 1 to 100 of those the sign-in listed.
 
         selection : str
+            The `selection` the completed sign-in answered.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1568,10 +1598,13 @@ class RawChannelsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         messages : typing.Optional[ReconnectChannelsRequestMessages]
+            `true` also asks the account for its direct messages, where the platform asks for them apart. `false` when left out.
 
         reposts : typing.Optional[ReconnectChannelsRequestReposts]
+            `true` also asks to repost the account's own posts, where the platform asks for that apart (Bluesky). `false` when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1579,7 +1612,7 @@ class RawChannelsClient:
         Returns
         -------
         HttpResponse[Authorization]
-            Authorization
+            Where to send the browser to sign in to the platform. The platform sends it back to the web app's callback page, which completes the connection.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1698,6 +1731,7 @@ class RawChannelsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1791,8 +1825,10 @@ class RawChannelsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         label : typing.Optional[str]
+            The name the workspace calls the channel by: 60 characters at most, on one line, with no spaces at either end. Null takes the name away.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1800,7 +1836,7 @@ class RawChannelsClient:
         Returns
         -------
         HttpResponse[Channel]
-            Channel
+            An account or a website connected to the workspace. Its tokens are never shown.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1900,6 +1936,7 @@ class RawChannelsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1907,7 +1944,7 @@ class RawChannelsClient:
         Returns
         -------
         HttpResponse[Channel]
-            Channel
+            An account or a website connected to the workspace. Its tokens are never shown.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -2000,6 +2037,7 @@ class RawChannelsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2007,7 +2045,7 @@ class RawChannelsClient:
         Returns
         -------
         HttpResponse[Channel]
-            Channel
+            An account or a website connected to the workspace. Its tokens are never shown.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -2207,14 +2245,19 @@ class AsyncRawChannelsClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            The page to read, as the page before named it in `nextCursor`, with the same filters. Left out, the first page.
 
         limit : typing.Optional[str]
+            How many channels to answer, from 1 to 100. 50 when left out.
 
         platform : typing.Optional[Platform]
+            Only the channels of this platform.
 
         q : typing.Optional[str]
+            Only the channels whose handle, name on the platform or name in the workspace holds this text, whatever its case. 1 to 100 characters.
 
         status : typing.Optional[ChannelStatusName]
+            Only the channels in this status.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2222,7 +2265,7 @@ class AsyncRawChannelsClient:
         Returns
         -------
         AsyncHttpResponse[ChannelPage]
-            ChannelPage
+            A page of the workspace's channels, oldest first.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/channels/search",
@@ -2324,7 +2367,7 @@ class AsyncRawChannelsClient:
         Returns
         -------
         AsyncHttpResponse[ConnectablePlatforms]
-            ConnectablePlatforms
+            The platforms this server can connect accounts of: those Peal has a way to connect, and whose settings the server has, such as an app registered on the platform or a Google OAuth client. Clients offer only these.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/channels/platforms",
@@ -2420,12 +2463,16 @@ class AsyncRawChannelsClient:
         Parameters
         ----------
         address : str
+            The site's address as a visitor types it: its home page, on HTTPS. 2048 characters at most.
 
         application_password : str
+            An application password made for Peal on the user's profile page, 200 characters at most. Peal keeps it encrypted and never shows it again.
 
         platform : SitePlatform
+            The kind of website: `wordpress`.
 
         user_name : str
+            The login name of the user Peal publishes as, 200 characters at most.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2433,7 +2480,7 @@ class AsyncRawChannelsClient:
         Returns
         -------
         AsyncHttpResponse[Channel]
-            Channel
+            An account or a website connected to the workspace. Its tokens are never shown.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -2574,10 +2621,13 @@ class AsyncRawChannelsClient:
         Parameters
         ----------
         api_key : str
+            The key the member made for Peal: a DEV API key, or a Hashnode personal access token. 200 characters at most. Peal keeps it encrypted and never shows it again.
 
         platform : KeySitePlatform
+            The publishing platform: `devto` or `hashnode`.
 
         publication : typing.Optional[str]
+            Hashnode: the address of the publication to publish to, such as blog.example.com. Left out, the only publication the token's member has.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2585,7 +2635,7 @@ class AsyncRawChannelsClient:
         Returns
         -------
         AsyncHttpResponse[Channel]
-            Channel
+            An account or a website connected to the workspace. Its tokens are never shown.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -2727,7 +2777,7 @@ class AsyncRawChannelsClient:
         Returns
         -------
         AsyncHttpResponse[Channel]
-            Channel
+            An account or a website connected to the workspace. Its tokens are never shown.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -2859,8 +2909,10 @@ class AsyncRawChannelsClient:
         Parameters
         ----------
         platform : OAuthSitePlatform
+            The website's platform: `wordpressCom`.
 
         channel_id : typing.Optional[str]
+            The id of the channel to reconnect, as `channels.list` answers it. The sign-in must reach that channel's site again. Left out, the sign-in connects a new site.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2868,7 +2920,7 @@ class AsyncRawChannelsClient:
         Returns
         -------
         AsyncHttpResponse[Authorization]
-            Authorization
+            Where to send the browser to sign in to the platform. The platform sends it back to the web app's callback page, which completes the connection.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -3007,12 +3059,16 @@ class AsyncRawChannelsClient:
         Parameters
         ----------
         platform : OAuthSitePlatform
+            The website's platform: `wordpressCom`.
 
         state : str
+            The `state` query parameter, which names the sign-in. 1 to 256 characters.
 
         code : typing.Optional[str]
+            The `code` query parameter the platform added, when the sign-in went through. 2048 characters at most.
 
         error : typing.Optional[str]
+            The `error` query parameter the platform added, when the sign-in did not go through. 256 characters at most.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -3020,7 +3076,7 @@ class AsyncRawChannelsClient:
         Returns
         -------
         AsyncHttpResponse[Channel]
-            Channel
+            An account or a website connected to the workspace. Its tokens are never shown.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -3161,12 +3217,16 @@ class AsyncRawChannelsClient:
         Parameters
         ----------
         platform : Platform
+            The platform of the account, one of `platforms` in `channels.platforms`.
 
         connection : typing.Optional[ChannelConnection]
+            The way in, on the platforms that have several. On Instagram: Instagram Login, Facebook Login or Meta's Unified login. On LinkedIn: the member's profile or the pages they administer. Left out, the server's first way for the platform (`instagramConnections`, `linkedinConnections` in `channels.platforms`). Ignored on other platforms.
 
         handle : typing.Optional[str]
+            Bluesky: the account's handle, such as "harbour.bsky.social", its DID, or its server's address, so the sign-in page knows it. 256 characters at most.
 
         instance : typing.Optional[str]
+            Mastodon: the instance the account lives on, as "mastodon.example" or "https://mastodon.example". 256 characters at most.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -3174,7 +3234,7 @@ class AsyncRawChannelsClient:
         Returns
         -------
         AsyncHttpResponse[Authorization]
-            Authorization
+            Where to send the browser to sign in to the platform. The platform sends it back to the web app's callback page, which completes the connection.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -3316,14 +3376,19 @@ class AsyncRawChannelsClient:
         Parameters
         ----------
         platform : Platform
+            The platform of the account, one of `platforms` in `channels.platforms`.
 
         state : str
+            The `state` query parameter, which names the connection. 1 to 256 characters.
 
         code : typing.Optional[str]
+            The `code` query parameter the platform added, when the sign-in went through. 2048 characters at most.
 
         error : typing.Optional[str]
+            The `error` query parameter the platform added, when the sign-in did not go through. 256 characters at most.
 
         iss : typing.Optional[str]
+            The `iss` query parameter, the issuer Bluesky adds. 2048 characters at most.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -3331,7 +3396,7 @@ class AsyncRawChannelsClient:
         Returns
         -------
         AsyncHttpResponse[ConnectOutcome]
-            ConnectOutcome
+            How completing a connection ended: the account became a channel (`connected`), or the sign-in reached several accounts (`choose`), among which the member picks before `expiresAt` with `channels.chooseAccounts`.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -3472,10 +3537,13 @@ class AsyncRawChannelsClient:
         Parameters
         ----------
         platform : Platform
+            The platform of the account, one of `platforms` in `channels.platforms`.
 
         account_ids : typing.Sequence[str]
+            The `accountId` of each account to connect, from 1 to 100 of those the sign-in listed.
 
         selection : str
+            The `selection` the completed sign-in answered.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -3622,10 +3690,13 @@ class AsyncRawChannelsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         messages : typing.Optional[ReconnectChannelsRequestMessages]
+            `true` also asks the account for its direct messages, where the platform asks for them apart. `false` when left out.
 
         reposts : typing.Optional[ReconnectChannelsRequestReposts]
+            `true` also asks to repost the account's own posts, where the platform asks for that apart (Bluesky). `false` when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -3633,7 +3704,7 @@ class AsyncRawChannelsClient:
         Returns
         -------
         AsyncHttpResponse[Authorization]
-            Authorization
+            Where to send the browser to sign in to the platform. The platform sends it back to the web app's callback page, which completes the connection.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -3752,6 +3823,7 @@ class AsyncRawChannelsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -3845,8 +3917,10 @@ class AsyncRawChannelsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         label : typing.Optional[str]
+            The name the workspace calls the channel by: 60 characters at most, on one line, with no spaces at either end. Null takes the name away.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -3854,7 +3928,7 @@ class AsyncRawChannelsClient:
         Returns
         -------
         AsyncHttpResponse[Channel]
-            Channel
+            An account or a website connected to the workspace. Its tokens are never shown.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -3954,6 +4028,7 @@ class AsyncRawChannelsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -3961,7 +4036,7 @@ class AsyncRawChannelsClient:
         Returns
         -------
         AsyncHttpResponse[Channel]
-            Channel
+            An account or a website connected to the workspace. Its tokens are never shown.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -4054,6 +4129,7 @@ class AsyncRawChannelsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -4061,7 +4137,7 @@ class AsyncRawChannelsClient:
         Returns
         -------
         AsyncHttpResponse[Channel]
-            Channel
+            An account or a website connected to the workspace. Its tokens are never shown.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}

@@ -2,19 +2,36 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * When one channel's posts did best over a range, by weekday and hour: a description of its past, never a prediction.
+ */
 export interface BestTimes {
+    /** The best hours, 5 at most, by median then by posts; empty when the range has too few posts. */
     best: Peal.BestTimesHour[];
+    /** Every weekday and hour with a post, by weekday then hour. */
     buckets: Peal.BestTimesHour[];
+    /** The channel's id, as `channels.list` answers it. */
     channelId: string;
+    /** Whether the platform gives any of likes, reposts, replies and quotes. */
     counted: boolean;
+    /** How many days were read: those asked, or fewer where the platform lets Peal keep less. */
     days: number;
+    /** Whether the range holds enough posts to rank its hours. */
     enough: boolean;
+    /** The range's first day. */
     from: Peal.CalendarDay;
+    /** The fewest posts the range needs for its hours to be ranked. */
     minimumPosts: number;
+    /** The fewest posts an hour needs to have a median. */
     minimumPostsPerHour: number;
+    /** The channel's platform. */
     platform: Peal.Platform;
+    /** How many posts were weighed. */
     posts: number;
+    /** How many posts were left out because they went live less than 48 hours ago. */
     recent: number;
+    /** The IANA time zone the days run in, such as Europe/Paris. */
     timeZone: string;
+    /** The range's last day, included. */
     to: Peal.CalendarDay;
 }

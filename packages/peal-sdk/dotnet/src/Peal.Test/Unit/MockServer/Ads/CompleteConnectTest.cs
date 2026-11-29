@@ -44,8 +44,8 @@ public class CompleteConnectTest : BaseMockServerTest
               ],
               "connection": {
                 "access": "working",
-                "createdAt": "createdAt",
-                "expiresAt": "expiresAt",
+                "createdAt": "2024-01-15T09:30:00.000Z",
+                "expiresAt": "2024-01-15T09:30:00.000Z",
                 "grantedBy": "grantedBy",
                 "id": "id",
                 "maySpend": true,
@@ -87,7 +87,8 @@ public class CompleteConnectTest : BaseMockServerTest
     {
         const string requestJson = """
             {
-              "state": "state"
+              "code": "synthetic-authorization-code",
+              "state": "synthetic-state"
             }
             """;
 
@@ -95,22 +96,21 @@ public class CompleteConnectTest : BaseMockServerTest
             {
               "accounts": [
                 {
-                  "connected": true,
-                  "currency": "currency",
-                  "externalId": "externalId",
-                  "name": "name",
-                  "spendCap": 1000000,
+                  "connected": false,
+                  "currency": "EUR",
+                  "externalId": "act_4815162342",
+                  "name": "Harbour Coffee ads",
+                  "spendCap": 500000,
                   "status": "active",
-                  "timeZone": "timeZone",
-                  "unsupported": "timeZoneUnknown"
+                  "timeZone": "Europe/Paris"
                 }
               ],
               "connection": {
                 "access": "working",
-                "createdAt": "createdAt",
-                "expiresAt": "expiresAt",
-                "grantedBy": "grantedBy",
-                "id": "id",
+                "createdAt": "2026-11-04T10:09:00.000Z",
+                "expiresAt": "2027-01-03T10:09:00.000Z",
+                "grantedBy": "019a3f2b-6c1d-7a42-8e5f-1b2c3d4e5f60",
+                "id": "019a4b10-2e3f-7c41-9a5b-6c7d8e9f0a12",
                 "maySpend": true,
                 "network": "meta"
               }
@@ -134,7 +134,12 @@ public class CompleteConnectTest : BaseMockServerTest
             );
 
         var response = await Client.Ads.CompleteConnectAsync(
-            new AdSignInCallback { Network = AdNetwork.Meta, State = "state" }
+            new AdSignInCallback
+            {
+                Network = AdNetwork.Meta,
+                Code = "synthetic-authorization-code",
+                State = "synthetic-state",
+            }
         );
         JsonAssert.AreEqual(response, mockResponse);
     }

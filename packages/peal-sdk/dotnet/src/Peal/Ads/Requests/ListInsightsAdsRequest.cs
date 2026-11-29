@@ -6,14 +6,23 @@ namespace Peal;
 [Serializable]
 public record ListInsightsAdsRequest
 {
+    /// <summary>
+    /// The ad account's id in Peal, as `listAccounts` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string AccountId { get; set; }
 
+    /// <summary>
+    /// The first day, YYYY-MM-DD on the account's calendar. With `to`, at most 366 days, both included; the last 30 days when left out.
+    /// </summary>
     [JsonIgnore]
-    public string? From { get; set; }
+    public DateOnly? From { get; set; }
 
+    /// <summary>
+    /// The last day, YYYY-MM-DD on the account's calendar, included.
+    /// </summary>
     [JsonIgnore]
-    public string? To { get; set; }
+    public DateOnly? To { get; set; }
 
     /// <inheritdoc />
     public override string ToString()

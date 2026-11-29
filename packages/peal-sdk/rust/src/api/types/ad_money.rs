@@ -1,11 +1,12 @@
 pub use crate::prelude::*;
 
+/// An amount of money: a whole number of the currency's minor units, and its currency.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AdMoney {
-    /// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+    /// The amount, a whole number of the currency's minor units: cents for EUR and USD.
     #[serde(default)]
     pub amount: i64,
-    /// An ISO 4217 currency code, in capitals: `EUR`, `USD`.
+    /// The amount's currency, an ISO 4217 code in capitals.
     #[serde(default)]
     pub currency: String,
 }

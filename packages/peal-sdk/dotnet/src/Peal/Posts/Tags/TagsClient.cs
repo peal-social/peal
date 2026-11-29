@@ -643,7 +643,9 @@ public partial class TagsClient : ITagsClient
     /// Adds a tag to the workspace: a name of 40 characters at most, on one line, which no other tag of the workspace has whatever its case, and a colour of the palette. A workspace keeps 100 tags at most. Needs post:update.
     /// </summary>
     /// <example><code>
-    /// await client.Posts.Tags.CreateAsync(new TagDetails { Colour = TagColour.Gray, Name = "name" });
+    /// await client.Posts.Tags.CreateAsync(
+    ///     new TagDetails { Colour = TagColour.Teal, Name = "Product launch" }
+    /// );
     /// </code></example>
     public WithRawResponseTask<Tag> CreateAsync(
         TagDetails request,
@@ -677,7 +679,7 @@ public partial class TagsClient : ITagsClient
     ///     new UpdateTagsRequest
     ///     {
     ///         TagId = "tagId",
-    ///         Body = new TagDetails { Colour = TagColour.Gray, Name = "name" },
+    ///         Body = new TagDetails { Colour = TagColour.Teal, Name = "Product launch" },
     ///     }
     /// );
     /// </code></example>

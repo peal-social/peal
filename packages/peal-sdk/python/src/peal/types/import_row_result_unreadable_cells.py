@@ -7,8 +7,19 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class ImportRowResultUnreadableCells(UniversalBaseModel):
-    expected: int
-    found: int
+    """
+    Set when the row has more or fewer cells than the first line names, as a comma its text did not quote makes it. Such a row is not read at all, and `problems` is empty.
+    """
+
+    expected: int = pydantic.Field()
+    """
+    How many cells the first line names.
+    """
+
+    found: int = pydantic.Field()
+    """
+    How many cells the row has.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

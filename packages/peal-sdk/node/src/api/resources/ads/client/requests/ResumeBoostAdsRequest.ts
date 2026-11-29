@@ -7,5 +7,6 @@
  *     }
  */
 export interface ResumeBoostAdsRequest {
+    /** The boost's id, as `listBoosts` answers it. */
     boostId: string;
 }

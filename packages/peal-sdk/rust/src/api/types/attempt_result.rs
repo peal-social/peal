@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// How one attempt at publishing on a channel ended: `published`; `unconfirmed`, when Peal could not tell; or why it did not go out, as `FailureReason` says. A `rateLimited` or `unavailable` attempt is followed by another unless Peal gave up.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AttemptResult {

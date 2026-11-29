@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// `speech` for voice-overs, `transcription` for transcripts.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AudioProviderFailedEncodedCapability {

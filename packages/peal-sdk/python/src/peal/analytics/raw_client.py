@@ -47,10 +47,13 @@ class RawAnalyticsClient:
         Parameters
         ----------
         from_ : CalendarDay
+            The range's first day, YYYY-MM-DD: at most 366 days before `to`, both included.
 
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         to : CalendarDay
+            The range's last day, YYYY-MM-DD, included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -58,15 +61,15 @@ class RawAnalyticsClient:
         Returns
         -------
         HttpResponse[AnalyticsSummary]
-            AnalyticsSummary
+            The workspace's posts published over a range of days, in a time zone: their latest counts, in all and by channel, what they gained each day, and the five people did the most with.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/analytics/summary",
             method="GET",
             params={
-                "from": from_,
+                "from": str(from_),
                 "timeZone": time_zone,
-                "to": to,
+                "to": str(to),
             },
             request_options=request_options,
         )
@@ -171,14 +174,19 @@ class RawAnalyticsClient:
         Parameters
         ----------
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         days : typing.Optional[str]
+            The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
 
         from_ : typing.Optional[CalendarDay]
+            The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
 
         to : typing.Optional[CalendarDay]
+            The range's last day, YYYY-MM-DD, included.
 
         top_posts : typing.Optional[str]
+            How many posts to rank, from 0 to 25. 5 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -186,16 +194,16 @@ class RawAnalyticsClient:
         Returns
         -------
         HttpResponse[AnalyticsDashboard]
-            AnalyticsDashboard
+            A workspace's analytics over a range of days, in one answer: the range and the one before it, the totals and followers of each with what changed, the same by channel and by platform, each day, and the posts people did the most with.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/analytics/dashboard",
             method="GET",
             params={
                 "days": days,
-                "from": from_,
+                "from": str(from_) if from_ is not None else None,
                 "timeZone": time_zone,
-                "to": to,
+                "to": str(to) if to is not None else None,
                 "topPosts": top_posts,
             },
             request_options=request_options,
@@ -301,14 +309,19 @@ class RawAnalyticsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         days : typing.Optional[str]
+            The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
 
         from_ : typing.Optional[CalendarDay]
+            The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
 
         to : typing.Optional[CalendarDay]
+            The range's last day, YYYY-MM-DD, included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -316,16 +329,16 @@ class RawAnalyticsClient:
         Returns
         -------
         HttpResponse[ChannelSeries]
-            ChannelSeries
+            A channel's numbers day by day over a range.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/analytics/channels/{encode_path_param(channel_id)}",
             method="GET",
             params={
                 "days": days,
-                "from": from_,
+                "from": str(from_) if from_ is not None else None,
                 "timeZone": time_zone,
-                "to": to,
+                "to": str(to) if to is not None else None,
             },
             request_options=request_options,
         )
@@ -432,16 +445,22 @@ class RawAnalyticsClient:
         Parameters
         ----------
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         kind : AnalyticsExportKind
+            What the file lists: `posts`, each post published in the range on each channel with its latest counts; `accounts`, each channel's account day by day.
 
         days : typing.Optional[str]
+            The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
 
         from_ : typing.Optional[CalendarDay]
+            The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
 
         to : typing.Optional[CalendarDay]
+            The range's last day, YYYY-MM-DD, included.
 
         format : typing.Optional[AnalyticsExportFormat]
+            How the file is written: `csv` (the default), RFC 4180 with a header line first, or `json`, one JSON object a line.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration. You can pass in configuration such as `chunk_size`, and more to customize the request and response.
@@ -456,9 +475,9 @@ class RawAnalyticsClient:
             method="GET",
             params={
                 "days": days,
-                "from": from_,
+                "from": str(from_) if from_ is not None else None,
                 "timeZone": time_zone,
-                "to": to,
+                "to": str(to) if to is not None else None,
                 "format": format,
                 "kind": kind,
             },
@@ -569,10 +588,13 @@ class RawAnalyticsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         days : typing.Optional[str]
+            How many days ending today to read: 30, 90 or 180. 90 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -580,7 +602,7 @@ class RawAnalyticsClient:
         Returns
         -------
         HttpResponse[BestTimes]
-            BestTimes
+            When one channel's posts did best over a range, by weekday and hour: a description of its past, never a prediction.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/analytics/best-times",
@@ -686,6 +708,7 @@ class RawAnalyticsClient:
         Parameters
         ----------
         post_id : str
+            The post's id.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -693,7 +716,7 @@ class RawAnalyticsClient:
         Returns
         -------
         HttpResponse[PostAnalytics]
-            PostAnalytics
+            What analytics read of a post, channel by channel.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/analytics/posts/{encode_path_param(post_id)}",
@@ -793,10 +816,13 @@ class AsyncRawAnalyticsClient:
         Parameters
         ----------
         from_ : CalendarDay
+            The range's first day, YYYY-MM-DD: at most 366 days before `to`, both included.
 
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         to : CalendarDay
+            The range's last day, YYYY-MM-DD, included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -804,15 +830,15 @@ class AsyncRawAnalyticsClient:
         Returns
         -------
         AsyncHttpResponse[AnalyticsSummary]
-            AnalyticsSummary
+            The workspace's posts published over a range of days, in a time zone: their latest counts, in all and by channel, what they gained each day, and the five people did the most with.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/analytics/summary",
             method="GET",
             params={
-                "from": from_,
+                "from": str(from_),
                 "timeZone": time_zone,
-                "to": to,
+                "to": str(to),
             },
             request_options=request_options,
         )
@@ -917,14 +943,19 @@ class AsyncRawAnalyticsClient:
         Parameters
         ----------
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         days : typing.Optional[str]
+            The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
 
         from_ : typing.Optional[CalendarDay]
+            The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
 
         to : typing.Optional[CalendarDay]
+            The range's last day, YYYY-MM-DD, included.
 
         top_posts : typing.Optional[str]
+            How many posts to rank, from 0 to 25. 5 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -932,16 +963,16 @@ class AsyncRawAnalyticsClient:
         Returns
         -------
         AsyncHttpResponse[AnalyticsDashboard]
-            AnalyticsDashboard
+            A workspace's analytics over a range of days, in one answer: the range and the one before it, the totals and followers of each with what changed, the same by channel and by platform, each day, and the posts people did the most with.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/analytics/dashboard",
             method="GET",
             params={
                 "days": days,
-                "from": from_,
+                "from": str(from_) if from_ is not None else None,
                 "timeZone": time_zone,
-                "to": to,
+                "to": str(to) if to is not None else None,
                 "topPosts": top_posts,
             },
             request_options=request_options,
@@ -1047,14 +1078,19 @@ class AsyncRawAnalyticsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         days : typing.Optional[str]
+            The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
 
         from_ : typing.Optional[CalendarDay]
+            The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
 
         to : typing.Optional[CalendarDay]
+            The range's last day, YYYY-MM-DD, included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1062,16 +1098,16 @@ class AsyncRawAnalyticsClient:
         Returns
         -------
         AsyncHttpResponse[ChannelSeries]
-            ChannelSeries
+            A channel's numbers day by day over a range.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/analytics/channels/{encode_path_param(channel_id)}",
             method="GET",
             params={
                 "days": days,
-                "from": from_,
+                "from": str(from_) if from_ is not None else None,
                 "timeZone": time_zone,
-                "to": to,
+                "to": str(to) if to is not None else None,
             },
             request_options=request_options,
         )
@@ -1178,16 +1214,22 @@ class AsyncRawAnalyticsClient:
         Parameters
         ----------
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         kind : AnalyticsExportKind
+            What the file lists: `posts`, each post published in the range on each channel with its latest counts; `accounts`, each channel's account day by day.
 
         days : typing.Optional[str]
+            The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
 
         from_ : typing.Optional[CalendarDay]
+            The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
 
         to : typing.Optional[CalendarDay]
+            The range's last day, YYYY-MM-DD, included.
 
         format : typing.Optional[AnalyticsExportFormat]
+            How the file is written: `csv` (the default), RFC 4180 with a header line first, or `json`, one JSON object a line.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration. You can pass in configuration such as `chunk_size`, and more to customize the request and response.
@@ -1202,9 +1244,9 @@ class AsyncRawAnalyticsClient:
             method="GET",
             params={
                 "days": days,
-                "from": from_,
+                "from": str(from_) if from_ is not None else None,
                 "timeZone": time_zone,
-                "to": to,
+                "to": str(to) if to is not None else None,
                 "format": format,
                 "kind": kind,
             },
@@ -1316,10 +1358,13 @@ class AsyncRawAnalyticsClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         time_zone : str
+            The IANA time zone the days run in, such as Europe/Paris.
 
         days : typing.Optional[str]
+            How many days ending today to read: 30, 90 or 180. 90 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1327,7 +1372,7 @@ class AsyncRawAnalyticsClient:
         Returns
         -------
         AsyncHttpResponse[BestTimes]
-            BestTimes
+            When one channel's posts did best over a range, by weekday and hour: a description of its past, never a prediction.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/analytics/best-times",
@@ -1433,6 +1478,7 @@ class AsyncRawAnalyticsClient:
         Parameters
         ----------
         post_id : str
+            The post's id.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1440,7 +1486,7 @@ class AsyncRawAnalyticsClient:
         Returns
         -------
         AsyncHttpResponse[PostAnalytics]
-            PostAnalytics
+            What analytics read of a post, channel by channel.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/analytics/posts/{encode_path_param(post_id)}",

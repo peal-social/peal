@@ -35,11 +35,17 @@ public final class RecyclingRuleVariantsItem {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The post's texts by channel, in place of the source's. The media, the later parts and the options stay the source's. Empty for none.
+     */
     @JsonProperty("overrides")
     public List<TextOverride> getOverrides() {
         return overrides;
     }
 
+    /**
+     * @return The text the post says in place of the source's first part.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -75,6 +81,9 @@ public final class RecyclingRuleVariantsItem {
     }
 
     public interface TextStage {
+        /**
+         * <p>The text the post says in place of the source's first part.</p>
+         */
         _FinalStage text(@NotNull String text);
 
         Builder from(RecyclingRuleVariantsItem other);
@@ -87,6 +96,9 @@ public final class RecyclingRuleVariantsItem {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The post's texts by channel, in place of the source's. The media, the later parts and the options stay the source's. Empty for none.</p>
+         */
         _FinalStage overrides(List<TextOverride> overrides);
 
         _FinalStage addOverrides(TextOverride overrides);
@@ -111,6 +123,10 @@ public final class RecyclingRuleVariantsItem {
             return this;
         }
 
+        /**
+         * <p>The text the post says in place of the source's first part.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -118,6 +134,10 @@ public final class RecyclingRuleVariantsItem {
             return this;
         }
 
+        /**
+         * <p>The post's texts by channel, in place of the source's. The media, the later parts and the options stay the source's. Empty for none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllOverrides(List<TextOverride> overrides) {
             if (overrides != null) {
@@ -126,12 +146,19 @@ public final class RecyclingRuleVariantsItem {
             return this;
         }
 
+        /**
+         * <p>The post's texts by channel, in place of the source's. The media, the later parts and the options stay the source's. Empty for none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addOverrides(TextOverride overrides) {
             this.overrides.add(overrides);
             return this;
         }
 
+        /**
+         * <p>The post's texts by channel, in place of the source's. The media, the later parts and the options stay the source's. Empty for none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "overrides", nulls = Nulls.SKIP)
         public _FinalStage overrides(List<TextOverride> overrides) {

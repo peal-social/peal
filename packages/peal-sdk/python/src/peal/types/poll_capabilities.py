@@ -11,19 +11,57 @@ from .text_limit import TextLimit
 
 
 class PollCapabilities(UniversalBaseModel):
+    """
+    The poll a post may ask on a platform with its first part, whose text is the question. A poll never goes beside a file.
+    """
+
     choice_limit: typing_extensions.Annotated[
-        TextLimit, FieldMetadata(alias="choiceLimit"), pydantic.Field(alias="choiceLimit")
+        TextLimit,
+        FieldMetadata(alias="choiceLimit"),
+        pydantic.Field(alias="choiceLimit", description="The limit on each choice's text."),
     ]
+    """
+    The limit on each choice's text.
+    """
+
     duration_minutes: typing_extensions.Annotated[
         typing.Optional[PollCapabilitiesDurationMinutes],
         FieldMetadata(alias="durationMinutes"),
-        pydantic.Field(alias="durationMinutes"),
+        pydantic.Field(
+            alias="durationMinutes",
+            description="How long a poll may stay open, in minutes. Null when the platform decides, whatever the post asks.",
+        ),
     ] = None
-    max_choices: typing_extensions.Annotated[int, FieldMetadata(alias="maxChoices"), pydantic.Field(alias="maxChoices")]
-    min_choices: typing_extensions.Annotated[int, FieldMetadata(alias="minChoices"), pydantic.Field(alias="minChoices")]
-    multiple_choice: typing_extensions.Annotated[
-        bool, FieldMetadata(alias="multipleChoice"), pydantic.Field(alias="multipleChoice")
+    """
+    How long a poll may stay open, in minutes. Null when the platform decides, whatever the post asks.
+    """
+
+    max_choices: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="maxChoices"),
+        pydantic.Field(alias="maxChoices", description="The most choices a poll offers."),
     ]
+    """
+    The most choices a poll offers.
+    """
+
+    min_choices: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="minChoices"),
+        pydantic.Field(alias="minChoices", description="The fewest choices a poll offers."),
+    ]
+    """
+    The fewest choices a poll offers.
+    """
+
+    multiple_choice: typing_extensions.Annotated[
+        bool,
+        FieldMetadata(alias="multipleChoice"),
+        pydantic.Field(alias="multipleChoice", description="Whether a poll may take several picks."),
+    ]
+    """
+    Whether a poll may take several picks.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -6,6 +6,9 @@ namespace Peal;
 [Serializable]
 public record EnableChannelsRequest
 {
+    /// <summary>
+    /// The channel's id, as `channels.list` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string ChannelId { get; set; }
 

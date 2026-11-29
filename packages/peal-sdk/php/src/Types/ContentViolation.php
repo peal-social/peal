@@ -5,6 +5,9 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Exception;
 
+/**
+ * Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+ */
 class ContentViolation extends JsonSerializableType
 {
     /**

@@ -38,16 +38,25 @@ public final class InboxReviewAbilities {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether Peal can read the location's reviews.
+     */
     @JsonProperty("read")
     public InboxAbilityStanding getRead() {
         return read;
     }
 
+    /**
+     * @return Whether the location can answer a review from Peal.
+     */
     @JsonProperty("reply")
     public InboxAbilityStanding getReply() {
         return reply;
     }
 
+    /**
+     * @return Whether the location's reply to a review can be deleted from Peal.
+     */
     @JsonProperty("withdraw")
     public InboxAbilityStanding getWithdraw() {
         return withdraw;
@@ -83,16 +92,25 @@ public final class InboxReviewAbilities {
     }
 
     public interface ReadStage {
+        /**
+         * <p>Whether Peal can read the location's reviews.</p>
+         */
         ReplyStage read(@NotNull InboxAbilityStanding read);
 
         Builder from(InboxReviewAbilities other);
     }
 
     public interface ReplyStage {
+        /**
+         * <p>Whether the location can answer a review from Peal.</p>
+         */
         WithdrawStage reply(@NotNull InboxAbilityStanding reply);
     }
 
     public interface WithdrawStage {
+        /**
+         * <p>Whether the location's reply to a review can be deleted from Peal.</p>
+         */
         _FinalStage withdraw(@NotNull InboxAbilityStanding withdraw);
     }
 
@@ -124,6 +142,10 @@ public final class InboxReviewAbilities {
             return this;
         }
 
+        /**
+         * <p>Whether Peal can read the location's reviews.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("read")
         public ReplyStage read(@NotNull InboxAbilityStanding read) {
@@ -131,6 +153,10 @@ public final class InboxReviewAbilities {
             return this;
         }
 
+        /**
+         * <p>Whether the location can answer a review from Peal.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reply")
         public WithdrawStage reply(@NotNull InboxAbilityStanding reply) {
@@ -138,6 +164,10 @@ public final class InboxReviewAbilities {
             return this;
         }
 
+        /**
+         * <p>Whether the location's reply to a review can be deleted from Peal.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("withdraw")
         public _FinalStage withdraw(@NotNull InboxAbilityStanding withdraw) {

@@ -27,6 +27,9 @@ public final class SetAnsweredCommentsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return <code>true</code> says the comment needs no answer; <code>false</code> says it waits for one again.
+     */
     @JsonProperty("answered")
     public boolean getAnswered() {
         return answered;
@@ -62,6 +65,9 @@ public final class SetAnsweredCommentsRequest {
     }
 
     public interface AnsweredStage {
+        /**
+         * <p><code>true</code> says the comment needs no answer; <code>false</code> says it waits for one again.</p>
+         */
         _FinalStage answered(boolean answered);
 
         Builder from(SetAnsweredCommentsRequest other);
@@ -89,6 +95,10 @@ public final class SetAnsweredCommentsRequest {
             return this;
         }
 
+        /**
+         * <p><code>true</code> says the comment needs no answer; <code>false</code> says it waits for one again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("answered")
         public _FinalStage answered(boolean answered) {

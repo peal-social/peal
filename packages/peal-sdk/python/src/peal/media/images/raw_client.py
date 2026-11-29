@@ -40,8 +40,10 @@ class RawImagesClient:
         Parameters
         ----------
         aspect : ImageAspect
+            The image's shape.
 
         prompt : str
+            What the image should show, as plain text, sent to the image provider as it is: 1 to 1000 characters, the status's `images.maxPromptLength` (AssistantInputRejected otherwise).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -49,7 +51,7 @@ class RawImagesClient:
         Returns
         -------
         HttpResponse[Media]
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -199,8 +201,10 @@ class AsyncRawImagesClient:
         Parameters
         ----------
         aspect : ImageAspect
+            The image's shape.
 
         prompt : str
+            What the image should show, as plain text, sent to the image provider as it is: 1 to 1000 characters, the status's `images.maxPromptLength` (AssistantInputRejected otherwise).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -208,7 +212,7 @@ class AsyncRawImagesClient:
         Returns
         -------
         AsyncHttpResponse[Media]
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}

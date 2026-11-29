@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A unit price: `cents` for every `per` units.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct UnitPrice {
+    /// The price, in cents excluding tax.
     #[serde(default)]
     pub cents: i64,
+    /// How many units the price is for.
     #[serde(default)]
     pub per: i64,
 }

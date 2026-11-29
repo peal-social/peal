@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A webhook endpoint with its signing secret, answered once, when the endpoint is created or its secret rotated.
+ */
 export interface WebhookEndpointSecret {
+    /** The endpoint. */
     endpoint: Peal.WebhookEndpoint;
+    /** The signing secret (`whsec_…`), shown this once: verify each delivery's `webhook-signature` with it. */
     secret: string;
 }

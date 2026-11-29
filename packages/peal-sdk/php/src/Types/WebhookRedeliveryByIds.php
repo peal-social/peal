@@ -6,10 +6,13 @@ use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 use Peal\Core\Types\ArrayType;
 
+/**
+ * The deliveries to send again, by id.
+ */
 class WebhookRedeliveryByIds extends JsonSerializableType
 {
     /**
-     * @var array<string> $deliveryIds
+     * @var array<string> $deliveryIds The ids of the deliveries to send again, from 1 to 100.
      */
     #[JsonProperty('deliveryIds'), ArrayType(['string'])]
     public array $deliveryIds;

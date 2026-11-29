@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// The policy that set `limit`, as `RateLimit-Policy` names it: `default`, the server's setting; `free`, a billing account without a payment method, on a server that bills; `override`, a limit Peal set for the workspace on request. Absent from older servers.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TooManyRequestsEncodedPolicy {

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where Google's moderation has the location's reply: `pending` until Google checked it, then `approved` or `rejected`.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum InboxOwnerReplyModeration {

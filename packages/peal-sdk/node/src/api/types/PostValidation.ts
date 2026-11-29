@@ -2,17 +2,32 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What sending a post would come to, with nothing made: `valid`, and everything that would refuse it, all at once.
+ */
 export interface PostValidation {
+    /** Whether the post, sent as it is, would wait for an approval, as the workspace asks of this caller: it would be made with the status `awaitingApproval`, and go out only once approved. False when the request gave no time. */
     awaitsApproval: boolean;
+    /** One preview per channel of the workspace the post names, in the order given. */
     channels: Peal.ChannelPreview[];
+    /** The channels that already have the same content from another post near its time, which `posts.create` refuses unless told `allowDuplicate`. Empty when the request gave no time, or allowed them. */
     duplicates: Peal.DuplicateOnChannel[];
+    /** The limit of the plan the post would pass. Null when the plan has room, on a server that does not bill, or when the request gave no time. */
     planLimit: Peal.PlanShortfall | null;
+    /** Why the queue the request adds it to has no slot for it. Left out when it has one, or the request adds it to no queue. */
     queueNoRoom?: Peal.QueueNoRoom | undefined;
+    /** The slot of the queue it would take if sent now, in UTC (ISO 8601), at which everything else was checked. Left out when the request adds it to no queue, or the queue has no free slot. */
     queueSlot?: string | undefined;
+    /** Whether its time can be kept. Null when the request gave no time. */
     schedule: Peal.ScheduleCheck | null;
+    /** The ids of the channels it names that are not the workspace's. */
     unknownChannels: string[];
+    /** The ids of the media it shows that are not the workspace's, or not ready. */
     unknownMedia: string[];
+    /** True when nothing in this answer refuses the post. It can still be refused later, if a channel is disconnected or the plan's month fills meanwhile. */
     valid: boolean;
+    /** What is wrong with the post whatever the channel: no channel at all, or a text or options for a channel it does not go to. */
     violations: Peal.ContentViolation[];
+    /** What the post would be made without or meet, such as channels of the sets it names that are no longer connected. Left out when there is nothing to say. */
     warnings?: Peal.PostWarning[] | undefined;
 }

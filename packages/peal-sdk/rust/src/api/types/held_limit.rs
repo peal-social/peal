@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// A limit a workspace holds things against, which a plan can shrink under: `channels` connected, `members`, or `mediaStorage` in bytes.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum HeldLimit {

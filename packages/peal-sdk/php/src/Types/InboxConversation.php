@@ -4,60 +4,65 @@ namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
+use DateTime;
+use Peal\Core\Types\Date;
 use Peal\Core\Types\ArrayType;
 
+/**
+ * A private conversation of a channel's account with other accounts.
+ */
 class InboxConversation extends JsonSerializableType
 {
     /**
-     * @var string $channelId
+     * @var string $channelId The id of the channel whose account is in the conversation.
      */
     #[JsonProperty('channelId')]
     public string $channelId;
 
     /**
-     * @var string $id
+     * @var string $id The conversation's id.
      */
     #[JsonProperty('id')]
     public string $id;
 
     /**
-     * @var ?string $lastIncomingAt
+     * @var ?DateTime $lastIncomingAt When someone other than the account last wrote, in UTC (ISO 8601). Null when nobody did in the messages Peal keeps.
      */
-    #[JsonProperty('lastIncomingAt')]
-    public ?string $lastIncomingAt;
+    #[JsonProperty('lastIncomingAt'), Date(Date::TYPE_DATETIME)]
+    public ?DateTime $lastIncomingAt;
 
     /**
-     * @var string $lastMessageAt
+     * @var DateTime $lastMessageAt When the latest message was sent, in UTC (ISO 8601).
      */
-    #[JsonProperty('lastMessageAt')]
-    public string $lastMessageAt;
+    #[JsonProperty('lastMessageAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $lastMessageAt;
 
     /**
-     * @var int $messages
+     * @var int $messages How many of its messages Peal keeps, from anyone.
      */
     #[JsonProperty('messages')]
     public int $messages;
 
     /**
-     * @var array<InboxParticipant> $participants
+     * @var array<InboxParticipant> $participants The other accounts in the conversation.
      */
     #[JsonProperty('participants'), ArrayType([InboxParticipant::class])]
     public array $participants;
 
     /**
-     * @var ?string $readAt
+     * @var ?DateTime $readAt When a member last read or answered the conversation, in UTC (ISO 8601). Null if nobody did.
      */
-    #[JsonProperty('readAt')]
-    public ?string $readAt;
+    #[JsonProperty('readAt'), Date(Date::TYPE_DATETIME)]
+    public ?DateTime $readAt;
 
     /**
-     * @var bool $request
+     * @var bool $request Whether the account has yet to accept the conversation on the platform. Answering accepts it.
      */
     #[JsonProperty('request')]
     public bool $request;
 
     /**
-     * @var bool $unread
+     * @var bool $unread Whether someone wrote since a member last read or answered it.
      */
     #[JsonProperty('unread')]
     public bool $unread;
@@ -66,13 +71,13 @@ class InboxConversation extends JsonSerializableType
      * @param array{
      *   channelId: string,
      *   id: string,
-     *   lastMessageAt: string,
+     *   lastMessageAt: DateTime,
      *   messages: int,
      *   participants: array<InboxParticipant>,
      *   request: bool,
      *   unread: bool,
-     *   lastIncomingAt?: ?string,
-     *   readAt?: ?string,
+     *   lastIncomingAt?: ?DateTime,
+     *   readAt?: ?DateTime,
      * } $values
      */
     public function __construct(

@@ -10,12 +10,36 @@ from .signature_scope import SignatureScope
 
 
 class SignatureDetails(UniversalBaseModel):
+    """
+    A signature's name, text, scope and default, as a member writes them.
+    """
+
     is_default: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="isDefault"), pydantic.Field(alias="isDefault")
+        typing.Optional[bool],
+        FieldMetadata(alias="isDefault"),
+        pydantic.Field(
+            alias="isDefault",
+            description="True to make it the default of its scope, instead of the one that was. Left out, it is no default.",
+        ),
     ] = None
-    name: str
-    scope: typing.Optional[SignatureScope] = None
-    text: str
+    """
+    True to make it the default of its scope, instead of the one that was. Left out, it is no default.
+    """
+
+    name: str = pydantic.Field()
+    """
+    The signature's name: 60 characters at most, on one line, with no spaces at either end. No other signature of the workspace may have it, whatever its case.
+    """
+
+    scope: typing.Optional[SignatureScope] = pydantic.Field(default=None)
+    """
+    What it is meant for. Left out, the whole workspace.
+    """
+
+    text: str = pydantic.Field()
+    """
+    The text it adds, 1 to 2000 characters, with no spaces at either end.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

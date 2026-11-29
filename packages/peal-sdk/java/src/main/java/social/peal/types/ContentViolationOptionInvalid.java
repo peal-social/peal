@@ -44,21 +44,33 @@ public final class ContentViolationOptionInvalid {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel it is about.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+     */
     @JsonProperty("part")
     public Optional<Integer> getPart() {
         return part;
     }
 
+    /**
+     * @return The channel's platform.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return The option's name, as its platform's options name it.
+     */
     @JsonProperty("field")
     public String getField() {
         return field;
@@ -97,16 +109,25 @@ public final class ContentViolationOptionInvalid {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the channel it is about.</p>
+         */
         PlatformStage channelId(@NotNull String channelId);
 
         Builder from(ContentViolationOptionInvalid other);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The channel's platform.</p>
+         */
         FieldStage platform(@NotNull Platform platform);
     }
 
     public interface FieldStage {
+        /**
+         * <p>The option's name, as its platform's options name it.</p>
+         */
         _FinalStage field(@NotNull String field);
     }
 
@@ -117,6 +138,9 @@ public final class ContentViolationOptionInvalid {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         */
         _FinalStage part(Optional<Integer> part);
 
         _FinalStage part(Integer part);
@@ -145,6 +169,10 @@ public final class ContentViolationOptionInvalid {
             return this;
         }
 
+        /**
+         * <p>The id of the channel it is about.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public PlatformStage channelId(@NotNull String channelId) {
@@ -152,6 +180,10 @@ public final class ContentViolationOptionInvalid {
             return this;
         }
 
+        /**
+         * <p>The channel's platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public FieldStage platform(@NotNull Platform platform) {
@@ -159,6 +191,10 @@ public final class ContentViolationOptionInvalid {
             return this;
         }
 
+        /**
+         * <p>The option's name, as its platform's options name it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("field")
         public _FinalStage field(@NotNull String field) {
@@ -166,12 +202,19 @@ public final class ContentViolationOptionInvalid {
             return this;
         }
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage part(Integer part) {
             this.part = Optional.ofNullable(part);
             return this;
         }
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "part", nulls = Nulls.SKIP)
         public _FinalStage part(Optional<Integer> part) {

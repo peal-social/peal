@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A workspace a credential names: its id and its name, nothing of it.
     class CredentialWorkspace < Internal::Types::Model
       field :id, -> { String }, optional: false, nullable: false
 

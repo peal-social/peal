@@ -16,9 +16,12 @@ var (
 )
 
 type NewAPIKey struct {
-	ExpiresInDays *int                   `json:"expiresInDays,omitempty" url:"-"`
-	Name          string                 `json:"name" url:"-"`
-	Permissions   []pealsdkgo.Permission `json:"permissions" url:"-"`
+	// How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
+	ExpiresInDays *int `json:"expiresInDays,omitempty" url:"-"`
+	// The key's name, from 1 to 32 characters.
+	Name string `json:"name" url:"-"`
+	// What the key may do: one permission at least, and at most what the member creating it may do.
+	Permissions []pealsdkgo.Permission `json:"permissions" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -80,6 +83,7 @@ var (
 )
 
 type RevokeAPIKeysRequest struct {
+	// The key's id, as `workspace.apiKeys.list` answers it.
 	APIKeyID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

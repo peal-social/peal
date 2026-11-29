@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PostTags {
+    /// The ids of the workspace's tags to file it under, 10 at most, each once. An empty list takes them all off.
     #[serde(rename = "tagIds")]
     #[serde(default)]
     pub tag_ids: Vec<String>,

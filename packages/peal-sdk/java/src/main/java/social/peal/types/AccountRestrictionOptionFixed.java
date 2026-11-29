@@ -31,11 +31,17 @@ public final class AccountRestrictionOptionFixed {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The yes-or-no option fixed.
+     */
     @JsonProperty("field")
     public String getField() {
         return field;
     }
 
+    /**
+     * @return The one value the option takes on this channel.
+     */
     @JsonProperty("value")
     public boolean getValue() {
         return value;
@@ -71,12 +77,18 @@ public final class AccountRestrictionOptionFixed {
     }
 
     public interface FieldStage {
+        /**
+         * <p>The yes-or-no option fixed.</p>
+         */
         ValueStage field(@NotNull String field);
 
         Builder from(AccountRestrictionOptionFixed other);
     }
 
     public interface ValueStage {
+        /**
+         * <p>The one value the option takes on this channel.</p>
+         */
         _FinalStage value(boolean value);
     }
 
@@ -105,6 +117,10 @@ public final class AccountRestrictionOptionFixed {
             return this;
         }
 
+        /**
+         * <p>The yes-or-no option fixed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("field")
         public ValueStage field(@NotNull String field) {
@@ -112,6 +128,10 @@ public final class AccountRestrictionOptionFixed {
             return this;
         }
 
+        /**
+         * <p>The one value the option takes on this channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("value")
         public _FinalStage value(boolean value) {

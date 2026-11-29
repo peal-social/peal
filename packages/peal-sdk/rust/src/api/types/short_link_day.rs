@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A day's clicks of one short link.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ShortLinkDay {
+    /// The clicks counted that day.
     #[serde(default)]
     pub clicks: i64,
+    /// The UTC day.
     #[serde(default)]
     pub day: CalendarDay,
 }

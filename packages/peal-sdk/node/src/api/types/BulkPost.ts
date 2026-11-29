@@ -2,16 +2,30 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * One post of a bulk request: what `posts.create` takes, and an idempotency key of its own, if it has one.
+ */
 export interface BulkPost {
+    /** True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost). */
     allowDuplicate?: boolean | undefined;
+    /** The ids of the channels it goes to, as `channels.list` answers them. One at least, unless `channelSets` names some, or `when` adds it to a queue, whose channels it then goes to. */
     channelIds: string[];
+    /** The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none. */
     channelSets?: string[] | undefined;
+    /** What it says. */
     content: Peal.PostContent;
+    /** True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it. */
     defaultSignatures?: boolean | undefined;
+    /** The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options. */
     options?: Peal.ChannelOptions[] | undefined;
+    /** True to send its links shortened, where the server has short links (`links.status`): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, the post takes the workspace's default (`byDefault`) when it is made, and keeps it. */
     shortenLinks?: boolean | undefined;
+    /** The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it. */
     signatureId?: string | undefined;
+    /** The ids of the workspace's tags to file it under, 10 at most, each once. Left out, none. */
     tagIds?: string[] | undefined;
+    /** When it goes out. */
     when: Peal.PostTiming;
+    /** An idempotency key for this item alone, 1 to 255 characters, used instead of the request's `Idempotency-Key` header for it. */
     idempotencyKey?: string | undefined;
 }

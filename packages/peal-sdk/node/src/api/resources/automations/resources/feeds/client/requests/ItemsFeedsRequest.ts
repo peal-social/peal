@@ -7,5 +7,6 @@
  *     }
  */
 export interface ItemsFeedsRequest {
+    /** The feed's id, as `automations.feeds.list` answers it. */
     feedId: string;
 }

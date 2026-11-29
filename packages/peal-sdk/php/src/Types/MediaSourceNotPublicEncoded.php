@@ -5,22 +5,25 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * Peal does not fetch this address: it is not an HTTPS URL on the default port, or its host is, or resolves to, an address that is not public, as does a redirect it answered with. Nothing was fetched or stored.
+ */
 class MediaSourceNotPublicEncoded extends JsonSerializableType
 {
     /**
-     * @var ?string $code
+     * @var ?string $code The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
      */
     #[JsonProperty('code')]
     public ?string $code;
 
     /**
-     * @var ?string $message
+     * @var ?string $message One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
      */
     #[JsonProperty('message')]
     public ?string $message;
 
     /**
-     * @var ?string $requestId
+     * @var ?string $requestId The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
      */
     #[JsonProperty('requestId')]
     public ?string $requestId;

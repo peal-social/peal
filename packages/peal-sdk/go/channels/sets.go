@@ -13,6 +13,7 @@ var (
 )
 
 type DeleteSetsRequest struct {
+	// The channel set's id, as `channels.sets.list` answers it.
 	ChannelSetID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -40,6 +41,7 @@ var (
 )
 
 type UpdateSetsRequest struct {
+	// The channel set's id, as `channels.sets.list` answers it.
 	ChannelSetID string                       `json:"-" url:"-"`
 	Body         *pealsdkgo.ChannelSetDetails `json:"-" url:"-"`
 

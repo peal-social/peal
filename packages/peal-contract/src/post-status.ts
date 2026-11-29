@@ -1,11 +1,5 @@
 import { Schema } from "effect";
 
-/**
- * Where a post is in its life: a `draft`, `awaitingApproval` (asked to go
- * out at a time, and waiting for someone to approve it, in a workspace that
- * asks for approvals), `scheduled` for a time, `publishing` on its channels,
- * `finished` (its `outcome` tells how), or `cancelled`.
- */
 export const PostStatusSchema = Schema.Literals([
   "draft",
   "awaitingApproval",
@@ -13,6 +7,10 @@ export const PostStatusSchema = Schema.Literals([
   "publishing",
   "finished",
   "cancelled",
-]).annotate({ identifier: "PostStatus" });
+]).annotate({
+  description:
+    "Where a post is in its life. `draft`: it has no time yet. `awaitingApproval`: it has a time, and waits for someone to approve it, in a workspace that asks for approvals. `scheduled`: it goes out at its time. `publishing`: it is going out on its channels. `finished`: every channel has its result, and `outcome` tells how it ended. `cancelled`: it was cancelled before it went out.",
+  identifier: "PostStatus",
+});
 
 export type PostStatus = typeof PostStatusSchema.Type;

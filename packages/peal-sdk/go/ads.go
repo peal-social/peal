@@ -7,6 +7,7 @@ import (
 	fmt "fmt"
 	internal "github.com/peal-social/peal/packages/peal-sdk/go/internal"
 	big "math/big"
+	time "time"
 )
 
 var (
@@ -14,6 +15,7 @@ var (
 )
 
 type AuditTrailAdsRequest struct {
+	// The `nextCursor` of the page before, for the next page.
 	Cursor *string `json:"-" url:"cursor,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -44,10 +46,14 @@ var (
 )
 
 type AdSignInCallback struct {
+	// The ad network to sign in to.
 	Network AdNetwork `json:"-" url:"-"`
-	Code    *string   `json:"code,omitempty" url:"-"`
-	Error   *string   `json:"error,omitempty" url:"-"`
-	State   string    `json:"state" url:"-"`
+	// The `code` the network's page sent back, when the person allowed Peal.
+	Code *string `json:"code,omitempty" url:"-"`
+	// The `error` the network's page sent back, when the person refused or the sign-in failed.
+	Error *string `json:"error,omitempty" url:"-"`
+	// The `state` the network's page sent back.
+	State string `json:"state" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -116,6 +122,7 @@ var (
 )
 
 type ConnectAdsRequest struct {
+	// The ad network to sign in to.
 	Network AdNetwork `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -144,8 +151,10 @@ var (
 )
 
 type AdAccountsToConnect struct {
-	ConnectionID string   `json:"-" url:"-"`
-	ExternalIDs  []string `json:"externalIds" url:"-"`
+	// The sign-in's id, as `listConnections` answers it.
+	ConnectionID string `json:"-" url:"-"`
+	// The ids at the network of the accounts to connect, as `reachableAccounts` answers them (`externalId`): 1 to 25.
+	ExternalIDs []string `json:"externalIds" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -200,6 +209,7 @@ var (
 )
 
 type CreateBoostAdsRequest struct {
+	// A key of 1 to 255 characters you choose for this boost. The same key with the same request answers the boost it made, and never makes another.
 	IdempotencyKey string    `json:"-" url:"-"`
 	Body           *NewBoost `json:"-" url:"-"`
 
@@ -241,6 +251,7 @@ var (
 )
 
 type DisconnectAdsRequest struct {
+	// The sign-in's id, as `listConnections` answers it.
 	ConnectionID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -268,6 +279,7 @@ var (
 )
 
 type GetAccountAdsRequest struct {
+	// The ad account's id in Peal, as `listAccounts` answers it.
 	AccountID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -295,6 +307,7 @@ var (
 )
 
 type GetBoostAdsRequest struct {
+	// The boost's id, as `listBoosts` answers it.
 	BoostID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -325,10 +338,14 @@ var (
 )
 
 type ListAdsAdsRequest struct {
-	AccountID  string       `json:"-" url:"-"`
-	From       *CalendarDay `json:"-" url:"from,omitempty"`
-	To         *CalendarDay `json:"-" url:"to,omitempty"`
-	CampaignID *string      `json:"-" url:"campaignId,omitempty"`
+	// The ad account's id in Peal, as `listAccounts` answers it.
+	AccountID string `json:"-" url:"-"`
+	// The first day, YYYY-MM-DD on the account's calendar. With `to`, at most 366 days, both included; the last 30 days when left out.
+	From *CalendarDay `json:"-" url:"from,omitempty" format:"date"`
+	// The last day, YYYY-MM-DD on the account's calendar, included.
+	To *CalendarDay `json:"-" url:"to,omitempty" format:"date"`
+	// Only the ads of this campaign: its id at the network, as `listCampaigns` answers it (`externalId`).
+	CampaignID *string `json:"-" url:"campaignId,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -377,7 +394,9 @@ var (
 )
 
 type ListBoostsAdsRequest struct {
+	// The `nextCursor` of the page before, for the next page.
 	Cursor *string `json:"-" url:"cursor,omitempty"`
+	// Only the boosts of this post: its id.
 	PostID *string `json:"-" url:"postId,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -414,9 +433,12 @@ var (
 )
 
 type ListCampaignsAdsRequest struct {
-	AccountID string       `json:"-" url:"-"`
-	From      *CalendarDay `json:"-" url:"from,omitempty"`
-	To        *CalendarDay `json:"-" url:"to,omitempty"`
+	// The ad account's id in Peal, as `listAccounts` answers it.
+	AccountID string `json:"-" url:"-"`
+	// The first day, YYYY-MM-DD on the account's calendar. With `to`, at most 366 days, both included; the last 30 days when left out.
+	From *CalendarDay `json:"-" url:"from,omitempty" format:"date"`
+	// The last day, YYYY-MM-DD on the account's calendar, included.
+	To *CalendarDay `json:"-" url:"to,omitempty" format:"date"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -459,9 +481,12 @@ var (
 )
 
 type ListInsightsAdsRequest struct {
-	AccountID string       `json:"-" url:"-"`
-	From      *CalendarDay `json:"-" url:"from,omitempty"`
-	To        *CalendarDay `json:"-" url:"to,omitempty"`
+	// The ad account's id in Peal, as `listAccounts` answers it.
+	AccountID string `json:"-" url:"-"`
+	// The first day, YYYY-MM-DD on the account's calendar. With `to`, at most 366 days, both included; the last 30 days when left out.
+	From *CalendarDay `json:"-" url:"from,omitempty" format:"date"`
+	// The last day, YYYY-MM-DD on the account's calendar, included.
+	To *CalendarDay `json:"-" url:"to,omitempty" format:"date"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -502,6 +527,7 @@ var (
 )
 
 type PauseBoostAdsRequest struct {
+	// The boost's id, as `listBoosts` answers it.
 	BoostID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -529,6 +555,7 @@ var (
 )
 
 type PostPerformanceAdsRequest struct {
+	// The published post's id.
 	PostID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -556,6 +583,7 @@ var (
 )
 
 type ReachableAccountsAdsRequest struct {
+	// The sign-in's id, as `listConnections` answers it.
 	ConnectionID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -583,6 +611,7 @@ var (
 )
 
 type RemoveAccountAdsRequest struct {
+	// The ad account's id in Peal, as `listAccounts` answers it.
 	AccountID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -610,6 +639,7 @@ var (
 )
 
 type ResumeBoostAdsRequest struct {
+	// The boost's id, as `listBoosts` answers it.
 	BoostID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -639,8 +669,11 @@ var (
 )
 
 type AdSpendingDecision struct {
-	AccountID      string   `json:"-" url:"-"`
-	Enabled        bool     `json:"enabled" url:"-"`
+	// The ad account's id in Peal, as `listAccounts` answers it.
+	AccountID string `json:"-" url:"-"`
+	// Whether the account may spend through Peal.
+	Enabled bool `json:"enabled" url:"-"`
+	// The most the account's boosts may commit in one calendar month of its time zone: `amount` in minor units, and `currency`, which must be the account's. Required to turn spending on.
 	MonthlyCeiling *AdMoney `json:"monthlyCeiling,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -703,6 +736,7 @@ var (
 )
 
 type StopBoostAdsRequest struct {
+	// The boost's id, as `listBoosts` answers it.
 	BoostID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -741,15 +775,24 @@ var adNullableFields = map[string]*big.Int{
 	"postId": adFieldPostID,
 }
 
+// An ad of an ad account as last read from its network, with what it did over the report's days.
 type Ad struct {
-	AdSetExternalID    string         `json:"adSetExternalId" url:"adSetExternalId"`
-	CampaignExternalID string         `json:"campaignExternalId" url:"campaignExternalId"`
-	ExternalID         string         `json:"externalId" url:"externalId"`
-	Name               string         `json:"name" url:"name"`
-	PostID             *string        `json:"postId,omitempty" url:"postId,omitempty"`
-	RawStatus          string         `json:"rawStatus" url:"rawStatus"`
-	Status             AdObjectStatus `json:"status" url:"status"`
-	Totals             *PaidTotals    `json:"totals" url:"totals"`
+	// The id at the network of the ad set the ad is in.
+	AdSetExternalID string `json:"adSetExternalId" url:"adSetExternalId"`
+	// The id at the network of the ad's campaign.
+	CampaignExternalID string `json:"campaignExternalId" url:"campaignExternalId"`
+	// The ad's id at its network.
+	ExternalID string `json:"externalId" url:"externalId"`
+	// The ad's name at its network.
+	Name string `json:"name" url:"name"`
+	// The id of the workspace's own post the ad promotes; null when it promotes something else.
+	PostID *string `json:"postId,omitempty" url:"postId,omitempty"`
+	// The ad's status, as its network writes it.
+	RawStatus string `json:"rawStatus" url:"rawStatus"`
+	// Whether the ad runs, in Peal's words.
+	Status AdObjectStatus `json:"status" url:"status"`
+	// What the ad did over the report's days.
+	Totals *PaidTotals `json:"totals" url:"totals"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -992,31 +1035,48 @@ var adAccountNullableFields = map[string]*big.Int{
 	"unreachableSince":     adAccountFieldUnreachableSince,
 }
 
+// An ad account connected to the workspace, with what Peal last read of it and whether it may spend through Peal. Its amounts are in its currency's minor units.
 type AdAccount struct {
+	// Whether Peal's reads of the account work through its sign-in.
 	Access AdAccess `json:"access" url:"access"`
-	// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
-	AmountSpent  *int64                 `json:"amountSpent,omitempty" url:"amountSpent,omitempty"`
+	// What the account spent against its own spending cap, in its currency's minor units, as last read; null where the network gives none (Google Ads).
+	AmountSpent *int64 `json:"amountSpent,omitempty" url:"amountSpent,omitempty"`
+	// What Peal reads and does on the account, as its network allows. Older servers leave it out: they knew only Meta, which allows all of it.
 	Capabilities *AdAccountCapabilities `json:"capabilities,omitempty" url:"capabilities,omitempty"`
-	ConnectedAt  string                 `json:"connectedAt" url:"connectedAt"`
-	ConnectionID string                 `json:"connectionId" url:"connectionId"`
-	// An ISO 4217 currency code, in capitals: `EUR`, `USD`.
-	Currency        string  `json:"currency" url:"currency"`
-	ExternalID      string  `json:"externalId" url:"externalId"`
-	ID              string  `json:"id" url:"id"`
+	// When the account was connected to the workspace, in UTC (ISO 8601).
+	ConnectedAt time.Time `json:"connectedAt" url:"connectedAt"`
+	// The id of the sign-in the account is read through, as `listConnections` answers it.
+	ConnectionID string `json:"connectionId" url:"connectionId"`
+	// The account's currency, an ISO 4217 code in capitals. Every amount of the account is in it.
+	Currency string `json:"currency" url:"currency"`
+	// The account's id at its network.
+	ExternalID string `json:"externalId" url:"externalId"`
+	// The ad account's id in Peal.
+	ID string `json:"id" url:"id"`
+	// How many decimal digits the account's currency has below its unit, as its network counts them: 2 for most currencies, 0 for those without a minor unit. Divide an amount by 10 to this power to show it.
 	MinorUnitDigits float64 `json:"minorUnitDigits" url:"minorUnitDigits"`
-	// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
-	MonthlyCeiling       *int64    `json:"monthlyCeiling,omitempty" url:"monthlyCeiling,omitempty"`
-	Name                 string    `json:"name" url:"name"`
-	Network              AdNetwork `json:"network" url:"network"`
-	NewAdsUntrackedUntil *string   `json:"newAdsUntrackedUntil,omitempty" url:"newAdsUntrackedUntil,omitempty"`
-	ReachedThrough       *string   `json:"reachedThrough,omitempty" url:"reachedThrough,omitempty"`
-	// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
-	SpendCap         *int64          `json:"spendCap,omitempty" url:"spendCap,omitempty"`
-	SpendingEnabled  bool            `json:"spendingEnabled" url:"spendingEnabled"`
-	Status           AdAccountStatus `json:"status" url:"status"`
-	SyncedAt         *string         `json:"syncedAt,omitempty" url:"syncedAt,omitempty"`
-	TimeZone         string          `json:"timeZone" url:"timeZone"`
-	UnreachableSince *string         `json:"unreachableSince,omitempty" url:"unreachableSince,omitempty"`
+	// The most the account's boosts made through Peal may commit in one calendar month of its time zone, in its currency's minor units; null while spending is off.
+	MonthlyCeiling *int64 `json:"monthlyCeiling,omitempty" url:"monthlyCeiling,omitempty"`
+	// The account's name at its network.
+	Name string `json:"name" url:"name"`
+	// The account's ad network.
+	Network AdNetwork `json:"network" url:"network"`
+	// On a server that bills, once the billing account used the managed ads its month allows: until when the account's new ads are not tracked, the first of next month in UTC (ISO 8601). Their numbers are not read; ads already counted, and those of boosts made through Peal, keep updating. Null while new ads are tracked. Older servers leave it out.
+	NewAdsUntrackedUntil *time.Time `json:"newAdsUntrackedUntil,omitempty" url:"newAdsUntrackedUntil,omitempty"`
+	// On Google Ads, the id of the manager account the account is read through, in digits; null when it is reached directly, and on Meta. Older servers leave it out.
+	ReachedThrough *string `json:"reachedThrough,omitempty" url:"reachedThrough,omitempty"`
+	// The account's own spending cap at its network, in its currency's minor units; null when it has none.
+	SpendCap *int64 `json:"spendCap,omitempty" url:"spendCap,omitempty"`
+	// Whether an owner allowed the account to spend through Peal (`setSpending`).
+	SpendingEnabled bool `json:"spendingEnabled" url:"spendingEnabled"`
+	// Where the account stands at its network.
+	Status AdAccountStatus `json:"status" url:"status"`
+	// When the account's campaigns and numbers were last read whole, in UTC (ISO 8601): every hour on Meta, every six hours on Google Ads. Null until the first whole read.
+	SyncedAt *time.Time `json:"syncedAt,omitempty" url:"syncedAt,omitempty"`
+	// The account's time zone, an IANA name such as Europe/Paris. Its calendar days, weeks and months run in it.
+	TimeZone string `json:"timeZone" url:"timeZone"`
+	// Since when no way reaches the account at its network, in UTC (ISO 8601): the manager it was read through no longer holds it, and the sign-in reaches it no other way. Its reads are put off, and what was read of it is kept. Null while it is read. Older servers leave it out.
+	UnreachableSince *time.Time `json:"unreachableSince,omitempty" url:"unreachableSince,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1046,9 +1106,9 @@ func (a *AdAccount) GetCapabilities() *AdAccountCapabilities {
 	return a.Capabilities
 }
 
-func (a *AdAccount) GetConnectedAt() string {
+func (a *AdAccount) GetConnectedAt() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.ConnectedAt
 }
@@ -1109,7 +1169,7 @@ func (a *AdAccount) GetNetwork() AdNetwork {
 	return a.Network
 }
 
-func (a *AdAccount) GetNewAdsUntrackedUntil() *string {
+func (a *AdAccount) GetNewAdsUntrackedUntil() *time.Time {
 	if a == nil {
 		return nil
 	}
@@ -1144,7 +1204,7 @@ func (a *AdAccount) GetStatus() AdAccountStatus {
 	return a.Status
 }
 
-func (a *AdAccount) GetSyncedAt() *string {
+func (a *AdAccount) GetSyncedAt() *time.Time {
 	if a == nil {
 		return nil
 	}
@@ -1158,7 +1218,7 @@ func (a *AdAccount) GetTimeZone() string {
 	return a.TimeZone
 }
 
-func (a *AdAccount) GetUnreachableSince() *string {
+func (a *AdAccount) GetUnreachableSince() *time.Time {
 	if a == nil {
 		return nil
 	}
@@ -1204,7 +1264,7 @@ func (a *AdAccount) SetCapabilities(capabilities *AdAccountCapabilities) {
 
 // SetConnectedAt sets the ConnectedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *AdAccount) SetConnectedAt(connectedAt string) {
+func (a *AdAccount) SetConnectedAt(connectedAt time.Time) {
 	a.ConnectedAt = connectedAt
 	a.require(adAccountFieldConnectedAt)
 }
@@ -1267,7 +1327,7 @@ func (a *AdAccount) SetNetwork(network AdNetwork) {
 
 // SetNewAdsUntrackedUntil sets the NewAdsUntrackedUntil field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *AdAccount) SetNewAdsUntrackedUntil(newAdsUntrackedUntil *string) {
+func (a *AdAccount) SetNewAdsUntrackedUntil(newAdsUntrackedUntil *time.Time) {
 	a.NewAdsUntrackedUntil = newAdsUntrackedUntil
 	a.require(adAccountFieldNewAdsUntrackedUntil)
 }
@@ -1302,7 +1362,7 @@ func (a *AdAccount) SetStatus(status AdAccountStatus) {
 
 // SetSyncedAt sets the SyncedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *AdAccount) SetSyncedAt(syncedAt *string) {
+func (a *AdAccount) SetSyncedAt(syncedAt *time.Time) {
 	a.SyncedAt = syncedAt
 	a.require(adAccountFieldSyncedAt)
 }
@@ -1316,18 +1376,30 @@ func (a *AdAccount) SetTimeZone(timeZone string) {
 
 // SetUnreachableSince sets the UnreachableSince field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *AdAccount) SetUnreachableSince(unreachableSince *string) {
+func (a *AdAccount) SetUnreachableSince(unreachableSince *time.Time) {
 	a.UnreachableSince = unreachableSince
 	a.require(adAccountFieldUnreachableSince)
 }
 
 func (a *AdAccount) UnmarshalJSON(data []byte) error {
-	type unmarshaler AdAccount
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed AdAccount
+	var unmarshaler = struct {
+		embed
+		ConnectedAt          *internal.DateTime `json:"connectedAt"`
+		NewAdsUntrackedUntil *internal.DateTime `json:"newAdsUntrackedUntil,omitempty"`
+		SyncedAt             *internal.DateTime `json:"syncedAt,omitempty"`
+		UnreachableSince     *internal.DateTime `json:"unreachableSince,omitempty"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = AdAccount(value)
+	*a = AdAccount(unmarshaler.embed)
+	a.ConnectedAt = unmarshaler.ConnectedAt.Time()
+	a.NewAdsUntrackedUntil = unmarshaler.NewAdsUntrackedUntil.TimePtr()
+	a.SyncedAt = unmarshaler.SyncedAt.TimePtr()
+	a.UnreachableSince = unmarshaler.UnreachableSince.TimePtr()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -1348,8 +1420,16 @@ func (a *AdAccount) MarshalJSON() ([]byte, error) {
 	type embed AdAccount
 	var marshaler = struct {
 		embed
+		ConnectedAt          *internal.DateTime `json:"connectedAt"`
+		NewAdsUntrackedUntil *internal.DateTime `json:"newAdsUntrackedUntil,omitempty"`
+		SyncedAt             *internal.DateTime `json:"syncedAt,omitempty"`
+		UnreachableSince     *internal.DateTime `json:"unreachableSince,omitempty"`
 	}{
-		embed: embed(*a),
+		embed:                embed(*a),
+		ConnectedAt:          internal.NewDateTime(a.ConnectedAt),
+		NewAdsUntrackedUntil: internal.NewOptionalDateTime(a.NewAdsUntrackedUntil),
+		SyncedAt:             internal.NewOptionalDateTime(a.SyncedAt),
+		UnreachableSince:     internal.NewOptionalDateTime(a.UnreachableSince),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -1379,9 +1459,13 @@ var (
 
 // What Peal reads and does on an ad account, as its network allows: a client hides what is false (the ads list, boosting and spending, reach, results).
 type AdAccountCapabilities struct {
-	Ads     bool `json:"ads" url:"ads"`
-	Boosts  bool `json:"boosts" url:"boosts"`
-	Reach   bool `json:"reach" url:"reach"`
+	// Whether the account's ads are listed. False where the network's numbers are read by campaign (Google Ads): `listAds` answers none.
+	Ads bool `json:"ads" url:"ads"`
+	// Whether posts may be boosted on the account and its spending turned on. False on a network Peal only reads (Google Ads), whatever the server offers.
+	Boosts bool `json:"boosts" url:"boosts"`
+	// Whether the account's numbers carry reach. Where they do not, `reach` reads 0.
+	Reach bool `json:"reach" url:"reach"`
+	// Whether the account's numbers carry results. Where they do not, `results` is null.
 	Results bool `json:"results" url:"results"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -1563,6 +1647,7 @@ func (a AdAccountUnsupported) Ptr() *AdAccountUnsupported {
 	return &a
 }
 
+// What an audit entry records: an ad account connected or disconnected, its spending turned on or off, its monthly ceiling changed, or a boost asked for (`boostRequested`), started, left unconfirmed, failed, paused, resumed, stopped or ended.
 type AdAuditAction string
 
 const (
@@ -1637,15 +1722,24 @@ var adAuditEntryNullableFields = map[string]*big.Int{
 	"currency":  adAuditEntryFieldCurrency,
 }
 
+// A line of the ads audit trail: a decision about spending or a change to a boost, with who made it and the amounts.
 type AdAuditEntry struct {
-	AccountID *string          `json:"accountId,omitempty" url:"accountId,omitempty"`
-	Action    AdAuditAction    `json:"action" url:"action"`
-	Amounts   map[string]int64 `json:"amounts" url:"amounts"`
-	At        string           `json:"at" url:"at"`
-	BoostID   *string          `json:"boostId,omitempty" url:"boostId,omitempty"`
-	By        *AdAuditEntryBy  `json:"by,omitempty" url:"by,omitempty"`
-	Currency  *string          `json:"currency,omitempty" url:"currency,omitempty"`
-	ID        string           `json:"id" url:"id"`
+	// The id of the ad account the entry is about; null when it is about none.
+	AccountID *string `json:"accountId,omitempty" url:"accountId,omitempty"`
+	// What happened.
+	Action AdAuditAction `json:"action" url:"action"`
+	// The amounts the entry records, by name (`ceiling`, `previousCeiling`, `budget`, `committed`), in the minor units of `currency`.
+	Amounts map[string]int64 `json:"amounts" url:"amounts"`
+	// When it happened, in UTC (ISO 8601).
+	At time.Time `json:"at" url:"at"`
+	// The id of the boost the entry is about; null when it is about none.
+	BoostID *string `json:"boostId,omitempty" url:"boostId,omitempty"`
+	// Who did it: a member, or an API key. Null for what Peal's own jobs found (a start confirmed, an end, a failure), and once the member's account is closed.
+	By *AdAuditEntryBy `json:"by,omitempty" url:"by,omitempty"`
+	// The currency of `amounts`, an ISO 4217 code in capitals; null when the entry gives none.
+	Currency *string `json:"currency,omitempty" url:"currency,omitempty"`
+	// The entry's id.
+	ID string `json:"id" url:"id"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1675,9 +1769,9 @@ func (a *AdAuditEntry) GetAmounts() map[string]int64 {
 	return a.Amounts
 }
 
-func (a *AdAuditEntry) GetAt() string {
+func (a *AdAuditEntry) GetAt() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.At
 }
@@ -1749,7 +1843,7 @@ func (a *AdAuditEntry) SetAmounts(amounts map[string]int64) {
 
 // SetAt sets the At field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *AdAuditEntry) SetAt(at string) {
+func (a *AdAuditEntry) SetAt(at time.Time) {
 	a.At = at
 	a.require(adAuditEntryFieldAt)
 }
@@ -1783,12 +1877,18 @@ func (a *AdAuditEntry) SetID(id string) {
 }
 
 func (a *AdAuditEntry) UnmarshalJSON(data []byte) error {
-	type unmarshaler AdAuditEntry
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed AdAuditEntry
+	var unmarshaler = struct {
+		embed
+		At *internal.DateTime `json:"at"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = AdAuditEntry(value)
+	*a = AdAuditEntry(unmarshaler.embed)
+	a.At = unmarshaler.At.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -1809,8 +1909,10 @@ func (a *AdAuditEntry) MarshalJSON() ([]byte, error) {
 	type embed AdAuditEntry
 	var marshaler = struct {
 		embed
+		At *internal.DateTime `json:"at"`
 	}{
 		embed: embed(*a),
+		At:    internal.NewDateTime(a.At),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -1843,9 +1945,12 @@ var adAuditEntryByNullableFields = map[string]*big.Int{
 }
 
 type AdAuditEntryBy struct {
-	ID        string             `json:"id" url:"id"`
-	Kind      AdAuditEntryByKind `json:"kind" url:"kind"`
-	ViaClient *string            `json:"viaClient,omitempty" url:"viaClient,omitempty"`
+	// The id of the user or of the API key.
+	ID string `json:"id" url:"id"`
+	// `user` for a member, `apiKey` for an API key.
+	Kind AdAuditEntryByKind `json:"kind" url:"kind"`
+	// The client id of the application that acted for the member, when one did; null otherwise.
+	ViaClient *string `json:"viaClient,omitempty" url:"viaClient,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1961,6 +2066,7 @@ func (a *AdAuditEntryBy) String() string {
 	return fmt.Sprintf("%#v", a)
 }
 
+// `user` for a member, `apiKey` for an API key.
 type AdAuditEntryByKind string
 
 const (
@@ -1993,9 +2099,12 @@ var adAuditPageNullableFields = map[string]*big.Int{
 	"nextCursor": adAuditPageFieldNextCursor,
 }
 
+// A page of the ads audit trail.
 type AdAuditPage struct {
-	Entries    []*AdAuditEntry `json:"entries" url:"entries"`
-	NextCursor *string         `json:"nextCursor,omitempty" url:"nextCursor,omitempty"`
+	// The page's entries, newest first, 100 at most.
+	Entries []*AdAuditEntry `json:"entries" url:"entries"`
+	// Pass it as `cursor` for the next page; null on the last one.
+	NextCursor *string `json:"nextCursor,omitempty" url:"nextCursor,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2121,21 +2230,32 @@ var adCampaignNullableFields = map[string]*big.Int{
 	"totalBudget": adCampaignFieldTotalBudget,
 }
 
+// A campaign of an ad account as last read from its network, made through Peal or not, with what it did over the report's days.
 type AdCampaign struct {
-	// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
-	DailyBudget *int64            `json:"dailyBudget,omitempty" url:"dailyBudget,omitempty"`
-	EndsAt      *string           `json:"endsAt,omitempty" url:"endsAt,omitempty"`
-	ExternalID  string            `json:"externalId" url:"externalId"`
-	Kind        *string           `json:"kind,omitempty" url:"kind,omitempty"`
-	Name        string            `json:"name" url:"name"`
-	Objective   CampaignObjective `json:"objective" url:"objective"`
-	RawStatus   string            `json:"rawStatus" url:"rawStatus"`
-	StartsAt    *string           `json:"startsAt,omitempty" url:"startsAt,omitempty"`
-	Status      AdObjectStatus    `json:"status" url:"status"`
-	SyncedAt    string            `json:"syncedAt" url:"syncedAt"`
-	// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
-	TotalBudget *int64      `json:"totalBudget,omitempty" url:"totalBudget,omitempty"`
-	Totals      *PaidTotals `json:"totals" url:"totals"`
+	// The campaign's budget for each day, in the account's currency's minor units; null when the campaign has no daily budget of its own.
+	DailyBudget *int64 `json:"dailyBudget,omitempty" url:"dailyBudget,omitempty"`
+	// When the campaign ends, in UTC (ISO 8601); null when it has no end.
+	EndsAt *time.Time `json:"endsAt,omitempty" url:"endsAt,omitempty"`
+	// The campaign's id at its network, which `listAds` takes as `campaignId`.
+	ExternalID string `json:"externalId" url:"externalId"`
+	// The network's own word for the campaign's kind, where it gives one (Google Ads' channel: `SEARCH`, `PERFORMANCE_MAX`); null on Meta, whose `objective` says it. Older servers leave it out.
+	Kind *string `json:"kind,omitempty" url:"kind,omitempty"`
+	// The campaign's name at its network.
+	Name string `json:"name" url:"name"`
+	// What the campaign is for.
+	Objective CampaignObjective `json:"objective" url:"objective"`
+	// The campaign's status, as its network writes it.
+	RawStatus string `json:"rawStatus" url:"rawStatus"`
+	// When the campaign starts, in UTC (ISO 8601); null when the network gave no start.
+	StartsAt *time.Time `json:"startsAt,omitempty" url:"startsAt,omitempty"`
+	// Whether the campaign runs, in Peal's words.
+	Status AdObjectStatus `json:"status" url:"status"`
+	// When Peal last read the campaign, in UTC (ISO 8601).
+	SyncedAt time.Time `json:"syncedAt" url:"syncedAt"`
+	// The campaign's budget for its whole run, in the account's currency's minor units; null when the campaign has no total budget of its own.
+	TotalBudget *int64 `json:"totalBudget,omitempty" url:"totalBudget,omitempty"`
+	// What the campaign did over the report's days.
+	Totals *PaidTotals `json:"totals" url:"totals"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2151,7 +2271,7 @@ func (a *AdCampaign) GetDailyBudget() *int64 {
 	return a.DailyBudget
 }
 
-func (a *AdCampaign) GetEndsAt() *string {
+func (a *AdCampaign) GetEndsAt() *time.Time {
 	if a == nil {
 		return nil
 	}
@@ -2193,7 +2313,7 @@ func (a *AdCampaign) GetRawStatus() string {
 	return a.RawStatus
 }
 
-func (a *AdCampaign) GetStartsAt() *string {
+func (a *AdCampaign) GetStartsAt() *time.Time {
 	if a == nil {
 		return nil
 	}
@@ -2207,9 +2327,9 @@ func (a *AdCampaign) GetStatus() AdObjectStatus {
 	return a.Status
 }
 
-func (a *AdCampaign) GetSyncedAt() string {
+func (a *AdCampaign) GetSyncedAt() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.SyncedAt
 }
@@ -2253,7 +2373,7 @@ func (a *AdCampaign) SetDailyBudget(dailyBudget *int64) {
 
 // SetEndsAt sets the EndsAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *AdCampaign) SetEndsAt(endsAt *string) {
+func (a *AdCampaign) SetEndsAt(endsAt *time.Time) {
 	a.EndsAt = endsAt
 	a.require(adCampaignFieldEndsAt)
 }
@@ -2295,7 +2415,7 @@ func (a *AdCampaign) SetRawStatus(rawStatus string) {
 
 // SetStartsAt sets the StartsAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *AdCampaign) SetStartsAt(startsAt *string) {
+func (a *AdCampaign) SetStartsAt(startsAt *time.Time) {
 	a.StartsAt = startsAt
 	a.require(adCampaignFieldStartsAt)
 }
@@ -2309,7 +2429,7 @@ func (a *AdCampaign) SetStatus(status AdObjectStatus) {
 
 // SetSyncedAt sets the SyncedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *AdCampaign) SetSyncedAt(syncedAt string) {
+func (a *AdCampaign) SetSyncedAt(syncedAt time.Time) {
 	a.SyncedAt = syncedAt
 	a.require(adCampaignFieldSyncedAt)
 }
@@ -2329,12 +2449,22 @@ func (a *AdCampaign) SetTotals(totals *PaidTotals) {
 }
 
 func (a *AdCampaign) UnmarshalJSON(data []byte) error {
-	type unmarshaler AdCampaign
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed AdCampaign
+	var unmarshaler = struct {
+		embed
+		EndsAt   *internal.DateTime `json:"endsAt,omitempty"`
+		StartsAt *internal.DateTime `json:"startsAt,omitempty"`
+		SyncedAt *internal.DateTime `json:"syncedAt"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = AdCampaign(value)
+	*a = AdCampaign(unmarshaler.embed)
+	a.EndsAt = unmarshaler.EndsAt.TimePtr()
+	a.StartsAt = unmarshaler.StartsAt.TimePtr()
+	a.SyncedAt = unmarshaler.SyncedAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -2355,8 +2485,14 @@ func (a *AdCampaign) MarshalJSON() ([]byte, error) {
 	type embed AdCampaign
 	var marshaler = struct {
 		embed
+		EndsAt   *internal.DateTime `json:"endsAt,omitempty"`
+		StartsAt *internal.DateTime `json:"startsAt,omitempty"`
+		SyncedAt *internal.DateTime `json:"syncedAt"`
 	}{
-		embed: embed(*a),
+		embed:    embed(*a),
+		EndsAt:   internal.NewOptionalDateTime(a.EndsAt),
+		StartsAt: internal.NewOptionalDateTime(a.StartsAt),
+		SyncedAt: internal.NewDateTime(a.SyncedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -2384,11 +2520,16 @@ var (
 	adCampaignReportFieldTo      = big.NewInt(1 << 3)
 )
 
+// An ad account's campaigns over a range of days of its calendar, with what each did.
 type AdCampaignReport struct {
-	Account *AdAccount    `json:"account" url:"account"`
-	From    CalendarDay   `json:"from" url:"from"`
-	Rows    []*AdCampaign `json:"rows" url:"rows"`
-	To      CalendarDay   `json:"to" url:"to"`
+	// The ad account the report is about.
+	Account *AdAccount `json:"account" url:"account"`
+	// The first day the report covers, on the account's calendar (its time zone).
+	From CalendarDay `json:"from" url:"from" format:"date"`
+	// The account's campaigns, a thousand at most, each with what it did over the days.
+	Rows []*AdCampaign `json:"rows" url:"rows"`
+	// The last day the report covers, included, on the account's calendar.
+	To CalendarDay `json:"to" url:"to" format:"date"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2406,7 +2547,7 @@ func (a *AdCampaignReport) GetAccount() *AdAccount {
 
 func (a *AdCampaignReport) GetFrom() CalendarDay {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.From
 }
@@ -2420,7 +2561,7 @@ func (a *AdCampaignReport) GetRows() []*AdCampaign {
 
 func (a *AdCampaignReport) GetTo() CalendarDay {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.To
 }
@@ -2470,12 +2611,20 @@ func (a *AdCampaignReport) SetTo(to CalendarDay) {
 }
 
 func (a *AdCampaignReport) UnmarshalJSON(data []byte) error {
-	type unmarshaler AdCampaignReport
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed AdCampaignReport
+	var unmarshaler = struct {
+		embed
+		From *internal.Date `json:"from"`
+		To   *internal.Date `json:"to"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = AdCampaignReport(value)
+	*a = AdCampaignReport(unmarshaler.embed)
+	a.From = unmarshaler.From.Time()
+	a.To = unmarshaler.To.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -2489,8 +2638,12 @@ func (a *AdCampaignReport) MarshalJSON() ([]byte, error) {
 	type embed AdCampaignReport
 	var marshaler = struct {
 		embed
+		From *internal.Date `json:"from"`
+		To   *internal.Date `json:"to"`
 	}{
 		embed: embed(*a),
+		From:  internal.NewDate(a.From),
+		To:    internal.NewDate(a.To),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -2527,14 +2680,22 @@ var adConnectionNullableFields = map[string]*big.Int{
 	"grantedBy": adConnectionFieldGrantedBy,
 }
 
+// A member's sign-in to an ad network, through which Peal reads the ad accounts it reaches. Its token is never answered.
 type AdConnection struct {
-	Access    AdAccess  `json:"access" url:"access"`
-	CreatedAt string    `json:"createdAt" url:"createdAt"`
-	ExpiresAt *string   `json:"expiresAt,omitempty" url:"expiresAt,omitempty"`
-	GrantedBy *string   `json:"grantedBy,omitempty" url:"grantedBy,omitempty"`
-	ID        string    `json:"id" url:"id"`
-	MaySpend  bool      `json:"maySpend" url:"maySpend"`
-	Network   AdNetwork `json:"network" url:"network"`
+	// Whether the network still takes the sign-in.
+	Access AdAccess `json:"access" url:"access"`
+	// When the sign-in was created, in UTC (ISO 8601).
+	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
+	// When the network said the sign-in ends, in UTC (ISO 8601); null when it gave no end.
+	ExpiresAt *time.Time `json:"expiresAt,omitempty" url:"expiresAt,omitempty"`
+	// The user id of the member who signed in; null once their account is closed.
+	GrantedBy *string `json:"grantedBy,omitempty" url:"grantedBy,omitempty"`
+	// The sign-in's id.
+	ID string `json:"id" url:"id"`
+	// Whether the person allowed what making and running ads takes, on a server that offers spending. Always false on Google Ads, which Peal only reads.
+	MaySpend bool `json:"maySpend" url:"maySpend"`
+	// The ad network signed in to.
+	Network AdNetwork `json:"network" url:"network"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2550,14 +2711,14 @@ func (a *AdConnection) GetAccess() AdAccess {
 	return a.Access
 }
 
-func (a *AdConnection) GetCreatedAt() string {
+func (a *AdConnection) GetCreatedAt() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.CreatedAt
 }
 
-func (a *AdConnection) GetExpiresAt() *string {
+func (a *AdConnection) GetExpiresAt() *time.Time {
 	if a == nil {
 		return nil
 	}
@@ -2617,14 +2778,14 @@ func (a *AdConnection) SetAccess(access AdAccess) {
 
 // SetCreatedAt sets the CreatedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *AdConnection) SetCreatedAt(createdAt string) {
+func (a *AdConnection) SetCreatedAt(createdAt time.Time) {
 	a.CreatedAt = createdAt
 	a.require(adConnectionFieldCreatedAt)
 }
 
 // SetExpiresAt sets the ExpiresAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *AdConnection) SetExpiresAt(expiresAt *string) {
+func (a *AdConnection) SetExpiresAt(expiresAt *time.Time) {
 	a.ExpiresAt = expiresAt
 	a.require(adConnectionFieldExpiresAt)
 }
@@ -2658,12 +2819,20 @@ func (a *AdConnection) SetNetwork(network AdNetwork) {
 }
 
 func (a *AdConnection) UnmarshalJSON(data []byte) error {
-	type unmarshaler AdConnection
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed AdConnection
+	var unmarshaler = struct {
+		embed
+		CreatedAt *internal.DateTime `json:"createdAt"`
+		ExpiresAt *internal.DateTime `json:"expiresAt,omitempty"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = AdConnection(value)
+	*a = AdConnection(unmarshaler.embed)
+	a.CreatedAt = unmarshaler.CreatedAt.Time()
+	a.ExpiresAt = unmarshaler.ExpiresAt.TimePtr()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -2684,8 +2853,12 @@ func (a *AdConnection) MarshalJSON() ([]byte, error) {
 	type embed AdConnection
 	var marshaler = struct {
 		embed
+		CreatedAt *internal.DateTime `json:"createdAt"`
+		ExpiresAt *internal.DateTime `json:"expiresAt,omitempty"`
 	}{
-		embed: embed(*a),
+		embed:     embed(*a),
+		CreatedAt: internal.NewDateTime(a.CreatedAt),
+		ExpiresAt: internal.NewOptionalDateTime(a.ExpiresAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -2711,8 +2884,11 @@ var (
 	adInsightDayFieldTotals = big.NewInt(1 << 1)
 )
 
+// What an ad account's ads did on one day of its calendar.
 type AdInsightDay struct {
-	Day    CalendarDay `json:"day" url:"day"`
+	// The day, on the account's calendar.
+	Day CalendarDay `json:"day" url:"day" format:"date"`
+	// What the account's ads, or its campaigns on Google Ads, did that day.
 	Totals *PaidTotals `json:"totals" url:"totals"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -2724,7 +2900,7 @@ type AdInsightDay struct {
 
 func (a *AdInsightDay) GetDay() CalendarDay {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.Day
 }
@@ -2767,12 +2943,18 @@ func (a *AdInsightDay) SetTotals(totals *PaidTotals) {
 }
 
 func (a *AdInsightDay) UnmarshalJSON(data []byte) error {
-	type unmarshaler AdInsightDay
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed AdInsightDay
+	var unmarshaler = struct {
+		embed
+		Day *internal.Date `json:"day"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = AdInsightDay(value)
+	*a = AdInsightDay(unmarshaler.embed)
+	a.Day = unmarshaler.Day.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -2786,8 +2968,10 @@ func (a *AdInsightDay) MarshalJSON() ([]byte, error) {
 	type embed AdInsightDay
 	var marshaler = struct {
 		embed
+		Day *internal.Date `json:"day"`
 	}{
 		embed: embed(*a),
+		Day:   internal.NewDate(a.Day),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -2815,11 +2999,16 @@ var (
 	adInsightReportFieldTo      = big.NewInt(1 << 3)
 )
 
+// What an ad account's ads did each day over a range of its calendar.
 type AdInsightReport struct {
-	Account *AdAccount      `json:"account" url:"account"`
-	From    CalendarDay     `json:"from" url:"from"`
-	Rows    []*AdInsightDay `json:"rows" url:"rows"`
-	To      CalendarDay     `json:"to" url:"to"`
+	// The ad account the report is about.
+	Account *AdAccount `json:"account" url:"account"`
+	// The first day the report covers, on the account's calendar (its time zone).
+	From CalendarDay `json:"from" url:"from" format:"date"`
+	// The account's numbers, one row a day.
+	Rows []*AdInsightDay `json:"rows" url:"rows"`
+	// The last day the report covers, included, on the account's calendar.
+	To CalendarDay `json:"to" url:"to" format:"date"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2837,7 +3026,7 @@ func (a *AdInsightReport) GetAccount() *AdAccount {
 
 func (a *AdInsightReport) GetFrom() CalendarDay {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.From
 }
@@ -2851,7 +3040,7 @@ func (a *AdInsightReport) GetRows() []*AdInsightDay {
 
 func (a *AdInsightReport) GetTo() CalendarDay {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.To
 }
@@ -2901,12 +3090,20 @@ func (a *AdInsightReport) SetTo(to CalendarDay) {
 }
 
 func (a *AdInsightReport) UnmarshalJSON(data []byte) error {
-	type unmarshaler AdInsightReport
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed AdInsightReport
+	var unmarshaler = struct {
+		embed
+		From *internal.Date `json:"from"`
+		To   *internal.Date `json:"to"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = AdInsightReport(value)
+	*a = AdInsightReport(unmarshaler.embed)
+	a.From = unmarshaler.From.Time()
+	a.To = unmarshaler.To.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -2920,8 +3117,12 @@ func (a *AdInsightReport) MarshalJSON() ([]byte, error) {
 	type embed AdInsightReport
 	var marshaler = struct {
 		embed
+		From *internal.Date `json:"from"`
+		To   *internal.Date `json:"to"`
 	}{
 		embed: embed(*a),
+		From:  internal.NewDate(a.From),
+		To:    internal.NewDate(a.To),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -2947,10 +3148,11 @@ var (
 	adMoneyFieldCurrency = big.NewInt(1 << 1)
 )
 
+// An amount of money: a whole number of the currency's minor units, and its currency.
 type AdMoney struct {
-	// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+	// The amount, a whole number of the currency's minor units: cents for EUR and USD.
 	Amount int64 `json:"amount" url:"amount"`
-	// An ISO 4217 currency code, in capitals: `EUR`, `USD`.
+	// The amount's currency, an ISO 4217 code in capitals.
 	Currency string `json:"currency" url:"currency"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -3117,11 +3319,16 @@ var (
 	adReportFieldTo      = big.NewInt(1 << 3)
 )
 
+// An ad account's ads over a range of days of its calendar, with what each did.
 type AdReport struct {
-	Account *AdAccount  `json:"account" url:"account"`
-	From    CalendarDay `json:"from" url:"from"`
-	Rows    []*Ad       `json:"rows" url:"rows"`
-	To      CalendarDay `json:"to" url:"to"`
+	// The ad account the report is about.
+	Account *AdAccount `json:"account" url:"account"`
+	// The first day the report covers, on the account's calendar (its time zone).
+	From CalendarDay `json:"from" url:"from" format:"date"`
+	// The account's ads, a thousand at most, each with what it did over the days. Empty where the account's `capabilities.ads` is false.
+	Rows []*Ad `json:"rows" url:"rows"`
+	// The last day the report covers, included, on the account's calendar.
+	To CalendarDay `json:"to" url:"to" format:"date"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -3139,7 +3346,7 @@ func (a *AdReport) GetAccount() *AdAccount {
 
 func (a *AdReport) GetFrom() CalendarDay {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.From
 }
@@ -3153,7 +3360,7 @@ func (a *AdReport) GetRows() []*Ad {
 
 func (a *AdReport) GetTo() CalendarDay {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.To
 }
@@ -3203,12 +3410,20 @@ func (a *AdReport) SetTo(to CalendarDay) {
 }
 
 func (a *AdReport) UnmarshalJSON(data []byte) error {
-	type unmarshaler AdReport
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed AdReport
+	var unmarshaler = struct {
+		embed
+		From *internal.Date `json:"from"`
+		To   *internal.Date `json:"to"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = AdReport(value)
+	*a = AdReport(unmarshaler.embed)
+	a.From = unmarshaler.From.Time()
+	a.To = unmarshaler.To.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -3222,8 +3437,12 @@ func (a *AdReport) MarshalJSON() ([]byte, error) {
 	type embed AdReport
 	var marshaler = struct {
 		embed
+		From *internal.Date `json:"from"`
+		To   *internal.Date `json:"to"`
 	}{
 		embed: embed(*a),
+		From:  internal.NewDate(a.From),
+		To:    internal.NewDate(a.To),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -3248,7 +3467,9 @@ var (
 	adSignInFieldAuthorizationURL = big.NewInt(1 << 0)
 )
 
+// A sign-in to an ad network, started: the network's page where the member allows Peal.
 type AdSignIn struct {
+	// The network's page to send the member's browser to.
 	AuthorizationURL string `json:"authorizationUrl" url:"authorizationUrl"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -3335,9 +3556,12 @@ var (
 	adSignInResultFieldConnection = big.NewInt(1 << 1)
 )
 
+// A sign-in to an ad network, completed, and the ad accounts it reaches.
 type AdSignInResult struct {
-	Accounts   []*ReachableAdAccount `json:"accounts" url:"accounts"`
-	Connection *AdConnection         `json:"connection" url:"connection"`
+	// The ad accounts the sign-in reaches. None is connected yet.
+	Accounts []*ReachableAdAccount `json:"accounts" url:"accounts"`
+	// The sign-in.
+	Connection *AdConnection `json:"connection" url:"connection"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -3437,9 +3661,11 @@ var (
 	adSpendingFieldCommittedThisMonth = big.NewInt(1 << 1)
 )
 
+// An ad account with what its boosts made through Peal commit this month, against its monthly ceiling.
 type AdSpending struct {
+	// The ad account.
 	Account *AdAccount `json:"account" url:"account"`
-	// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+	// What the account's boosts made through Peal commit in the current calendar month of its time zone, in its currency's minor units. Above `monthlyCeiling` when the ceiling was lowered under running boosts.
 	CommittedThisMonth int64 `json:"committedThisMonth" url:"committedThisMonth"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -3566,8 +3792,11 @@ var (
 	adsStatusFieldNetworks = big.NewInt(1 << 1)
 )
 
+// What this server offers of ads, and on which networks.
 type AdsStatus struct {
-	Mode     AdsMode     `json:"mode" url:"mode"`
+	// What the server offers of ads.
+	Mode AdsMode `json:"mode" url:"mode"`
+	// The ad networks the server reaches.
 	Networks []AdNetwork `json:"networks" url:"networks"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -3694,29 +3923,48 @@ var boostNullableFields = map[string]*big.Int{
 	"payer":         boostFieldPayer,
 }
 
+// One published post promoted as an ad on one ad account, made through Peal, with what it commits against the account's monthly ceiling.
 type Boost struct {
-	AccountID   string         `json:"accountId" url:"accountId"`
-	Audience    *BoostAudience `json:"audience" url:"audience"`
-	Beneficiary *string        `json:"beneficiary,omitempty" url:"beneficiary,omitempty"`
-	Budget      *BoostBudget   `json:"budget" url:"budget"`
-	ChannelID   string         `json:"channelId" url:"channelId"`
-	// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
-	Committed int64  `json:"committed" url:"committed"`
-	CreatedAt string `json:"createdAt" url:"createdAt"`
-	// An ISO 4217 currency code, in capitals: `EUR`, `USD`.
-	Currency      string              `json:"currency" url:"currency"`
-	EndsAt        string              `json:"endsAt" url:"endsAt"`
+	// The id of the ad account the boost spends from.
+	AccountID string `json:"accountId" url:"accountId"`
+	// Who the boost is shown to.
+	Audience *BoostAudience `json:"audience" url:"audience"`
+	// Who benefits from the ad; null when it was not given.
+	Beneficiary *string `json:"beneficiary,omitempty" url:"beneficiary,omitempty"`
+	// The boost's budget.
+	Budget *BoostBudget `json:"budget" url:"budget"`
+	// The id of the channel the post is boosted on.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The most the boost can cost, in the account's currency's minor units, counted against the monthly ceiling. It only goes down: once stopped, to what the boost can have cost.
+	Committed int64 `json:"committed" url:"committed"`
+	// When the boost was asked for, in UTC (ISO 8601).
+	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
+	// The budget's currency, the ad account's: an ISO 4217 code in capitals.
+	Currency string `json:"currency" url:"currency"`
+	// When the run ends, in UTC (ISO 8601).
+	EndsAt time.Time `json:"endsAt" url:"endsAt"`
+	// Why the boost failed; null unless `state` is `failed`.
 	FailureReason *BoostFailureReason `json:"failureReason,omitempty" url:"failureReason,omitempty"`
-	ID            string              `json:"id" url:"id"`
-	NetworkCode   *string             `json:"networkCode,omitempty" url:"networkCode,omitempty"`
-	Objective     BoostObjective      `json:"objective" url:"objective"`
-	Payer         *string             `json:"payer,omitempty" url:"payer,omitempty"`
-	Platform      BoostPlatform       `json:"platform" url:"platform"`
-	PostID        string              `json:"postId" url:"postId"`
-	StartsAt      string              `json:"startsAt" url:"startsAt"`
-	State         BoostState          `json:"state" url:"state"`
-	StateAt       string              `json:"stateAt" url:"stateAt"`
-	UpdatedAt     string              `json:"updatedAt" url:"updatedAt"`
+	// The boost's id.
+	ID string `json:"id" url:"id"`
+	// The network's own code for its refusal; null otherwise.
+	NetworkCode *string `json:"networkCode,omitempty" url:"networkCode,omitempty"`
+	// What the boost is for: `engagement`, more people reacting to the post. Others may join it.
+	Objective BoostObjective `json:"objective" url:"objective"`
+	// Who pays for the ad; null when it was not given.
+	Payer *string `json:"payer,omitempty" url:"payer,omitempty"`
+	// Where the ad shows: `facebook` for a Facebook Page's post, `instagram` for an Instagram account's.
+	Platform BoostPlatform `json:"platform" url:"platform"`
+	// The id of the boosted post.
+	PostID string `json:"postId" url:"postId"`
+	// When the run starts, in UTC (ISO 8601).
+	StartsAt time.Time `json:"startsAt" url:"startsAt"`
+	// Where the boost stands.
+	State BoostState `json:"state" url:"state"`
+	// Since when the boost has been in its `state`, in UTC (ISO 8601).
+	StateAt time.Time `json:"stateAt" url:"stateAt"`
+	// When the boost last changed, in UTC (ISO 8601).
+	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -3767,9 +4015,9 @@ func (b *Boost) GetCommitted() int64 {
 	return b.Committed
 }
 
-func (b *Boost) GetCreatedAt() string {
+func (b *Boost) GetCreatedAt() time.Time {
 	if b == nil {
-		return ""
+		return time.Time{}
 	}
 	return b.CreatedAt
 }
@@ -3781,9 +4029,9 @@ func (b *Boost) GetCurrency() string {
 	return b.Currency
 }
 
-func (b *Boost) GetEndsAt() string {
+func (b *Boost) GetEndsAt() time.Time {
 	if b == nil {
-		return ""
+		return time.Time{}
 	}
 	return b.EndsAt
 }
@@ -3837,9 +4085,9 @@ func (b *Boost) GetPostID() string {
 	return b.PostID
 }
 
-func (b *Boost) GetStartsAt() string {
+func (b *Boost) GetStartsAt() time.Time {
 	if b == nil {
-		return ""
+		return time.Time{}
 	}
 	return b.StartsAt
 }
@@ -3851,16 +4099,16 @@ func (b *Boost) GetState() BoostState {
 	return b.State
 }
 
-func (b *Boost) GetStateAt() string {
+func (b *Boost) GetStateAt() time.Time {
 	if b == nil {
-		return ""
+		return time.Time{}
 	}
 	return b.StateAt
 }
 
-func (b *Boost) GetUpdatedAt() string {
+func (b *Boost) GetUpdatedAt() time.Time {
 	if b == nil {
-		return ""
+		return time.Time{}
 	}
 	return b.UpdatedAt
 }
@@ -3925,7 +4173,7 @@ func (b *Boost) SetCommitted(committed int64) {
 
 // SetCreatedAt sets the CreatedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (b *Boost) SetCreatedAt(createdAt string) {
+func (b *Boost) SetCreatedAt(createdAt time.Time) {
 	b.CreatedAt = createdAt
 	b.require(boostFieldCreatedAt)
 }
@@ -3939,7 +4187,7 @@ func (b *Boost) SetCurrency(currency string) {
 
 // SetEndsAt sets the EndsAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (b *Boost) SetEndsAt(endsAt string) {
+func (b *Boost) SetEndsAt(endsAt time.Time) {
 	b.EndsAt = endsAt
 	b.require(boostFieldEndsAt)
 }
@@ -3995,7 +4243,7 @@ func (b *Boost) SetPostID(postID string) {
 
 // SetStartsAt sets the StartsAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (b *Boost) SetStartsAt(startsAt string) {
+func (b *Boost) SetStartsAt(startsAt time.Time) {
 	b.StartsAt = startsAt
 	b.require(boostFieldStartsAt)
 }
@@ -4009,25 +4257,39 @@ func (b *Boost) SetState(state BoostState) {
 
 // SetStateAt sets the StateAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (b *Boost) SetStateAt(stateAt string) {
+func (b *Boost) SetStateAt(stateAt time.Time) {
 	b.StateAt = stateAt
 	b.require(boostFieldStateAt)
 }
 
 // SetUpdatedAt sets the UpdatedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (b *Boost) SetUpdatedAt(updatedAt string) {
+func (b *Boost) SetUpdatedAt(updatedAt time.Time) {
 	b.UpdatedAt = updatedAt
 	b.require(boostFieldUpdatedAt)
 }
 
 func (b *Boost) UnmarshalJSON(data []byte) error {
-	type unmarshaler Boost
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed Boost
+	var unmarshaler = struct {
+		embed
+		CreatedAt *internal.DateTime `json:"createdAt"`
+		EndsAt    *internal.DateTime `json:"endsAt"`
+		StartsAt  *internal.DateTime `json:"startsAt"`
+		StateAt   *internal.DateTime `json:"stateAt"`
+		UpdatedAt *internal.DateTime `json:"updatedAt"`
+	}{
+		embed: embed(*b),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*b = Boost(value)
+	*b = Boost(unmarshaler.embed)
+	b.CreatedAt = unmarshaler.CreatedAt.Time()
+	b.EndsAt = unmarshaler.EndsAt.Time()
+	b.StartsAt = unmarshaler.StartsAt.Time()
+	b.StateAt = unmarshaler.StateAt.Time()
+	b.UpdatedAt = unmarshaler.UpdatedAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *b)
 	if err != nil {
 		return err
@@ -4048,8 +4310,18 @@ func (b *Boost) MarshalJSON() ([]byte, error) {
 	type embed Boost
 	var marshaler = struct {
 		embed
+		CreatedAt *internal.DateTime `json:"createdAt"`
+		EndsAt    *internal.DateTime `json:"endsAt"`
+		StartsAt  *internal.DateTime `json:"startsAt"`
+		StateAt   *internal.DateTime `json:"stateAt"`
+		UpdatedAt *internal.DateTime `json:"updatedAt"`
 	}{
-		embed: embed(*b),
+		embed:     embed(*b),
+		CreatedAt: internal.NewDateTime(b.CreatedAt),
+		EndsAt:    internal.NewDateTime(b.EndsAt),
+		StartsAt:  internal.NewDateTime(b.StartsAt),
+		StateAt:   internal.NewDateTime(b.StateAt),
+		UpdatedAt: internal.NewDateTime(b.UpdatedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, b.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -4078,8 +4350,11 @@ var (
 
 // Who a boost is shown to: people in some countries (ISO 3166-1 alpha-2 codes in capitals, 25 at most), between two ages (18 to 65, 65 meaning "65 and over"). Nothing finer.
 type BoostAudience struct {
-	AgeMax    int      `json:"ageMax" url:"ageMax"`
-	AgeMin    int      `json:"ageMin" url:"ageMin"`
+	// The oldest age the boost is shown to, from 18 to 65; 65 means "65 and over".
+	AgeMax int `json:"ageMax" url:"ageMax"`
+	// The youngest age the boost is shown to, from 18 to 65.
+	AgeMin int `json:"ageMin" url:"ageMin"`
+	// The countries the boost is shown in, as ISO 3166-1 alpha-2 codes in capitals (`FR`): 1 to 25, each once.
 	Countries []string `json:"countries" url:"countries"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -4196,9 +4471,10 @@ var (
 
 // A boost's budget in the ad account's minor units: `total` for its whole run, or `daily` for each day of it.
 type BoostBudget struct {
-	// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
-	Amount int64           `json:"amount" url:"amount"`
-	Kind   BoostBudgetKind `json:"kind" url:"kind"`
+	// The budget, in the ad account's currency's minor units: more than 0.
+	Amount int64 `json:"amount" url:"amount"`
+	// `total` for the whole run, `daily` for each day of it.
+	Kind BoostBudgetKind `json:"kind" url:"kind"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -4293,6 +4569,7 @@ func (b *BoostBudget) String() string {
 	return fmt.Sprintf("%#v", b)
 }
 
+// `total` for the whole run, `daily` for each day of it.
 type BoostBudgetKind string
 
 const (
@@ -4320,8 +4597,11 @@ var (
 	boostDetailFieldSteps = big.NewInt(1 << 1)
 )
 
+// A boost with the journal of the requests Peal sent the ad network for it.
 type BoostDetail struct {
-	Boost *Boost       `json:"boost" url:"boost"`
+	// The boost.
+	Boost *Boost `json:"boost" url:"boost"`
+	// The requests Peal sent the network for it, oldest first.
 	Steps []*BoostStep `json:"steps" url:"steps"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -4470,6 +4750,7 @@ func (b BoostFailureReason) Ptr() *BoostFailureReason {
 	return &b
 }
 
+// What the boost is for: `engagement`, more people reacting to the post. Others may join it.
 type BoostObjective string
 
 const (
@@ -4499,9 +4780,12 @@ var boostPageNullableFields = map[string]*big.Int{
 	"nextCursor": boostPageFieldNextCursor,
 }
 
+// A page of the workspace's boosts.
 type BoostPage struct {
-	Boosts     []*Boost `json:"boosts" url:"boosts"`
-	NextCursor *string  `json:"nextCursor,omitempty" url:"nextCursor,omitempty"`
+	// The page's boosts, newest first, 50 at most.
+	Boosts []*Boost `json:"boosts" url:"boosts"`
+	// Pass it as `cursor` for the next page; null on the last one.
+	NextCursor *string `json:"nextCursor,omitempty" url:"nextCursor,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -4603,6 +4887,7 @@ func (b *BoostPage) String() string {
 	return fmt.Sprintf("%#v", b)
 }
 
+// Where the ad shows: `facebook` for a Facebook Page's post, `instagram` for an Instagram account's.
 type BoostPlatform string
 
 const (
@@ -4642,21 +4927,26 @@ var boostQuoteNullableFields = map[string]*big.Int{
 	"capRoom": boostQuoteFieldCapRoom,
 }
 
+// What a boost as asked would commit at most, and the room the ad account has for it, in the account's currency's minor units. Nothing is reserved.
 type BoostQuote struct {
-	// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+	// What the account's own spending cap leaves after its boosts, in minor units; null when it has no cap.
 	CapRoom *int64 `json:"capRoom,omitempty" url:"capRoom,omitempty"`
-	// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+	// The account's monthly ceiling, in minor units.
 	Ceiling int64 `json:"ceiling" url:"ceiling"`
-	// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+	// The most the boost can cost, in minor units: what is counted against the ceiling.
 	Commitment int64 `json:"commitment" url:"commitment"`
-	// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+	// What the account's other boosts commit in the fullest calendar month the run touches, in minor units.
 	Committed int64 `json:"committed" url:"committed"`
-	// An ISO 4217 currency code, in capitals: `EUR`, `USD`.
-	Currency        string  `json:"currency" url:"currency"`
-	Days            int     `json:"days" url:"days"`
-	EndsAt          string  `json:"endsAt" url:"endsAt"`
+	// The currency of every amount here, the ad account's: an ISO 4217 code in capitals.
+	Currency string `json:"currency" url:"currency"`
+	// How many calendar days of the account's time zone the run touches.
+	Days int `json:"days" url:"days"`
+	// When the run would end, in UTC (ISO 8601).
+	EndsAt time.Time `json:"endsAt" url:"endsAt"`
+	// How many decimal digits the account's currency has below its unit, as its network counts them: 2 for most currencies, 0 for those without a minor unit. Divide an amount by 10 to this power to show it.
 	MinorUnitDigits float64 `json:"minorUnitDigits" url:"minorUnitDigits"`
-	StartsAt        string  `json:"startsAt" url:"startsAt"`
+	// When the run would start, in UTC (ISO 8601): now when the request left it out.
+	StartsAt time.Time `json:"startsAt" url:"startsAt"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -4707,9 +4997,9 @@ func (b *BoostQuote) GetDays() int {
 	return b.Days
 }
 
-func (b *BoostQuote) GetEndsAt() string {
+func (b *BoostQuote) GetEndsAt() time.Time {
 	if b == nil {
-		return ""
+		return time.Time{}
 	}
 	return b.EndsAt
 }
@@ -4721,9 +5011,9 @@ func (b *BoostQuote) GetMinorUnitDigits() float64 {
 	return b.MinorUnitDigits
 }
 
-func (b *BoostQuote) GetStartsAt() string {
+func (b *BoostQuote) GetStartsAt() time.Time {
 	if b == nil {
-		return ""
+		return time.Time{}
 	}
 	return b.StartsAt
 }
@@ -4788,7 +5078,7 @@ func (b *BoostQuote) SetDays(days int) {
 
 // SetEndsAt sets the EndsAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (b *BoostQuote) SetEndsAt(endsAt string) {
+func (b *BoostQuote) SetEndsAt(endsAt time.Time) {
 	b.EndsAt = endsAt
 	b.require(boostQuoteFieldEndsAt)
 }
@@ -4802,18 +5092,26 @@ func (b *BoostQuote) SetMinorUnitDigits(minorUnitDigits float64) {
 
 // SetStartsAt sets the StartsAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (b *BoostQuote) SetStartsAt(startsAt string) {
+func (b *BoostQuote) SetStartsAt(startsAt time.Time) {
 	b.StartsAt = startsAt
 	b.require(boostQuoteFieldStartsAt)
 }
 
 func (b *BoostQuote) UnmarshalJSON(data []byte) error {
-	type unmarshaler BoostQuote
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed BoostQuote
+	var unmarshaler = struct {
+		embed
+		EndsAt   *internal.DateTime `json:"endsAt"`
+		StartsAt *internal.DateTime `json:"startsAt"`
+	}{
+		embed: embed(*b),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*b = BoostQuote(value)
+	*b = BoostQuote(unmarshaler.embed)
+	b.EndsAt = unmarshaler.EndsAt.Time()
+	b.StartsAt = unmarshaler.StartsAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *b)
 	if err != nil {
 		return err
@@ -4834,8 +5132,12 @@ func (b *BoostQuote) MarshalJSON() ([]byte, error) {
 	type embed BoostQuote
 	var marshaler = struct {
 		embed
+		EndsAt   *internal.DateTime `json:"endsAt"`
+		StartsAt *internal.DateTime `json:"startsAt"`
 	}{
-		embed: embed(*b),
+		embed:    embed(*b),
+		EndsAt:   internal.NewDateTime(b.EndsAt),
+		StartsAt: internal.NewDateTime(b.StartsAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, b.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -4909,12 +5211,18 @@ var boostStepNullableFields = map[string]*big.Int{
 	"outcome":     boostStepFieldOutcome,
 }
 
+// A request Peal sent the ad network for a boost, from the boost's journal.
 type BoostStep struct {
-	FinishedAt  *string           `json:"finishedAt,omitempty" url:"finishedAt,omitempty"`
-	NetworkCode *string           `json:"networkCode,omitempty" url:"networkCode,omitempty"`
-	Outcome     *BoostStepOutcome `json:"outcome,omitempty" url:"outcome,omitempty"`
-	StartedAt   string            `json:"startedAt" url:"startedAt"`
-	Step        BoostStepStep     `json:"step" url:"step"`
+	// When the request ended, in UTC (ISO 8601); null while it is in flight.
+	FinishedAt *time.Time `json:"finishedAt,omitempty" url:"finishedAt,omitempty"`
+	// The network's own code for its refusal; null otherwise.
+	NetworkCode *string `json:"networkCode,omitempty" url:"networkCode,omitempty"`
+	// How the request ended; null while it is in flight.
+	Outcome *BoostStepOutcome `json:"outcome,omitempty" url:"outcome,omitempty"`
+	// When Peal sent the request, in UTC (ISO 8601).
+	StartedAt time.Time `json:"startedAt" url:"startedAt"`
+	// What the request did: make the campaign, its ad set or its ad, each paused (`createCampaign`, `createAdSet`, `createAd`); turn the ad, the ad set or the campaign on (`activateAd`, `activateAdSet`, `activateCampaign`, the one request that spends); or `pause` or `resume` the boost.
+	Step BoostStepStep `json:"step" url:"step"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -4923,7 +5231,7 @@ type BoostStep struct {
 	rawJSON         json.RawMessage
 }
 
-func (b *BoostStep) GetFinishedAt() *string {
+func (b *BoostStep) GetFinishedAt() *time.Time {
 	if b == nil {
 		return nil
 	}
@@ -4944,9 +5252,9 @@ func (b *BoostStep) GetOutcome() *BoostStepOutcome {
 	return b.Outcome
 }
 
-func (b *BoostStep) GetStartedAt() string {
+func (b *BoostStep) GetStartedAt() time.Time {
 	if b == nil {
-		return ""
+		return time.Time{}
 	}
 	return b.StartedAt
 }
@@ -4976,7 +5284,7 @@ func (b *BoostStep) require(field *big.Int) {
 
 // SetFinishedAt sets the FinishedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (b *BoostStep) SetFinishedAt(finishedAt *string) {
+func (b *BoostStep) SetFinishedAt(finishedAt *time.Time) {
 	b.FinishedAt = finishedAt
 	b.require(boostStepFieldFinishedAt)
 }
@@ -4997,7 +5305,7 @@ func (b *BoostStep) SetOutcome(outcome *BoostStepOutcome) {
 
 // SetStartedAt sets the StartedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (b *BoostStep) SetStartedAt(startedAt string) {
+func (b *BoostStep) SetStartedAt(startedAt time.Time) {
 	b.StartedAt = startedAt
 	b.require(boostStepFieldStartedAt)
 }
@@ -5010,12 +5318,20 @@ func (b *BoostStep) SetStep(step BoostStepStep) {
 }
 
 func (b *BoostStep) UnmarshalJSON(data []byte) error {
-	type unmarshaler BoostStep
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed BoostStep
+	var unmarshaler = struct {
+		embed
+		FinishedAt *internal.DateTime `json:"finishedAt,omitempty"`
+		StartedAt  *internal.DateTime `json:"startedAt"`
+	}{
+		embed: embed(*b),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*b = BoostStep(value)
+	*b = BoostStep(unmarshaler.embed)
+	b.FinishedAt = unmarshaler.FinishedAt.TimePtr()
+	b.StartedAt = unmarshaler.StartedAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *b)
 	if err != nil {
 		return err
@@ -5036,8 +5352,12 @@ func (b *BoostStep) MarshalJSON() ([]byte, error) {
 	type embed BoostStep
 	var marshaler = struct {
 		embed
+		FinishedAt *internal.DateTime `json:"finishedAt,omitempty"`
+		StartedAt  *internal.DateTime `json:"startedAt"`
 	}{
-		embed: embed(*b),
+		embed:      embed(*b),
+		FinishedAt: internal.NewOptionalDateTime(b.FinishedAt),
+		StartedAt:  internal.NewDateTime(b.StartedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, b.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -5090,6 +5410,7 @@ func (b BoostStepOutcome) Ptr() *BoostStepOutcome {
 	return &b
 }
 
+// What the request did: make the campaign, its ad set or its ad, each paused (`createCampaign`, `createAdSet`, `createAd`); turn the ad, the ad set or the campaign on (`activateAd`, `activateAdSet`, `activateCampaign`, the one request that spends); or `pause` or `resume` the boost.
 type BoostStepStep string
 
 const (
@@ -5130,6 +5451,7 @@ func (b BoostStepStep) Ptr() *BoostStepStep {
 	return &b
 }
 
+// What a campaign is for, in Peal's words whatever its network calls it: `awareness`, `traffic`, `engagement`, `leads`, `appPromotion` or `sales`, and `other` for the rest.
 type CampaignObjective string
 
 const (
@@ -5181,19 +5503,30 @@ var (
 	newBoostFieldStartsAt          = big.NewInt(1 << 10)
 )
 
+// A boost as asked for: which published post, on which channel and ad account, for whom, with what budget and over which days. `quoteBoost` checks one, `createBoost` makes it.
 type NewBoost struct {
-	AccountID   string         `json:"accountId" url:"accountId"`
-	Audience    *BoostAudience `json:"audience" url:"audience"`
-	Beneficiary *string        `json:"beneficiary,omitempty" url:"beneficiary,omitempty"`
-	Budget      *BoostBudget   `json:"budget" url:"budget"`
-	ChannelID   string         `json:"channelId" url:"channelId"`
-	// An ISO 4217 currency code, in capitals: `EUR`, `USD`.
-	Currency          string            `json:"currency" url:"currency"`
-	EndsAt            string            `json:"endsAt" url:"endsAt"`
-	Payer             *string           `json:"payer,omitempty" url:"payer,omitempty"`
-	PostID            string            `json:"postId" url:"postId"`
+	// The id of the ad account to spend from, as `listAccounts` answers it. An owner must have allowed it to spend.
+	AccountID string `json:"accountId" url:"accountId"`
+	// Who the boost is shown to.
+	Audience *BoostAudience `json:"audience" url:"audience"`
+	// Who benefits from the ad, 1 to 512 characters. Required when the audience is in the European Union.
+	Beneficiary *string `json:"beneficiary,omitempty" url:"beneficiary,omitempty"`
+	// The boost's budget.
+	Budget *BoostBudget `json:"budget" url:"budget"`
+	// The id of the channel the post is boosted on, one it was published on: a Facebook Page, or an Instagram account connected through its Page.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The budget's currency, an ISO 4217 code in capitals, which must be the ad account's.
+	Currency string `json:"currency" url:"currency"`
+	// When the run ends, in UTC (ISO 8601). Required: a boost never runs without an end, and runs 90 days at most.
+	EndsAt time.Time `json:"endsAt" url:"endsAt"`
+	// Who pays for the ad, 1 to 512 characters. Required when the audience is in the European Union.
+	Payer *string `json:"payer,omitempty" url:"payer,omitempty"`
+	// The id of the published post to boost.
+	PostID string `json:"postId" url:"postId"`
+	// What the ad is about. Only `none` is taken.
 	SpecialAdCategory SpecialAdCategory `json:"specialAdCategory" url:"specialAdCategory"`
-	StartsAt          *string           `json:"startsAt,omitempty" url:"startsAt,omitempty"`
+	// When the run starts, in UTC (ISO 8601), at most 30 days ahead; now when left out.
+	StartsAt *time.Time `json:"startsAt,omitempty" url:"startsAt,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -5244,9 +5577,9 @@ func (n *NewBoost) GetCurrency() string {
 	return n.Currency
 }
 
-func (n *NewBoost) GetEndsAt() string {
+func (n *NewBoost) GetEndsAt() time.Time {
 	if n == nil {
-		return ""
+		return time.Time{}
 	}
 	return n.EndsAt
 }
@@ -5272,7 +5605,7 @@ func (n *NewBoost) GetSpecialAdCategory() SpecialAdCategory {
 	return n.SpecialAdCategory
 }
 
-func (n *NewBoost) GetStartsAt() *string {
+func (n *NewBoost) GetStartsAt() *time.Time {
 	if n == nil {
 		return nil
 	}
@@ -5339,7 +5672,7 @@ func (n *NewBoost) SetCurrency(currency string) {
 
 // SetEndsAt sets the EndsAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (n *NewBoost) SetEndsAt(endsAt string) {
+func (n *NewBoost) SetEndsAt(endsAt time.Time) {
 	n.EndsAt = endsAt
 	n.require(newBoostFieldEndsAt)
 }
@@ -5367,18 +5700,26 @@ func (n *NewBoost) SetSpecialAdCategory(specialAdCategory SpecialAdCategory) {
 
 // SetStartsAt sets the StartsAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (n *NewBoost) SetStartsAt(startsAt *string) {
+func (n *NewBoost) SetStartsAt(startsAt *time.Time) {
 	n.StartsAt = startsAt
 	n.require(newBoostFieldStartsAt)
 }
 
 func (n *NewBoost) UnmarshalJSON(data []byte) error {
-	type unmarshaler NewBoost
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed NewBoost
+	var unmarshaler = struct {
+		embed
+		EndsAt   *internal.DateTime `json:"endsAt"`
+		StartsAt *internal.DateTime `json:"startsAt,omitempty"`
+	}{
+		embed: embed(*n),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*n = NewBoost(value)
+	*n = NewBoost(unmarshaler.embed)
+	n.EndsAt = unmarshaler.EndsAt.Time()
+	n.StartsAt = unmarshaler.StartsAt.TimePtr()
 	extraProperties, err := internal.ExtractExtraProperties(data, *n)
 	if err != nil {
 		return err
@@ -5392,8 +5733,12 @@ func (n *NewBoost) MarshalJSON() ([]byte, error) {
 	type embed NewBoost
 	var marshaler = struct {
 		embed
+		EndsAt   *internal.DateTime `json:"endsAt"`
+		StartsAt *internal.DateTime `json:"startsAt,omitempty"`
 	}{
-		embed: embed(*n),
+		embed:    embed(*n),
+		EndsAt:   internal.NewDateTime(n.EndsAt),
+		StartsAt: internal.NewOptionalDateTime(n.StartsAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, n.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -5432,13 +5777,20 @@ var organicCountsNullableFields = map[string]*big.Int{
 	"reposts":     organicCountsFieldReposts,
 }
 
+// A post's organic counts on one channel, as analytics last read them.
 type OrganicCounts struct {
-	ChannelID   string  `json:"channelId" url:"channelId"`
-	Impressions *int    `json:"impressions,omitempty" url:"impressions,omitempty"`
-	Likes       *int    `json:"likes,omitempty" url:"likes,omitempty"`
-	ReadAt      *string `json:"readAt,omitempty" url:"readAt,omitempty"`
-	Replies     *int    `json:"replies,omitempty" url:"replies,omitempty"`
-	Reposts     *int    `json:"reposts,omitempty" url:"reposts,omitempty"`
+	// The id of the channel the post went out on.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// How many times the post was shown, as last read; null where the platform tells none, which is not zero.
+	Impressions *int `json:"impressions,omitempty" url:"impressions,omitempty"`
+	// The post's likes, as last read; null where the platform tells none, which is not zero.
+	Likes *int `json:"likes,omitempty" url:"likes,omitempty"`
+	// When analytics last read the counts, in UTC (ISO 8601). Null before the first read, or where the platform's counts are not read: the counts are then null too.
+	ReadAt *time.Time `json:"readAt,omitempty" url:"readAt,omitempty"`
+	// The post's replies, as last read; null where the platform tells none, which is not zero.
+	Replies *int `json:"replies,omitempty" url:"replies,omitempty"`
+	// The post's reposts, as last read; null where the platform tells none, which is not zero.
+	Reposts *int `json:"reposts,omitempty" url:"reposts,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -5468,7 +5820,7 @@ func (o *OrganicCounts) GetLikes() *int {
 	return o.Likes
 }
 
-func (o *OrganicCounts) GetReadAt() *string {
+func (o *OrganicCounts) GetReadAt() *time.Time {
 	if o == nil {
 		return nil
 	}
@@ -5528,7 +5880,7 @@ func (o *OrganicCounts) SetLikes(likes *int) {
 
 // SetReadAt sets the ReadAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (o *OrganicCounts) SetReadAt(readAt *string) {
+func (o *OrganicCounts) SetReadAt(readAt *time.Time) {
 	o.ReadAt = readAt
 	o.require(organicCountsFieldReadAt)
 }
@@ -5548,12 +5900,18 @@ func (o *OrganicCounts) SetReposts(reposts *int) {
 }
 
 func (o *OrganicCounts) UnmarshalJSON(data []byte) error {
-	type unmarshaler OrganicCounts
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed OrganicCounts
+	var unmarshaler = struct {
+		embed
+		ReadAt *internal.DateTime `json:"readAt,omitempty"`
+	}{
+		embed: embed(*o),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*o = OrganicCounts(value)
+	*o = OrganicCounts(unmarshaler.embed)
+	o.ReadAt = unmarshaler.ReadAt.TimePtr()
 	extraProperties, err := internal.ExtractExtraProperties(data, *o)
 	if err != nil {
 		return err
@@ -5574,8 +5932,10 @@ func (o *OrganicCounts) MarshalJSON() ([]byte, error) {
 	type embed OrganicCounts
 	var marshaler = struct {
 		embed
+		ReadAt *internal.DateTime `json:"readAt,omitempty"`
 	}{
-		embed: embed(*o),
+		embed:  embed(*o),
+		ReadAt: internal.NewOptionalDateTime(o.ReadAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, o.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -5609,12 +5969,17 @@ var paidTotalsNullableFields = map[string]*big.Int{
 	"results": paidTotalsFieldResults,
 }
 
+// What some ads did over some days, as their network counted them.
 type PaidTotals struct {
-	Clicks      int64  `json:"clicks" url:"clicks"`
-	Impressions int64  `json:"impressions" url:"impressions"`
-	Reach       int64  `json:"reach" url:"reach"`
-	Results     *int64 `json:"results,omitempty" url:"results,omitempty"`
-	// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+	// Clicks on the ads, as the network counts them.
+	Clicks int64 `json:"clicks" url:"clicks"`
+	// How many times the ads were shown.
+	Impressions int64 `json:"impressions" url:"impressions"`
+	// The sum of each day's reach, the people who saw the ads that day: someone seen on several days counts on each. 0 where the account's `capabilities.reach` is false.
+	Reach int64 `json:"reach" url:"reach"`
+	// Reactions, comments and shares the network counts on the promoted post. Null when it reported none, which is not zero, and where the account's `capabilities.results` is false.
+	Results *int64 `json:"results,omitempty" url:"results,omitempty"`
+	// What the ads spent, in the ad account's currency's minor units.
 	Spend int64 `json:"spend" url:"spend"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -5765,10 +6130,14 @@ var (
 	postAdPerformanceFieldPaid    = big.NewInt(1 << 2)
 )
 
+// A published post's organic counts and paid numbers side by side, never summed: paid numbers are part of what a platform counts on the post.
 type PostAdPerformance struct {
-	Boosts  []*Boost                     `json:"boosts" url:"boosts"`
-	Organic []*OrganicCounts             `json:"organic" url:"organic"`
-	Paid    []*PostAdPerformancePaidItem `json:"paid" url:"paid"`
+	// The post's boosts made through Peal.
+	Boosts []*Boost `json:"boosts" url:"boosts"`
+	// The post's organic counts, one entry per channel it went out on. Empty for someone who may not read analytics.
+	Organic []*OrganicCounts `json:"organic" url:"organic"`
+	// What the ads that promote the post did, one entry per ad account, as amounts of different currencies never add.
+	Paid []*PostAdPerformancePaidItem `json:"paid" url:"paid"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -5884,9 +6253,12 @@ var (
 )
 
 type PostAdPerformancePaidItem struct {
-	Account *AdAccount  `json:"account" url:"account"`
-	Ads     int         `json:"ads" url:"ads"`
-	Totals  *PaidTotals `json:"totals" url:"totals"`
+	// The ad account the ads are on.
+	Account *AdAccount `json:"account" url:"account"`
+	// How many of the account's ads promote the post.
+	Ads int `json:"ads" url:"ads"`
+	// What those ads did, in the account's currency.
+	Totals *PaidTotals `json:"totals" url:"totals"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -6013,16 +6385,23 @@ var reachableAdAccountNullableFields = map[string]*big.Int{
 	"unsupported": reachableAdAccountFieldUnsupported,
 }
 
+// An ad account a sign-in reaches at its network, before the workspace connects it.
 type ReachableAdAccount struct {
+	// Whether the workspace already connects the account.
 	Connected bool `json:"connected" url:"connected"`
-	// An ISO 4217 currency code, in capitals: `EUR`, `USD`.
-	Currency   string `json:"currency" url:"currency"`
+	// The account's currency, an ISO 4217 code in capitals.
+	Currency string `json:"currency" url:"currency"`
+	// The account's id at its network, which `connectAccounts` takes in `externalIds`.
 	ExternalID string `json:"externalId" url:"externalId"`
-	Name       string `json:"name" url:"name"`
-	// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
-	SpendCap    *int64                `json:"spendCap,omitempty" url:"spendCap,omitempty"`
-	Status      AdAccountStatus       `json:"status" url:"status"`
-	TimeZone    *string               `json:"timeZone,omitempty" url:"timeZone,omitempty"`
+	// The account's name at its network.
+	Name string `json:"name" url:"name"`
+	// The account's own spending cap at its network, in its currency's minor units; null when it has none.
+	SpendCap *int64 `json:"spendCap,omitempty" url:"spendCap,omitempty"`
+	// Where the account stands at its network.
+	Status AdAccountStatus `json:"status" url:"status"`
+	// The account's time zone, an IANA name such as Europe/Paris; null when the network gave one Peal does not know.
+	TimeZone *string `json:"timeZone,omitempty" url:"timeZone,omitempty"`
+	// Why Peal cannot connect the account; null when it can.
 	Unsupported *AdAccountUnsupported `json:"unsupported,omitempty" url:"unsupported,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

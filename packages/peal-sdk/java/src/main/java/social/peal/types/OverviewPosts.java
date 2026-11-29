@@ -45,26 +45,41 @@ public final class OverviewPosts {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many posts wait for an approval.
+     */
     @JsonProperty("awaitingApproval")
     public int getAwaitingApproval() {
         return awaitingApproval;
     }
 
+    /**
+     * @return How many posts finished in the last 7 days with a channel that failed (the outcomes <code>failed</code> and <code>partiallyPublished</code>).
+     */
     @JsonProperty("failedLast7Days")
     public int getFailedLast7Days() {
         return failedLast7Days;
     }
 
+    /**
+     * @return Whether the caller may approve the posts that wait.
+     */
     @JsonProperty("mayApprove")
     public boolean getMayApprove() {
         return mayApprove;
     }
 
+    /**
+     * @return How many posts go out in the next 7 days.
+     */
     @JsonProperty("scheduledNext7Days")
     public int getScheduledNext7Days() {
         return scheduledNext7Days;
     }
 
+    /**
+     * @return How many posts finished in the last 7 days with a channel that may have them live and must be checked (the outcome <code>unconfirmed</code>).
+     */
     @JsonProperty("unconfirmedLast7Days")
     public int getUnconfirmedLast7Days() {
         return unconfirmedLast7Days;
@@ -109,24 +124,39 @@ public final class OverviewPosts {
     }
 
     public interface AwaitingApprovalStage {
+        /**
+         * <p>How many posts wait for an approval.</p>
+         */
         FailedLast7DaysStage awaitingApproval(int awaitingApproval);
 
         Builder from(OverviewPosts other);
     }
 
     public interface FailedLast7DaysStage {
+        /**
+         * <p>How many posts finished in the last 7 days with a channel that failed (the outcomes <code>failed</code> and <code>partiallyPublished</code>).</p>
+         */
         MayApproveStage failedLast7Days(int failedLast7Days);
     }
 
     public interface MayApproveStage {
+        /**
+         * <p>Whether the caller may approve the posts that wait.</p>
+         */
         ScheduledNext7DaysStage mayApprove(boolean mayApprove);
     }
 
     public interface ScheduledNext7DaysStage {
+        /**
+         * <p>How many posts go out in the next 7 days.</p>
+         */
         UnconfirmedLast7DaysStage scheduledNext7Days(int scheduledNext7Days);
     }
 
     public interface UnconfirmedLast7DaysStage {
+        /**
+         * <p>How many posts finished in the last 7 days with a channel that may have them live and must be checked (the outcome <code>unconfirmed</code>).</p>
+         */
         _FinalStage unconfirmedLast7Days(int unconfirmedLast7Days);
     }
 
@@ -170,6 +200,10 @@ public final class OverviewPosts {
             return this;
         }
 
+        /**
+         * <p>How many posts wait for an approval.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("awaitingApproval")
         public FailedLast7DaysStage awaitingApproval(int awaitingApproval) {
@@ -177,6 +211,10 @@ public final class OverviewPosts {
             return this;
         }
 
+        /**
+         * <p>How many posts finished in the last 7 days with a channel that failed (the outcomes <code>failed</code> and <code>partiallyPublished</code>).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("failedLast7Days")
         public MayApproveStage failedLast7Days(int failedLast7Days) {
@@ -184,6 +222,10 @@ public final class OverviewPosts {
             return this;
         }
 
+        /**
+         * <p>Whether the caller may approve the posts that wait.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("mayApprove")
         public ScheduledNext7DaysStage mayApprove(boolean mayApprove) {
@@ -191,6 +233,10 @@ public final class OverviewPosts {
             return this;
         }
 
+        /**
+         * <p>How many posts go out in the next 7 days.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("scheduledNext7Days")
         public UnconfirmedLast7DaysStage scheduledNext7Days(int scheduledNext7Days) {
@@ -198,6 +244,10 @@ public final class OverviewPosts {
             return this;
         }
 
+        /**
+         * <p>How many posts finished in the last 7 days with a channel that may have them live and must be checked (the outcome <code>unconfirmed</code>).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("unconfirmedLast7Days")
         public _FinalStage unconfirmedLast7Days(int unconfirmedLast7Days) {

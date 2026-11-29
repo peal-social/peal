@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// `total` for the whole run, `daily` for each day of it.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum BoostBudgetKind {

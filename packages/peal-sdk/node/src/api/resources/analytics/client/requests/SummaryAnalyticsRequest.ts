@@ -5,13 +5,16 @@ import * as Peal from "../../../../index.js";
 /**
  * @example
  *     {
- *         from: "from",
+ *         from: "2026-11-29",
  *         timeZone: "timeZone",
- *         to: "to"
+ *         to: "2026-11-29"
  *     }
  */
 export interface SummaryAnalyticsRequest {
+    /** The range's first day, YYYY-MM-DD: at most 366 days before `to`, both included. */
     from: Peal.CalendarDay;
+    /** The IANA time zone the days run in, such as Europe/Paris. */
     timeZone: string;
+    /** The range's last day, YYYY-MM-DD, included. */
     to: Peal.CalendarDay;
 }

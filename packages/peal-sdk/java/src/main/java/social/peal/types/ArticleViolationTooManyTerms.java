@@ -32,11 +32,17 @@ public final class ArticleViolationTooManyTerms {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The field at fault: <code>categories</code> or <code>tags</code>.
+     */
     @JsonProperty("field")
     public ArticleViolationTooManyTermsField getField() {
         return field;
     }
 
+    /**
+     * @return The most names the site takes in that field.
+     */
     @JsonProperty("maximum")
     public int getMaximum() {
         return maximum;
@@ -72,12 +78,18 @@ public final class ArticleViolationTooManyTerms {
     }
 
     public interface FieldStage {
+        /**
+         * <p>The field at fault: <code>categories</code> or <code>tags</code>.</p>
+         */
         MaximumStage field(@NotNull ArticleViolationTooManyTermsField field);
 
         Builder from(ArticleViolationTooManyTerms other);
     }
 
     public interface MaximumStage {
+        /**
+         * <p>The most names the site takes in that field.</p>
+         */
         _FinalStage maximum(int maximum);
     }
 
@@ -106,6 +118,10 @@ public final class ArticleViolationTooManyTerms {
             return this;
         }
 
+        /**
+         * <p>The field at fault: <code>categories</code> or <code>tags</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("field")
         public MaximumStage field(@NotNull ArticleViolationTooManyTermsField field) {
@@ -113,6 +129,10 @@ public final class ArticleViolationTooManyTerms {
             return this;
         }
 
+        /**
+         * <p>The most names the site takes in that field.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maximum")
         public _FinalStage maximum(int maximum) {

@@ -34,16 +34,25 @@ public final class Excess {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How much of it the plan allows.
+     */
     @JsonProperty("allowed")
     public long getAllowed() {
         return allowed;
     }
 
+    /**
+     * @return The limit.
+     */
     @JsonProperty("limit")
     public HeldLimit getLimit() {
         return limit;
     }
 
+    /**
+     * @return How much of it the workspace holds.
+     */
     @JsonProperty("used")
     public long getUsed() {
         return used;
@@ -79,16 +88,25 @@ public final class Excess {
     }
 
     public interface AllowedStage {
+        /**
+         * <p>How much of it the plan allows.</p>
+         */
         LimitStage allowed(long allowed);
 
         Builder from(Excess other);
     }
 
     public interface LimitStage {
+        /**
+         * <p>The limit.</p>
+         */
         UsedStage limit(@NotNull HeldLimit limit);
     }
 
     public interface UsedStage {
+        /**
+         * <p>How much of it the workspace holds.</p>
+         */
         _FinalStage used(long used);
     }
 
@@ -120,6 +138,10 @@ public final class Excess {
             return this;
         }
 
+        /**
+         * <p>How much of it the plan allows.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("allowed")
         public LimitStage allowed(long allowed) {
@@ -127,6 +149,10 @@ public final class Excess {
             return this;
         }
 
+        /**
+         * <p>The limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("limit")
         public UsedStage limit(@NotNull HeldLimit limit) {
@@ -134,6 +160,10 @@ public final class Excess {
             return this;
         }
 
+        /**
+         * <p>How much of it the workspace holds.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("used")
         public _FinalStage used(long used) {

@@ -2,8 +2,10 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct MediaDimensions {
+    /// The height as displayed, in pixels.
     #[serde(default)]
     pub height: i64,
+    /// The width as displayed, in pixels.
     #[serde(default)]
     pub width: i64,
 }

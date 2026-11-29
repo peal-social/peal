@@ -2,6 +2,10 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A workspace's review settings.
+ */
 export interface ReviewSettings {
+    /** Which of the workspace's posts wait for an approval before they are scheduled. */
     approvalPolicy: Peal.ApprovalPolicy;
 }

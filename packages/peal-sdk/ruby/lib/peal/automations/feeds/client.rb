@@ -82,7 +82,14 @@ module Peal
         # @option request_options [Integer] :timeout_in_seconds
         #
         # @example
-        #   client.automations.feeds.create(url: "url")
+        #   client.automations.feeds.create(
+        #     attach_picture: true,
+        #     channel_ids: %w[019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e01 019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e02],
+        #     template: "New on the blog: {title}
+        #
+        #     {link}",
+        #     url: "https://blog.example.com/feed.xml"
+        #   )
         #
         # @return [Peal::Types::CreatedFeed]
         def create(request_options: {}, **params)
@@ -127,7 +134,12 @@ module Peal
         # @option request_options [Integer] :timeout_in_seconds
         #
         # @example
-        #   client.automations.feeds.preview(url: "url")
+        #   client.automations.feeds.preview(
+        #     template: "New on the blog: {title}
+        #
+        #     {link}",
+        #     url: "https://blog.example.com/feed.xml"
+        #   )
         #
         # @return [Peal::Types::FeedPreview]
         def preview(request_options: {}, **params)
@@ -259,7 +271,10 @@ module Peal
         # @option params [String] :feed_id
         #
         # @example
-        #   client.automations.feeds.update(feed_id: "feedId")
+        #   client.automations.feeds.update(
+        #     feed_id: "feedId",
+        #     status: "paused"
+        #   )
         #
         # @return [Peal::Types::Feed]
         def update(request_options: {}, **params)

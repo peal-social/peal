@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # This server opens partner accounts through its staff only: ask its operator for one.
     class PartnerAccountsClosedEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

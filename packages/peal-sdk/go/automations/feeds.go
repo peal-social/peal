@@ -21,13 +21,20 @@ var (
 )
 
 type NewFeed struct {
-	AttachPicture *bool               `json:"attachPicture,omitempty" url:"-"`
-	ChannelIDs    []string            `json:"channelIds,omitempty" url:"-"`
-	ChannelSetID  *string             `json:"channelSetId,omitempty" url:"-"`
-	Mode          *pealsdkgo.FeedMode `json:"mode,omitempty" url:"-"`
-	QueueID       *string             `json:"queueId,omitempty" url:"-"`
-	Template      *string             `json:"template,omitempty" url:"-"`
-	URL           string              `json:"url" url:"-"`
+	// Whether each item's picture is imported into the media library and attached to its post. False when left out. Whoever adds the feed needs media:upload.
+	AttachPicture *bool `json:"attachPicture,omitempty" url:"-"`
+	// The ids of the channels its posts are for, as `channels.list` answers them. None when left out.
+	ChannelIDs []string `json:"channelIds,omitempty" url:"-"`
+	// The id of a channel set whose channels its posts are for too.
+	ChannelSetID *string `json:"channelSetId,omitempty" url:"-"`
+	// Whether its items become drafts or posts on a queue. `draft` when left out.
+	Mode *pealsdkgo.FeedMode `json:"mode,omitempty" url:"-"`
+	// The id of the queue its posts go on, for `queue`. The workspace's default queue when left out.
+	QueueID *string `json:"queueId,omitempty" url:"-"`
+	// What the feed's posts say: 1000 characters at most and not blank, where `{title}`, `{link}` and `{summary}` are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
+	Template *string `json:"template,omitempty" url:"-"`
+	// The feed's address: a public HTTPS address, 2048 characters at most.
+	URL string `json:"url" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -117,6 +124,7 @@ var (
 )
 
 type DeleteFeedsRequest struct {
+	// The feed's id, as `automations.feeds.list` answers it.
 	FeedID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -144,6 +152,7 @@ var (
 )
 
 type GetFeedsRequest struct {
+	// The feed's id, as `automations.feeds.list` answers it.
 	FeedID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -171,6 +180,7 @@ var (
 )
 
 type ItemsFeedsRequest struct {
+	// The feed's id, as `automations.feeds.list` answers it.
 	FeedID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -199,8 +209,10 @@ var (
 )
 
 type ListFeedsRequest struct {
+	// Where the page starts: the `nextCursor` of the page before. The first page when left out.
 	Cursor *string `json:"-" url:"cursor,omitempty"`
-	Limit  *string `json:"-" url:"limit,omitempty"`
+	// How many feeds to answer, from 1 to 100. 50 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -235,8 +247,10 @@ var (
 )
 
 type FeedPreviewRequest struct {
+	// What the feed's posts say: 1000 characters at most and not blank, where `{title}`, `{link}` and `{summary}` are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
 	Template *string `json:"template,omitempty" url:"-"`
-	URL      string  `json:"url" url:"-"`
+	// The feed's address: a public HTTPS address, 2048 characters at most.
+	URL string `json:"url" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -286,6 +300,7 @@ func (f *FeedPreviewRequest) MarshalJSON() ([]byte, error) {
 	return json.Marshal(explicitMarshaler)
 }
 
+// `paused` pauses the feed. `active` sets a paused or stopped feed going again: Peal reads it at once, and the items it holds then never become posts.
 type FeedChangeStatus string
 
 const (
@@ -321,15 +336,24 @@ var (
 )
 
 type FeedChange struct {
-	FeedID        string              `json:"-" url:"-"`
-	AttachPicture *bool               `json:"attachPicture,omitempty" url:"-"`
-	ChannelIDs    []string            `json:"channelIds,omitempty" url:"-"`
-	ChannelSetID  *string             `json:"channelSetId,omitempty" url:"-"`
-	Mode          *pealsdkgo.FeedMode `json:"mode,omitempty" url:"-"`
-	QueueID       *string             `json:"queueId,omitempty" url:"-"`
-	Status        *FeedChangeStatus   `json:"status,omitempty" url:"-"`
-	Template      *string             `json:"template,omitempty" url:"-"`
-	URL           *string             `json:"url,omitempty" url:"-"`
+	// The feed's id, as `automations.feeds.list` answers it.
+	FeedID string `json:"-" url:"-"`
+	// Whether each item's picture is imported into the media library and attached to its post.
+	AttachPicture *bool `json:"attachPicture,omitempty" url:"-"`
+	// The ids of the channels its posts are for, in place of those it had.
+	ChannelIDs []string `json:"channelIds,omitempty" url:"-"`
+	// The id of a channel set whose channels its posts are for too, or null for none.
+	ChannelSetID *string `json:"channelSetId,omitempty" url:"-"`
+	// Whether its items become drafts or posts on a queue.
+	Mode *pealsdkgo.FeedMode `json:"mode,omitempty" url:"-"`
+	// The id of the queue its posts go on, or null for the workspace's default queue.
+	QueueID *string `json:"queueId,omitempty" url:"-"`
+	// `paused` pauses the feed. `active` sets a paused or stopped feed going again: Peal reads it at once, and the items it holds then never become posts.
+	Status *FeedChangeStatus `json:"status,omitempty" url:"-"`
+	// What the feed's posts say: 1000 characters at most and not blank, where `{title}`, `{link}` and `{summary}` are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
+	Template *string `json:"template,omitempty" url:"-"`
+	// The feed's address: a public HTTPS address, 2048 characters at most. Peal reads a new address at once, and the items it holds then never become posts.
+	URL *string `json:"url,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`

@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A workspace a credential names: its id and its name, nothing of it.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct CredentialWorkspace {
+    /// The workspace's id.
     #[serde(default)]
     pub id: String,
+    /// The workspace's name.
     #[serde(default)]
     pub name: String,
 }

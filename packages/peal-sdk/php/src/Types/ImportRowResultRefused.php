@@ -8,13 +8,13 @@ use Peal\Core\Json\JsonProperty;
 class ImportRowResultRefused extends JsonSerializableType
 {
     /**
-     * @var PostRefusal $refusal
+     * @var PostRefusal $refusal What `posts.create` would have answered for it.
      */
     #[JsonProperty('refusal')]
     public PostRefusal $refusal;
 
     /**
-     * @var int $row
+     * @var int $row The row's place under the file's first line, from 1. Blank lines are not counted.
      */
     #[JsonProperty('row')]
     public int $row;

@@ -75,61 +75,97 @@ public final class TikTokOptions {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Labels the post as AI-generated content. False when left out.
+     */
     @JsonProperty("aiGenerated")
     public Optional<Boolean> getAiGenerated() {
         return aiGenerated;
     }
 
+    /**
+     * @return For a photo post: adds the music TikTok recommends. False when left out.
+     */
     @JsonProperty("autoAddMusic")
     public Optional<Boolean> getAutoAddMusic() {
         return autoAddMusic;
     }
 
+    /**
+     * @return A paid partnership with a third party, labelled &quot;Paid partnership&quot;. Never with <code>privacyLevel</code> <code>SELF_ONLY</code>.
+     */
     @JsonProperty("brandContent")
     public Optional<Boolean> getBrandContent() {
         return brandContent;
     }
 
+    /**
+     * @return Promotes the creator's own business, labelled &quot;Promotional content&quot;.
+     */
     @JsonProperty("brandOrganic")
     public Optional<Boolean> getBrandOrganic() {
         return brandOrganic;
     }
 
+    /**
+     * @return The creator says the post promotes a brand, a product or a service: <code>brandOrganic</code>, <code>brandContent</code> or both then say whose.
+     */
     @JsonProperty("commercialContent")
     public Optional<Boolean> getCommercialContent() {
         return commercialContent;
     }
 
+    /**
+     * @return Turns comments off. Comments are off when left out, until the creator turns them on.
+     */
     @JsonProperty("disableComment")
     public Optional<Boolean> getDisableComment() {
         return disableComment;
     }
 
+    /**
+     * @return Turns Duets off. Duets are off when left out, until the creator turns them on.
+     */
     @JsonProperty("disableDuet")
     public Optional<Boolean> getDisableDuet() {
         return disableDuet;
     }
 
+    /**
+     * @return Turns Stitches off. Stitches are off when left out, until the creator turns them on.
+     */
     @JsonProperty("disableStitch")
     public Optional<Boolean> getDisableStitch() {
         return disableStitch;
     }
 
+    /**
+     * @return For a photo post: the place of its cover among its photos, from 0. The first when left out.
+     */
     @JsonProperty("photoCoverIndex")
     public Optional<Integer> getPhotoCoverIndex() {
         return photoCoverIndex;
     }
 
+    /**
+     * @return For a photo post: its title, 90 UTF-16 units at most. None when left out; the post's text is its description.
+     */
     @JsonProperty("photoTitle")
     public Optional<String> getPhotoTitle() {
         return photoTitle;
     }
 
+    /**
+     * @return Who can see the post. Needed to schedule, with no default: the creator chooses.
+     */
     @JsonProperty("privacyLevel")
     public Optional<TikTokPrivacyLevel> getPrivacyLevel() {
         return privacyLevel;
     }
 
+    /**
+     * @return For a video: the frame used as its cover, in milliseconds from its start, within the video. The first frame when left out.
+     */
     @JsonProperty("videoCoverTimestampMs")
     public Optional<Integer> getVideoCoverTimestampMs() {
         return videoCoverTimestampMs;
@@ -233,6 +269,9 @@ public final class TikTokOptions {
             return this;
         }
 
+        /**
+         * <p>Labels the post as AI-generated content. False when left out.</p>
+         */
         @JsonSetter(value = "aiGenerated", nulls = Nulls.SKIP)
         public Builder aiGenerated(Optional<Boolean> aiGenerated) {
             this.aiGenerated = aiGenerated;
@@ -244,6 +283,9 @@ public final class TikTokOptions {
             return this;
         }
 
+        /**
+         * <p>For a photo post: adds the music TikTok recommends. False when left out.</p>
+         */
         @JsonSetter(value = "autoAddMusic", nulls = Nulls.SKIP)
         public Builder autoAddMusic(Optional<Boolean> autoAddMusic) {
             this.autoAddMusic = autoAddMusic;
@@ -255,6 +297,9 @@ public final class TikTokOptions {
             return this;
         }
 
+        /**
+         * <p>A paid partnership with a third party, labelled &quot;Paid partnership&quot;. Never with <code>privacyLevel</code> <code>SELF_ONLY</code>.</p>
+         */
         @JsonSetter(value = "brandContent", nulls = Nulls.SKIP)
         public Builder brandContent(Optional<Boolean> brandContent) {
             this.brandContent = brandContent;
@@ -266,6 +311,9 @@ public final class TikTokOptions {
             return this;
         }
 
+        /**
+         * <p>Promotes the creator's own business, labelled &quot;Promotional content&quot;.</p>
+         */
         @JsonSetter(value = "brandOrganic", nulls = Nulls.SKIP)
         public Builder brandOrganic(Optional<Boolean> brandOrganic) {
             this.brandOrganic = brandOrganic;
@@ -277,6 +325,9 @@ public final class TikTokOptions {
             return this;
         }
 
+        /**
+         * <p>The creator says the post promotes a brand, a product or a service: <code>brandOrganic</code>, <code>brandContent</code> or both then say whose.</p>
+         */
         @JsonSetter(value = "commercialContent", nulls = Nulls.SKIP)
         public Builder commercialContent(Optional<Boolean> commercialContent) {
             this.commercialContent = commercialContent;
@@ -288,6 +339,9 @@ public final class TikTokOptions {
             return this;
         }
 
+        /**
+         * <p>Turns comments off. Comments are off when left out, until the creator turns them on.</p>
+         */
         @JsonSetter(value = "disableComment", nulls = Nulls.SKIP)
         public Builder disableComment(Optional<Boolean> disableComment) {
             this.disableComment = disableComment;
@@ -299,6 +353,9 @@ public final class TikTokOptions {
             return this;
         }
 
+        /**
+         * <p>Turns Duets off. Duets are off when left out, until the creator turns them on.</p>
+         */
         @JsonSetter(value = "disableDuet", nulls = Nulls.SKIP)
         public Builder disableDuet(Optional<Boolean> disableDuet) {
             this.disableDuet = disableDuet;
@@ -310,6 +367,9 @@ public final class TikTokOptions {
             return this;
         }
 
+        /**
+         * <p>Turns Stitches off. Stitches are off when left out, until the creator turns them on.</p>
+         */
         @JsonSetter(value = "disableStitch", nulls = Nulls.SKIP)
         public Builder disableStitch(Optional<Boolean> disableStitch) {
             this.disableStitch = disableStitch;
@@ -321,6 +381,9 @@ public final class TikTokOptions {
             return this;
         }
 
+        /**
+         * <p>For a photo post: the place of its cover among its photos, from 0. The first when left out.</p>
+         */
         @JsonSetter(value = "photoCoverIndex", nulls = Nulls.SKIP)
         public Builder photoCoverIndex(Optional<Integer> photoCoverIndex) {
             this.photoCoverIndex = photoCoverIndex;
@@ -332,6 +395,9 @@ public final class TikTokOptions {
             return this;
         }
 
+        /**
+         * <p>For a photo post: its title, 90 UTF-16 units at most. None when left out; the post's text is its description.</p>
+         */
         @JsonSetter(value = "photoTitle", nulls = Nulls.SKIP)
         public Builder photoTitle(Optional<String> photoTitle) {
             this.photoTitle = photoTitle;
@@ -343,6 +409,9 @@ public final class TikTokOptions {
             return this;
         }
 
+        /**
+         * <p>Who can see the post. Needed to schedule, with no default: the creator chooses.</p>
+         */
         @JsonSetter(value = "privacyLevel", nulls = Nulls.SKIP)
         public Builder privacyLevel(Optional<TikTokPrivacyLevel> privacyLevel) {
             this.privacyLevel = privacyLevel;
@@ -354,6 +423,9 @@ public final class TikTokOptions {
             return this;
         }
 
+        /**
+         * <p>For a video: the frame used as its cover, in milliseconds from its start, within the video. The first frame when left out.</p>
+         */
         @JsonSetter(value = "videoCoverTimestampMs", nulls = Nulls.SKIP)
         public Builder videoCoverTimestampMs(Optional<Integer> videoCoverTimestampMs) {
             this.videoCoverTimestampMs = videoCoverTimestampMs;

@@ -2,6 +2,10 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The workspace's text provider, or null when it brought none.
+ */
 export interface TextProviderSetting {
+    /** The workspace's text provider, or null when it brought none. */
     provider: Peal.TextProvider | null;
 }

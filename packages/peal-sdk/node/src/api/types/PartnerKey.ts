@@ -2,13 +2,24 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A partner key as listed. Never the key itself, which is shown once.
+ */
 export interface PartnerKey {
+    /** When the key was created, in UTC (ISO 8601). */
     createdAt: string;
+    /** The member of the home workspace who made the key. Null once they closed their account or are no longer a member: a partner key stops working once its maker leaves the home workspace or may no longer manage the partner account. */
     createdBy: Peal.ApiKeyMaker | null;
+    /** When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked. */
     expiresAt: string | null;
+    /** The key's id. */
     id: string;
+    /** The key's name. */
     name: string;
+    /** What the key may do in each workspace the partner owns. */
     permissions: Peal.Permission[];
+    /** What the key may do with those workspaces themselves. */
     scopes: Peal.PartnerScope[];
+    /** The key's first characters, prefix included, to tell keys apart. */
     start: string;
 }

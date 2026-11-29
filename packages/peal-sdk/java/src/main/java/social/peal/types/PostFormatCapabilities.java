@@ -42,21 +42,33 @@ public final class PostFormatCapabilities {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What the format is, in a sentence, in English.
+     */
     @JsonProperty("description")
     public String getDescription() {
         return description;
     }
 
+    /**
+     * @return What a post of this format takes of images and videos.
+     */
     @JsonProperty("media")
     public MediaCapabilities getMedia() {
         return media;
     }
 
+    /**
+     * @return The format's name, as the platform's options take it in <code>format</code>, such as <code>story</code>.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return Whether the post's text goes out with this format. A story is sent without it.
+     */
     @JsonProperty("sendsText")
     public boolean getSendsText() {
         return sendsText;
@@ -95,20 +107,32 @@ public final class PostFormatCapabilities {
     }
 
     public interface DescriptionStage {
+        /**
+         * <p>What the format is, in a sentence, in English.</p>
+         */
         MediaStage description(@NotNull String description);
 
         Builder from(PostFormatCapabilities other);
     }
 
     public interface MediaStage {
+        /**
+         * <p>What a post of this format takes of images and videos.</p>
+         */
         NameStage media(@NotNull MediaCapabilities media);
     }
 
     public interface NameStage {
+        /**
+         * <p>The format's name, as the platform's options take it in <code>format</code>, such as <code>story</code>.</p>
+         */
         SendsTextStage name(@NotNull String name);
     }
 
     public interface SendsTextStage {
+        /**
+         * <p>Whether the post's text goes out with this format. A story is sent without it.</p>
+         */
         _FinalStage sendsText(boolean sendsText);
     }
 
@@ -143,6 +167,10 @@ public final class PostFormatCapabilities {
             return this;
         }
 
+        /**
+         * <p>What the format is, in a sentence, in English.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("description")
         public MediaStage description(@NotNull String description) {
@@ -150,6 +178,10 @@ public final class PostFormatCapabilities {
             return this;
         }
 
+        /**
+         * <p>What a post of this format takes of images and videos.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("media")
         public NameStage media(@NotNull MediaCapabilities media) {
@@ -157,6 +189,10 @@ public final class PostFormatCapabilities {
             return this;
         }
 
+        /**
+         * <p>The format's name, as the platform's options take it in <code>format</code>, such as <code>story</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public SendsTextStage name(@NotNull String name) {
@@ -164,6 +200,10 @@ public final class PostFormatCapabilities {
             return this;
         }
 
+        /**
+         * <p>Whether the post's text goes out with this format. A story is sent without it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("sendsText")
         public _FinalStage sendsText(boolean sendsText) {

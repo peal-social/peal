@@ -2,22 +2,29 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct NewFeed {
+    /// Whether each item's picture is imported into the media library and attached to its post. False when left out. Whoever adds the feed needs media:upload.
     #[serde(rename = "attachPicture")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attach_picture: Option<bool>,
+    /// The ids of the channels its posts are for, as `channels.list` answers them. None when left out.
     #[serde(rename = "channelIds")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_ids: Option<Vec<String>>,
+    /// The id of a channel set whose channels its posts are for too.
     #[serde(rename = "channelSetId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_set_id: Option<String>,
+    /// Whether its items become drafts or posts on a queue. `draft` when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<FeedMode>,
+    /// The id of the queue its posts go on, for `queue`. The workspace's default queue when left out.
     #[serde(rename = "queueId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub queue_id: Option<String>,
+    /// What the feed's posts say: 1000 characters at most and not blank, where `{title}`, `{link}` and `{summary}` are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub template: Option<String>,
+    /// The feed's address: a public HTTPS address, 2048 characters at most.
     #[serde(default)]
     pub url: String,
 }

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// `empty`: the reply says nothing. `tooLong`: it is longer than `maximum`.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ReplyInvalidEncodedReason {

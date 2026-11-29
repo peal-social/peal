@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Whether a rule's repost can go out on a platform, on this server, before any channel's own standing. `available`: it can. `noApi`, `notBuilt` and `notAllowed` come from the platform, as `FollowUpAbility` says. `notCounted`: Peal counts no likes there.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PlatformFollowUpRepost {

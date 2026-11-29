@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// The range before, of the same length, which the trend compares with.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AnalyticsDashboardPrevious {
+    /// The first day of the range before.
     #[serde(default)]
     pub from: CalendarDay,
+    /// The last day of the range before, included.
     #[serde(default)]
     pub to: CalendarDay,
 }

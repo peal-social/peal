@@ -17,6 +17,7 @@ impl LookupsClient {
     ///
     /// # Arguments
     ///
+    /// * `channel_id` - The channel's id, as `channels.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -69,6 +70,8 @@ impl LookupsClient {
     ///
     /// # Arguments
     ///
+    /// * `channel_id` - The channel's id, as `channels.list` answers it.
+    /// * `name` - The lookup's name, as `channels.lookups.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -94,6 +97,8 @@ impl LookupsClient {
     ///             &"channelId".to_string(),
     ///             &"name".to_string(),
     ///             &LookupInput {
+    ///                 language: Some("en".to_string()),
+    ///                 region_code: Some("US".to_string()),
     ///                 ..Default::default()
     ///             },
     ///             None,

@@ -1,26 +1,38 @@
 pub use crate::prelude::*;
 
+/// The workspace's billing account used the `allowed` units of `meter` it may use this calendar month (UTC), and used `used`: nothing was counted, nor done. `reason` says the way out: `paymentMethodRequired`, an owner or an admin adds a payment method on the billing page (`billingUrl`), after which what passes the allowance is billed at the rate card's price (the writing assistant on the server's models needs one from the first request); `ceilingReached`, they raise the account's monthly ceiling there; `spendCapReached`, no invoice of the account was paid yet, and what its meters billed since its subscription began would pass the cap until one is, whatever the ceilings: it lifts once the first invoice is paid; `planAllowance`, the workspace's legacy plan includes no more, and moving to per-account pricing there bills what passes it; `paymentFailed`, the subscription's last payment failed: once it goes through (the payment method is updated in the billing page's portal), what passes the allowance is billed again; `notEnabled`, the meter is off for the account. Otherwise it waits for `resetsAt`, the first of next month. Reading, analytics and publishing go on.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct UsageAllowanceReachedEncoded {
+    /// The kind of object, always `UsageAllowanceReached`.
     #[serde(rename = "_tag")]
     pub tag: UsageAllowanceReachedEncodedTag,
+    /// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
     #[serde(rename = "requestId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// How many units of the meter the account may use this month.
     #[serde(default)]
     pub allowed: i64,
+    /// The billing page of the workspace that bills the account, where an owner or an admin adds a payment method or raises a ceiling.
     #[serde(rename = "billingUrl")]
     #[serde(default)]
     pub billing_url: String,
+    /// The meter that refused.
     pub meter: Meter,
+    /// Why the meter refused, which says the way out.
     pub reason: AllowanceReason,
+    /// When the meter counts from zero again: the first of next month, at 00:00 UTC (ISO 8601).
     #[serde(rename = "resetsAt")]
     #[serde(default)]
-    pub resets_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub resets_at: DateTime<FixedOffset>,
+    /// How many units of the meter the account used this month.
     #[serde(default)]
     pub used: i64,
 }
@@ -42,7 +54,7 @@ pub struct UsageAllowanceReachedEncodedBuilder {
     billing_url: Option<String>,
     meter: Option<Meter>,
     reason: Option<AllowanceReason>,
-    resets_at: Option<String>,
+    resets_at: Option<DateTime<FixedOffset>>,
     used: Option<i64>,
 }
 
@@ -87,8 +99,8 @@ impl UsageAllowanceReachedEncodedBuilder {
         self
     }
 
-    pub fn resets_at(mut self, value: impl Into<String>) -> Self {
-        self.resets_at = Some(value.into());
+    pub fn resets_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.resets_at = Some(value);
         self
     }
 

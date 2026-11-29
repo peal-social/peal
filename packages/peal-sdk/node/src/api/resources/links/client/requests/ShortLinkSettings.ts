@@ -7,5 +7,6 @@
  *     }
  */
 export interface ShortLinkSettings {
+    /** Whether new posts ask for short links unless they say not (`shortenLinks`). */
     byDefault: boolean;
 }

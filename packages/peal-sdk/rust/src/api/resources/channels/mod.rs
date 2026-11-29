@@ -79,6 +79,11 @@ impl ChannelsClient {
     ///
     /// # Arguments
     ///
+    /// * `cursor` - The page to read, as the page before named it in `nextCursor`, with the same filters. Left out, the first page.
+    /// * `limit` - How many channels to answer, from 1 to 100. 50 when left out.
+    /// * `platform` - Only the channels of this platform.
+    /// * `q` - Only the channels whose handle, name on the platform or name in the workspace holds this text, whatever its case. 1 to 100 characters.
+    /// * `status` - Only the channels in this status.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -210,10 +215,10 @@ impl ChannelsClient {
     ///         .channels
     ///         .connect_site(
     ///             &ConnectSite {
-    ///                 address: "address".to_string(),
-    ///                 application_password: "applicationPassword".to_string(),
+    ///                 address: "https://blog.example.com".to_string(),
+    ///                 application_password: "synthetic-app-password".to_string(),
     ///                 platform: SitePlatform::Wordpress,
-    ///                 user_name: "userName".to_string(),
+    ///                 user_name: "editor".to_string(),
     ///             },
     ///             None,
     ///         )
@@ -270,9 +275,9 @@ impl ChannelsClient {
     ///         .channels
     ///         .connect_site_with_key(
     ///             &ConnectSiteWithKey {
-    ///                 api_key: "apiKey".to_string(),
-    ///                 platform: KeySitePlatform::Devto,
-    ///                 publication: None,
+    ///                 api_key: "synthetic-hashnode-token".to_string(),
+    ///                 platform: KeySitePlatform::Hashnode,
+    ///                 publication: Some("blog.example.com".to_string()),
     ///             },
     ///             None,
     ///         )
@@ -367,6 +372,7 @@ impl ChannelsClient {
     ///
     /// # Arguments
     ///
+    /// * `platform` - The website's platform: `wordpressCom`.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -426,6 +432,7 @@ impl ChannelsClient {
     ///
     /// # Arguments
     ///
+    /// * `platform` - The website's platform: `wordpressCom`.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -449,8 +456,8 @@ impl ChannelsClient {
     ///         .complete_site_sign_in(
     ///             &OAuthSitePlatform::WordpressCom,
     ///             &SiteSignInCallback {
-    ///                 state: "state".to_string(),
-    ///                 code: None,
+    ///                 code: Some("code_synthetic_2d8f".to_string()),
+    ///                 state: "st_synthetic_6a1c".to_string(),
     ///                 error: None,
     ///             },
     ///             None,
@@ -487,6 +494,7 @@ impl ChannelsClient {
     ///
     /// # Arguments
     ///
+    /// * `platform` - The platform of the account, one of `platforms` in `channels.platforms`.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -510,6 +518,7 @@ impl ChannelsClient {
     ///         .connect(
     ///             &Platform::X,
     ///             &ConnectChannel {
+    ///                 instance: Some("mastodon.example".to_string()),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -546,6 +555,7 @@ impl ChannelsClient {
     ///
     /// # Arguments
     ///
+    /// * `platform` - The platform of the account, one of `platforms` in `channels.platforms`.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -569,8 +579,8 @@ impl ChannelsClient {
     ///         .complete_connect(
     ///             &Platform::X,
     ///             &ConnectCallback {
-    ///                 state: "state".to_string(),
-    ///                 code: None,
+    ///                 code: Some("code_synthetic_7c1e".to_string()),
+    ///                 state: "st_synthetic_4f2a".to_string(),
     ///                 error: None,
     ///                 iss: None,
     ///             },
@@ -608,6 +618,7 @@ impl ChannelsClient {
     ///
     /// # Arguments
     ///
+    /// * `platform` - The platform of the account, one of `platforms` in `channels.platforms`.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -631,8 +642,8 @@ impl ChannelsClient {
     ///         .choose_accounts(
     ///             &Platform::X,
     ///             &ChooseAccounts {
-    ///                 account_ids: vec!["accountIds".to_string()],
-    ///                 selection: "selection".to_string(),
+    ///                 account_ids: vec!["100200300400500".to_string()],
+    ///                 selection: "sel_synthetic_9b3d".to_string(),
     ///             },
     ///             None,
     ///         )
@@ -668,6 +679,9 @@ impl ChannelsClient {
     ///
     /// # Arguments
     ///
+    /// * `channel_id` - The channel's id, as `channels.list` answers it.
+    /// * `messages` - `true` also asks the account for its direct messages, where the platform asks for them apart. `false` when left out.
+    /// * `reposts` - `true` also asks to repost the account's own posts, where the platform asks for that apart (Bluesky). `false` when left out.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -730,6 +744,7 @@ impl ChannelsClient {
     ///
     /// # Arguments
     ///
+    /// * `channel_id` - The channel's id, as `channels.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -781,6 +796,7 @@ impl ChannelsClient {
     ///
     /// # Arguments
     ///
+    /// * `channel_id` - The channel's id, as `channels.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -840,6 +856,7 @@ impl ChannelsClient {
     ///
     /// # Arguments
     ///
+    /// * `channel_id` - The channel's id, as `channels.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -892,6 +909,7 @@ impl ChannelsClient {
     ///
     /// # Arguments
     ///
+    /// * `channel_id` - The channel's id, as `channels.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

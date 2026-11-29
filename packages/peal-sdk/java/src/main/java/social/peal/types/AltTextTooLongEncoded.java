@@ -48,26 +48,41 @@ public final class AltTextTooLongEncoded {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The kind of object, always <code>AltTextTooLong</code>.
+     */
     @JsonProperty("_tag")
     public AltTextTooLongEncodedTag getTag() {
         return tag;
     }
 
+    /**
+     * @return The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.
+     */
     @JsonProperty("code")
     public Optional<String> getCode() {
         return code;
     }
 
+    /**
+     * @return One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+     */
     @JsonProperty("message")
     public Optional<String> getMessage() {
         return message;
     }
 
+    /**
+     * @return The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.
+     */
     @JsonProperty("requestId")
     public Optional<String> getRequestId() {
         return requestId;
     }
 
+    /**
+     * @return The longest description Peal keeps, in UTF-16 code units, once spaces at either end are trimmed.
+     */
     @JsonProperty("maxLength")
     public int getMaxLength() {
         return maxLength;
@@ -107,12 +122,18 @@ public final class AltTextTooLongEncoded {
     }
 
     public interface TagStage {
+        /**
+         * <p>The kind of object, always <code>AltTextTooLong</code>.</p>
+         */
         MaxLengthStage tag(@NotNull AltTextTooLongEncodedTag tag);
 
         Builder from(AltTextTooLongEncoded other);
     }
 
     public interface MaxLengthStage {
+        /**
+         * <p>The longest description Peal keeps, in UTF-16 code units, once spaces at either end are trimmed.</p>
+         */
         _FinalStage maxLength(int maxLength);
     }
 
@@ -123,14 +144,23 @@ public final class AltTextTooLongEncoded {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         _FinalStage code(Optional<String> code);
 
         _FinalStage code(String code);
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         _FinalStage message(Optional<String> message);
 
         _FinalStage message(String message);
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         _FinalStage requestId(Optional<String> requestId);
 
         _FinalStage requestId(String requestId);
@@ -162,6 +192,10 @@ public final class AltTextTooLongEncoded {
             return this;
         }
 
+        /**
+         * <p>The kind of object, always <code>AltTextTooLong</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("_tag")
         public MaxLengthStage tag(@NotNull AltTextTooLongEncodedTag tag) {
@@ -169,6 +203,10 @@ public final class AltTextTooLongEncoded {
             return this;
         }
 
+        /**
+         * <p>The longest description Peal keeps, in UTF-16 code units, once spaces at either end are trimmed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maxLength")
         public _FinalStage maxLength(int maxLength) {
@@ -176,12 +214,19 @@ public final class AltTextTooLongEncoded {
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage requestId(String requestId) {
             this.requestId = Optional.ofNullable(requestId);
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "requestId", nulls = Nulls.SKIP)
         public _FinalStage requestId(Optional<String> requestId) {
@@ -189,12 +234,19 @@ public final class AltTextTooLongEncoded {
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage message(String message) {
             this.message = Optional.ofNullable(message);
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "message", nulls = Nulls.SKIP)
         public _FinalStage message(Optional<String> message) {
@@ -202,12 +254,19 @@ public final class AltTextTooLongEncoded {
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(String code) {
             this.code = Optional.ofNullable(code);
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "code", nulls = Nulls.SKIP)
         public _FinalStage code(Optional<String> code) {

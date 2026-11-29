@@ -2,8 +2,10 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct AiCapabilityModelChange {
+    /// The model the provider is asked for, on one line, 200 characters at most. Every use needs one (AiModelRequired otherwise) but `composition`, which takes none: its model is always `edit`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// A provider the workspace connected that offers this use.
     pub provider: AiProvider,
 }
 

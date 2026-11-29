@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What sending a post would come to, with nothing made: `valid`, and everything that would refuse it, all at once.
     class PostValidation < Internal::Types::Model
       field :awaits_approval, -> { Internal::Types::Boolean }, optional: false, nullable: false, api_name: "awaitsApproval"
 

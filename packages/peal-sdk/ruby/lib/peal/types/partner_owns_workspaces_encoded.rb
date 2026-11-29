@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace's partner account still owns `owned` workspaces: delete each through the partner API first. Nothing
+    # was deleted.
     class PartnerOwnsWorkspacesEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::PartnerOwnsWorkspacesEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

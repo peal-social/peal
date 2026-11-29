@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class ImportRowResultValid extends JsonSerializableType
 {
     /**
-     * @var int $row
+     * @var int $row The row's place under the file's first line, from 1. Blank lines are not counted.
      */
     #[JsonProperty('row')]
     public int $row;

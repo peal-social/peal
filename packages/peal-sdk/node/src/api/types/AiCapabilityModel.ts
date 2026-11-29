@@ -2,10 +2,18 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What the workspace uses for one use: the provider it connected and the model asked, or null for both when it chose none, and its requests then go to the server's model, when `serverModel` says there is one, or to nobody.
+ */
 export interface AiCapabilityModel {
+    /** The use. */
     capability: Peal.AiCapability;
+    /** The model asked for this use, or null when none is chosen. */
     model: string | null;
+    /** The connected provider chosen for this use, or null when none is. */
     provider: Peal.AiProvider | null;
+    /** Whether the server's operator set up a model of their own for this use, which works for the workspace while it chooses none. */
     serverModel: boolean;
+    /** When the choice was saved, in UTC (ISO 8601), or null while there is none. */
     updatedAt: string | null;
 }

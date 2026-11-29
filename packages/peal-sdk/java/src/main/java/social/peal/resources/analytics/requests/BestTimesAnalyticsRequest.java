@@ -37,16 +37,25 @@ public final class BestTimesAnalyticsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The channel's id, as <code>channels.list</code> answers it.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return How many days ending today to read: 30, 90 or 180. 90 when left out.
+     */
     @JsonProperty("days")
     public Optional<String> getDays() {
         return days;
     }
 
+    /**
+     * @return The IANA time zone the days run in, such as Europe/Paris.
+     */
     @JsonProperty("timeZone")
     public String getTimeZone() {
         return timeZone;
@@ -82,12 +91,18 @@ public final class BestTimesAnalyticsRequest {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         */
         TimeZoneStage channelId(@NotNull String channelId);
 
         Builder from(BestTimesAnalyticsRequest other);
     }
 
     public interface TimeZoneStage {
+        /**
+         * <p>The IANA time zone the days run in, such as Europe/Paris.</p>
+         */
         _FinalStage timeZone(@NotNull String timeZone);
     }
 
@@ -98,6 +113,9 @@ public final class BestTimesAnalyticsRequest {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>How many days ending today to read: 30, 90 or 180. 90 when left out.</p>
+         */
         _FinalStage days(Optional<String> days);
 
         _FinalStage days(String days);
@@ -123,6 +141,10 @@ public final class BestTimesAnalyticsRequest {
             return this;
         }
 
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public TimeZoneStage channelId(@NotNull String channelId) {
@@ -130,6 +152,10 @@ public final class BestTimesAnalyticsRequest {
             return this;
         }
 
+        /**
+         * <p>The IANA time zone the days run in, such as Europe/Paris.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("timeZone")
         public _FinalStage timeZone(@NotNull String timeZone) {
@@ -137,12 +163,19 @@ public final class BestTimesAnalyticsRequest {
             return this;
         }
 
+        /**
+         * <p>How many days ending today to read: 30, 90 or 180. 90 when left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage days(String days) {
             this.days = Optional.ofNullable(days);
             return this;
         }
 
+        /**
+         * <p>How many days ending today to read: 30, 90 or 180. 90 when left out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "days", nulls = Nulls.SKIP)
         public _FinalStage days(Optional<String> days) {

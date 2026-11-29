@@ -2,16 +2,30 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A meter of the billing account this calendar month (UTC), across its workspaces. Without a payment method, the meter pauses at its allowance until `resetsAt`.
+ */
 export interface BillingMeter {
+    /** The units the month includes. */
     allowance: number;
+    /** The units past the allowance billed this month: none without a payment method, which never passes it. Null for a workspace that does not bill the account, which reads no money of it. */
     billable: number | null;
+    /** The most the account spends past the allowance a month, for a meter whose group has a ceiling. Null for none, and for a workspace that does not bill the account. */
     ceiling: Peal.Money | null;
+    /** What `billable` costs so far, excluding tax. Null for a workspace that does not bill the account. */
     estimate: Peal.Money | null;
+    /** The group whose ceiling bounds the meter. Null for none. */
     group: Peal.SpendGroup | null;
+    /** The meter. */
     meter: Peal.Meter;
+    /** The most units the account may use this month. Null for no end. */
     most: number | null;
+    /** What units past the allowance cost: `cents` for every `per`. */
     price: Peal.UnitPrice;
+    /** Whether the allowance and the price are decided. When false they are placeholders, shown as coming. */
     priceConfirmed: boolean;
+    /** When the meter counts from zero: the first of next month, 00:00 UTC (ISO 8601). */
     resetsAt: string;
+    /** The units used this month. */
     used: number;
 }

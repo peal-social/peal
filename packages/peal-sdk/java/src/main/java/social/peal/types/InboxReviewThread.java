@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -32,9 +33,9 @@ public final class InboxReviewThread {
 
     private final InboxReviewThreadKind kind;
 
-    private final Optional<String> lastCollectedAt;
+    private final Optional<OffsetDateTime> lastCollectedAt;
 
-    private final Optional<String> lastReviewAt;
+    private final Optional<OffsetDateTime> lastReviewAt;
 
     private final int reviews;
 
@@ -49,8 +50,8 @@ public final class InboxReviewThread {
             String channelId,
             String id,
             InboxReviewThreadKind kind,
-            Optional<String> lastCollectedAt,
-            Optional<String> lastReviewAt,
+            Optional<OffsetDateTime> lastCollectedAt,
+            Optional<OffsetDateTime> lastReviewAt,
             int reviews,
             Optional<Integer> totalReviewCount,
             int unanswered,
@@ -67,6 +68,9 @@ public final class InboxReviewThread {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The location's average rating, as Google gives it for the location as a whole. Null before the first read, or when Google does not say.
+     */
     @JsonIgnore
     public Optional<InboxReviewThreadAverageRating> getAverageRating() {
         if (averageRating == null) {
@@ -75,42 +79,63 @@ public final class InboxReviewThread {
         return averageRating;
     }
 
+    /**
+     * @return The id of the location's channel.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The thread's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return What the thread holds: always <code>reviews</code>.
+     */
     @JsonProperty("kind")
     public InboxReviewThreadKind getKind() {
         return kind;
     }
 
+    /**
+     * @return When Peal last read the location's reviews, in UTC (ISO 8601). Null before the first read.
+     */
     @JsonIgnore
-    public Optional<String> getLastCollectedAt() {
+    public Optional<OffsetDateTime> getLastCollectedAt() {
         if (lastCollectedAt == null) {
             return Optional.empty();
         }
         return lastCollectedAt;
     }
 
+    /**
+     * @return When the latest review Peal keeps was written or changed, in UTC (ISO 8601). Null when it keeps none.
+     */
     @JsonIgnore
-    public Optional<String> getLastReviewAt() {
+    public Optional<OffsetDateTime> getLastReviewAt() {
         if (lastReviewAt == null) {
             return Optional.empty();
         }
         return lastReviewAt;
     }
 
+    /**
+     * @return How many of the location's reviews Peal keeps.
+     */
     @JsonProperty("reviews")
     public int getReviews() {
         return reviews;
     }
 
+    /**
+     * @return How many reviews the location has on Google, kept or not. Null before the first read, or when Google does not say.
+     */
     @JsonIgnore
     public Optional<Integer> getTotalReviewCount() {
         if (totalReviewCount == null) {
@@ -119,6 +144,9 @@ public final class InboxReviewThread {
         return totalReviewCount;
     }
 
+    /**
+     * @return How many of the reviews Peal keeps wait for an answer.
+     */
     @JsonProperty("unanswered")
     public int getUnanswered() {
         return unanswered;
@@ -132,13 +160,13 @@ public final class InboxReviewThread {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("lastCollectedAt")
-    private Optional<String> _getLastCollectedAt() {
+    private Optional<OffsetDateTime> _getLastCollectedAt() {
         return lastCollectedAt;
     }
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("lastReviewAt")
-    private Optional<String> _getLastReviewAt() {
+    private Optional<OffsetDateTime> _getLastReviewAt() {
         return lastReviewAt;
     }
 
@@ -195,24 +223,39 @@ public final class InboxReviewThread {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the location's channel.</p>
+         */
         IdStage channelId(@NotNull String channelId);
 
         Builder from(InboxReviewThread other);
     }
 
     public interface IdStage {
+        /**
+         * <p>The thread's id.</p>
+         */
         KindStage id(@NotNull String id);
     }
 
     public interface KindStage {
+        /**
+         * <p>What the thread holds: always <code>reviews</code>.</p>
+         */
         ReviewsStage kind(@NotNull InboxReviewThreadKind kind);
     }
 
     public interface ReviewsStage {
+        /**
+         * <p>How many of the location's reviews Peal keeps.</p>
+         */
         UnansweredStage reviews(int reviews);
     }
 
     public interface UnansweredStage {
+        /**
+         * <p>How many of the reviews Peal keeps wait for an answer.</p>
+         */
         _FinalStage unanswered(int unanswered);
     }
 
@@ -223,24 +266,36 @@ public final class InboxReviewThread {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The location's average rating, as Google gives it for the location as a whole. Null before the first read, or when Google does not say.</p>
+         */
         _FinalStage averageRating(Optional<InboxReviewThreadAverageRating> averageRating);
 
         _FinalStage averageRating(InboxReviewThreadAverageRating averageRating);
 
         _FinalStage averageRating(Nullable<InboxReviewThreadAverageRating> averageRating);
 
-        _FinalStage lastCollectedAt(Optional<String> lastCollectedAt);
+        /**
+         * <p>When Peal last read the location's reviews, in UTC (ISO 8601). Null before the first read.</p>
+         */
+        _FinalStage lastCollectedAt(Optional<OffsetDateTime> lastCollectedAt);
 
-        _FinalStage lastCollectedAt(String lastCollectedAt);
+        _FinalStage lastCollectedAt(OffsetDateTime lastCollectedAt);
 
-        _FinalStage lastCollectedAt(Nullable<String> lastCollectedAt);
+        _FinalStage lastCollectedAt(Nullable<OffsetDateTime> lastCollectedAt);
 
-        _FinalStage lastReviewAt(Optional<String> lastReviewAt);
+        /**
+         * <p>When the latest review Peal keeps was written or changed, in UTC (ISO 8601). Null when it keeps none.</p>
+         */
+        _FinalStage lastReviewAt(Optional<OffsetDateTime> lastReviewAt);
 
-        _FinalStage lastReviewAt(String lastReviewAt);
+        _FinalStage lastReviewAt(OffsetDateTime lastReviewAt);
 
-        _FinalStage lastReviewAt(Nullable<String> lastReviewAt);
+        _FinalStage lastReviewAt(Nullable<OffsetDateTime> lastReviewAt);
 
+        /**
+         * <p>How many reviews the location has on Google, kept or not. Null before the first read, or when Google does not say.</p>
+         */
         _FinalStage totalReviewCount(Optional<Integer> totalReviewCount);
 
         _FinalStage totalReviewCount(Integer totalReviewCount);
@@ -263,9 +318,9 @@ public final class InboxReviewThread {
 
         private Optional<Integer> totalReviewCount = Optional.empty();
 
-        private Optional<String> lastReviewAt = Optional.empty();
+        private Optional<OffsetDateTime> lastReviewAt = Optional.empty();
 
-        private Optional<String> lastCollectedAt = Optional.empty();
+        private Optional<OffsetDateTime> lastCollectedAt = Optional.empty();
 
         private Optional<InboxReviewThreadAverageRating> averageRating = Optional.empty();
 
@@ -287,6 +342,10 @@ public final class InboxReviewThread {
             return this;
         }
 
+        /**
+         * <p>The id of the location's channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public IdStage channelId(@NotNull String channelId) {
@@ -294,6 +353,10 @@ public final class InboxReviewThread {
             return this;
         }
 
+        /**
+         * <p>The thread's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public KindStage id(@NotNull String id) {
@@ -301,6 +364,10 @@ public final class InboxReviewThread {
             return this;
         }
 
+        /**
+         * <p>What the thread holds: always <code>reviews</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("kind")
         public ReviewsStage kind(@NotNull InboxReviewThreadKind kind) {
@@ -308,6 +375,10 @@ public final class InboxReviewThread {
             return this;
         }
 
+        /**
+         * <p>How many of the location's reviews Peal keeps.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reviews")
         public UnansweredStage reviews(int reviews) {
@@ -315,6 +386,10 @@ public final class InboxReviewThread {
             return this;
         }
 
+        /**
+         * <p>How many of the reviews Peal keeps wait for an answer.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("unanswered")
         public _FinalStage unanswered(int unanswered) {
@@ -322,6 +397,10 @@ public final class InboxReviewThread {
             return this;
         }
 
+        /**
+         * <p>How many reviews the location has on Google, kept or not. Null before the first read, or when Google does not say.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage totalReviewCount(Nullable<Integer> totalReviewCount) {
             if (totalReviewCount.isNull()) {
@@ -334,12 +413,19 @@ public final class InboxReviewThread {
             return this;
         }
 
+        /**
+         * <p>How many reviews the location has on Google, kept or not. Null before the first read, or when Google does not say.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage totalReviewCount(Integer totalReviewCount) {
             this.totalReviewCount = Optional.ofNullable(totalReviewCount);
             return this;
         }
 
+        /**
+         * <p>How many reviews the location has on Google, kept or not. Null before the first read, or when Google does not say.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "totalReviewCount", nulls = Nulls.SKIP)
         public _FinalStage totalReviewCount(Optional<Integer> totalReviewCount) {
@@ -347,8 +433,12 @@ public final class InboxReviewThread {
             return this;
         }
 
+        /**
+         * <p>When the latest review Peal keeps was written or changed, in UTC (ISO 8601). Null when it keeps none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage lastReviewAt(Nullable<String> lastReviewAt) {
+        public _FinalStage lastReviewAt(Nullable<OffsetDateTime> lastReviewAt) {
             if (lastReviewAt.isNull()) {
                 this.lastReviewAt = null;
             } else if (lastReviewAt.isEmpty()) {
@@ -359,21 +449,32 @@ public final class InboxReviewThread {
             return this;
         }
 
+        /**
+         * <p>When the latest review Peal keeps was written or changed, in UTC (ISO 8601). Null when it keeps none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage lastReviewAt(String lastReviewAt) {
+        public _FinalStage lastReviewAt(OffsetDateTime lastReviewAt) {
             this.lastReviewAt = Optional.ofNullable(lastReviewAt);
             return this;
         }
 
+        /**
+         * <p>When the latest review Peal keeps was written or changed, in UTC (ISO 8601). Null when it keeps none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "lastReviewAt", nulls = Nulls.SKIP)
-        public _FinalStage lastReviewAt(Optional<String> lastReviewAt) {
+        public _FinalStage lastReviewAt(Optional<OffsetDateTime> lastReviewAt) {
             this.lastReviewAt = lastReviewAt;
             return this;
         }
 
+        /**
+         * <p>When Peal last read the location's reviews, in UTC (ISO 8601). Null before the first read.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage lastCollectedAt(Nullable<String> lastCollectedAt) {
+        public _FinalStage lastCollectedAt(Nullable<OffsetDateTime> lastCollectedAt) {
             if (lastCollectedAt.isNull()) {
                 this.lastCollectedAt = null;
             } else if (lastCollectedAt.isEmpty()) {
@@ -384,19 +485,30 @@ public final class InboxReviewThread {
             return this;
         }
 
+        /**
+         * <p>When Peal last read the location's reviews, in UTC (ISO 8601). Null before the first read.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage lastCollectedAt(String lastCollectedAt) {
+        public _FinalStage lastCollectedAt(OffsetDateTime lastCollectedAt) {
             this.lastCollectedAt = Optional.ofNullable(lastCollectedAt);
             return this;
         }
 
+        /**
+         * <p>When Peal last read the location's reviews, in UTC (ISO 8601). Null before the first read.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "lastCollectedAt", nulls = Nulls.SKIP)
-        public _FinalStage lastCollectedAt(Optional<String> lastCollectedAt) {
+        public _FinalStage lastCollectedAt(Optional<OffsetDateTime> lastCollectedAt) {
             this.lastCollectedAt = lastCollectedAt;
             return this;
         }
 
+        /**
+         * <p>The location's average rating, as Google gives it for the location as a whole. Null before the first read, or when Google does not say.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage averageRating(Nullable<InboxReviewThreadAverageRating> averageRating) {
             if (averageRating.isNull()) {
@@ -409,12 +521,19 @@ public final class InboxReviewThread {
             return this;
         }
 
+        /**
+         * <p>The location's average rating, as Google gives it for the location as a whole. Null before the first read, or when Google does not say.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage averageRating(InboxReviewThreadAverageRating averageRating) {
             this.averageRating = Optional.ofNullable(averageRating);
             return this;
         }
 
+        /**
+         * <p>The location's average rating, as Google gives it for the location as a whole. Null before the first read, or when Google does not say.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "averageRating", nulls = Nulls.SKIP)
         public _FinalStage averageRating(Optional<InboxReviewThreadAverageRating> averageRating) {

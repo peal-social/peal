@@ -2,12 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * Why a post cannot repeat: it never went out and is not on its way
- * (`draft`, `awaitingApproval`, `cancelled`), another rule repeats it
- * (`repeating`), a rule made it (`occurrence`), or none of its channels is
- * connected any more (`noChannels`).
- */
 export const NotRecyclableReasonSchema = Schema.Literals([
   "draft",
   "awaitingApproval",
@@ -15,17 +9,24 @@ export const NotRecyclableReasonSchema = Schema.Literals([
   "repeating",
   "occurrence",
   "noChannels",
-]).annotate({ identifier: "NotRecyclableReason" });
+]).annotate({
+  description:
+    "Why a post cannot repeat. `draft`, `awaitingApproval`, `cancelled`: it never went out and is not on its way. `repeating`: another rule repeats it already. `occurrence`: a rule made it. `noChannels`: none of its channels is connected any more.",
+  identifier: "NotRecyclableReason",
+});
 
 export type NotRecyclableReason = typeof NotRecyclableReasonSchema.Type;
 
-/** The post cannot start a recycling rule. */
 export class PostNotRecyclable extends Schema.TaggedError<PostNotRecyclable>()(
   "PostNotRecyclable",
   {
     ...errorEnvelope,
-    postId: Schema.String,
-    reason: NotRecyclableReasonSchema,
+    postId: Schema.String.annotate({ format: "uuid" }).annotateKey({
+      description: "The id of the post that cannot repeat.",
+    }),
+    reason: NotRecyclableReasonSchema.annotateKey({
+      description: "Why the post cannot repeat.",
+    }),
   },
   {
     description:

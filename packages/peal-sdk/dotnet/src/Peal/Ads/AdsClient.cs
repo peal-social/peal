@@ -3788,7 +3788,12 @@ public partial class AdsClient : IAdsClient
     /// </summary>
     /// <example><code>
     /// await client.Ads.CompleteConnectAsync(
-    ///     new AdSignInCallback { Network = AdNetwork.Meta, State = "state" }
+    ///     new AdSignInCallback
+    ///     {
+    ///         Network = AdNetwork.Meta,
+    ///         Code = "synthetic-authorization-code",
+    ///         State = "synthetic-state",
+    ///     }
     /// );
     /// </code></example>
     public WithRawResponseTask<AdSignInResult> CompleteConnectAsync(
@@ -3829,7 +3834,7 @@ public partial class AdsClient : IAdsClient
     ///     new AdAccountsToConnect
     ///     {
     ///         ConnectionId = "connectionId",
-    ///         ExternalIds = new List&lt;string&gt;() { "externalIds" },
+    ///         ExternalIds = new List&lt;string&gt;() { "act_4815162342" },
     ///     }
     /// );
     /// </code></example>
@@ -3912,7 +3917,12 @@ public partial class AdsClient : IAdsClient
     /// </summary>
     /// <example><code>
     /// await client.Ads.SetSpendingAsync(
-    ///     new AdSpendingDecision { AccountId = "accountId", Enabled = true }
+    ///     new AdSpendingDecision
+    ///     {
+    ///         AccountId = "accountId",
+    ///         Enabled = true,
+    ///         MonthlyCeiling = new AdMoney { Amount = 50000, Currency = "EUR" },
+    ///     }
     /// );
     /// </code></example>
     public WithRawResponseTask<AdSpending> SetSpendingAsync(
@@ -3930,7 +3940,14 @@ public partial class AdsClient : IAdsClient
     /// Lists an ad account's campaigns as last read from its network (every hour on Meta, every six hours on Google Ads), those made outside Peal included, with what they did over the days `from` to `to` of the account's calendar, both included and at most 366 days: the last 30 when left out: their ads' days, or their own on Google Ads, whose `reach` reads 0 and `results` null. A thousand at most. Needs ads:read.
     /// </summary>
     /// <example><code>
-    /// await client.Ads.ListCampaignsAsync(new ListCampaignsAdsRequest { AccountId = "accountId" });
+    /// await client.Ads.ListCampaignsAsync(
+    ///     new ListCampaignsAdsRequest
+    ///     {
+    ///         AccountId = "accountId",
+    ///         From = new DateOnly(2026, 11, 29),
+    ///         To = new DateOnly(2026, 11, 29),
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<AdCampaignReport> ListCampaignsAsync(
         ListCampaignsAdsRequest request,
@@ -3947,7 +3964,14 @@ public partial class AdsClient : IAdsClient
     /// Lists an ad account's ads as last read, those of one campaign with `campaignId` (the network's id), each with the workspace's own post it promotes when it is one, and what it did over the days `from` to `to` of the account's calendar, both included and at most 366 days: the last 30 when left out. A thousand at most. An account whose `capabilities.ads` is false (Google Ads, read by campaign) answers none. Needs ads:read.
     /// </summary>
     /// <example><code>
-    /// await client.Ads.ListAdsAsync(new ListAdsAdsRequest { AccountId = "accountId" });
+    /// await client.Ads.ListAdsAsync(
+    ///     new ListAdsAdsRequest
+    ///     {
+    ///         AccountId = "accountId",
+    ///         From = new DateOnly(2026, 11, 29),
+    ///         To = new DateOnly(2026, 11, 29),
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<AdReport> ListAdsAsync(
         ListAdsAdsRequest request,
@@ -3964,7 +3988,14 @@ public partial class AdsClient : IAdsClient
     /// Sums what an ad account's ads, or its campaigns on Google Ads, did each day: spend, impressions, reach, clicks and results, over the days `from` to `to` of the account's calendar, both included and at most 366 days: the last 30 when left out. A day is kept 396 days. Where `capabilities.reach` or `capabilities.results` is false, `reach` reads 0 and `results` null. Needs ads:read.
     /// </summary>
     /// <example><code>
-    /// await client.Ads.ListInsightsAsync(new ListInsightsAdsRequest { AccountId = "accountId" });
+    /// await client.Ads.ListInsightsAsync(
+    ///     new ListInsightsAdsRequest
+    ///     {
+    ///         AccountId = "accountId",
+    ///         From = new DateOnly(2026, 11, 29),
+    ///         To = new DateOnly(2026, 11, 29),
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<AdInsightReport> ListInsightsAsync(
         ListInsightsAdsRequest request,
@@ -4001,19 +4032,22 @@ public partial class AdsClient : IAdsClient
     /// await client.Ads.QuoteBoostAsync(
     ///     new NewBoost
     ///     {
-    ///         AccountId = "accountId",
+    ///         AccountId = "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
     ///         Audience = new BoostAudience
     ///         {
-    ///             AgeMax = 1,
-    ///             AgeMin = 1,
-    ///             Countries = new List&lt;string&gt;() { "countries" },
+    ///             AgeMax = 45,
+    ///             AgeMin = 25,
+    ///             Countries = new List&lt;string&gt;() { "FR", "BE" },
     ///         },
-    ///         Budget = new BoostBudget { Amount = 1000000, Kind = BoostBudgetKind.Total },
-    ///         ChannelId = "channelId",
-    ///         Currency = "currency",
-    ///         EndsAt = "endsAt",
-    ///         PostId = "postId",
+    ///         Beneficiary = "Harbour Coffee",
+    ///         Budget = new BoostBudget { Amount = 5000, Kind = BoostBudgetKind.Total },
+    ///         ChannelId = "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+    ///         Currency = "EUR",
+    ///         EndsAt = new DateTime(2026, 12, 06, 09, 00, 00, 000),
+    ///         Payer = "Harbour Coffee",
+    ///         PostId = "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
     ///         SpecialAdCategory = SpecialAdCategory.None,
+    ///         StartsAt = new DateTime(2026, 11, 30, 09, 00, 00, 000),
     ///     }
     /// );
     /// </code></example>
@@ -4055,19 +4089,22 @@ public partial class AdsClient : IAdsClient
     ///         IdempotencyKey = "idempotency-key",
     ///         Body = new NewBoost
     ///         {
-    ///             AccountId = "accountId",
+    ///             AccountId = "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
     ///             Audience = new BoostAudience
     ///             {
-    ///                 AgeMax = 1,
-    ///                 AgeMin = 1,
-    ///                 Countries = new List&lt;string&gt;() { "countries" },
+    ///                 AgeMax = 45,
+    ///                 AgeMin = 25,
+    ///                 Countries = new List&lt;string&gt;() { "FR", "BE" },
     ///             },
-    ///             Budget = new BoostBudget { Amount = 1000000, Kind = BoostBudgetKind.Total },
-    ///             ChannelId = "channelId",
-    ///             Currency = "currency",
-    ///             EndsAt = "endsAt",
-    ///             PostId = "postId",
+    ///             Beneficiary = "Harbour Coffee",
+    ///             Budget = new BoostBudget { Amount = 5000, Kind = BoostBudgetKind.Total },
+    ///             ChannelId = "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+    ///             Currency = "EUR",
+    ///             EndsAt = new DateTime(2026, 12, 06, 09, 00, 00, 000),
+    ///             Payer = "Harbour Coffee",
+    ///             PostId = "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
     ///             SpecialAdCategory = SpecialAdCategory.None,
+    ///             StartsAt = new DateTime(2026, 11, 30, 09, 00, 00, 000),
     ///         },
     ///     }
     /// );

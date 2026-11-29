@@ -8,7 +8,14 @@ from .image_provider import ImageProvider
 
 
 class ImageProviderSetting(UniversalBaseModel):
-    provider: typing.Optional[ImageProvider] = None
+    """
+    The workspace's image provider, or null when it brought none.
+    """
+
+    provider: typing.Optional[ImageProvider] = pydantic.Field(default=None)
+    """
+    The workspace's image provider, or null when it brought none.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

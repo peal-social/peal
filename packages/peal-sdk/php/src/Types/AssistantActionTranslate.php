@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class AssistantActionTranslate extends JsonSerializableType
 {
     /**
-     * @var value-of<TranslationLanguage> $language
+     * @var value-of<TranslationLanguage> $language The language to translate the post into.
      */
     #[JsonProperty('language')]
     public string $language;

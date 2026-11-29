@@ -11,9 +11,15 @@ public record RecyclingVariantsInvalidEncodedVariantsItem : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The variant's place in the list, from 1.
+    /// </summary>
     [JsonPropertyName("variant")]
     public required int Variant { get; set; }
 
+    /// <summary>
+    /// Every rule the post breaks with this variant, as scheduling it would answer them.
+    /// </summary>
     [JsonPropertyName("violations")]
     public IEnumerable<ContentViolation> Violations { get; set; } = new List<ContentViolation>();
 

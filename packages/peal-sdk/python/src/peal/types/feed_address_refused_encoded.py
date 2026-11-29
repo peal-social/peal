@@ -10,12 +10,36 @@ from .feed_address_refused_encoded_reason import FeedAddressRefusedEncodedReason
 
 
 class FeedAddressRefusedEncoded(UniversalBaseModel):
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    Peal reads feeds at public HTTPS addresses only, without a user name or a password, on the default port, at most 2048 characters long: `reason` says what this one is not. Nothing was read.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    reason: FeedAddressRefusedEncodedReason
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    reason: FeedAddressRefusedEncodedReason = pydantic.Field()
+    """
+    `notHttps`: not an HTTPS address on the default port. `credentials`: it holds a user name or a password. `malformed`: too long, or not an address. `notPublic`: its host is not on the public internet.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

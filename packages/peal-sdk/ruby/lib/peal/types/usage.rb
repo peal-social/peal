@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # How much of each limit the workspace uses now.
     class Usage < Internal::Types::Model
       field :assistant_requests, -> { Peal::Types::PeriodUsage }, optional: false, nullable: false, api_name: "assistantRequests"
 

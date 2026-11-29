@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// The kind of object, always `UnknownChannels`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum UnknownChannelsEncodedTag {
     UnknownChannels,

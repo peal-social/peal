@@ -17,6 +17,9 @@ impl CommentRulesClient {
     ///
     /// # Arguments
     ///
+    /// * `cursor` - The `nextCursor` of the previous page, for the next one. Left out, the first page.
+    /// * `limit` - How many comment rules to answer, from 1 to 100. 50 when left out.
+    /// * `status` - Lists only the rules in this status.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -101,11 +104,11 @@ impl CommentRulesClient {
     ///         .comment_rules
     ///         .create(
     ///             &NewCommentRule {
-    ///                 keywords: vec!["keywords".to_string()],
-    ///                 reply: "reply".to_string(),
+    ///                 keywords: vec!["menu".to_string(), "price".to_string()],
+    ///                 post_id: Some("019a4c21-5e8f-7b13-9a2c-6d1e3f8b4c07".to_string()),
+    ///                 private_reply: Some("Here is our full menu: https://example.com/menu".to_string()),
+    ///                 reply: "Thanks! We sent you the menu in a private message.".to_string(),
     ///                 channel_id: None,
-    ///                 post_id: None,
-    ///                 private_reply: None,
     ///             },
     ///             None,
     ///         )
@@ -187,6 +190,7 @@ impl CommentRulesClient {
     ///
     /// # Arguments
     ///
+    /// * `rule_id` - The id of the comment rule.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -239,6 +243,7 @@ impl CommentRulesClient {
     ///
     /// # Arguments
     ///
+    /// * `rule_id` - The id of the comment rule.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -291,6 +296,7 @@ impl CommentRulesClient {
     ///
     /// # Arguments
     ///
+    /// * `rule_id` - The id of the comment rule.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -315,6 +321,7 @@ impl CommentRulesClient {
     ///         .update(
     ///             &"ruleId".to_string(),
     ///             &CommentRuleChange {
+    ///                 paused: Some(true),
     ///                 ..Default::default()
     ///             },
     ///             None,

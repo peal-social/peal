@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where a follow-up rule is. `active`: it acts. `paused`: it sends nothing until it is set going again. `ended`: it acts no more, and `endedReason` says why.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FollowUpRuleStatus {

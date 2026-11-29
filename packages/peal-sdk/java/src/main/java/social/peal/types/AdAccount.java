@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -30,7 +31,7 @@ public final class AdAccount {
 
     private final Optional<AdAccountCapabilities> capabilities;
 
-    private final String connectedAt;
+    private final OffsetDateTime connectedAt;
 
     private final String connectionId;
 
@@ -48,7 +49,7 @@ public final class AdAccount {
 
     private final AdNetwork network;
 
-    private final Optional<String> newAdsUntrackedUntil;
+    private final Optional<OffsetDateTime> newAdsUntrackedUntil;
 
     private final Optional<String> reachedThrough;
 
@@ -58,11 +59,11 @@ public final class AdAccount {
 
     private final AdAccountStatus status;
 
-    private final Optional<String> syncedAt;
+    private final Optional<OffsetDateTime> syncedAt;
 
     private final String timeZone;
 
-    private final Optional<String> unreachableSince;
+    private final Optional<OffsetDateTime> unreachableSince;
 
     private final Map<String, Object> additionalProperties;
 
@@ -70,7 +71,7 @@ public final class AdAccount {
             AdAccess access,
             Optional<Long> amountSpent,
             Optional<AdAccountCapabilities> capabilities,
-            String connectedAt,
+            OffsetDateTime connectedAt,
             String connectionId,
             String currency,
             String externalId,
@@ -79,14 +80,14 @@ public final class AdAccount {
             Optional<Long> monthlyCeiling,
             String name,
             AdNetwork network,
-            Optional<String> newAdsUntrackedUntil,
+            Optional<OffsetDateTime> newAdsUntrackedUntil,
             Optional<String> reachedThrough,
             Optional<Long> spendCap,
             boolean spendingEnabled,
             AdAccountStatus status,
-            Optional<String> syncedAt,
+            Optional<OffsetDateTime> syncedAt,
             String timeZone,
-            Optional<String> unreachableSince,
+            Optional<OffsetDateTime> unreachableSince,
             Map<String, Object> additionalProperties) {
         this.access = access;
         this.amountSpent = amountSpent;
@@ -111,13 +112,16 @@ public final class AdAccount {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether Peal's reads of the account work through its sign-in.
+     */
     @JsonProperty("access")
     public AdAccess getAccess() {
         return access;
     }
 
     /**
-     * @return An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.
+     * @return What the account spent against its own spending cap, in its currency's minor units, as last read; null where the network gives none (Google Ads).
      */
     @JsonIgnore
     public Optional<Long> getAmountSpent() {
@@ -127,46 +131,64 @@ public final class AdAccount {
         return amountSpent;
     }
 
+    /**
+     * @return What Peal reads and does on the account, as its network allows. Older servers leave it out: they knew only Meta, which allows all of it.
+     */
     @JsonProperty("capabilities")
     public Optional<AdAccountCapabilities> getCapabilities() {
         return capabilities;
     }
 
+    /**
+     * @return When the account was connected to the workspace, in UTC (ISO 8601).
+     */
     @JsonProperty("connectedAt")
-    public String getConnectedAt() {
+    public OffsetDateTime getConnectedAt() {
         return connectedAt;
     }
 
+    /**
+     * @return The id of the sign-in the account is read through, as <code>listConnections</code> answers it.
+     */
     @JsonProperty("connectionId")
     public String getConnectionId() {
         return connectionId;
     }
 
     /**
-     * @return An ISO 4217 currency code, in capitals: <code>EUR</code>, <code>USD</code>.
+     * @return The account's currency, an ISO 4217 code in capitals. Every amount of the account is in it.
      */
     @JsonProperty("currency")
     public String getCurrency() {
         return currency;
     }
 
+    /**
+     * @return The account's id at its network.
+     */
     @JsonProperty("externalId")
     public String getExternalId() {
         return externalId;
     }
 
+    /**
+     * @return The ad account's id in Peal.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return How many decimal digits the account's currency has below its unit, as its network counts them: 2 for most currencies, 0 for those without a minor unit. Divide an amount by 10 to this power to show it.
+     */
     @JsonProperty("minorUnitDigits")
     public double getMinorUnitDigits() {
         return minorUnitDigits;
     }
 
     /**
-     * @return An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.
+     * @return The most the account's boosts made through Peal may commit in one calendar month of its time zone, in its currency's minor units; null while spending is off.
      */
     @JsonIgnore
     public Optional<Long> getMonthlyCeiling() {
@@ -176,24 +198,36 @@ public final class AdAccount {
         return monthlyCeiling;
     }
 
+    /**
+     * @return The account's name at its network.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return The account's ad network.
+     */
     @JsonProperty("network")
     public AdNetwork getNetwork() {
         return network;
     }
 
+    /**
+     * @return On a server that bills, once the billing account used the managed ads its month allows: until when the account's new ads are not tracked, the first of next month in UTC (ISO 8601). Their numbers are not read; ads already counted, and those of boosts made through Peal, keep updating. Null while new ads are tracked. Older servers leave it out.
+     */
     @JsonIgnore
-    public Optional<String> getNewAdsUntrackedUntil() {
+    public Optional<OffsetDateTime> getNewAdsUntrackedUntil() {
         if (newAdsUntrackedUntil == null) {
             return Optional.empty();
         }
         return newAdsUntrackedUntil;
     }
 
+    /**
+     * @return On Google Ads, the id of the manager account the account is read through, in digits; null when it is reached directly, and on Meta. Older servers leave it out.
+     */
     @JsonIgnore
     public Optional<String> getReachedThrough() {
         if (reachedThrough == null) {
@@ -203,7 +237,7 @@ public final class AdAccount {
     }
 
     /**
-     * @return An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.
+     * @return The account's own spending cap at its network, in its currency's minor units; null when it has none.
      */
     @JsonIgnore
     public Optional<Long> getSpendCap() {
@@ -213,31 +247,46 @@ public final class AdAccount {
         return spendCap;
     }
 
+    /**
+     * @return Whether an owner allowed the account to spend through Peal (<code>setSpending</code>).
+     */
     @JsonProperty("spendingEnabled")
     public boolean getSpendingEnabled() {
         return spendingEnabled;
     }
 
+    /**
+     * @return Where the account stands at its network.
+     */
     @JsonProperty("status")
     public AdAccountStatus getStatus() {
         return status;
     }
 
+    /**
+     * @return When the account's campaigns and numbers were last read whole, in UTC (ISO 8601): every hour on Meta, every six hours on Google Ads. Null until the first whole read.
+     */
     @JsonIgnore
-    public Optional<String> getSyncedAt() {
+    public Optional<OffsetDateTime> getSyncedAt() {
         if (syncedAt == null) {
             return Optional.empty();
         }
         return syncedAt;
     }
 
+    /**
+     * @return The account's time zone, an IANA name such as Europe/Paris. Its calendar days, weeks and months run in it.
+     */
     @JsonProperty("timeZone")
     public String getTimeZone() {
         return timeZone;
     }
 
+    /**
+     * @return Since when no way reaches the account at its network, in UTC (ISO 8601): the manager it was read through no longer holds it, and the sign-in reaches it no other way. Its reads are put off, and what was read of it is kept. Null while it is read. Older servers leave it out.
+     */
     @JsonIgnore
-    public Optional<String> getUnreachableSince() {
+    public Optional<OffsetDateTime> getUnreachableSince() {
         if (unreachableSince == null) {
             return Optional.empty();
         }
@@ -258,7 +307,7 @@ public final class AdAccount {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("newAdsUntrackedUntil")
-    private Optional<String> _getNewAdsUntrackedUntil() {
+    private Optional<OffsetDateTime> _getNewAdsUntrackedUntil() {
         return newAdsUntrackedUntil;
     }
 
@@ -276,13 +325,13 @@ public final class AdAccount {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("syncedAt")
-    private Optional<String> _getSyncedAt() {
+    private Optional<OffsetDateTime> _getSyncedAt() {
         return syncedAt;
     }
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("unreachableSince")
-    private Optional<String> _getUnreachableSince() {
+    private Optional<OffsetDateTime> _getUnreachableSince() {
         return unreachableSince;
     }
 
@@ -355,55 +404,88 @@ public final class AdAccount {
     }
 
     public interface AccessStage {
+        /**
+         * <p>Whether Peal's reads of the account work through its sign-in.</p>
+         */
         ConnectedAtStage access(@NotNull AdAccess access);
 
         Builder from(AdAccount other);
     }
 
     public interface ConnectedAtStage {
-        ConnectionIdStage connectedAt(@NotNull String connectedAt);
+        /**
+         * <p>When the account was connected to the workspace, in UTC (ISO 8601).</p>
+         */
+        ConnectionIdStage connectedAt(@NotNull OffsetDateTime connectedAt);
     }
 
     public interface ConnectionIdStage {
+        /**
+         * <p>The id of the sign-in the account is read through, as <code>listConnections</code> answers it.</p>
+         */
         CurrencyStage connectionId(@NotNull String connectionId);
     }
 
     public interface CurrencyStage {
         /**
-         * <p>An ISO 4217 currency code, in capitals: <code>EUR</code>, <code>USD</code>.</p>
+         * <p>The account's currency, an ISO 4217 code in capitals. Every amount of the account is in it.</p>
          */
         ExternalIdStage currency(@NotNull String currency);
     }
 
     public interface ExternalIdStage {
+        /**
+         * <p>The account's id at its network.</p>
+         */
         IdStage externalId(@NotNull String externalId);
     }
 
     public interface IdStage {
+        /**
+         * <p>The ad account's id in Peal.</p>
+         */
         MinorUnitDigitsStage id(@NotNull String id);
     }
 
     public interface MinorUnitDigitsStage {
+        /**
+         * <p>How many decimal digits the account's currency has below its unit, as its network counts them: 2 for most currencies, 0 for those without a minor unit. Divide an amount by 10 to this power to show it.</p>
+         */
         NameStage minorUnitDigits(double minorUnitDigits);
     }
 
     public interface NameStage {
+        /**
+         * <p>The account's name at its network.</p>
+         */
         NetworkStage name(@NotNull String name);
     }
 
     public interface NetworkStage {
+        /**
+         * <p>The account's ad network.</p>
+         */
         SpendingEnabledStage network(@NotNull AdNetwork network);
     }
 
     public interface SpendingEnabledStage {
+        /**
+         * <p>Whether an owner allowed the account to spend through Peal (<code>setSpending</code>).</p>
+         */
         StatusStage spendingEnabled(boolean spendingEnabled);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Where the account stands at its network.</p>
+         */
         TimeZoneStage status(@NotNull AdAccountStatus status);
     }
 
     public interface TimeZoneStage {
+        /**
+         * <p>The account's time zone, an IANA name such as Europe/Paris. Its calendar days, weeks and months run in it.</p>
+         */
         _FinalStage timeZone(@NotNull String timeZone);
     }
 
@@ -415,7 +497,7 @@ public final class AdAccount {
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>What the account spent against its own spending cap, in its currency's minor units, as last read; null where the network gives none (Google Ads).</p>
          */
         _FinalStage amountSpent(Optional<Long> amountSpent);
 
@@ -423,12 +505,15 @@ public final class AdAccount {
 
         _FinalStage amountSpent(Nullable<Long> amountSpent);
 
+        /**
+         * <p>What Peal reads and does on the account, as its network allows. Older servers leave it out: they knew only Meta, which allows all of it.</p>
+         */
         _FinalStage capabilities(Optional<AdAccountCapabilities> capabilities);
 
         _FinalStage capabilities(AdAccountCapabilities capabilities);
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The most the account's boosts made through Peal may commit in one calendar month of its time zone, in its currency's minor units; null while spending is off.</p>
          */
         _FinalStage monthlyCeiling(Optional<Long> monthlyCeiling);
 
@@ -436,12 +521,18 @@ public final class AdAccount {
 
         _FinalStage monthlyCeiling(Nullable<Long> monthlyCeiling);
 
-        _FinalStage newAdsUntrackedUntil(Optional<String> newAdsUntrackedUntil);
+        /**
+         * <p>On a server that bills, once the billing account used the managed ads its month allows: until when the account's new ads are not tracked, the first of next month in UTC (ISO 8601). Their numbers are not read; ads already counted, and those of boosts made through Peal, keep updating. Null while new ads are tracked. Older servers leave it out.</p>
+         */
+        _FinalStage newAdsUntrackedUntil(Optional<OffsetDateTime> newAdsUntrackedUntil);
 
-        _FinalStage newAdsUntrackedUntil(String newAdsUntrackedUntil);
+        _FinalStage newAdsUntrackedUntil(OffsetDateTime newAdsUntrackedUntil);
 
-        _FinalStage newAdsUntrackedUntil(Nullable<String> newAdsUntrackedUntil);
+        _FinalStage newAdsUntrackedUntil(Nullable<OffsetDateTime> newAdsUntrackedUntil);
 
+        /**
+         * <p>On Google Ads, the id of the manager account the account is read through, in digits; null when it is reached directly, and on Meta. Older servers leave it out.</p>
+         */
         _FinalStage reachedThrough(Optional<String> reachedThrough);
 
         _FinalStage reachedThrough(String reachedThrough);
@@ -449,7 +540,7 @@ public final class AdAccount {
         _FinalStage reachedThrough(Nullable<String> reachedThrough);
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The account's own spending cap at its network, in its currency's minor units; null when it has none.</p>
          */
         _FinalStage spendCap(Optional<Long> spendCap);
 
@@ -457,17 +548,23 @@ public final class AdAccount {
 
         _FinalStage spendCap(Nullable<Long> spendCap);
 
-        _FinalStage syncedAt(Optional<String> syncedAt);
+        /**
+         * <p>When the account's campaigns and numbers were last read whole, in UTC (ISO 8601): every hour on Meta, every six hours on Google Ads. Null until the first whole read.</p>
+         */
+        _FinalStage syncedAt(Optional<OffsetDateTime> syncedAt);
 
-        _FinalStage syncedAt(String syncedAt);
+        _FinalStage syncedAt(OffsetDateTime syncedAt);
 
-        _FinalStage syncedAt(Nullable<String> syncedAt);
+        _FinalStage syncedAt(Nullable<OffsetDateTime> syncedAt);
 
-        _FinalStage unreachableSince(Optional<String> unreachableSince);
+        /**
+         * <p>Since when no way reaches the account at its network, in UTC (ISO 8601): the manager it was read through no longer holds it, and the sign-in reaches it no other way. Its reads are put off, and what was read of it is kept. Null while it is read. Older servers leave it out.</p>
+         */
+        _FinalStage unreachableSince(Optional<OffsetDateTime> unreachableSince);
 
-        _FinalStage unreachableSince(String unreachableSince);
+        _FinalStage unreachableSince(OffsetDateTime unreachableSince);
 
-        _FinalStage unreachableSince(Nullable<String> unreachableSince);
+        _FinalStage unreachableSince(Nullable<OffsetDateTime> unreachableSince);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -487,7 +584,7 @@ public final class AdAccount {
                     _FinalStage {
         private AdAccess access;
 
-        private String connectedAt;
+        private OffsetDateTime connectedAt;
 
         private String connectionId;
 
@@ -509,15 +606,15 @@ public final class AdAccount {
 
         private String timeZone;
 
-        private Optional<String> unreachableSince = Optional.empty();
+        private Optional<OffsetDateTime> unreachableSince = Optional.empty();
 
-        private Optional<String> syncedAt = Optional.empty();
+        private Optional<OffsetDateTime> syncedAt = Optional.empty();
 
         private Optional<Long> spendCap = Optional.empty();
 
         private Optional<String> reachedThrough = Optional.empty();
 
-        private Optional<String> newAdsUntrackedUntil = Optional.empty();
+        private Optional<OffsetDateTime> newAdsUntrackedUntil = Optional.empty();
 
         private Optional<Long> monthlyCeiling = Optional.empty();
 
@@ -554,6 +651,10 @@ public final class AdAccount {
             return this;
         }
 
+        /**
+         * <p>Whether Peal's reads of the account work through its sign-in.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("access")
         public ConnectedAtStage access(@NotNull AdAccess access) {
@@ -561,13 +662,21 @@ public final class AdAccount {
             return this;
         }
 
+        /**
+         * <p>When the account was connected to the workspace, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("connectedAt")
-        public ConnectionIdStage connectedAt(@NotNull String connectedAt) {
+        public ConnectionIdStage connectedAt(@NotNull OffsetDateTime connectedAt) {
             this.connectedAt = Objects.requireNonNull(connectedAt, "connectedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The id of the sign-in the account is read through, as <code>listConnections</code> answers it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("connectionId")
         public CurrencyStage connectionId(@NotNull String connectionId) {
@@ -576,7 +685,7 @@ public final class AdAccount {
         }
 
         /**
-         * <p>An ISO 4217 currency code, in capitals: <code>EUR</code>, <code>USD</code>.</p>
+         * <p>The account's currency, an ISO 4217 code in capitals. Every amount of the account is in it.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -586,6 +695,10 @@ public final class AdAccount {
             return this;
         }
 
+        /**
+         * <p>The account's id at its network.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("externalId")
         public IdStage externalId(@NotNull String externalId) {
@@ -593,6 +706,10 @@ public final class AdAccount {
             return this;
         }
 
+        /**
+         * <p>The ad account's id in Peal.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public MinorUnitDigitsStage id(@NotNull String id) {
@@ -600,6 +717,10 @@ public final class AdAccount {
             return this;
         }
 
+        /**
+         * <p>How many decimal digits the account's currency has below its unit, as its network counts them: 2 for most currencies, 0 for those without a minor unit. Divide an amount by 10 to this power to show it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("minorUnitDigits")
         public NameStage minorUnitDigits(double minorUnitDigits) {
@@ -607,6 +728,10 @@ public final class AdAccount {
             return this;
         }
 
+        /**
+         * <p>The account's name at its network.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public NetworkStage name(@NotNull String name) {
@@ -614,6 +739,10 @@ public final class AdAccount {
             return this;
         }
 
+        /**
+         * <p>The account's ad network.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("network")
         public SpendingEnabledStage network(@NotNull AdNetwork network) {
@@ -621,6 +750,10 @@ public final class AdAccount {
             return this;
         }
 
+        /**
+         * <p>Whether an owner allowed the account to spend through Peal (<code>setSpending</code>).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("spendingEnabled")
         public StatusStage spendingEnabled(boolean spendingEnabled) {
@@ -628,6 +761,10 @@ public final class AdAccount {
             return this;
         }
 
+        /**
+         * <p>Where the account stands at its network.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public TimeZoneStage status(@NotNull AdAccountStatus status) {
@@ -635,6 +772,10 @@ public final class AdAccount {
             return this;
         }
 
+        /**
+         * <p>The account's time zone, an IANA name such as Europe/Paris. Its calendar days, weeks and months run in it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("timeZone")
         public _FinalStage timeZone(@NotNull String timeZone) {
@@ -642,8 +783,12 @@ public final class AdAccount {
             return this;
         }
 
+        /**
+         * <p>Since when no way reaches the account at its network, in UTC (ISO 8601): the manager it was read through no longer holds it, and the sign-in reaches it no other way. Its reads are put off, and what was read of it is kept. Null while it is read. Older servers leave it out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage unreachableSince(Nullable<String> unreachableSince) {
+        public _FinalStage unreachableSince(Nullable<OffsetDateTime> unreachableSince) {
             if (unreachableSince.isNull()) {
                 this.unreachableSince = null;
             } else if (unreachableSince.isEmpty()) {
@@ -654,21 +799,32 @@ public final class AdAccount {
             return this;
         }
 
+        /**
+         * <p>Since when no way reaches the account at its network, in UTC (ISO 8601): the manager it was read through no longer holds it, and the sign-in reaches it no other way. Its reads are put off, and what was read of it is kept. Null while it is read. Older servers leave it out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage unreachableSince(String unreachableSince) {
+        public _FinalStage unreachableSince(OffsetDateTime unreachableSince) {
             this.unreachableSince = Optional.ofNullable(unreachableSince);
             return this;
         }
 
+        /**
+         * <p>Since when no way reaches the account at its network, in UTC (ISO 8601): the manager it was read through no longer holds it, and the sign-in reaches it no other way. Its reads are put off, and what was read of it is kept. Null while it is read. Older servers leave it out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "unreachableSince", nulls = Nulls.SKIP)
-        public _FinalStage unreachableSince(Optional<String> unreachableSince) {
+        public _FinalStage unreachableSince(Optional<OffsetDateTime> unreachableSince) {
             this.unreachableSince = unreachableSince;
             return this;
         }
 
+        /**
+         * <p>When the account's campaigns and numbers were last read whole, in UTC (ISO 8601): every hour on Meta, every six hours on Google Ads. Null until the first whole read.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage syncedAt(Nullable<String> syncedAt) {
+        public _FinalStage syncedAt(Nullable<OffsetDateTime> syncedAt) {
             if (syncedAt.isNull()) {
                 this.syncedAt = null;
             } else if (syncedAt.isEmpty()) {
@@ -679,21 +835,28 @@ public final class AdAccount {
             return this;
         }
 
+        /**
+         * <p>When the account's campaigns and numbers were last read whole, in UTC (ISO 8601): every hour on Meta, every six hours on Google Ads. Null until the first whole read.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage syncedAt(String syncedAt) {
+        public _FinalStage syncedAt(OffsetDateTime syncedAt) {
             this.syncedAt = Optional.ofNullable(syncedAt);
             return this;
         }
 
+        /**
+         * <p>When the account's campaigns and numbers were last read whole, in UTC (ISO 8601): every hour on Meta, every six hours on Google Ads. Null until the first whole read.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "syncedAt", nulls = Nulls.SKIP)
-        public _FinalStage syncedAt(Optional<String> syncedAt) {
+        public _FinalStage syncedAt(Optional<OffsetDateTime> syncedAt) {
             this.syncedAt = syncedAt;
             return this;
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The account's own spending cap at its network, in its currency's minor units; null when it has none.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -709,7 +872,7 @@ public final class AdAccount {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The account's own spending cap at its network, in its currency's minor units; null when it has none.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -719,7 +882,7 @@ public final class AdAccount {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The account's own spending cap at its network, in its currency's minor units; null when it has none.</p>
          */
         @java.lang.Override
         @JsonSetter(value = "spendCap", nulls = Nulls.SKIP)
@@ -728,6 +891,10 @@ public final class AdAccount {
             return this;
         }
 
+        /**
+         * <p>On Google Ads, the id of the manager account the account is read through, in digits; null when it is reached directly, and on Meta. Older servers leave it out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reachedThrough(Nullable<String> reachedThrough) {
             if (reachedThrough.isNull()) {
@@ -740,12 +907,19 @@ public final class AdAccount {
             return this;
         }
 
+        /**
+         * <p>On Google Ads, the id of the manager account the account is read through, in digits; null when it is reached directly, and on Meta. Older servers leave it out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reachedThrough(String reachedThrough) {
             this.reachedThrough = Optional.ofNullable(reachedThrough);
             return this;
         }
 
+        /**
+         * <p>On Google Ads, the id of the manager account the account is read through, in digits; null when it is reached directly, and on Meta. Older servers leave it out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "reachedThrough", nulls = Nulls.SKIP)
         public _FinalStage reachedThrough(Optional<String> reachedThrough) {
@@ -753,8 +927,12 @@ public final class AdAccount {
             return this;
         }
 
+        /**
+         * <p>On a server that bills, once the billing account used the managed ads its month allows: until when the account's new ads are not tracked, the first of next month in UTC (ISO 8601). Their numbers are not read; ads already counted, and those of boosts made through Peal, keep updating. Null while new ads are tracked. Older servers leave it out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage newAdsUntrackedUntil(Nullable<String> newAdsUntrackedUntil) {
+        public _FinalStage newAdsUntrackedUntil(Nullable<OffsetDateTime> newAdsUntrackedUntil) {
             if (newAdsUntrackedUntil.isNull()) {
                 this.newAdsUntrackedUntil = null;
             } else if (newAdsUntrackedUntil.isEmpty()) {
@@ -765,21 +943,28 @@ public final class AdAccount {
             return this;
         }
 
+        /**
+         * <p>On a server that bills, once the billing account used the managed ads its month allows: until when the account's new ads are not tracked, the first of next month in UTC (ISO 8601). Their numbers are not read; ads already counted, and those of boosts made through Peal, keep updating. Null while new ads are tracked. Older servers leave it out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage newAdsUntrackedUntil(String newAdsUntrackedUntil) {
+        public _FinalStage newAdsUntrackedUntil(OffsetDateTime newAdsUntrackedUntil) {
             this.newAdsUntrackedUntil = Optional.ofNullable(newAdsUntrackedUntil);
             return this;
         }
 
+        /**
+         * <p>On a server that bills, once the billing account used the managed ads its month allows: until when the account's new ads are not tracked, the first of next month in UTC (ISO 8601). Their numbers are not read; ads already counted, and those of boosts made through Peal, keep updating. Null while new ads are tracked. Older servers leave it out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "newAdsUntrackedUntil", nulls = Nulls.SKIP)
-        public _FinalStage newAdsUntrackedUntil(Optional<String> newAdsUntrackedUntil) {
+        public _FinalStage newAdsUntrackedUntil(Optional<OffsetDateTime> newAdsUntrackedUntil) {
             this.newAdsUntrackedUntil = newAdsUntrackedUntil;
             return this;
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The most the account's boosts made through Peal may commit in one calendar month of its time zone, in its currency's minor units; null while spending is off.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -795,7 +980,7 @@ public final class AdAccount {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The most the account's boosts made through Peal may commit in one calendar month of its time zone, in its currency's minor units; null while spending is off.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -805,7 +990,7 @@ public final class AdAccount {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The most the account's boosts made through Peal may commit in one calendar month of its time zone, in its currency's minor units; null while spending is off.</p>
          */
         @java.lang.Override
         @JsonSetter(value = "monthlyCeiling", nulls = Nulls.SKIP)
@@ -814,12 +999,19 @@ public final class AdAccount {
             return this;
         }
 
+        /**
+         * <p>What Peal reads and does on the account, as its network allows. Older servers leave it out: they knew only Meta, which allows all of it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage capabilities(AdAccountCapabilities capabilities) {
             this.capabilities = Optional.ofNullable(capabilities);
             return this;
         }
 
+        /**
+         * <p>What Peal reads and does on the account, as its network allows. Older servers leave it out: they knew only Meta, which allows all of it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "capabilities", nulls = Nulls.SKIP)
         public _FinalStage capabilities(Optional<AdAccountCapabilities> capabilities) {
@@ -828,7 +1020,7 @@ public final class AdAccount {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>What the account spent against its own spending cap, in its currency's minor units, as last read; null where the network gives none (Google Ads).</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -844,7 +1036,7 @@ public final class AdAccount {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>What the account spent against its own spending cap, in its currency's minor units, as last read; null where the network gives none (Google Ads).</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -854,7 +1046,7 @@ public final class AdAccount {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>What the account spent against its own spending cap, in its currency's minor units, as last read; null where the network gives none (Google Ads).</p>
          */
         @java.lang.Override
         @JsonSetter(value = "amountSpent", nulls = Nulls.SKIP)

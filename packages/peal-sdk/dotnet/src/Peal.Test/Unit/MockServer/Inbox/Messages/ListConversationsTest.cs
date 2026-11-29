@@ -18,8 +18,8 @@ public class ListConversationsTest : BaseMockServerTest
                 {
                   "channelId": "channelId",
                   "id": "id",
-                  "lastIncomingAt": "lastIncomingAt",
-                  "lastMessageAt": "lastMessageAt",
+                  "lastIncomingAt": "2024-01-15T09:30:00.000Z",
+                  "lastMessageAt": "2024-01-15T09:30:00.000Z",
                   "messages": 1,
                   "participants": [
                     {
@@ -33,15 +33,15 @@ public class ListConversationsTest : BaseMockServerTest
                       "platformId": "platformId"
                     }
                   ],
-                  "readAt": "readAt",
+                  "readAt": "2024-01-15T09:30:00.000Z",
                   "request": true,
                   "unread": true
                 },
                 {
                   "channelId": "channelId",
                   "id": "id",
-                  "lastIncomingAt": "lastIncomingAt",
-                  "lastMessageAt": "lastMessageAt",
+                  "lastIncomingAt": "2024-01-15T09:30:00.000Z",
+                  "lastMessageAt": "2024-01-15T09:30:00.000Z",
                   "messages": 1,
                   "participants": [
                     {
@@ -55,7 +55,7 @@ public class ListConversationsTest : BaseMockServerTest
                       "platformId": "platformId"
                     }
                   ],
-                  "readAt": "readAt",
+                  "readAt": "2024-01-15T09:30:00.000Z",
                   "request": true,
                   "unread": true
                 }
@@ -91,23 +91,22 @@ public class ListConversationsTest : BaseMockServerTest
             {
               "items": [
                 {
-                  "channelId": "channelId",
-                  "id": "id",
-                  "lastIncomingAt": "lastIncomingAt",
-                  "lastMessageAt": "lastMessageAt",
-                  "messages": 1,
+                  "channelId": "019a4c20-3d1e-7a42-8b6f-2c9d4e7a1b05",
+                  "id": "019a4c40-2d3e-7b68-8c7d-1e6f8a3b9c5d",
+                  "lastIncomingAt": "2026-11-05T08:31:00.000Z",
+                  "lastMessageAt": "2026-11-05T08:31:00.000Z",
+                  "messages": 2,
                   "participants": [
                     {
-                      "handle": "handle",
-                      "platformId": "platformId"
+                      "displayName": "Alex Moreau",
+                      "handle": "alexmoreau.example.com",
+                      "platformId": "did:plc:synthetic4x7k2m9q"
                     }
                   ],
-                  "readAt": "readAt",
-                  "request": true,
+                  "request": false,
                   "unread": true
                 }
-              ],
-              "nextCursor": "nextCursor"
+              ]
             }
             """;
 

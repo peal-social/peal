@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # One published post promoted as an ad on one ad account, made through Peal, with what it commits against the
+    # account's monthly ceiling.
     class Boost < Internal::Types::Model
       field :account_id, -> { String }, optional: false, nullable: false, api_name: "accountId"
 

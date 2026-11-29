@@ -32,9 +32,9 @@ public class PostPerformanceTest : BaseMockServerTest
                   },
                   "channelId": "channelId",
                   "committed": 1000000,
-                  "createdAt": "createdAt",
+                  "createdAt": "2024-01-15T09:30:00.000Z",
                   "currency": "currency",
-                  "endsAt": "endsAt",
+                  "endsAt": "2024-01-15T09:30:00.000Z",
                   "failureReason": "accountUnusable",
                   "id": "id",
                   "networkCode": "networkCode",
@@ -42,10 +42,10 @@ public class PostPerformanceTest : BaseMockServerTest
                   "payer": "payer",
                   "platform": "facebook",
                   "postId": "postId",
-                  "startsAt": "startsAt",
+                  "startsAt": "2024-01-15T09:30:00.000Z",
                   "state": "requested",
-                  "stateAt": "stateAt",
-                  "updatedAt": "updatedAt"
+                  "stateAt": "2024-01-15T09:30:00.000Z",
+                  "updatedAt": "2024-01-15T09:30:00.000Z"
                 },
                 {
                   "accountId": "accountId",
@@ -64,9 +64,9 @@ public class PostPerformanceTest : BaseMockServerTest
                   },
                   "channelId": "channelId",
                   "committed": 1000000,
-                  "createdAt": "createdAt",
+                  "createdAt": "2024-01-15T09:30:00.000Z",
                   "currency": "currency",
-                  "endsAt": "endsAt",
+                  "endsAt": "2024-01-15T09:30:00.000Z",
                   "failureReason": "accountUnusable",
                   "id": "id",
                   "networkCode": "networkCode",
@@ -74,10 +74,10 @@ public class PostPerformanceTest : BaseMockServerTest
                   "payer": "payer",
                   "platform": "facebook",
                   "postId": "postId",
-                  "startsAt": "startsAt",
+                  "startsAt": "2024-01-15T09:30:00.000Z",
                   "state": "requested",
-                  "stateAt": "stateAt",
-                  "updatedAt": "updatedAt"
+                  "stateAt": "2024-01-15T09:30:00.000Z",
+                  "updatedAt": "2024-01-15T09:30:00.000Z"
                 }
               ],
               "organic": [
@@ -85,7 +85,7 @@ public class PostPerformanceTest : BaseMockServerTest
                   "channelId": "channelId",
                   "impressions": 1,
                   "likes": 1,
-                  "readAt": "readAt",
+                  "readAt": "2024-01-15T09:30:00.000Z",
                   "replies": 1,
                   "reposts": 1
                 },
@@ -93,7 +93,7 @@ public class PostPerformanceTest : BaseMockServerTest
                   "channelId": "channelId",
                   "impressions": 1,
                   "likes": 1,
-                  "readAt": "readAt",
+                  "readAt": "2024-01-15T09:30:00.000Z",
                   "replies": 1,
                   "reposts": 1
                 }
@@ -109,7 +109,7 @@ public class PostPerformanceTest : BaseMockServerTest
                       "reach": true,
                       "results": true
                     },
-                    "connectedAt": "connectedAt",
+                    "connectedAt": "2024-01-15T09:30:00.000Z",
                     "connectionId": "connectionId",
                     "currency": "currency",
                     "externalId": "externalId",
@@ -118,14 +118,14 @@ public class PostPerformanceTest : BaseMockServerTest
                     "monthlyCeiling": 1000000,
                     "name": "name",
                     "network": "meta",
-                    "newAdsUntrackedUntil": "newAdsUntrackedUntil",
+                    "newAdsUntrackedUntil": "2024-01-15T09:30:00.000Z",
                     "reachedThrough": "reachedThrough",
                     "spendCap": 1000000,
                     "spendingEnabled": true,
                     "status": "active",
-                    "syncedAt": "syncedAt",
+                    "syncedAt": "2024-01-15T09:30:00.000Z",
                     "timeZone": "timeZone",
-                    "unreachableSince": "unreachableSince"
+                    "unreachableSince": "2024-01-15T09:30:00.000Z"
                   },
                   "ads": 1,
                   "totals": {
@@ -146,7 +146,7 @@ public class PostPerformanceTest : BaseMockServerTest
                       "reach": true,
                       "results": true
                     },
-                    "connectedAt": "connectedAt",
+                    "connectedAt": "2024-01-15T09:30:00.000Z",
                     "connectionId": "connectionId",
                     "currency": "currency",
                     "externalId": "externalId",
@@ -155,14 +155,14 @@ public class PostPerformanceTest : BaseMockServerTest
                     "monthlyCeiling": 1000000,
                     "name": "name",
                     "network": "meta",
-                    "newAdsUntrackedUntil": "newAdsUntrackedUntil",
+                    "newAdsUntrackedUntil": "2024-01-15T09:30:00.000Z",
                     "reachedThrough": "reachedThrough",
                     "spendCap": 1000000,
                     "spendingEnabled": true,
                     "status": "active",
-                    "syncedAt": "syncedAt",
+                    "syncedAt": "2024-01-15T09:30:00.000Z",
                     "timeZone": "timeZone",
-                    "unreachableSince": "unreachableSince"
+                    "unreachableSince": "2024-01-15T09:30:00.000Z"
                   },
                   "ads": 1,
                   "totals": {
@@ -204,69 +204,79 @@ public class PostPerformanceTest : BaseMockServerTest
             {
               "boosts": [
                 {
-                  "accountId": "accountId",
+                  "accountId": "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
                   "audience": {
-                    "ageMax": 1,
-                    "ageMin": 1,
+                    "ageMax": 45,
+                    "ageMin": 25,
                     "countries": [
-                      "countries"
+                      "FR",
+                      "BE"
                     ]
                   },
-                  "beneficiary": "beneficiary",
+                  "beneficiary": "Harbour Coffee",
                   "budget": {
-                    "amount": 1000000,
+                    "amount": 5000,
                     "kind": "total"
                   },
-                  "channelId": "channelId",
-                  "committed": 1000000,
-                  "createdAt": "createdAt",
-                  "currency": "currency",
-                  "endsAt": "endsAt",
-                  "failureReason": "accountUnusable",
-                  "id": "id",
-                  "networkCode": "networkCode",
+                  "channelId": "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+                  "committed": 5000,
+                  "createdAt": "2026-11-29T14:02:00.000Z",
+                  "currency": "EUR",
+                  "endsAt": "2026-12-06T09:00:00.000Z",
+                  "id": "019a6d21-4b5c-7e60-9f1a-2b3c4d5e6f70",
                   "objective": "engagement",
-                  "payer": "payer",
+                  "payer": "Harbour Coffee",
                   "platform": "facebook",
-                  "postId": "postId",
-                  "startsAt": "startsAt",
-                  "state": "requested",
-                  "stateAt": "stateAt",
-                  "updatedAt": "updatedAt"
+                  "postId": "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
+                  "startsAt": "2026-11-30T09:00:00.000Z",
+                  "state": "active",
+                  "stateAt": "2026-11-30T09:00:12.000Z",
+                  "updatedAt": "2026-11-30T09:00:12.000Z"
                 }
               ],
               "organic": [
                 {
-                  "channelId": "channelId",
-                  "impressions": 1,
-                  "likes": 1,
-                  "readAt": "readAt",
-                  "replies": 1,
-                  "reposts": 1
+                  "channelId": "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+                  "impressions": 5120,
+                  "likes": 214,
+                  "readAt": "2026-11-29T06:00:00.000Z",
+                  "replies": 27,
+                  "reposts": 19
                 }
               ],
               "paid": [
                 {
                   "account": {
                     "access": "working",
-                    "connectedAt": "connectedAt",
-                    "connectionId": "connectionId",
-                    "currency": "currency",
-                    "externalId": "externalId",
-                    "id": "id",
-                    "minorUnitDigits": 1.1,
-                    "name": "name",
+                    "amountSpent": 84210,
+                    "capabilities": {
+                      "ads": true,
+                      "boosts": true,
+                      "reach": true,
+                      "results": true
+                    },
+                    "connectedAt": "2026-11-04T10:12:00.000Z",
+                    "connectionId": "019a4b10-2e3f-7c41-9a5b-6c7d8e9f0a12",
+                    "currency": "EUR",
+                    "externalId": "act_4815162342",
+                    "id": "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
+                    "minorUnitDigits": 2,
+                    "monthlyCeiling": 50000,
+                    "name": "Harbour Coffee ads",
                     "network": "meta",
+                    "spendCap": 500000,
                     "spendingEnabled": true,
                     "status": "active",
-                    "timeZone": "timeZone"
+                    "syncedAt": "2026-11-29T08:43:00.000Z",
+                    "timeZone": "Europe/Paris"
                   },
                   "ads": 1,
                   "totals": {
-                    "clicks": 1000000,
-                    "impressions": 1000000,
-                    "reach": 1000000,
-                    "spend": 1000000
+                    "clicks": 412,
+                    "impressions": 18250,
+                    "reach": 9870,
+                    "results": 655,
+                    "spend": 4380
                   }
                 }
               ]

@@ -19,7 +19,7 @@ public class ImageProviderTest : BaseMockServerTest
                 "keyUnreadable": true,
                 "model": "model",
                 "provider": "openai",
-                "updatedAt": "updatedAt"
+                "updatedAt": "2024-01-15T09:30:00.000Z"
               }
             }
             """;
@@ -48,12 +48,12 @@ public class ImageProviderTest : BaseMockServerTest
         const string mockResponse = """
             {
               "provider": {
-                "baseUrl": "baseUrl",
+                "baseUrl": "https://images.example.com/v1",
                 "keySet": true,
-                "keyUnreadable": true,
-                "model": "model",
-                "provider": "openai",
-                "updatedAt": "updatedAt"
+                "keyUnreadable": false,
+                "model": "example-image-model",
+                "provider": "openai-compatible",
+                "updatedAt": "2026-11-02T16:50:00.000Z"
               }
             }
             """;

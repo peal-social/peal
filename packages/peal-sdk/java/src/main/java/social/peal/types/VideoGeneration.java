@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -26,11 +27,11 @@ import social.peal.core.ObjectMappers;
 public final class VideoGeneration {
     private final ImageAspect aspect;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final Optional<Integer> durationSeconds;
 
-    private final Optional<String> finishedAt;
+    private final Optional<OffsetDateTime> finishedAt;
 
     private final String id;
 
@@ -40,7 +41,7 @@ public final class VideoGeneration {
 
     private final Optional<VideoFailureReason> reason;
 
-    private final Optional<String> startedAt;
+    private final Optional<OffsetDateTime> startedAt;
 
     private final VideoGenerationStatus status;
 
@@ -48,14 +49,14 @@ public final class VideoGeneration {
 
     private VideoGeneration(
             ImageAspect aspect,
-            String createdAt,
+            OffsetDateTime createdAt,
             Optional<Integer> durationSeconds,
-            Optional<String> finishedAt,
+            Optional<OffsetDateTime> finishedAt,
             String id,
             Optional<String> imageMediaId,
             Optional<String> mediaId,
             Optional<VideoFailureReason> reason,
-            Optional<String> startedAt,
+            Optional<OffsetDateTime> startedAt,
             VideoGenerationStatus status,
             Map<String, Object> additionalProperties) {
         this.aspect = aspect;
@@ -71,16 +72,25 @@ public final class VideoGeneration {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The video's shape, as asked.
+     */
     @JsonProperty("aspect")
     public ImageAspect getAspect() {
         return aspect;
     }
 
+    /**
+     * @return When the video was asked for, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return The length asked for, in seconds, or null when the provider picks.
+     */
     @JsonIgnore
     public Optional<Integer> getDurationSeconds() {
         if (durationSeconds == null) {
@@ -89,19 +99,28 @@ public final class VideoGeneration {
         return durationSeconds;
     }
 
+    /**
+     * @return When it ended, in UTC (ISO 8601), once <code>succeeded</code> or <code>failed</code>; null before.
+     */
     @JsonIgnore
-    public Optional<String> getFinishedAt() {
+    public Optional<OffsetDateTime> getFinishedAt() {
         if (finishedAt == null) {
             return Optional.empty();
         }
         return finishedAt;
     }
 
+    /**
+     * @return The video job's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The id of the image of the media library it started from, or null.
+     */
     @JsonIgnore
     public Optional<String> getImageMediaId() {
         if (imageMediaId == null) {
@@ -110,6 +129,9 @@ public final class VideoGeneration {
         return imageMediaId;
     }
 
+    /**
+     * @return The id of the video in the media library, once <code>succeeded</code>; null before, and when it failed.
+     */
     @JsonIgnore
     public Optional<String> getMediaId() {
         if (mediaId == null) {
@@ -118,6 +140,9 @@ public final class VideoGeneration {
         return mediaId;
     }
 
+    /**
+     * @return Why it failed, once <code>failed</code>; null otherwise.
+     */
     @JsonIgnore
     public Optional<VideoFailureReason> getReason() {
         if (reason == null) {
@@ -126,14 +151,20 @@ public final class VideoGeneration {
         return reason;
     }
 
+    /**
+     * @return When the provider was asked, in UTC (ISO 8601), once <code>running</code>; null while <code>queued</code>.
+     */
     @JsonIgnore
-    public Optional<String> getStartedAt() {
+    public Optional<OffsetDateTime> getStartedAt() {
         if (startedAt == null) {
             return Optional.empty();
         }
         return startedAt;
     }
 
+    /**
+     * @return Where the video stands.
+     */
     @JsonProperty("status")
     public VideoGenerationStatus getStatus() {
         return status;
@@ -147,7 +178,7 @@ public final class VideoGeneration {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("finishedAt")
-    private Optional<String> _getFinishedAt() {
+    private Optional<OffsetDateTime> _getFinishedAt() {
         return finishedAt;
     }
 
@@ -171,7 +202,7 @@ public final class VideoGeneration {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("startedAt")
-    private Optional<String> _getStartedAt() {
+    private Optional<OffsetDateTime> _getStartedAt() {
         return startedAt;
     }
 
@@ -224,20 +255,32 @@ public final class VideoGeneration {
     }
 
     public interface AspectStage {
+        /**
+         * <p>The video's shape, as asked.</p>
+         */
         CreatedAtStage aspect(@NotNull ImageAspect aspect);
 
         Builder from(VideoGeneration other);
     }
 
     public interface CreatedAtStage {
-        IdStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the video was asked for, in UTC (ISO 8601).</p>
+         */
+        IdStage createdAt(@NotNull OffsetDateTime createdAt);
     }
 
     public interface IdStage {
+        /**
+         * <p>The video job's id.</p>
+         */
         StatusStage id(@NotNull String id);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Where the video stands.</p>
+         */
         _FinalStage status(@NotNull VideoGenerationStatus status);
     }
 
@@ -248,54 +291,72 @@ public final class VideoGeneration {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The length asked for, in seconds, or null when the provider picks.</p>
+         */
         _FinalStage durationSeconds(Optional<Integer> durationSeconds);
 
         _FinalStage durationSeconds(Integer durationSeconds);
 
         _FinalStage durationSeconds(Nullable<Integer> durationSeconds);
 
-        _FinalStage finishedAt(Optional<String> finishedAt);
+        /**
+         * <p>When it ended, in UTC (ISO 8601), once <code>succeeded</code> or <code>failed</code>; null before.</p>
+         */
+        _FinalStage finishedAt(Optional<OffsetDateTime> finishedAt);
 
-        _FinalStage finishedAt(String finishedAt);
+        _FinalStage finishedAt(OffsetDateTime finishedAt);
 
-        _FinalStage finishedAt(Nullable<String> finishedAt);
+        _FinalStage finishedAt(Nullable<OffsetDateTime> finishedAt);
 
+        /**
+         * <p>The id of the image of the media library it started from, or null.</p>
+         */
         _FinalStage imageMediaId(Optional<String> imageMediaId);
 
         _FinalStage imageMediaId(String imageMediaId);
 
         _FinalStage imageMediaId(Nullable<String> imageMediaId);
 
+        /**
+         * <p>The id of the video in the media library, once <code>succeeded</code>; null before, and when it failed.</p>
+         */
         _FinalStage mediaId(Optional<String> mediaId);
 
         _FinalStage mediaId(String mediaId);
 
         _FinalStage mediaId(Nullable<String> mediaId);
 
+        /**
+         * <p>Why it failed, once <code>failed</code>; null otherwise.</p>
+         */
         _FinalStage reason(Optional<VideoFailureReason> reason);
 
         _FinalStage reason(VideoFailureReason reason);
 
         _FinalStage reason(Nullable<VideoFailureReason> reason);
 
-        _FinalStage startedAt(Optional<String> startedAt);
+        /**
+         * <p>When the provider was asked, in UTC (ISO 8601), once <code>running</code>; null while <code>queued</code>.</p>
+         */
+        _FinalStage startedAt(Optional<OffsetDateTime> startedAt);
 
-        _FinalStage startedAt(String startedAt);
+        _FinalStage startedAt(OffsetDateTime startedAt);
 
-        _FinalStage startedAt(Nullable<String> startedAt);
+        _FinalStage startedAt(Nullable<OffsetDateTime> startedAt);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements AspectStage, CreatedAtStage, IdStage, StatusStage, _FinalStage {
         private ImageAspect aspect;
 
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String id;
 
         private VideoGenerationStatus status;
 
-        private Optional<String> startedAt = Optional.empty();
+        private Optional<OffsetDateTime> startedAt = Optional.empty();
 
         private Optional<VideoFailureReason> reason = Optional.empty();
 
@@ -303,7 +364,7 @@ public final class VideoGeneration {
 
         private Optional<String> imageMediaId = Optional.empty();
 
-        private Optional<String> finishedAt = Optional.empty();
+        private Optional<OffsetDateTime> finishedAt = Optional.empty();
 
         private Optional<Integer> durationSeconds = Optional.empty();
 
@@ -326,6 +387,10 @@ public final class VideoGeneration {
             return this;
         }
 
+        /**
+         * <p>The video's shape, as asked.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("aspect")
         public CreatedAtStage aspect(@NotNull ImageAspect aspect) {
@@ -333,13 +398,21 @@ public final class VideoGeneration {
             return this;
         }
 
+        /**
+         * <p>When the video was asked for, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public IdStage createdAt(@NotNull String createdAt) {
+        public IdStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The video job's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public StatusStage id(@NotNull String id) {
@@ -347,6 +420,10 @@ public final class VideoGeneration {
             return this;
         }
 
+        /**
+         * <p>Where the video stands.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public _FinalStage status(@NotNull VideoGenerationStatus status) {
@@ -354,8 +431,12 @@ public final class VideoGeneration {
             return this;
         }
 
+        /**
+         * <p>When the provider was asked, in UTC (ISO 8601), once <code>running</code>; null while <code>queued</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage startedAt(Nullable<String> startedAt) {
+        public _FinalStage startedAt(Nullable<OffsetDateTime> startedAt) {
             if (startedAt.isNull()) {
                 this.startedAt = null;
             } else if (startedAt.isEmpty()) {
@@ -366,19 +447,30 @@ public final class VideoGeneration {
             return this;
         }
 
+        /**
+         * <p>When the provider was asked, in UTC (ISO 8601), once <code>running</code>; null while <code>queued</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage startedAt(String startedAt) {
+        public _FinalStage startedAt(OffsetDateTime startedAt) {
             this.startedAt = Optional.ofNullable(startedAt);
             return this;
         }
 
+        /**
+         * <p>When the provider was asked, in UTC (ISO 8601), once <code>running</code>; null while <code>queued</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "startedAt", nulls = Nulls.SKIP)
-        public _FinalStage startedAt(Optional<String> startedAt) {
+        public _FinalStage startedAt(Optional<OffsetDateTime> startedAt) {
             this.startedAt = startedAt;
             return this;
         }
 
+        /**
+         * <p>Why it failed, once <code>failed</code>; null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reason(Nullable<VideoFailureReason> reason) {
             if (reason.isNull()) {
@@ -391,12 +483,19 @@ public final class VideoGeneration {
             return this;
         }
 
+        /**
+         * <p>Why it failed, once <code>failed</code>; null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reason(VideoFailureReason reason) {
             this.reason = Optional.ofNullable(reason);
             return this;
         }
 
+        /**
+         * <p>Why it failed, once <code>failed</code>; null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "reason", nulls = Nulls.SKIP)
         public _FinalStage reason(Optional<VideoFailureReason> reason) {
@@ -404,6 +503,10 @@ public final class VideoGeneration {
             return this;
         }
 
+        /**
+         * <p>The id of the video in the media library, once <code>succeeded</code>; null before, and when it failed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage mediaId(Nullable<String> mediaId) {
             if (mediaId.isNull()) {
@@ -416,12 +519,19 @@ public final class VideoGeneration {
             return this;
         }
 
+        /**
+         * <p>The id of the video in the media library, once <code>succeeded</code>; null before, and when it failed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage mediaId(String mediaId) {
             this.mediaId = Optional.ofNullable(mediaId);
             return this;
         }
 
+        /**
+         * <p>The id of the video in the media library, once <code>succeeded</code>; null before, and when it failed.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "mediaId", nulls = Nulls.SKIP)
         public _FinalStage mediaId(Optional<String> mediaId) {
@@ -429,6 +539,10 @@ public final class VideoGeneration {
             return this;
         }
 
+        /**
+         * <p>The id of the image of the media library it started from, or null.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage imageMediaId(Nullable<String> imageMediaId) {
             if (imageMediaId.isNull()) {
@@ -441,12 +555,19 @@ public final class VideoGeneration {
             return this;
         }
 
+        /**
+         * <p>The id of the image of the media library it started from, or null.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage imageMediaId(String imageMediaId) {
             this.imageMediaId = Optional.ofNullable(imageMediaId);
             return this;
         }
 
+        /**
+         * <p>The id of the image of the media library it started from, or null.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "imageMediaId", nulls = Nulls.SKIP)
         public _FinalStage imageMediaId(Optional<String> imageMediaId) {
@@ -454,8 +575,12 @@ public final class VideoGeneration {
             return this;
         }
 
+        /**
+         * <p>When it ended, in UTC (ISO 8601), once <code>succeeded</code> or <code>failed</code>; null before.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage finishedAt(Nullable<String> finishedAt) {
+        public _FinalStage finishedAt(Nullable<OffsetDateTime> finishedAt) {
             if (finishedAt.isNull()) {
                 this.finishedAt = null;
             } else if (finishedAt.isEmpty()) {
@@ -466,19 +591,30 @@ public final class VideoGeneration {
             return this;
         }
 
+        /**
+         * <p>When it ended, in UTC (ISO 8601), once <code>succeeded</code> or <code>failed</code>; null before.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage finishedAt(String finishedAt) {
+        public _FinalStage finishedAt(OffsetDateTime finishedAt) {
             this.finishedAt = Optional.ofNullable(finishedAt);
             return this;
         }
 
+        /**
+         * <p>When it ended, in UTC (ISO 8601), once <code>succeeded</code> or <code>failed</code>; null before.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "finishedAt", nulls = Nulls.SKIP)
-        public _FinalStage finishedAt(Optional<String> finishedAt) {
+        public _FinalStage finishedAt(Optional<OffsetDateTime> finishedAt) {
             this.finishedAt = finishedAt;
             return this;
         }
 
+        /**
+         * <p>The length asked for, in seconds, or null when the provider picks.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage durationSeconds(Nullable<Integer> durationSeconds) {
             if (durationSeconds.isNull()) {
@@ -491,12 +627,19 @@ public final class VideoGeneration {
             return this;
         }
 
+        /**
+         * <p>The length asked for, in seconds, or null when the provider picks.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage durationSeconds(Integer durationSeconds) {
             this.durationSeconds = Optional.ofNullable(durationSeconds);
             return this;
         }
 
+        /**
+         * <p>The length asked for, in seconds, or null when the provider picks.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "durationSeconds", nulls = Nulls.SKIP)
         public _FinalStage durationSeconds(Optional<Integer> durationSeconds) {

@@ -15,14 +15,36 @@ class ThreadsOptions(UniversalBaseModel):
     """
 
     link_attachment: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="linkAttachment"), pydantic.Field(alias="linkAttachment")
+        typing.Optional[str],
+        FieldMetadata(alias="linkAttachment"),
+        pydantic.Field(
+            alias="linkAttachment",
+            description="The https address Threads previews under a post of text alone, 2048 characters at most. Refused on a post with media.",
+        ),
     ] = None
+    """
+    The https address Threads previews under a post of text alone, 2048 characters at most. Refused on a post with media.
+    """
+
     reply_control: typing_extensions.Annotated[
-        typing.Optional[ThreadsReplyControl], FieldMetadata(alias="replyControl"), pydantic.Field(alias="replyControl")
+        typing.Optional[ThreadsReplyControl],
+        FieldMetadata(alias="replyControl"),
+        pydantic.Field(alias="replyControl", description="Who may reply to the post. `everyone` when left out."),
     ] = None
+    """
+    Who may reply to the post. `everyone` when left out.
+    """
+
     topic_tag: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="topicTag"), pydantic.Field(alias="topicTag")
+        typing.Optional[str],
+        FieldMetadata(alias="topicTag"),
+        pydantic.Field(
+            alias="topicTag", description='The post\'s one topic: 50 characters at most, without "." or "&".'
+        ),
     ] = None
+    """
+    The post's one topic: 50 characters at most, without "." or "&".
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A plan a workspace can be on, and what it allows.
+/// </summary>
 [Serializable]
 public record PlanOffer : IJsonOnDeserialized
 {
@@ -11,12 +14,21 @@ public record PlanOffer : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// What the plan allows the billing account.
+    /// </summary>
     [JsonPropertyName("allowances")]
     public required PlanAllowances Allowances { get; set; }
 
+    /// <summary>
+    /// The plan.
+    /// </summary>
     [JsonPropertyName("plan")]
     public required Plan Plan { get; set; }
 
+    /// <summary>
+    /// The plan's prices. Null for `free` and `payAsYouGo`, which the rate card prices.
+    /// </summary>
     [JsonPropertyName("price")]
     public PlanPrice? Price { get; set; }
 

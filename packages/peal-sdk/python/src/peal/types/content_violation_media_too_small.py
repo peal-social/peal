@@ -10,12 +10,45 @@ from .platform import Platform
 
 
 class ContentViolationMediaTooSmall(UniversalBaseModel):
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
-    part: typing.Optional[int] = None
-    platform: Platform
-    media_id: typing_extensions.Annotated[str, FieldMetadata(alias="mediaId"), pydantic.Field(alias="mediaId")]
-    byte_size: typing_extensions.Annotated[int, FieldMetadata(alias="byteSize"), pydantic.Field(alias="byteSize")]
-    minimum: int
+    channel_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="channelId"),
+        pydantic.Field(alias="channelId", description="The id of the channel it is about."),
+    ]
+    """
+    The id of the channel it is about.
+    """
+
+    part: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+    """
+
+    platform: Platform = pydantic.Field()
+    """
+    The channel's platform.
+    """
+
+    media_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="mediaId"),
+        pydantic.Field(alias="mediaId", description="The id of the image or video it is about."),
+    ]
+    """
+    The id of the image or video it is about.
+    """
+
+    byte_size: typing_extensions.Annotated[
+        int, FieldMetadata(alias="byteSize"), pydantic.Field(alias="byteSize", description="The file's size, in bytes.")
+    ]
+    """
+    The file's size, in bytes.
+    """
+
+    minimum: int = pydantic.Field()
+    """
+    The smallest the platform takes, in bytes.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -9,17 +9,55 @@ from ..core.serialization import FieldMetadata
 
 
 class PlanAllowances(UniversalBaseModel):
+    """
+    What a plan allows a workspace, limit by limit.
+    """
+
     assistant_requests: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="assistantRequests"), pydantic.Field(alias="assistantRequests")
+        typing.Optional[int],
+        FieldMetadata(alias="assistantRequests"),
+        pydantic.Field(
+            alias="assistantRequests",
+            description="How many requests the writing assistant takes a day (UTC). Null for no limit.",
+        ),
     ] = None
-    channels: typing.Optional[int] = None
+    """
+    How many requests the writing assistant takes a day (UTC). Null for no limit.
+    """
+
+    channels: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    How many channels may be connected. Null for no limit.
+    """
+
     media_storage: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="mediaStorage"), pydantic.Field(alias="mediaStorage")
+        typing.Optional[int],
+        FieldMetadata(alias="mediaStorage"),
+        pydantic.Field(
+            alias="mediaStorage",
+            description="How many bytes of media may be stored, uploads in progress included. Null for no limit.",
+        ),
     ] = None
-    members: typing.Optional[int] = None
+    """
+    How many bytes of media may be stored, uploads in progress included. Null for no limit.
+    """
+
+    members: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    How many members the workspace may have, pending invitations counted when inviting. Null for no limit.
+    """
+
     scheduled_posts: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="scheduledPosts"), pydantic.Field(alias="scheduledPosts")
+        typing.Optional[int],
+        FieldMetadata(alias="scheduledPosts"),
+        pydantic.Field(
+            alias="scheduledPosts",
+            description="How many posts may go out in a calendar month (UTC). Null for no limit.",
+        ),
     ] = None
+    """
+    How many posts may go out in a calendar month (UTC). Null for no limit.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

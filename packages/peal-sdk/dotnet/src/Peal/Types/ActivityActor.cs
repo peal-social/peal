@@ -8,6 +8,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// Who asked: a member (`user`), or a key (`apiKey`). A connect link stands for whoever held the link's address, who is never named.
+/// </summary>
 [JsonConverter(typeof(ActivityActor.JsonConverter))]
 [Serializable]
 public record ActivityActor

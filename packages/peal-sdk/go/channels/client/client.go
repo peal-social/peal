@@ -124,10 +124,10 @@ func (c *Client) Platforms(
 // Example:
 //
 //	request := &peal.ConnectSite{
-//	    Address: "address",
-//	    ApplicationPassword: "applicationPassword",
+//	    Address: "https://blog.example.com",
+//	    ApplicationPassword: "synthetic-app-password",
 //	    Platform: peal.SitePlatformWordpress,
-//	    UserName: "userName",
+//	    UserName: "editor",
 //	}
 //	_, err := client.Channels.ConnectSite(
 //	    context.TODO(),
@@ -154,8 +154,11 @@ func (c *Client) ConnectSite(
 // Example:
 //
 //	request := &peal.ConnectSiteWithKey{
-//	    APIKey: "apiKey",
-//	    Platform: peal.KeySitePlatformDevto,
+//	    APIKey: "synthetic-hashnode-token",
+//	    Platform: peal.KeySitePlatformHashnode,
+//	    Publication: peal.String(
+//	        "blog.example.com",
+//	    ),
 //	}
 //	_, err := client.Channels.ConnectSiteWithKey(
 //	    context.TODO(),
@@ -239,7 +242,10 @@ func (c *Client) StartSiteSignIn(
 //
 //	request := &peal.SiteSignInCallback{
 //	    Platform: peal.OAuthSitePlatformWordpressCom,
-//	    State: "state",
+//	    Code: peal.String(
+//	        "code_synthetic_2d8f",
+//	    ),
+//	    State: "st_synthetic_6a1c",
 //	}
 //	_, err := client.Channels.CompleteSiteSignIn(
 //	    context.TODO(),
@@ -267,6 +273,9 @@ func (c *Client) CompleteSiteSignIn(
 //
 //	request := &peal.ConnectChannel{
 //	    Platform: peal.PlatformX,
+//	    Instance: peal.String(
+//	        "mastodon.example",
+//	    ),
 //	}
 //	_, err := client.Channels.Connect(
 //	    context.TODO(),
@@ -294,7 +303,10 @@ func (c *Client) Connect(
 //
 //	request := &peal.ConnectCallback{
 //	    Platform: peal.PlatformX,
-//	    State: "state",
+//	    Code: peal.String(
+//	        "code_synthetic_7c1e",
+//	    ),
+//	    State: "st_synthetic_4f2a",
 //	}
 //	_, err := client.Channels.CompleteConnect(
 //	    context.TODO(),
@@ -323,9 +335,9 @@ func (c *Client) CompleteConnect(
 //	request := &peal.ChooseAccounts{
 //	    Platform: peal.PlatformX,
 //	    AccountIDs: []string{
-//	        "accountIds",
+//	        "100200300400500",
 //	    },
-//	    Selection: "selection",
+//	    Selection: "sel_synthetic_9b3d",
 //	}
 //	_, err := client.Channels.ChooseAccounts(
 //	    context.TODO(),

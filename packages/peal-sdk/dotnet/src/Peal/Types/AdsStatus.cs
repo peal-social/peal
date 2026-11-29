@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// What this server offers of ads, and on which networks.
+/// </summary>
 [Serializable]
 public record AdsStatus : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record AdsStatus : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// What the server offers of ads.
+    /// </summary>
     [JsonPropertyName("mode")]
     public required AdsMode Mode { get; set; }
 
+    /// <summary>
+    /// The ad networks the server reaches.
+    /// </summary>
     [JsonPropertyName("networks")]
     public IEnumerable<AdNetwork> Networks { get; set; } = new List<AdNetwork>();
 

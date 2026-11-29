@@ -10,11 +10,31 @@ from .channel_options import ChannelOptions
 
 
 class ChannelSetDetails(UniversalBaseModel):
+    """
+    A channel set's name, channels and options, as a member writes them.
+    """
+
     channel_ids: typing_extensions.Annotated[
-        typing.List[str], FieldMetadata(alias="channelIds"), pydantic.Field(alias="channelIds")
+        typing.List[str],
+        FieldMetadata(alias="channelIds"),
+        pydantic.Field(
+            alias="channelIds",
+            description="The ids of the set's channels, in order, 1 to 50, each once, as `channels.list` answers them. Each must be connected now.",
+        ),
     ]
-    name: str
-    options: typing.Optional[typing.List[ChannelOptions]] = None
+    """
+    The ids of the set's channels, in order, 1 to 50, each once, as `channels.list` answers them. Each must be connected now.
+    """
+
+    name: str = pydantic.Field()
+    """
+    The set's name: 60 characters at most, on one line, with no spaces at either end. No other set of the workspace may have it, whatever its case.
+    """
+
+    options: typing.Optional[typing.List[ChannelOptions]] = pydantic.Field(default=None)
+    """
+    The options posts made with the set take on some of its channels, once per channel. Unfinished options are kept, and checked when a post that takes them is scheduled. Left out, none.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

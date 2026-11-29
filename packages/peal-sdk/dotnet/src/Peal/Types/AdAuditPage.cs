@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A page of the ads audit trail.
+/// </summary>
 [Serializable]
 public record AdAuditPage : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record AdAuditPage : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The page's entries, newest first, 100 at most.
+    /// </summary>
     [JsonPropertyName("entries")]
     public IEnumerable<AdAuditEntry> Entries { get; set; } = new List<AdAuditEntry>();
 
+    /// <summary>
+    /// Pass it as `cursor` for the next page; null on the last one.
+    /// </summary>
     [JsonPropertyName("nextCursor")]
     public string? NextCursor { get; set; }
 

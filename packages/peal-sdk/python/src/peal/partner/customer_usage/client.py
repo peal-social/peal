@@ -39,12 +39,16 @@ class CustomerUsageClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         from_ : typing.Optional[CalendarDay]
+            The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         to : typing.Optional[CalendarDay]
+            The last day of the period, in UTC. The period holds 92 days at most, both ends included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -52,17 +56,26 @@ class CustomerUsageClient:
         Returns
         -------
         PartnerUsageReport
-            PartnerUsageReport
+            What a partner account used across the workspaces it holds, day by day (UTC), and per workspace. Counts only: nothing here is priced or limits anything.
 
         Examples
         --------
+        import datetime
+
         from peal import Peal
 
         client = Peal(
             workspace="YOUR_WORKSPACE",
             token="YOUR_TOKEN",
         )
-        client.partner.customer_usage.get()
+        client.partner.customer_usage.get(
+            from_=datetime.date.fromisoformat(
+                "2026-11-29",
+            ),
+            to=datetime.date.fromisoformat(
+                "2026-11-29",
+            ),
+        )
         """
         _response = self._raw_client.get(
             before=before, from_=from_, limit=limit, to=to, request_options=request_options
@@ -100,12 +113,16 @@ class AsyncCustomerUsageClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         from_ : typing.Optional[CalendarDay]
+            The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         to : typing.Optional[CalendarDay]
+            The last day of the period, in UTC. The period holds 92 days at most, both ends included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -113,11 +130,12 @@ class AsyncCustomerUsageClient:
         Returns
         -------
         PartnerUsageReport
-            PartnerUsageReport
+            What a partner account used across the workspaces it holds, day by day (UTC), and per workspace. Counts only: nothing here is priced or limits anything.
 
         Examples
         --------
         import asyncio
+        import datetime
 
         from peal import AsyncPeal
 
@@ -128,7 +146,14 @@ class AsyncCustomerUsageClient:
 
 
         async def main() -> None:
-            await client.partner.customer_usage.get()
+            await client.partner.customer_usage.get(
+                from_=datetime.date.fromisoformat(
+                    "2026-11-29",
+                ),
+                to=datetime.date.fromisoformat(
+                    "2026-11-29",
+                ),
+            )
 
 
         asyncio.run(main())

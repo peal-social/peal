@@ -47,11 +47,17 @@ public final class Transcript {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether the transcript is now the file's description: it was asked for, and short enough for one.
+     */
     @JsonProperty("descriptionSaved")
     public boolean getDescriptionSaved() {
         return descriptionSaved;
     }
 
+    /**
+     * @return How long the audio lasts, in seconds, or null when the provider does not say.
+     */
     @JsonIgnore
     public Optional<TranscriptDurationSeconds> getDurationSeconds() {
         if (durationSeconds == null) {
@@ -60,6 +66,9 @@ public final class Transcript {
         return durationSeconds;
     }
 
+    /**
+     * @return The language spoken, as the provider names it, or null when it does not say.
+     */
     @JsonIgnore
     public Optional<String> getLanguage() {
         if (language == null) {
@@ -68,6 +77,9 @@ public final class Transcript {
         return language;
     }
 
+    /**
+     * @return What is said in the file, as the provider wrote it.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -118,12 +130,18 @@ public final class Transcript {
     }
 
     public interface DescriptionSavedStage {
+        /**
+         * <p>Whether the transcript is now the file's description: it was asked for, and short enough for one.</p>
+         */
         TextStage descriptionSaved(boolean descriptionSaved);
 
         Builder from(Transcript other);
     }
 
     public interface TextStage {
+        /**
+         * <p>What is said in the file, as the provider wrote it.</p>
+         */
         _FinalStage text(@NotNull String text);
     }
 
@@ -134,12 +152,18 @@ public final class Transcript {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>How long the audio lasts, in seconds, or null when the provider does not say.</p>
+         */
         _FinalStage durationSeconds(Optional<TranscriptDurationSeconds> durationSeconds);
 
         _FinalStage durationSeconds(TranscriptDurationSeconds durationSeconds);
 
         _FinalStage durationSeconds(Nullable<TranscriptDurationSeconds> durationSeconds);
 
+        /**
+         * <p>The language spoken, as the provider names it, or null when it does not say.</p>
+         */
         _FinalStage language(Optional<String> language);
 
         _FinalStage language(String language);
@@ -170,6 +194,10 @@ public final class Transcript {
             return this;
         }
 
+        /**
+         * <p>Whether the transcript is now the file's description: it was asked for, and short enough for one.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("descriptionSaved")
         public TextStage descriptionSaved(boolean descriptionSaved) {
@@ -177,6 +205,10 @@ public final class Transcript {
             return this;
         }
 
+        /**
+         * <p>What is said in the file, as the provider wrote it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -184,6 +216,10 @@ public final class Transcript {
             return this;
         }
 
+        /**
+         * <p>The language spoken, as the provider names it, or null when it does not say.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage language(Nullable<String> language) {
             if (language.isNull()) {
@@ -196,12 +232,19 @@ public final class Transcript {
             return this;
         }
 
+        /**
+         * <p>The language spoken, as the provider names it, or null when it does not say.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage language(String language) {
             this.language = Optional.ofNullable(language);
             return this;
         }
 
+        /**
+         * <p>The language spoken, as the provider names it, or null when it does not say.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "language", nulls = Nulls.SKIP)
         public _FinalStage language(Optional<String> language) {
@@ -209,6 +252,10 @@ public final class Transcript {
             return this;
         }
 
+        /**
+         * <p>How long the audio lasts, in seconds, or null when the provider does not say.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage durationSeconds(Nullable<TranscriptDurationSeconds> durationSeconds) {
             if (durationSeconds.isNull()) {
@@ -221,12 +268,19 @@ public final class Transcript {
             return this;
         }
 
+        /**
+         * <p>How long the audio lasts, in seconds, or null when the provider does not say.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage durationSeconds(TranscriptDurationSeconds durationSeconds) {
             this.durationSeconds = Optional.ofNullable(durationSeconds);
             return this;
         }
 
+        /**
+         * <p>How long the audio lasts, in seconds, or null when the provider does not say.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "durationSeconds", nulls = Nulls.SKIP)
         public _FinalStage durationSeconds(Optional<TranscriptDurationSeconds> durationSeconds) {

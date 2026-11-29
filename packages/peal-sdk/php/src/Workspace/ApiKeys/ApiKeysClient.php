@@ -111,9 +111,12 @@ class ApiKeysClient
      * ```php
      * $client->workspace->apiKeys->create(
      *     new NewApiKey([
-     *         'name' => 'name',
+     *         'expiresInDays' => 90,
+     *         'name' => 'Order desk sync',
      *         'permissions' => [
-     *             Permission::ActivityRead->value,
+     *             Permission::PostRead->value,
+     *             Permission::PostCreate->value,
+     *             Permission::PostSchedule->value,
      *         ],
      *     ]),
      * );
@@ -176,7 +179,7 @@ class ApiKeysClient
      * );
      * ```
      *
-     * @param string $apiKeyId
+     * @param string $apiKeyId The key's id, as `workspace.apiKeys.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

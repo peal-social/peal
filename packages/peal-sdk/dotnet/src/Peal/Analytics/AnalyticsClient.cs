@@ -991,9 +991,9 @@ public partial class AnalyticsClient : IAnalyticsClient
     /// await client.Analytics.SummaryAsync(
     ///     new SummaryAnalyticsRequest
     ///     {
-    ///         From = "from",
+    ///         From = new DateOnly(2026, 11, 29),
     ///         TimeZone = "timeZone",
-    ///         To = "to",
+    ///         To = new DateOnly(2026, 11, 29),
     ///     }
     /// );
     /// </code></example>
@@ -1012,7 +1012,14 @@ public partial class AnalyticsClient : IAnalyticsClient
     /// Answers a workspace's analytics over a range in one call: the totals of the posts published in it and of those published in the range before, of the same length, so a client shows the trend; followers at the end of each and their change; the same by channel and by platform; each day's gains, followers and account views; and the `topPosts` (5 unless said, 25 at most) with the most engagement. The range is `days` (7, 30 or 90: that many days ending today in `timeZone`), or `from` and `to`, both included and at most 366 days; `timeZone` is an IANA zone such as Europe/Paris. Followers are kept from the day a channel is connected, read once a day; a number a platform does not give is null, never zero. Needs analytics:read.
     /// </summary>
     /// <example><code>
-    /// await client.Analytics.DashboardAsync(new DashboardAnalyticsRequest { TimeZone = "timeZone" });
+    /// await client.Analytics.DashboardAsync(
+    ///     new DashboardAnalyticsRequest
+    ///     {
+    ///         From = new DateOnly(2026, 11, 29),
+    ///         TimeZone = "timeZone",
+    ///         To = new DateOnly(2026, 11, 29),
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<AnalyticsDashboard> DashboardAsync(
         DashboardAnalyticsRequest request,
@@ -1030,7 +1037,13 @@ public partial class AnalyticsClient : IAnalyticsClient
     /// </summary>
     /// <example><code>
     /// await client.Analytics.ChannelAsync(
-    ///     new ChannelAnalyticsRequest { ChannelId = "channelId", TimeZone = "timeZone" }
+    ///     new ChannelAnalyticsRequest
+    ///     {
+    ///         ChannelId = "channelId",
+    ///         From = new DateOnly(2026, 11, 29),
+    ///         TimeZone = "timeZone",
+    ///         To = new DateOnly(2026, 11, 29),
+    ///     }
     /// );
     /// </code></example>
     public WithRawResponseTask<ChannelSeries> ChannelAsync(

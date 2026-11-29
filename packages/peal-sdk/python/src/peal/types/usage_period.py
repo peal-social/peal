@@ -10,8 +10,21 @@ from .calendar_day import CalendarDay
 
 
 class UsagePeriod(UniversalBaseModel):
-    from_: typing_extensions.Annotated[CalendarDay, FieldMetadata(alias="from"), pydantic.Field(alias="from")]
-    to: CalendarDay
+    """
+    The days a report covers, both included.
+    """
+
+    from_: typing_extensions.Annotated[
+        CalendarDay, FieldMetadata(alias="from"), pydantic.Field(alias="from", description="The first day, in UTC.")
+    ]
+    """
+    The first day, in UTC.
+    """
+
+    to: CalendarDay = pydantic.Field()
+    """
+    The last day, in UTC.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

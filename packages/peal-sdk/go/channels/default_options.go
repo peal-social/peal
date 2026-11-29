@@ -14,6 +14,7 @@ var (
 )
 
 type ClearDefaultOptionsRequest struct {
+	// The channel's id, as `channels.list` answers it.
 	ChannelID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -41,6 +42,7 @@ var (
 )
 
 type GetDefaultOptionsRequest struct {
+	// The channel's id, as `channels.list` answers it.
 	ChannelID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -69,8 +71,10 @@ var (
 )
 
 type NewChannelDefaults struct {
-	ChannelID string                   `json:"-" url:"-"`
-	Options   *pealsdkgo.TargetOptions `json:"options" url:"-"`
+	// The channel's id, as `channels.list` answers it.
+	ChannelID string `json:"-" url:"-"`
+	// The options to keep, of the channel's own platform. They may be unfinished, as a draft's may be.
+	Options *pealsdkgo.TargetOptions `json:"options" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`

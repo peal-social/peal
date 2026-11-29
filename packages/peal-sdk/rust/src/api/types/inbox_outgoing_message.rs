@@ -1,27 +1,40 @@
 pub use crate::prelude::*;
 
+/// A private message sent from Peal to a conversation, as the channel's account.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct InboxOutgoingMessage {
+    /// The user id of the member who wrote it. Null for an API key, and once their account is closed.
     #[serde(rename = "authorId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub author_id: Option<String>,
+    /// The id of the conversation it went to.
     #[serde(rename = "conversationId")]
     #[serde(default)]
     pub conversation_id: String,
+    /// When the message was written, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// The message's id.
     #[serde(default)]
     pub id: String,
+    /// The message's id on the platform. Null until it went out, and when a member confirmed it by hand.
     #[serde(rename = "platformMessageId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platform_message_id: Option<String>,
+    /// Why it failed or is unconfirmed. Null otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<InboxOutgoingMessageReason>,
+    /// When it was sent, failed or left unconfirmed, in UTC (ISO 8601). Null while it is on its way.
     #[serde(rename = "settledAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub settled_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub settled_at: Option<DateTime<FixedOffset>>,
+    /// Where the message stands.
     pub status: InboxOutgoingMessageStatus,
+    /// What went out, mentions included.
     #[serde(default)]
     pub text: String,
 }
@@ -37,11 +50,11 @@ impl InboxOutgoingMessage {
 pub struct InboxOutgoingMessageBuilder {
     author_id: Option<String>,
     conversation_id: Option<String>,
-    created_at: Option<String>,
+    created_at: Option<DateTime<FixedOffset>>,
     id: Option<String>,
     platform_message_id: Option<String>,
     reason: Option<InboxOutgoingMessageReason>,
-    settled_at: Option<String>,
+    settled_at: Option<DateTime<FixedOffset>>,
     status: Option<InboxOutgoingMessageStatus>,
     text: Option<String>,
 }
@@ -57,8 +70,8 @@ impl InboxOutgoingMessageBuilder {
         self
     }
 
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 
@@ -77,8 +90,8 @@ impl InboxOutgoingMessageBuilder {
         self
     }
 
-    pub fn settled_at(mut self, value: impl Into<String>) -> Self {
-        self.settled_at = Some(value.into());
+    pub fn settled_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.settled_at = Some(value);
         self
     }
 

@@ -1,7 +1,9 @@
 pub use crate::prelude::*;
 
+/// Where to send the browser to sign in to the platform. The platform sends it back to the web app's callback page, which completes the connection.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct Authorization {
+    /// The platform's sign-in page, where the browser goes next. The platform sends it back to the web app's callback page.
     #[serde(rename = "authorizationUrl")]
     #[serde(default)]
     pub authorization_url: String,

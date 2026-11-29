@@ -2,18 +2,17 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * The workspace makes no voice-over (`speech`) or no transcript
- * (`transcription`): it chose no provider and model for it (`notSet`),
- * or the key of the one it chose can no longer be read (`keyUnreadable`)
- * and must be typed again.
- */
 export class AudioUnavailable extends Schema.TaggedError<AudioUnavailable>()(
   "AudioUnavailable",
   {
     ...errorEnvelope,
-    capability: Schema.Literals(["speech", "transcription"]),
-    reason: Schema.Literals(["notSet", "keyUnreadable"]),
+    capability: Schema.Literals(["speech", "transcription"]).annotateKey({
+      description: "`speech` for voice-overs, `transcription` for transcripts.",
+    }),
+    reason: Schema.Literals(["notSet", "keyUnreadable"]).annotateKey({
+      description:
+        "`notSet`: no provider and model are chosen for `capability`. `keyUnreadable`: the chosen provider's key can no longer be read; connect the provider again with its key.",
+    }),
   },
   {
     description:

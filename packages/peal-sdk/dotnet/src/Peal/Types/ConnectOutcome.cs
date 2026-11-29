@@ -8,6 +8,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// How completing a connection ended: the account became a channel (`connected`), or the sign-in reached several accounts (`choose`), among which the member picks before `expiresAt` with `channels.chooseAccounts`.
+/// </summary>
 [JsonConverter(typeof(ConnectOutcome.JsonConverter))]
 [Serializable]
 public record ConnectOutcome

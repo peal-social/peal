@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// A member's role in a workspace, from most to least trusted: `owner`, `admin`, `editor`, `contributor`, `viewer`.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Role {

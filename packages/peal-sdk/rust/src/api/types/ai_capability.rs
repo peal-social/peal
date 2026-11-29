@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What a workspace asks of its AI providers, one provider and model each. `text`: the writing assistant's and the agent's language model. `image`: the images it makes. `video`: the videos it makes. `speech`: the voice-overs it makes. `transcription`: the transcripts of its audio and videos. `composition`: the slide videos composed from its own files, by a service that renders what it is given and takes no model. New uses join the end of the list; a client leaves alone a use it does not know.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AiCapability {

@@ -3,11 +3,15 @@
 /**
  * @example
  *     {
- *         name: "name"
+ *         externalId: "cust_4821",
+ *         name: "Harbour Coffee"
  *     }
  */
 export interface NewCustomerWorkspace {
+    /** Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours. */
     "idempotency-key"?: string;
+    /** The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. None when left out. */
     externalId?: string;
+    /** The workspace's name, from 1 to 120 characters. */
     name: string;
 }

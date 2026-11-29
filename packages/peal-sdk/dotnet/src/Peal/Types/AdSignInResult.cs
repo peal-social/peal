@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A sign-in to an ad network, completed, and the ad accounts it reaches.
+/// </summary>
 [Serializable]
 public record AdSignInResult : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record AdSignInResult : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The ad accounts the sign-in reaches. None is connected yet.
+    /// </summary>
     [JsonPropertyName("accounts")]
     public IEnumerable<ReachableAdAccount> Accounts { get; set; } = new List<ReachableAdAccount>();
 
+    /// <summary>
+    /// The sign-in.
+    /// </summary>
     [JsonPropertyName("connection")]
     public required AdConnection Connection { get; set; }
 

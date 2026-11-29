@@ -12,16 +12,50 @@ from .audio_unavailable_encoded_tag import AudioUnavailableEncodedTag
 
 
 class AudioUnavailableEncoded(UniversalBaseModel):
+    """
+    The workspace makes no voice-over (`capability` `speech`) or no transcript (`transcription`): no provider and model are chosen for it (`notSet`: `PUT .../assistant/models/{capability}`), or the chosen provider's key can no longer be read (`keyUnreadable`: connect the provider again with its key). Nothing was asked or counted.
+    """
+
     tag: typing_extensions.Annotated[
-        AudioUnavailableEncodedTag, FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
+        AudioUnavailableEncodedTag,
+        FieldMetadata(alias="_tag"),
+        pydantic.Field(alias="_tag", description="The kind of object, always `AudioUnavailable`."),
     ]
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The kind of object, always `AudioUnavailable`.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    capability: AudioUnavailableEncodedCapability
-    reason: AudioUnavailableEncodedReason
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    capability: AudioUnavailableEncodedCapability = pydantic.Field()
+    """
+    `speech` for voice-overs, `transcription` for transcripts.
+    """
+
+    reason: AudioUnavailableEncodedReason = pydantic.Field()
+    """
+    `notSet`: no provider and model are chosen for `capability`. `keyUnreadable`: the chosen provider's key can no longer be read; connect the provider again with its key.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

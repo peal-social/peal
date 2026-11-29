@@ -3,43 +3,45 @@
 namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
+use DateTime;
 use Peal\Core\Json\JsonProperty;
+use Peal\Core\Types\Date;
 use Peal\Core\Types\ArrayType;
 
 class CredentialApiKey extends JsonSerializableType
 {
     /**
-     * @var ?string $expiresAt
+     * @var ?DateTime $expiresAt When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.
      */
-    #[JsonProperty('expiresAt')]
-    public ?string $expiresAt;
+    #[JsonProperty('expiresAt'), Date(Date::TYPE_DATETIME)]
+    public ?DateTime $expiresAt;
 
     /**
-     * @var string $id
+     * @var string $id The key's id.
      */
     #[JsonProperty('id')]
     public string $id;
 
     /**
-     * @var string $name
+     * @var string $name The key's name.
      */
     #[JsonProperty('name')]
     public string $name;
 
     /**
-     * @var array<value-of<Permission>> $permissions
+     * @var array<value-of<Permission>> $permissions What the key may do in its workspace.
      */
     #[JsonProperty('permissions'), ArrayType(['string'])]
     public array $permissions;
 
     /**
-     * @var ?string $start
+     * @var ?string $start The key's first characters, to tell keys apart. Null when none were kept.
      */
     #[JsonProperty('start')]
     public ?string $start;
 
     /**
-     * @var CredentialWorkspace $workspace
+     * @var CredentialWorkspace $workspace The workspace the key belongs to.
      */
     #[JsonProperty('workspace')]
     public CredentialWorkspace $workspace;
@@ -50,7 +52,7 @@ class CredentialApiKey extends JsonSerializableType
      *   name: string,
      *   permissions: array<value-of<Permission>>,
      *   workspace: CredentialWorkspace,
-     *   expiresAt?: ?string,
+     *   expiresAt?: ?DateTime,
      *   start?: ?string,
      * } $values
      */

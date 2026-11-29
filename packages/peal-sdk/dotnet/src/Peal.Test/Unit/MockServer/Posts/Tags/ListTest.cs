@@ -15,13 +15,13 @@ public class ListTest : BaseMockServerTest
             [
               {
                 "colour": "gray",
-                "createdAt": "createdAt",
+                "createdAt": "2024-01-15T09:30:00.000Z",
                 "id": "id",
                 "name": "name"
               },
               {
                 "colour": "gray",
-                "createdAt": "createdAt",
+                "createdAt": "2024-01-15T09:30:00.000Z",
                 "id": "id",
                 "name": "name"
               }
@@ -49,10 +49,10 @@ public class ListTest : BaseMockServerTest
         const string mockResponse = """
             [
               {
-                "colour": "gray",
-                "createdAt": "createdAt",
-                "id": "id",
-                "name": "name"
+                "colour": "teal",
+                "createdAt": "2026-11-02T09:15:00.000Z",
+                "id": "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03",
+                "name": "Product launch"
               }
             ]
             """;

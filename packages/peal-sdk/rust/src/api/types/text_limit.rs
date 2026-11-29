@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A limit on a post's text: at most `maximum`, counted in `unit`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct TextLimit {
+    /// The most the text may hold, counted in `unit`.
     #[serde(default)]
     pub maximum: i64,
+    /// What `maximum` counts.
     pub unit: TextUnit,
 }
 

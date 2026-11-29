@@ -8,9 +8,20 @@ from .post import Post
 
 
 class BulkPostResultCreated(UniversalBaseModel):
-    index: int
-    post: Post
-    replayed: bool
+    index: int = pydantic.Field()
+    """
+    The post's place in the request, from 0.
+    """
+
+    post: Post = pydantic.Field()
+    """
+    The post made.
+    """
+
+    replayed: bool = pydantic.Field()
+    """
+    True when its idempotency key answered a post an earlier request made, as that post now stands.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

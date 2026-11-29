@@ -7,8 +7,19 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class PlanPrice(UniversalBaseModel):
-    month: int
-    year: int
+    """
+    A paid plan's prices, in cents of `Billing.currency`, excluding VAT.
+    """
+
+    month: int = pydantic.Field()
+    """
+    The price of a month.
+    """
+
+    year: int = pydantic.Field()
+    """
+    The price of a year.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

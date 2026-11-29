@@ -7,8 +7,19 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class BreakingChange(UniversalBaseModel):
-    change: str
-    reason: str
+    """
+    A change that could break a client, which the versioning policy allows only when decided on.
+    """
+
+    change: str = pydantic.Field()
+    """
+    What changed.
+    """
+
+    reason: str = pydantic.Field()
+    """
+    Why it changed, and what clients do about it.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

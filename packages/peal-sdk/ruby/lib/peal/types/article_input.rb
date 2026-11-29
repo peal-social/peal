@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What an article says, and how it lands on the site.
     class ArticleInput < Internal::Types::Model
       field :body, -> { Peal::Types::ArticleBody }, optional: false, nullable: false
 

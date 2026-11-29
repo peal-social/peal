@@ -1,7 +1,9 @@
 pub use crate::prelude::*;
 
+/// A sign-in to an ad network, started: the network's page where the member allows Peal.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AdSignIn {
+    /// The network's page to send the member's browser to.
     #[serde(rename = "authorizationUrl")]
     #[serde(default)]
     pub authorization_url: String,

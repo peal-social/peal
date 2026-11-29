@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Whether a comment rule answers on a platform, on this server, before any channel's own standing. `available`: it does. `noApi` and `notAllowed`: the platform has no comments Peal reads, or its rules forbid an app to answer by itself. `unsupported`: this server does not read the platform's comments.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PlatformCommentRuleReply {

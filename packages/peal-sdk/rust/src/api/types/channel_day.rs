@@ -1,25 +1,36 @@
 pub use crate::prelude::*;
 
+/// One day of a channel: its account as Peal read it that UTC day (followers, the accounts it follows, its posts), the views and reach its platform counted for the day, and what the channel's posts published in the range gained.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ChannelDay {
+    /// The day: a UTC day, written under the range's calendar day of the same name.
     #[serde(default)]
     pub date: CalendarDay,
+    /// The account's followers, as read that day; null where the platform gives none, or on a day Peal read nothing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub followers: Option<i64>,
+    /// How many accounts the account follows, as read that day; null where the platform gives none, or on a day Peal read nothing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub following: Option<i64>,
+    /// The likes the range's posts gained that day; negative when more were taken back.
     #[serde(default)]
     pub likes: i64,
+    /// The account's posts, as read that day; null where the platform gives none, or on a day Peal read nothing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub posts: Option<i64>,
+    /// The quotes the range's posts gained that day; negative when more were taken back.
     #[serde(default)]
     pub quotes: i64,
+    /// The reach the platform counted for the day; null where the platform gives none, or on a day Peal read nothing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reach: Option<i64>,
+    /// The replies the range's posts gained that day; negative when more were taken back.
     #[serde(default)]
     pub replies: i64,
+    /// The reposts the range's posts gained that day; negative when more were taken back.
     #[serde(default)]
     pub reposts: i64,
+    /// The views the platform counted for the day; null where the platform gives none, or on a day Peal read nothing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub views: Option<i64>,
 }

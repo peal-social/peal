@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace already has a channel set of this name, whatever its case. Nothing was changed.
     class ChannelSetNameTakenEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::ChannelSetNameTakenEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

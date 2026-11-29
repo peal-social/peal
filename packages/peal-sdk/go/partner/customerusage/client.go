@@ -39,7 +39,18 @@ func NewClient(options *core.RequestOptions) *Client {
 //
 // Example:
 //
-//	request := &partner.GetCustomerUsageRequest{}
+//	request := &partner.GetCustomerUsageRequest{
+//	    From: peal.Time(
+//	        peal.MustParseDate(
+//	            "2026-11-29",
+//	        ),
+//	    ),
+//	    To: peal.Time(
+//	        peal.MustParseDate(
+//	            "2026-11-29",
+//	        ),
+//	    ),
+//	}
 //	_, err := client.Partner.CustomerUsage.Get(
 //	    context.TODO(),
 //	    request,

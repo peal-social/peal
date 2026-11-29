@@ -4,6 +4,9 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A workspace's analytics over a range of days, in one answer: the range and the one before it, the totals and
+    # followers of each with what changed, the same by channel and by platform, each day, and the posts people did the
+    # most with.
     class AnalyticsDashboard < Internal::Types::Model
       field :followers, -> { Peal::Types::FollowerChange }, optional: false, nullable: false
 

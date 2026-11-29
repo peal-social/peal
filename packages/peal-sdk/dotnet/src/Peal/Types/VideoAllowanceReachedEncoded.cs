@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// The workspace asked for `dailyLimit` videos today, the most a day allows, whatever each ended with; ask again from `resetsAt`. Nothing was asked.
+/// </summary>
 [Serializable]
 public record VideoAllowanceReachedEncoded : IJsonOnDeserialized
 {
@@ -11,20 +14,35 @@ public record VideoAllowanceReachedEncoded : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    /// </summary>
     [JsonPropertyName("code")]
     public string? Code { get; set; }
 
+    /// <summary>
+    /// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    /// </summary>
     [JsonPropertyName("message")]
     public string? Message { get; set; }
 
+    /// <summary>
+    /// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    /// </summary>
     [JsonPropertyName("requestId")]
     public string? RequestId { get; set; }
 
+    /// <summary>
+    /// How many videos a workspace may ask for each day.
+    /// </summary>
     [JsonPropertyName("dailyLimit")]
     public required int DailyLimit { get; set; }
 
+    /// <summary>
+    /// When the day's count starts again, at midnight UTC (ISO 8601).
+    /// </summary>
     [JsonPropertyName("resetsAt")]
-    public required string ResetsAt { get; set; }
+    public required DateTime ResetsAt { get; set; }
 
     [JsonIgnore]
     public ReadOnlyAdditionalProperties AdditionalProperties { get; private set; } = new();

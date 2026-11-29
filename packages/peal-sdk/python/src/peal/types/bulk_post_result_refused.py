@@ -8,8 +8,15 @@ from .post_refusal import PostRefusal
 
 
 class BulkPostResultRefused(UniversalBaseModel):
-    index: int
-    refusal: PostRefusal
+    index: int = pydantic.Field()
+    """
+    The post's place in the request, from 0.
+    """
+
+    refusal: PostRefusal = pydantic.Field()
+    """
+    What `posts.create` would have answered for it alone.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

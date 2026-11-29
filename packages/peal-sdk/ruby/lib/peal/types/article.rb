@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # An article of the workspace: a post for one of its websites, with a title, a body, an excerpt, tags, categories
+    # and a cover.
     class Article < Internal::Types::Model
       field :author_id, -> { String }, optional: false, nullable: true, api_name: "authorId"
 

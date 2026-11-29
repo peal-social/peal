@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class AccountStandingUnread extends JsonSerializableType
 {
     /**
-     * @var value-of<AccountUnreadReason> $reason
+     * @var value-of<AccountUnreadReason> $reason Why the platform could not be asked.
      */
     #[JsonProperty('reason')]
     public string $reason;

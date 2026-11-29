@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** The workspace has not connected the provider the request names. */
 export class AiProviderNotConnected extends Schema.TaggedError<AiProviderNotConnected>()(
   "AiProviderNotConnected",
   { ...errorEnvelope },

@@ -6,6 +6,9 @@ namespace Peal.Automations;
 [Serializable]
 public record GetRecyclingRequest
 {
+    /// <summary>
+    /// The recycling rule's id, as `automations.recycling.list` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string RuleId { get; set; }
 

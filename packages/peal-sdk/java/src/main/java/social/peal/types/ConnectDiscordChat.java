@@ -34,11 +34,17 @@ public final class ConnectDiscordChat {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel to reconnect, as <code>channels.list</code> answers it. The webhook must post in that channel's Discord channel. Left out, a new chat is connected, or the one the webhook posts in is reconnected.
+     */
     @JsonProperty("channelId")
     public Optional<String> getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The webhook's address, <code>https://discord.com/api/webhooks/&lt;id&gt;/&lt;token&gt;</code>, 512 characters at most. Peal keeps it encrypted and never shows it again.
+     */
     @JsonProperty("webhookUrl")
     public String getWebhookUrl() {
         return webhookUrl;
@@ -74,6 +80,9 @@ public final class ConnectDiscordChat {
     }
 
     public interface WebhookUrlStage {
+        /**
+         * <p>The webhook's address, <code>https://discord.com/api/webhooks/&lt;id&gt;/&lt;token&gt;</code>, 512 characters at most. Peal keeps it encrypted and never shows it again.</p>
+         */
         _FinalStage webhookUrl(@NotNull String webhookUrl);
 
         Builder from(ConnectDiscordChat other);
@@ -86,6 +95,9 @@ public final class ConnectDiscordChat {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The id of the channel to reconnect, as <code>channels.list</code> answers it. The webhook must post in that channel's Discord channel. Left out, a new chat is connected, or the one the webhook posts in is reconnected.</p>
+         */
         _FinalStage channelId(Optional<String> channelId);
 
         _FinalStage channelId(String channelId);
@@ -108,6 +120,10 @@ public final class ConnectDiscordChat {
             return this;
         }
 
+        /**
+         * <p>The webhook's address, <code>https://discord.com/api/webhooks/&lt;id&gt;/&lt;token&gt;</code>, 512 characters at most. Peal keeps it encrypted and never shows it again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("webhookUrl")
         public _FinalStage webhookUrl(@NotNull String webhookUrl) {
@@ -115,12 +131,19 @@ public final class ConnectDiscordChat {
             return this;
         }
 
+        /**
+         * <p>The id of the channel to reconnect, as <code>channels.list</code> answers it. The webhook must post in that channel's Discord channel. Left out, a new chat is connected, or the one the webhook posts in is reconnected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelId(String channelId) {
             this.channelId = Optional.ofNullable(channelId);
             return this;
         }
 
+        /**
+         * <p>The id of the channel to reconnect, as <code>channels.list</code> answers it. The webhook must post in that channel's Discord channel. Left out, a new chat is connected, or the one the webhook posts in is reconnected.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelId", nulls = Nulls.SKIP)
         public _FinalStage channelId(Optional<String> channelId) {

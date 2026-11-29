@@ -1,14 +1,19 @@
 pub use crate::prelude::*;
 
+/// The posts and articles that show a media, by what deleting it would do to them.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct MediaUsage {
+    /// The ids of the drafts that show it, which lose it when it is deleted.
     #[serde(default)]
     pub drafts: Vec<String>,
+    /// The ids of the posts scheduled or publishing that show it, which keep it from being deleted.
     #[serde(default)]
     pub scheduled: Vec<String>,
+    /// The ids of the articles not yet on their site nor on their way (drafts, failed ones and those to check) that show it, which lose it when it is deleted.
     #[serde(rename = "draftArticles")]
     #[serde(default)]
     pub draft_articles: Vec<String>,
+    /// The ids of the articles scheduled or publishing that show it, which keep it from being deleted.
     #[serde(rename = "scheduledArticles")]
     #[serde(default)]
     pub scheduled_articles: Vec<String>,

@@ -1,12 +1,16 @@
 pub use crate::prelude::*;
 
+/// Another account in a conversation, as its platform shows it: its id there, its handle and the name it shows. Peal keeps nothing more of it.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct InboxParticipant {
+    /// The name the account shows. Null when it shows none.
     #[serde(rename = "displayName")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
+    /// The account's handle on the platform.
     #[serde(default)]
     pub handle: String,
+    /// The account's id on the platform.
     #[serde(rename = "platformId")]
     #[serde(default)]
     pub platform_id: String,

@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A page of drafts, newest first.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct DraftPage {
+    /// The drafts of the page, newest first.
     #[serde(default)]
     pub items: Vec<Post>,
+    /// The cursor of the next page, to send as `cursor`. Null on the last page.
     #[serde(rename = "nextCursor")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,

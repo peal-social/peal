@@ -9,7 +9,14 @@ from ..core.serialization import FieldMetadata
 
 
 class ContentViolationOverrideWithoutChannel(UniversalBaseModel):
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
+    channel_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="channelId"),
+        pydantic.Field(alias="channelId", description="The id of the channel, which the post is not for."),
+    ]
+    """
+    The id of the channel, which the post is not for.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

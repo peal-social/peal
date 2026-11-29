@@ -7,5 +7,6 @@
  *     }
  */
 export interface GetSlideshowsRequest {
+    /** The job's id, as `media.slideshows.list` answers it. */
     slideshowId: string;
 }

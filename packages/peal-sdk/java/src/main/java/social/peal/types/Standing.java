@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -27,7 +28,7 @@ import social.peal.core.ObjectMappers;
 public final class Standing {
     private final Optional<BillingAccount> account;
 
-    private final Optional<String> graceUntil;
+    private final Optional<OffsetDateTime> graceUntil;
 
     private final boolean mustReduce;
 
@@ -43,7 +44,7 @@ public final class Standing {
 
     private Standing(
             Optional<BillingAccount> account,
-            Optional<String> graceUntil,
+            Optional<OffsetDateTime> graceUntil,
             boolean mustReduce,
             List<Excess> over,
             Optional<Plan> plan,
@@ -60,29 +61,44 @@ public final class Standing {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The billing account the workspace is on, whose workspaces count their channels together, on a server that bills. Left out on one that does not, and by older servers.
+     */
     @JsonProperty("account")
     public Optional<BillingAccount> getAccount() {
         return account;
     }
 
+    /**
+     * @return Until when a workspace on the free tier that holds more accounts than it allows still schedules and publishes, in UTC (ISO 8601). It connects no more meanwhile, and must reduce or add a payment method by then; only the accounts it had connected before the grace started are graced. Null when no grace applies; older servers leave it out.
+     */
     @JsonIgnore
-    public Optional<String> getGraceUntil() {
+    public Optional<OffsetDateTime> getGraceUntil() {
         if (graceUntil == null) {
             return Optional.empty();
         }
         return graceUntil;
     }
 
+    /**
+     * @return Whether the workspace must come back within its plan before anything else: it holds more channels or members than the plan allows, and schedules and publishes nothing until it does. Media over the plan only refuses uploads.
+     */
     @JsonProperty("mustReduce")
     public boolean getMustReduce() {
         return mustReduce;
     }
 
+    /**
+     * @return What the workspace holds beyond its plan. Empty on a server that does not bill.
+     */
     @JsonProperty("over")
     public List<Excess> getOver() {
         return over;
     }
 
+    /**
+     * @return The workspace's plan. Null on a server that does not bill.
+     */
     @JsonIgnore
     public Optional<Plan> getPlan() {
         if (plan == null) {
@@ -91,6 +107,9 @@ public final class Standing {
         return plan;
     }
 
+    /**
+     * @return The plan that holds everything the workspace has, when it is over its own: <code>payAsYouGo</code>, with a payment method. Null within its plan, or when no plan holds that much.
+     */
     @JsonIgnore
     public Optional<PaidPlan> getPlanWithRoom() {
         if (planWithRoom == null) {
@@ -99,6 +118,9 @@ public final class Standing {
         return planWithRoom;
     }
 
+    /**
+     * @return The posts scheduled to go out this month (UTC). While <code>mustReduce</code>, each fails when due, with <code>planLimit</code> as its reason, and can be posted again once the workspace is within its plan.
+     */
     @JsonProperty("scheduledPosts")
     public int getScheduledPosts() {
         return scheduledPosts;
@@ -106,7 +128,7 @@ public final class Standing {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("graceUntil")
-    private Optional<String> _getGraceUntil() {
+    private Optional<OffsetDateTime> _getGraceUntil() {
         return graceUntil;
     }
 
@@ -165,12 +187,18 @@ public final class Standing {
     }
 
     public interface MustReduceStage {
+        /**
+         * <p>Whether the workspace must come back within its plan before anything else: it holds more channels or members than the plan allows, and schedules and publishes nothing until it does. Media over the plan only refuses uploads.</p>
+         */
         ScheduledPostsStage mustReduce(boolean mustReduce);
 
         Builder from(Standing other);
     }
 
     public interface ScheduledPostsStage {
+        /**
+         * <p>The posts scheduled to go out this month (UTC). While <code>mustReduce</code>, each fails when due, with <code>planLimit</code> as its reason, and can be posted again once the workspace is within its plan.</p>
+         */
         _FinalStage scheduledPosts(int scheduledPosts);
     }
 
@@ -181,28 +209,43 @@ public final class Standing {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The billing account the workspace is on, whose workspaces count their channels together, on a server that bills. Left out on one that does not, and by older servers.</p>
+         */
         _FinalStage account(Optional<BillingAccount> account);
 
         _FinalStage account(BillingAccount account);
 
-        _FinalStage graceUntil(Optional<String> graceUntil);
+        /**
+         * <p>Until when a workspace on the free tier that holds more accounts than it allows still schedules and publishes, in UTC (ISO 8601). It connects no more meanwhile, and must reduce or add a payment method by then; only the accounts it had connected before the grace started are graced. Null when no grace applies; older servers leave it out.</p>
+         */
+        _FinalStage graceUntil(Optional<OffsetDateTime> graceUntil);
 
-        _FinalStage graceUntil(String graceUntil);
+        _FinalStage graceUntil(OffsetDateTime graceUntil);
 
-        _FinalStage graceUntil(Nullable<String> graceUntil);
+        _FinalStage graceUntil(Nullable<OffsetDateTime> graceUntil);
 
+        /**
+         * <p>What the workspace holds beyond its plan. Empty on a server that does not bill.</p>
+         */
         _FinalStage over(List<Excess> over);
 
         _FinalStage addOver(Excess over);
 
         _FinalStage addAllOver(List<Excess> over);
 
+        /**
+         * <p>The workspace's plan. Null on a server that does not bill.</p>
+         */
         _FinalStage plan(Optional<Plan> plan);
 
         _FinalStage plan(Plan plan);
 
         _FinalStage plan(Nullable<Plan> plan);
 
+        /**
+         * <p>The plan that holds everything the workspace has, when it is over its own: <code>payAsYouGo</code>, with a payment method. Null within its plan, or when no plan holds that much.</p>
+         */
         _FinalStage planWithRoom(Optional<PaidPlan> planWithRoom);
 
         _FinalStage planWithRoom(PaidPlan planWithRoom);
@@ -222,7 +265,7 @@ public final class Standing {
 
         private List<Excess> over = new ArrayList<>();
 
-        private Optional<String> graceUntil = Optional.empty();
+        private Optional<OffsetDateTime> graceUntil = Optional.empty();
 
         private Optional<BillingAccount> account = Optional.empty();
 
@@ -242,6 +285,10 @@ public final class Standing {
             return this;
         }
 
+        /**
+         * <p>Whether the workspace must come back within its plan before anything else: it holds more channels or members than the plan allows, and schedules and publishes nothing until it does. Media over the plan only refuses uploads.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("mustReduce")
         public ScheduledPostsStage mustReduce(boolean mustReduce) {
@@ -249,6 +296,10 @@ public final class Standing {
             return this;
         }
 
+        /**
+         * <p>The posts scheduled to go out this month (UTC). While <code>mustReduce</code>, each fails when due, with <code>planLimit</code> as its reason, and can be posted again once the workspace is within its plan.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("scheduledPosts")
         public _FinalStage scheduledPosts(int scheduledPosts) {
@@ -256,6 +307,10 @@ public final class Standing {
             return this;
         }
 
+        /**
+         * <p>The plan that holds everything the workspace has, when it is over its own: <code>payAsYouGo</code>, with a payment method. Null within its plan, or when no plan holds that much.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage planWithRoom(Nullable<PaidPlan> planWithRoom) {
             if (planWithRoom.isNull()) {
@@ -268,12 +323,19 @@ public final class Standing {
             return this;
         }
 
+        /**
+         * <p>The plan that holds everything the workspace has, when it is over its own: <code>payAsYouGo</code>, with a payment method. Null within its plan, or when no plan holds that much.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage planWithRoom(PaidPlan planWithRoom) {
             this.planWithRoom = Optional.ofNullable(planWithRoom);
             return this;
         }
 
+        /**
+         * <p>The plan that holds everything the workspace has, when it is over its own: <code>payAsYouGo</code>, with a payment method. Null within its plan, or when no plan holds that much.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "planWithRoom", nulls = Nulls.SKIP)
         public _FinalStage planWithRoom(Optional<PaidPlan> planWithRoom) {
@@ -281,6 +343,10 @@ public final class Standing {
             return this;
         }
 
+        /**
+         * <p>The workspace's plan. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage plan(Nullable<Plan> plan) {
             if (plan.isNull()) {
@@ -293,12 +359,19 @@ public final class Standing {
             return this;
         }
 
+        /**
+         * <p>The workspace's plan. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage plan(Plan plan) {
             this.plan = Optional.ofNullable(plan);
             return this;
         }
 
+        /**
+         * <p>The workspace's plan. Null on a server that does not bill.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "plan", nulls = Nulls.SKIP)
         public _FinalStage plan(Optional<Plan> plan) {
@@ -306,6 +379,10 @@ public final class Standing {
             return this;
         }
 
+        /**
+         * <p>What the workspace holds beyond its plan. Empty on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllOver(List<Excess> over) {
             if (over != null) {
@@ -314,12 +391,19 @@ public final class Standing {
             return this;
         }
 
+        /**
+         * <p>What the workspace holds beyond its plan. Empty on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addOver(Excess over) {
             this.over.add(over);
             return this;
         }
 
+        /**
+         * <p>What the workspace holds beyond its plan. Empty on a server that does not bill.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "over", nulls = Nulls.SKIP)
         public _FinalStage over(List<Excess> over) {
@@ -330,8 +414,12 @@ public final class Standing {
             return this;
         }
 
+        /**
+         * <p>Until when a workspace on the free tier that holds more accounts than it allows still schedules and publishes, in UTC (ISO 8601). It connects no more meanwhile, and must reduce or add a payment method by then; only the accounts it had connected before the grace started are graced. Null when no grace applies; older servers leave it out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage graceUntil(Nullable<String> graceUntil) {
+        public _FinalStage graceUntil(Nullable<OffsetDateTime> graceUntil) {
             if (graceUntil.isNull()) {
                 this.graceUntil = null;
             } else if (graceUntil.isEmpty()) {
@@ -342,25 +430,39 @@ public final class Standing {
             return this;
         }
 
+        /**
+         * <p>Until when a workspace on the free tier that holds more accounts than it allows still schedules and publishes, in UTC (ISO 8601). It connects no more meanwhile, and must reduce or add a payment method by then; only the accounts it had connected before the grace started are graced. Null when no grace applies; older servers leave it out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage graceUntil(String graceUntil) {
+        public _FinalStage graceUntil(OffsetDateTime graceUntil) {
             this.graceUntil = Optional.ofNullable(graceUntil);
             return this;
         }
 
+        /**
+         * <p>Until when a workspace on the free tier that holds more accounts than it allows still schedules and publishes, in UTC (ISO 8601). It connects no more meanwhile, and must reduce or add a payment method by then; only the accounts it had connected before the grace started are graced. Null when no grace applies; older servers leave it out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "graceUntil", nulls = Nulls.SKIP)
-        public _FinalStage graceUntil(Optional<String> graceUntil) {
+        public _FinalStage graceUntil(Optional<OffsetDateTime> graceUntil) {
             this.graceUntil = graceUntil;
             return this;
         }
 
+        /**
+         * <p>The billing account the workspace is on, whose workspaces count their channels together, on a server that bills. Left out on one that does not, and by older servers.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage account(BillingAccount account) {
             this.account = Optional.ofNullable(account);
             return this;
         }
 
+        /**
+         * <p>The billing account the workspace is on, whose workspaces count their channels together, on a server that bills. Left out on one that does not, and by older servers.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "account", nulls = Nulls.SKIP)
         public _FinalStage account(Optional<BillingAccount> account) {

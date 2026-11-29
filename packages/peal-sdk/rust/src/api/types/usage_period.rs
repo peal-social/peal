@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// The days a report covers, both included.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct UsagePeriod {
+    /// The first day, in UTC.
     #[serde(default)]
     pub from: CalendarDay,
+    /// The last day, in UTC.
     #[serde(default)]
     pub to: CalendarDay,
 }

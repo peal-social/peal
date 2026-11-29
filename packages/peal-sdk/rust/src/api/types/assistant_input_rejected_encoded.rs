@@ -1,19 +1,26 @@
 pub use crate::prelude::*;
 
+/// The text is blank, or longer than the assistant takes (`maxLength`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct AssistantInputRejectedEncoded {
+    /// The kind of object, always `AssistantInputRejected`.
     #[serde(rename = "_tag")]
     pub tag: AssistantInputRejectedEncodedTag,
+    /// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
     #[serde(rename = "requestId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// The longest text the assistant takes, in UTF-16 code units.
     #[serde(rename = "maxLength")]
     #[serde(default)]
     pub max_length: i64,
+    /// `empty`: the text is blank. `tooLong`: it is longer than `maxLength`.
     pub reason: AssistantInputRejectedEncodedReason,
 }
 

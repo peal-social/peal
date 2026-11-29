@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A page of the ads audit trail.
+ */
 export interface AdAuditPage {
+    /** The page's entries, newest first, 100 at most. */
     entries: Peal.AdAuditEntry[];
+    /** Pass it as `cursor` for the next page; null on the last one. */
     nextCursor: string | null;
 }

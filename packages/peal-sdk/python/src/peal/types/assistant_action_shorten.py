@@ -8,8 +8,15 @@ from .platform import Platform
 
 
 class AssistantActionShorten(UniversalBaseModel):
-    media: typing.Optional[bool] = None
-    platform: Platform
+    media: typing.Optional[bool] = pydantic.Field(default=None)
+    """
+    Whether the post shows images or videos: the text is then held to the platform's limit for a caption, where it sets one (Telegram: 1,024 characters rather than 4,096). False when left out.
+    """
+
+    platform: Platform = pydantic.Field()
+    """
+    The platform whose limits the post must fit.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

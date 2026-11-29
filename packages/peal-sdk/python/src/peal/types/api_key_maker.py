@@ -7,8 +7,19 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class ApiKeyMaker(UniversalBaseModel):
-    id: str
-    name: str
+    """
+    The member who made an API key.
+    """
+
+    id: str = pydantic.Field()
+    """
+    The member's user id.
+    """
+
+    name: str = pydantic.Field()
+    """
+    The name the member goes by.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

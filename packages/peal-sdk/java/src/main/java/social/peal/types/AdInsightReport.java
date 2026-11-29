@@ -45,21 +45,33 @@ public final class AdInsightReport {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ad account the report is about.
+     */
     @JsonProperty("account")
     public AdAccount getAccount() {
         return account;
     }
 
+    /**
+     * @return The first day the report covers, on the account's calendar (its time zone).
+     */
     @JsonProperty("from")
     public String getFrom() {
         return from;
     }
 
+    /**
+     * @return The account's numbers, one row a day.
+     */
     @JsonProperty("rows")
     public List<AdInsightDay> getRows() {
         return rows;
     }
 
+    /**
+     * @return The last day the report covers, included, on the account's calendar.
+     */
     @JsonProperty("to")
     public String getTo() {
         return to;
@@ -98,16 +110,25 @@ public final class AdInsightReport {
     }
 
     public interface AccountStage {
+        /**
+         * <p>The ad account the report is about.</p>
+         */
         FromStage account(@NotNull AdAccount account);
 
         Builder from(AdInsightReport other);
     }
 
     public interface FromStage {
+        /**
+         * <p>The first day the report covers, on the account's calendar (its time zone).</p>
+         */
         ToStage from(@NotNull String from);
     }
 
     public interface ToStage {
+        /**
+         * <p>The last day the report covers, included, on the account's calendar.</p>
+         */
         _FinalStage to(@NotNull String to);
     }
 
@@ -118,6 +139,9 @@ public final class AdInsightReport {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The account's numbers, one row a day.</p>
+         */
         _FinalStage rows(List<AdInsightDay> rows);
 
         _FinalStage addRows(AdInsightDay rows);
@@ -148,6 +172,10 @@ public final class AdInsightReport {
             return this;
         }
 
+        /**
+         * <p>The ad account the report is about.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("account")
         public FromStage account(@NotNull AdAccount account) {
@@ -155,6 +183,10 @@ public final class AdInsightReport {
             return this;
         }
 
+        /**
+         * <p>The first day the report covers, on the account's calendar (its time zone).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("from")
         public ToStage from(@NotNull String from) {
@@ -162,6 +194,10 @@ public final class AdInsightReport {
             return this;
         }
 
+        /**
+         * <p>The last day the report covers, included, on the account's calendar.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("to")
         public _FinalStage to(@NotNull String to) {
@@ -169,6 +205,10 @@ public final class AdInsightReport {
             return this;
         }
 
+        /**
+         * <p>The account's numbers, one row a day.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllRows(List<AdInsightDay> rows) {
             if (rows != null) {
@@ -177,12 +217,19 @@ public final class AdInsightReport {
             return this;
         }
 
+        /**
+         * <p>The account's numbers, one row a day.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addRows(AdInsightDay rows) {
             this.rows.add(rows);
             return this;
         }
 
+        /**
+         * <p>The account's numbers, one row a day.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "rows", nulls = Nulls.SKIP)
         public _FinalStage rows(List<AdInsightDay> rows) {

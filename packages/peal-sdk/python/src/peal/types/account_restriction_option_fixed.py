@@ -7,8 +7,15 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class AccountRestrictionOptionFixed(UniversalBaseModel):
-    field: str
-    value: bool
+    field: str = pydantic.Field()
+    """
+    The yes-or-no option fixed.
+    """
+
+    value: bool = pydantic.Field()
+    """
+    The one value the option takes on this channel.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

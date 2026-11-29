@@ -4,8 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
-    # How a post goes out on a LinkedIn profile or company page. Scheduling needs none of them; a link (`linkUrl`) needs
-    # its `linkTitle`.
+    # How a post goes out on a LinkedIn profile or company page: its commentary is the post's text. Scheduling needs
+    # none of them; a link (`linkUrl`) needs its `linkTitle`.
     class LinkedInOptions < Internal::Types::Model
       field :disable_reshare, -> { Internal::Types::Boolean }, optional: true, nullable: false, api_name: "disableReshare"
 

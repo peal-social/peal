@@ -60,6 +60,7 @@ class CapabilitiesClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -67,7 +68,7 @@ class CapabilitiesClient:
         Returns
         -------
         ChannelCapabilities
-            ChannelCapabilities
+            What a post on one channel may hold: its platform's rules, and what its account narrows in them.
 
         Examples
         --------
@@ -146,6 +147,7 @@ class AsyncCapabilitiesClient:
         Parameters
         ----------
         channel_id : str
+            The channel's id, as `channels.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -153,7 +155,7 @@ class AsyncCapabilitiesClient:
         Returns
         -------
         ChannelCapabilities
-            ChannelCapabilities
+            What a post on one channel may hold: its platform's rules, and what its account narrows in them.
 
         Examples
         --------

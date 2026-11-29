@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// `notSet`: no service is chosen for slide videos. `keyUnreadable`: the chosen service's key can no longer be read; connect it again with its key.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CompositionUnavailableEncodedReason {

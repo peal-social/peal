@@ -9,12 +9,43 @@ from ..core.serialization import FieldMetadata
 
 
 class CompositionNeedsPaymentEncoded(UniversalBaseModel):
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    Slide videos need a payment method on the workspace's billing account: an owner or an admin adds one on the billing page (`billingUrl`). Peal bills nothing for them, as the workspace's own Shotstack account pays for each render. Nothing was asked or counted. A server that does not bill never answers it.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    billing_url: typing_extensions.Annotated[str, FieldMetadata(alias="billingUrl"), pydantic.Field(alias="billingUrl")]
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    billing_url: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="billingUrl"),
+        pydantic.Field(
+            alias="billingUrl",
+            description="The workspace's billing page in the web app, where an owner or an admin adds a payment method.",
+        ),
+    ]
+    """
+    The workspace's billing page in the web app, where an owner or an admin adds a payment method.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

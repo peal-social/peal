@@ -47,12 +47,16 @@ class RawFollowUpsClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            Where the page starts: the `nextCursor` of the page before. The first page when left out.
 
         limit : typing.Optional[str]
+            How many rules to answer, from 1 to 100. 50 when left out.
 
         post_id : typing.Optional[str]
+            Answers only the rules of this post.
 
         status : typing.Optional[FollowUpRuleStatus]
+            Where a follow-up rule is. `active`: it acts. `paused`: it sends nothing until it is set going again. `ended`: it acts no more, and `endedReason` says why.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -60,7 +64,7 @@ class RawFollowUpsClient:
         Returns
         -------
         HttpResponse[FollowUpRulePage]
-            FollowUpRulePage
+            A page of the workspace's follow-up rules, oldest first.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/automations/follow-ups",
@@ -163,14 +167,19 @@ class RawFollowUpsClient:
         Parameters
         ----------
         likes : int
+            How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.
 
         channel_id : typing.Optional[str]
+            The id of the channel whose posts, published from now on, it acts on. Give it or `postId`, not both.
 
         comment : typing.Optional[str]
+            The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. No comment when left out.
 
         post_id : typing.Optional[str]
+            The id of the post it acts on, on each of its channels that can carry it. Give it or `channelId`, not both.
 
         repost : typing.Optional[bool]
+            Whether it reposts the post. False when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -178,7 +187,7 @@ class RawFollowUpsClient:
         Returns
         -------
         HttpResponse[FollowUpRule]
-            FollowUpRule
+            A rule that follows the workspace's own posts up once they have enough likes: a comment under the post, a repost of it, or both, once each.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -399,6 +408,7 @@ class RawFollowUpsClient:
         Parameters
         ----------
         rule_id : str
+            The follow-up rule's id, as `automations.followUps.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -406,7 +416,7 @@ class RawFollowUpsClient:
         Returns
         -------
         HttpResponse[FollowUpRule]
-            FollowUpRule
+            A rule that follows the workspace's own posts up once they have enough likes: a comment under the post, a repost of it, or both, once each.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/automations/follow-ups/{encode_path_param(rule_id)}",
@@ -494,6 +504,7 @@ class RawFollowUpsClient:
         Parameters
         ----------
         rule_id : str
+            The follow-up rule's id, as `automations.followUps.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -590,14 +601,19 @@ class RawFollowUpsClient:
         Parameters
         ----------
         rule_id : str
+            The follow-up rule's id, as `automations.followUps.list` answers it.
 
         comment : typing.Optional[str]
+            The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. Null takes the comment away.
 
         likes : typing.Optional[int]
+            How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.
 
         paused : typing.Optional[bool]
+            True pauses the rule; false sets a paused rule going again.
 
         repost : typing.Optional[bool]
+            Whether it reposts the post.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -605,7 +621,7 @@ class RawFollowUpsClient:
         Returns
         -------
         HttpResponse[FollowUpRule]
-            FollowUpRule
+            A rule that follows the workspace's own posts up once they have enough likes: a comment under the post, a repost of it, or both, once each.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -730,6 +746,7 @@ class RawFollowUpsClient:
         Parameters
         ----------
         rule_id : str
+            The follow-up rule's id, as `automations.followUps.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -737,7 +754,7 @@ class RawFollowUpsClient:
         Returns
         -------
         HttpResponse[FollowUpRule]
-            FollowUpRule
+            A rule that follows the workspace's own posts up once they have enough likes: a comment under the post, a repost of it, or both, once each.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -852,12 +869,16 @@ class AsyncRawFollowUpsClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            Where the page starts: the `nextCursor` of the page before. The first page when left out.
 
         limit : typing.Optional[str]
+            How many rules to answer, from 1 to 100. 50 when left out.
 
         post_id : typing.Optional[str]
+            Answers only the rules of this post.
 
         status : typing.Optional[FollowUpRuleStatus]
+            Where a follow-up rule is. `active`: it acts. `paused`: it sends nothing until it is set going again. `ended`: it acts no more, and `endedReason` says why.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -865,7 +886,7 @@ class AsyncRawFollowUpsClient:
         Returns
         -------
         AsyncHttpResponse[FollowUpRulePage]
-            FollowUpRulePage
+            A page of the workspace's follow-up rules, oldest first.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/automations/follow-ups",
@@ -968,14 +989,19 @@ class AsyncRawFollowUpsClient:
         Parameters
         ----------
         likes : int
+            How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.
 
         channel_id : typing.Optional[str]
+            The id of the channel whose posts, published from now on, it acts on. Give it or `postId`, not both.
 
         comment : typing.Optional[str]
+            The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. No comment when left out.
 
         post_id : typing.Optional[str]
+            The id of the post it acts on, on each of its channels that can carry it. Give it or `channelId`, not both.
 
         repost : typing.Optional[bool]
+            Whether it reposts the post. False when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -983,7 +1009,7 @@ class AsyncRawFollowUpsClient:
         Returns
         -------
         AsyncHttpResponse[FollowUpRule]
-            FollowUpRule
+            A rule that follows the workspace's own posts up once they have enough likes: a comment under the post, a repost of it, or both, once each.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1204,6 +1230,7 @@ class AsyncRawFollowUpsClient:
         Parameters
         ----------
         rule_id : str
+            The follow-up rule's id, as `automations.followUps.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1211,7 +1238,7 @@ class AsyncRawFollowUpsClient:
         Returns
         -------
         AsyncHttpResponse[FollowUpRule]
-            FollowUpRule
+            A rule that follows the workspace's own posts up once they have enough likes: a comment under the post, a repost of it, or both, once each.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/automations/follow-ups/{encode_path_param(rule_id)}",
@@ -1301,6 +1328,7 @@ class AsyncRawFollowUpsClient:
         Parameters
         ----------
         rule_id : str
+            The follow-up rule's id, as `automations.followUps.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1397,14 +1425,19 @@ class AsyncRawFollowUpsClient:
         Parameters
         ----------
         rule_id : str
+            The follow-up rule's id, as `automations.followUps.list` answers it.
 
         comment : typing.Optional[str]
+            The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. Null takes the comment away.
 
         likes : typing.Optional[int]
+            How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.
 
         paused : typing.Optional[bool]
+            True pauses the rule; false sets a paused rule going again.
 
         repost : typing.Optional[bool]
+            Whether it reposts the post.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1412,7 +1445,7 @@ class AsyncRawFollowUpsClient:
         Returns
         -------
         AsyncHttpResponse[FollowUpRule]
-            FollowUpRule
+            A rule that follows the workspace's own posts up once they have enough likes: a comment under the post, a repost of it, or both, once each.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1537,6 +1570,7 @@ class AsyncRawFollowUpsClient:
         Parameters
         ----------
         rule_id : str
+            The follow-up rule's id, as `automations.followUps.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1544,7 +1578,7 @@ class AsyncRawFollowUpsClient:
         Returns
         -------
         AsyncHttpResponse[FollowUpRule]
-            FollowUpRule
+            A rule that follows the workspace's own posts up once they have enough likes: a comment under the post, a repost of it, or both, once each.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}

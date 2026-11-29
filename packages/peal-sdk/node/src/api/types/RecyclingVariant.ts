@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A text a recycling rule's post says in place of the source's: it replaces the first part's text and the texts by channel.
+ */
 export interface RecyclingVariant {
+    /** The post's texts by channel, in place of the source's. The media, the later parts and the options stay the source's. None when left out. */
     overrides?: Peal.TextOverride[] | undefined;
+    /** The text the post says in place of the source's first part. 65536 characters at most. */
     text: string;
 }

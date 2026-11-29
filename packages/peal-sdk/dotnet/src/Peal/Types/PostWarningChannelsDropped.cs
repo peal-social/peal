@@ -11,12 +11,21 @@ public record PostWarningChannelsDropped : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The ids of the channels left out, which are no longer connected.
+    /// </summary>
     [JsonPropertyName("channelIds")]
     public IEnumerable<string> ChannelIds { get; set; } = new List<string>();
 
+    /// <summary>
+    /// The id of the channel set they belong to.
+    /// </summary>
     [JsonPropertyName("channelSetId")]
     public required string ChannelSetId { get; set; }
 
+    /// <summary>
+    /// The channel set's name.
+    /// </summary>
     [JsonPropertyName("channelSetName")]
     public required string ChannelSetName { get; set; }
 

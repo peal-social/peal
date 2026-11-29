@@ -3,14 +3,19 @@ import { Schema } from "effect";
 import { errorEnvelope } from "./error-envelope.ts";
 import { ByteCountSchema } from "./int64.ts";
 
-/** The declared file is larger than Peal stores for its kind. */
 export class MediaTooLarge extends Schema.TaggedError<MediaTooLarge>()(
   "MediaTooLarge",
   {
     ...errorEnvelope,
-    byteSize: ByteCountSchema,
-    kind: Schema.Literals(["image", "video", "document", "audio"]),
-    maxByteSize: ByteCountSchema,
+    byteSize: ByteCountSchema.annotateKey({
+      description: "The size declared for the file, in bytes.",
+    }),
+    kind: Schema.Literals(["image", "video", "document", "audio"]).annotateKey({
+      description: "The kind of file, as its content type gives it.",
+    }),
+    maxByteSize: ByteCountSchema.annotateKey({
+      description: "The largest file Peal stores for this kind, in bytes.",
+    }),
   },
   {
     description:

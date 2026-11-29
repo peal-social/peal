@@ -10,14 +10,43 @@ from .reviewer_kind import ReviewerKind
 
 
 class Reviewer(UniversalBaseModel):
-    kind: ReviewerKind
+    """
+    Who commented on a post, or decided on its approval.
+    """
+
+    kind: ReviewerKind = pydantic.Field()
+    """
+    What kind of reviewer this is.
+    """
+
     link_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="linkId"), pydantic.Field(alias="linkId")
+        typing.Optional[str],
+        FieldMetadata(alias="linkId"),
+        pydantic.Field(
+            alias="linkId",
+            description="The id of the review link a visitor came through. Null for other reviewers, and to whoever reads through a review link.",
+        ),
     ] = None
-    name: typing.Optional[str] = None
+    """
+    The id of the review link a visitor came through. Null for other reviewers, and to whoever reads through a review link.
+    """
+
+    name: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    A member's name, or the name a visitor gave. Null for an API key, for a member who is gone, and for a visitor's name once Peal no longer keeps it (24 months).
+    """
+
     user_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="userId"), pydantic.Field(alias="userId")
+        typing.Optional[str],
+        FieldMetadata(alias="userId"),
+        pydantic.Field(
+            alias="userId",
+            description="The member's user id. Null for other reviewers, for a member who is gone, and to whoever reads through a review link.",
+        ),
     ] = None
+    """
+    The member's user id. Null for other reviewers, for a member who is gone, and to whoever reads through a review link.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

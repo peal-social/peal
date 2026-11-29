@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a reply to a review failed, or why its outcome is not known yet. Failed, and nothing of it is on the platform: `channelUnavailable`, `reconnectNeeded`, `rateLimited`, `platformUnavailable`, `reviewGone` (the review is no longer there), `refused` (the platform refused it: a location not verified, or a text it does not take), `notSent` (its outcome was unknown, and the next read found the location's reply is not it). Unconfirmed, until the next read of the location says: `noResponse`, `interrupted`, `adapterFailure`.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum InboxReviewReplyReason {

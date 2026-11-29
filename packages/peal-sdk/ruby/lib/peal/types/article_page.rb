@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A page of the workspace's articles, newest first.
     class ArticlePage < Internal::Types::Model
       field :items, -> { Internal::Types::Array[Peal::Types::Article] }, optional: false, nullable: false
 

@@ -38,7 +38,10 @@ export class CustomerUsageClient {
      * @throws {@link errors.PealTimeoutError}
      *
      * @example
-     *     await client.partner.customerUsage.get()
+     *     await client.partner.customerUsage.get({
+     *         from: "2026-11-29",
+     *         to: "2026-11-29"
+     *     })
      */
     public get(request: Peal.partner.GetCustomerUsageRequest = {}, requestOptions?: CustomerUsageClient.RequestOptions): core.HttpResponsePromise<Peal.PartnerUsageReport> {
         return core.HttpResponsePromise.fromPromise(this.__get(request, requestOptions));
@@ -48,9 +51,9 @@ export class CustomerUsageClient {
         const { before, "from": from_, limit, to } = request;
         const _queryParams: Record<string, unknown> = {
             before,
-            from: from_,
+            from: from_ != null ? from_ : undefined,
             limit,
-            to
+            to: to != null ? to : undefined
         };
         const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
         let _headers: core.Fetcher.Args["headers"] = mergeHeaders(_authRequest.headers, this._options?.headers, mergeOnlyDefinedHeaders({ "Peal-Version": requestOptions?.pealVersion ?? "2026-11-09", "Peal-Workspace": requestOptions?.workspace ?? this._options?.workspace }), requestOptions?.headers);

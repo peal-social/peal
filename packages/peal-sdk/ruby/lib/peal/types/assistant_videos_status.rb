@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # Whether the workspace makes videos, with the provider it chose and its own key (the server's operator offers
+    # none), and how many it may still ask for today.
     class AssistantVideosStatus < Internal::Types::Model
       field :available, -> { Internal::Types::Boolean }, optional: false, nullable: false
 

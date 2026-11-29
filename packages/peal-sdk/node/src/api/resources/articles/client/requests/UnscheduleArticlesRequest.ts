@@ -7,5 +7,6 @@
  *     }
  */
 export interface UnscheduleArticlesRequest {
+    /** The article's id, as `articles.list` answers it. */
     articleId: string;
 }

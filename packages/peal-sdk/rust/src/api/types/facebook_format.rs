@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What kind of post goes out on a Facebook Page: a `feed` post, a `story`, or a `reel`.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FacebookFormat {

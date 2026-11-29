@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * A delivery a call did not send again, and why.
+ */
 class WebhookRedeliverySkipped extends JsonSerializableType
 {
     /**
-     * @var string $deliveryId
+     * @var string $deliveryId The id of the delivery that was not sent again.
      */
     #[JsonProperty('deliveryId')]
     public string $deliveryId;
 
     /**
-     * @var value-of<WebhookRedeliverySkip> $reason
+     * @var value-of<WebhookRedeliverySkip> $reason Why it was not sent again.
      */
     #[JsonProperty('reason')]
     public string $reason;

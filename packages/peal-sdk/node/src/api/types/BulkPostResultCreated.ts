@@ -3,7 +3,10 @@
 import * as Peal from "../index.js";
 
 export interface BulkPostResultCreated {
+    /** The post's place in the request, from 0. */
     index: number;
+    /** The post made. */
     post: Peal.Post;
+    /** True when its idempotency key answered a post an earlier request made, as that post now stands. */
     replayed: boolean;
 }

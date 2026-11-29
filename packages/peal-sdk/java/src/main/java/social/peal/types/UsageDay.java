@@ -73,11 +73,17 @@ public final class UsageDay {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The images the writing assistant made with the server's model that day, counted on a server that bills (0 elsewhere). A workspace's own image provider is not counted.
+     */
     @JsonProperty("assistantImages")
     public int getAssistantImages() {
         return assistantImages;
     }
 
+    /**
+     * @return The requests sent to the writing assistant that day, as the daily snapshot copied them. Null for a day without a snapshot, today's included.
+     */
     @JsonIgnore
     public Optional<Integer> getAssistantRequests() {
         if (assistantRequests == null) {
@@ -86,6 +92,9 @@ public final class UsageDay {
         return assistantRequests;
     }
 
+    /**
+     * @return For the workspace that bills its billing account, on a server that bills per account: the accounts the day bills, the most connected at once that day across the account's workspaces (0 on the 31st, which is free). Null for any other workspace, and for a day not counted.
+     */
     @JsonIgnore
     public Optional<Integer> getBillableAccounts() {
         if (billableAccounts == null) {
@@ -94,11 +103,17 @@ public final class UsageDay {
         return billableAccounts;
     }
 
+    /**
+     * @return The day's posts, by platform.
+     */
     @JsonProperty("byPlatform")
     public List<PlatformPosts> getByPlatform() {
         return byPlatform;
     }
 
+    /**
+     * @return The channels the workspace itself had connected when the day's snapshot ran. Null for a day without a snapshot.
+     */
     @JsonIgnore
     public Optional<Integer> getChannels() {
         if (channels == null) {
@@ -107,11 +122,17 @@ public final class UsageDay {
         return channels;
     }
 
+    /**
+     * @return The day, in UTC.
+     */
     @JsonProperty("day")
     public String getDay() {
         return day;
     }
 
+    /**
+     * @return The bytes of media stored when the day's snapshot ran. Null for a day without a snapshot.
+     */
     @JsonIgnore
     public Optional<Long> getMediaStorage() {
         if (mediaStorage == null) {
@@ -120,6 +141,9 @@ public final class UsageDay {
         return mediaStorage;
     }
 
+    /**
+     * @return The workspace's members when the day's snapshot ran. Null for a day without a snapshot.
+     */
     @JsonIgnore
     public Optional<Integer> getMembers() {
         if (members == null) {
@@ -128,11 +152,17 @@ public final class UsageDay {
         return members;
     }
 
+    /**
+     * @return The inbox messages the workspace sent that day, comment replies included, counted on a server that bills (0 elsewhere). A message that never went out is not counted.
+     */
     @JsonProperty("outboundMessages")
     public int getOutboundMessages() {
         return outboundMessages;
     }
 
+    /**
+     * @return The posts that went out that day, one per channel. A thread is one.
+     */
     @JsonProperty("publishedPosts")
     public int getPublishedPosts() {
         return publishedPosts;
@@ -217,20 +247,32 @@ public final class UsageDay {
     }
 
     public interface AssistantImagesStage {
+        /**
+         * <p>The images the writing assistant made with the server's model that day, counted on a server that bills (0 elsewhere). A workspace's own image provider is not counted.</p>
+         */
         DayStage assistantImages(int assistantImages);
 
         Builder from(UsageDay other);
     }
 
     public interface DayStage {
+        /**
+         * <p>The day, in UTC.</p>
+         */
         OutboundMessagesStage day(@NotNull String day);
     }
 
     public interface OutboundMessagesStage {
+        /**
+         * <p>The inbox messages the workspace sent that day, comment replies included, counted on a server that bills (0 elsewhere). A message that never went out is not counted.</p>
+         */
         PublishedPostsStage outboundMessages(int outboundMessages);
     }
 
     public interface PublishedPostsStage {
+        /**
+         * <p>The posts that went out that day, one per channel. A thread is one.</p>
+         */
         _FinalStage publishedPosts(int publishedPosts);
     }
 
@@ -241,36 +283,54 @@ public final class UsageDay {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The requests sent to the writing assistant that day, as the daily snapshot copied them. Null for a day without a snapshot, today's included.</p>
+         */
         _FinalStage assistantRequests(Optional<Integer> assistantRequests);
 
         _FinalStage assistantRequests(Integer assistantRequests);
 
         _FinalStage assistantRequests(Nullable<Integer> assistantRequests);
 
+        /**
+         * <p>For the workspace that bills its billing account, on a server that bills per account: the accounts the day bills, the most connected at once that day across the account's workspaces (0 on the 31st, which is free). Null for any other workspace, and for a day not counted.</p>
+         */
         _FinalStage billableAccounts(Optional<Integer> billableAccounts);
 
         _FinalStage billableAccounts(Integer billableAccounts);
 
         _FinalStage billableAccounts(Nullable<Integer> billableAccounts);
 
+        /**
+         * <p>The day's posts, by platform.</p>
+         */
         _FinalStage byPlatform(List<PlatformPosts> byPlatform);
 
         _FinalStage addByPlatform(PlatformPosts byPlatform);
 
         _FinalStage addAllByPlatform(List<PlatformPosts> byPlatform);
 
+        /**
+         * <p>The channels the workspace itself had connected when the day's snapshot ran. Null for a day without a snapshot.</p>
+         */
         _FinalStage channels(Optional<Integer> channels);
 
         _FinalStage channels(Integer channels);
 
         _FinalStage channels(Nullable<Integer> channels);
 
+        /**
+         * <p>The bytes of media stored when the day's snapshot ran. Null for a day without a snapshot.</p>
+         */
         _FinalStage mediaStorage(Optional<Long> mediaStorage);
 
         _FinalStage mediaStorage(Long mediaStorage);
 
         _FinalStage mediaStorage(Nullable<Long> mediaStorage);
 
+        /**
+         * <p>The workspace's members when the day's snapshot ran. Null for a day without a snapshot.</p>
+         */
         _FinalStage members(Optional<Integer> members);
 
         _FinalStage members(Integer members);
@@ -320,6 +380,10 @@ public final class UsageDay {
             return this;
         }
 
+        /**
+         * <p>The images the writing assistant made with the server's model that day, counted on a server that bills (0 elsewhere). A workspace's own image provider is not counted.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("assistantImages")
         public DayStage assistantImages(int assistantImages) {
@@ -327,6 +391,10 @@ public final class UsageDay {
             return this;
         }
 
+        /**
+         * <p>The day, in UTC.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("day")
         public OutboundMessagesStage day(@NotNull String day) {
@@ -334,6 +402,10 @@ public final class UsageDay {
             return this;
         }
 
+        /**
+         * <p>The inbox messages the workspace sent that day, comment replies included, counted on a server that bills (0 elsewhere). A message that never went out is not counted.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("outboundMessages")
         public PublishedPostsStage outboundMessages(int outboundMessages) {
@@ -341,6 +413,10 @@ public final class UsageDay {
             return this;
         }
 
+        /**
+         * <p>The posts that went out that day, one per channel. A thread is one.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("publishedPosts")
         public _FinalStage publishedPosts(int publishedPosts) {
@@ -348,6 +424,10 @@ public final class UsageDay {
             return this;
         }
 
+        /**
+         * <p>The workspace's members when the day's snapshot ran. Null for a day without a snapshot.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage members(Nullable<Integer> members) {
             if (members.isNull()) {
@@ -360,12 +440,19 @@ public final class UsageDay {
             return this;
         }
 
+        /**
+         * <p>The workspace's members when the day's snapshot ran. Null for a day without a snapshot.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage members(Integer members) {
             this.members = Optional.ofNullable(members);
             return this;
         }
 
+        /**
+         * <p>The workspace's members when the day's snapshot ran. Null for a day without a snapshot.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "members", nulls = Nulls.SKIP)
         public _FinalStage members(Optional<Integer> members) {
@@ -373,6 +460,10 @@ public final class UsageDay {
             return this;
         }
 
+        /**
+         * <p>The bytes of media stored when the day's snapshot ran. Null for a day without a snapshot.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage mediaStorage(Nullable<Long> mediaStorage) {
             if (mediaStorage.isNull()) {
@@ -385,12 +476,19 @@ public final class UsageDay {
             return this;
         }
 
+        /**
+         * <p>The bytes of media stored when the day's snapshot ran. Null for a day without a snapshot.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage mediaStorage(Long mediaStorage) {
             this.mediaStorage = Optional.ofNullable(mediaStorage);
             return this;
         }
 
+        /**
+         * <p>The bytes of media stored when the day's snapshot ran. Null for a day without a snapshot.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "mediaStorage", nulls = Nulls.SKIP)
         public _FinalStage mediaStorage(Optional<Long> mediaStorage) {
@@ -398,6 +496,10 @@ public final class UsageDay {
             return this;
         }
 
+        /**
+         * <p>The channels the workspace itself had connected when the day's snapshot ran. Null for a day without a snapshot.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channels(Nullable<Integer> channels) {
             if (channels.isNull()) {
@@ -410,12 +512,19 @@ public final class UsageDay {
             return this;
         }
 
+        /**
+         * <p>The channels the workspace itself had connected when the day's snapshot ran. Null for a day without a snapshot.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channels(Integer channels) {
             this.channels = Optional.ofNullable(channels);
             return this;
         }
 
+        /**
+         * <p>The channels the workspace itself had connected when the day's snapshot ran. Null for a day without a snapshot.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channels", nulls = Nulls.SKIP)
         public _FinalStage channels(Optional<Integer> channels) {
@@ -423,6 +532,10 @@ public final class UsageDay {
             return this;
         }
 
+        /**
+         * <p>The day's posts, by platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllByPlatform(List<PlatformPosts> byPlatform) {
             if (byPlatform != null) {
@@ -431,12 +544,19 @@ public final class UsageDay {
             return this;
         }
 
+        /**
+         * <p>The day's posts, by platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addByPlatform(PlatformPosts byPlatform) {
             this.byPlatform.add(byPlatform);
             return this;
         }
 
+        /**
+         * <p>The day's posts, by platform.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "byPlatform", nulls = Nulls.SKIP)
         public _FinalStage byPlatform(List<PlatformPosts> byPlatform) {
@@ -447,6 +567,10 @@ public final class UsageDay {
             return this;
         }
 
+        /**
+         * <p>For the workspace that bills its billing account, on a server that bills per account: the accounts the day bills, the most connected at once that day across the account's workspaces (0 on the 31st, which is free). Null for any other workspace, and for a day not counted.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage billableAccounts(Nullable<Integer> billableAccounts) {
             if (billableAccounts.isNull()) {
@@ -459,12 +583,19 @@ public final class UsageDay {
             return this;
         }
 
+        /**
+         * <p>For the workspace that bills its billing account, on a server that bills per account: the accounts the day bills, the most connected at once that day across the account's workspaces (0 on the 31st, which is free). Null for any other workspace, and for a day not counted.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage billableAccounts(Integer billableAccounts) {
             this.billableAccounts = Optional.ofNullable(billableAccounts);
             return this;
         }
 
+        /**
+         * <p>For the workspace that bills its billing account, on a server that bills per account: the accounts the day bills, the most connected at once that day across the account's workspaces (0 on the 31st, which is free). Null for any other workspace, and for a day not counted.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "billableAccounts", nulls = Nulls.SKIP)
         public _FinalStage billableAccounts(Optional<Integer> billableAccounts) {
@@ -472,6 +603,10 @@ public final class UsageDay {
             return this;
         }
 
+        /**
+         * <p>The requests sent to the writing assistant that day, as the daily snapshot copied them. Null for a day without a snapshot, today's included.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage assistantRequests(Nullable<Integer> assistantRequests) {
             if (assistantRequests.isNull()) {
@@ -484,12 +619,19 @@ public final class UsageDay {
             return this;
         }
 
+        /**
+         * <p>The requests sent to the writing assistant that day, as the daily snapshot copied them. Null for a day without a snapshot, today's included.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage assistantRequests(Integer assistantRequests) {
             this.assistantRequests = Optional.ofNullable(assistantRequests);
             return this;
         }
 
+        /**
+         * <p>The requests sent to the writing assistant that day, as the daily snapshot copied them. Null for a day without a snapshot, today's included.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "assistantRequests", nulls = Nulls.SKIP)
         public _FinalStage assistantRequests(Optional<Integer> assistantRequests) {

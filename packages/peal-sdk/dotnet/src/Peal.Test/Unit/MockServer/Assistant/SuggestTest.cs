@@ -68,7 +68,7 @@ public class SuggestTest : BaseMockServerTest
                 "_tag": "rewrite",
                 "tone": "professional"
               },
-              "text": "text"
+              "text": "Our winter menu is available from Monday in every shop."
             }
             """;
 
@@ -103,7 +103,7 @@ public class SuggestTest : BaseMockServerTest
                         new AssistantActionRewrite { Tone = AssistantTone.Professional }
                     )
                 ),
-                Text = "text",
+                Text = "Our winter menu is available from Monday in every shop.",
             }
         );
         JsonAssert.AreEqual(response, mockResponse);

@@ -96,6 +96,7 @@ impl AdsClient {
     ///
     /// # Arguments
     ///
+    /// * `network` - The ad network to sign in to.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -145,6 +146,7 @@ impl AdsClient {
     ///
     /// # Arguments
     ///
+    /// * `network` - The ad network to sign in to.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -168,8 +170,8 @@ impl AdsClient {
     ///         .complete_connect(
     ///             &AdNetwork::Meta,
     ///             &AdSignInCallback {
-    ///                 state: "state".to_string(),
-    ///                 code: None,
+    ///                 code: Some("synthetic-authorization-code".to_string()),
+    ///                 state: "synthetic-state".to_string(),
     ///                 error: None,
     ///             },
     ///             None,
@@ -206,6 +208,7 @@ impl AdsClient {
     ///
     /// # Arguments
     ///
+    /// * `connection_id` - The sign-in's id, as `listConnections` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -257,6 +260,7 @@ impl AdsClient {
     ///
     /// # Arguments
     ///
+    /// * `connection_id` - The sign-in's id, as `listConnections` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -280,7 +284,7 @@ impl AdsClient {
     ///         .connect_accounts(
     ///             &"connectionId".to_string(),
     ///             &AdAccountsToConnect {
-    ///                 external_ids: vec!["externalIds".to_string()],
+    ///                 external_ids: vec!["act_4815162342".to_string()],
     ///             },
     ///             None,
     ///         )
@@ -316,6 +320,7 @@ impl AdsClient {
     ///
     /// # Arguments
     ///
+    /// * `connection_id` - The sign-in's id, as `listConnections` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -408,6 +413,7 @@ impl AdsClient {
     ///
     /// # Arguments
     ///
+    /// * `account_id` - The ad account's id in Peal, as `listAccounts` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -456,6 +462,7 @@ impl AdsClient {
     ///
     /// # Arguments
     ///
+    /// * `account_id` - The ad account's id in Peal, as `listAccounts` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -507,6 +514,7 @@ impl AdsClient {
     ///
     /// # Arguments
     ///
+    /// * `account_id` - The ad account's id in Peal, as `listAccounts` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -531,7 +539,11 @@ impl AdsClient {
     ///             &"accountId".to_string(),
     ///             &AdSpendingDecision {
     ///                 enabled: true,
-    ///                 monthly_ceiling: None,
+    ///                 monthly_ceiling: Some(AdMoney {
+    ///                     amount: 50000,
+    ///                     currency: "EUR".to_string(),
+    ///                     ..Default::default()
+    ///                 }),
     ///             },
     ///             None,
     ///         )
@@ -566,6 +578,9 @@ impl AdsClient {
     ///
     /// # Arguments
     ///
+    /// * `account_id` - The ad account's id in Peal, as `listAccounts` answers it.
+    /// * `from` - The first day, YYYY-MM-DD on the account's calendar. With `to`, at most 366 days, both included; the last 30 days when left out.
+    /// * `to` - The last day, YYYY-MM-DD on the account's calendar, included.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -589,6 +604,12 @@ impl AdsClient {
     ///         .list_campaigns(
     ///             &"accountId".to_string(),
     ///             &ListCampaignsQueryRequest {
+    ///                 from: Some(CalendarDay(
+    ///                     NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+    ///                 )),
+    ///                 to: Some(CalendarDay(
+    ///                     NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+    ///                 )),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -627,6 +648,10 @@ impl AdsClient {
     ///
     /// # Arguments
     ///
+    /// * `account_id` - The ad account's id in Peal, as `listAccounts` answers it.
+    /// * `from` - The first day, YYYY-MM-DD on the account's calendar. With `to`, at most 366 days, both included; the last 30 days when left out.
+    /// * `to` - The last day, YYYY-MM-DD on the account's calendar, included.
+    /// * `campaign_id` - Only the ads of this campaign: its id at the network, as `listCampaigns` answers it (`externalId`).
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -650,6 +675,12 @@ impl AdsClient {
     ///         .list_ads(
     ///             &"accountId".to_string(),
     ///             &ListAdsQueryRequest {
+    ///                 from: Some(CalendarDay(
+    ///                     NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+    ///                 )),
+    ///                 to: Some(CalendarDay(
+    ///                     NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+    ///                 )),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -689,6 +720,9 @@ impl AdsClient {
     ///
     /// # Arguments
     ///
+    /// * `account_id` - The ad account's id in Peal, as `listAccounts` answers it.
+    /// * `from` - The first day, YYYY-MM-DD on the account's calendar. With `to`, at most 366 days, both included; the last 30 days when left out.
+    /// * `to` - The last day, YYYY-MM-DD on the account's calendar, included.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -712,6 +746,12 @@ impl AdsClient {
     ///         .list_insights(
     ///             &"accountId".to_string(),
     ///             &ListInsightsQueryRequest {
+    ///                 from: Some(CalendarDay(
+    ///                     NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+    ///                 )),
+    ///                 to: Some(CalendarDay(
+    ///                     NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+    ///                 )),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -750,6 +790,7 @@ impl AdsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The published post's id.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -823,25 +864,25 @@ impl AdsClient {
     ///         .ads
     ///         .quote_boost(
     ///             &NewBoost {
-    ///                 account_id: "accountId".to_string(),
+    ///                 account_id: "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c".to_string(),
     ///                 audience: BoostAudience {
-    ///                     age_max: 1,
-    ///                     age_min: 1,
-    ///                     countries: vec!["countries".to_string()],
+    ///                     age_max: 45,
+    ///                     age_min: 25,
+    ///                     countries: vec!["FR".to_string(), "BE".to_string()],
     ///                     ..Default::default()
     ///                 },
-    ///                 beneficiary: None,
+    ///                 beneficiary: Some("Harbour Coffee".to_string()),
     ///                 budget: BoostBudget {
-    ///                     amount: 1000000,
+    ///                     amount: 5000,
     ///                     kind: BoostBudgetKind::Total,
     ///                 },
-    ///                 channel_id: "channelId".to_string(),
-    ///                 currency: "currency".to_string(),
-    ///                 ends_at: "endsAt".to_string(),
-    ///                 payer: None,
-    ///                 post_id: "postId".to_string(),
+    ///                 channel_id: "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d".to_string(),
+    ///                 currency: "EUR".to_string(),
+    ///                 ends_at: DateTime::parse_from_rfc3339("2026-12-06T09:00:00Z").unwrap(),
+    ///                 payer: Some("Harbour Coffee".to_string()),
+    ///                 post_id: "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9".to_string(),
     ///                 special_ad_category: SpecialAdCategory::None,
-    ///                 starts_at: None,
+    ///                 starts_at: Some(DateTime::parse_from_rfc3339("2026-11-30T09:00:00Z").unwrap()),
     ///             },
     ///             None,
     ///         )
@@ -876,6 +917,8 @@ impl AdsClient {
     ///
     /// # Arguments
     ///
+    /// * `cursor` - The `nextCursor` of the page before, for the next page.
+    /// * `post_id` - Only the boosts of this post: its id.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -957,25 +1000,25 @@ impl AdsClient {
     ///         .ads
     ///         .create_boost(
     ///             &NewBoost {
-    ///                 account_id: "accountId".to_string(),
+    ///                 account_id: "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c".to_string(),
     ///                 audience: BoostAudience {
-    ///                     age_max: 1,
-    ///                     age_min: 1,
-    ///                     countries: vec!["countries".to_string()],
+    ///                     age_max: 45,
+    ///                     age_min: 25,
+    ///                     countries: vec!["FR".to_string(), "BE".to_string()],
     ///                     ..Default::default()
     ///                 },
-    ///                 beneficiary: None,
+    ///                 beneficiary: Some("Harbour Coffee".to_string()),
     ///                 budget: BoostBudget {
-    ///                     amount: 1000000,
+    ///                     amount: 5000,
     ///                     kind: BoostBudgetKind::Total,
     ///                 },
-    ///                 channel_id: "channelId".to_string(),
-    ///                 currency: "currency".to_string(),
-    ///                 ends_at: "endsAt".to_string(),
-    ///                 payer: None,
-    ///                 post_id: "postId".to_string(),
+    ///                 channel_id: "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d".to_string(),
+    ///                 currency: "EUR".to_string(),
+    ///                 ends_at: DateTime::parse_from_rfc3339("2026-12-06T09:00:00Z").unwrap(),
+    ///                 payer: Some("Harbour Coffee".to_string()),
+    ///                 post_id: "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9".to_string(),
     ///                 special_ad_category: SpecialAdCategory::None,
-    ///                 starts_at: None,
+    ///                 starts_at: Some(DateTime::parse_from_rfc3339("2026-11-30T09:00:00Z").unwrap()),
     ///             },
     ///             Some(RequestOptions::new().additional_header("idempotency-key", "idempotency-key")),
     ///         )
@@ -1010,6 +1053,7 @@ impl AdsClient {
     ///
     /// # Arguments
     ///
+    /// * `boost_id` - The boost's id, as `listBoosts` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -1058,6 +1102,7 @@ impl AdsClient {
     ///
     /// # Arguments
     ///
+    /// * `boost_id` - The boost's id, as `listBoosts` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -1107,6 +1152,7 @@ impl AdsClient {
     ///
     /// # Arguments
     ///
+    /// * `boost_id` - The boost's id, as `listBoosts` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -1156,6 +1202,7 @@ impl AdsClient {
     ///
     /// # Arguments
     ///
+    /// * `boost_id` - The boost's id, as `listBoosts` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -1205,6 +1252,7 @@ impl AdsClient {
     ///
     /// # Arguments
     ///
+    /// * `cursor` - The `nextCursor` of the page before, for the next page.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

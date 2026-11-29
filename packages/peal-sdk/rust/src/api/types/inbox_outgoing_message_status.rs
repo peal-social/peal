@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where a message sent from Peal stands. `sending`: journalled and on its way. `sent`. `failed`: nothing went out. `unconfirmed`: it may have reached the person, and is never sent again; someone checks the platform, then confirms it.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum InboxOutgoingMessageStatus {

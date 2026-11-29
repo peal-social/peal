@@ -8,12 +8,12 @@ use Peal\Core\Json\JsonProperty;
 class ChannelMove extends JsonSerializableType
 {
     /**
-     * @var ?string $idempotencyKey
+     * @var ?string $idempotencyKey Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.
      */
     public ?string $idempotencyKey;
 
     /**
-     * @var string $toWorkspaceId
+     * @var string $toWorkspaceId The id of the workspace the channel goes to, which the partner owns.
      */
     #[JsonProperty('toWorkspaceId')]
     public string $toWorkspaceId;

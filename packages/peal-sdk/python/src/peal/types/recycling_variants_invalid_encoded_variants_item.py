@@ -8,8 +8,15 @@ from .content_violation import ContentViolation
 
 
 class RecyclingVariantsInvalidEncodedVariantsItem(UniversalBaseModel):
-    variant: int
-    violations: typing.List[ContentViolation]
+    variant: int = pydantic.Field()
+    """
+    The variant's place in the list, from 1.
+    """
+
+    violations: typing.List[ContentViolation] = pydantic.Field()
+    """
+    Every rule the post breaks with this variant, as scheduling it would answer them.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

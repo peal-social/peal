@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -19,23 +20,29 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = PostTimingAt.Builder.class)
 public final class PostTimingAt {
-    private final String at;
+    private final OffsetDateTime at;
 
     private final String timeZone;
 
     private final Map<String, Object> additionalProperties;
 
-    private PostTimingAt(String at, String timeZone, Map<String, Object> additionalProperties) {
+    private PostTimingAt(OffsetDateTime at, String timeZone, Map<String, Object> additionalProperties) {
         this.at = at;
         this.timeZone = timeZone;
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When the post goes out, in UTC (ISO 8601). A time less than a minute ago publishes now.
+     */
     @JsonProperty("at")
-    public String getAt() {
+    public OffsetDateTime getAt() {
         return at;
     }
 
+    /**
+     * @return The IANA time zone the time was chosen in, such as <code>Europe/Paris</code>, which calendars show the post in. An offset such as <code>+01:00</code> is refused.
+     */
     @JsonProperty("timeZone")
     public String getTimeZone() {
         return timeZone;
@@ -71,12 +78,18 @@ public final class PostTimingAt {
     }
 
     public interface AtStage {
-        TimeZoneStage at(@NotNull String at);
+        /**
+         * <p>When the post goes out, in UTC (ISO 8601). A time less than a minute ago publishes now.</p>
+         */
+        TimeZoneStage at(@NotNull OffsetDateTime at);
 
         Builder from(PostTimingAt other);
     }
 
     public interface TimeZoneStage {
+        /**
+         * <p>The IANA time zone the time was chosen in, such as <code>Europe/Paris</code>, which calendars show the post in. An offset such as <code>+01:00</code> is refused.</p>
+         */
         _FinalStage timeZone(@NotNull String timeZone);
     }
 
@@ -90,7 +103,7 @@ public final class PostTimingAt {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements AtStage, TimeZoneStage, _FinalStage {
-        private String at;
+        private OffsetDateTime at;
 
         private String timeZone;
 
@@ -105,13 +118,21 @@ public final class PostTimingAt {
             return this;
         }
 
+        /**
+         * <p>When the post goes out, in UTC (ISO 8601). A time less than a minute ago publishes now.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("at")
-        public TimeZoneStage at(@NotNull String at) {
+        public TimeZoneStage at(@NotNull OffsetDateTime at) {
             this.at = Objects.requireNonNull(at, "at must not be null");
             return this;
         }
 
+        /**
+         * <p>The IANA time zone the time was chosen in, such as <code>Europe/Paris</code>, which calendars show the post in. An offset such as <code>+01:00</code> is refused.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("timeZone")
         public _FinalStage timeZone(@NotNull String timeZone) {

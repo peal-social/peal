@@ -32,11 +32,17 @@ public final class SuggestionRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What the assistant does with the text.
+     */
     @JsonProperty("action")
     public AssistantAction getAction() {
         return action;
     }
 
+    /**
+     * @return The post's text, as plain text, or for <code>write</code> the post's subject. At most the status's <code>maxTextLength</code> characters (AssistantInputRejected otherwise).
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -72,12 +78,18 @@ public final class SuggestionRequest {
     }
 
     public interface ActionStage {
+        /**
+         * <p>What the assistant does with the text.</p>
+         */
         TextStage action(@NotNull AssistantAction action);
 
         Builder from(SuggestionRequest other);
     }
 
     public interface TextStage {
+        /**
+         * <p>The post's text, as plain text, or for <code>write</code> the post's subject. At most the status's <code>maxTextLength</code> characters (AssistantInputRejected otherwise).</p>
+         */
         _FinalStage text(@NotNull String text);
     }
 
@@ -106,6 +118,10 @@ public final class SuggestionRequest {
             return this;
         }
 
+        /**
+         * <p>What the assistant does with the text.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("action")
         public TextStage action(@NotNull AssistantAction action) {
@@ -113,6 +129,10 @@ public final class SuggestionRequest {
             return this;
         }
 
+        /**
+         * <p>The post's text, as plain text, or for <code>write</code> the post's subject. At most the status's <code>maxTextLength</code> characters (AssistantInputRejected otherwise).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {

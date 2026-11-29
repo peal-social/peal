@@ -3,26 +3,31 @@
 namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
+use DateTime;
 use Peal\Core\Json\JsonProperty;
+use Peal\Core\Types\Date;
 
+/**
+ * The range before, of the same length, which the trend compares with.
+ */
 class AnalyticsDashboardPrevious extends JsonSerializableType
 {
     /**
-     * @var string $from
+     * @var DateTime $from The first day of the range before.
      */
-    #[JsonProperty('from')]
-    public string $from;
+    #[JsonProperty('from'), Date(Date::TYPE_DATE)]
+    public DateTime $from;
 
     /**
-     * @var string $to
+     * @var DateTime $to The last day of the range before, included.
      */
-    #[JsonProperty('to')]
-    public string $to;
+    #[JsonProperty('to'), Date(Date::TYPE_DATE)]
+    public DateTime $to;
 
     /**
      * @param array{
-     *   from: string,
-     *   to: string,
+     *   from: DateTime,
+     *   to: DateTime,
      * } $values
      */
     public function __construct(

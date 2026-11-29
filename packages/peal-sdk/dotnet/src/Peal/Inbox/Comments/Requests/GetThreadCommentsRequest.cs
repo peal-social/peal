@@ -6,6 +6,9 @@ namespace Peal.Inbox;
 [Serializable]
 public record GetThreadCommentsRequest
 {
+    /// <summary>
+    /// The id of the thread, as `inbox.comments.listThreads` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string ThreadId { get; set; }
 

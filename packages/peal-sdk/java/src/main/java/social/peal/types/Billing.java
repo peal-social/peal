@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -60,7 +61,7 @@ public final class Billing {
 
     private final int vatRate;
 
-    private final Optional<String> withdrawableUntil;
+    private final Optional<OffsetDateTime> withdrawableUntil;
 
     private final Optional<XUsage> x;
 
@@ -84,7 +85,7 @@ public final class Billing {
             Optional<Money> upcomingInvoice,
             Usage usage,
             int vatRate,
-            Optional<String> withdrawableUntil,
+            Optional<OffsetDateTime> withdrawableUntil,
             Optional<XUsage> x,
             Map<String, Object> additionalProperties) {
         this.account = account;
@@ -109,31 +110,49 @@ public final class Billing {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The billing account the workspace is on, on a server that does not bill too. Older servers leave it out.
+     */
     @JsonProperty("account")
     public Optional<BillingAccount> getAccount() {
         return account;
     }
 
+    /**
+     * @return The billing account's connected accounts this month, and their cost.
+     */
     @JsonProperty("accounts")
     public BillingAccountsUsage getAccounts() {
         return accounts;
     }
 
+    /**
+     * @return What the plan allows the billing account. Every allowance is null on a server that does not bill.
+     */
     @JsonProperty("allowances")
     public PlanAllowances getAllowances() {
         return allowances;
     }
 
+    /**
+     * @return The currency of the prices of the plans priced by tiers of channels. Per-account pricing is in US dollars.
+     */
     @JsonProperty("currency")
     public String getCurrency() {
         return currency;
     }
 
+    /**
+     * @return Whether the server bills. When false, nothing is limited.
+     */
     @JsonProperty("enabled")
     public boolean getEnabled() {
         return enabled;
     }
 
+    /**
+     * @return What the month so far costs, excluding tax, from the server's own counts and the rate card (the connected accounts and the meters). The invoice is the one that counts. Null on a server that does not bill, and for a workspace that does not bill its account.
+     */
     @JsonIgnore
     public Optional<Money> getEstimate() {
         if (estimate == null) {
@@ -142,6 +161,9 @@ public final class Billing {
         return estimate;
     }
 
+    /**
+     * @return The billing account's meters this month, on a server that bills. Null elsewhere, where nothing is metered.
+     */
     @JsonIgnore
     public Optional<List<BillingMeter>> getMeters() {
         if (meters == null) {
@@ -150,16 +172,25 @@ public final class Billing {
         return meters;
     }
 
+    /**
+     * @return Whether the last payment of the billing account's per-account subscription failed: past due while Stripe retries (it still entitles), or unpaid once Stripe gave up (it no longer entitles). The payment method is updated in the customer portal. Told to the workspace that bills the account only, false elsewhere; older servers leave it out.
+     */
     @JsonProperty("paymentFailed")
     public Optional<Boolean> getPaymentFailed() {
         return paymentFailed;
     }
 
+    /**
+     * @return Whether the billing account pays with a payment method: its per-account subscription is active or past due.
+     */
     @JsonProperty("paymentMethod")
     public boolean getPaymentMethod() {
         return paymentMethod;
     }
 
+    /**
+     * @return The workspace's plan. Null on a server that does not bill.
+     */
     @JsonIgnore
     public Optional<Plan> getPlan() {
         if (plan == null) {
@@ -168,11 +199,17 @@ public final class Billing {
         return plan;
     }
 
+    /**
+     * @return The plans a workspace can be on, from the smallest, with what each allows the billing account. Empty on a server that does not bill.
+     */
     @JsonProperty("plans")
     public List<PlanOffer> getPlans() {
         return plans;
     }
 
+    /**
+     * @return Per-account pricing's rates. Null on a server that does not bill.
+     */
     @JsonIgnore
     public Optional<RateCard> getRateCard() {
         if (rateCard == null) {
@@ -181,6 +218,9 @@ public final class Billing {
         return rateCard;
     }
 
+    /**
+     * @return The subscription that buys the workspace its plan. Null without one, on a server that does not bill, and for a workspace that does not bill its account.
+     */
     @JsonIgnore
     public Optional<BillingSubscription> getSubscription() {
         if (subscription == null) {
@@ -189,6 +229,9 @@ public final class Billing {
         return subscription;
     }
 
+    /**
+     * @return The trial the workspace could start. Null on a server that does not bill.
+     */
     @JsonIgnore
     public Optional<TrialOffer> getTrial() {
         if (trial == null) {
@@ -197,6 +240,9 @@ public final class Billing {
         return trial;
     }
 
+    /**
+     * @return What the payment provider's next invoice of the subscription takes, tax included, when it can say. Null otherwise.
+     */
     @JsonIgnore
     public Optional<Money> getUpcomingInvoice() {
         if (upcomingInvoice == null) {
@@ -205,24 +251,36 @@ public final class Billing {
         return upcomingInvoice;
     }
 
+    /**
+     * @return How much of each limit the workspace uses now.
+     */
     @JsonProperty("usage")
     public Usage getUsage() {
         return usage;
     }
 
+    /**
+     * @return The VAT rate, in percent, that prices are shown with first.
+     */
     @JsonProperty("vatRate")
     public int getVatRate() {
         return vatRate;
     }
 
+    /**
+     * @return Until when a consumer may withdraw from the subscription, in UTC (ISO 8601). Null otherwise.
+     */
     @JsonIgnore
-    public Optional<String> getWithdrawableUntil() {
+    public Optional<OffsetDateTime> getWithdrawableUntil() {
         if (withdrawableUntil == null) {
             return Optional.empty();
         }
         return withdrawableUntil;
     }
 
+    /**
+     * @return The workspace's use of X's API, passed through at X's rates. Null on a server that does not bill, where X's reads are the operator's switch. Older servers leave it out.
+     */
     @JsonIgnore
     public Optional<XUsage> getX() {
         if (x == null) {
@@ -275,7 +333,7 @@ public final class Billing {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("withdrawableUntil")
-    private Optional<String> _getWithdrawableUntil() {
+    private Optional<OffsetDateTime> _getWithdrawableUntil() {
         return withdrawableUntil;
     }
 
@@ -352,32 +410,53 @@ public final class Billing {
     }
 
     public interface AccountsStage {
+        /**
+         * <p>The billing account's connected accounts this month, and their cost.</p>
+         */
         AllowancesStage accounts(@NotNull BillingAccountsUsage accounts);
 
         Builder from(Billing other);
     }
 
     public interface AllowancesStage {
+        /**
+         * <p>What the plan allows the billing account. Every allowance is null on a server that does not bill.</p>
+         */
         CurrencyStage allowances(@NotNull PlanAllowances allowances);
     }
 
     public interface CurrencyStage {
+        /**
+         * <p>The currency of the prices of the plans priced by tiers of channels. Per-account pricing is in US dollars.</p>
+         */
         EnabledStage currency(@NotNull String currency);
     }
 
     public interface EnabledStage {
+        /**
+         * <p>Whether the server bills. When false, nothing is limited.</p>
+         */
         PaymentMethodStage enabled(boolean enabled);
     }
 
     public interface PaymentMethodStage {
+        /**
+         * <p>Whether the billing account pays with a payment method: its per-account subscription is active or past due.</p>
+         */
         UsageStage paymentMethod(boolean paymentMethod);
     }
 
     public interface UsageStage {
+        /**
+         * <p>How much of each limit the workspace uses now.</p>
+         */
         VatRateStage usage(@NotNull Usage usage);
     }
 
     public interface VatRateStage {
+        /**
+         * <p>The VAT rate, in percent, that prices are shown with first.</p>
+         */
         _FinalStage vatRate(int vatRate);
     }
 
@@ -388,68 +467,104 @@ public final class Billing {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The billing account the workspace is on, on a server that does not bill too. Older servers leave it out.</p>
+         */
         _FinalStage account(Optional<BillingAccount> account);
 
         _FinalStage account(BillingAccount account);
 
+        /**
+         * <p>What the month so far costs, excluding tax, from the server's own counts and the rate card (the connected accounts and the meters). The invoice is the one that counts. Null on a server that does not bill, and for a workspace that does not bill its account.</p>
+         */
         _FinalStage estimate(Optional<Money> estimate);
 
         _FinalStage estimate(Money estimate);
 
         _FinalStage estimate(Nullable<Money> estimate);
 
+        /**
+         * <p>The billing account's meters this month, on a server that bills. Null elsewhere, where nothing is metered.</p>
+         */
         _FinalStage meters(Optional<List<BillingMeter>> meters);
 
         _FinalStage meters(List<BillingMeter> meters);
 
         _FinalStage meters(Nullable<List<BillingMeter>> meters);
 
+        /**
+         * <p>Whether the last payment of the billing account's per-account subscription failed: past due while Stripe retries (it still entitles), or unpaid once Stripe gave up (it no longer entitles). The payment method is updated in the customer portal. Told to the workspace that bills the account only, false elsewhere; older servers leave it out.</p>
+         */
         _FinalStage paymentFailed(Optional<Boolean> paymentFailed);
 
         _FinalStage paymentFailed(Boolean paymentFailed);
 
+        /**
+         * <p>The workspace's plan. Null on a server that does not bill.</p>
+         */
         _FinalStage plan(Optional<Plan> plan);
 
         _FinalStage plan(Plan plan);
 
         _FinalStage plan(Nullable<Plan> plan);
 
+        /**
+         * <p>The plans a workspace can be on, from the smallest, with what each allows the billing account. Empty on a server that does not bill.</p>
+         */
         _FinalStage plans(List<PlanOffer> plans);
 
         _FinalStage addPlans(PlanOffer plans);
 
         _FinalStage addAllPlans(List<PlanOffer> plans);
 
+        /**
+         * <p>Per-account pricing's rates. Null on a server that does not bill.</p>
+         */
         _FinalStage rateCard(Optional<RateCard> rateCard);
 
         _FinalStage rateCard(RateCard rateCard);
 
         _FinalStage rateCard(Nullable<RateCard> rateCard);
 
+        /**
+         * <p>The subscription that buys the workspace its plan. Null without one, on a server that does not bill, and for a workspace that does not bill its account.</p>
+         */
         _FinalStage subscription(Optional<BillingSubscription> subscription);
 
         _FinalStage subscription(BillingSubscription subscription);
 
         _FinalStage subscription(Nullable<BillingSubscription> subscription);
 
+        /**
+         * <p>The trial the workspace could start. Null on a server that does not bill.</p>
+         */
         _FinalStage trial(Optional<TrialOffer> trial);
 
         _FinalStage trial(TrialOffer trial);
 
         _FinalStage trial(Nullable<TrialOffer> trial);
 
+        /**
+         * <p>What the payment provider's next invoice of the subscription takes, tax included, when it can say. Null otherwise.</p>
+         */
         _FinalStage upcomingInvoice(Optional<Money> upcomingInvoice);
 
         _FinalStage upcomingInvoice(Money upcomingInvoice);
 
         _FinalStage upcomingInvoice(Nullable<Money> upcomingInvoice);
 
-        _FinalStage withdrawableUntil(Optional<String> withdrawableUntil);
+        /**
+         * <p>Until when a consumer may withdraw from the subscription, in UTC (ISO 8601). Null otherwise.</p>
+         */
+        _FinalStage withdrawableUntil(Optional<OffsetDateTime> withdrawableUntil);
 
-        _FinalStage withdrawableUntil(String withdrawableUntil);
+        _FinalStage withdrawableUntil(OffsetDateTime withdrawableUntil);
 
-        _FinalStage withdrawableUntil(Nullable<String> withdrawableUntil);
+        _FinalStage withdrawableUntil(Nullable<OffsetDateTime> withdrawableUntil);
 
+        /**
+         * <p>The workspace's use of X's API, passed through at X's rates. Null on a server that does not bill, where X's reads are the operator's switch. Older servers leave it out.</p>
+         */
         _FinalStage x(Optional<XUsage> x);
 
         _FinalStage x(XUsage x);
@@ -483,7 +598,7 @@ public final class Billing {
 
         private Optional<XUsage> x = Optional.empty();
 
-        private Optional<String> withdrawableUntil = Optional.empty();
+        private Optional<OffsetDateTime> withdrawableUntil = Optional.empty();
 
         private Optional<Money> upcomingInvoice = Optional.empty();
 
@@ -533,6 +648,10 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>The billing account's connected accounts this month, and their cost.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("accounts")
         public AllowancesStage accounts(@NotNull BillingAccountsUsage accounts) {
@@ -540,6 +659,10 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>What the plan allows the billing account. Every allowance is null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("allowances")
         public CurrencyStage allowances(@NotNull PlanAllowances allowances) {
@@ -547,6 +670,10 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>The currency of the prices of the plans priced by tiers of channels. Per-account pricing is in US dollars.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("currency")
         public EnabledStage currency(@NotNull String currency) {
@@ -554,6 +681,10 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>Whether the server bills. When false, nothing is limited.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("enabled")
         public PaymentMethodStage enabled(boolean enabled) {
@@ -561,6 +692,10 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>Whether the billing account pays with a payment method: its per-account subscription is active or past due.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("paymentMethod")
         public UsageStage paymentMethod(boolean paymentMethod) {
@@ -568,6 +703,10 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>How much of each limit the workspace uses now.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("usage")
         public VatRateStage usage(@NotNull Usage usage) {
@@ -575,6 +714,10 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>The VAT rate, in percent, that prices are shown with first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("vatRate")
         public _FinalStage vatRate(int vatRate) {
@@ -582,6 +725,10 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>The workspace's use of X's API, passed through at X's rates. Null on a server that does not bill, where X's reads are the operator's switch. Older servers leave it out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage x(Nullable<XUsage> x) {
             if (x.isNull()) {
@@ -594,12 +741,19 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>The workspace's use of X's API, passed through at X's rates. Null on a server that does not bill, where X's reads are the operator's switch. Older servers leave it out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage x(XUsage x) {
             this.x = Optional.ofNullable(x);
             return this;
         }
 
+        /**
+         * <p>The workspace's use of X's API, passed through at X's rates. Null on a server that does not bill, where X's reads are the operator's switch. Older servers leave it out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "x", nulls = Nulls.SKIP)
         public _FinalStage x(Optional<XUsage> x) {
@@ -607,8 +761,12 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>Until when a consumer may withdraw from the subscription, in UTC (ISO 8601). Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage withdrawableUntil(Nullable<String> withdrawableUntil) {
+        public _FinalStage withdrawableUntil(Nullable<OffsetDateTime> withdrawableUntil) {
             if (withdrawableUntil.isNull()) {
                 this.withdrawableUntil = null;
             } else if (withdrawableUntil.isEmpty()) {
@@ -619,19 +777,30 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>Until when a consumer may withdraw from the subscription, in UTC (ISO 8601). Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage withdrawableUntil(String withdrawableUntil) {
+        public _FinalStage withdrawableUntil(OffsetDateTime withdrawableUntil) {
             this.withdrawableUntil = Optional.ofNullable(withdrawableUntil);
             return this;
         }
 
+        /**
+         * <p>Until when a consumer may withdraw from the subscription, in UTC (ISO 8601). Null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "withdrawableUntil", nulls = Nulls.SKIP)
-        public _FinalStage withdrawableUntil(Optional<String> withdrawableUntil) {
+        public _FinalStage withdrawableUntil(Optional<OffsetDateTime> withdrawableUntil) {
             this.withdrawableUntil = withdrawableUntil;
             return this;
         }
 
+        /**
+         * <p>What the payment provider's next invoice of the subscription takes, tax included, when it can say. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage upcomingInvoice(Nullable<Money> upcomingInvoice) {
             if (upcomingInvoice.isNull()) {
@@ -644,12 +813,19 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>What the payment provider's next invoice of the subscription takes, tax included, when it can say. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage upcomingInvoice(Money upcomingInvoice) {
             this.upcomingInvoice = Optional.ofNullable(upcomingInvoice);
             return this;
         }
 
+        /**
+         * <p>What the payment provider's next invoice of the subscription takes, tax included, when it can say. Null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "upcomingInvoice", nulls = Nulls.SKIP)
         public _FinalStage upcomingInvoice(Optional<Money> upcomingInvoice) {
@@ -657,6 +833,10 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>The trial the workspace could start. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage trial(Nullable<TrialOffer> trial) {
             if (trial.isNull()) {
@@ -669,12 +849,19 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>The trial the workspace could start. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage trial(TrialOffer trial) {
             this.trial = Optional.ofNullable(trial);
             return this;
         }
 
+        /**
+         * <p>The trial the workspace could start. Null on a server that does not bill.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "trial", nulls = Nulls.SKIP)
         public _FinalStage trial(Optional<TrialOffer> trial) {
@@ -682,6 +869,10 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>The subscription that buys the workspace its plan. Null without one, on a server that does not bill, and for a workspace that does not bill its account.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage subscription(Nullable<BillingSubscription> subscription) {
             if (subscription.isNull()) {
@@ -694,12 +885,19 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>The subscription that buys the workspace its plan. Null without one, on a server that does not bill, and for a workspace that does not bill its account.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage subscription(BillingSubscription subscription) {
             this.subscription = Optional.ofNullable(subscription);
             return this;
         }
 
+        /**
+         * <p>The subscription that buys the workspace its plan. Null without one, on a server that does not bill, and for a workspace that does not bill its account.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "subscription", nulls = Nulls.SKIP)
         public _FinalStage subscription(Optional<BillingSubscription> subscription) {
@@ -707,6 +905,10 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>Per-account pricing's rates. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage rateCard(Nullable<RateCard> rateCard) {
             if (rateCard.isNull()) {
@@ -719,12 +921,19 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>Per-account pricing's rates. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage rateCard(RateCard rateCard) {
             this.rateCard = Optional.ofNullable(rateCard);
             return this;
         }
 
+        /**
+         * <p>Per-account pricing's rates. Null on a server that does not bill.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "rateCard", nulls = Nulls.SKIP)
         public _FinalStage rateCard(Optional<RateCard> rateCard) {
@@ -732,6 +941,10 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>The plans a workspace can be on, from the smallest, with what each allows the billing account. Empty on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllPlans(List<PlanOffer> plans) {
             if (plans != null) {
@@ -740,12 +953,19 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>The plans a workspace can be on, from the smallest, with what each allows the billing account. Empty on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addPlans(PlanOffer plans) {
             this.plans.add(plans);
             return this;
         }
 
+        /**
+         * <p>The plans a workspace can be on, from the smallest, with what each allows the billing account. Empty on a server that does not bill.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "plans", nulls = Nulls.SKIP)
         public _FinalStage plans(List<PlanOffer> plans) {
@@ -756,6 +976,10 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>The workspace's plan. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage plan(Nullable<Plan> plan) {
             if (plan.isNull()) {
@@ -768,12 +992,19 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>The workspace's plan. Null on a server that does not bill.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage plan(Plan plan) {
             this.plan = Optional.ofNullable(plan);
             return this;
         }
 
+        /**
+         * <p>The workspace's plan. Null on a server that does not bill.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "plan", nulls = Nulls.SKIP)
         public _FinalStage plan(Optional<Plan> plan) {
@@ -781,12 +1012,19 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>Whether the last payment of the billing account's per-account subscription failed: past due while Stripe retries (it still entitles), or unpaid once Stripe gave up (it no longer entitles). The payment method is updated in the customer portal. Told to the workspace that bills the account only, false elsewhere; older servers leave it out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage paymentFailed(Boolean paymentFailed) {
             this.paymentFailed = Optional.ofNullable(paymentFailed);
             return this;
         }
 
+        /**
+         * <p>Whether the last payment of the billing account's per-account subscription failed: past due while Stripe retries (it still entitles), or unpaid once Stripe gave up (it no longer entitles). The payment method is updated in the customer portal. Told to the workspace that bills the account only, false elsewhere; older servers leave it out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "paymentFailed", nulls = Nulls.SKIP)
         public _FinalStage paymentFailed(Optional<Boolean> paymentFailed) {
@@ -794,6 +1032,10 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>The billing account's meters this month, on a server that bills. Null elsewhere, where nothing is metered.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage meters(Nullable<List<BillingMeter>> meters) {
             if (meters.isNull()) {
@@ -806,12 +1048,19 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>The billing account's meters this month, on a server that bills. Null elsewhere, where nothing is metered.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage meters(List<BillingMeter> meters) {
             this.meters = Optional.ofNullable(meters);
             return this;
         }
 
+        /**
+         * <p>The billing account's meters this month, on a server that bills. Null elsewhere, where nothing is metered.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "meters", nulls = Nulls.SKIP)
         public _FinalStage meters(Optional<List<BillingMeter>> meters) {
@@ -819,6 +1068,10 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>What the month so far costs, excluding tax, from the server's own counts and the rate card (the connected accounts and the meters). The invoice is the one that counts. Null on a server that does not bill, and for a workspace that does not bill its account.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage estimate(Nullable<Money> estimate) {
             if (estimate.isNull()) {
@@ -831,12 +1084,19 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>What the month so far costs, excluding tax, from the server's own counts and the rate card (the connected accounts and the meters). The invoice is the one that counts. Null on a server that does not bill, and for a workspace that does not bill its account.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage estimate(Money estimate) {
             this.estimate = Optional.ofNullable(estimate);
             return this;
         }
 
+        /**
+         * <p>What the month so far costs, excluding tax, from the server's own counts and the rate card (the connected accounts and the meters). The invoice is the one that counts. Null on a server that does not bill, and for a workspace that does not bill its account.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "estimate", nulls = Nulls.SKIP)
         public _FinalStage estimate(Optional<Money> estimate) {
@@ -844,12 +1104,19 @@ public final class Billing {
             return this;
         }
 
+        /**
+         * <p>The billing account the workspace is on, on a server that does not bill too. Older servers leave it out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage account(BillingAccount account) {
             this.account = Optional.ofNullable(account);
             return this;
         }
 
+        /**
+         * <p>The billing account the workspace is on, on a server that does not bill too. Older servers leave it out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "account", nulls = Nulls.SKIP)
         public _FinalStage account(Optional<BillingAccount> account) {

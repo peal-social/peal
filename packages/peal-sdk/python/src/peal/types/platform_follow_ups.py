@@ -10,9 +10,24 @@ from .platform_follow_up_repost import PlatformFollowUpRepost
 
 
 class PlatformFollowUps(UniversalBaseModel):
-    comment: PlatformFollowUpComment
-    platform: Platform
-    repost: PlatformFollowUpRepost
+    """
+    What a follow-up rule can carry on a platform, on this server, kind by kind. A channel there may still need to be connected again (a Bluesky repost), or take a shorter comment.
+    """
+
+    comment: PlatformFollowUpComment = pydantic.Field()
+    """
+    Whether a rule's comment can go out on the platform, or why not.
+    """
+
+    platform: Platform = pydantic.Field()
+    """
+    The platform.
+    """
+
+    repost: PlatformFollowUpRepost = pydantic.Field()
+    """
+    Whether a rule's repost can go out on the platform, or why not.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

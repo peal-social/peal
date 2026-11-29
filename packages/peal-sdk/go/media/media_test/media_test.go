@@ -113,8 +113,11 @@ func TestMediaCreateWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &peal.NewUpload{
-		ByteSize:    int64(1000000),
-		ContentType: "contentType",
+		ByteSize:    int64(24117248),
+		ContentType: "video/mp4",
+		FileName: peal.String(
+			"opening-day.mp4",
+		),
 	}
 	_, invocationErr := client.Media.Create(
 		context.TODO(),
@@ -140,7 +143,10 @@ func TestMediaImportFromURLWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &peal.MediaImport{
-		URL: "url",
+		AltText: peal.String(
+			"The shop front of Harbour Coffee at dawn.",
+		),
+		URL: "https://files.example.com/photos/shop-front.jpg",
 	}
 	_, invocationErr := client.Media.ImportFromURL(
 		context.TODO(),
@@ -219,6 +225,9 @@ func TestMediaDescribeWithWireMock(
 	)
 	request := &peal.MediaDescription{
 		MediaID: "mediaId",
+		AltText: peal.String(
+			"A barista pouring milk into a flat white on a wooden counter.",
+		),
 	}
 	_, invocationErr := client.Media.Describe(
 		context.TODO(),

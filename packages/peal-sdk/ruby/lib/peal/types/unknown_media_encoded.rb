@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # Some media attached are not the workspace's, or not ready to show: `mediaIds` lists them.
     class UnknownMediaEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

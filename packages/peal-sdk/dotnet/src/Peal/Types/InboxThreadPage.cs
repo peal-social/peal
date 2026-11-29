@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A page of the inbox's threads.
+/// </summary>
 [Serializable]
 public record InboxThreadPage : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record InboxThreadPage : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The threads on this page.
+    /// </summary>
     [JsonPropertyName("items")]
     public IEnumerable<InboxThread> Items { get; set; } = new List<InboxThread>();
 
+    /// <summary>
+    /// Pass it as `cursor` for the next page. Null on the last one.
+    /// </summary>
     [JsonPropertyName("nextCursor")]
     public string? NextCursor { get; set; }
 

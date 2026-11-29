@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -28,7 +29,7 @@ public final class CommentRuleMatch {
 
     private final String commentId;
 
-    private final String lookedAt;
+    private final OffsetDateTime lookedAt;
 
     private final CommentRuleOutcome outcome;
 
@@ -45,7 +46,7 @@ public final class CommentRuleMatch {
     private CommentRuleMatch(
             Optional<String> code,
             String commentId,
-            String lookedAt,
+            OffsetDateTime lookedAt,
             CommentRuleOutcome outcome,
             Optional<String> privateCode,
             Optional<String> privateReplyId,
@@ -63,6 +64,9 @@ public final class CommentRuleMatch {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The inbox's refusal, by its name, when <code>outcome</code> is <code>refused</code>. Null otherwise.
+     */
     @JsonIgnore
     public Optional<String> getCode() {
         if (code == null) {
@@ -71,21 +75,33 @@ public final class CommentRuleMatch {
         return code;
     }
 
+    /**
+     * @return The id of the comment the rule matched, as the inbox shows it.
+     */
     @JsonProperty("commentId")
     public String getCommentId() {
         return commentId;
     }
 
+    /**
+     * @return When the rule looked at the comment, in UTC (ISO 8601).
+     */
     @JsonProperty("lookedAt")
-    public String getLookedAt() {
+    public OffsetDateTime getLookedAt() {
         return lookedAt;
     }
 
+    /**
+     * @return What came of the comment.
+     */
     @JsonProperty("outcome")
     public CommentRuleOutcome getOutcome() {
         return outcome;
     }
 
+    /**
+     * @return Why the rule made no private reply to a comment it <code>replied</code> to. Null otherwise, for a rule without a private reply, and to a reader who may not read private replies.
+     */
     @JsonIgnore
     public Optional<String> getPrivateCode() {
         if (privateCode == null) {
@@ -94,6 +110,9 @@ public final class CommentRuleMatch {
         return privateCode;
     }
 
+    /**
+     * @return The id of the private reply the rule made to a comment it <code>replied</code> to. Null otherwise, for a rule without a private reply, and to a reader who may not read private replies.
+     */
     @JsonIgnore
     public Optional<String> getPrivateReplyId() {
         if (privateReplyId == null) {
@@ -102,6 +121,9 @@ public final class CommentRuleMatch {
         return privateReplyId;
     }
 
+    /**
+     * @return Where the private reply stands. Null when none was made, once it is purged, and to a reader who may not read private replies.
+     */
     @JsonIgnore
     public Optional<CommentRulePrivateStatus> getPrivateStatus() {
         if (privateStatus == null) {
@@ -110,6 +132,9 @@ public final class CommentRuleMatch {
         return privateStatus;
     }
 
+    /**
+     * @return The id of the public reply, as the inbox shows it, when <code>outcome</code> is <code>replied</code>. Null otherwise.
+     */
     @JsonIgnore
     public Optional<String> getReplyId() {
         if (replyId == null) {
@@ -193,16 +218,25 @@ public final class CommentRuleMatch {
     }
 
     public interface CommentIdStage {
+        /**
+         * <p>The id of the comment the rule matched, as the inbox shows it.</p>
+         */
         LookedAtStage commentId(@NotNull String commentId);
 
         Builder from(CommentRuleMatch other);
     }
 
     public interface LookedAtStage {
-        OutcomeStage lookedAt(@NotNull String lookedAt);
+        /**
+         * <p>When the rule looked at the comment, in UTC (ISO 8601).</p>
+         */
+        OutcomeStage lookedAt(@NotNull OffsetDateTime lookedAt);
     }
 
     public interface OutcomeStage {
+        /**
+         * <p>What came of the comment.</p>
+         */
         _FinalStage outcome(@NotNull CommentRuleOutcome outcome);
     }
 
@@ -213,30 +247,45 @@ public final class CommentRuleMatch {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The inbox's refusal, by its name, when <code>outcome</code> is <code>refused</code>. Null otherwise.</p>
+         */
         _FinalStage code(Optional<String> code);
 
         _FinalStage code(String code);
 
         _FinalStage code(Nullable<String> code);
 
+        /**
+         * <p>Why the rule made no private reply to a comment it <code>replied</code> to. Null otherwise, for a rule without a private reply, and to a reader who may not read private replies.</p>
+         */
         _FinalStage privateCode(Optional<String> privateCode);
 
         _FinalStage privateCode(String privateCode);
 
         _FinalStage privateCode(Nullable<String> privateCode);
 
+        /**
+         * <p>The id of the private reply the rule made to a comment it <code>replied</code> to. Null otherwise, for a rule without a private reply, and to a reader who may not read private replies.</p>
+         */
         _FinalStage privateReplyId(Optional<String> privateReplyId);
 
         _FinalStage privateReplyId(String privateReplyId);
 
         _FinalStage privateReplyId(Nullable<String> privateReplyId);
 
+        /**
+         * <p>Where the private reply stands. Null when none was made, once it is purged, and to a reader who may not read private replies.</p>
+         */
         _FinalStage privateStatus(Optional<CommentRulePrivateStatus> privateStatus);
 
         _FinalStage privateStatus(CommentRulePrivateStatus privateStatus);
 
         _FinalStage privateStatus(Nullable<CommentRulePrivateStatus> privateStatus);
 
+        /**
+         * <p>The id of the public reply, as the inbox shows it, when <code>outcome</code> is <code>replied</code>. Null otherwise.</p>
+         */
         _FinalStage replyId(Optional<String> replyId);
 
         _FinalStage replyId(String replyId);
@@ -248,7 +297,7 @@ public final class CommentRuleMatch {
     public static final class Builder implements CommentIdStage, LookedAtStage, OutcomeStage, _FinalStage {
         private String commentId;
 
-        private String lookedAt;
+        private OffsetDateTime lookedAt;
 
         private CommentRuleOutcome outcome;
 
@@ -279,6 +328,10 @@ public final class CommentRuleMatch {
             return this;
         }
 
+        /**
+         * <p>The id of the comment the rule matched, as the inbox shows it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("commentId")
         public LookedAtStage commentId(@NotNull String commentId) {
@@ -286,13 +339,21 @@ public final class CommentRuleMatch {
             return this;
         }
 
+        /**
+         * <p>When the rule looked at the comment, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("lookedAt")
-        public OutcomeStage lookedAt(@NotNull String lookedAt) {
+        public OutcomeStage lookedAt(@NotNull OffsetDateTime lookedAt) {
             this.lookedAt = Objects.requireNonNull(lookedAt, "lookedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>What came of the comment.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("outcome")
         public _FinalStage outcome(@NotNull CommentRuleOutcome outcome) {
@@ -300,6 +361,10 @@ public final class CommentRuleMatch {
             return this;
         }
 
+        /**
+         * <p>The id of the public reply, as the inbox shows it, when <code>outcome</code> is <code>replied</code>. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage replyId(Nullable<String> replyId) {
             if (replyId.isNull()) {
@@ -312,12 +377,19 @@ public final class CommentRuleMatch {
             return this;
         }
 
+        /**
+         * <p>The id of the public reply, as the inbox shows it, when <code>outcome</code> is <code>replied</code>. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage replyId(String replyId) {
             this.replyId = Optional.ofNullable(replyId);
             return this;
         }
 
+        /**
+         * <p>The id of the public reply, as the inbox shows it, when <code>outcome</code> is <code>replied</code>. Null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "replyId", nulls = Nulls.SKIP)
         public _FinalStage replyId(Optional<String> replyId) {
@@ -325,6 +397,10 @@ public final class CommentRuleMatch {
             return this;
         }
 
+        /**
+         * <p>Where the private reply stands. Null when none was made, once it is purged, and to a reader who may not read private replies.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage privateStatus(Nullable<CommentRulePrivateStatus> privateStatus) {
             if (privateStatus.isNull()) {
@@ -337,12 +413,19 @@ public final class CommentRuleMatch {
             return this;
         }
 
+        /**
+         * <p>Where the private reply stands. Null when none was made, once it is purged, and to a reader who may not read private replies.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage privateStatus(CommentRulePrivateStatus privateStatus) {
             this.privateStatus = Optional.ofNullable(privateStatus);
             return this;
         }
 
+        /**
+         * <p>Where the private reply stands. Null when none was made, once it is purged, and to a reader who may not read private replies.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "privateStatus", nulls = Nulls.SKIP)
         public _FinalStage privateStatus(Optional<CommentRulePrivateStatus> privateStatus) {
@@ -350,6 +433,10 @@ public final class CommentRuleMatch {
             return this;
         }
 
+        /**
+         * <p>The id of the private reply the rule made to a comment it <code>replied</code> to. Null otherwise, for a rule without a private reply, and to a reader who may not read private replies.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage privateReplyId(Nullable<String> privateReplyId) {
             if (privateReplyId.isNull()) {
@@ -362,12 +449,19 @@ public final class CommentRuleMatch {
             return this;
         }
 
+        /**
+         * <p>The id of the private reply the rule made to a comment it <code>replied</code> to. Null otherwise, for a rule without a private reply, and to a reader who may not read private replies.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage privateReplyId(String privateReplyId) {
             this.privateReplyId = Optional.ofNullable(privateReplyId);
             return this;
         }
 
+        /**
+         * <p>The id of the private reply the rule made to a comment it <code>replied</code> to. Null otherwise, for a rule without a private reply, and to a reader who may not read private replies.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "privateReplyId", nulls = Nulls.SKIP)
         public _FinalStage privateReplyId(Optional<String> privateReplyId) {
@@ -375,6 +469,10 @@ public final class CommentRuleMatch {
             return this;
         }
 
+        /**
+         * <p>Why the rule made no private reply to a comment it <code>replied</code> to. Null otherwise, for a rule without a private reply, and to a reader who may not read private replies.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage privateCode(Nullable<String> privateCode) {
             if (privateCode.isNull()) {
@@ -387,12 +485,19 @@ public final class CommentRuleMatch {
             return this;
         }
 
+        /**
+         * <p>Why the rule made no private reply to a comment it <code>replied</code> to. Null otherwise, for a rule without a private reply, and to a reader who may not read private replies.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage privateCode(String privateCode) {
             this.privateCode = Optional.ofNullable(privateCode);
             return this;
         }
 
+        /**
+         * <p>Why the rule made no private reply to a comment it <code>replied</code> to. Null otherwise, for a rule without a private reply, and to a reader who may not read private replies.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "privateCode", nulls = Nulls.SKIP)
         public _FinalStage privateCode(Optional<String> privateCode) {
@@ -400,6 +505,10 @@ public final class CommentRuleMatch {
             return this;
         }
 
+        /**
+         * <p>The inbox's refusal, by its name, when <code>outcome</code> is <code>refused</code>. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(Nullable<String> code) {
             if (code.isNull()) {
@@ -412,12 +521,19 @@ public final class CommentRuleMatch {
             return this;
         }
 
+        /**
+         * <p>The inbox's refusal, by its name, when <code>outcome</code> is <code>refused</code>. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(String code) {
             this.code = Optional.ofNullable(code);
             return this;
         }
 
+        /**
+         * <p>The inbox's refusal, by its name, when <code>outcome</code> is <code>refused</code>. Null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "code", nulls = Nulls.SKIP)
         public _FinalStage code(Optional<String> code) {

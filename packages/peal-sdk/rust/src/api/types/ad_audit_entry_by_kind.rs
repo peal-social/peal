@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// `user` for a member, `apiKey` for an API key.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AdAuditEntryByKind {

@@ -5,46 +5,49 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * X's published pay-per-use rates, in thousandths of a dollar.
+ */
 class RateCardXRates extends JsonSerializableType
 {
     /**
-     * @var int $dmCreate
+     * @var int $dmCreate X's rate for sending a direct message, in thousandths of a dollar.
      */
     #[JsonProperty('dmCreate')]
     public int $dmCreate;
 
     /**
-     * @var int $dmEventRead
+     * @var int $dmEventRead X's rate for reading a direct message event, in thousandths of a dollar.
      */
     #[JsonProperty('dmEventRead')]
     public int $dmEventRead;
 
     /**
-     * @var int $ownedRead
+     * @var int $ownedRead X's rate for reading the account's own data, in thousandths of a dollar.
      */
     #[JsonProperty('ownedRead')]
     public int $ownedRead;
 
     /**
-     * @var int $postCreate
+     * @var int $postCreate X's rate for creating a post, in thousandths of a dollar.
      */
     #[JsonProperty('postCreate')]
     public int $postCreate;
 
     /**
-     * @var int $postCreateWithUrl
+     * @var int $postCreateWithUrl X's rate for creating a post with a link, in thousandths of a dollar.
      */
     #[JsonProperty('postCreateWithUrl')]
     public int $postCreateWithUrl;
 
     /**
-     * @var int $postRead
+     * @var int $postRead X's rate for reading a post, in thousandths of a dollar.
      */
     #[JsonProperty('postRead')]
     public int $postRead;
 
     /**
-     * @var int $userRead
+     * @var int $userRead X's rate for reading a user, in thousandths of a dollar.
      */
     #[JsonProperty('userRead')]
     public int $userRead;

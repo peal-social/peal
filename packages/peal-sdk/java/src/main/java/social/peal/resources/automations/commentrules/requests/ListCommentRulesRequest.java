@@ -40,16 +40,25 @@ public final class ListCommentRulesRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The <code>nextCursor</code> of the previous page, for the next one. Left out, the first page.
+     */
     @JsonProperty("cursor")
     public Optional<String> getCursor() {
         return cursor;
     }
 
+    /**
+     * @return How many comment rules to answer, from 1 to 100. 50 when left out.
+     */
     @JsonProperty("limit")
     public Optional<String> getLimit() {
         return limit;
     }
 
+    /**
+     * @return Lists only the rules in this status.
+     */
     @JsonProperty("status")
     public Optional<CommentRuleStatus> getStatus() {
         return status;
@@ -103,6 +112,9 @@ public final class ListCommentRulesRequest {
             return this;
         }
 
+        /**
+         * <p>The <code>nextCursor</code> of the previous page, for the next one. Left out, the first page.</p>
+         */
         @JsonSetter(value = "cursor", nulls = Nulls.SKIP)
         public Builder cursor(Optional<String> cursor) {
             this.cursor = cursor;
@@ -114,6 +126,9 @@ public final class ListCommentRulesRequest {
             return this;
         }
 
+        /**
+         * <p>How many comment rules to answer, from 1 to 100. 50 when left out.</p>
+         */
         @JsonSetter(value = "limit", nulls = Nulls.SKIP)
         public Builder limit(Optional<String> limit) {
             this.limit = limit;
@@ -125,6 +140,9 @@ public final class ListCommentRulesRequest {
             return this;
         }
 
+        /**
+         * <p>Lists only the rules in this status.</p>
+         */
         @JsonSetter(value = "status", nulls = Nulls.SKIP)
         public Builder status(Optional<CommentRuleStatus> status) {
             this.status = status;

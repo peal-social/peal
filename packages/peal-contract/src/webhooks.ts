@@ -9,6 +9,7 @@ import {
 
 import { Authentication } from "./authentication.ts";
 import { Forbidden } from "./forbidden.ts";
+import { InstantSchema } from "./instant.ts";
 import { PartnerNotFound } from "./partner-not-found.ts";
 import { TooManyWebhookEndpoints } from "./too-many-webhook-endpoints.ts";
 import { TooManyWebhookSends } from "./too-many-webhook-sends.ts";
@@ -102,63 +103,90 @@ export const refusedWebhookHeaderNames: readonly string[] = [
   "user-agent",
 ];
 
-/**
- * Why an endpoint is off: a member turned it off (`manual`), every attempt
- * failed for days (`failing`), or the receiver answered 410 Gone (`gone`).
- */
 export const WebhookDisabledReasonSchema = Schema.Literals([
   "manual",
   "failing",
   "gone",
-]).annotate({ identifier: "WebhookDisabledReason" });
+]).annotate({
+  description: `Why an endpoint is off. \`manual\`: a member turned it off; \`failing\`: every attempt failed for ${String(webhookFailingDays)} days; \`gone\`: the receiver answered 410 Gone.`,
+  identifier: "WebhookDisabledReason",
+});
 
 export type WebhookDisabledReason = typeof WebhookDisabledReasonSchema.Type;
 
-/**
- * What an endpoint hears: the events of its own workspace (`workspace`),
- * or, in a partner account's home workspace, those of every workspace the
- * partner owns too (`partner`). Chosen when it is created.
- */
 export const WebhookEndpointScopeSchema = Schema.Literals([
   "workspace",
   "partner",
-]).annotate({ identifier: "WebhookEndpointScope" });
+]).annotate({
+  description:
+    "What an endpoint hears, chosen when it is created. `workspace`: the events of its own workspace; `partner`: in a partner account's home workspace, those of every workspace the partner owns too.",
+  identifier: "WebhookEndpointScope",
+});
 
 export type WebhookEndpointScope = typeof WebhookEndpointScopeSchema.Type;
 
-/**
- * Where a workspace is told what happens in it. Never its signing secret,
- * which is shown once, when it is created or rotated.
- */
 export const WebhookEndpointSchema = Schema.Struct({
-  // The channels it hears about, as saved; empty for every channel. An
-  // event about no channel (a file, a boost) reaches it whatever it lists.
-  channelIds: Schema.Array(Schema.String),
-  createdAt: Schema.DateTimeUtc,
-  description: Schema.String,
-  // When it was turned off, and why; null while it is on.
-  disabledAt: Schema.NullOr(Schema.DateTimeUtc),
-  disabledReason: Schema.NullOr(WebhookDisabledReasonSchema),
-  // Off, it is sent nothing, and events that happen meanwhile are not kept
-  // for it.
-  enabled: Schema.Boolean,
-  eventTypes: Schema.Array(SubscribableWebhookEventTypeSchema),
-  // Since when every attempt has failed; null once one succeeded.
-  failingSince: Schema.NullOr(Schema.DateTimeUtc),
-  // The names of the headers its deliveries carry beside Peal's own.
-  // Their values are never shown: send them again to change them.
-  headerNames: Schema.Array(Schema.String),
-  id: Schema.String,
-  // Until when the secret before the last rotation still signs deliveries,
-  // beside the current one; null when only the current one does.
-  previousSecretExpiresAt: Schema.NullOr(Schema.DateTimeUtc),
-  scope: WebhookEndpointScopeSchema,
-  updatedAt: Schema.DateTimeUtc,
-  url: Schema.String,
-  // The workspaces a partner endpoint hears, as saved; empty for every
-  // one it hears. Always empty on an endpoint of the `workspace` scope.
-  workspaceIds: Schema.Array(Schema.String),
-}).annotate({ identifier: "WebhookEndpoint" });
+  channelIds: Schema.Array(
+    Schema.String.annotate({ format: "uuid" })
+  ).annotateKey({
+    description:
+      "The ids of the channels it hears about, as saved. Empty for every channel. An event about no channel (a file, a boost) reaches it whatever it lists.",
+  }),
+  createdAt: InstantSchema.annotateKey({
+    description: "When the endpoint was created, in UTC (ISO 8601).",
+  }),
+  description: Schema.String.annotateKey({
+    description: "What the endpoint is for. Empty when none was given.",
+  }),
+  disabledAt: Schema.NullOr(InstantSchema).annotateKey({
+    description:
+      "When the endpoint was turned off, in UTC (ISO 8601). Null while it is on.",
+  }),
+  disabledReason: Schema.NullOr(WebhookDisabledReasonSchema).annotateKey({
+    description: "Why the endpoint was turned off. Null while it is on.",
+  }),
+  enabled: Schema.Boolean.annotateKey({
+    description:
+      "Whether the endpoint is on. Off, it is sent nothing, and events that happen meanwhile are not kept for it.",
+  }),
+  eventTypes: Schema.Array(SubscribableWebhookEventTypeSchema).annotateKey({
+    description: "The events the endpoint subscribes to.",
+  }),
+  failingSince: Schema.NullOr(InstantSchema).annotateKey({
+    description:
+      "Since when every attempt has failed, in UTC (ISO 8601). Null once one succeeded.",
+  }),
+  headerNames: Schema.Array(Schema.String).annotateKey({
+    description:
+      "The names of the headers its deliveries carry beside Peal's own. Their values are never shown: send them again to change them.",
+  }),
+  id: Schema.String.annotate({ format: "uuid" }).annotateKey({
+    description: "The endpoint's id.",
+  }),
+  previousSecretExpiresAt: Schema.NullOr(InstantSchema).annotateKey({
+    description:
+      "Until when the secret before the last rotation still signs deliveries beside the current one, in UTC (ISO 8601). Null when only the current one does.",
+  }),
+  scope: WebhookEndpointScopeSchema.annotateKey({
+    description: "What the endpoint hears.",
+  }),
+  updatedAt: InstantSchema.annotateKey({
+    description: "When the endpoint was last changed, in UTC (ISO 8601).",
+  }),
+  url: Schema.String.annotate({ format: "uri" }).annotateKey({
+    description: "The HTTPS address Peal sends the events to.",
+  }),
+  workspaceIds: Schema.Array(
+    Schema.String.annotate({ format: "uuid" })
+  ).annotateKey({
+    description:
+      "The ids of the workspaces a `partner` endpoint hears, as saved. Empty for every one it hears, and always empty on an endpoint of the `workspace` scope.",
+  }),
+}).annotate({
+  description:
+    "Where a workspace is told what happens in it. It never shows its signing secret, which is shown once, when it is created or rotated.",
+  identifier: "WebhookEndpoint",
+});
 
 export type WebhookEndpoint = typeof WebhookEndpointSchema.Type;
 
@@ -223,12 +251,20 @@ const HeaderValueSchema = Schema.String.check(
   })
 );
 
-/** A header every delivery to the endpoint carries, as a gateway may ask. */
+const headerName = HeaderNameSchema.annotateKey({
+  description: `The header's name: an HTTP token of ${String(maxWebhookHeaderNameLength)} characters at most, neither one Peal sets nor one that changes how the request is delivered.`,
+});
+
+const headerValue = `The header's value: visible ASCII on one line, ${String(maxWebhookHeaderValueLength)} characters at most, spaces inside it but at neither end. Write-only: sent with each delivery, never shown again.`;
+
 export const WebhookHeaderSchema = Schema.Struct({
-  name: HeaderNameSchema,
-  // Write-only: sealed, sent with each delivery, never shown again.
-  value: HeaderValueSchema,
-}).annotate({ identifier: "WebhookHeader" });
+  name: headerName,
+  value: HeaderValueSchema.annotateKey({ description: headerValue }),
+}).annotate({
+  description:
+    "A header every delivery to the endpoint carries, as a gateway in front of the receiver may ask.",
+  identifier: "WebhookHeader",
+});
 
 export type WebhookHeader = typeof WebhookHeaderSchema.Type;
 
@@ -244,14 +280,16 @@ const HeadersSchema = Schema.Array(WebhookHeaderSchema).check(
   namedOnce
 );
 
-/**
- * A header in a change of an endpoint's list: without `value`, it keeps
- * the value the endpoint has under that name, whatever its case.
- */
 export const WebhookHeaderChangeSchema = Schema.Struct({
-  name: HeaderNameSchema,
-  value: Schema.optionalKey(HeaderValueSchema),
-}).annotate({ identifier: "WebhookHeaderChange" });
+  name: headerName,
+  value: Schema.optionalKey(HeaderValueSchema).annotateKey({
+    description: `${headerValue} Left out, the header keeps the value the endpoint has under that name, whatever its case.`,
+  }),
+}).annotate({
+  description:
+    "A header in a change of an endpoint's list. Without `value`, it keeps the value the endpoint has under that name.",
+  identifier: "WebhookHeaderChange",
+});
 
 export type WebhookHeaderChange = typeof WebhookHeaderChangeSchema.Type;
 
@@ -260,27 +298,41 @@ const HeaderChangesSchema = Schema.Array(WebhookHeaderChangeSchema).check(
   namedOnce
 );
 
+const urlDescription = `The HTTPS address Peal sends the events to, ${String(maxWebhookUrlLength)} characters at most: on the default port, on a public host, without credentials. Peal follows no redirect from it.`;
+
+const descriptionDescription = `What the endpoint is for, ${String(maxWebhookDescriptionLength)} characters at most.`;
+
 export const NewWebhookEndpointSchema = Schema.Struct({
-  // The channels it hears about, `maxWebhookFilterChannels` at most; every
-  // channel when left out or empty.
-  channelIds: Schema.optionalKey(ChannelFilterSchema),
-  // What it is for; empty when left out.
-  description: Schema.optionalKey(DescriptionSchema),
-  // On unless false.
-  enabled: Schema.optionalKey(Schema.Boolean),
-  eventTypes: EventTypesSchema,
-  // Headers every delivery carries beside Peal's own, `maxWebhookHeaders`
-  // at most; none when left out. Values are write-only.
-  headers: Schema.optionalKey(HeadersSchema),
-  // `workspace` unless given: `partner`, in a partner account's home
-  // workspace, hears every workspace the partner owns too.
-  scope: Schema.optionalKey(WebhookEndpointScopeSchema),
-  // HTTPS, on the default port, on a public host, without credentials.
-  url: UrlSchema,
-  // The workspaces a `partner` endpoint hears, its home workspace only if
-  // listed; every one when left out or empty. Refused on any other scope.
-  workspaceIds: Schema.optionalKey(WorkspaceFilterSchema),
+  channelIds: Schema.optionalKey(ChannelFilterSchema).annotateKey({
+    description: `The ids of the channels the endpoint hears about, ${String(maxWebhookFilterChannels)} at most. Every channel when left out or empty. An event about no channel (a file, a boost) reaches it whatever it lists.`,
+  }),
+  description: Schema.optionalKey(DescriptionSchema).annotateKey({
+    description: `${descriptionDescription} Empty when left out.`,
+  }),
+  enabled: Schema.optionalKey(Schema.Boolean).annotateKey({
+    description: "Whether the endpoint is on. On when left out.",
+  }),
+  eventTypes: EventTypesSchema.annotateKey({
+    description: "The events the endpoint subscribes to: one at least.",
+  }),
+  headers: Schema.optionalKey(HeadersSchema).annotateKey({
+    description: `Headers every delivery carries beside Peal's own, ${String(maxWebhookHeaders)} at most, each name once whatever its case. None when left out.`,
+  }),
+  scope: Schema.optionalKey(WebhookEndpointScopeSchema).annotateKey({
+    description:
+      "What the endpoint hears. `workspace` when left out; `partner` only in a partner account's home workspace.",
+  }),
+  url: UrlSchema.annotateKey({ description: urlDescription }),
+  workspaceIds: Schema.optionalKey(WorkspaceFilterSchema).annotateKey({
+    description: `The ids of the workspaces a \`partner\` endpoint hears, ${String(maxWebhookFilterWorkspaces)} at most, its home workspace only if listed. Every one when left out or empty. Refused on any other scope.`,
+  }),
 })
+  // Before the check, which would otherwise keep the description from the
+  // document.
+  .annotate({
+    description:
+      "A new webhook endpoint: where Peal sends events, and which ones.",
+  })
   .check(
     Schema.makeFilter(
       (endpoint) =>
@@ -295,170 +347,263 @@ export const NewWebhookEndpointSchema = Schema.Struct({
 
 export type NewWebhookEndpoint = typeof NewWebhookEndpointSchema.Type;
 
-/**
- * What to change of an endpoint: what is left out stays as it is, and an
- * empty filter hears everything again.
- */
 export const WebhookEndpointChangeSchema = Schema.Struct({
-  channelIds: Schema.optionalKey(ChannelFilterSchema),
-  description: Schema.optionalKey(DescriptionSchema),
-  enabled: Schema.optionalKey(Schema.Boolean),
-  eventTypes: Schema.optionalKey(EventTypesSchema),
-  // The whole list, in place of the headers it had: `[]` removes them,
-  // and leaving it out keeps them. A header without `value` keeps the one
-  // the endpoint has under that name.
-  headers: Schema.optionalKey(HeaderChangesSchema),
-  url: Schema.optionalKey(UrlSchema),
-  // Only for an endpoint of the `partner` scope (422
-  // `WebhookFilterRefused` on any other).
-  workspaceIds: Schema.optionalKey(WorkspaceFilterSchema),
-}).annotate({ identifier: "WebhookEndpointChange" });
+  channelIds: Schema.optionalKey(ChannelFilterSchema).annotateKey({
+    description: `The ids of the channels the endpoint hears about, ${String(maxWebhookFilterChannels)} at most. Empty for every channel again.`,
+  }),
+  description: Schema.optionalKey(DescriptionSchema).annotateKey({
+    description: descriptionDescription,
+  }),
+  enabled: Schema.optionalKey(Schema.Boolean).annotateKey({
+    description:
+      "Whether the endpoint is on. Turned off, it is sent nothing and its pending deliveries fail; turned back on, it forgets the failures that turned it off.",
+  }),
+  eventTypes: Schema.optionalKey(EventTypesSchema).annotateKey({
+    description: "The events the endpoint subscribes to: one at least.",
+  }),
+  headers: Schema.optionalKey(HeaderChangesSchema).annotateKey({
+    description: `The whole list of headers, ${String(maxWebhookHeaders)} at most, in place of those the endpoint had: \`[]\` removes them, and leaving it out keeps them.`,
+  }),
+  url: Schema.optionalKey(UrlSchema).annotateKey({
+    description: `${urlDescription} On another origin, on an endpoint with headers, \`headers\` must come with it, each with its \`value\`, or \`[]\`.`,
+  }),
+  workspaceIds: Schema.optionalKey(WorkspaceFilterSchema).annotateKey({
+    description: `The ids of the workspaces the endpoint hears, ${String(maxWebhookFilterWorkspaces)} at most. Empty for every one again. Only for an endpoint of the \`partner\` scope (422 \`WebhookFilterRefused\` on any other).`,
+  }),
+}).annotate({
+  description:
+    "What to change of a webhook endpoint: what is left out stays as it is, and an empty filter hears everything again.",
+  identifier: "WebhookEndpointChange",
+});
 
 export type WebhookEndpointChange = typeof WebhookEndpointChangeSchema.Type;
 
 export const WebhookEndpointSecretSchema = Schema.Struct({
-  endpoint: WebhookEndpointSchema,
-  // The signing secret (`whsec_…`), shown this once: verify each delivery's
-  // `webhook-signature` with it.
-  secret: Schema.String,
-}).annotate({ identifier: "WebhookEndpointSecret" });
+  endpoint: WebhookEndpointSchema.annotateKey({
+    description: "The endpoint.",
+  }),
+  secret: Schema.String.annotateKey({
+    description:
+      "The signing secret (`whsec_…`), shown this once: verify each delivery's `webhook-signature` with it.",
+  }),
+}).annotate({
+  description:
+    "A webhook endpoint with its signing secret, answered once, when the endpoint is created or its secret rotated.",
+  identifier: "WebhookEndpointSecret",
+});
 
 export type WebhookEndpointSecret = typeof WebhookEndpointSecretSchema.Type;
 
-/** Where a delivery is: still being attempted, taken, or given up. */
 export const WebhookDeliveryStatusSchema = Schema.Literals([
   "pending",
   "succeeded",
   "failed",
-]).annotate({ identifier: "WebhookDeliveryStatus" });
+]).annotate({
+  description:
+    "Where a delivery is. `pending`: still being attempted; `succeeded`: the receiver took it; `failed`: given up.",
+  identifier: "WebhookDeliveryStatus",
+});
 
 export type WebhookDeliveryStatus = typeof WebhookDeliveryStatusSchema.Type;
 
-/**
- * Why a delivery failed for good: every attempt failed (`exhausted`), the
- * receiver answered 410 Gone (`gone`), its endpoint was turned off before
- * it got through (`endpointDisabled`), or the server can no longer read the
- * endpoint's secret (`notConfigured`).
- */
 export const WebhookDeliveryFailureSchema = Schema.Literals([
   "exhausted",
   "gone",
   "endpointDisabled",
   "notConfigured",
-]).annotate({ identifier: "WebhookDeliveryFailure" });
+]).annotate({
+  description: `Why a delivery failed for good. \`exhausted\`: all ${String(maxWebhookAttempts)} attempts failed; \`gone\`: the receiver answered 410 Gone; \`endpointDisabled\`: its endpoint was turned off before it got through; \`notConfigured\`: the server can no longer read the endpoint's secret.`,
+  identifier: "WebhookDeliveryFailure",
+});
 
 export type WebhookDeliveryFailure = typeof WebhookDeliveryFailureSchema.Type;
 
-/**
- * Why an attempt got no answer: none came in time (`timeout`), the
- * connection could not be made or broke (`connection`), or Peal did not
- * send it, the address no longer being HTTPS on a public host (`refused`).
- */
 export const WebhookAttemptErrorSchema = Schema.Literals([
   "timeout",
   "connection",
   "refused",
-]).annotate({ identifier: "WebhookAttemptError" });
+]).annotate({
+  description:
+    "Why an attempt got no answer. `timeout`: none came in time; `connection`: the connection could not be made, or broke; `refused`: Peal did not send it, as the address is no longer HTTPS on a public host.",
+  identifier: "WebhookAttemptError",
+});
 
 export type WebhookAttemptError = typeof WebhookAttemptErrorSchema.Type;
 
-/** One event on its way to an endpoint, as the endpoint's log keeps it. */
 export const WebhookDeliverySchema = Schema.Struct({
-  // How many attempts were made so far.
-  attempts: Schema.Int,
-  // When it succeeded or failed for good; null while it is pending.
-  completedAt: Schema.NullOr(Schema.DateTimeUtc),
-  createdAt: Schema.DateTimeUtc,
-  // How long the last attempt took, in milliseconds.
-  durationMs: Schema.NullOr(Schema.Int),
-  // The endpoint it goes to.
-  endpointId: Schema.String,
-  // Why the last attempt got no answer, when it got none.
-  error: Schema.NullOr(WebhookAttemptErrorSchema),
-  // The event's id, which the receiver gets as `webhook-id`.
-  eventId: Schema.String,
-  eventType: WebhookEventTypeSchema,
-  // Why it failed for good, once it has.
-  failureReason: Schema.NullOr(WebhookDeliveryFailureSchema),
-  id: Schema.String,
-  lastAttemptAt: Schema.NullOr(Schema.DateTimeUtc),
-  // When the next attempt is made, while one is left.
-  nextAttemptAt: Schema.NullOr(Schema.DateTimeUtc),
-  // The delivery this one sends again; null for an event's first.
-  redeliveryOf: Schema.NullOr(Schema.String),
-  // The start of what the receiver answered the last attempt with, when
-  // that was not a success: one line, 256 characters at most.
-  responseExcerpt: Schema.NullOr(Schema.String),
-  // The status the receiver answered the last attempt with.
-  responseStatus: Schema.NullOr(Schema.Int),
-  status: WebhookDeliveryStatusSchema,
-  // The workspace the event happened in: for a partner endpoint, one of
-  // the partner's workspaces, which the partner knows by
-  // `workspaceExternalId` (null when it gave none, and for any other).
-  workspaceExternalId: Schema.NullOr(Schema.String),
-  workspaceId: Schema.String,
-}).annotate({ identifier: "WebhookDelivery" });
+  attempts: Schema.Int.annotateKey({
+    description: `How many attempts were made so far, out of ${String(maxWebhookAttempts)}.`,
+  }),
+  completedAt: Schema.NullOr(InstantSchema).annotateKey({
+    description:
+      "When the delivery succeeded or failed for good, in UTC (ISO 8601). Null while it is pending.",
+  }),
+  createdAt: InstantSchema.annotateKey({
+    description: "When the delivery was created, in UTC (ISO 8601).",
+  }),
+  durationMs: Schema.NullOr(Schema.Int).annotateKey({
+    description:
+      "How long the last attempt took, in milliseconds. Null before the first attempt.",
+  }),
+  endpointId: Schema.String.annotate({ format: "uuid" }).annotateKey({
+    description: "The id of the endpoint the delivery goes to.",
+  }),
+  error: Schema.NullOr(WebhookAttemptErrorSchema).annotateKey({
+    description:
+      "Why the last attempt got no answer, when it got none. Null otherwise.",
+  }),
+  eventId: Schema.String.annotate({ format: "uuid" }).annotateKey({
+    description: "The event's id, which the receiver gets as `webhook-id`.",
+  }),
+  eventType: WebhookEventTypeSchema.annotateKey({
+    description: "The event's type.",
+  }),
+  failureReason: Schema.NullOr(WebhookDeliveryFailureSchema).annotateKey({
+    description:
+      "Why the delivery failed for good, once it has. Null otherwise.",
+  }),
+  id: Schema.String.annotate({ format: "uuid" }).annotateKey({
+    description: "The delivery's id.",
+  }),
+  lastAttemptAt: Schema.NullOr(InstantSchema).annotateKey({
+    description:
+      "When the last attempt was made, in UTC (ISO 8601). Null before the first.",
+  }),
+  nextAttemptAt: Schema.NullOr(InstantSchema).annotateKey({
+    description:
+      "When the next attempt is made, in UTC (ISO 8601), while one is left. Null otherwise.",
+  }),
+  redeliveryOf: Schema.NullOr(
+    Schema.String.annotate({ format: "uuid" })
+  ).annotateKey({
+    description:
+      "The id of the delivery this one sends again. Null for an event's first delivery.",
+  }),
+  responseExcerpt: Schema.NullOr(Schema.String).annotateKey({
+    description:
+      "The start of what the receiver answered the last attempt with, when that was not a success: one line, 256 characters at most. Null otherwise.",
+  }),
+  responseStatus: Schema.NullOr(Schema.Int).annotateKey({
+    description:
+      "The HTTP status the receiver answered the last attempt with. Null before the first attempt, and when the last one got no answer.",
+  }),
+  status: WebhookDeliveryStatusSchema.annotateKey({
+    description: "Where the delivery is.",
+  }),
+  workspaceExternalId: Schema.NullOr(Schema.String).annotateKey({
+    description:
+      "For a partner endpoint, the partner's own id for the workspace the event happened in. Null when the partner gave none, and for any other workspace.",
+  }),
+  workspaceId: Schema.String.annotate({ format: "uuid" }).annotateKey({
+    description:
+      "The id of the workspace the event happened in: for a partner endpoint, one of the partner's workspaces.",
+  }),
+}).annotate({
+  description:
+    "One event on its way to an endpoint, as the endpoint's log keeps it.",
+  identifier: "WebhookDelivery",
+});
 
 export type WebhookDelivery = typeof WebhookDeliverySchema.Type;
 
 export const WebhookDeliveryPageSchema = Schema.Struct({
-  items: Schema.Array(WebhookDeliverySchema),
-  // Pass it as `cursor` for the next page; null on the last one.
-  nextCursor: Schema.NullOr(Schema.String),
-}).annotate({ identifier: "WebhookDeliveryPage" });
+  items: Schema.Array(WebhookDeliverySchema).annotateKey({
+    description: "The page's deliveries, newest first.",
+  }),
+  nextCursor: Schema.NullOr(Schema.String).annotateKey({
+    description:
+      "Pass it as `cursor` for the next page. Null on the last page.",
+  }),
+}).annotate({
+  description: "A page of webhook deliveries, newest first.",
+  identifier: "WebhookDeliveryPage",
+});
 
 export type WebhookDeliveryPage = typeof WebhookDeliveryPageSchema.Type;
 
-/**
- * Why a delivery asked for was not sent again: its endpoint is off
- * (`endpointDisabled`), it is not one of the workspace's (`notFound`), or
- * its event was sent again already, and that delivery is pending or went
- * through (`alreadySent`), so calling again sends nothing twice.
- */
 export const WebhookRedeliverySkipSchema = Schema.Literals([
   "alreadySent",
   "endpointDisabled",
   "notFound",
-]).annotate({ identifier: "WebhookRedeliverySkip" });
+]).annotate({
+  description:
+    "Why a delivery asked for was not sent again. `alreadySent`: its event was sent again already, and that delivery is pending or went through, so calling again sends nothing twice; `endpointDisabled`: its endpoint is off; `notFound`: it is not one of the workspace's.",
+  identifier: "WebhookRedeliverySkip",
+});
 
 export type WebhookRedeliverySkip = typeof WebhookRedeliverySkipSchema.Type;
 
-/** What a call to send many deliveries again did. */
 export const WebhookBulkRedeliverySchema = Schema.Struct({
-  // The new deliveries, still pending: one per delivery sent again.
-  redelivered: Schema.Array(WebhookDeliverySchema),
-  // How many more failed deliveries the selection holds: call again for
-  // them. 0 for a call by ids.
-  remaining: Schema.Int,
+  redelivered: Schema.Array(WebhookDeliverySchema).annotateKey({
+    description:
+      "The new deliveries, still pending: one per delivery sent again.",
+  }),
+  remaining: Schema.Int.annotateKey({
+    description:
+      "How many more failed deliveries the selection holds: call again for them. 0 for a call by ids.",
+  }),
   skipped: Schema.Array(
     Schema.Struct({
-      deliveryId: Schema.String,
-      reason: WebhookRedeliverySkipSchema,
-    }).annotate({ identifier: "WebhookRedeliverySkipped" })
-  ),
-}).annotate({ identifier: "WebhookBulkRedelivery" });
+      deliveryId: Schema.String.annotate({ format: "uuid" }).annotateKey({
+        description: "The id of the delivery that was not sent again.",
+      }),
+      reason: WebhookRedeliverySkipSchema.annotateKey({
+        description: "Why it was not sent again.",
+      }),
+    }).annotate({
+      description: "A delivery a call did not send again, and why.",
+      identifier: "WebhookRedeliverySkipped",
+    })
+  ).annotateKey({
+    description: "The deliveries asked for that were not sent again.",
+  }),
+}).annotate({
+  description: "What a call to send many deliveries again did.",
+  identifier: "WebhookBulkRedelivery",
+});
 
 export type WebhookBulkRedelivery = typeof WebhookBulkRedeliverySchema.Type;
 
-/**
- * Which deliveries to send again: these (`deliveryIds`), or an endpoint's
- * failed deliveries made in a time range, of a type.
- */
 export const WebhookRedeliveryRequestSchema = Schema.Union([
   Schema.Struct({
-    deliveryIds: Schema.NonEmptyArray(Schema.String).check(
-      Schema.isMaxLength(maxWebhookBulkRedelivery)
-    ),
-  }).annotate({ identifier: "WebhookRedeliveryByIds" }),
+    deliveryIds: Schema.NonEmptyArray(
+      Schema.String.annotate({ format: "uuid" })
+    )
+      .check(Schema.isMaxLength(maxWebhookBulkRedelivery))
+      .annotateKey({
+        description: `The ids of the deliveries to send again, from 1 to ${String(maxWebhookBulkRedelivery)}.`,
+      }),
+  }).annotate({
+    description: "The deliveries to send again, by id.",
+    identifier: "WebhookRedeliveryByIds",
+  }),
   Schema.Struct({
-    endpointId: Schema.String,
-    eventType: Schema.optionalKey(SubscribableWebhookEventTypeSchema),
-    // Made at or after it.
-    since: Schema.optionalKey(Schema.DateTimeUtc),
-    // Made before it.
-    until: Schema.optionalKey(Schema.DateTimeUtc),
-  }).annotate({ identifier: "WebhookRedeliveryOfFailed" }),
-]).annotate({ identifier: "WebhookRedeliveryRequest" });
+    endpointId: Schema.String.annotate({ format: "uuid" }).annotateKey({
+      description: "The id of the endpoint whose failed deliveries to send.",
+    }),
+    eventType: Schema.optionalKey(
+      SubscribableWebhookEventTypeSchema
+    ).annotateKey({
+      description: "Only the deliveries of this event type. Any when left out.",
+    }),
+    since: Schema.optionalKey(InstantSchema).annotateKey({
+      description:
+        "Only the deliveries made at or after this instant, in UTC (ISO 8601).",
+    }),
+    until: Schema.optionalKey(InstantSchema).annotateKey({
+      description:
+        "Only the deliveries made before this instant, in UTC (ISO 8601).",
+    }),
+  }).annotate({
+    description:
+      "An endpoint's failed deliveries to send again, made in a time range, of a type.",
+    identifier: "WebhookRedeliveryOfFailed",
+  }),
+]).annotate({
+  description:
+    "Which deliveries to send again: these (`deliveryIds`), or an endpoint's failed deliveries made in a time range, of a type.",
+  identifier: "WebhookRedeliveryRequest",
+});
 
 export type WebhookRedeliveryRequest =
   typeof WebhookRedeliveryRequestSchema.Type;
@@ -469,24 +614,40 @@ export const defaultWebhookDeliveryPageSize = 30;
 /** The most deliveries a page holds. */
 export const maxWebhookDeliveryPageSize = 100;
 
-const endpoint = { endpointId: Schema.String };
+const endpoint = {
+  endpointId: Schema.String.annotate({
+    description: "The endpoint's id, as `webhooks.list` answers it.",
+    format: "uuid",
+  }),
+};
 
 const pageQuery = {
-  cursor: Schema.optionalKey(Schema.String),
+  cursor: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "The `nextCursor` of the page before, for the next page. The first page when left out.",
+    })
+  ),
   limit: Schema.optionalKey(
     Schema.Int.check(
       Schema.isBetween({
         maximum: maxWebhookDeliveryPageSize,
         minimum: 1,
       })
-    )
+    ).annotate({
+      description: `How many deliveries to answer, from 1 to ${String(maxWebhookDeliveryPageSize)}. ${String(defaultWebhookDeliveryPageSize)} when left out.`,
+    })
   ),
 };
 
 const logQuery = {
   ...pageQuery,
-  eventType: Schema.optionalKey(WebhookEventTypeSchema),
-  status: Schema.optionalKey(WebhookDeliveryStatusSchema),
+  eventType: Schema.optionalKey(WebhookEventTypeSchema).annotateKey({
+    description: "Only the deliveries of this event type.",
+  }),
+  status: Schema.optionalKey(WebhookDeliveryStatusSchema).annotateKey({
+    description: "Only the deliveries in this status.",
+  }),
 };
 
 /**
@@ -534,9 +695,20 @@ export class WebhooksApi extends HttpApiGroup.make("webhooks")
 
       query: {
         ...logQuery,
-        endpointId: Schema.optionalKey(Schema.String),
-        since: Schema.optionalKey(Schema.DateTimeUtc),
-        until: Schema.optionalKey(Schema.DateTimeUtc),
+        endpointId: Schema.optionalKey(
+          Schema.String.annotate({
+            description: "Only the deliveries to this endpoint.",
+            format: "uuid",
+          })
+        ),
+        since: Schema.optionalKey(InstantSchema).annotateKey({
+          description:
+            "Only the deliveries made at or after this instant, in UTC (ISO 8601).",
+        }),
+        until: Schema.optionalKey(InstantSchema).annotateKey({
+          description:
+            "Only the deliveries made before this instant, in UTC (ISO 8601).",
+        }),
       },
       success: WebhookDeliveryPageSchema,
     }).annotateMerge(
@@ -623,8 +795,12 @@ export class WebhooksApi extends HttpApiGroup.make("webhooks")
       headers: workspaceHeaders,
       params: endpoint,
       query: {
-        // A sample of this type instead of `webhook.test`.
-        eventType: Schema.optionalKey(SubscribableWebhookEventTypeSchema),
+        eventType: Schema.optionalKey(
+          SubscribableWebhookEventTypeSchema
+        ).annotateKey({
+          description:
+            "Send a sample of this event type in place of `webhook.test`.",
+        }),
       },
       success: WebhookDeliverySchema.pipe(HttpApiSchema.status(202)),
     }).annotateMerge(
@@ -657,7 +833,14 @@ export class WebhooksApi extends HttpApiGroup.make("webhooks")
           TooManyWebhookSends,
         ],
         headers: workspaceHeaders,
-        params: { ...endpoint, deliveryId: Schema.String },
+        params: {
+          ...endpoint,
+          deliveryId: Schema.String.annotate({
+            description:
+              "The delivery's id, as the endpoint's deliveries answer it.",
+            format: "uuid",
+          }),
+        },
         success: WebhookDeliverySchema.pipe(HttpApiSchema.status(202)),
       }
     ).annotateMerge(

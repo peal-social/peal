@@ -66,9 +66,27 @@ func (c *Client) List(
 //
 //	request := &peal.PostDraft{
 //	    ChannelIDs: []string{
-//	        "channelIds",
+//	        "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
 //	    },
 //	    Content: &peal.PostContent{
+//	        FollowUps: []*peal.PostPart{
+//	            &peal.PostPart{
+//	                DelaySeconds: 1,
+//	                Media: []*peal.MediaAttachment{
+//	                    &peal.MediaAttachment{
+//	                        AltText: "altText",
+//	                        MediaID: "mediaId",
+//	                    },
+//	                },
+//	                Overrides: []*peal.TextOverride{
+//	                    &peal.TextOverride{
+//	                        ChannelID: "channelId",
+//	                        Text: "text",
+//	                    },
+//	                },
+//	                Text: "text",
+//	            },
+//	        },
 //	        Media: []*peal.MediaAttachment{
 //	            &peal.MediaAttachment{
 //	                AltText: "altText",
@@ -81,7 +99,7 @@ func (c *Client) List(
 //	                Text: "text",
 //	            },
 //	        },
-//	        Text: "text",
+//	        Text: "Draft: our opening hours over the holidays.",
 //	    },
 //	}
 //	_, err := client.Posts.Drafts.Create(

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// The button under a Google Business Profile post. Every one opens `callToActionUrl`, except `call`, which rings the location's own number.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum GoogleBusinessCallToAction {

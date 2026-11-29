@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # Peal does not deliver to this address; `reason` says why. Nothing was saved.
     class WebhookURLRefusedEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

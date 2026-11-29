@@ -3,11 +3,18 @@
 import * as Peal from "../index.js";
 
 export interface ContentViolationPollChoiceLength {
+    /** The id of the channel it is about. */
     channelId: string;
+    /** The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel. */
     part?: number | undefined;
+    /** The channel's platform. */
     platform: Peal.Platform;
+    /** The choice's place, from 1. */
     choice: number;
+    /** Its length, counted in `unit`. */
     length: number;
+    /** The most the platform takes, counted in `unit`. */
     maximum: number;
+    /** What is counted. */
     unit: Peal.TextUnit;
 }

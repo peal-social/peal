@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace already has a queue of this name, whatever its case. Nothing was changed.
     class QueueNameTakenEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::QueueNameTakenEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

@@ -97,7 +97,12 @@ export class ConnectLinksClient {
      * @throws {@link errors.PealTimeoutError}
      *
      * @example
-     *     await client.channels.connectLinks.create()
+     *     await client.channels.connectLinks.create({
+     *         expiresInHours: 72,
+     *         locale: "en",
+     *         platforms: ["instagram", "facebook"],
+     *         returnUrl: "https://app.example.com/settings/social"
+     *     })
      */
     public create(request: Peal.channels.NewConnectLink = {}, requestOptions?: ConnectLinksClient.RequestOptions): core.HttpResponsePromise<Peal.CreatedConnectLink> {
         return core.HttpResponsePromise.fromPromise(this.__create(request, requestOptions));

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// `notAudio`: the file is no audio or video. `notReady`: it is not ready yet. `tooLarge`: it is larger than `maxBytes`.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TranscriptionRejectedEncodedReason {

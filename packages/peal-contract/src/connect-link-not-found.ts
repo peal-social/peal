@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** No such connect link. */
 export class ConnectLinkNotFound extends Schema.TaggedError<ConnectLinkNotFound>()(
   "ConnectLinkNotFound",
   { ...errorEnvelope },

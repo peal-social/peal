@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace already has a tag of this name, whatever its case. Nothing was changed.
     class TagNameTakenEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::TagNameTakenEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

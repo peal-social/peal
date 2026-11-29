@@ -2,9 +2,16 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A label a workspace files its posts under. Tags stay inside Peal: nothing of a tag goes out with a post.
+ */
 export interface Tag {
+    /** The tag's colour. */
     colour: Peal.TagColour;
+    /** When the tag was created, in UTC (ISO 8601). */
     createdAt: string;
+    /** The tag's id. */
     id: string;
+    /** The tag's name. No other tag of the workspace has it, whatever its case. */
     name: string;
 }

@@ -6,6 +6,9 @@ namespace Peal.Partner_;
 [Serializable]
 public record OpenPartner
 {
+    /// <summary>
+    /// The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
+    /// </summary>
     [JsonPropertyName("name")]
     public required string Name { get; set; }
 

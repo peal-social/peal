@@ -5,6 +5,9 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Exception;
 
+/**
+ * What became of one row of a CSV import. `created`: its post was made. `valid`: it was checked and not made (a dry run, or another row kept the file from being imported). `refused`: with what `posts.create` would have answered for it. `unreadable`: with the cells that could not be read.
+ */
 class ImportRowResult extends JsonSerializableType
 {
     /**

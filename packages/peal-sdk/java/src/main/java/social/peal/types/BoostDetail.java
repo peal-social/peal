@@ -34,11 +34,17 @@ public final class BoostDetail {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The boost.
+     */
     @JsonProperty("boost")
     public Boost getBoost() {
         return boost;
     }
 
+    /**
+     * @return The requests Peal sent the network for it, oldest first.
+     */
     @JsonProperty("steps")
     public List<BoostStep> getSteps() {
         return steps;
@@ -74,6 +80,9 @@ public final class BoostDetail {
     }
 
     public interface BoostStage {
+        /**
+         * <p>The boost.</p>
+         */
         _FinalStage boost(@NotNull Boost boost);
 
         Builder from(BoostDetail other);
@@ -86,6 +95,9 @@ public final class BoostDetail {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The requests Peal sent the network for it, oldest first.</p>
+         */
         _FinalStage steps(List<BoostStep> steps);
 
         _FinalStage addSteps(BoostStep steps);
@@ -110,6 +122,10 @@ public final class BoostDetail {
             return this;
         }
 
+        /**
+         * <p>The boost.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("boost")
         public _FinalStage boost(@NotNull Boost boost) {
@@ -117,6 +133,10 @@ public final class BoostDetail {
             return this;
         }
 
+        /**
+         * <p>The requests Peal sent the network for it, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllSteps(List<BoostStep> steps) {
             if (steps != null) {
@@ -125,12 +145,19 @@ public final class BoostDetail {
             return this;
         }
 
+        /**
+         * <p>The requests Peal sent the network for it, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addSteps(BoostStep steps) {
             this.steps.add(steps);
             return this;
         }
 
+        /**
+         * <p>The requests Peal sent the network for it, oldest first.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "steps", nulls = Nulls.SKIP)
         public _FinalStage steps(List<BoostStep> steps) {

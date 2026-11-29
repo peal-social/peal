@@ -16,7 +16,7 @@
   "scripts": {
     "prepare": "bun scripts/patch-typescript.ts",
     "references": "bun scripts/references.ts",
-    "check": "nx run-many -t typegen && ultracite check",
+    "check": "nx run-many -t typegen && ultracite check && nx run peal-contract:openapi-lint --output-style=static",
     "fix": "ultracite fix",
     "typecheck": "bun scripts/patch-typescript.ts --strict && tsc --noEmit -p . && nx run-many -t typecheck",
     "test": "nx run-many -t test",

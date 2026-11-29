@@ -53,11 +53,17 @@ public final class InboxReviewThreadDetail {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What the location's channel can do about its reviews.
+     */
     @JsonProperty("abilities")
     public InboxReviewAbilities getAbilities() {
         return abilities;
     }
 
+    /**
+     * @return The channel's platform. Null once the channel was disconnected.
+     */
     @JsonIgnore
     public Optional<Platform> getPlatform() {
         if (platform == null) {
@@ -66,16 +72,25 @@ public final class InboxReviewThreadDetail {
         return platform;
     }
 
+    /**
+     * @return The replies sent from Peal, oldest first.
+     */
     @JsonProperty("replies")
     public List<InboxReviewReply> getReplies() {
         return replies;
     }
 
+    /**
+     * @return The location's reviews, the latest written or changed first.
+     */
     @JsonProperty("reviews")
     public List<InboxReview> getReviews() {
         return reviews;
     }
 
+    /**
+     * @return The location's thread.
+     */
     @JsonProperty("thread")
     public InboxReviewThread getThread() {
         return thread;
@@ -121,12 +136,18 @@ public final class InboxReviewThreadDetail {
     }
 
     public interface AbilitiesStage {
+        /**
+         * <p>What the location's channel can do about its reviews.</p>
+         */
         ThreadStage abilities(@NotNull InboxReviewAbilities abilities);
 
         Builder from(InboxReviewThreadDetail other);
     }
 
     public interface ThreadStage {
+        /**
+         * <p>The location's thread.</p>
+         */
         _FinalStage thread(@NotNull InboxReviewThread thread);
     }
 
@@ -137,18 +158,27 @@ public final class InboxReviewThreadDetail {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The channel's platform. Null once the channel was disconnected.</p>
+         */
         _FinalStage platform(Optional<Platform> platform);
 
         _FinalStage platform(Platform platform);
 
         _FinalStage platform(Nullable<Platform> platform);
 
+        /**
+         * <p>The replies sent from Peal, oldest first.</p>
+         */
         _FinalStage replies(List<InboxReviewReply> replies);
 
         _FinalStage addReplies(InboxReviewReply replies);
 
         _FinalStage addAllReplies(List<InboxReviewReply> replies);
 
+        /**
+         * <p>The location's reviews, the latest written or changed first.</p>
+         */
         _FinalStage reviews(List<InboxReview> reviews);
 
         _FinalStage addReviews(InboxReview reviews);
@@ -182,6 +212,10 @@ public final class InboxReviewThreadDetail {
             return this;
         }
 
+        /**
+         * <p>What the location's channel can do about its reviews.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("abilities")
         public ThreadStage abilities(@NotNull InboxReviewAbilities abilities) {
@@ -189,6 +223,10 @@ public final class InboxReviewThreadDetail {
             return this;
         }
 
+        /**
+         * <p>The location's thread.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("thread")
         public _FinalStage thread(@NotNull InboxReviewThread thread) {
@@ -196,6 +234,10 @@ public final class InboxReviewThreadDetail {
             return this;
         }
 
+        /**
+         * <p>The location's reviews, the latest written or changed first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllReviews(List<InboxReview> reviews) {
             if (reviews != null) {
@@ -204,12 +246,19 @@ public final class InboxReviewThreadDetail {
             return this;
         }
 
+        /**
+         * <p>The location's reviews, the latest written or changed first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addReviews(InboxReview reviews) {
             this.reviews.add(reviews);
             return this;
         }
 
+        /**
+         * <p>The location's reviews, the latest written or changed first.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "reviews", nulls = Nulls.SKIP)
         public _FinalStage reviews(List<InboxReview> reviews) {
@@ -220,6 +269,10 @@ public final class InboxReviewThreadDetail {
             return this;
         }
 
+        /**
+         * <p>The replies sent from Peal, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllReplies(List<InboxReviewReply> replies) {
             if (replies != null) {
@@ -228,12 +281,19 @@ public final class InboxReviewThreadDetail {
             return this;
         }
 
+        /**
+         * <p>The replies sent from Peal, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addReplies(InboxReviewReply replies) {
             this.replies.add(replies);
             return this;
         }
 
+        /**
+         * <p>The replies sent from Peal, oldest first.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "replies", nulls = Nulls.SKIP)
         public _FinalStage replies(List<InboxReviewReply> replies) {
@@ -244,6 +304,10 @@ public final class InboxReviewThreadDetail {
             return this;
         }
 
+        /**
+         * <p>The channel's platform. Null once the channel was disconnected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage platform(Nullable<Platform> platform) {
             if (platform.isNull()) {
@@ -256,12 +320,19 @@ public final class InboxReviewThreadDetail {
             return this;
         }
 
+        /**
+         * <p>The channel's platform. Null once the channel was disconnected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage platform(Platform platform) {
             this.platform = Optional.ofNullable(platform);
             return this;
         }
 
+        /**
+         * <p>The channel's platform. Null once the channel was disconnected.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "platform", nulls = Nulls.SKIP)
         public _FinalStage platform(Optional<Platform> platform) {

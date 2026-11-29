@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -40,7 +41,7 @@ public final class Channel {
 
     private final ChannelStatus status;
 
-    private final Optional<String> tokenExpiresAt;
+    private final Optional<OffsetDateTime> tokenExpiresAt;
 
     private final Map<String, Object> additionalProperties;
 
@@ -53,7 +54,7 @@ public final class Channel {
             Optional<String> label,
             ChannelPlatform platform,
             ChannelStatus status,
-            Optional<String> tokenExpiresAt,
+            Optional<OffsetDateTime> tokenExpiresAt,
             Map<String, Object> additionalProperties) {
         this.avatarUrl = avatarUrl;
         this.connection = connection;
@@ -67,6 +68,9 @@ public final class Channel {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The address of the account's picture, as the platform serves it. Null when there is none.
+     */
     @JsonIgnore
     public Optional<String> getAvatarUrl() {
         if (avatarUrl == null) {
@@ -75,6 +79,9 @@ public final class Channel {
         return avatarUrl;
     }
 
+    /**
+     * @return How an Instagram channel reaches its account (Instagram Login, a Facebook Page or Meta's Unified login), or what a LinkedIn channel posts as (a member's profile or a company page). Null on other platforms.
+     */
     @JsonIgnore
     public Optional<ChannelConnection> getConnection() {
         if (connection == null) {
@@ -83,6 +90,9 @@ public final class Channel {
         return connection;
     }
 
+    /**
+     * @return The account's name, when the platform shows one besides the handle. Null otherwise.
+     */
     @JsonIgnore
     public Optional<String> getDisplayName() {
         if (displayName == null) {
@@ -91,16 +101,25 @@ public final class Channel {
         return displayName;
     }
 
+    /**
+     * @return The account's handle on its platform. For a WordPress site, its home page's address without the scheme.
+     */
     @JsonProperty("handle")
     public String getHandle() {
         return handle;
     }
 
+    /**
+     * @return The channel's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The name the workspace gave the channel, shown in Peal beside the handle and sent to no platform. Null when it gave none.
+     */
     @JsonIgnore
     public Optional<String> getLabel() {
         if (label == null) {
@@ -109,18 +128,27 @@ public final class Channel {
         return label;
     }
 
+    /**
+     * @return What the channel connects to: a social network, whose channels take posts, or a website, whose channels take articles.
+     */
     @JsonProperty("platform")
     public ChannelPlatform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return Whether the channel posts.
+     */
     @JsonProperty("status")
     public ChannelStatus getStatus() {
         return status;
     }
 
+    /**
+     * @return When the account's token stops working, in UTC (ISO 8601), for a token the platform does not let Peal renew: reconnect the account before then. Null when the token renews itself or never expires.
+     */
     @JsonIgnore
-    public Optional<String> getTokenExpiresAt() {
+    public Optional<OffsetDateTime> getTokenExpiresAt() {
         if (tokenExpiresAt == null) {
             return Optional.empty();
         }
@@ -153,7 +181,7 @@ public final class Channel {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("tokenExpiresAt")
-    private Optional<String> _getTokenExpiresAt() {
+    private Optional<OffsetDateTime> _getTokenExpiresAt() {
         return tokenExpiresAt;
     }
 
@@ -204,20 +232,32 @@ public final class Channel {
     }
 
     public interface HandleStage {
+        /**
+         * <p>The account's handle on its platform. For a WordPress site, its home page's address without the scheme.</p>
+         */
         IdStage handle(@NotNull String handle);
 
         Builder from(Channel other);
     }
 
     public interface IdStage {
+        /**
+         * <p>The channel's id.</p>
+         */
         PlatformStage id(@NotNull String id);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>What the channel connects to: a social network, whose channels take posts, or a website, whose channels take articles.</p>
+         */
         StatusStage platform(@NotNull ChannelPlatform platform);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Whether the channel posts.</p>
+         */
         _FinalStage status(@NotNull ChannelStatus status);
     }
 
@@ -228,35 +268,50 @@ public final class Channel {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The address of the account's picture, as the platform serves it. Null when there is none.</p>
+         */
         _FinalStage avatarUrl(Optional<String> avatarUrl);
 
         _FinalStage avatarUrl(String avatarUrl);
 
         _FinalStage avatarUrl(Nullable<String> avatarUrl);
 
+        /**
+         * <p>How an Instagram channel reaches its account (Instagram Login, a Facebook Page or Meta's Unified login), or what a LinkedIn channel posts as (a member's profile or a company page). Null on other platforms.</p>
+         */
         _FinalStage connection(Optional<ChannelConnection> connection);
 
         _FinalStage connection(ChannelConnection connection);
 
         _FinalStage connection(Nullable<ChannelConnection> connection);
 
+        /**
+         * <p>The account's name, when the platform shows one besides the handle. Null otherwise.</p>
+         */
         _FinalStage displayName(Optional<String> displayName);
 
         _FinalStage displayName(String displayName);
 
         _FinalStage displayName(Nullable<String> displayName);
 
+        /**
+         * <p>The name the workspace gave the channel, shown in Peal beside the handle and sent to no platform. Null when it gave none.</p>
+         */
         _FinalStage label(Optional<String> label);
 
         _FinalStage label(String label);
 
         _FinalStage label(Nullable<String> label);
 
-        _FinalStage tokenExpiresAt(Optional<String> tokenExpiresAt);
+        /**
+         * <p>When the account's token stops working, in UTC (ISO 8601), for a token the platform does not let Peal renew: reconnect the account before then. Null when the token renews itself or never expires.</p>
+         */
+        _FinalStage tokenExpiresAt(Optional<OffsetDateTime> tokenExpiresAt);
 
-        _FinalStage tokenExpiresAt(String tokenExpiresAt);
+        _FinalStage tokenExpiresAt(OffsetDateTime tokenExpiresAt);
 
-        _FinalStage tokenExpiresAt(Nullable<String> tokenExpiresAt);
+        _FinalStage tokenExpiresAt(Nullable<OffsetDateTime> tokenExpiresAt);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -269,7 +324,7 @@ public final class Channel {
 
         private ChannelStatus status;
 
-        private Optional<String> tokenExpiresAt = Optional.empty();
+        private Optional<OffsetDateTime> tokenExpiresAt = Optional.empty();
 
         private Optional<String> label = Optional.empty();
 
@@ -297,6 +352,10 @@ public final class Channel {
             return this;
         }
 
+        /**
+         * <p>The account's handle on its platform. For a WordPress site, its home page's address without the scheme.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("handle")
         public IdStage handle(@NotNull String handle) {
@@ -304,6 +363,10 @@ public final class Channel {
             return this;
         }
 
+        /**
+         * <p>The channel's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public PlatformStage id(@NotNull String id) {
@@ -311,6 +374,10 @@ public final class Channel {
             return this;
         }
 
+        /**
+         * <p>What the channel connects to: a social network, whose channels take posts, or a website, whose channels take articles.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public StatusStage platform(@NotNull ChannelPlatform platform) {
@@ -318,6 +385,10 @@ public final class Channel {
             return this;
         }
 
+        /**
+         * <p>Whether the channel posts.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public _FinalStage status(@NotNull ChannelStatus status) {
@@ -325,8 +396,12 @@ public final class Channel {
             return this;
         }
 
+        /**
+         * <p>When the account's token stops working, in UTC (ISO 8601), for a token the platform does not let Peal renew: reconnect the account before then. Null when the token renews itself or never expires.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage tokenExpiresAt(Nullable<String> tokenExpiresAt) {
+        public _FinalStage tokenExpiresAt(Nullable<OffsetDateTime> tokenExpiresAt) {
             if (tokenExpiresAt.isNull()) {
                 this.tokenExpiresAt = null;
             } else if (tokenExpiresAt.isEmpty()) {
@@ -337,19 +412,30 @@ public final class Channel {
             return this;
         }
 
+        /**
+         * <p>When the account's token stops working, in UTC (ISO 8601), for a token the platform does not let Peal renew: reconnect the account before then. Null when the token renews itself or never expires.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage tokenExpiresAt(String tokenExpiresAt) {
+        public _FinalStage tokenExpiresAt(OffsetDateTime tokenExpiresAt) {
             this.tokenExpiresAt = Optional.ofNullable(tokenExpiresAt);
             return this;
         }
 
+        /**
+         * <p>When the account's token stops working, in UTC (ISO 8601), for a token the platform does not let Peal renew: reconnect the account before then. Null when the token renews itself or never expires.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "tokenExpiresAt", nulls = Nulls.SKIP)
-        public _FinalStage tokenExpiresAt(Optional<String> tokenExpiresAt) {
+        public _FinalStage tokenExpiresAt(Optional<OffsetDateTime> tokenExpiresAt) {
             this.tokenExpiresAt = tokenExpiresAt;
             return this;
         }
 
+        /**
+         * <p>The name the workspace gave the channel, shown in Peal beside the handle and sent to no platform. Null when it gave none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage label(Nullable<String> label) {
             if (label.isNull()) {
@@ -362,12 +448,19 @@ public final class Channel {
             return this;
         }
 
+        /**
+         * <p>The name the workspace gave the channel, shown in Peal beside the handle and sent to no platform. Null when it gave none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage label(String label) {
             this.label = Optional.ofNullable(label);
             return this;
         }
 
+        /**
+         * <p>The name the workspace gave the channel, shown in Peal beside the handle and sent to no platform. Null when it gave none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "label", nulls = Nulls.SKIP)
         public _FinalStage label(Optional<String> label) {
@@ -375,6 +468,10 @@ public final class Channel {
             return this;
         }
 
+        /**
+         * <p>The account's name, when the platform shows one besides the handle. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage displayName(Nullable<String> displayName) {
             if (displayName.isNull()) {
@@ -387,12 +484,19 @@ public final class Channel {
             return this;
         }
 
+        /**
+         * <p>The account's name, when the platform shows one besides the handle. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage displayName(String displayName) {
             this.displayName = Optional.ofNullable(displayName);
             return this;
         }
 
+        /**
+         * <p>The account's name, when the platform shows one besides the handle. Null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "displayName", nulls = Nulls.SKIP)
         public _FinalStage displayName(Optional<String> displayName) {
@@ -400,6 +504,10 @@ public final class Channel {
             return this;
         }
 
+        /**
+         * <p>How an Instagram channel reaches its account (Instagram Login, a Facebook Page or Meta's Unified login), or what a LinkedIn channel posts as (a member's profile or a company page). Null on other platforms.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage connection(Nullable<ChannelConnection> connection) {
             if (connection.isNull()) {
@@ -412,12 +520,19 @@ public final class Channel {
             return this;
         }
 
+        /**
+         * <p>How an Instagram channel reaches its account (Instagram Login, a Facebook Page or Meta's Unified login), or what a LinkedIn channel posts as (a member's profile or a company page). Null on other platforms.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage connection(ChannelConnection connection) {
             this.connection = Optional.ofNullable(connection);
             return this;
         }
 
+        /**
+         * <p>How an Instagram channel reaches its account (Instagram Login, a Facebook Page or Meta's Unified login), or what a LinkedIn channel posts as (a member's profile or a company page). Null on other platforms.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "connection", nulls = Nulls.SKIP)
         public _FinalStage connection(Optional<ChannelConnection> connection) {
@@ -425,6 +540,10 @@ public final class Channel {
             return this;
         }
 
+        /**
+         * <p>The address of the account's picture, as the platform serves it. Null when there is none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage avatarUrl(Nullable<String> avatarUrl) {
             if (avatarUrl.isNull()) {
@@ -437,12 +556,19 @@ public final class Channel {
             return this;
         }
 
+        /**
+         * <p>The address of the account's picture, as the platform serves it. Null when there is none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage avatarUrl(String avatarUrl) {
             this.avatarUrl = Optional.ofNullable(avatarUrl);
             return this;
         }
 
+        /**
+         * <p>The address of the account's picture, as the platform serves it. Null when there is none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "avatarUrl", nulls = Nulls.SKIP)
         public _FinalStage avatarUrl(Optional<String> avatarUrl) {

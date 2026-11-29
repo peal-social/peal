@@ -231,7 +231,8 @@ export class PartnerClient {
      *
      * @example
      *     await client.partner.createWorkspace({
-     *         name: "name"
+     *         externalId: "cust_4821",
+     *         name: "Harbour Coffee"
      *     })
      */
     public createWorkspace(request: Peal.NewCustomerWorkspace, requestOptions?: PartnerClient.RequestOptions): core.HttpResponsePromise<Peal.CustomerWorkspace> {
@@ -418,7 +419,8 @@ export class PartnerClient {
      *
      * @example
      *     await client.partner.updateWorkspace({
-     *         workspaceId: "workspaceId"
+     *         workspaceId: "workspaceId",
+     *         name: "Harbour Coffee Roasters"
      *     })
      */
     public updateWorkspace(request: Peal.CustomerWorkspaceChange, requestOptions?: PartnerClient.RequestOptions): core.HttpResponsePromise<Peal.CustomerWorkspace> {
@@ -484,7 +486,7 @@ export class PartnerClient {
      *     await client.partner.moveChannel({
      *         workspaceId: "workspaceId",
      *         channelId: "channelId",
-     *         toWorkspaceId: "toWorkspaceId"
+     *         toWorkspaceId: "3d6f9b2e-4a7c-4e1d-8f3b-5c7e9a1d3f6b"
      *     })
      */
     public moveChannel(request: Peal.ChannelMove, requestOptions?: PartnerClient.RequestOptions): core.HttpResponsePromise<Peal.MovedChannel> {

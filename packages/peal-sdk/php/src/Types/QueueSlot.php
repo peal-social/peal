@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * A time of the queue's week: a weekday and a wall-clock time.
+ */
 class QueueSlot extends JsonSerializableType
 {
     /**
-     * @var value-of<Weekday> $day
+     * @var value-of<Weekday> $day The slot's day.
      */
     #[JsonProperty('day')]
     public string $day;
 
     /**
-     * @var string $time
+     * @var string $time The slot's time of day, on the clock of the queue's time zone. A time daylight saving skips moves to the moment the clocks jump, and a time it repeats happens once.
      */
     #[JsonProperty('time')]
     public string $time;

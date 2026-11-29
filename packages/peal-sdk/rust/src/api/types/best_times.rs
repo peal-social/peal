@@ -1,36 +1,51 @@
 pub use crate::prelude::*;
 
+/// When one channel's posts did best over a range, by weekday and hour: a description of its past, never a prediction.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct BestTimes {
+    /// The best hours, 5 at most, by median then by posts; empty when the range has too few posts.
     #[serde(default)]
     pub best: Vec<BestTimesHour>,
+    /// Every weekday and hour with a post, by weekday then hour.
     #[serde(default)]
     pub buckets: Vec<BestTimesHour>,
+    /// The channel's id, as `channels.list` answers it.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// Whether the platform gives any of likes, reposts, replies and quotes.
     #[serde(default)]
     pub counted: bool,
+    /// How many days were read: those asked, or fewer where the platform lets Peal keep less.
     #[serde(default)]
     pub days: i64,
+    /// Whether the range holds enough posts to rank its hours.
     #[serde(default)]
     pub enough: bool,
+    /// The range's first day.
     #[serde(default)]
     pub from: CalendarDay,
+    /// The fewest posts the range needs for its hours to be ranked.
     #[serde(rename = "minimumPosts")]
     #[serde(default)]
     pub minimum_posts: i64,
+    /// The fewest posts an hour needs to have a median.
     #[serde(rename = "minimumPostsPerHour")]
     #[serde(default)]
     pub minimum_posts_per_hour: i64,
+    /// The channel's platform.
     pub platform: Platform,
+    /// How many posts were weighed.
     #[serde(default)]
     pub posts: i64,
+    /// How many posts were left out because they went live less than 48 hours ago.
     #[serde(default)]
     pub recent: i64,
+    /// The IANA time zone the days run in, such as Europe/Paris.
     #[serde(rename = "timeZone")]
     #[serde(default)]
     pub time_zone: String,
+    /// The range's last day, included.
     #[serde(default)]
     pub to: CalendarDay,
 }

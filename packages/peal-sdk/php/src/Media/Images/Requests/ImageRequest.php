@@ -9,13 +9,13 @@ use Peal\Core\Json\JsonProperty;
 class ImageRequest extends JsonSerializableType
 {
     /**
-     * @var value-of<ImageAspect> $aspect
+     * @var value-of<ImageAspect> $aspect The image's shape.
      */
     #[JsonProperty('aspect')]
     public string $aspect;
 
     /**
-     * @var string $prompt
+     * @var string $prompt What the image should show, as plain text, sent to the image provider as it is: 1 to 1000 characters, the status's `images.maxPromptLength` (AssistantInputRejected otherwise).
      */
     #[JsonProperty('prompt')]
     public string $prompt;

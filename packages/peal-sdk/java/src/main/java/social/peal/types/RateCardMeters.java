@@ -46,26 +46,41 @@ public final class RateCardMeters {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The terms of the writing assistant's images.
+     */
     @JsonProperty("assistantImages")
     public MeterTerms getAssistantImages() {
         return assistantImages;
     }
 
+    /**
+     * @return The terms of the writing assistant's requests.
+     */
     @JsonProperty("assistantRequests")
     public MeterTerms getAssistantRequests() {
         return assistantRequests;
     }
 
+    /**
+     * @return The terms of managed ads.
+     */
     @JsonProperty("managedAds")
     public MeterTerms getManagedAds() {
         return managedAds;
     }
 
+    /**
+     * @return The terms of inbox messages sent.
+     */
     @JsonProperty("outboundMessages")
     public MeterTerms getOutboundMessages() {
         return outboundMessages;
     }
 
+    /**
+     * @return The terms of X's API calls.
+     */
     @JsonProperty("xApi")
     public MeterTerms getXApi() {
         return xApi;
@@ -106,24 +121,39 @@ public final class RateCardMeters {
     }
 
     public interface AssistantImagesStage {
+        /**
+         * <p>The terms of the writing assistant's images.</p>
+         */
         AssistantRequestsStage assistantImages(@NotNull MeterTerms assistantImages);
 
         Builder from(RateCardMeters other);
     }
 
     public interface AssistantRequestsStage {
+        /**
+         * <p>The terms of the writing assistant's requests.</p>
+         */
         ManagedAdsStage assistantRequests(@NotNull MeterTerms assistantRequests);
     }
 
     public interface ManagedAdsStage {
+        /**
+         * <p>The terms of managed ads.</p>
+         */
         OutboundMessagesStage managedAds(@NotNull MeterTerms managedAds);
     }
 
     public interface OutboundMessagesStage {
+        /**
+         * <p>The terms of inbox messages sent.</p>
+         */
         XApiStage outboundMessages(@NotNull MeterTerms outboundMessages);
     }
 
     public interface XApiStage {
+        /**
+         * <p>The terms of X's API calls.</p>
+         */
         _FinalStage xApi(@NotNull MeterTerms xApi);
     }
 
@@ -167,6 +197,10 @@ public final class RateCardMeters {
             return this;
         }
 
+        /**
+         * <p>The terms of the writing assistant's images.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("assistantImages")
         public AssistantRequestsStage assistantImages(@NotNull MeterTerms assistantImages) {
@@ -174,6 +208,10 @@ public final class RateCardMeters {
             return this;
         }
 
+        /**
+         * <p>The terms of the writing assistant's requests.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("assistantRequests")
         public ManagedAdsStage assistantRequests(@NotNull MeterTerms assistantRequests) {
@@ -181,6 +219,10 @@ public final class RateCardMeters {
             return this;
         }
 
+        /**
+         * <p>The terms of managed ads.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("managedAds")
         public OutboundMessagesStage managedAds(@NotNull MeterTerms managedAds) {
@@ -188,6 +230,10 @@ public final class RateCardMeters {
             return this;
         }
 
+        /**
+         * <p>The terms of inbox messages sent.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("outboundMessages")
         public XApiStage outboundMessages(@NotNull MeterTerms outboundMessages) {
@@ -195,6 +241,10 @@ public final class RateCardMeters {
             return this;
         }
 
+        /**
+         * <p>The terms of X's API calls.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("xApi")
         public _FinalStage xApi(@NotNull MeterTerms xApi) {

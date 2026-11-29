@@ -10,8 +10,23 @@ from .platform import Platform
 
 
 class PostChannel(UniversalBaseModel):
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
-    platform: Platform
+    """
+    A channel a page's posts go to, and its platform.
+    """
+
+    channel_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="channelId"),
+        pydantic.Field(alias="channelId", description="The channel's id, as `channels.list` answers it."),
+    ]
+    """
+    The channel's id, as `channels.list` answers it.
+    """
+
+    platform: Platform = pydantic.Field()
+    """
+    The channel's platform.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

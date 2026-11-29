@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct SetChannelMessagesRequest {
+    /// `true` turns the channel's direct messages on; `false` turns them off and deletes the conversations Peal kept of the channel.
     #[serde(default)]
     pub enabled: bool,
 }

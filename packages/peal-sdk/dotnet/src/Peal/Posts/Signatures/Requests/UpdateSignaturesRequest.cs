@@ -7,6 +7,9 @@ namespace Peal.Posts;
 [Serializable]
 public record UpdateSignaturesRequest
 {
+    /// <summary>
+    /// The signature's id, as `posts.signatures.list` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string SignatureId { get; set; }
 

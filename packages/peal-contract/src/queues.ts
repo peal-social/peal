@@ -8,7 +8,9 @@ import {
 
 import { Authentication } from "./authentication.ts";
 import { ChannelSetNotFound } from "./channel-set-not-found.ts";
+import { docsLink } from "./docs-link.ts";
 import { Forbidden } from "./forbidden.ts";
+import { InstantSchema } from "./instant.ts";
 import { InvalidTimeZone } from "./invalid-time-zone.ts";
 import { QueueHasNoRoom, QueueNoRoomSchema } from "./queue-has-no-room.ts";
 import { QueueNameTaken } from "./queue-name-taken.ts";
@@ -50,25 +52,33 @@ export const weekdays = [
   "sunday",
 ] as const;
 
-/** A day of the week. */
 export const WeekdaySchema = Schema.Literals(weekdays).annotate({
+  description: "A day of the week.",
   identifier: "Weekday",
 });
 
 export type Weekday = typeof WeekdaySchema.Type;
 
-/** A time of day to the minute, on a 24-hour clock: `09:30`. */
 export const SlotTimeSchema = Schema.String.check(
   Schema.isPattern(/^(?:[01]\d|2[0-3]):[0-5]\d$/u, {
     expected: "a time of day as HH:mm, such as 09:30",
   })
-).annotate({ identifier: "SlotTime" });
+).annotate({
+  description:
+    "A time of day to the minute, on a 24-hour clock, as `HH:mm`: `09:30`.",
+  identifier: "SlotTime",
+});
 
-/** A time of the queue's week: a weekday and a wall-clock time. */
 export const QueueSlotSchema = Schema.Struct({
-  day: WeekdaySchema,
-  time: SlotTimeSchema,
-}).annotate({ identifier: "QueueSlot" });
+  day: WeekdaySchema.annotateKey({ description: "The slot's day." }),
+  time: SlotTimeSchema.annotateKey({
+    description:
+      "The slot's time of day, on the clock of the queue's time zone. A time daylight saving skips moves to the moment the clocks jump, and a time it repeats happens once.",
+  }),
+}).annotate({
+  description: "A time of the queue's week: a weekday and a wall-clock time.",
+  identifier: "QueueSlot",
+});
 
 export type QueueSlot = typeof QueueSlotSchema.Type;
 
@@ -86,39 +96,53 @@ const QueueNameSchema = Schema.String.check(
   )
 );
 
-/**
- * A workspace's queue: a weekly timetable of slots in a time zone, for
- * some channels and at most one channel set. A post added to it takes its
- * next free slot.
- */
+const UuidSchema = Schema.String.annotate({ format: "uuid" });
+
 export const QueueSchema = Schema.Struct({
-  // The channels a post added to it goes to when it names none, as saved.
-  channelIds: Schema.Array(Schema.String),
-  // The channel set such a post goes to as well; null when none.
-  channelSetId: Schema.NullOr(Schema.String),
-  createdAt: Schema.DateTimeUtc,
-  id: Schema.String,
-  // Whether a post added to no queue in particular takes this one.
-  isDefault: Schema.Boolean,
-  name: Schema.String,
-  // Its week, by day and time.
-  slots: Schema.Array(QueueSlotSchema),
-  // The IANA zone its slots are wall-clock times of.
-  timeZone: Schema.String,
-  // Those of `channelIds` disconnected since: a post that takes the
-  // queue's channels skips them, and says so.
-  unavailableChannelIds: Schema.Array(Schema.String),
-}).annotate({ identifier: "Queue" });
+  channelIds: Schema.Array(UuidSchema).annotateKey({
+    description:
+      "The ids of the channels a post added to it goes to when it names none, as saved.",
+  }),
+  channelSetId: Schema.NullOr(UuidSchema).annotateKey({
+    description:
+      "The id of the channel set such a post goes to as well. Null when none.",
+  }),
+  createdAt: InstantSchema.annotateKey({
+    description: "When the queue was created, in UTC (ISO 8601).",
+  }),
+  id: UuidSchema.annotateKey({ description: "The queue's id." }),
+  isDefault: Schema.Boolean.annotateKey({
+    description:
+      "Whether it is the workspace's default queue, which a post added to no queue in particular takes.",
+  }),
+  name: Schema.String.annotateKey({
+    description:
+      "The queue's name. No other queue of the workspace has it, whatever its case.",
+  }),
+  slots: Schema.Array(QueueSlotSchema).annotateKey({
+    description: "Its week, by day and time.",
+  }),
+  timeZone: Schema.String.annotateKey({
+    description:
+      "The IANA time zone its slots are wall-clock times of, such as `Europe/Paris`.",
+  }),
+  unavailableChannelIds: Schema.Array(UuidSchema).annotateKey({
+    description:
+      "Those of `channelIds` disconnected since: a post that takes the queue's channels skips them, and says so in its `warnings`.",
+  }),
+}).annotate({
+  description:
+    "A weekly timetable of slots in a time zone, for some channels and one channel set at most. A post added to it takes its next free slot.",
+  identifier: "Queue",
+});
 
 export type Queue = typeof QueueSchema.Type;
 
 const slotKeyOf = ({ day, time }: QueueSlot) => `${day}@${time}`;
 
-/** A queue, as a member writes it. */
 export const QueueDetailsSchema = Schema.Struct({
-  // Left out, none: a post added to it then names its channels.
   channelIds: Schema.optionalKey(
-    Schema.Array(Schema.String).check(
+    Schema.Array(UuidSchema).check(
       Schema.isMaxLength(maxChannelsPerQueue),
       Schema.makeFilter(
         (channelIds: readonly string[]) =>
@@ -126,79 +150,119 @@ export const QueueDetailsSchema = Schema.Struct({
         { expected: "each channel once" }
       )
     )
-  ),
-  // Left out, none.
-  channelSetId: Schema.optionalKey(Schema.String),
-  // True to make it the workspace's default queue, instead of the one that
-  // was. Left out, false; the first queue of a workspace is its default.
-  isDefault: Schema.optionalKey(Schema.Boolean),
-  name: QueueNameSchema,
-  slots: Schema.Array(QueueSlotSchema).check(
-    Schema.isMaxLength(maxSlotsPerQueue),
-    Schema.makeFilter(
-      (slots: readonly QueueSlot[]) =>
-        new Set(slots.map(slotKeyOf)).size === slots.length,
-      { expected: "each day and time once" }
+  ).annotateKey({
+    description: `The ids of the channels a post added to it goes to when it names none, ${String(maxChannelsPerQueue)} at most, each once, connected now. Left out, none: a post added to it then names its channels.`,
+  }),
+  channelSetId: Schema.optionalKey(UuidSchema).annotateKey({
+    description:
+      "The id of a channel set such a post goes to as well, as `channels.sets.list` answers it. Left out, none.",
+  }),
+  isDefault: Schema.optionalKey(Schema.Boolean).annotateKey({
+    description:
+      "True to make it the workspace's default queue, instead of the one that was. Left out, false; the first queue of a workspace is its default.",
+  }),
+  name: QueueNameSchema.annotateKey({
+    description: `The queue's name: ${String(maxQueueNameLength)} characters at most, on one line, with no spaces at either end. No other queue of the workspace may have it, whatever its case.`,
+  }),
+  slots: Schema.Array(QueueSlotSchema)
+    .check(
+      Schema.isMaxLength(maxSlotsPerQueue),
+      Schema.makeFilter(
+        (slots: readonly QueueSlot[]) =>
+          new Set(slots.map(slotKeyOf)).size === slots.length,
+        { expected: "each day and time once" }
+      )
     )
-  ),
-  // An IANA zone, such as Europe/Paris, kept as written.
-  timeZone: Schema.String,
-}).annotate({ identifier: "QueueDetails" });
+    .annotateKey({
+      description: `Its week: ${String(maxSlotsPerQueue)} slots at most, each day and time once.`,
+    }),
+  timeZone: Schema.String.annotateKey({
+    description:
+      "The IANA time zone of its slots, such as `Europe/Paris`, kept as written. An offset such as `+01:00` is refused.",
+  }),
+}).annotate({
+  description:
+    "A queue's name, time zone, slots and channels, as a member writes them.",
+  identifier: "QueueDetails",
+});
 
 export type QueueDetails = typeof QueueDetailsSchema.Type;
 
-/** A coming slot of a queue, and the post that holds it, if one does. */
 export const PreviewSlotSchema = Schema.Struct({
-  at: Schema.DateTimeUtc,
-  postId: Schema.NullOr(Schema.String),
-}).annotate({ identifier: "PreviewSlot" });
+  at: InstantSchema.annotateKey({
+    description: "When the slot comes, in UTC (ISO 8601).",
+  }),
+  postId: Schema.NullOr(UuidSchema).annotateKey({
+    description:
+      "The id of the post that holds the slot. Null while it is free.",
+  }),
+}).annotate({
+  description:
+    "A coming slot of a queue, and the post that holds it, if one does.",
+  identifier: "PreviewSlot",
+});
 
 export type PreviewSlot = typeof PreviewSlotSchema.Type;
 
-/**
- * A queue's coming slots, and the slot a post added now would take
- * (`nextFree`), or why there is none (`noRoom`). Advice: the slot is
- * decided when a post is added.
- */
 export const QueuePreviewSchema = Schema.Struct({
-  nextFree: Schema.NullOr(Schema.DateTimeUtc),
-  noRoom: Schema.NullOr(QueueNoRoomSchema),
-  slots: Schema.Array(PreviewSlotSchema),
-}).annotate({ identifier: "QueuePreview" });
+  nextFree: Schema.NullOr(InstantSchema).annotateKey({
+    description:
+      "The slot a post added now would take, in UTC (ISO 8601), which may come after `slots`. Null when there is none, and `noRoom` says why.",
+  }),
+  noRoom: Schema.NullOr(QueueNoRoomSchema).annotateKey({
+    description:
+      "Why no slot is free: the queue has no slot (`noSlots`), or every slot of the coming year is taken (`full`). Null when one is.",
+  }),
+  slots: Schema.Array(PreviewSlotSchema).annotateKey({
+    description: "The queue's next slots after now, in order.",
+  }),
+}).annotate({
+  description:
+    "A queue's coming slots, and the slot a post added now would take. It is advice: the slot is decided when a post is added.",
+  identifier: "QueuePreview",
+});
 
 export type QueuePreview = typeof QueuePreviewSchema.Type;
 
-/**
- * Why a reshuffle stopped before every waiting post was on its slot:
- * `planLimit`, a month the plan has no room in; `full`, no slot left
- * within the horizon; `changed`, the queue's timetable was saved, the
- * queue deleted, or a post added to it on a slot it had not reached yet,
- * while it ran.
- */
 export const ReshuffleStopSchema = Schema.Literals([
   "planLimit",
   "full",
   "changed",
-]).annotate({ identifier: "ReshuffleStop" });
+]).annotate({
+  description:
+    "Why a reshuffle stopped before every waiting post was on its slot. `planLimit`: a month the plan has no room in. `full`: no slot left within the coming year. `changed`: while it ran, the queue's timetable was saved, the queue deleted, or a post added to it on a slot it had not reached yet.",
+  identifier: "ReshuffleStop",
+});
 
 export type ReshuffleStop = typeof ReshuffleStopSchema.Type;
 
-/**
- * What a reshuffle did: posts moved onto their slots, posts left where
- * they were (already on their slots, not the caller's to move, or changed
- * by someone else while it ran), and posts not placed when it stopped,
- * with why (`stoppedBy`, null when it went through).
- */
 export const QueueReshuffleSchema = Schema.Struct({
-  moved: Schema.Int,
-  remaining: Schema.Int,
-  stoppedBy: Schema.NullOr(ReshuffleStopSchema),
-  unchanged: Schema.Int,
-}).annotate({ identifier: "QueueReshuffle" });
+  moved: Schema.Int.annotateKey({
+    description: "How many posts it moved onto their slots.",
+  }),
+  remaining: Schema.Int.annotateKey({
+    description: "How many posts it had not placed when it stopped.",
+  }),
+  stoppedBy: Schema.NullOr(ReshuffleStopSchema).annotateKey({
+    description:
+      "Why it stopped before placing every post. Null when it went through.",
+  }),
+  unchanged: Schema.Int.annotateKey({
+    description:
+      "How many posts it left where they were: already on their slots, not the caller's to move, or changed by someone else while it ran.",
+  }),
+}).annotate({
+  description: "What a reshuffle of a queue did.",
+  identifier: "QueueReshuffle",
+});
 
 export type QueueReshuffle = typeof QueueReshuffleSchema.Type;
 
-const queue = { queueId: Schema.String };
+const queue = {
+  queueId: UuidSchema.annotate({
+    description: "The queue's id, as `automations.queues.list` answers it.",
+  }),
+};
 
 const details = `A slot is a weekday and a time of day (\`HH:mm\`) in the queue's IANA time zone, each pair once, ${maxSlotsPerQueue} at most: a time daylight saving skips moves to the moment the clocks jump, and a time it repeats happens once. A queue may be for some of the workspace's channels (\`channelIds\`, connected ones, ${maxChannelsPerQueue} at most) and one channel set (\`channelSetId\`), which a post added to it goes to when it names none. Its name is one no other queue of the workspace has, whatever its case. \`isDefault\` makes it the workspace's default queue, the one a post added to no queue in particular takes, instead of the one that was.`;
 
@@ -217,6 +281,10 @@ export class QueuesApi extends HttpApiGroup.make("automations.queues")
       OpenApi.annotations({
         description:
           "Lists the workspace's queues, the default first, then by name, each with its slots, its channels and those of them disconnected since (`unavailableChannelIds`). Needs post:read and channel:read.",
+        externalDocs: docsLink(
+          "/developers/posting/queues",
+          "Queues, repeats and feeds"
+        ),
         summary: "List queues",
       })
     ),
@@ -236,6 +304,10 @@ export class QueuesApi extends HttpApiGroup.make("automations.queues")
     }).annotateMerge(
       OpenApi.annotations({
         description: `Saves a queue. ${details} The first queue of a workspace is its default. A workspace keeps ${maxQueuesPerWorkspace} queues at most. Needs post:update and channel:read.`,
+        externalDocs: docsLink(
+          "/developers/posting/queues",
+          "Queues, repeats and feeds"
+        ),
         summary: "Create a queue",
       })
     ),
@@ -248,6 +320,10 @@ export class QueuesApi extends HttpApiGroup.make("automations.queues")
       OpenApi.annotations({
         description:
           "Answers with a queue of the workspace. Needs post:read and channel:read.",
+        externalDocs: docsLink(
+          "/developers/posting/queues",
+          "Queues, repeats and feeds"
+        ),
         summary: "Get a queue",
       })
     ),
@@ -267,6 +343,10 @@ export class QueuesApi extends HttpApiGroup.make("automations.queues")
     }).annotateMerge(
       OpenApi.annotations({
         description: `Replaces a queue's name, zone, slots and channels: every channel must be connected now, so this is also how a disconnected one is taken out. ${details} Posts the queue placed keep their times: a slot that changed frees nothing and moves nothing. Saving the default with \`isDefault\` false, or without \`isDefault\`, leaves the workspace without one, and a post then sent to the default queue is refused (QueueNotFound): send \`isDefault\` true to keep it the default. Needs post:update and channel:read.`,
+        externalDocs: docsLink(
+          "/developers/posting/queues",
+          "Queues, repeats and feeds"
+        ),
         summary: "Update a queue",
       })
     ),
@@ -279,6 +359,10 @@ export class QueuesApi extends HttpApiGroup.make("automations.queues")
       OpenApi.annotations({
         description:
           "Deletes a queue. The posts it placed stay scheduled at their times, and no longer name it (`queueId` null). Deleting the default leaves the workspace without one until another is made default. Needs post:update.",
+        externalDocs: docsLink(
+          "/developers/posting/queues",
+          "Queues, repeats and feeds"
+        ),
         summary: "Delete a queue",
       })
     ),
@@ -290,13 +374,19 @@ export class QueuesApi extends HttpApiGroup.make("automations.queues")
         count: Schema.optionalKey(
           Schema.Int.check(
             Schema.isBetween({ maximum: maxQueuePreview, minimum: 1 })
-          )
+          ).annotate({
+            description: `How many slots to list, from 1 to ${String(maxQueuePreview)}. ${String(defaultQueuePreview)} when left out.`,
+          })
         ),
       },
       success: QueuePreviewSchema,
     }).annotateMerge(
       OpenApi.annotations({
         description: `Lists the queue's next \`count\` slots after now (${defaultQueuePreview} unless given, ${maxQueuePreview} at most), each with the post that holds it, or null, and \`nextFree\`, the slot a post added now would take, which may come after them; null with \`noRoom\` when there is none: the queue has no slot (\`noSlots\`), or every slot of the next ${queueHorizonDays} days is taken (\`full\`). A slot is taken while a post the queue placed is scheduled, awaiting approval or publishing at exactly that instant. The preview holds nothing: the slot is decided when the post is added. Needs post:read.`,
+        externalDocs: docsLink(
+          "/developers/posting/queues",
+          "Queues, repeats and feeds"
+        ),
         summary: "Preview a queue's slots",
       })
     ),
@@ -308,6 +398,10 @@ export class QueuesApi extends HttpApiGroup.make("automations.queues")
     }).annotateMerge(
       OpenApi.annotations({
         description: `Moves the posts that wait in the queue (scheduled or awaiting approval, after now) onto its slots as they are now, after its timetable changed: in the order of their times, the first onto the first free slot, and so on, those moved by hand included; a slot a publishing post holds is skipped. Each move is what moving a post by hand does (a new time, the month's room in the plan, and \`post.scheduled\` told for a scheduled post), but for approvals: a scheduled post goes through the approval policy as the caller's, and a post that waits for an approval keeps waiting, at its new time, whoever calls, under the request it had (\`post.approval_requested\` is told with the new time, and nobody is asked again to decide); moving it by hand is how a caller whose posts need no approval schedules it. A post already on its slot is left as it is. Answers how many posts moved, how many were left where they were (on their slots already, scheduled ones when the caller may only ask for posts to go out, or those moved, sent back or cancelled by someone else meanwhile), and how many remain unplaced: it stops, keeping what it moved, at a month the plan has no room in (\`stoppedBy\` \`planLimit\`), when no slot is left within ${queueHorizonDays} days (\`full\`), or when the queue was saved meanwhile (\`changed\`); call it again to go on. Called twice, the second call moves nothing. QueueHasNoRoom (\`noSlots\`) for a queue without slots. Needs post:schedule, or post:create where posts wait for an approval.`,
+        externalDocs: docsLink(
+          "/developers/posting/queues",
+          "Queues, repeats and feeds"
+        ),
         summary: "Reshuffle a queue",
       })
     )

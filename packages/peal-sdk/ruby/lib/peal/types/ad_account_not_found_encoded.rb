@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace has no ad account with this id, or the sign-in does not reach the account asked for.
     class AdAccountNotFoundEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

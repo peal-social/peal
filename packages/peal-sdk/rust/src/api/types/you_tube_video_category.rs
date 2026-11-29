@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A category a YouTube video can be filed under: `categoryId` takes its `id`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct YouTubeVideoCategory {
+    /// The category's id on YouTube, which `categoryId` takes.
     #[serde(default)]
     pub id: String,
+    /// The category's title, in the language asked for.
     #[serde(default)]
     pub title: String,
 }

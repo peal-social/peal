@@ -35,7 +35,7 @@ class SecurityClient:
         Returns
         -------
         WorkspaceSecurity
-            WorkspaceSecurity
+            What a workspace requires of its members to reach it.
 
         Examples
         --------
@@ -78,7 +78,7 @@ class AsyncSecurityClient:
         Returns
         -------
         WorkspaceSecurity
-            WorkspaceSecurity
+            What a workspace requires of its members to reach it.
 
         Examples
         --------

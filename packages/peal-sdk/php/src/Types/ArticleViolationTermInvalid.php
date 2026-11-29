@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class ArticleViolationTermInvalid extends JsonSerializableType
 {
     /**
-     * @var value-of<ArticleViolationTermInvalidField> $field
+     * @var value-of<ArticleViolationTermInvalidField> $field The field at fault: `categories` or `tags`.
      */
     #[JsonProperty('field')]
     public string $field;

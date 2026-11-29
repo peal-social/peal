@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * An amount of money: a whole number of the currency's minor units, and its currency.
+ */
 class AdMoney extends JsonSerializableType
 {
     /**
-     * @var int $amount An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+     * @var int $amount The amount, a whole number of the currency's minor units: cents for EUR and USD.
      */
     #[JsonProperty('amount')]
     public int $amount;
 
     /**
-     * @var string $currency An ISO 4217 currency code, in capitals: `EUR`, `USD`.
+     * @var string $currency The amount's currency, an ISO 4217 code in capitals.
      */
     #[JsonProperty('currency')]
     public string $currency;

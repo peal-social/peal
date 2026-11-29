@@ -10,9 +10,28 @@ from .credential_binding import CredentialBinding
 
 
 class CredentialApplication(UniversalBaseModel):
-    binding: CredentialBinding
-    client_id: typing_extensions.Annotated[str, FieldMetadata(alias="clientId"), pydantic.Field(alias="clientId")]
-    scopes: typing.List[str]
+    """
+    The OAuth client a token was issued to, with what the person allowed it.
+    """
+
+    binding: CredentialBinding = pydantic.Field()
+    """
+    Which workspace the token acts in.
+    """
+
+    client_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="clientId"),
+        pydantic.Field(alias="clientId", description="The OAuth client's `client_id`."),
+    ]
+    """
+    The OAuth client's `client_id`.
+    """
+
+    scopes: typing.List[str] = pydantic.Field()
+    """
+    The scopes the person allowed the client.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

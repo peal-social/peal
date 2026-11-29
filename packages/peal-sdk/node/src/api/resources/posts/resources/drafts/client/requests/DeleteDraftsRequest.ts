@@ -7,5 +7,6 @@
  *     }
  */
 export interface DeleteDraftsRequest {
+    /** The draft's id, as `posts.drafts.list` answers it. */
     postId: string;
 }

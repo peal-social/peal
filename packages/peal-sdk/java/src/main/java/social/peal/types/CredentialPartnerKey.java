@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -26,7 +27,7 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = CredentialPartnerKey.Builder.class)
 public final class CredentialPartnerKey {
-    private final Optional<String> expiresAt;
+    private final Optional<OffsetDateTime> expiresAt;
 
     private final String id;
 
@@ -43,7 +44,7 @@ public final class CredentialPartnerKey {
     private final Map<String, Object> additionalProperties;
 
     private CredentialPartnerKey(
-            Optional<String> expiresAt,
+            Optional<OffsetDateTime> expiresAt,
             String id,
             String name,
             CredentialPartner partner,
@@ -61,39 +62,60 @@ public final class CredentialPartnerKey {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.
+     */
     @JsonIgnore
-    public Optional<String> getExpiresAt() {
+    public Optional<OffsetDateTime> getExpiresAt() {
         if (expiresAt == null) {
             return Optional.empty();
         }
         return expiresAt;
     }
 
+    /**
+     * @return The key's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The key's name.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return The partner account the key belongs to.
+     */
     @JsonProperty("partner")
     public CredentialPartner getPartner() {
         return partner;
     }
 
+    /**
+     * @return What the key may do in each workspace its partner owns.
+     */
     @JsonProperty("permissions")
     public List<Permission> getPermissions() {
         return permissions;
     }
 
+    /**
+     * @return What the key may do over the partner's workspaces.
+     */
     @JsonProperty("scopes")
     public List<PartnerScope> getScopes() {
         return scopes;
     }
 
+    /**
+     * @return The key's first characters, to tell keys apart.
+     */
     @JsonProperty("start")
     public String getStart() {
         return start;
@@ -101,7 +123,7 @@ public final class CredentialPartnerKey {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("expiresAt")
-    private Optional<String> _getExpiresAt() {
+    private Optional<OffsetDateTime> _getExpiresAt() {
         return expiresAt;
     }
 
@@ -142,20 +164,32 @@ public final class CredentialPartnerKey {
     }
 
     public interface IdStage {
+        /**
+         * <p>The key's id.</p>
+         */
         NameStage id(@NotNull String id);
 
         Builder from(CredentialPartnerKey other);
     }
 
     public interface NameStage {
+        /**
+         * <p>The key's name.</p>
+         */
         PartnerStage name(@NotNull String name);
     }
 
     public interface PartnerStage {
+        /**
+         * <p>The partner account the key belongs to.</p>
+         */
         StartStage partner(@NotNull CredentialPartner partner);
     }
 
     public interface StartStage {
+        /**
+         * <p>The key's first characters, to tell keys apart.</p>
+         */
         _FinalStage start(@NotNull String start);
     }
 
@@ -166,18 +200,27 @@ public final class CredentialPartnerKey {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
-        _FinalStage expiresAt(Optional<String> expiresAt);
+        /**
+         * <p>When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.</p>
+         */
+        _FinalStage expiresAt(Optional<OffsetDateTime> expiresAt);
 
-        _FinalStage expiresAt(String expiresAt);
+        _FinalStage expiresAt(OffsetDateTime expiresAt);
 
-        _FinalStage expiresAt(Nullable<String> expiresAt);
+        _FinalStage expiresAt(Nullable<OffsetDateTime> expiresAt);
 
+        /**
+         * <p>What the key may do in each workspace its partner owns.</p>
+         */
         _FinalStage permissions(List<Permission> permissions);
 
         _FinalStage addPermissions(Permission permissions);
 
         _FinalStage addAllPermissions(List<Permission> permissions);
 
+        /**
+         * <p>What the key may do over the partner's workspaces.</p>
+         */
         _FinalStage scopes(List<PartnerScope> scopes);
 
         _FinalStage addScopes(PartnerScope scopes);
@@ -199,7 +242,7 @@ public final class CredentialPartnerKey {
 
         private List<Permission> permissions = new ArrayList<>();
 
-        private Optional<String> expiresAt = Optional.empty();
+        private Optional<OffsetDateTime> expiresAt = Optional.empty();
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -217,6 +260,10 @@ public final class CredentialPartnerKey {
             return this;
         }
 
+        /**
+         * <p>The key's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public NameStage id(@NotNull String id) {
@@ -224,6 +271,10 @@ public final class CredentialPartnerKey {
             return this;
         }
 
+        /**
+         * <p>The key's name.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public PartnerStage name(@NotNull String name) {
@@ -231,6 +282,10 @@ public final class CredentialPartnerKey {
             return this;
         }
 
+        /**
+         * <p>The partner account the key belongs to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("partner")
         public StartStage partner(@NotNull CredentialPartner partner) {
@@ -238,6 +293,10 @@ public final class CredentialPartnerKey {
             return this;
         }
 
+        /**
+         * <p>The key's first characters, to tell keys apart.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("start")
         public _FinalStage start(@NotNull String start) {
@@ -245,6 +304,10 @@ public final class CredentialPartnerKey {
             return this;
         }
 
+        /**
+         * <p>What the key may do over the partner's workspaces.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllScopes(List<PartnerScope> scopes) {
             if (scopes != null) {
@@ -253,12 +316,19 @@ public final class CredentialPartnerKey {
             return this;
         }
 
+        /**
+         * <p>What the key may do over the partner's workspaces.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addScopes(PartnerScope scopes) {
             this.scopes.add(scopes);
             return this;
         }
 
+        /**
+         * <p>What the key may do over the partner's workspaces.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "scopes", nulls = Nulls.SKIP)
         public _FinalStage scopes(List<PartnerScope> scopes) {
@@ -269,6 +339,10 @@ public final class CredentialPartnerKey {
             return this;
         }
 
+        /**
+         * <p>What the key may do in each workspace its partner owns.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllPermissions(List<Permission> permissions) {
             if (permissions != null) {
@@ -277,12 +351,19 @@ public final class CredentialPartnerKey {
             return this;
         }
 
+        /**
+         * <p>What the key may do in each workspace its partner owns.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addPermissions(Permission permissions) {
             this.permissions.add(permissions);
             return this;
         }
 
+        /**
+         * <p>What the key may do in each workspace its partner owns.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "permissions", nulls = Nulls.SKIP)
         public _FinalStage permissions(List<Permission> permissions) {
@@ -293,8 +374,12 @@ public final class CredentialPartnerKey {
             return this;
         }
 
+        /**
+         * <p>When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage expiresAt(Nullable<String> expiresAt) {
+        public _FinalStage expiresAt(Nullable<OffsetDateTime> expiresAt) {
             if (expiresAt.isNull()) {
                 this.expiresAt = null;
             } else if (expiresAt.isEmpty()) {
@@ -305,15 +390,22 @@ public final class CredentialPartnerKey {
             return this;
         }
 
+        /**
+         * <p>When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage expiresAt(String expiresAt) {
+        public _FinalStage expiresAt(OffsetDateTime expiresAt) {
             this.expiresAt = Optional.ofNullable(expiresAt);
             return this;
         }
 
+        /**
+         * <p>When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "expiresAt", nulls = Nulls.SKIP)
-        public _FinalStage expiresAt(Optional<String> expiresAt) {
+        public _FinalStage expiresAt(Optional<OffsetDateTime> expiresAt) {
             this.expiresAt = expiresAt;
             return this;
         }

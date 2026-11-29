@@ -56,36 +56,57 @@ public final class InstagramOptions {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return For a reel: the name of its audio, on one line, 100 characters at most. Instagram lets it be renamed once.
+     */
     @JsonProperty("audioName")
     public Optional<String> getAudioName() {
         return audioName;
     }
 
+    /**
+     * @return The usernames of other accounts invited to co-author the post, 3 at most. Each receives an invitation, so set it only for accounts the user named.
+     */
     @JsonProperty("collaborators")
     public Optional<List<String>> getCollaborators() {
         return collaborators;
     }
 
+    /**
+     * @return For a reel: the id of a JPEG of the workspace's library, 8388608 bytes at most, as its cover. It wins over <code>thumbOffsetMs</code>.
+     */
     @JsonProperty("coverMediaId")
     public Optional<String> getCoverMediaId() {
         return coverMediaId;
     }
 
+    /**
+     * @return <code>story</code>: one image or video, shown for 24 hours, sent without the post's text. A feed post when left out or <code>feed</code>.
+     */
     @JsonProperty("format")
     public Optional<InstagramFormat> getFormat() {
         return format;
     }
 
+    /**
+     * @return For a reel: shows it in the feed too, besides the Reels tab. Instagram decides when left out.
+     */
     @JsonProperty("shareToFeed")
     public Optional<Boolean> getShareToFeed() {
         return shareToFeed;
     }
 
+    /**
+     * @return For a reel: the frame used as its cover, in milliseconds from its start. The first frame when left out.
+     */
     @JsonProperty("thumbOffsetMs")
     public Optional<Integer> getThumbOffsetMs() {
         return thumbOffsetMs;
     }
 
+    /**
+     * @return Makes the reel a trial reel, shared with non-followers first, and says how it graduates.
+     */
     @JsonProperty("trialReel")
     public Optional<InstagramTrialReel> getTrialReel() {
         return trialReel;
@@ -164,6 +185,9 @@ public final class InstagramOptions {
             return this;
         }
 
+        /**
+         * <p>For a reel: the name of its audio, on one line, 100 characters at most. Instagram lets it be renamed once.</p>
+         */
         @JsonSetter(value = "audioName", nulls = Nulls.SKIP)
         public Builder audioName(Optional<String> audioName) {
             this.audioName = audioName;
@@ -175,6 +199,9 @@ public final class InstagramOptions {
             return this;
         }
 
+        /**
+         * <p>The usernames of other accounts invited to co-author the post, 3 at most. Each receives an invitation, so set it only for accounts the user named.</p>
+         */
         @JsonSetter(value = "collaborators", nulls = Nulls.SKIP)
         public Builder collaborators(Optional<List<String>> collaborators) {
             this.collaborators = collaborators;
@@ -186,6 +213,9 @@ public final class InstagramOptions {
             return this;
         }
 
+        /**
+         * <p>For a reel: the id of a JPEG of the workspace's library, 8388608 bytes at most, as its cover. It wins over <code>thumbOffsetMs</code>.</p>
+         */
         @JsonSetter(value = "coverMediaId", nulls = Nulls.SKIP)
         public Builder coverMediaId(Optional<String> coverMediaId) {
             this.coverMediaId = coverMediaId;
@@ -197,6 +227,9 @@ public final class InstagramOptions {
             return this;
         }
 
+        /**
+         * <p><code>story</code>: one image or video, shown for 24 hours, sent without the post's text. A feed post when left out or <code>feed</code>.</p>
+         */
         @JsonSetter(value = "format", nulls = Nulls.SKIP)
         public Builder format(Optional<InstagramFormat> format) {
             this.format = format;
@@ -208,6 +241,9 @@ public final class InstagramOptions {
             return this;
         }
 
+        /**
+         * <p>For a reel: shows it in the feed too, besides the Reels tab. Instagram decides when left out.</p>
+         */
         @JsonSetter(value = "shareToFeed", nulls = Nulls.SKIP)
         public Builder shareToFeed(Optional<Boolean> shareToFeed) {
             this.shareToFeed = shareToFeed;
@@ -219,6 +255,9 @@ public final class InstagramOptions {
             return this;
         }
 
+        /**
+         * <p>For a reel: the frame used as its cover, in milliseconds from its start. The first frame when left out.</p>
+         */
         @JsonSetter(value = "thumbOffsetMs", nulls = Nulls.SKIP)
         public Builder thumbOffsetMs(Optional<Integer> thumbOffsetMs) {
             this.thumbOffsetMs = thumbOffsetMs;
@@ -230,6 +269,9 @@ public final class InstagramOptions {
             return this;
         }
 
+        /**
+         * <p>Makes the reel a trial reel, shared with non-followers first, and says how it graduates.</p>
+         */
         @JsonSetter(value = "trialReel", nulls = Nulls.SKIP)
         public Builder trialReel(Optional<InstagramTrialReel> trialReel) {
             this.trialReel = trialReel;

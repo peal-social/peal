@@ -1,14 +1,19 @@
 pub use crate::prelude::*;
 
+/// The comment has its private reply, on its way, unconfirmed or sent: its platform takes one a comment, so no other is written. One that failed lets another through.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PrivateReplyPendingEncoded {
+    /// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
     #[serde(rename = "requestId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// The id of the comment's private reply.
     #[serde(rename = "privateReplyId")]
     #[serde(default)]
     pub private_reply_id: String,

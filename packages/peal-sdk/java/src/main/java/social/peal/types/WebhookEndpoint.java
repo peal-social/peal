@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -28,11 +29,11 @@ import social.peal.core.ObjectMappers;
 public final class WebhookEndpoint {
     private final List<String> channelIds;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final String description;
 
-    private final Optional<String> disabledAt;
+    private final Optional<OffsetDateTime> disabledAt;
 
     private final Optional<WebhookDisabledReason> disabledReason;
 
@@ -40,17 +41,17 @@ public final class WebhookEndpoint {
 
     private final List<SubscribableWebhookEventType> eventTypes;
 
-    private final Optional<String> failingSince;
+    private final Optional<OffsetDateTime> failingSince;
 
     private final List<String> headerNames;
 
     private final String id;
 
-    private final Optional<String> previousSecretExpiresAt;
+    private final Optional<OffsetDateTime> previousSecretExpiresAt;
 
     private final WebhookEndpointScope scope;
 
-    private final String updatedAt;
+    private final OffsetDateTime updatedAt;
 
     private final String url;
 
@@ -60,18 +61,18 @@ public final class WebhookEndpoint {
 
     private WebhookEndpoint(
             List<String> channelIds,
-            String createdAt,
+            OffsetDateTime createdAt,
             String description,
-            Optional<String> disabledAt,
+            Optional<OffsetDateTime> disabledAt,
             Optional<WebhookDisabledReason> disabledReason,
             boolean enabled,
             List<SubscribableWebhookEventType> eventTypes,
-            Optional<String> failingSince,
+            Optional<OffsetDateTime> failingSince,
             List<String> headerNames,
             String id,
-            Optional<String> previousSecretExpiresAt,
+            Optional<OffsetDateTime> previousSecretExpiresAt,
             WebhookEndpointScope scope,
-            String updatedAt,
+            OffsetDateTime updatedAt,
             String url,
             List<String> workspaceIds,
             Map<String, Object> additionalProperties) {
@@ -93,29 +94,44 @@ public final class WebhookEndpoint {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ids of the channels it hears about, as saved. Empty for every channel. An event about no channel (a file, a boost) reaches it whatever it lists.
+     */
     @JsonProperty("channelIds")
     public List<String> getChannelIds() {
         return channelIds;
     }
 
+    /**
+     * @return When the endpoint was created, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return What the endpoint is for. Empty when none was given.
+     */
     @JsonProperty("description")
     public String getDescription() {
         return description;
     }
 
+    /**
+     * @return When the endpoint was turned off, in UTC (ISO 8601). Null while it is on.
+     */
     @JsonIgnore
-    public Optional<String> getDisabledAt() {
+    public Optional<OffsetDateTime> getDisabledAt() {
         if (disabledAt == null) {
             return Optional.empty();
         }
         return disabledAt;
     }
 
+    /**
+     * @return Why the endpoint was turned off. Null while it is on.
+     */
     @JsonIgnore
     public Optional<WebhookDisabledReason> getDisabledReason() {
         if (disabledReason == null) {
@@ -124,57 +140,87 @@ public final class WebhookEndpoint {
         return disabledReason;
     }
 
+    /**
+     * @return Whether the endpoint is on. Off, it is sent nothing, and events that happen meanwhile are not kept for it.
+     */
     @JsonProperty("enabled")
     public boolean getEnabled() {
         return enabled;
     }
 
+    /**
+     * @return The events the endpoint subscribes to.
+     */
     @JsonProperty("eventTypes")
     public List<SubscribableWebhookEventType> getEventTypes() {
         return eventTypes;
     }
 
+    /**
+     * @return Since when every attempt has failed, in UTC (ISO 8601). Null once one succeeded.
+     */
     @JsonIgnore
-    public Optional<String> getFailingSince() {
+    public Optional<OffsetDateTime> getFailingSince() {
         if (failingSince == null) {
             return Optional.empty();
         }
         return failingSince;
     }
 
+    /**
+     * @return The names of the headers its deliveries carry beside Peal's own. Their values are never shown: send them again to change them.
+     */
     @JsonProperty("headerNames")
     public List<String> getHeaderNames() {
         return headerNames;
     }
 
+    /**
+     * @return The endpoint's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return Until when the secret before the last rotation still signs deliveries beside the current one, in UTC (ISO 8601). Null when only the current one does.
+     */
     @JsonIgnore
-    public Optional<String> getPreviousSecretExpiresAt() {
+    public Optional<OffsetDateTime> getPreviousSecretExpiresAt() {
         if (previousSecretExpiresAt == null) {
             return Optional.empty();
         }
         return previousSecretExpiresAt;
     }
 
+    /**
+     * @return What the endpoint hears.
+     */
     @JsonProperty("scope")
     public WebhookEndpointScope getScope() {
         return scope;
     }
 
+    /**
+     * @return When the endpoint was last changed, in UTC (ISO 8601).
+     */
     @JsonProperty("updatedAt")
-    public String getUpdatedAt() {
+    public OffsetDateTime getUpdatedAt() {
         return updatedAt;
     }
 
+    /**
+     * @return The HTTPS address Peal sends the events to.
+     */
     @JsonProperty("url")
     public String getUrl() {
         return url;
     }
 
+    /**
+     * @return The ids of the workspaces a <code>partner</code> endpoint hears, as saved. Empty for every one it hears, and always empty on an endpoint of the <code>workspace</code> scope.
+     */
     @JsonProperty("workspaceIds")
     public List<String> getWorkspaceIds() {
         return workspaceIds;
@@ -182,7 +228,7 @@ public final class WebhookEndpoint {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("disabledAt")
-    private Optional<String> _getDisabledAt() {
+    private Optional<OffsetDateTime> _getDisabledAt() {
         return disabledAt;
     }
 
@@ -194,13 +240,13 @@ public final class WebhookEndpoint {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("failingSince")
-    private Optional<String> _getFailingSince() {
+    private Optional<OffsetDateTime> _getFailingSince() {
         return failingSince;
     }
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("previousSecretExpiresAt")
-    private Optional<String> _getPreviousSecretExpiresAt() {
+    private Optional<OffsetDateTime> _getPreviousSecretExpiresAt() {
         return previousSecretExpiresAt;
     }
 
@@ -263,32 +309,53 @@ public final class WebhookEndpoint {
     }
 
     public interface CreatedAtStage {
-        DescriptionStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the endpoint was created, in UTC (ISO 8601).</p>
+         */
+        DescriptionStage createdAt(@NotNull OffsetDateTime createdAt);
 
         Builder from(WebhookEndpoint other);
     }
 
     public interface DescriptionStage {
+        /**
+         * <p>What the endpoint is for. Empty when none was given.</p>
+         */
         EnabledStage description(@NotNull String description);
     }
 
     public interface EnabledStage {
+        /**
+         * <p>Whether the endpoint is on. Off, it is sent nothing, and events that happen meanwhile are not kept for it.</p>
+         */
         IdStage enabled(boolean enabled);
     }
 
     public interface IdStage {
+        /**
+         * <p>The endpoint's id.</p>
+         */
         ScopeStage id(@NotNull String id);
     }
 
     public interface ScopeStage {
+        /**
+         * <p>What the endpoint hears.</p>
+         */
         UpdatedAtStage scope(@NotNull WebhookEndpointScope scope);
     }
 
     public interface UpdatedAtStage {
-        UrlStage updatedAt(@NotNull String updatedAt);
+        /**
+         * <p>When the endpoint was last changed, in UTC (ISO 8601).</p>
+         */
+        UrlStage updatedAt(@NotNull OffsetDateTime updatedAt);
     }
 
     public interface UrlStage {
+        /**
+         * <p>The HTTPS address Peal sends the events to.</p>
+         */
         _FinalStage url(@NotNull String url);
     }
 
@@ -299,48 +366,72 @@ public final class WebhookEndpoint {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The ids of the channels it hears about, as saved. Empty for every channel. An event about no channel (a file, a boost) reaches it whatever it lists.</p>
+         */
         _FinalStage channelIds(List<String> channelIds);
 
         _FinalStage addChannelIds(String channelIds);
 
         _FinalStage addAllChannelIds(List<String> channelIds);
 
-        _FinalStage disabledAt(Optional<String> disabledAt);
+        /**
+         * <p>When the endpoint was turned off, in UTC (ISO 8601). Null while it is on.</p>
+         */
+        _FinalStage disabledAt(Optional<OffsetDateTime> disabledAt);
 
-        _FinalStage disabledAt(String disabledAt);
+        _FinalStage disabledAt(OffsetDateTime disabledAt);
 
-        _FinalStage disabledAt(Nullable<String> disabledAt);
+        _FinalStage disabledAt(Nullable<OffsetDateTime> disabledAt);
 
+        /**
+         * <p>Why the endpoint was turned off. Null while it is on.</p>
+         */
         _FinalStage disabledReason(Optional<WebhookDisabledReason> disabledReason);
 
         _FinalStage disabledReason(WebhookDisabledReason disabledReason);
 
         _FinalStage disabledReason(Nullable<WebhookDisabledReason> disabledReason);
 
+        /**
+         * <p>The events the endpoint subscribes to.</p>
+         */
         _FinalStage eventTypes(List<SubscribableWebhookEventType> eventTypes);
 
         _FinalStage addEventTypes(SubscribableWebhookEventType eventTypes);
 
         _FinalStage addAllEventTypes(List<SubscribableWebhookEventType> eventTypes);
 
-        _FinalStage failingSince(Optional<String> failingSince);
+        /**
+         * <p>Since when every attempt has failed, in UTC (ISO 8601). Null once one succeeded.</p>
+         */
+        _FinalStage failingSince(Optional<OffsetDateTime> failingSince);
 
-        _FinalStage failingSince(String failingSince);
+        _FinalStage failingSince(OffsetDateTime failingSince);
 
-        _FinalStage failingSince(Nullable<String> failingSince);
+        _FinalStage failingSince(Nullable<OffsetDateTime> failingSince);
 
+        /**
+         * <p>The names of the headers its deliveries carry beside Peal's own. Their values are never shown: send them again to change them.</p>
+         */
         _FinalStage headerNames(List<String> headerNames);
 
         _FinalStage addHeaderNames(String headerNames);
 
         _FinalStage addAllHeaderNames(List<String> headerNames);
 
-        _FinalStage previousSecretExpiresAt(Optional<String> previousSecretExpiresAt);
+        /**
+         * <p>Until when the secret before the last rotation still signs deliveries beside the current one, in UTC (ISO 8601). Null when only the current one does.</p>
+         */
+        _FinalStage previousSecretExpiresAt(Optional<OffsetDateTime> previousSecretExpiresAt);
 
-        _FinalStage previousSecretExpiresAt(String previousSecretExpiresAt);
+        _FinalStage previousSecretExpiresAt(OffsetDateTime previousSecretExpiresAt);
 
-        _FinalStage previousSecretExpiresAt(Nullable<String> previousSecretExpiresAt);
+        _FinalStage previousSecretExpiresAt(Nullable<OffsetDateTime> previousSecretExpiresAt);
 
+        /**
+         * <p>The ids of the workspaces a <code>partner</code> endpoint hears, as saved. Empty for every one it hears, and always empty on an endpoint of the <code>workspace</code> scope.</p>
+         */
         _FinalStage workspaceIds(List<String> workspaceIds);
 
         _FinalStage addWorkspaceIds(String workspaceIds);
@@ -358,7 +449,7 @@ public final class WebhookEndpoint {
                     UpdatedAtStage,
                     UrlStage,
                     _FinalStage {
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String description;
 
@@ -368,23 +459,23 @@ public final class WebhookEndpoint {
 
         private WebhookEndpointScope scope;
 
-        private String updatedAt;
+        private OffsetDateTime updatedAt;
 
         private String url;
 
         private List<String> workspaceIds = new ArrayList<>();
 
-        private Optional<String> previousSecretExpiresAt = Optional.empty();
+        private Optional<OffsetDateTime> previousSecretExpiresAt = Optional.empty();
 
         private List<String> headerNames = new ArrayList<>();
 
-        private Optional<String> failingSince = Optional.empty();
+        private Optional<OffsetDateTime> failingSince = Optional.empty();
 
         private List<SubscribableWebhookEventType> eventTypes = new ArrayList<>();
 
         private Optional<WebhookDisabledReason> disabledReason = Optional.empty();
 
-        private Optional<String> disabledAt = Optional.empty();
+        private Optional<OffsetDateTime> disabledAt = Optional.empty();
 
         private List<String> channelIds = new ArrayList<>();
 
@@ -412,13 +503,21 @@ public final class WebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>When the endpoint was created, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public DescriptionStage createdAt(@NotNull String createdAt) {
+        public DescriptionStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>What the endpoint is for. Empty when none was given.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("description")
         public EnabledStage description(@NotNull String description) {
@@ -426,6 +525,10 @@ public final class WebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>Whether the endpoint is on. Off, it is sent nothing, and events that happen meanwhile are not kept for it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("enabled")
         public IdStage enabled(boolean enabled) {
@@ -433,6 +536,10 @@ public final class WebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>The endpoint's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public ScopeStage id(@NotNull String id) {
@@ -440,6 +547,10 @@ public final class WebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>What the endpoint hears.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("scope")
         public UpdatedAtStage scope(@NotNull WebhookEndpointScope scope) {
@@ -447,13 +558,21 @@ public final class WebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>When the endpoint was last changed, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("updatedAt")
-        public UrlStage updatedAt(@NotNull String updatedAt) {
+        public UrlStage updatedAt(@NotNull OffsetDateTime updatedAt) {
             this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The HTTPS address Peal sends the events to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("url")
         public _FinalStage url(@NotNull String url) {
@@ -461,6 +580,10 @@ public final class WebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>The ids of the workspaces a <code>partner</code> endpoint hears, as saved. Empty for every one it hears, and always empty on an endpoint of the <code>workspace</code> scope.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllWorkspaceIds(List<String> workspaceIds) {
             if (workspaceIds != null) {
@@ -469,12 +592,19 @@ public final class WebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>The ids of the workspaces a <code>partner</code> endpoint hears, as saved. Empty for every one it hears, and always empty on an endpoint of the <code>workspace</code> scope.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addWorkspaceIds(String workspaceIds) {
             this.workspaceIds.add(workspaceIds);
             return this;
         }
 
+        /**
+         * <p>The ids of the workspaces a <code>partner</code> endpoint hears, as saved. Empty for every one it hears, and always empty on an endpoint of the <code>workspace</code> scope.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "workspaceIds", nulls = Nulls.SKIP)
         public _FinalStage workspaceIds(List<String> workspaceIds) {
@@ -485,8 +615,12 @@ public final class WebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>Until when the secret before the last rotation still signs deliveries beside the current one, in UTC (ISO 8601). Null when only the current one does.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage previousSecretExpiresAt(Nullable<String> previousSecretExpiresAt) {
+        public _FinalStage previousSecretExpiresAt(Nullable<OffsetDateTime> previousSecretExpiresAt) {
             if (previousSecretExpiresAt.isNull()) {
                 this.previousSecretExpiresAt = null;
             } else if (previousSecretExpiresAt.isEmpty()) {
@@ -497,19 +631,30 @@ public final class WebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>Until when the secret before the last rotation still signs deliveries beside the current one, in UTC (ISO 8601). Null when only the current one does.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage previousSecretExpiresAt(String previousSecretExpiresAt) {
+        public _FinalStage previousSecretExpiresAt(OffsetDateTime previousSecretExpiresAt) {
             this.previousSecretExpiresAt = Optional.ofNullable(previousSecretExpiresAt);
             return this;
         }
 
+        /**
+         * <p>Until when the secret before the last rotation still signs deliveries beside the current one, in UTC (ISO 8601). Null when only the current one does.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "previousSecretExpiresAt", nulls = Nulls.SKIP)
-        public _FinalStage previousSecretExpiresAt(Optional<String> previousSecretExpiresAt) {
+        public _FinalStage previousSecretExpiresAt(Optional<OffsetDateTime> previousSecretExpiresAt) {
             this.previousSecretExpiresAt = previousSecretExpiresAt;
             return this;
         }
 
+        /**
+         * <p>The names of the headers its deliveries carry beside Peal's own. Their values are never shown: send them again to change them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllHeaderNames(List<String> headerNames) {
             if (headerNames != null) {
@@ -518,12 +663,19 @@ public final class WebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>The names of the headers its deliveries carry beside Peal's own. Their values are never shown: send them again to change them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addHeaderNames(String headerNames) {
             this.headerNames.add(headerNames);
             return this;
         }
 
+        /**
+         * <p>The names of the headers its deliveries carry beside Peal's own. Their values are never shown: send them again to change them.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "headerNames", nulls = Nulls.SKIP)
         public _FinalStage headerNames(List<String> headerNames) {
@@ -534,8 +686,12 @@ public final class WebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>Since when every attempt has failed, in UTC (ISO 8601). Null once one succeeded.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage failingSince(Nullable<String> failingSince) {
+        public _FinalStage failingSince(Nullable<OffsetDateTime> failingSince) {
             if (failingSince.isNull()) {
                 this.failingSince = null;
             } else if (failingSince.isEmpty()) {
@@ -546,19 +702,30 @@ public final class WebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>Since when every attempt has failed, in UTC (ISO 8601). Null once one succeeded.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage failingSince(String failingSince) {
+        public _FinalStage failingSince(OffsetDateTime failingSince) {
             this.failingSince = Optional.ofNullable(failingSince);
             return this;
         }
 
+        /**
+         * <p>Since when every attempt has failed, in UTC (ISO 8601). Null once one succeeded.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "failingSince", nulls = Nulls.SKIP)
-        public _FinalStage failingSince(Optional<String> failingSince) {
+        public _FinalStage failingSince(Optional<OffsetDateTime> failingSince) {
             this.failingSince = failingSince;
             return this;
         }
 
+        /**
+         * <p>The events the endpoint subscribes to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllEventTypes(List<SubscribableWebhookEventType> eventTypes) {
             if (eventTypes != null) {
@@ -567,12 +734,19 @@ public final class WebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>The events the endpoint subscribes to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addEventTypes(SubscribableWebhookEventType eventTypes) {
             this.eventTypes.add(eventTypes);
             return this;
         }
 
+        /**
+         * <p>The events the endpoint subscribes to.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "eventTypes", nulls = Nulls.SKIP)
         public _FinalStage eventTypes(List<SubscribableWebhookEventType> eventTypes) {
@@ -583,6 +757,10 @@ public final class WebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>Why the endpoint was turned off. Null while it is on.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage disabledReason(Nullable<WebhookDisabledReason> disabledReason) {
             if (disabledReason.isNull()) {
@@ -595,12 +773,19 @@ public final class WebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>Why the endpoint was turned off. Null while it is on.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage disabledReason(WebhookDisabledReason disabledReason) {
             this.disabledReason = Optional.ofNullable(disabledReason);
             return this;
         }
 
+        /**
+         * <p>Why the endpoint was turned off. Null while it is on.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "disabledReason", nulls = Nulls.SKIP)
         public _FinalStage disabledReason(Optional<WebhookDisabledReason> disabledReason) {
@@ -608,8 +793,12 @@ public final class WebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>When the endpoint was turned off, in UTC (ISO 8601). Null while it is on.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage disabledAt(Nullable<String> disabledAt) {
+        public _FinalStage disabledAt(Nullable<OffsetDateTime> disabledAt) {
             if (disabledAt.isNull()) {
                 this.disabledAt = null;
             } else if (disabledAt.isEmpty()) {
@@ -620,19 +809,30 @@ public final class WebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>When the endpoint was turned off, in UTC (ISO 8601). Null while it is on.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage disabledAt(String disabledAt) {
+        public _FinalStage disabledAt(OffsetDateTime disabledAt) {
             this.disabledAt = Optional.ofNullable(disabledAt);
             return this;
         }
 
+        /**
+         * <p>When the endpoint was turned off, in UTC (ISO 8601). Null while it is on.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "disabledAt", nulls = Nulls.SKIP)
-        public _FinalStage disabledAt(Optional<String> disabledAt) {
+        public _FinalStage disabledAt(Optional<OffsetDateTime> disabledAt) {
             this.disabledAt = disabledAt;
             return this;
         }
 
+        /**
+         * <p>The ids of the channels it hears about, as saved. Empty for every channel. An event about no channel (a file, a boost) reaches it whatever it lists.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllChannelIds(List<String> channelIds) {
             if (channelIds != null) {
@@ -641,12 +841,19 @@ public final class WebhookEndpoint {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels it hears about, as saved. Empty for every channel. An event about no channel (a file, a boost) reaches it whatever it lists.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addChannelIds(String channelIds) {
             this.channelIds.add(channelIds);
             return this;
         }
 
+        /**
+         * <p>The ids of the channels it hears about, as saved. Empty for every channel. An event about no channel (a file, a boost) reaches it whatever it lists.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelIds", nulls = Nulls.SKIP)
         public _FinalStage channelIds(List<String> channelIds) {

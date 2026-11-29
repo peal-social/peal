@@ -7,5 +7,6 @@
  *     }
  */
 export interface GetConnectLinksRequest {
+    /** The connect link's id, as `channels.connectLinks.create` answers it. */
     linkId: string;
 }

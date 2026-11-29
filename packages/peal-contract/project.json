@@ -13,6 +13,12 @@
       "cache": true,
       "inputs": ["default"],
       "outputs": ["{projectRoot}/openapi.json"]
+    },
+    "openapi-lint": {
+      "command": "bun scripts/openapi-lint.ts",
+      "options": { "cwd": "{projectRoot}" },
+      "dependsOn": ["openapi"],
+      "cache": false
     }
   }
 }

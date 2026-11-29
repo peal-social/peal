@@ -49,7 +49,7 @@ public class UpdateOnSiteTest : BaseMockServerTest
               ],
               "channelId": "channelId",
               "coverMediaId": "coverMediaId",
-              "createdAt": "createdAt",
+              "createdAt": "2024-01-15T09:30:00.000Z",
               "excerpt": "excerpt",
               "id": "id",
               "siteStatus": "publish",
@@ -61,7 +61,7 @@ public class UpdateOnSiteTest : BaseMockServerTest
                 "tags"
               ],
               "title": "title",
-              "updatedAt": "updatedAt"
+              "updatedAt": "2024-01-15T09:30:00.000Z"
             }
             """;
 
@@ -114,41 +114,94 @@ public class UpdateOnSiteTest : BaseMockServerTest
         const string requestJson = """
             {
               "body": {
-                "content": [],
-                "type": "doc"
-              },
-              "title": "title"
-            }
-            """;
-
-        const string mockResponse = """
-            {
-              "authorId": "authorId",
-              "body": {
                 "content": [
                   {
-                    "key": "value"
+                    "content": [
+                      {
+                        "text": "Our winter menu",
+                        "type": "text"
+                      }
+                    ],
+                    "type": "heading",
+                    "attrs": {
+                      "level": 2
+                    }
+                  },
+                  {
+                    "content": [
+                      {
+                        "text": "Three new drinks arrive at Harbour Coffee this week.",
+                        "type": "text"
+                      }
+                    ],
+                    "type": "paragraph"
                   }
                 ],
                 "type": "doc"
               },
               "categories": [
-                "categories"
+                "News"
               ],
-              "channelId": "channelId",
-              "coverMediaId": "coverMediaId",
-              "createdAt": "createdAt",
-              "excerpt": "excerpt",
-              "id": "id",
+              "coverMediaId": "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+              "excerpt": "Three new drinks for the cold months.",
+              "siteStatus": "publish",
+              "tags": [
+                "winter",
+                "menu"
+              ],
+              "title": "Our winter menu is here"
+            }
+            """;
+
+        const string mockResponse = """
+            {
+              "authorId": "019a3b7f-1d24-7e8a-b5c6-0f2d4a9e1c37",
+              "body": {
+                "content": [
+                  {
+                    "content": [
+                      {
+                        "text": "Our winter menu",
+                        "type": "text"
+                      }
+                    ],
+                    "type": "heading",
+                    "attrs": {
+                      "level": 2
+                    }
+                  },
+                  {
+                    "content": [
+                      {
+                        "text": "Three new drinks arrive at Harbour Coffee this week.",
+                        "type": "text"
+                      }
+                    ],
+                    "type": "paragraph"
+                  }
+                ],
+                "type": "doc"
+              },
+              "categories": [
+                "News"
+              ],
+              "channelId": "019a3c90-6f15-7b2d-9e48-c1a7d3f05b62",
+              "coverMediaId": "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+              "createdAt": "2026-11-05T14:00:00.000Z",
+              "excerpt": "Three new drinks for the cold months.",
+              "id": "019a5a41-2b9c-7d06-8c3e-5e7f1a2b4d98",
               "siteStatus": "publish",
               "state": {
-                "_tag": "draft"
+                "_tag": "scheduled",
+                "scheduledAt": "2024-01-15T09:30:00.000Z",
+                "timeZone": "timeZone"
               },
               "tags": [
-                "tags"
+                "winter",
+                "menu"
               ],
-              "title": "title",
-              "updatedAt": "updatedAt"
+              "title": "Our winter menu is here",
+              "updatedAt": "2026-11-05T14:20:00.000Z"
             }
             """;
 
@@ -176,10 +229,54 @@ public class UpdateOnSiteTest : BaseMockServerTest
                 {
                     Body = new ArticleBody
                     {
-                        Content = new List<object>() { },
+                        Content = new List<object>()
+                        {
+                            new Dictionary<object, object?>()
+                            {
+                                {
+                                    "attrs",
+                                    new Dictionary<object, object?>() { { "level", 2 } }
+                                },
+                                {
+                                    "content",
+                                    new List<object?>()
+                                    {
+                                        new Dictionary<object, object?>()
+                                        {
+                                            { "text", "Our winter menu" },
+                                            { "type", "text" },
+                                        },
+                                    }
+                                },
+                                { "type", "heading" },
+                            },
+                            new Dictionary<object, object?>()
+                            {
+                                {
+                                    "content",
+                                    new List<object?>()
+                                    {
+                                        new Dictionary<object, object?>()
+                                        {
+                                            {
+                                                "text",
+                                                "Three new drinks arrive at Harbour Coffee this week."
+                                            },
+                                            { "type", "text" },
+                                        },
+                                    }
+                                },
+                                { "type", "paragraph" },
+                            },
+                        },
                         Type = ArticleBodyType.Doc,
                     },
-                    Title = "title",
+                    Categories = new List<string>() { "News" },
+                    CoverMediaId = "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+                    Excerpt = "Three new drinks for the cold months.",
+                    SiteStatus = ArticleSiteStatus.Publish,
+                    Tags = new List<string>() { "winter", "menu" },
+                    Title = "Our winter menu is here",
                 },
             }
         );

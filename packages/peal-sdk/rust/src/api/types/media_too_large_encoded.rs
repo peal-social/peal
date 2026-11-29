@@ -1,18 +1,25 @@
 pub use crate::prelude::*;
 
+/// The file is larger than Peal stores for its kind: 16 MiB for an image, 1 GiB for a video, 100 MiB for a document or an audio file.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct MediaTooLargeEncoded {
+    /// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
     #[serde(rename = "requestId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// The size declared for the file, in bytes.
     #[serde(rename = "byteSize")]
     #[serde(default)]
     pub byte_size: i64,
+    /// The kind of file, as its content type gives it.
     pub kind: MediaTooLargeEncodedKind,
+    /// The largest file Peal stores for this kind, in bytes.
     #[serde(rename = "maxByteSize")]
     #[serde(default)]
     pub max_byte_size: i64,

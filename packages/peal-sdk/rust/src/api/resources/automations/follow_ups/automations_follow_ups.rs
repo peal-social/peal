@@ -17,6 +17,10 @@ impl FollowUpsClient {
     ///
     /// # Arguments
     ///
+    /// * `cursor` - Where the page starts: the `nextCursor` of the page before. The first page when left out.
+    /// * `limit` - How many rules to answer, from 1 to 100. 50 when left out.
+    /// * `post_id` - Answers only the rules of this post.
+    /// * `status` - Where a follow-up rule is. `active`: it acts. `paused`: it sends nothing until it is set going again. `ended`: it acts no more, and `endedReason` says why.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -102,11 +106,14 @@ impl FollowUpsClient {
     ///         .follow_ups
     ///         .create(
     ///             &NewFollowUpRule {
-    ///                 likes: 1,
+    ///                 comment: Some(
+    ///                     "Thank you all for reading! The winter blend is in shops this week."
+    ///                         .to_string(),
+    ///                 ),
+    ///                 likes: 50,
+    ///                 post_id: Some("019a8e47-1b2c-7d53-a4e6-3c9d5b8f0e27".to_string()),
+    ///                 repost: Some(true),
     ///                 channel_id: None,
-    ///                 comment: None,
-    ///                 post_id: None,
-    ///                 repost: None,
     ///             },
     ///             None,
     ///         )
@@ -188,6 +195,7 @@ impl FollowUpsClient {
     ///
     /// # Arguments
     ///
+    /// * `rule_id` - The follow-up rule's id, as `automations.followUps.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -240,6 +248,7 @@ impl FollowUpsClient {
     ///
     /// # Arguments
     ///
+    /// * `rule_id` - The follow-up rule's id, as `automations.followUps.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -292,6 +301,7 @@ impl FollowUpsClient {
     ///
     /// # Arguments
     ///
+    /// * `rule_id` - The follow-up rule's id, as `automations.followUps.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -316,6 +326,8 @@ impl FollowUpsClient {
     ///         .update(
     ///             &"ruleId".to_string(),
     ///             &FollowUpRuleChange {
+    ///                 likes: Some(100),
+    ///                 paused: Some(false),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -352,6 +364,7 @@ impl FollowUpsClient {
     ///
     /// # Arguments
     ///
+    /// * `rule_id` - The follow-up rule's id, as `automations.followUps.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

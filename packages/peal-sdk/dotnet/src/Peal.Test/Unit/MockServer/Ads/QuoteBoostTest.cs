@@ -1,3 +1,4 @@
+using global::System.Globalization;
 using NUnit.Framework;
 using Peal;
 using Peal.Test.Unit.MockServer;
@@ -29,7 +30,7 @@ public class QuoteBoostTest : BaseMockServerTest
               },
               "channelId": "channelId",
               "currency": "currency",
-              "endsAt": "endsAt",
+              "endsAt": "2024-01-15T09:30:00.000Z",
               "postId": "postId",
               "specialAdCategory": "none"
             }
@@ -43,9 +44,9 @@ public class QuoteBoostTest : BaseMockServerTest
               "committed": 1000000,
               "currency": "currency",
               "days": 1,
-              "endsAt": "endsAt",
+              "endsAt": "2024-01-15T09:30:00.000Z",
               "minorUnitDigits": 1.1,
-              "startsAt": "startsAt"
+              "startsAt": "2024-01-15T09:30:00.000Z"
             }
             """;
 
@@ -78,7 +79,11 @@ public class QuoteBoostTest : BaseMockServerTest
                 Budget = new BoostBudget { Amount = 1000000, Kind = BoostBudgetKind.Total },
                 ChannelId = "channelId",
                 Currency = "currency",
-                EndsAt = "endsAt",
+                EndsAt = DateTime.Parse(
+                    "2024-01-15T09:30:00.000Z",
+                    null,
+                    DateTimeStyles.AdjustToUniversal
+                ),
                 Payer = null,
                 PostId = "postId",
                 SpecialAdCategory = SpecialAdCategory.None,
@@ -93,37 +98,40 @@ public class QuoteBoostTest : BaseMockServerTest
     {
         const string requestJson = """
             {
-              "accountId": "accountId",
+              "accountId": "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
               "audience": {
-                "ageMax": 1,
-                "ageMin": 1,
+                "ageMax": 45,
+                "ageMin": 25,
                 "countries": [
-                  "countries"
+                  "FR",
+                  "BE"
                 ]
               },
+              "beneficiary": "Harbour Coffee",
               "budget": {
-                "amount": 1000000,
+                "amount": 5000,
                 "kind": "total"
               },
-              "channelId": "channelId",
-              "currency": "currency",
-              "endsAt": "endsAt",
-              "postId": "postId",
-              "specialAdCategory": "none"
+              "channelId": "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+              "currency": "EUR",
+              "endsAt": "2026-12-06T09:00:00.000Z",
+              "payer": "Harbour Coffee",
+              "postId": "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
+              "specialAdCategory": "none",
+              "startsAt": "2026-11-30T09:00:00.000Z"
             }
             """;
 
         const string mockResponse = """
             {
-              "capRoom": 1000000,
-              "ceiling": 1000000,
-              "commitment": 1000000,
-              "committed": 1000000,
-              "currency": "currency",
-              "days": 1,
-              "endsAt": "endsAt",
-              "minorUnitDigits": 1.1,
-              "startsAt": "startsAt"
+              "ceiling": 50000,
+              "commitment": 5000,
+              "committed": 12500,
+              "currency": "EUR",
+              "days": 7,
+              "endsAt": "2026-12-06T09:00:00.000Z",
+              "minorUnitDigits": 2,
+              "startsAt": "2026-11-30T09:00:00.000Z"
             }
             """;
 
@@ -145,19 +153,30 @@ public class QuoteBoostTest : BaseMockServerTest
         var response = await Client.Ads.QuoteBoostAsync(
             new NewBoost
             {
-                AccountId = "accountId",
+                AccountId = "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
                 Audience = new BoostAudience
                 {
-                    AgeMax = 1,
-                    AgeMin = 1,
-                    Countries = new List<string>() { "countries" },
+                    AgeMax = 45,
+                    AgeMin = 25,
+                    Countries = new List<string>() { "FR", "BE" },
                 },
-                Budget = new BoostBudget { Amount = 1000000, Kind = BoostBudgetKind.Total },
-                ChannelId = "channelId",
-                Currency = "currency",
-                EndsAt = "endsAt",
-                PostId = "postId",
+                Beneficiary = "Harbour Coffee",
+                Budget = new BoostBudget { Amount = 5000, Kind = BoostBudgetKind.Total },
+                ChannelId = "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+                Currency = "EUR",
+                EndsAt = DateTime.Parse(
+                    "2026-12-06T09:00:00.000Z",
+                    null,
+                    DateTimeStyles.AdjustToUniversal
+                ),
+                Payer = "Harbour Coffee",
+                PostId = "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
                 SpecialAdCategory = SpecialAdCategory.None,
+                StartsAt = DateTime.Parse(
+                    "2026-11-30T09:00:00.000Z",
+                    null,
+                    DateTimeStyles.AdjustToUniversal
+                ),
             }
         );
         JsonAssert.AreEqual(response, mockResponse);

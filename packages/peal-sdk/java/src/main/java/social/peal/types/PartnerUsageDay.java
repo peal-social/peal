@@ -34,16 +34,25 @@ public final class PartnerUsageDay {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many channels were connected across the partner's workspaces and its home workspace.
+     */
     @JsonProperty("channels")
     public int getChannels() {
         return channels;
     }
 
+    /**
+     * @return The day, in UTC, as <code>2026-11-10</code>.
+     */
     @JsonProperty("day")
     public String getDay() {
         return day;
     }
 
+    /**
+     * @return How many workspaces the partner owned.
+     */
     @JsonProperty("workspaces")
     public int getWorkspaces() {
         return workspaces;
@@ -79,16 +88,25 @@ public final class PartnerUsageDay {
     }
 
     public interface ChannelsStage {
+        /**
+         * <p>How many channels were connected across the partner's workspaces and its home workspace.</p>
+         */
         DayStage channels(int channels);
 
         Builder from(PartnerUsageDay other);
     }
 
     public interface DayStage {
+        /**
+         * <p>The day, in UTC, as <code>2026-11-10</code>.</p>
+         */
         WorkspacesStage day(@NotNull String day);
     }
 
     public interface WorkspacesStage {
+        /**
+         * <p>How many workspaces the partner owned.</p>
+         */
         _FinalStage workspaces(int workspaces);
     }
 
@@ -120,6 +138,10 @@ public final class PartnerUsageDay {
             return this;
         }
 
+        /**
+         * <p>How many channels were connected across the partner's workspaces and its home workspace.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channels")
         public DayStage channels(int channels) {
@@ -127,6 +149,10 @@ public final class PartnerUsageDay {
             return this;
         }
 
+        /**
+         * <p>The day, in UTC, as <code>2026-11-10</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("day")
         public WorkspacesStage day(@NotNull String day) {
@@ -134,6 +160,10 @@ public final class PartnerUsageDay {
             return this;
         }
 
+        /**
+         * <p>How many workspaces the partner owned.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("workspaces")
         public _FinalStage workspaces(int workspaces) {

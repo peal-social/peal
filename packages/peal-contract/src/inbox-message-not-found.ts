@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** The workspace sent no such message from Peal, or it went with its conversation. */
 export class InboxMessageNotFound extends Schema.TaggedError<InboxMessageNotFound>()(
   "InboxMessageNotFound",
   { ...errorEnvelope },

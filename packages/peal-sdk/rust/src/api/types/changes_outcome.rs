@@ -1,8 +1,11 @@
 pub use crate::prelude::*;
 
+/// What asking for changes did: the post is a draft again, with the comment.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct ChangesOutcome {
+    /// The approval request, now `changesRequested`.
     pub approval: ApprovalRequest,
+    /// The comment that says what to change.
     pub comment: ReviewComment,
 }
 

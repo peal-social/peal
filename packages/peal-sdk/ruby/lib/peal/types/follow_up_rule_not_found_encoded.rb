@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace has no follow-up rule with this id.
     class FollowUpRuleNotFoundEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Who makes the workspace's images. `workspace`: the image provider the workspace brought, with its own key, outside Peal's allowance. `server`: the image model the server's operator set up.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AssistantImageSource {

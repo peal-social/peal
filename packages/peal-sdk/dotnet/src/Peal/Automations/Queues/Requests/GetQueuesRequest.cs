@@ -6,6 +6,9 @@ namespace Peal.Automations;
 [Serializable]
 public record GetQueuesRequest
 {
+    /// <summary>
+    /// The queue's id, as `automations.queues.list` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string QueueId { get; set; }
 

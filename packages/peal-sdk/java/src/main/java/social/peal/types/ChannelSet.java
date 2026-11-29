@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -24,7 +25,7 @@ import social.peal.core.ObjectMappers;
 public final class ChannelSet {
     private final List<String> channelIds;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final String id;
 
@@ -38,7 +39,7 @@ public final class ChannelSet {
 
     private ChannelSet(
             List<String> channelIds,
-            String createdAt,
+            OffsetDateTime createdAt,
             String id,
             String name,
             List<ChannelOptions> options,
@@ -53,31 +54,49 @@ public final class ChannelSet {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ids of the set's channels as saved, in the order chosen.
+     */
     @JsonProperty("channelIds")
     public List<String> getChannelIds() {
         return channelIds;
     }
 
+    /**
+     * @return When the set was created, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return The channel set's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The set's name. No other set of the workspace has it, whatever its case.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return The options posts made with the set take on some of its channels, where the post gives none.
+     */
     @JsonProperty("options")
     public List<ChannelOptions> getOptions() {
         return options;
     }
 
+    /**
+     * @return Those of <code>channelIds</code> disconnected since: a post made with the set skips them, and says so in its <code>warnings</code>.
+     */
     @JsonProperty("unavailableChannelIds")
     public List<String> getUnavailableChannelIds() {
         return unavailableChannelIds;
@@ -119,16 +138,25 @@ public final class ChannelSet {
     }
 
     public interface CreatedAtStage {
-        IdStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the set was created, in UTC (ISO 8601).</p>
+         */
+        IdStage createdAt(@NotNull OffsetDateTime createdAt);
 
         Builder from(ChannelSet other);
     }
 
     public interface IdStage {
+        /**
+         * <p>The channel set's id.</p>
+         */
         NameStage id(@NotNull String id);
     }
 
     public interface NameStage {
+        /**
+         * <p>The set's name. No other set of the workspace has it, whatever its case.</p>
+         */
         _FinalStage name(@NotNull String name);
     }
 
@@ -139,18 +167,27 @@ public final class ChannelSet {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The ids of the set's channels as saved, in the order chosen.</p>
+         */
         _FinalStage channelIds(List<String> channelIds);
 
         _FinalStage addChannelIds(String channelIds);
 
         _FinalStage addAllChannelIds(List<String> channelIds);
 
+        /**
+         * <p>The options posts made with the set take on some of its channels, where the post gives none.</p>
+         */
         _FinalStage options(List<ChannelOptions> options);
 
         _FinalStage addOptions(ChannelOptions options);
 
         _FinalStage addAllOptions(List<ChannelOptions> options);
 
+        /**
+         * <p>Those of <code>channelIds</code> disconnected since: a post made with the set skips them, and says so in its <code>warnings</code>.</p>
+         */
         _FinalStage unavailableChannelIds(List<String> unavailableChannelIds);
 
         _FinalStage addUnavailableChannelIds(String unavailableChannelIds);
@@ -160,7 +197,7 @@ public final class ChannelSet {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements CreatedAtStage, IdStage, NameStage, _FinalStage {
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String id;
 
@@ -187,13 +224,21 @@ public final class ChannelSet {
             return this;
         }
 
+        /**
+         * <p>When the set was created, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public IdStage createdAt(@NotNull String createdAt) {
+        public IdStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The channel set's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public NameStage id(@NotNull String id) {
@@ -201,6 +246,10 @@ public final class ChannelSet {
             return this;
         }
 
+        /**
+         * <p>The set's name. No other set of the workspace has it, whatever its case.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public _FinalStage name(@NotNull String name) {
@@ -208,6 +257,10 @@ public final class ChannelSet {
             return this;
         }
 
+        /**
+         * <p>Those of <code>channelIds</code> disconnected since: a post made with the set skips them, and says so in its <code>warnings</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllUnavailableChannelIds(List<String> unavailableChannelIds) {
             if (unavailableChannelIds != null) {
@@ -216,12 +269,19 @@ public final class ChannelSet {
             return this;
         }
 
+        /**
+         * <p>Those of <code>channelIds</code> disconnected since: a post made with the set skips them, and says so in its <code>warnings</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addUnavailableChannelIds(String unavailableChannelIds) {
             this.unavailableChannelIds.add(unavailableChannelIds);
             return this;
         }
 
+        /**
+         * <p>Those of <code>channelIds</code> disconnected since: a post made with the set skips them, and says so in its <code>warnings</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "unavailableChannelIds", nulls = Nulls.SKIP)
         public _FinalStage unavailableChannelIds(List<String> unavailableChannelIds) {
@@ -232,6 +292,10 @@ public final class ChannelSet {
             return this;
         }
 
+        /**
+         * <p>The options posts made with the set take on some of its channels, where the post gives none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllOptions(List<ChannelOptions> options) {
             if (options != null) {
@@ -240,12 +304,19 @@ public final class ChannelSet {
             return this;
         }
 
+        /**
+         * <p>The options posts made with the set take on some of its channels, where the post gives none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addOptions(ChannelOptions options) {
             this.options.add(options);
             return this;
         }
 
+        /**
+         * <p>The options posts made with the set take on some of its channels, where the post gives none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "options", nulls = Nulls.SKIP)
         public _FinalStage options(List<ChannelOptions> options) {
@@ -256,6 +327,10 @@ public final class ChannelSet {
             return this;
         }
 
+        /**
+         * <p>The ids of the set's channels as saved, in the order chosen.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllChannelIds(List<String> channelIds) {
             if (channelIds != null) {
@@ -264,12 +339,19 @@ public final class ChannelSet {
             return this;
         }
 
+        /**
+         * <p>The ids of the set's channels as saved, in the order chosen.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addChannelIds(String channelIds) {
             this.channelIds.add(channelIds);
             return this;
         }
 
+        /**
+         * <p>The ids of the set's channels as saved, in the order chosen.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelIds", nulls = Nulls.SKIP)
         public _FinalStage channelIds(List<String> channelIds) {

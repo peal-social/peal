@@ -11,21 +11,39 @@ public record ContentViolationVideoTooShort : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The id of the channel it is about.
+    /// </summary>
     [JsonPropertyName("channelId")]
     public required string ChannelId { get; set; }
 
+    /// <summary>
+    /// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+    /// </summary>
     [JsonPropertyName("part")]
     public int? Part { get; set; }
 
+    /// <summary>
+    /// The channel's platform.
+    /// </summary>
     [JsonPropertyName("platform")]
     public required Platform Platform { get; set; }
 
+    /// <summary>
+    /// The id of the image or video it is about.
+    /// </summary>
     [JsonPropertyName("mediaId")]
     public required string MediaId { get; set; }
 
+    /// <summary>
+    /// How long the video lasts, in milliseconds.
+    /// </summary>
     [JsonPropertyName("durationMs")]
     public required int DurationMs { get; set; }
 
+    /// <summary>
+    /// The shortest the platform takes, in milliseconds.
+    /// </summary>
     [JsonPropertyName("minimumMs")]
     public required int MinimumMs { get; set; }
 

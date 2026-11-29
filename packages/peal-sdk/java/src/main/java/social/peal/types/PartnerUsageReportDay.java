@@ -53,11 +53,17 @@ public final class PartnerUsageReportDay {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The day's posts by platform, in the workspaces that still exist.
+     */
     @JsonProperty("byPlatform")
     public List<PlatformPosts> getByPlatform() {
         return byPlatform;
     }
 
+    /**
+     * @return The channels connected across the partner's home workspace and every workspace it owned at the end of the day. Null for a day the server kept no count of.
+     */
     @JsonIgnore
     public Optional<Integer> getChannels() {
         if (channels == null) {
@@ -66,16 +72,25 @@ public final class PartnerUsageReportDay {
         return channels;
     }
 
+    /**
+     * @return The day, in UTC.
+     */
     @JsonProperty("day")
     public String getDay() {
         return day;
     }
 
+    /**
+     * @return The posts that went out that day, one per channel, in the workspaces that still exist.
+     */
     @JsonProperty("publishedPosts")
     public int getPublishedPosts() {
         return publishedPosts;
     }
 
+    /**
+     * @return The workspaces the partner owned at the end of the day, those offboarded since included. Null for a day without a count.
+     */
     @JsonIgnore
     public Optional<Integer> getWorkspaces() {
         if (workspaces == null) {
@@ -130,12 +145,18 @@ public final class PartnerUsageReportDay {
     }
 
     public interface DayStage {
+        /**
+         * <p>The day, in UTC.</p>
+         */
         PublishedPostsStage day(@NotNull String day);
 
         Builder from(PartnerUsageReportDay other);
     }
 
     public interface PublishedPostsStage {
+        /**
+         * <p>The posts that went out that day, one per channel, in the workspaces that still exist.</p>
+         */
         _FinalStage publishedPosts(int publishedPosts);
     }
 
@@ -146,18 +167,27 @@ public final class PartnerUsageReportDay {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The day's posts by platform, in the workspaces that still exist.</p>
+         */
         _FinalStage byPlatform(List<PlatformPosts> byPlatform);
 
         _FinalStage addByPlatform(PlatformPosts byPlatform);
 
         _FinalStage addAllByPlatform(List<PlatformPosts> byPlatform);
 
+        /**
+         * <p>The channels connected across the partner's home workspace and every workspace it owned at the end of the day. Null for a day the server kept no count of.</p>
+         */
         _FinalStage channels(Optional<Integer> channels);
 
         _FinalStage channels(Integer channels);
 
         _FinalStage channels(Nullable<Integer> channels);
 
+        /**
+         * <p>The workspaces the partner owned at the end of the day, those offboarded since included. Null for a day without a count.</p>
+         */
         _FinalStage workspaces(Optional<Integer> workspaces);
 
         _FinalStage workspaces(Integer workspaces);
@@ -191,6 +221,10 @@ public final class PartnerUsageReportDay {
             return this;
         }
 
+        /**
+         * <p>The day, in UTC.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("day")
         public PublishedPostsStage day(@NotNull String day) {
@@ -198,6 +232,10 @@ public final class PartnerUsageReportDay {
             return this;
         }
 
+        /**
+         * <p>The posts that went out that day, one per channel, in the workspaces that still exist.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("publishedPosts")
         public _FinalStage publishedPosts(int publishedPosts) {
@@ -205,6 +243,10 @@ public final class PartnerUsageReportDay {
             return this;
         }
 
+        /**
+         * <p>The workspaces the partner owned at the end of the day, those offboarded since included. Null for a day without a count.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage workspaces(Nullable<Integer> workspaces) {
             if (workspaces.isNull()) {
@@ -217,12 +259,19 @@ public final class PartnerUsageReportDay {
             return this;
         }
 
+        /**
+         * <p>The workspaces the partner owned at the end of the day, those offboarded since included. Null for a day without a count.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage workspaces(Integer workspaces) {
             this.workspaces = Optional.ofNullable(workspaces);
             return this;
         }
 
+        /**
+         * <p>The workspaces the partner owned at the end of the day, those offboarded since included. Null for a day without a count.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "workspaces", nulls = Nulls.SKIP)
         public _FinalStage workspaces(Optional<Integer> workspaces) {
@@ -230,6 +279,10 @@ public final class PartnerUsageReportDay {
             return this;
         }
 
+        /**
+         * <p>The channels connected across the partner's home workspace and every workspace it owned at the end of the day. Null for a day the server kept no count of.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channels(Nullable<Integer> channels) {
             if (channels.isNull()) {
@@ -242,12 +295,19 @@ public final class PartnerUsageReportDay {
             return this;
         }
 
+        /**
+         * <p>The channels connected across the partner's home workspace and every workspace it owned at the end of the day. Null for a day the server kept no count of.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channels(Integer channels) {
             this.channels = Optional.ofNullable(channels);
             return this;
         }
 
+        /**
+         * <p>The channels connected across the partner's home workspace and every workspace it owned at the end of the day. Null for a day the server kept no count of.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channels", nulls = Nulls.SKIP)
         public _FinalStage channels(Optional<Integer> channels) {
@@ -255,6 +315,10 @@ public final class PartnerUsageReportDay {
             return this;
         }
 
+        /**
+         * <p>The day's posts by platform, in the workspaces that still exist.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllByPlatform(List<PlatformPosts> byPlatform) {
             if (byPlatform != null) {
@@ -263,12 +327,19 @@ public final class PartnerUsageReportDay {
             return this;
         }
 
+        /**
+         * <p>The day's posts by platform, in the workspaces that still exist.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addByPlatform(PlatformPosts byPlatform) {
             this.byPlatform.add(byPlatform);
             return this;
         }
 
+        /**
+         * <p>The day's posts by platform, in the workspaces that still exist.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "byPlatform", nulls = Nulls.SKIP)
         public _FinalStage byPlatform(List<PlatformPosts> byPlatform) {

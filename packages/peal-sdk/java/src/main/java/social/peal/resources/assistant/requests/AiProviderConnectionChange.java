@@ -33,11 +33,17 @@ public final class AiProviderConnectionChange {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored for this provider that can be read and <code>baseUrl</code> stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
+     */
     @JsonProperty("apiKey")
     public Optional<String> getApiKey() {
         return apiKey;
     }
 
+    /**
+     * @return Where the provider is reached, public HTTPS, 2048 characters at most. Left out, its own address; <code>openai-compatible</code> has none, and needs the one <code>/chat/completions</code> and <code>/images/generations</code> follow, such as <code>https://ai.example.com/v1</code>.
+     */
     @JsonProperty("baseUrl")
     public Optional<String> getBaseUrl() {
         return baseUrl;
@@ -88,6 +94,9 @@ public final class AiProviderConnectionChange {
             return this;
         }
 
+        /**
+         * <p>The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored for this provider that can be read and <code>baseUrl</code> stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.</p>
+         */
         @JsonSetter(value = "apiKey", nulls = Nulls.SKIP)
         public Builder apiKey(Optional<String> apiKey) {
             this.apiKey = apiKey;
@@ -99,6 +108,9 @@ public final class AiProviderConnectionChange {
             return this;
         }
 
+        /**
+         * <p>Where the provider is reached, public HTTPS, 2048 characters at most. Left out, its own address; <code>openai-compatible</code> has none, and needs the one <code>/chat/completions</code> and <code>/images/generations</code> follow, such as <code>https://ai.example.com/v1</code>.</p>
+         */
         @JsonSetter(value = "baseUrl", nulls = Nulls.SKIP)
         public Builder baseUrl(Optional<String> baseUrl) {
             this.baseUrl = baseUrl;

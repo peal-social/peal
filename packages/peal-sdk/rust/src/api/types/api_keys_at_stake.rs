@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// How many of the API keys a member made would stop working if they were removed or given another role. Keys made before Peal recorded their maker are not counted, as they stay.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ApiKeysAtStake {
+    /// How many would stop working if the member were removed.
     #[serde(default)]
     pub removal: i64,
+    /// By role, how many would stop working if the member's role became that one: a key whose permissions the new role does not hold is revoked.
     #[serde(default)]
     pub roles: ApiKeysAtStakeRoles,
 }

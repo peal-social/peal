@@ -47,12 +47,16 @@ class MessagesClient:
         Parameters
         ----------
         channel_id : typing.Optional[str]
+            Lists only the conversations of this channel.
 
         cursor : typing.Optional[str]
+            The `nextCursor` of the previous page, for the next one. Left out, the first page.
 
         limit : typing.Optional[str]
+            How many conversations to answer, from 1 to 100. 30 when left out.
 
         unread : typing.Optional[ListConversationsMessagesRequestUnread]
+            `true` lists only the conversations someone wrote in since a member last read them.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -60,7 +64,7 @@ class MessagesClient:
         Returns
         -------
         InboxConversationPage
-            InboxConversationPage
+            A page of the workspace's conversations.
 
         Examples
         --------
@@ -91,10 +95,13 @@ class MessagesClient:
         Parameters
         ----------
         conversation_id : str
+            The id of the conversation, as `inbox.messages.listConversations` answers it.
 
         cursor : typing.Optional[str]
+            The `nextCursor` of the previous page, for older messages. Left out, the latest.
 
         limit : typing.Optional[str]
+            How many messages to answer, from 1 to 100. 100 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -102,7 +109,7 @@ class MessagesClient:
         Returns
         -------
         InboxConversationDetail
-            InboxConversationDetail
+            A conversation whole: a page of its messages, those sent from Peal, what its channel can do, and whether the account may answer.
 
         Examples
         --------
@@ -135,10 +142,13 @@ class MessagesClient:
         Parameters
         ----------
         conversation_id : str
+            The id of the conversation, as `inbox.messages.listConversations` answers it.
 
         text : str
+            The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes.
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, 1 to 255 characters, new for each message. Sent again within 24 hours with the same conversation and text, it answers what the first request made and makes nothing more.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -146,7 +156,7 @@ class MessagesClient:
         Returns
         -------
         InboxOutgoingMessage
-            InboxOutgoingMessage
+            A private message sent from Peal to a conversation, as the channel's account.
 
         Examples
         --------
@@ -158,7 +168,7 @@ class MessagesClient:
         )
         client.inbox.messages.send(
             conversation_id="conversationId",
-            text="text",
+            text="Hi Alex, the order ships tomorrow.",
         )
         """
         _response = self._raw_client.send(
@@ -180,10 +190,13 @@ class MessagesClient:
         Parameters
         ----------
         comment_id : str
+            The id of the comment whose author gets the message.
 
         text : str
+            The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes (1000 UTF-8 bytes on Instagram, 2000 characters on Messenger).
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, 1 to 255 characters, new for each private reply. Sent again within 24 hours with the same comment and text, it answers what the first request made and makes nothing more.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -191,7 +204,7 @@ class MessagesClient:
         Returns
         -------
         InboxPrivateReply
-            InboxPrivateReply
+            The one private message the channel's account sent the author of a comment, on Instagram or a Facebook Page, in answer to that comment. Private correspondence: shown only to whoever may read the workspace's direct messages.
 
         Examples
         --------
@@ -202,8 +215,8 @@ class MessagesClient:
             token="YOUR_TOKEN",
         )
         client.inbox.messages.send_private_reply(
-            comment_id="commentId",
-            text="text",
+            comment_id="019a4c30-4e5f-7a57-9b6c-0d5e7f2a8b4c",
+            text="Thanks for asking. Here is the link: https://example.com/tasting",
         )
         """
         _response = self._raw_client.send_private_reply(
@@ -220,6 +233,7 @@ class MessagesClient:
         Parameters
         ----------
         private_reply_id : str
+            The id of the private reply.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -227,7 +241,7 @@ class MessagesClient:
         Returns
         -------
         InboxPrivateReply
-            InboxPrivateReply
+            The one private message the channel's account sent the author of a comment, on Instagram or a Facebook Page, in answer to that comment. Private correspondence: shown only to whoever may read the workspace's direct messages.
 
         Examples
         --------
@@ -253,8 +267,10 @@ class MessagesClient:
         Parameters
         ----------
         private_reply_id : str
+            The id of the private reply.
 
         went : bool
+            `true` when the private reply reached the person; `false` when it did not.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -262,7 +278,7 @@ class MessagesClient:
         Returns
         -------
         InboxPrivateReply
-            InboxPrivateReply
+            The one private message the channel's account sent the author of a comment, on Instagram or a Facebook Page, in answer to that comment. Private correspondence: shown only to whoever may read the workspace's direct messages.
 
         Examples
         --------
@@ -289,8 +305,10 @@ class MessagesClient:
         Parameters
         ----------
         conversation_id : str
+            The id of the conversation, as `inbox.messages.listConversations` answers it.
 
         read : bool
+            `true` marks the conversation read; `false` marks it unread again.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -298,7 +316,7 @@ class MessagesClient:
         Returns
         -------
         InboxConversation
-            InboxConversation
+            A private conversation of a channel's account with other accounts.
 
         Examples
         --------
@@ -328,7 +346,7 @@ class MessagesClient:
         Returns
         -------
         InboxMessageSettings
-            InboxMessageSettings
+            What a workspace decided about its direct messages.
 
         Examples
         --------
@@ -352,8 +370,10 @@ class MessagesClient:
         Parameters
         ----------
         channel_id : str
+            The id of the channel.
 
         enabled : bool
+            `true` turns the channel's direct messages on; `false` turns them off and deletes the conversations Peal kept of the channel.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -361,7 +381,7 @@ class MessagesClient:
         Returns
         -------
         InboxMessageSettings
-            InboxMessageSettings
+            What a workspace decided about its direct messages.
 
         Examples
         --------
@@ -388,8 +408,10 @@ class MessagesClient:
         Parameters
         ----------
         allowed : bool
+            `true` lets the application read and answer the direct messages; `false` takes that back.
 
         client_id : str
+            The application's OAuth client id, 1 to 255 characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -397,7 +419,7 @@ class MessagesClient:
         Returns
         -------
         InboxMessageSettings
-            InboxMessageSettings
+            What a workspace decided about its direct messages.
 
         Examples
         --------
@@ -409,7 +431,7 @@ class MessagesClient:
         )
         client.inbox.messages.set_application(
             allowed=True,
-            client_id="clientId",
+            client_id="example-assistant",
         )
         """
         _response = self._raw_client.set_application(
@@ -426,8 +448,10 @@ class MessagesClient:
         Parameters
         ----------
         message_id : str
+            The id of the message sent from Peal, as a conversation's `sent` lists it.
 
         sent : bool
+            `true` when the message is on the platform; `false` when it never went out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -435,7 +459,7 @@ class MessagesClient:
         Returns
         -------
         InboxOutgoingMessage
-            InboxOutgoingMessage
+            A private message sent from Peal to a conversation, as the channel's account.
 
         Examples
         --------
@@ -484,12 +508,16 @@ class AsyncMessagesClient:
         Parameters
         ----------
         channel_id : typing.Optional[str]
+            Lists only the conversations of this channel.
 
         cursor : typing.Optional[str]
+            The `nextCursor` of the previous page, for the next one. Left out, the first page.
 
         limit : typing.Optional[str]
+            How many conversations to answer, from 1 to 100. 30 when left out.
 
         unread : typing.Optional[ListConversationsMessagesRequestUnread]
+            `true` lists only the conversations someone wrote in since a member last read them.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -497,7 +525,7 @@ class AsyncMessagesClient:
         Returns
         -------
         InboxConversationPage
-            InboxConversationPage
+            A page of the workspace's conversations.
 
         Examples
         --------
@@ -536,10 +564,13 @@ class AsyncMessagesClient:
         Parameters
         ----------
         conversation_id : str
+            The id of the conversation, as `inbox.messages.listConversations` answers it.
 
         cursor : typing.Optional[str]
+            The `nextCursor` of the previous page, for older messages. Left out, the latest.
 
         limit : typing.Optional[str]
+            How many messages to answer, from 1 to 100. 100 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -547,7 +578,7 @@ class AsyncMessagesClient:
         Returns
         -------
         InboxConversationDetail
-            InboxConversationDetail
+            A conversation whole: a page of its messages, those sent from Peal, what its channel can do, and whether the account may answer.
 
         Examples
         --------
@@ -588,10 +619,13 @@ class AsyncMessagesClient:
         Parameters
         ----------
         conversation_id : str
+            The id of the conversation, as `inbox.messages.listConversations` answers it.
 
         text : str
+            The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes.
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, 1 to 255 characters, new for each message. Sent again within 24 hours with the same conversation and text, it answers what the first request made and makes nothing more.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -599,7 +633,7 @@ class AsyncMessagesClient:
         Returns
         -------
         InboxOutgoingMessage
-            InboxOutgoingMessage
+            A private message sent from Peal to a conversation, as the channel's account.
 
         Examples
         --------
@@ -616,7 +650,7 @@ class AsyncMessagesClient:
         async def main() -> None:
             await client.inbox.messages.send(
                 conversation_id="conversationId",
-                text="text",
+                text="Hi Alex, the order ships tomorrow.",
             )
 
 
@@ -641,10 +675,13 @@ class AsyncMessagesClient:
         Parameters
         ----------
         comment_id : str
+            The id of the comment whose author gets the message.
 
         text : str
+            The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes (1000 UTF-8 bytes on Instagram, 2000 characters on Messenger).
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, 1 to 255 characters, new for each private reply. Sent again within 24 hours with the same comment and text, it answers what the first request made and makes nothing more.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -652,7 +689,7 @@ class AsyncMessagesClient:
         Returns
         -------
         InboxPrivateReply
-            InboxPrivateReply
+            The one private message the channel's account sent the author of a comment, on Instagram or a Facebook Page, in answer to that comment. Private correspondence: shown only to whoever may read the workspace's direct messages.
 
         Examples
         --------
@@ -668,8 +705,8 @@ class AsyncMessagesClient:
 
         async def main() -> None:
             await client.inbox.messages.send_private_reply(
-                comment_id="commentId",
-                text="text",
+                comment_id="019a4c30-4e5f-7a57-9b6c-0d5e7f2a8b4c",
+                text="Thanks for asking. Here is the link: https://example.com/tasting",
             )
 
 
@@ -689,6 +726,7 @@ class AsyncMessagesClient:
         Parameters
         ----------
         private_reply_id : str
+            The id of the private reply.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -696,7 +734,7 @@ class AsyncMessagesClient:
         Returns
         -------
         InboxPrivateReply
-            InboxPrivateReply
+            The one private message the channel's account sent the author of a comment, on Instagram or a Facebook Page, in answer to that comment. Private correspondence: shown only to whoever may read the workspace's direct messages.
 
         Examples
         --------
@@ -730,8 +768,10 @@ class AsyncMessagesClient:
         Parameters
         ----------
         private_reply_id : str
+            The id of the private reply.
 
         went : bool
+            `true` when the private reply reached the person; `false` when it did not.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -739,7 +779,7 @@ class AsyncMessagesClient:
         Returns
         -------
         InboxPrivateReply
-            InboxPrivateReply
+            The one private message the channel's account sent the author of a comment, on Instagram or a Facebook Page, in answer to that comment. Private correspondence: shown only to whoever may read the workspace's direct messages.
 
         Examples
         --------
@@ -776,8 +816,10 @@ class AsyncMessagesClient:
         Parameters
         ----------
         conversation_id : str
+            The id of the conversation, as `inbox.messages.listConversations` answers it.
 
         read : bool
+            `true` marks the conversation read; `false` marks it unread again.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -785,7 +827,7 @@ class AsyncMessagesClient:
         Returns
         -------
         InboxConversation
-            InboxConversation
+            A private conversation of a channel's account with other accounts.
 
         Examples
         --------
@@ -825,7 +867,7 @@ class AsyncMessagesClient:
         Returns
         -------
         InboxMessageSettings
-            InboxMessageSettings
+            What a workspace decided about its direct messages.
 
         Examples
         --------
@@ -857,8 +899,10 @@ class AsyncMessagesClient:
         Parameters
         ----------
         channel_id : str
+            The id of the channel.
 
         enabled : bool
+            `true` turns the channel's direct messages on; `false` turns them off and deletes the conversations Peal kept of the channel.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -866,7 +910,7 @@ class AsyncMessagesClient:
         Returns
         -------
         InboxMessageSettings
-            InboxMessageSettings
+            What a workspace decided about its direct messages.
 
         Examples
         --------
@@ -901,8 +945,10 @@ class AsyncMessagesClient:
         Parameters
         ----------
         allowed : bool
+            `true` lets the application read and answer the direct messages; `false` takes that back.
 
         client_id : str
+            The application's OAuth client id, 1 to 255 characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -910,7 +956,7 @@ class AsyncMessagesClient:
         Returns
         -------
         InboxMessageSettings
-            InboxMessageSettings
+            What a workspace decided about its direct messages.
 
         Examples
         --------
@@ -927,7 +973,7 @@ class AsyncMessagesClient:
         async def main() -> None:
             await client.inbox.messages.set_application(
                 allowed=True,
-                client_id="clientId",
+                client_id="example-assistant",
             )
 
 
@@ -947,8 +993,10 @@ class AsyncMessagesClient:
         Parameters
         ----------
         message_id : str
+            The id of the message sent from Peal, as a conversation's `sent` lists it.
 
         sent : bool
+            `true` when the message is on the platform; `false` when it never went out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -956,7 +1004,7 @@ class AsyncMessagesClient:
         Returns
         -------
         InboxOutgoingMessage
-            InboxOutgoingMessage
+            A private message sent from Peal to a conversation, as the channel's account.
 
         Examples
         --------

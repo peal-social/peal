@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// What a workspace decided about its direct messages.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct InboxMessageSettings {
+    /// The applications the owner let read and answer the workspace's direct messages.
     #[serde(default)]
     pub applications: Vec<InboxMessageApplication>,
+    /// The channels whose direct messages are on.
     #[serde(default)]
     pub channels: Vec<InboxMessageChannel>,
 }

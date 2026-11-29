@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** No request waits behind this link or this id. */
 export class ContractRequestNotFound extends Schema.TaggedError<ContractRequestNotFound>()(
   "ContractRequestNotFound",
   { ...errorEnvelope },

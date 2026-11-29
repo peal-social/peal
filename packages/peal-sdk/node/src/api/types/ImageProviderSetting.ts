@@ -2,6 +2,10 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The workspace's image provider, or null when it brought none.
+ */
 export interface ImageProviderSetting {
+    /** The workspace's image provider, or null when it brought none. */
     provider: Peal.ImageProvider | null;
 }

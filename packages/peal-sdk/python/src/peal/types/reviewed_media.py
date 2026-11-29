@@ -10,10 +10,39 @@ from .media_kind import MediaKind
 
 
 class ReviewedMedia(UniversalBaseModel):
-    alt_text: typing_extensions.Annotated[str, FieldMetadata(alias="altText"), pydantic.Field(alias="altText")]
-    kind: typing.Optional[MediaKind] = None
-    media_id: typing_extensions.Annotated[str, FieldMetadata(alias="mediaId"), pydantic.Field(alias="mediaId")]
-    url: typing.Optional[str] = None
+    """
+    An image, a video or a document (a PDF, on LinkedIn) a post shows, as a reviewer sees it.
+    """
+
+    alt_text: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="altText"),
+        pydantic.Field(
+            alias="altText", description="The file's alt text. Empty when it has none; a document has none."
+        ),
+    ]
+    """
+    The file's alt text. Empty when it has none; a document has none.
+    """
+
+    kind: typing.Optional[MediaKind] = pydantic.Field(default=None)
+    """
+    What kind of file it is. Null, as `url` is, for a file that cannot be shown.
+    """
+
+    media_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="mediaId"),
+        pydantic.Field(alias="mediaId", description="The id of the file in the workspace's media."),
+    ]
+    """
+    The id of the file in the workspace's media.
+    """
+
+    url: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    An address that reads the file from the media store, for two hours. Null for a file that cannot be shown.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

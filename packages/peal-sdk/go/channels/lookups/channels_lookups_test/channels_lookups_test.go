@@ -10,6 +10,7 @@ import (
 	os "os"
 	testing "testing"
 
+	peal "github.com/peal-social/peal/packages/peal-sdk/go"
 	channels "github.com/peal-social/peal/packages/peal-sdk/go/channels"
 	client "github.com/peal-social/peal/packages/peal-sdk/go/client"
 	option "github.com/peal-social/peal/packages/peal-sdk/go/option"
@@ -117,6 +118,12 @@ func TestChannelsLookupsRunWithWireMock(
 	request := &channels.LookupInput{
 		ChannelID: "channelId",
 		Name:      "name",
+		Language: peal.String(
+			"en",
+		),
+		RegionCode: peal.String(
+			"US",
+		),
 	}
 	_, invocationErr := client.Channels.Lookups.Run(
 		context.TODO(),

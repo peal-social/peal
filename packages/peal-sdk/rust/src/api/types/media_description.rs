@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct MediaDescription {
+    /// What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). Null, or only spaces, removes it.
     #[serde(rename = "altText")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alt_text: Option<String>,

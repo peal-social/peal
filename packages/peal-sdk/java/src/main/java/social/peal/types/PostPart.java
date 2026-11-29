@@ -45,21 +45,33 @@ public final class PostPart {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many seconds it waits after the part before it went out, from 0 (at once) to 86400 (a day).
+     */
     @JsonProperty("delaySeconds")
     public int getDelaySeconds() {
         return delaySeconds;
     }
 
+    /**
+     * @return The images and videos it shows, in order, 20 at most, each file once.
+     */
     @JsonProperty("media")
     public List<MediaAttachment> getMedia() {
         return media;
     }
 
+    /**
+     * @return The text, and optionally the media, it has instead on some of its channels, one override per channel at most.
+     */
     @JsonProperty("overrides")
     public List<TextOverride> getOverrides() {
         return overrides;
     }
 
+    /**
+     * @return Its text, 65536 characters at most: plain text, with mentions and hashtags written as text. Each platform's own limit is checked when the post is scheduled.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -98,12 +110,18 @@ public final class PostPart {
     }
 
     public interface DelaySecondsStage {
+        /**
+         * <p>How many seconds it waits after the part before it went out, from 0 (at once) to 86400 (a day).</p>
+         */
         TextStage delaySeconds(int delaySeconds);
 
         Builder from(PostPart other);
     }
 
     public interface TextStage {
+        /**
+         * <p>Its text, 65536 characters at most: plain text, with mentions and hashtags written as text. Each platform's own limit is checked when the post is scheduled.</p>
+         */
         _FinalStage text(@NotNull String text);
     }
 
@@ -114,12 +132,18 @@ public final class PostPart {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The images and videos it shows, in order, 20 at most, each file once.</p>
+         */
         _FinalStage media(List<MediaAttachment> media);
 
         _FinalStage addMedia(MediaAttachment media);
 
         _FinalStage addAllMedia(List<MediaAttachment> media);
 
+        /**
+         * <p>The text, and optionally the media, it has instead on some of its channels, one override per channel at most.</p>
+         */
         _FinalStage overrides(List<TextOverride> overrides);
 
         _FinalStage addOverrides(TextOverride overrides);
@@ -150,6 +174,10 @@ public final class PostPart {
             return this;
         }
 
+        /**
+         * <p>How many seconds it waits after the part before it went out, from 0 (at once) to 86400 (a day).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("delaySeconds")
         public TextStage delaySeconds(int delaySeconds) {
@@ -157,6 +185,10 @@ public final class PostPart {
             return this;
         }
 
+        /**
+         * <p>Its text, 65536 characters at most: plain text, with mentions and hashtags written as text. Each platform's own limit is checked when the post is scheduled.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -164,6 +196,10 @@ public final class PostPart {
             return this;
         }
 
+        /**
+         * <p>The text, and optionally the media, it has instead on some of its channels, one override per channel at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllOverrides(List<TextOverride> overrides) {
             if (overrides != null) {
@@ -172,12 +208,19 @@ public final class PostPart {
             return this;
         }
 
+        /**
+         * <p>The text, and optionally the media, it has instead on some of its channels, one override per channel at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addOverrides(TextOverride overrides) {
             this.overrides.add(overrides);
             return this;
         }
 
+        /**
+         * <p>The text, and optionally the media, it has instead on some of its channels, one override per channel at most.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "overrides", nulls = Nulls.SKIP)
         public _FinalStage overrides(List<TextOverride> overrides) {
@@ -188,6 +231,10 @@ public final class PostPart {
             return this;
         }
 
+        /**
+         * <p>The images and videos it shows, in order, 20 at most, each file once.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllMedia(List<MediaAttachment> media) {
             if (media != null) {
@@ -196,12 +243,19 @@ public final class PostPart {
             return this;
         }
 
+        /**
+         * <p>The images and videos it shows, in order, 20 at most, each file once.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addMedia(MediaAttachment media) {
             this.media.add(media);
             return this;
         }
 
+        /**
+         * <p>The images and videos it shows, in order, 20 at most, each file once.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "media", nulls = Nulls.SKIP)
         public _FinalStage media(List<MediaAttachment> media) {

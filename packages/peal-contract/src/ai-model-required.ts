@@ -2,10 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * A model is needed and none was sent: testing a provider Peal knows no
- * model of, or choosing one for a use that takes one.
- */
 export class AiModelRequired extends Schema.TaggedError<AiModelRequired>()(
   "AiModelRequired",
   { ...errorEnvelope },

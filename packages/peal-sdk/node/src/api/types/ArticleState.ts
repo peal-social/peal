@@ -2,6 +2,9 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * Where an article stands. `draft`. `scheduled`: Peal sends it at `scheduledAt`, or at once for a site that publishes it itself. `publishing`: Peal is sending it. `published`: on the site, under its id there (`platformPostId`). `failed`, and why. `unconfirmed`: it may be on the site, which a member checks; Peal never sends it again on its own.
+ */
 export type ArticleState = 
     | Peal.ArticleState.Draft
     | Peal.ArticleState.Scheduled

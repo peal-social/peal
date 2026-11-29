@@ -5,28 +5,31 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * What a channel can carry of a comment rule.
+ */
 class ChannelCommentRule extends JsonSerializableType
 {
     /**
-     * @var string $channelId
+     * @var string $channelId The channel's id.
      */
     #[JsonProperty('channelId')]
     public string $channelId;
 
     /**
-     * @var value-of<Platform> $platform
+     * @var value-of<Platform> $platform The channel's platform.
      */
     #[JsonProperty('platform')]
     public string $platform;
 
     /**
-     * @var value-of<CommentRulePrivateAbility> $privateReply
+     * @var value-of<CommentRulePrivateAbility> $privateReply Whether the channel can carry the rule's private reply, whether the rule has one or not.
      */
     #[JsonProperty('privateReply')]
     public string $privateReply;
 
     /**
-     * @var value-of<CommentRuleAbility> $reply
+     * @var value-of<CommentRuleAbility> $reply Whether the channel can carry the rule's public reply.
      */
     #[JsonProperty('reply')]
     public string $reply;

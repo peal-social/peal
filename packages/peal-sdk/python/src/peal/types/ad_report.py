@@ -12,10 +12,35 @@ from .calendar_day import CalendarDay
 
 
 class AdReport(UniversalBaseModel):
-    account: AdAccount
-    from_: typing_extensions.Annotated[CalendarDay, FieldMetadata(alias="from"), pydantic.Field(alias="from")]
-    rows: typing.List[Ad]
-    to: CalendarDay
+    """
+    An ad account's ads over a range of days of its calendar, with what each did.
+    """
+
+    account: AdAccount = pydantic.Field()
+    """
+    The ad account the report is about.
+    """
+
+    from_: typing_extensions.Annotated[
+        CalendarDay,
+        FieldMetadata(alias="from"),
+        pydantic.Field(
+            alias="from", description="The first day the report covers, on the account's calendar (its time zone)."
+        ),
+    ]
+    """
+    The first day the report covers, on the account's calendar (its time zone).
+    """
+
+    rows: typing.List[Ad] = pydantic.Field()
+    """
+    The account's ads, a thousand at most, each with what it did over the days. Empty where the account's `capabilities.ads` is false.
+    """
+
+    to: CalendarDay = pydantic.Field()
+    """
+    The last day the report covers, included, on the account's calendar.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

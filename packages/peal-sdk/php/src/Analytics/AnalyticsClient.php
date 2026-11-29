@@ -8,6 +8,7 @@ use Peal\Analytics\Requests\SummaryAnalyticsRequest;
 use Peal\Types\AnalyticsSummary;
 use Peal\Exceptions\PealException;
 use Peal\Exceptions\PealApiException;
+use Peal\Core\Json\JsonSerializer;
 use Peal\Core\Json\JsonApiRequest;
 use Peal\Environments;
 use Peal\Core\Client\HttpMethod;
@@ -65,9 +66,9 @@ class AnalyticsClient
      * ```php
      * $client->analytics->summary(
      *     new SummaryAnalyticsRequest([
-     *         'from' => 'from',
+     *         'from' => new DateTime('2026-11-29'),
      *         'timeZone' => 'timeZone',
-     *         'to' => 'to',
+     *         'to' => new DateTime('2026-11-29'),
      *     ]),
      * );
      * ```
@@ -89,9 +90,9 @@ class AnalyticsClient
     {
         $options = array_merge($this->options, $options ?? []);
         $query = [];
-        $query['from'] = $request->from;
+        $query['from'] = JsonSerializer::serializeDate($request->from);
         $query['timeZone'] = $request->timeZone;
-        $query['to'] = $request->to;
+        $query['to'] = JsonSerializer::serializeDate($request->to);
         try {
             $response = $this->client->sendRequest(
                 new JsonApiRequest(
@@ -129,7 +130,9 @@ class AnalyticsClient
      * ```php
      * $client->analytics->dashboard(
      *     new DashboardAnalyticsRequest([
+     *         'from' => new DateTime('2026-11-29'),
      *         'timeZone' => 'timeZone',
+     *         'to' => new DateTime('2026-11-29'),
      *     ]),
      * );
      * ```
@@ -156,10 +159,10 @@ class AnalyticsClient
             $query['days'] = $request->days;
         }
         if ($request->from != null) {
-            $query['from'] = $request->from;
+            $query['from'] = JsonSerializer::serializeDate($request->from);
         }
         if ($request->to != null) {
-            $query['to'] = $request->to;
+            $query['to'] = JsonSerializer::serializeDate($request->to);
         }
         if ($request->topPosts != null) {
             $query['topPosts'] = $request->topPosts;
@@ -202,12 +205,14 @@ class AnalyticsClient
      * $client->analytics->channel(
      *     'channelId',
      *     new ChannelAnalyticsRequest([
+     *         'from' => new DateTime('2026-11-29'),
      *         'timeZone' => 'timeZone',
+     *         'to' => new DateTime('2026-11-29'),
      *     ]),
      * );
      * ```
      *
-     * @param string $channelId
+     * @param string $channelId The channel's id, as `channels.list` answers it.
      * @param ChannelAnalyticsRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -230,10 +235,10 @@ class AnalyticsClient
             $query['days'] = $request->days;
         }
         if ($request->from != null) {
-            $query['from'] = $request->from;
+            $query['from'] = JsonSerializer::serializeDate($request->from);
         }
         if ($request->to != null) {
-            $query['to'] = $request->to;
+            $query['to'] = JsonSerializer::serializeDate($request->to);
         }
         try {
             $response = $this->client->sendRequest(
@@ -301,10 +306,10 @@ class AnalyticsClient
             $query['days'] = $request->days;
         }
         if ($request->from != null) {
-            $query['from'] = $request->from;
+            $query['from'] = JsonSerializer::serializeDate($request->from);
         }
         if ($request->to != null) {
-            $query['to'] = $request->to;
+            $query['to'] = JsonSerializer::serializeDate($request->to);
         }
         if ($request->format != null) {
             $query['format'] = $request->format;
@@ -408,7 +413,7 @@ class AnalyticsClient
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The post's id.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

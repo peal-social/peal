@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What a call to send many deliveries again did.
+ */
 export interface WebhookBulkRedelivery {
+    /** The new deliveries, still pending: one per delivery sent again. */
     redelivered: Peal.WebhookDelivery[];
+    /** How many more failed deliveries the selection holds: call again for them. 0 for a call by ids. */
     remaining: number;
+    /** The deliveries asked for that were not sent again. */
     skipped: Peal.WebhookRedeliverySkipped[];
 }

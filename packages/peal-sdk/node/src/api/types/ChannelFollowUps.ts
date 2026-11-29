@@ -2,9 +2,16 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What a channel can carry of a follow-up rule, kind by kind.
+ */
 export interface ChannelFollowUps {
+    /** The channel's id. */
     channelId: string;
+    /** Whether the rule's comment can go out on the channel, or why not. */
     comment: Peal.FollowUpAbility;
+    /** The channel's platform. */
     platform: Peal.Platform;
+    /** Whether the rule's repost can go out on the channel, or why not. */
     repost: Peal.FollowUpAbility;
 }

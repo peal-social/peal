@@ -16,24 +16,24 @@ public class GetSettingsTest : BaseMockServerTest
               "applications": [
                 {
                   "clientId": "clientId",
-                  "grantedAt": "grantedAt",
+                  "grantedAt": "2024-01-15T09:30:00.000Z",
                   "grantedBy": "grantedBy"
                 },
                 {
                   "clientId": "clientId",
-                  "grantedAt": "grantedAt",
+                  "grantedAt": "2024-01-15T09:30:00.000Z",
                   "grantedBy": "grantedBy"
                 }
               ],
               "channels": [
                 {
                   "channelId": "channelId",
-                  "enabledAt": "enabledAt",
+                  "enabledAt": "2024-01-15T09:30:00.000Z",
                   "enabledBy": "enabledBy"
                 },
                 {
                   "channelId": "channelId",
-                  "enabledAt": "enabledAt",
+                  "enabledAt": "2024-01-15T09:30:00.000Z",
                   "enabledBy": "enabledBy"
                 }
               ]
@@ -65,16 +65,16 @@ public class GetSettingsTest : BaseMockServerTest
             {
               "applications": [
                 {
-                  "clientId": "clientId",
-                  "grantedAt": "grantedAt",
-                  "grantedBy": "grantedBy"
+                  "clientId": "example-assistant",
+                  "grantedAt": "2026-11-01T10:00:00.000Z",
+                  "grantedBy": "019a4c1f-2b7c-7d35-9e4f-8a3b5c0d6e29"
                 }
               ],
               "channels": [
                 {
-                  "channelId": "channelId",
-                  "enabledAt": "enabledAt",
-                  "enabledBy": "enabledBy"
+                  "channelId": "019a4c20-3d1e-7a42-8b6f-2c9d4e7a1b05",
+                  "enabledAt": "2026-11-01T09:45:00.000Z",
+                  "enabledBy": "019a4c1f-2b7c-7d35-9e4f-8a3b5c0d6e29"
                 }
               ]
             }

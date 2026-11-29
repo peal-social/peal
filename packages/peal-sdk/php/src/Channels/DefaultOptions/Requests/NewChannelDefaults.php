@@ -9,7 +9,7 @@ use Peal\Core\Json\JsonProperty;
 class NewChannelDefaults extends JsonSerializableType
 {
     /**
-     * @var TargetOptions $options
+     * @var TargetOptions $options The options to keep, of the channel's own platform. They may be unfinished, as a draft's may be.
      */
     #[JsonProperty('options')]
     public TargetOptions $options;

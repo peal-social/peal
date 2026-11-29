@@ -3,23 +3,6 @@ import { Schema } from "effect";
 import { errorEnvelope } from "./error-envelope.ts";
 import { PermissionSchema } from "./permission.ts";
 
-/**
- * Why valid credentials were refused:
- *
- * - `missingScope`: the member may do this, but did not let this OAuth
- *   client: `scope` is the scope to ask them for.
- * - `missingPermission`: the member's role, or the API key, lacks
- *   `permission`.
- * - `personRequired`: only a person in their own session does this, never
- *   an API key, an OAuth client or staff acting as them.
- * - `wrongWorkspace`: the key or token belongs to another workspace.
- * - `suspended`: the account is suspended.
- * - `untrustedOrigin`: a browser sent the session's cookie from another
- *   site.
- * - `twoStepRequired`: the workspace requires two-step verification and
- *   the member's account does not have it on; or, for the staff console,
- *   the operator requires it of staff.
- */
 export const ForbiddenReasonSchema = Schema.Literals([
   "missingScope",
   "missingPermission",
@@ -28,26 +11,29 @@ export const ForbiddenReasonSchema = Schema.Literals([
   "suspended",
   "untrustedOrigin",
   "twoStepRequired",
-]).annotate({ identifier: "ForbiddenReason" });
+]).annotate({
+  description:
+    "Why valid credentials were refused. `missingScope`: the member may do this, but did not let this OAuth client; `scope` is the scope to ask them for. `missingPermission`: the member's role, or the API key, lacks `permission`. `personRequired`: only a person in their own session does this, never an API key, an OAuth client or staff acting as them. `wrongWorkspace`: the key or token belongs to another workspace. `suspended`: the account is suspended. `untrustedOrigin`: a browser sent the session's cookie from another site. `twoStepRequired`: the workspace requires two-step verification and the member's account does not have it on, or, for the staff console, the operator requires it of staff.",
+  identifier: "ForbiddenReason",
+});
 
 export type ForbiddenReason = typeof ForbiddenReasonSchema.Type;
 
-/**
- * The credentials are valid, but do not allow this: a missing permission or
- * scope, a suspended account, an API key used outside its workspace, a
- * cookie sent from another site, or two-step verification a workspace
- * requires. `reason` says which, and `message` how to
- * get what is missing.
- */
 export class Forbidden extends Schema.TaggedError<Forbidden>()(
   "Forbidden",
   {
     ...errorEnvelope,
-    // The permission the request takes, when one is missing.
-    permission: Schema.optionalKey(PermissionSchema),
-    reason: Schema.optionalKey(ForbiddenReasonSchema),
-    // The OAuth scope that carries `permission`, when the client lacks it.
-    scope: Schema.optionalKey(Schema.String),
+    permission: Schema.optionalKey(PermissionSchema).annotateKey({
+      description:
+        "The permission the request takes, when one is missing (`missingScope`, `missingPermission`).",
+    }),
+    reason: Schema.optionalKey(ForbiddenReasonSchema).annotateKey({
+      description: "Why the credentials were refused.",
+    }),
+    scope: Schema.optionalKey(Schema.String).annotateKey({
+      description:
+        "The OAuth scope that carries `permission`, when the client lacks it (`missingScope`).",
+    }),
   },
   {
     description:

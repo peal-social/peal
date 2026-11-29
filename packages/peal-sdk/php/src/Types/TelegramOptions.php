@@ -11,13 +11,13 @@ use Peal\Core\Json\JsonProperty;
 class TelegramOptions extends JsonSerializableType
 {
     /**
-     * @var ?bool $linkPreview
+     * @var ?bool $linkPreview False sends a text alone without its link's preview; a part with media shows none whatever it says. Left out, the preview is shown.
      */
     #[JsonProperty('linkPreview')]
     public ?bool $linkPreview;
 
     /**
-     * @var ?bool $silent
+     * @var ?bool $silent Sends the message with a notification that makes no sound.
      */
     #[JsonProperty('silent')]
     public ?bool $silent;

@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What an ad account's ads did on one day of its calendar.
+ */
 export interface AdInsightDay {
+    /** The day, on the account's calendar. */
     day: Peal.CalendarDay;
+    /** What the account's ads, or its campaigns on Google Ads, did that day. */
     totals: Peal.PaidTotals;
 }

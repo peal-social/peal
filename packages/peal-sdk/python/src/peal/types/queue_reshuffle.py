@@ -10,12 +10,35 @@ from .reshuffle_stop import ReshuffleStop
 
 
 class QueueReshuffle(UniversalBaseModel):
-    moved: int
-    remaining: int
+    """
+    What a reshuffle of a queue did.
+    """
+
+    moved: int = pydantic.Field()
+    """
+    How many posts it moved onto their slots.
+    """
+
+    remaining: int = pydantic.Field()
+    """
+    How many posts it had not placed when it stopped.
+    """
+
     stopped_by: typing_extensions.Annotated[
-        typing.Optional[ReshuffleStop], FieldMetadata(alias="stoppedBy"), pydantic.Field(alias="stoppedBy")
+        typing.Optional[ReshuffleStop],
+        FieldMetadata(alias="stoppedBy"),
+        pydantic.Field(
+            alias="stoppedBy", description="Why it stopped before placing every post. Null when it went through."
+        ),
     ] = None
-    unchanged: int
+    """
+    Why it stopped before placing every post. Null when it went through.
+    """
+
+    unchanged: int = pydantic.Field()
+    """
+    How many posts it left where they were: already on their slots, not the caller's to move, or changed by someone else while it ran.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

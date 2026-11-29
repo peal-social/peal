@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A page of the workspace's media, newest first.
     class MediaPage < Internal::Types::Model
       field :items, -> { Internal::Types::Array[Peal::Types::Media] }, optional: false, nullable: false
 

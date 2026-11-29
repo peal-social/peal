@@ -22,7 +22,7 @@ public class ConnectProviderTest : BaseMockServerTest
               "keySet": true,
               "keyUnreadable": true,
               "provider": "anthropic",
-              "updatedAt": "updatedAt"
+              "updatedAt": "2024-01-15T09:30:00.000Z"
             }
             """;
 
@@ -57,16 +57,19 @@ public class ConnectProviderTest : BaseMockServerTest
     public async Task MockServerTest_2()
     {
         const string requestJson = """
-            {}
+            {
+              "apiKey": "sk-synthetic-provider-key",
+              "baseUrl": "https://ai.example.com/v1"
+            }
             """;
 
         const string mockResponse = """
             {
-              "baseUrl": "baseUrl",
+              "baseUrl": "https://ai.example.com/v1",
               "keySet": true,
-              "keyUnreadable": true,
-              "provider": "anthropic",
-              "updatedAt": "updatedAt"
+              "keyUnreadable": false,
+              "provider": "openai-compatible",
+              "updatedAt": "2026-11-02T16:40:00.000Z"
             }
             """;
 
@@ -87,7 +90,12 @@ public class ConnectProviderTest : BaseMockServerTest
             );
 
         var response = await Client.Assistant.ConnectProviderAsync(
-            new AiProviderConnectionChange { Provider = AiProvider.Anthropic }
+            new AiProviderConnectionChange
+            {
+                Provider = AiProvider.Anthropic,
+                ApiKey = "sk-synthetic-provider-key",
+                BaseUrl = "https://ai.example.com/v1",
+            }
         );
         JsonAssert.AreEqual(response, mockResponse);
     }

@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class AccountRestrictionVideoDuration extends JsonSerializableType
 {
     /**
-     * @var int $maximumMs
+     * @var int $maximumMs The longest video the account may post, in milliseconds.
      */
     #[JsonProperty('maximumMs')]
     public int $maximumMs;

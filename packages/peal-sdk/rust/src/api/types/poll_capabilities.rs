@@ -1,18 +1,24 @@
 pub use crate::prelude::*;
 
+/// The poll a post may ask on a platform with its first part, whose text is the question. A poll never goes beside a file.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct PollCapabilities {
+    /// The limit on each choice's text.
     #[serde(rename = "choiceLimit")]
     pub choice_limit: TextLimit,
+    /// How long a poll may stay open, in minutes. Null when the platform decides, whatever the post asks.
     #[serde(rename = "durationMinutes")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_minutes: Option<PollCapabilitiesDurationMinutes>,
+    /// The most choices a poll offers.
     #[serde(rename = "maxChoices")]
     #[serde(default)]
     pub max_choices: i64,
+    /// The fewest choices a poll offers.
     #[serde(rename = "minChoices")]
     #[serde(default)]
     pub min_choices: i64,
+    /// Whether a poll may take several picks.
     #[serde(rename = "multipleChoice")]
     #[serde(default)]
     pub multiple_choice: bool,

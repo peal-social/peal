@@ -7,6 +7,7 @@ import (
 	fmt "fmt"
 	internal "github.com/peal-social/peal/packages/peal-sdk/go/internal"
 	big "math/big"
+	time "time"
 )
 
 var (
@@ -16,9 +17,12 @@ var (
 )
 
 type BestTimesAnalyticsRequest struct {
-	ChannelID string  `json:"-" url:"channelId"`
-	Days      *string `json:"-" url:"days,omitempty"`
-	TimeZone  string  `json:"-" url:"timeZone"`
+	// The channel's id, as `channels.list` answers it.
+	ChannelID string `json:"-" url:"channelId"`
+	// How many days ending today to read: 30, 90 or 180. 90 when left out.
+	Days *string `json:"-" url:"days,omitempty"`
+	// The IANA time zone the days run in, such as Europe/Paris.
+	TimeZone string `json:"-" url:"timeZone"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -63,11 +67,16 @@ var (
 )
 
 type ChannelAnalyticsRequest struct {
-	ChannelID string       `json:"-" url:"-"`
-	Days      *string      `json:"-" url:"days,omitempty"`
-	From      *CalendarDay `json:"-" url:"from,omitempty"`
-	TimeZone  string       `json:"-" url:"timeZone"`
-	To        *CalendarDay `json:"-" url:"to,omitempty"`
+	// The channel's id, as `channels.list` answers it.
+	ChannelID string `json:"-" url:"-"`
+	// The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
+	Days *string `json:"-" url:"days,omitempty"`
+	// The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
+	From *CalendarDay `json:"-" url:"from,omitempty" format:"date"`
+	// The IANA time zone the days run in, such as Europe/Paris.
+	TimeZone string `json:"-" url:"timeZone"`
+	// The range's last day, YYYY-MM-DD, included.
+	To *CalendarDay `json:"-" url:"to,omitempty" format:"date"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -126,11 +135,16 @@ var (
 )
 
 type DashboardAnalyticsRequest struct {
-	Days     *string      `json:"-" url:"days,omitempty"`
-	From     *CalendarDay `json:"-" url:"from,omitempty"`
-	TimeZone string       `json:"-" url:"timeZone"`
-	To       *CalendarDay `json:"-" url:"to,omitempty"`
-	TopPosts *string      `json:"-" url:"topPosts,omitempty"`
+	// The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
+	Days *string `json:"-" url:"days,omitempty"`
+	// The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
+	From *CalendarDay `json:"-" url:"from,omitempty" format:"date"`
+	// The IANA time zone the days run in, such as Europe/Paris.
+	TimeZone string `json:"-" url:"timeZone"`
+	// The range's last day, YYYY-MM-DD, included.
+	To *CalendarDay `json:"-" url:"to,omitempty" format:"date"`
+	// How many posts to rank, from 0 to 25. 5 when left out.
+	TopPosts *string `json:"-" url:"topPosts,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -190,12 +204,18 @@ var (
 )
 
 type ExportAnalyticsRequest struct {
-	Days     *string                `json:"-" url:"days,omitempty"`
-	From     *CalendarDay           `json:"-" url:"from,omitempty"`
-	TimeZone string                 `json:"-" url:"timeZone"`
-	To       *CalendarDay           `json:"-" url:"to,omitempty"`
-	Format   *AnalyticsExportFormat `json:"-" url:"format,omitempty"`
-	Kind     AnalyticsExportKind    `json:"-" url:"kind"`
+	// The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
+	Days *string `json:"-" url:"days,omitempty"`
+	// The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
+	From *CalendarDay `json:"-" url:"from,omitempty" format:"date"`
+	// The IANA time zone the days run in, such as Europe/Paris.
+	TimeZone string `json:"-" url:"timeZone"`
+	// The range's last day, YYYY-MM-DD, included.
+	To *CalendarDay `json:"-" url:"to,omitempty" format:"date"`
+	// How the file is written: `csv` (the default), RFC 4180 with a header line first, or `json`, one JSON object a line.
+	Format *AnalyticsExportFormat `json:"-" url:"format,omitempty"`
+	// What the file lists: `posts`, each post published in the range on each channel with its latest counts; `accounts`, each channel's account day by day.
+	Kind AnalyticsExportKind `json:"-" url:"kind"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -257,6 +277,7 @@ var (
 )
 
 type PostAnalyticsRequest struct {
+	// The post's id.
 	PostID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -286,9 +307,12 @@ var (
 )
 
 type SummaryAnalyticsRequest struct {
-	From     CalendarDay `json:"-" url:"from"`
-	TimeZone string      `json:"-" url:"timeZone"`
-	To       CalendarDay `json:"-" url:"to"`
+	// The range's first day, YYYY-MM-DD: at most 366 days before `to`, both included.
+	From CalendarDay `json:"-" url:"from" format:"date"`
+	// The IANA time zone the days run in, such as Europe/Paris.
+	TimeZone string `json:"-" url:"timeZone"`
+	// The range's last day, YYYY-MM-DD, included.
+	To CalendarDay `json:"-" url:"to" format:"date"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -340,21 +364,34 @@ var (
 	analyticsDashboardFieldTopPosts          = big.NewInt(1 << 12)
 )
 
+// A workspace's analytics over a range of days, in one answer: the range and the one before it, the totals and followers of each with what changed, the same by channel and by platform, each day, and the posts people did the most with.
 type AnalyticsDashboard struct {
-	Followers         *FollowerChange `json:"followers" url:"followers"`
+	// Followers at the end of the range, and their change over it.
+	Followers *FollowerChange `json:"followers" url:"followers"`
+	// Followers at the end of the range before, and their change over it.
 	PreviousFollowers *FollowerChange `json:"previousFollowers" url:"previousFollowers"`
 	// Whether the range before is still all kept. False when a platform's terms keep its numbers for less than the range before goes back (Pinterest 90 days, LinkedIn pages a year): previousTotals and previousFollowers then miss what was deleted, and no change against them should be shown.
-	PreviousKept   bool                        `json:"previousKept" url:"previousKept"`
-	PreviousTotals *DashboardTotals            `json:"previousTotals" url:"previousTotals"`
-	Totals         *DashboardTotals            `json:"totals" url:"totals"`
-	Channels       []*ChannelDashboard         `json:"channels" url:"channels"`
-	Days           []*DashboardDay             `json:"days" url:"days"`
-	From           CalendarDay                 `json:"from" url:"from"`
-	Platforms      []*PlatformDashboard        `json:"platforms" url:"platforms"`
-	Previous       *AnalyticsDashboardPrevious `json:"previous" url:"previous"`
-	TimeZone       string                      `json:"timeZone" url:"timeZone"`
-	To             CalendarDay                 `json:"to" url:"to"`
-	TopPosts       []*TopPost                  `json:"topPosts" url:"topPosts"`
+	PreviousKept bool `json:"previousKept" url:"previousKept"`
+	// The totals of the posts published over the range before, of the same length.
+	PreviousTotals *DashboardTotals `json:"previousTotals" url:"previousTotals"`
+	// The totals of the posts published over the range.
+	Totals *DashboardTotals `json:"totals" url:"totals"`
+	// The same numbers, by channel.
+	Channels []*ChannelDashboard `json:"channels" url:"channels"`
+	// Every day of the range, in order.
+	Days []*DashboardDay `json:"days" url:"days"`
+	// The range's first day.
+	From CalendarDay `json:"from" url:"from" format:"date"`
+	// The same numbers, by platform.
+	Platforms []*PlatformDashboard `json:"platforms" url:"platforms"`
+	// The range before, of the same length, which the trend compares with.
+	Previous *AnalyticsDashboardPrevious `json:"previous" url:"previous"`
+	// The IANA time zone the days run in, such as Europe/Paris.
+	TimeZone string `json:"timeZone" url:"timeZone"`
+	// The range's last day, included.
+	To CalendarDay `json:"to" url:"to" format:"date"`
+	// The posts with the most engagement, as many as `topPosts` asked: 5 unless said, 25 at most.
+	TopPosts []*TopPost `json:"topPosts" url:"topPosts"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -414,7 +451,7 @@ func (a *AnalyticsDashboard) GetDays() []*DashboardDay {
 
 func (a *AnalyticsDashboard) GetFrom() CalendarDay {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.From
 }
@@ -442,7 +479,7 @@ func (a *AnalyticsDashboard) GetTimeZone() string {
 
 func (a *AnalyticsDashboard) GetTo() CalendarDay {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.To
 }
@@ -562,12 +599,20 @@ func (a *AnalyticsDashboard) SetTopPosts(topPosts []*TopPost) {
 }
 
 func (a *AnalyticsDashboard) UnmarshalJSON(data []byte) error {
-	type unmarshaler AnalyticsDashboard
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed AnalyticsDashboard
+	var unmarshaler = struct {
+		embed
+		From *internal.Date `json:"from"`
+		To   *internal.Date `json:"to"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = AnalyticsDashboard(value)
+	*a = AnalyticsDashboard(unmarshaler.embed)
+	a.From = unmarshaler.From.Time()
+	a.To = unmarshaler.To.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -581,8 +626,12 @@ func (a *AnalyticsDashboard) MarshalJSON() ([]byte, error) {
 	type embed AnalyticsDashboard
 	var marshaler = struct {
 		embed
+		From *internal.Date `json:"from"`
+		To   *internal.Date `json:"to"`
 	}{
 		embed: embed(*a),
+		From:  internal.NewDate(a.From),
+		To:    internal.NewDate(a.To),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -608,9 +657,12 @@ var (
 	analyticsDashboardPreviousFieldTo   = big.NewInt(1 << 1)
 )
 
+// The range before, of the same length, which the trend compares with.
 type AnalyticsDashboardPrevious struct {
-	From CalendarDay `json:"from" url:"from"`
-	To   CalendarDay `json:"to" url:"to"`
+	// The first day of the range before.
+	From CalendarDay `json:"from" url:"from" format:"date"`
+	// The last day of the range before, included.
+	To CalendarDay `json:"to" url:"to" format:"date"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -621,14 +673,14 @@ type AnalyticsDashboardPrevious struct {
 
 func (a *AnalyticsDashboardPrevious) GetFrom() CalendarDay {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.From
 }
 
 func (a *AnalyticsDashboardPrevious) GetTo() CalendarDay {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.To
 }
@@ -664,12 +716,20 @@ func (a *AnalyticsDashboardPrevious) SetTo(to CalendarDay) {
 }
 
 func (a *AnalyticsDashboardPrevious) UnmarshalJSON(data []byte) error {
-	type unmarshaler AnalyticsDashboardPrevious
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed AnalyticsDashboardPrevious
+	var unmarshaler = struct {
+		embed
+		From *internal.Date `json:"from"`
+		To   *internal.Date `json:"to"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = AnalyticsDashboardPrevious(value)
+	*a = AnalyticsDashboardPrevious(unmarshaler.embed)
+	a.From = unmarshaler.From.Time()
+	a.To = unmarshaler.To.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -683,8 +743,12 @@ func (a *AnalyticsDashboardPrevious) MarshalJSON() ([]byte, error) {
 	type embed AnalyticsDashboardPrevious
 	var marshaler = struct {
 		embed
+		From *internal.Date `json:"from"`
+		To   *internal.Date `json:"to"`
 	}{
 		embed: embed(*a),
+		From:  internal.NewDate(a.From),
+		To:    internal.NewDate(a.To),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -705,6 +769,7 @@ func (a *AnalyticsDashboardPrevious) String() string {
 	return fmt.Sprintf("%#v", a)
 }
 
+// How an export is written: `csv`, RFC 4180 with a header line first; `json`, one JSON object a line (`application/x-ndjson`).
 type AnalyticsExportFormat string
 
 const (
@@ -727,6 +792,7 @@ func (a AnalyticsExportFormat) Ptr() *AnalyticsExportFormat {
 	return &a
 }
 
+// What an export lists: `posts`, each post published in the range on each channel with its latest counts; `accounts`, each channel's account day by day.
 type AnalyticsExportKind string
 
 const (
@@ -759,14 +825,22 @@ var (
 	analyticsSummaryFieldTotals   = big.NewInt(1 << 6)
 )
 
+// The workspace's posts published over a range of days, in a time zone: their latest counts, in all and by channel, what they gained each day, and the five people did the most with.
 type AnalyticsSummary struct {
+	// The latest counts of the range's posts, by channel.
 	Channels []*ChannelMetrics `json:"channels" url:"channels"`
-	Days     []*EngagementDay  `json:"days" url:"days"`
-	From     CalendarDay       `json:"from" url:"from"`
-	TimeZone string            `json:"timeZone" url:"timeZone"`
-	To       CalendarDay       `json:"to" url:"to"`
-	TopPosts []*TopPost        `json:"topPosts" url:"topPosts"`
-	Totals   *MetricTotals     `json:"totals" url:"totals"`
+	// Every day of the range, in order.
+	Days []*EngagementDay `json:"days" url:"days"`
+	// The range's first day.
+	From CalendarDay `json:"from" url:"from" format:"date"`
+	// The IANA time zone the days run in, such as Europe/Paris.
+	TimeZone string `json:"timeZone" url:"timeZone"`
+	// The range's last day, included.
+	To CalendarDay `json:"to" url:"to" format:"date"`
+	// The five posts of the range with the most engagement.
+	TopPosts []*TopPost `json:"topPosts" url:"topPosts"`
+	// The latest counts of all the range's posts, added up.
+	Totals *MetricTotals `json:"totals" url:"totals"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -791,7 +865,7 @@ func (a *AnalyticsSummary) GetDays() []*EngagementDay {
 
 func (a *AnalyticsSummary) GetFrom() CalendarDay {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.From
 }
@@ -805,7 +879,7 @@ func (a *AnalyticsSummary) GetTimeZone() string {
 
 func (a *AnalyticsSummary) GetTo() CalendarDay {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.To
 }
@@ -890,12 +964,20 @@ func (a *AnalyticsSummary) SetTotals(totals *MetricTotals) {
 }
 
 func (a *AnalyticsSummary) UnmarshalJSON(data []byte) error {
-	type unmarshaler AnalyticsSummary
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed AnalyticsSummary
+	var unmarshaler = struct {
+		embed
+		From *internal.Date `json:"from"`
+		To   *internal.Date `json:"to"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = AnalyticsSummary(value)
+	*a = AnalyticsSummary(unmarshaler.embed)
+	a.From = unmarshaler.From.Time()
+	a.To = unmarshaler.To.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -909,8 +991,12 @@ func (a *AnalyticsSummary) MarshalJSON() ([]byte, error) {
 	type embed AnalyticsSummary
 	var marshaler = struct {
 		embed
+		From *internal.Date `json:"from"`
+		To   *internal.Date `json:"to"`
 	}{
 		embed: embed(*a),
+		From:  internal.NewDate(a.From),
+		To:    internal.NewDate(a.To),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -948,21 +1034,36 @@ var (
 	bestTimesFieldTo                  = big.NewInt(1 << 13)
 )
 
+// When one channel's posts did best over a range, by weekday and hour: a description of its past, never a prediction.
 type BestTimes struct {
-	Best                []*BestTimesHour `json:"best" url:"best"`
-	Buckets             []*BestTimesHour `json:"buckets" url:"buckets"`
-	ChannelID           string           `json:"channelId" url:"channelId"`
-	Counted             bool             `json:"counted" url:"counted"`
-	Days                int              `json:"days" url:"days"`
-	Enough              bool             `json:"enough" url:"enough"`
-	From                CalendarDay      `json:"from" url:"from"`
-	MinimumPosts        int              `json:"minimumPosts" url:"minimumPosts"`
-	MinimumPostsPerHour int              `json:"minimumPostsPerHour" url:"minimumPostsPerHour"`
-	Platform            Platform         `json:"platform" url:"platform"`
-	Posts               int              `json:"posts" url:"posts"`
-	Recent              int              `json:"recent" url:"recent"`
-	TimeZone            string           `json:"timeZone" url:"timeZone"`
-	To                  CalendarDay      `json:"to" url:"to"`
+	// The best hours, 5 at most, by median then by posts; empty when the range has too few posts.
+	Best []*BestTimesHour `json:"best" url:"best"`
+	// Every weekday and hour with a post, by weekday then hour.
+	Buckets []*BestTimesHour `json:"buckets" url:"buckets"`
+	// The channel's id, as `channels.list` answers it.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// Whether the platform gives any of likes, reposts, replies and quotes.
+	Counted bool `json:"counted" url:"counted"`
+	// How many days were read: those asked, or fewer where the platform lets Peal keep less.
+	Days int `json:"days" url:"days"`
+	// Whether the range holds enough posts to rank its hours.
+	Enough bool `json:"enough" url:"enough"`
+	// The range's first day.
+	From CalendarDay `json:"from" url:"from" format:"date"`
+	// The fewest posts the range needs for its hours to be ranked.
+	MinimumPosts int `json:"minimumPosts" url:"minimumPosts"`
+	// The fewest posts an hour needs to have a median.
+	MinimumPostsPerHour int `json:"minimumPostsPerHour" url:"minimumPostsPerHour"`
+	// The channel's platform.
+	Platform Platform `json:"platform" url:"platform"`
+	// How many posts were weighed.
+	Posts int `json:"posts" url:"posts"`
+	// How many posts were left out because they went live less than 48 hours ago.
+	Recent int `json:"recent" url:"recent"`
+	// The IANA time zone the days run in, such as Europe/Paris.
+	TimeZone string `json:"timeZone" url:"timeZone"`
+	// The range's last day, included.
+	To CalendarDay `json:"to" url:"to" format:"date"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1015,7 +1116,7 @@ func (b *BestTimes) GetEnough() bool {
 
 func (b *BestTimes) GetFrom() CalendarDay {
 	if b == nil {
-		return ""
+		return time.Time{}
 	}
 	return b.From
 }
@@ -1064,7 +1165,7 @@ func (b *BestTimes) GetTimeZone() string {
 
 func (b *BestTimes) GetTo() CalendarDay {
 	if b == nil {
-		return ""
+		return time.Time{}
 	}
 	return b.To
 }
@@ -1184,12 +1285,20 @@ func (b *BestTimes) SetTo(to CalendarDay) {
 }
 
 func (b *BestTimes) UnmarshalJSON(data []byte) error {
-	type unmarshaler BestTimes
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed BestTimes
+	var unmarshaler = struct {
+		embed
+		From *internal.Date `json:"from"`
+		To   *internal.Date `json:"to"`
+	}{
+		embed: embed(*b),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*b = BestTimes(value)
+	*b = BestTimes(unmarshaler.embed)
+	b.From = unmarshaler.From.Time()
+	b.To = unmarshaler.To.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *b)
 	if err != nil {
 		return err
@@ -1203,8 +1312,12 @@ func (b *BestTimes) MarshalJSON() ([]byte, error) {
 	type embed BestTimes
 	var marshaler = struct {
 		embed
+		From *internal.Date `json:"from"`
+		To   *internal.Date `json:"to"`
 	}{
 		embed: embed(*b),
+		From:  internal.NewDate(b.From),
+		To:    internal.NewDate(b.To),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, b.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -1237,11 +1350,16 @@ var bestTimesHourNullableFields = map[string]*big.Int{
 	"median": bestTimesHourFieldMedian,
 }
 
+// A weekday and hour in the reading's time zone: how many of the channel's posts went live in it, and the median of what each was given.
 type BestTimesHour struct {
-	Hour    int                  `json:"hour" url:"hour"`
-	Median  *BestTimesHourMedian `json:"median,omitempty" url:"median,omitempty"`
-	Posts   int                  `json:"posts" url:"posts"`
-	Weekday Weekday              `json:"weekday" url:"weekday"`
+	// The hour, from 0 to 23, in the reading's time zone.
+	Hour int `json:"hour" url:"hour"`
+	// The median of what each of those posts was given: likes, reposts, replies and quotes together, those the platform gives. Null under 3 posts in the hour, or when the range has too few posts to rank (`enough` false).
+	Median *BestTimesHourMedian `json:"median,omitempty" url:"median,omitempty"`
+	// How many of the channel's posts went live in that hour.
+	Posts int `json:"posts" url:"posts"`
+	// The weekday, in the reading's time zone.
+	Weekday Weekday `json:"weekday" url:"weekday"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1371,6 +1489,7 @@ func (b *BestTimesHour) String() string {
 	return fmt.Sprintf("%#v", b)
 }
 
+// The median of what each of those posts was given: likes, reposts, replies and quotes together, those the platform gives. Null under 3 posts in the hour, or when the range has too few posts to rank (`enough` false).
 type BestTimesHourMedian struct {
 	Double          float64
 	NonFiniteNumber NonFiniteNumber
@@ -1448,15 +1567,22 @@ var channelDashboardNullableFields = map[string]*big.Int{
 	"platform": channelDashboardFieldPlatform,
 }
 
+// A dashboard's numbers for one channel.
 type ChannelDashboard struct {
-	Followers         *FollowerChange `json:"followers" url:"followers"`
+	// Followers at the end of the range, and their change over it.
+	Followers *FollowerChange `json:"followers" url:"followers"`
+	// Followers at the end of the range before, and their change over it.
 	PreviousFollowers *FollowerChange `json:"previousFollowers" url:"previousFollowers"`
 	// Whether the range before is still all kept. False when a platform's terms keep its numbers for less than the range before goes back (Pinterest 90 days, LinkedIn pages a year): previousTotals and previousFollowers then miss what was deleted, and no change against them should be shown.
-	PreviousKept   bool             `json:"previousKept" url:"previousKept"`
+	PreviousKept bool `json:"previousKept" url:"previousKept"`
+	// The totals of the posts published over the range before, of the same length.
 	PreviousTotals *DashboardTotals `json:"previousTotals" url:"previousTotals"`
-	Totals         *DashboardTotals `json:"totals" url:"totals"`
-	ChannelID      string           `json:"channelId" url:"channelId"`
-	Platform       *Platform        `json:"platform,omitempty" url:"platform,omitempty"`
+	// The totals of the posts published over the range.
+	Totals *DashboardTotals `json:"totals" url:"totals"`
+	// The channel's id, as `channels.list` answers it.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// The channel's platform; null for a channel that left the workspace before Peal noted it.
+	Platform *Platform `json:"platform,omitempty" url:"platform,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1650,17 +1776,28 @@ var channelDayNullableFields = map[string]*big.Int{
 	"views":     channelDayFieldViews,
 }
 
+// One day of a channel: its account as Peal read it that UTC day (followers, the accounts it follows, its posts), the views and reach its platform counted for the day, and what the channel's posts published in the range gained.
 type ChannelDay struct {
-	Date      CalendarDay `json:"date" url:"date"`
-	Followers *int        `json:"followers,omitempty" url:"followers,omitempty"`
-	Following *int        `json:"following,omitempty" url:"following,omitempty"`
-	Likes     int         `json:"likes" url:"likes"`
-	Posts     *int        `json:"posts,omitempty" url:"posts,omitempty"`
-	Quotes    int         `json:"quotes" url:"quotes"`
-	Reach     *int        `json:"reach,omitempty" url:"reach,omitempty"`
-	Replies   int         `json:"replies" url:"replies"`
-	Reposts   int         `json:"reposts" url:"reposts"`
-	Views     *int        `json:"views,omitempty" url:"views,omitempty"`
+	// The day: a UTC day, written under the range's calendar day of the same name.
+	Date CalendarDay `json:"date" url:"date" format:"date"`
+	// The account's followers, as read that day; null where the platform gives none, or on a day Peal read nothing.
+	Followers *int `json:"followers,omitempty" url:"followers,omitempty"`
+	// How many accounts the account follows, as read that day; null where the platform gives none, or on a day Peal read nothing.
+	Following *int `json:"following,omitempty" url:"following,omitempty"`
+	// The likes the range's posts gained that day; negative when more were taken back.
+	Likes int `json:"likes" url:"likes"`
+	// The account's posts, as read that day; null where the platform gives none, or on a day Peal read nothing.
+	Posts *int `json:"posts,omitempty" url:"posts,omitempty"`
+	// The quotes the range's posts gained that day; negative when more were taken back.
+	Quotes int `json:"quotes" url:"quotes"`
+	// The reach the platform counted for the day; null where the platform gives none, or on a day Peal read nothing.
+	Reach *int `json:"reach,omitempty" url:"reach,omitempty"`
+	// The replies the range's posts gained that day; negative when more were taken back.
+	Replies int `json:"replies" url:"replies"`
+	// The reposts the range's posts gained that day; negative when more were taken back.
+	Reposts int `json:"reposts" url:"reposts"`
+	// The views the platform counted for the day; null where the platform gives none, or on a day Peal read nothing.
+	Views *int `json:"views,omitempty" url:"views,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1671,7 +1808,7 @@ type ChannelDay struct {
 
 func (c *ChannelDay) GetDate() CalendarDay {
 	if c == nil {
-		return ""
+		return time.Time{}
 	}
 	return c.Date
 }
@@ -1826,12 +1963,18 @@ func (c *ChannelDay) SetViews(views *int) {
 }
 
 func (c *ChannelDay) UnmarshalJSON(data []byte) error {
-	type unmarshaler ChannelDay
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed ChannelDay
+	var unmarshaler = struct {
+		embed
+		Date *internal.Date `json:"date"`
+	}{
+		embed: embed(*c),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*c = ChannelDay(value)
+	*c = ChannelDay(unmarshaler.embed)
+	c.Date = unmarshaler.Date.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *c)
 	if err != nil {
 		return err
@@ -1852,8 +1995,10 @@ func (c *ChannelDay) MarshalJSON() ([]byte, error) {
 	type embed ChannelDay
 	var marshaler = struct {
 		embed
+		Date *internal.Date `json:"date"`
 	}{
 		embed: embed(*c),
+		Date:  internal.NewDate(c.Date),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, c.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -1890,14 +2035,22 @@ var channelMetricsNullableFields = map[string]*big.Int{
 	"quotes":      channelMetricsFieldQuotes,
 }
 
+// The latest counts of a range's posts on one channel, added up.
 type ChannelMetrics struct {
-	Impressions *int   `json:"impressions,omitempty" url:"impressions,omitempty"`
-	Likes       int    `json:"likes" url:"likes"`
-	Posts       int    `json:"posts" url:"posts"`
-	Quotes      *int   `json:"quotes,omitempty" url:"quotes,omitempty"`
-	Replies     int    `json:"replies" url:"replies"`
-	Reposts     int    `json:"reposts" url:"reposts"`
-	ChannelID   string `json:"channelId" url:"channelId"`
+	// The posts' impressions, added up; null when no post had any.
+	Impressions *int `json:"impressions,omitempty" url:"impressions,omitempty"`
+	// The posts' likes, added up.
+	Likes int `json:"likes" url:"likes"`
+	// How many posts went live, counting each channel a post went out on.
+	Posts int `json:"posts" url:"posts"`
+	// The posts' quotes, added up; null when no post had any.
+	Quotes *int `json:"quotes,omitempty" url:"quotes,omitempty"`
+	// The posts' replies, added up.
+	Replies int `json:"replies" url:"replies"`
+	// The posts' reposts, added up.
+	Reposts int `json:"reposts" url:"reposts"`
+	// The channel's id, as `channels.list` answers it.
+	ChannelID string `json:"channelId" url:"channelId"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2085,15 +2238,24 @@ var channelSeriesNullableFields = map[string]*big.Int{
 	"platform": channelSeriesFieldPlatform,
 }
 
+// A channel's numbers day by day over a range.
 type ChannelSeries struct {
-	ChannelID string           `json:"channelId" url:"channelId"`
-	Days      []*ChannelDay    `json:"days" url:"days"`
-	Followers *FollowerChange  `json:"followers" url:"followers"`
-	From      CalendarDay      `json:"from" url:"from"`
-	Platform  *Platform        `json:"platform,omitempty" url:"platform,omitempty"`
-	TimeZone  string           `json:"timeZone" url:"timeZone"`
-	To        CalendarDay      `json:"to" url:"to"`
-	Totals    *DashboardTotals `json:"totals" url:"totals"`
+	// The channel's id, as `channels.list` answers it.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// Every day of the range, in order.
+	Days []*ChannelDay `json:"days" url:"days"`
+	// The channel's followers at the end of the range, and their change over it.
+	Followers *FollowerChange `json:"followers" url:"followers"`
+	// The range's first day.
+	From CalendarDay `json:"from" url:"from" format:"date"`
+	// The channel's platform; null for a channel that left the workspace before Peal noted it.
+	Platform *Platform `json:"platform,omitempty" url:"platform,omitempty"`
+	// The IANA time zone the days run in, such as Europe/Paris.
+	TimeZone string `json:"timeZone" url:"timeZone"`
+	// The range's last day, included.
+	To CalendarDay `json:"to" url:"to" format:"date"`
+	// The totals of the channel's posts published over the range.
+	Totals *DashboardTotals `json:"totals" url:"totals"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2125,7 +2287,7 @@ func (c *ChannelSeries) GetFollowers() *FollowerChange {
 
 func (c *ChannelSeries) GetFrom() CalendarDay {
 	if c == nil {
-		return ""
+		return time.Time{}
 	}
 	return c.From
 }
@@ -2146,7 +2308,7 @@ func (c *ChannelSeries) GetTimeZone() string {
 
 func (c *ChannelSeries) GetTo() CalendarDay {
 	if c == nil {
-		return ""
+		return time.Time{}
 	}
 	return c.To
 }
@@ -2231,12 +2393,20 @@ func (c *ChannelSeries) SetTotals(totals *DashboardTotals) {
 }
 
 func (c *ChannelSeries) UnmarshalJSON(data []byte) error {
-	type unmarshaler ChannelSeries
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed ChannelSeries
+	var unmarshaler = struct {
+		embed
+		From *internal.Date `json:"from"`
+		To   *internal.Date `json:"to"`
+	}{
+		embed: embed(*c),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*c = ChannelSeries(value)
+	*c = ChannelSeries(unmarshaler.embed)
+	c.From = unmarshaler.From.Time()
+	c.To = unmarshaler.To.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *c)
 	if err != nil {
 		return err
@@ -2257,8 +2427,12 @@ func (c *ChannelSeries) MarshalJSON() ([]byte, error) {
 	type embed ChannelSeries
 	var marshaler = struct {
 		embed
+		From *internal.Date `json:"from"`
+		To   *internal.Date `json:"to"`
 	}{
 		embed: embed(*c),
+		From:  internal.NewDate(c.From),
+		To:    internal.NewDate(c.To),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, c.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -2297,15 +2471,24 @@ var dashboardDayNullableFields = map[string]*big.Int{
 	"views":     dashboardDayFieldViews,
 }
 
+// One day of a dashboard: what the range's posts gained (a count can go down), the followers of the channels Peal had read by then, added up, and the views and reach the platforms counted for the accounts that day (a UTC day), null where none tells them.
 type DashboardDay struct {
-	Date      CalendarDay `json:"date" url:"date"`
-	Followers *int        `json:"followers,omitempty" url:"followers,omitempty"`
-	Likes     int         `json:"likes" url:"likes"`
-	Quotes    int         `json:"quotes" url:"quotes"`
-	Reach     *int        `json:"reach,omitempty" url:"reach,omitempty"`
-	Replies   int         `json:"replies" url:"replies"`
-	Reposts   int         `json:"reposts" url:"reposts"`
-	Views     *int        `json:"views,omitempty" url:"views,omitempty"`
+	// The day, on the range's calendar.
+	Date CalendarDay `json:"date" url:"date" format:"date"`
+	// The followers of the channels Peal had read by then, added up; null where it had read none.
+	Followers *int `json:"followers,omitempty" url:"followers,omitempty"`
+	// The likes the range's posts gained that day; negative when more were taken back.
+	Likes int `json:"likes" url:"likes"`
+	// The quotes the range's posts gained that day; negative when more were taken back.
+	Quotes int `json:"quotes" url:"quotes"`
+	// The reach the platforms counted for the accounts that UTC day; null where no platform tells it.
+	Reach *int `json:"reach,omitempty" url:"reach,omitempty"`
+	// The replies the range's posts gained that day; negative when more were taken back.
+	Replies int `json:"replies" url:"replies"`
+	// The reposts the range's posts gained that day; negative when more were taken back.
+	Reposts int `json:"reposts" url:"reposts"`
+	// The views the platforms counted for the accounts that UTC day; null where no platform tells it.
+	Views *int `json:"views,omitempty" url:"views,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2316,7 +2499,7 @@ type DashboardDay struct {
 
 func (d *DashboardDay) GetDate() CalendarDay {
 	if d == nil {
-		return ""
+		return time.Time{}
 	}
 	return d.Date
 }
@@ -2443,12 +2626,18 @@ func (d *DashboardDay) SetViews(views *int) {
 }
 
 func (d *DashboardDay) UnmarshalJSON(data []byte) error {
-	type unmarshaler DashboardDay
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed DashboardDay
+	var unmarshaler = struct {
+		embed
+		Date *internal.Date `json:"date"`
+	}{
+		embed: embed(*d),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*d = DashboardDay(value)
+	*d = DashboardDay(unmarshaler.embed)
+	d.Date = unmarshaler.Date.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *d)
 	if err != nil {
 		return err
@@ -2469,8 +2658,10 @@ func (d *DashboardDay) MarshalJSON() ([]byte, error) {
 	type embed DashboardDay
 	var marshaler = struct {
 		embed
+		Date *internal.Date `json:"date"`
 	}{
 		embed: embed(*d),
+		Date:  internal.NewDate(d.Date),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, d.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -2513,17 +2704,28 @@ var dashboardTotalsNullableFields = map[string]*big.Int{
 	"saves":       dashboardTotalsFieldSaves,
 }
 
+// The latest counts of a range's posts, added up. Quotes, impressions, clicks, reach and saves are null when no post had any: unknown, never zero. Engagement is likes, reposts, replies and quotes together.
 type DashboardTotals struct {
-	Clicks      *int `json:"clicks,omitempty" url:"clicks,omitempty"`
-	Engagement  int  `json:"engagement" url:"engagement"`
+	// The posts' clicks, added up; null when no post had any.
+	Clicks *int `json:"clicks,omitempty" url:"clicks,omitempty"`
+	// Likes, reposts, replies and quotes together.
+	Engagement int `json:"engagement" url:"engagement"`
+	// The posts' impressions, added up; null when no post had any.
 	Impressions *int `json:"impressions,omitempty" url:"impressions,omitempty"`
-	Likes       int  `json:"likes" url:"likes"`
-	Posts       int  `json:"posts" url:"posts"`
-	Quotes      *int `json:"quotes,omitempty" url:"quotes,omitempty"`
-	Reach       *int `json:"reach,omitempty" url:"reach,omitempty"`
-	Replies     int  `json:"replies" url:"replies"`
-	Reposts     int  `json:"reposts" url:"reposts"`
-	Saves       *int `json:"saves,omitempty" url:"saves,omitempty"`
+	// The posts' likes, added up.
+	Likes int `json:"likes" url:"likes"`
+	// How many posts went live, counting each channel a post went out on.
+	Posts int `json:"posts" url:"posts"`
+	// The posts' quotes, added up; null when no post had any.
+	Quotes *int `json:"quotes,omitempty" url:"quotes,omitempty"`
+	// The posts' reach, added up; null when no post had any.
+	Reach *int `json:"reach,omitempty" url:"reach,omitempty"`
+	// The posts' replies, added up.
+	Replies int `json:"replies" url:"replies"`
+	// The posts' reposts, added up.
+	Reposts int `json:"reposts" url:"reposts"`
+	// The posts' saves, added up; null when no post had any.
+	Saves *int `json:"saves,omitempty" url:"saves,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2745,12 +2947,18 @@ var (
 	engagementDayFieldReposts = big.NewInt(1 << 4)
 )
 
+// What a range's posts gained on one of its days: likes, reposts, replies and quotes. A count can go down, when people take a like back.
 type EngagementDay struct {
-	Date    CalendarDay `json:"date" url:"date"`
-	Likes   int         `json:"likes" url:"likes"`
-	Quotes  int         `json:"quotes" url:"quotes"`
-	Replies int         `json:"replies" url:"replies"`
-	Reposts int         `json:"reposts" url:"reposts"`
+	// The day, on the range's calendar.
+	Date CalendarDay `json:"date" url:"date" format:"date"`
+	// The likes the range's posts gained that day; negative when more were taken back.
+	Likes int `json:"likes" url:"likes"`
+	// The quotes the range's posts gained that day; negative when more were taken back.
+	Quotes int `json:"quotes" url:"quotes"`
+	// The replies the range's posts gained that day; negative when more were taken back.
+	Replies int `json:"replies" url:"replies"`
+	// The reposts the range's posts gained that day; negative when more were taken back.
+	Reposts int `json:"reposts" url:"reposts"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2761,7 +2969,7 @@ type EngagementDay struct {
 
 func (e *EngagementDay) GetDate() CalendarDay {
 	if e == nil {
-		return ""
+		return time.Time{}
 	}
 	return e.Date
 }
@@ -2846,12 +3054,18 @@ func (e *EngagementDay) SetReposts(reposts int) {
 }
 
 func (e *EngagementDay) UnmarshalJSON(data []byte) error {
-	type unmarshaler EngagementDay
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed EngagementDay
+	var unmarshaler = struct {
+		embed
+		Date *internal.Date `json:"date"`
+	}{
+		embed: embed(*e),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*e = EngagementDay(value)
+	*e = EngagementDay(unmarshaler.embed)
+	e.Date = unmarshaler.Date.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *e)
 	if err != nil {
 		return err
@@ -2865,8 +3079,10 @@ func (e *EngagementDay) MarshalJSON() ([]byte, error) {
 	type embed EngagementDay
 	var marshaler = struct {
 		embed
+		Date *internal.Date `json:"date"`
 	}{
 		embed: embed(*e),
+		Date:  internal.NewDate(e.Date),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, e.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -2898,9 +3114,12 @@ var followerChangeNullableFields = map[string]*big.Int{
 	"gained":  followerChangeFieldGained,
 }
 
+// Followers over a range: how many at its end, and how many more than at its start. `gained` counts from the first day Peal read the account when that is within the range, as Peal keeps followers from the day a channel is connected.
 type FollowerChange struct {
+	// How many followers there were at the range's end; null where Peal has read none.
 	Current *int `json:"current,omitempty" url:"current,omitempty"`
-	Gained  *int `json:"gained,omitempty" url:"gained,omitempty"`
+	// How many more followers than at the range's start, fewer when negative; null where Peal has read none.
+	Gained *int `json:"gained,omitempty" url:"gained,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -3017,13 +3236,20 @@ var metricTotalsNullableFields = map[string]*big.Int{
 	"quotes":      metricTotalsFieldQuotes,
 }
 
+// The latest counts of a range's posts, added up.
 type MetricTotals struct {
+	// The posts' impressions, added up; null when no post had any.
 	Impressions *int `json:"impressions,omitempty" url:"impressions,omitempty"`
-	Likes       int  `json:"likes" url:"likes"`
-	Posts       int  `json:"posts" url:"posts"`
-	Quotes      *int `json:"quotes,omitempty" url:"quotes,omitempty"`
-	Replies     int  `json:"replies" url:"replies"`
-	Reposts     int  `json:"reposts" url:"reposts"`
+	// The posts' likes, added up.
+	Likes int `json:"likes" url:"likes"`
+	// How many posts went live, counting each channel a post went out on.
+	Posts int `json:"posts" url:"posts"`
+	// The posts' quotes, added up; null when no post had any.
+	Quotes *int `json:"quotes,omitempty" url:"quotes,omitempty"`
+	// The posts' replies, added up.
+	Replies int `json:"replies" url:"replies"`
+	// The posts' reposts, added up.
+	Reposts int `json:"reposts" url:"reposts"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -3186,9 +3412,12 @@ var (
 	metricsSnapshotFieldMetrics     = big.NewInt(1 << 1)
 )
 
+// A post's counts as read at one moment.
 type MetricsSnapshot struct {
-	CollectedAt string       `json:"collectedAt" url:"collectedAt"`
-	Metrics     *PostMetrics `json:"metrics" url:"metrics"`
+	// When the counts were read, in UTC (ISO 8601).
+	CollectedAt time.Time `json:"collectedAt" url:"collectedAt"`
+	// The counts as read then.
+	Metrics *PostMetrics `json:"metrics" url:"metrics"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -3197,9 +3426,9 @@ type MetricsSnapshot struct {
 	rawJSON         json.RawMessage
 }
 
-func (m *MetricsSnapshot) GetCollectedAt() string {
+func (m *MetricsSnapshot) GetCollectedAt() time.Time {
 	if m == nil {
-		return ""
+		return time.Time{}
 	}
 	return m.CollectedAt
 }
@@ -3229,7 +3458,7 @@ func (m *MetricsSnapshot) require(field *big.Int) {
 
 // SetCollectedAt sets the CollectedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (m *MetricsSnapshot) SetCollectedAt(collectedAt string) {
+func (m *MetricsSnapshot) SetCollectedAt(collectedAt time.Time) {
 	m.CollectedAt = collectedAt
 	m.require(metricsSnapshotFieldCollectedAt)
 }
@@ -3242,12 +3471,18 @@ func (m *MetricsSnapshot) SetMetrics(metrics *PostMetrics) {
 }
 
 func (m *MetricsSnapshot) UnmarshalJSON(data []byte) error {
-	type unmarshaler MetricsSnapshot
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed MetricsSnapshot
+	var unmarshaler = struct {
+		embed
+		CollectedAt *internal.DateTime `json:"collectedAt"`
+	}{
+		embed: embed(*m),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*m = MetricsSnapshot(value)
+	*m = MetricsSnapshot(unmarshaler.embed)
+	m.CollectedAt = unmarshaler.CollectedAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *m)
 	if err != nil {
 		return err
@@ -3261,8 +3496,10 @@ func (m *MetricsSnapshot) MarshalJSON() ([]byte, error) {
 	type embed MetricsSnapshot
 	var marshaler = struct {
 		embed
+		CollectedAt *internal.DateTime `json:"collectedAt"`
 	}{
-		embed: embed(*m),
+		embed:       embed(*m),
+		CollectedAt: internal.NewDateTime(m.CollectedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, m.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -3292,14 +3529,20 @@ var (
 	platformDashboardFieldPlatform          = big.NewInt(1 << 5)
 )
 
+// A dashboard's numbers for the channels of one platform.
 type PlatformDashboard struct {
-	Followers         *FollowerChange `json:"followers" url:"followers"`
+	// Followers at the end of the range, and their change over it.
+	Followers *FollowerChange `json:"followers" url:"followers"`
+	// Followers at the end of the range before, and their change over it.
 	PreviousFollowers *FollowerChange `json:"previousFollowers" url:"previousFollowers"`
 	// Whether the range before is still all kept. False when a platform's terms keep its numbers for less than the range before goes back (Pinterest 90 days, LinkedIn pages a year): previousTotals and previousFollowers then miss what was deleted, and no change against them should be shown.
-	PreviousKept   bool             `json:"previousKept" url:"previousKept"`
+	PreviousKept bool `json:"previousKept" url:"previousKept"`
+	// The totals of the posts published over the range before, of the same length.
 	PreviousTotals *DashboardTotals `json:"previousTotals" url:"previousTotals"`
-	Totals         *DashboardTotals `json:"totals" url:"totals"`
-	Platform       Platform         `json:"platform" url:"platform"`
+	// The totals of the posts published over the range.
+	Totals *DashboardTotals `json:"totals" url:"totals"`
+	// The platform.
+	Platform Platform `json:"platform" url:"platform"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -3455,8 +3698,11 @@ var (
 	postAnalyticsFieldTargets = big.NewInt(1 << 1)
 )
 
+// What analytics read of a post, channel by channel.
 type PostAnalytics struct {
-	PostID  string           `json:"postId" url:"postId"`
+	// The post's id.
+	PostID string `json:"postId" url:"postId"`
+	// One entry per channel the post went live on, in the order it did. Empty while the post is not published, or its counts were not read yet.
 	Targets []*TargetMetrics `json:"targets" url:"targets"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -3572,15 +3818,24 @@ var postMetricsNullableFields = map[string]*big.Int{
 	"saves":       postMetricsFieldSaves,
 }
 
+// A post's counts on its platform. A count the platform does not tell is null: unknown, never zero.
 type PostMetrics struct {
-	Clicks      *int `json:"clicks,omitempty" url:"clicks,omitempty"`
+	// Clicks on the post; null where the platform does not tell it, which is not zero.
+	Clicks *int `json:"clicks,omitempty" url:"clicks,omitempty"`
+	// How many times the post was shown. Neither Mastodon nor Bluesky tells it; null where the platform does not tell it, which is not zero.
 	Impressions *int `json:"impressions,omitempty" url:"impressions,omitempty"`
-	Likes       int  `json:"likes" url:"likes"`
-	Quotes      *int `json:"quotes,omitempty" url:"quotes,omitempty"`
-	Reach       *int `json:"reach,omitempty" url:"reach,omitempty"`
-	Replies     int  `json:"replies" url:"replies"`
-	Reposts     int  `json:"reposts" url:"reposts"`
-	Saves       *int `json:"saves,omitempty" url:"saves,omitempty"`
+	// Likes: Mastodon's favourites, Pinterest's reactions.
+	Likes int `json:"likes" url:"likes"`
+	// How many posts quote the post. Mastodon counts them from version 4.5; null where the platform does not tell it, which is not zero.
+	Quotes *int `json:"quotes,omitempty" url:"quotes,omitempty"`
+	// How many accounts saw the post; null where the platform does not tell it, which is not zero.
+	Reach *int `json:"reach,omitempty" url:"reach,omitempty"`
+	// Replies to the post.
+	Replies int `json:"replies" url:"replies"`
+	// Reposts: Mastodon's boosts, Pinterest's saves.
+	Reposts int `json:"reposts" url:"reposts"`
+	// Saves (bookmarks); null where the platform does not tell it, which is not zero.
+	Saves *int `json:"saves,omitempty" url:"saves,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -3784,15 +4039,24 @@ var targetMetricsNullableFields = map[string]*big.Int{
 	"permalink":       targetMetricsFieldPermalink,
 }
 
+// A post on one of its channels, and its counts over time.
 type TargetMetrics struct {
-	ChannelID       string             `json:"channelId" url:"channelId"`
-	Collecting      bool               `json:"collecting" url:"collecting"`
-	LastCollectedAt *string            `json:"lastCollectedAt,omitempty" url:"lastCollectedAt,omitempty"`
-	Latest          *PostMetrics       `json:"latest,omitempty" url:"latest,omitempty"`
-	Permalink       *string            `json:"permalink,omitempty" url:"permalink,omitempty"`
-	PublishedAt     string             `json:"publishedAt" url:"publishedAt"`
-	Snapshots       []*MetricsSnapshot `json:"snapshots" url:"snapshots"`
-	TargetID        string             `json:"targetId" url:"targetId"`
+	// The channel's id, as `channels.list` answers it.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// Whether its counts are still read: every hour for 48 hours after it went live, then every day until it is 30 days old.
+	Collecting bool `json:"collecting" url:"collecting"`
+	// When its counts were read last, in UTC (ISO 8601); null when they were not read yet.
+	LastCollectedAt *time.Time `json:"lastCollectedAt,omitempty" url:"lastCollectedAt,omitempty"`
+	// Its counts as read last; null when they were not read yet.
+	Latest *PostMetrics `json:"latest,omitempty" url:"latest,omitempty"`
+	// The post's address on the platform; null when the platform gave none.
+	Permalink *string `json:"permalink,omitempty" url:"permalink,omitempty"`
+	// When the post went live on the channel, in UTC (ISO 8601).
+	PublishedAt time.Time `json:"publishedAt" url:"publishedAt"`
+	// Every reading of its counts, oldest first.
+	Snapshots []*MetricsSnapshot `json:"snapshots" url:"snapshots"`
+	// The id of the post's target on the channel, as the post lists it in `targets`.
+	TargetID string `json:"targetId" url:"targetId"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -3815,7 +4079,7 @@ func (t *TargetMetrics) GetCollecting() bool {
 	return t.Collecting
 }
 
-func (t *TargetMetrics) GetLastCollectedAt() *string {
+func (t *TargetMetrics) GetLastCollectedAt() *time.Time {
 	if t == nil {
 		return nil
 	}
@@ -3836,9 +4100,9 @@ func (t *TargetMetrics) GetPermalink() *string {
 	return t.Permalink
 }
 
-func (t *TargetMetrics) GetPublishedAt() string {
+func (t *TargetMetrics) GetPublishedAt() time.Time {
 	if t == nil {
-		return ""
+		return time.Time{}
 	}
 	return t.PublishedAt
 }
@@ -3889,7 +4153,7 @@ func (t *TargetMetrics) SetCollecting(collecting bool) {
 
 // SetLastCollectedAt sets the LastCollectedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (t *TargetMetrics) SetLastCollectedAt(lastCollectedAt *string) {
+func (t *TargetMetrics) SetLastCollectedAt(lastCollectedAt *time.Time) {
 	t.LastCollectedAt = lastCollectedAt
 	t.require(targetMetricsFieldLastCollectedAt)
 }
@@ -3910,7 +4174,7 @@ func (t *TargetMetrics) SetPermalink(permalink *string) {
 
 // SetPublishedAt sets the PublishedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (t *TargetMetrics) SetPublishedAt(publishedAt string) {
+func (t *TargetMetrics) SetPublishedAt(publishedAt time.Time) {
 	t.PublishedAt = publishedAt
 	t.require(targetMetricsFieldPublishedAt)
 }
@@ -3930,12 +4194,20 @@ func (t *TargetMetrics) SetTargetID(targetID string) {
 }
 
 func (t *TargetMetrics) UnmarshalJSON(data []byte) error {
-	type unmarshaler TargetMetrics
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed TargetMetrics
+	var unmarshaler = struct {
+		embed
+		LastCollectedAt *internal.DateTime `json:"lastCollectedAt,omitempty"`
+		PublishedAt     *internal.DateTime `json:"publishedAt"`
+	}{
+		embed: embed(*t),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*t = TargetMetrics(value)
+	*t = TargetMetrics(unmarshaler.embed)
+	t.LastCollectedAt = unmarshaler.LastCollectedAt.TimePtr()
+	t.PublishedAt = unmarshaler.PublishedAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *t)
 	if err != nil {
 		return err
@@ -3956,8 +4228,12 @@ func (t *TargetMetrics) MarshalJSON() ([]byte, error) {
 	type embed TargetMetrics
 	var marshaler = struct {
 		embed
+		LastCollectedAt *internal.DateTime `json:"lastCollectedAt,omitempty"`
+		PublishedAt     *internal.DateTime `json:"publishedAt"`
 	}{
-		embed: embed(*t),
+		embed:           embed(*t),
+		LastCollectedAt: internal.NewOptionalDateTime(t.LastCollectedAt),
+		PublishedAt:     internal.NewDateTime(t.PublishedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, t.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -3993,14 +4269,22 @@ var topPostNullableFields = map[string]*big.Int{
 	"permalink": topPostFieldPermalink,
 }
 
+// One of a range's posts that people did the most with, on one channel.
 type TopPost struct {
-	ChannelID   string       `json:"channelId" url:"channelId"`
-	Engagement  int          `json:"engagement" url:"engagement"`
-	Metrics     *PostMetrics `json:"metrics" url:"metrics"`
-	Permalink   *string      `json:"permalink,omitempty" url:"permalink,omitempty"`
-	PostID      string       `json:"postId" url:"postId"`
-	PublishedAt string       `json:"publishedAt" url:"publishedAt"`
-	TargetID    string       `json:"targetId" url:"targetId"`
+	// The channel's id, as `channels.list` answers it.
+	ChannelID string `json:"channelId" url:"channelId"`
+	// Likes, reposts, replies and quotes together.
+	Engagement int `json:"engagement" url:"engagement"`
+	// The post's latest counts on the channel.
+	Metrics *PostMetrics `json:"metrics" url:"metrics"`
+	// The post's address on the platform; null when the platform gave none.
+	Permalink *string `json:"permalink,omitempty" url:"permalink,omitempty"`
+	// The post's id.
+	PostID string `json:"postId" url:"postId"`
+	// When the post went live on the channel, in UTC (ISO 8601).
+	PublishedAt time.Time `json:"publishedAt" url:"publishedAt"`
+	// The id of the post's target on the channel, as the post lists it in `targets`.
+	TargetID string `json:"targetId" url:"targetId"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -4044,9 +4328,9 @@ func (t *TopPost) GetPostID() string {
 	return t.PostID
 }
 
-func (t *TopPost) GetPublishedAt() string {
+func (t *TopPost) GetPublishedAt() time.Time {
 	if t == nil {
-		return ""
+		return time.Time{}
 	}
 	return t.PublishedAt
 }
@@ -4111,7 +4395,7 @@ func (t *TopPost) SetPostID(postID string) {
 
 // SetPublishedAt sets the PublishedAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (t *TopPost) SetPublishedAt(publishedAt string) {
+func (t *TopPost) SetPublishedAt(publishedAt time.Time) {
 	t.PublishedAt = publishedAt
 	t.require(topPostFieldPublishedAt)
 }
@@ -4124,12 +4408,18 @@ func (t *TopPost) SetTargetID(targetID string) {
 }
 
 func (t *TopPost) UnmarshalJSON(data []byte) error {
-	type unmarshaler TopPost
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed TopPost
+	var unmarshaler = struct {
+		embed
+		PublishedAt *internal.DateTime `json:"publishedAt"`
+	}{
+		embed: embed(*t),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*t = TopPost(value)
+	*t = TopPost(unmarshaler.embed)
+	t.PublishedAt = unmarshaler.PublishedAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *t)
 	if err != nil {
 		return err
@@ -4150,8 +4440,10 @@ func (t *TopPost) MarshalJSON() ([]byte, error) {
 	type embed TopPost
 	var marshaler = struct {
 		embed
+		PublishedAt *internal.DateTime `json:"publishedAt"`
 	}{
-		embed: embed(*t),
+		embed:       embed(*t),
+		PublishedAt: internal.NewDateTime(t.PublishedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, t.explicitFields)
 	return json.Marshal(explicitMarshaler)

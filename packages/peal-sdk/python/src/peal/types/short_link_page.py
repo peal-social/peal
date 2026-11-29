@@ -11,11 +11,28 @@ from .short_link_period import ShortLinkPeriod
 
 
 class ShortLinkPage(UniversalBaseModel):
-    items: typing.List[ShortLink]
+    """
+    A page of the workspace's short links, with their clicks.
+    """
+
+    items: typing.List[ShortLink] = pydantic.Field()
+    """
+    The page's short links, newest first.
+    """
+
     next_cursor: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="nextCursor"), pydantic.Field(alias="nextCursor")
+        typing.Optional[str],
+        FieldMetadata(alias="nextCursor"),
+        pydantic.Field(alias="nextCursor", description="Pass it as `cursor` for the next page; null on the last one."),
     ] = None
-    period: ShortLinkPeriod
+    """
+    Pass it as `cursor` for the next page; null on the last one.
+    """
+
+    period: ShortLinkPeriod = pydantic.Field()
+    """
+    The days the clicks were counted over.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

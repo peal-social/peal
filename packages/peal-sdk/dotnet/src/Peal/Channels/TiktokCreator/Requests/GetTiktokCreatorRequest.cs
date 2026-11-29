@@ -6,6 +6,9 @@ namespace Peal.Channels;
 [Serializable]
 public record GetTiktokCreatorRequest
 {
+    /// <summary>
+    /// The id of the TikTok channel.
+    /// </summary>
     [JsonIgnore]
     public required string ChannelId { get; set; }
 

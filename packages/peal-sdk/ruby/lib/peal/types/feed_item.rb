@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # An item a feed read, and what became of it. Peal does not keep what an item says.
     class FeedItem < Internal::Types::Model
       field :digest, -> { String }, optional: false, nullable: false
 

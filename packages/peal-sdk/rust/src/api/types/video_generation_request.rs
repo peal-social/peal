@@ -2,13 +2,17 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct VideoGenerationRequest {
+    /// The video's shape, among those the chosen provider makes (the `aspects` of its `video` offer).
     pub aspect: ImageAspect,
+    /// How long the video lasts, in whole seconds, from 1 to 60 and within what the chosen provider takes (the `durations` of its `video` offer). Left out, the provider picks.
     #[serde(rename = "durationSeconds")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_seconds: Option<i64>,
+    /// The id of a ready image of the media library to start the video from, for a provider that takes one (`imageInput` in its `video` offer).
     #[serde(rename = "imageMediaId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image_media_id: Option<String>,
+    /// What the video should show, as plain text, sent to the provider as it is: 1 to 1000 characters (AssistantInputRejected otherwise).
     #[serde(default)]
     pub prompt: String,
 }

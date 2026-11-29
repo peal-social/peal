@@ -2,15 +2,19 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct NewUpload {
+    /// What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.
     #[serde(rename = "altText")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alt_text: Option<String>,
+    /// The file's exact size, in bytes: the signed requests take this size only. Images up to 16 MiB, videos up to 1 GiB, documents and audio up to 100 MiB (MediaTooLarge).
     #[serde(rename = "byteSize")]
     #[serde(default)]
     pub byte_size: i64,
+    /// The file's content type, one of `MediaContentType`'s (UnsupportedMediaType otherwise). The signed requests take this type only.
     #[serde(rename = "contentType")]
     #[serde(default)]
     pub content_type: String,
+    /// What the file is called on the device it comes from, so members find it in the library. Peal keeps its last segment, without any folder, on one line without control characters, and cuts it at 255 characters.
     #[serde(rename = "fileName")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file_name: Option<String>,

@@ -1,13 +1,18 @@
 pub use crate::prelude::*;
 
+/// An application (an OAuth client) the workspace's owner let read and answer its direct messages.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct InboxMessageApplication {
+    /// The application's OAuth client id.
     #[serde(rename = "clientId")]
     #[serde(default)]
     pub client_id: String,
+    /// When the owner allowed it, in UTC (ISO 8601).
     #[serde(rename = "grantedAt")]
     #[serde(default)]
-    pub granted_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub granted_at: DateTime<FixedOffset>,
+    /// The user id of the owner who allowed it. Null once their account is closed.
     #[serde(rename = "grantedBy")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub granted_by: Option<String>,
@@ -23,7 +28,7 @@ impl InboxMessageApplication {
 #[non_exhaustive]
 pub struct InboxMessageApplicationBuilder {
     client_id: Option<String>,
-    granted_at: Option<String>,
+    granted_at: Option<DateTime<FixedOffset>>,
     granted_by: Option<String>,
 }
 
@@ -33,8 +38,8 @@ impl InboxMessageApplicationBuilder {
         self
     }
 
-    pub fn granted_at(mut self, value: impl Into<String>) -> Self {
-        self.granted_at = Some(value.into());
+    pub fn granted_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.granted_at = Some(value);
         self
     }
 

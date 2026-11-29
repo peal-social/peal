@@ -47,26 +47,41 @@ public final class NewFollowUpRule {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel whose posts, published from now on, it acts on. Give it or <code>postId</code>, not both.
+     */
     @JsonProperty("channelId")
     public Optional<String> getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. No comment when left out.
+     */
     @JsonProperty("comment")
     public Optional<String> getComment() {
         return comment;
     }
 
+    /**
+     * @return How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.
+     */
     @JsonProperty("likes")
     public int getLikes() {
         return likes;
     }
 
+    /**
+     * @return The id of the post it acts on, on each of its channels that can carry it. Give it or <code>channelId</code>, not both.
+     */
     @JsonProperty("postId")
     public Optional<String> getPostId() {
         return postId;
     }
 
+    /**
+     * @return Whether it reposts the post. False when left out.
+     */
     @JsonProperty("repost")
     public Optional<Boolean> getRepost() {
         return repost;
@@ -106,6 +121,9 @@ public final class NewFollowUpRule {
     }
 
     public interface LikesStage {
+        /**
+         * <p>How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.</p>
+         */
         _FinalStage likes(int likes);
 
         Builder from(NewFollowUpRule other);
@@ -118,18 +136,30 @@ public final class NewFollowUpRule {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The id of the channel whose posts, published from now on, it acts on. Give it or <code>postId</code>, not both.</p>
+         */
         _FinalStage channelId(Optional<String> channelId);
 
         _FinalStage channelId(String channelId);
 
+        /**
+         * <p>The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. No comment when left out.</p>
+         */
         _FinalStage comment(Optional<String> comment);
 
         _FinalStage comment(String comment);
 
+        /**
+         * <p>The id of the post it acts on, on each of its channels that can carry it. Give it or <code>channelId</code>, not both.</p>
+         */
         _FinalStage postId(Optional<String> postId);
 
         _FinalStage postId(String postId);
 
+        /**
+         * <p>Whether it reposts the post. False when left out.</p>
+         */
         _FinalStage repost(Optional<Boolean> repost);
 
         _FinalStage repost(Boolean repost);
@@ -161,6 +191,10 @@ public final class NewFollowUpRule {
             return this;
         }
 
+        /**
+         * <p>How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("likes")
         public _FinalStage likes(int likes) {
@@ -168,12 +202,19 @@ public final class NewFollowUpRule {
             return this;
         }
 
+        /**
+         * <p>Whether it reposts the post. False when left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage repost(Boolean repost) {
             this.repost = Optional.ofNullable(repost);
             return this;
         }
 
+        /**
+         * <p>Whether it reposts the post. False when left out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "repost", nulls = Nulls.SKIP)
         public _FinalStage repost(Optional<Boolean> repost) {
@@ -181,12 +222,19 @@ public final class NewFollowUpRule {
             return this;
         }
 
+        /**
+         * <p>The id of the post it acts on, on each of its channels that can carry it. Give it or <code>channelId</code>, not both.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage postId(String postId) {
             this.postId = Optional.ofNullable(postId);
             return this;
         }
 
+        /**
+         * <p>The id of the post it acts on, on each of its channels that can carry it. Give it or <code>channelId</code>, not both.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "postId", nulls = Nulls.SKIP)
         public _FinalStage postId(Optional<String> postId) {
@@ -194,12 +242,19 @@ public final class NewFollowUpRule {
             return this;
         }
 
+        /**
+         * <p>The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. No comment when left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage comment(String comment) {
             this.comment = Optional.ofNullable(comment);
             return this;
         }
 
+        /**
+         * <p>The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. No comment when left out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "comment", nulls = Nulls.SKIP)
         public _FinalStage comment(Optional<String> comment) {
@@ -207,12 +262,19 @@ public final class NewFollowUpRule {
             return this;
         }
 
+        /**
+         * <p>The id of the channel whose posts, published from now on, it acts on. Give it or <code>postId</code>, not both.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelId(String channelId) {
             this.channelId = Optional.ofNullable(channelId);
             return this;
         }
 
+        /**
+         * <p>The id of the channel whose posts, published from now on, it acts on. Give it or <code>postId</code>, not both.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelId", nulls = Nulls.SKIP)
         public _FinalStage channelId(Optional<String> channelId) {

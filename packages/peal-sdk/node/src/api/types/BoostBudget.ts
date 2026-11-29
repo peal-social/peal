@@ -4,12 +4,14 @@
  * A boost's budget in the ad account's minor units: `total` for its whole run, or `daily` for each day of it.
  */
 export interface BoostBudget {
-    /** An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it. */
+    /** The budget, in the ad account's currency's minor units: more than 0. */
     amount: number;
+    /** `total` for the whole run, `daily` for each day of it. */
     kind: BoostBudget.Kind;
 }
 
 export namespace BoostBudget {
+    /** `total` for the whole run, `daily` for each day of it. */
     export const Kind = {
             Total: "total",
             Daily: "daily"

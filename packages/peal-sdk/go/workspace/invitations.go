@@ -15,8 +15,10 @@ var (
 )
 
 type NewInvitation struct {
-	Email string         `json:"email" url:"-"`
-	Role  pealsdkgo.Role `json:"role" url:"-"`
+	// The address to invite, 254 characters at most. Peal emails the invitation's link there.
+	Email string `json:"email" url:"-"`
+	// The role the invitee gets on joining. Only owners invite owners.
+	Role pealsdkgo.Role `json:"role" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -71,6 +73,7 @@ var (
 )
 
 type RevokeInvitationsRequest struct {
+	// The invitation's id, as `workspace.invitations.list` answers it.
 	InvitationID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

@@ -4,13 +4,22 @@ import * as Peal from "../../../../index.js";
 
 /**
  * @example
- *     {}
+ *     {
+ *         from: "2026-11-29",
+ *         to: "2026-11-29"
+ *     }
  */
 export interface ListLinksRequest {
+    /** Only the short links of this channel: its id. */
     channelId?: string;
+    /** The `nextCursor` of the page before, for the next page. */
     cursor?: string;
+    /** The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out. */
     from?: Peal.CalendarDay;
+    /** How many links to answer, from 1 to 100. 50 when left out. */
     limit?: string;
+    /** Only the short links of this post: its id. */
     postId?: string;
+    /** The last UTC day to count clicks on, YYYY-MM-DD, included. */
     to?: Peal.CalendarDay;
 }

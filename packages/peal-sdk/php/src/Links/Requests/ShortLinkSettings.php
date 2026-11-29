@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class ShortLinkSettings extends JsonSerializableType
 {
     /**
-     * @var bool $byDefault
+     * @var bool $byDefault Whether new posts ask for short links unless they say not (`shortenLinks`).
      */
     #[JsonProperty('byDefault')]
     public bool $byDefault;

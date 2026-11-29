@@ -31,11 +31,17 @@ public final class PreparedUpload {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The new media, <code>pending</code> until its upload is completed.
+     */
     @JsonProperty("media")
     public Media getMedia() {
         return media;
     }
 
+    /**
+     * @return How to send the file, and until when.
+     */
     @JsonProperty("upload")
     public UploadTarget getUpload() {
         return upload;
@@ -71,12 +77,18 @@ public final class PreparedUpload {
     }
 
     public interface MediaStage {
+        /**
+         * <p>The new media, <code>pending</code> until its upload is completed.</p>
+         */
         UploadStage media(@NotNull Media media);
 
         Builder from(PreparedUpload other);
     }
 
     public interface UploadStage {
+        /**
+         * <p>How to send the file, and until when.</p>
+         */
         _FinalStage upload(@NotNull UploadTarget upload);
     }
 
@@ -105,6 +117,10 @@ public final class PreparedUpload {
             return this;
         }
 
+        /**
+         * <p>The new media, <code>pending</code> until its upload is completed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("media")
         public UploadStage media(@NotNull Media media) {
@@ -112,6 +128,10 @@ public final class PreparedUpload {
             return this;
         }
 
+        /**
+         * <p>How to send the file, and until when.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("upload")
         public _FinalStage upload(@NotNull UploadTarget upload) {

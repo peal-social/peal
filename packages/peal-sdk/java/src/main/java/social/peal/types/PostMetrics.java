@@ -62,6 +62,9 @@ public final class PostMetrics {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Clicks on the post; null where the platform does not tell it, which is not zero.
+     */
     @JsonIgnore
     public Optional<Integer> getClicks() {
         if (clicks == null) {
@@ -70,6 +73,9 @@ public final class PostMetrics {
         return clicks;
     }
 
+    /**
+     * @return How many times the post was shown. Neither Mastodon nor Bluesky tells it; null where the platform does not tell it, which is not zero.
+     */
     @JsonIgnore
     public Optional<Integer> getImpressions() {
         if (impressions == null) {
@@ -78,11 +84,17 @@ public final class PostMetrics {
         return impressions;
     }
 
+    /**
+     * @return Likes: Mastodon's favourites, Pinterest's reactions.
+     */
     @JsonProperty("likes")
     public int getLikes() {
         return likes;
     }
 
+    /**
+     * @return How many posts quote the post. Mastodon counts them from version 4.5; null where the platform does not tell it, which is not zero.
+     */
     @JsonIgnore
     public Optional<Integer> getQuotes() {
         if (quotes == null) {
@@ -91,6 +103,9 @@ public final class PostMetrics {
         return quotes;
     }
 
+    /**
+     * @return How many accounts saw the post; null where the platform does not tell it, which is not zero.
+     */
     @JsonIgnore
     public Optional<Integer> getReach() {
         if (reach == null) {
@@ -99,16 +114,25 @@ public final class PostMetrics {
         return reach;
     }
 
+    /**
+     * @return Replies to the post.
+     */
     @JsonProperty("replies")
     public int getReplies() {
         return replies;
     }
 
+    /**
+     * @return Reposts: Mastodon's boosts, Pinterest's saves.
+     */
     @JsonProperty("reposts")
     public int getReposts() {
         return reposts;
     }
 
+    /**
+     * @return Saves (bookmarks); null where the platform does not tell it, which is not zero.
+     */
     @JsonIgnore
     public Optional<Integer> getSaves() {
         if (saves == null) {
@@ -192,16 +216,25 @@ public final class PostMetrics {
     }
 
     public interface LikesStage {
+        /**
+         * <p>Likes: Mastodon's favourites, Pinterest's reactions.</p>
+         */
         RepliesStage likes(int likes);
 
         Builder from(PostMetrics other);
     }
 
     public interface RepliesStage {
+        /**
+         * <p>Replies to the post.</p>
+         */
         RepostsStage replies(int replies);
     }
 
     public interface RepostsStage {
+        /**
+         * <p>Reposts: Mastodon's boosts, Pinterest's saves.</p>
+         */
         _FinalStage reposts(int reposts);
     }
 
@@ -212,30 +245,45 @@ public final class PostMetrics {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Clicks on the post; null where the platform does not tell it, which is not zero.</p>
+         */
         _FinalStage clicks(Optional<Integer> clicks);
 
         _FinalStage clicks(Integer clicks);
 
         _FinalStage clicks(Nullable<Integer> clicks);
 
+        /**
+         * <p>How many times the post was shown. Neither Mastodon nor Bluesky tells it; null where the platform does not tell it, which is not zero.</p>
+         */
         _FinalStage impressions(Optional<Integer> impressions);
 
         _FinalStage impressions(Integer impressions);
 
         _FinalStage impressions(Nullable<Integer> impressions);
 
+        /**
+         * <p>How many posts quote the post. Mastodon counts them from version 4.5; null where the platform does not tell it, which is not zero.</p>
+         */
         _FinalStage quotes(Optional<Integer> quotes);
 
         _FinalStage quotes(Integer quotes);
 
         _FinalStage quotes(Nullable<Integer> quotes);
 
+        /**
+         * <p>How many accounts saw the post; null where the platform does not tell it, which is not zero.</p>
+         */
         _FinalStage reach(Optional<Integer> reach);
 
         _FinalStage reach(Integer reach);
 
         _FinalStage reach(Nullable<Integer> reach);
 
+        /**
+         * <p>Saves (bookmarks); null where the platform does not tell it, which is not zero.</p>
+         */
         _FinalStage saves(Optional<Integer> saves);
 
         _FinalStage saves(Integer saves);
@@ -278,6 +326,10 @@ public final class PostMetrics {
             return this;
         }
 
+        /**
+         * <p>Likes: Mastodon's favourites, Pinterest's reactions.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("likes")
         public RepliesStage likes(int likes) {
@@ -285,6 +337,10 @@ public final class PostMetrics {
             return this;
         }
 
+        /**
+         * <p>Replies to the post.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("replies")
         public RepostsStage replies(int replies) {
@@ -292,6 +348,10 @@ public final class PostMetrics {
             return this;
         }
 
+        /**
+         * <p>Reposts: Mastodon's boosts, Pinterest's saves.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reposts")
         public _FinalStage reposts(int reposts) {
@@ -299,6 +359,10 @@ public final class PostMetrics {
             return this;
         }
 
+        /**
+         * <p>Saves (bookmarks); null where the platform does not tell it, which is not zero.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage saves(Nullable<Integer> saves) {
             if (saves.isNull()) {
@@ -311,12 +375,19 @@ public final class PostMetrics {
             return this;
         }
 
+        /**
+         * <p>Saves (bookmarks); null where the platform does not tell it, which is not zero.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage saves(Integer saves) {
             this.saves = Optional.ofNullable(saves);
             return this;
         }
 
+        /**
+         * <p>Saves (bookmarks); null where the platform does not tell it, which is not zero.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "saves", nulls = Nulls.SKIP)
         public _FinalStage saves(Optional<Integer> saves) {
@@ -324,6 +395,10 @@ public final class PostMetrics {
             return this;
         }
 
+        /**
+         * <p>How many accounts saw the post; null where the platform does not tell it, which is not zero.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reach(Nullable<Integer> reach) {
             if (reach.isNull()) {
@@ -336,12 +411,19 @@ public final class PostMetrics {
             return this;
         }
 
+        /**
+         * <p>How many accounts saw the post; null where the platform does not tell it, which is not zero.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reach(Integer reach) {
             this.reach = Optional.ofNullable(reach);
             return this;
         }
 
+        /**
+         * <p>How many accounts saw the post; null where the platform does not tell it, which is not zero.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "reach", nulls = Nulls.SKIP)
         public _FinalStage reach(Optional<Integer> reach) {
@@ -349,6 +431,10 @@ public final class PostMetrics {
             return this;
         }
 
+        /**
+         * <p>How many posts quote the post. Mastodon counts them from version 4.5; null where the platform does not tell it, which is not zero.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage quotes(Nullable<Integer> quotes) {
             if (quotes.isNull()) {
@@ -361,12 +447,19 @@ public final class PostMetrics {
             return this;
         }
 
+        /**
+         * <p>How many posts quote the post. Mastodon counts them from version 4.5; null where the platform does not tell it, which is not zero.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage quotes(Integer quotes) {
             this.quotes = Optional.ofNullable(quotes);
             return this;
         }
 
+        /**
+         * <p>How many posts quote the post. Mastodon counts them from version 4.5; null where the platform does not tell it, which is not zero.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "quotes", nulls = Nulls.SKIP)
         public _FinalStage quotes(Optional<Integer> quotes) {
@@ -374,6 +467,10 @@ public final class PostMetrics {
             return this;
         }
 
+        /**
+         * <p>How many times the post was shown. Neither Mastodon nor Bluesky tells it; null where the platform does not tell it, which is not zero.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage impressions(Nullable<Integer> impressions) {
             if (impressions.isNull()) {
@@ -386,12 +483,19 @@ public final class PostMetrics {
             return this;
         }
 
+        /**
+         * <p>How many times the post was shown. Neither Mastodon nor Bluesky tells it; null where the platform does not tell it, which is not zero.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage impressions(Integer impressions) {
             this.impressions = Optional.ofNullable(impressions);
             return this;
         }
 
+        /**
+         * <p>How many times the post was shown. Neither Mastodon nor Bluesky tells it; null where the platform does not tell it, which is not zero.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "impressions", nulls = Nulls.SKIP)
         public _FinalStage impressions(Optional<Integer> impressions) {
@@ -399,6 +503,10 @@ public final class PostMetrics {
             return this;
         }
 
+        /**
+         * <p>Clicks on the post; null where the platform does not tell it, which is not zero.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage clicks(Nullable<Integer> clicks) {
             if (clicks.isNull()) {
@@ -411,12 +519,19 @@ public final class PostMetrics {
             return this;
         }
 
+        /**
+         * <p>Clicks on the post; null where the platform does not tell it, which is not zero.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage clicks(Integer clicks) {
             this.clicks = Optional.ofNullable(clicks);
             return this;
         }
 
+        /**
+         * <p>Clicks on the post; null where the platform does not tell it, which is not zero.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "clicks", nulls = Nulls.SKIP)
         public _FinalStage clicks(Optional<Integer> clicks) {

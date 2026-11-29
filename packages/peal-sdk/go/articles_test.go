@@ -7,6 +7,7 @@ import (
 	assert "github.com/stretchr/testify/assert"
 	require "github.com/stretchr/testify/require"
 	testing "testing"
+	time "time"
 )
 
 func TestSettersNewArticle(t *testing.T) {
@@ -712,7 +713,7 @@ func TestSettersArticle(t *testing.T) {
 
 	t.Run("SetCreatedAt", func(t *testing.T) {
 		obj := &Article{}
-		var fernTestValueCreatedAt string
+		var fernTestValueCreatedAt time.Time
 		obj.SetCreatedAt(fernTestValueCreatedAt)
 		assert.Equal(t, fernTestValueCreatedAt, obj.CreatedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -768,7 +769,7 @@ func TestSettersArticle(t *testing.T) {
 
 	t.Run("SetUpdatedAt", func(t *testing.T) {
 		obj := &Article{}
-		var fernTestValueUpdatedAt string
+		var fernTestValueUpdatedAt time.Time
 		obj.SetUpdatedAt(fernTestValueUpdatedAt)
 		assert.Equal(t, fernTestValueUpdatedAt, obj.UpdatedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -936,7 +937,7 @@ func TestGettersArticle(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &Article{}
-		var expected string
+		var expected time.Time
 		obj.CreatedAt = expected
 
 		// Act & Assert
@@ -1127,7 +1128,7 @@ func TestGettersArticle(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &Article{}
-		var expected string
+		var expected time.Time
 		obj.UpdatedAt = expected
 
 		// Act & Assert
@@ -1308,7 +1309,7 @@ func TestSettersMarkExplicitArticle(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &Article{}
-		var fernTestValueCreatedAt string
+		var fernTestValueCreatedAt time.Time
 
 		// Act
 		obj.SetCreatedAt(fernTestValueCreatedAt)
@@ -1525,7 +1526,7 @@ func TestSettersMarkExplicitArticle(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &Article{}
-		var fernTestValueUpdatedAt string
+		var fernTestValueUpdatedAt time.Time
 
 		// Act
 		obj.SetUpdatedAt(fernTestValueUpdatedAt)
@@ -2580,7 +2581,7 @@ func TestGettersArticleState(t *testing.T) {
 func TestSettersArticleStateFailed(t *testing.T) {
 	t.Run("SetScheduledAt", func(t *testing.T) {
 		obj := &ArticleStateFailed{}
-		var fernTestValueScheduledAt string
+		var fernTestValueScheduledAt time.Time
 		obj.SetScheduledAt(fernTestValueScheduledAt)
 		assert.Equal(t, fernTestValueScheduledAt, obj.ScheduledAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -2604,7 +2605,7 @@ func TestSettersArticleStateFailed(t *testing.T) {
 
 	t.Run("SetFailedAt", func(t *testing.T) {
 		obj := &ArticleStateFailed{}
-		var fernTestValueFailedAt string
+		var fernTestValueFailedAt time.Time
 		obj.SetFailedAt(fernTestValueFailedAt)
 		assert.Equal(t, fernTestValueFailedAt, obj.FailedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -2625,7 +2626,7 @@ func TestGettersArticleStateFailed(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStateFailed{}
-		var expected string
+		var expected time.Time
 		obj.ScheduledAt = expected
 
 		// Act & Assert
@@ -2704,7 +2705,7 @@ func TestGettersArticleStateFailed(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStateFailed{}
-		var expected string
+		var expected time.Time
 		obj.FailedAt = expected
 
 		// Act & Assert
@@ -2753,7 +2754,7 @@ func TestSettersMarkExplicitArticleStateFailed(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStateFailed{}
-		var fernTestValueScheduledAt string
+		var fernTestValueScheduledAt time.Time
 
 		// Act
 		obj.SetScheduledAt(fernTestValueScheduledAt)
@@ -2846,7 +2847,7 @@ func TestSettersMarkExplicitArticleStateFailed(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStateFailed{}
-		var fernTestValueFailedAt string
+		var fernTestValueFailedAt time.Time
 
 		// Act
 		obj.SetFailedAt(fernTestValueFailedAt)
@@ -2909,7 +2910,7 @@ func TestSettersMarkExplicitArticleStateFailed(t *testing.T) {
 func TestSettersArticleStatePublished(t *testing.T) {
 	t.Run("SetScheduledAt", func(t *testing.T) {
 		obj := &ArticleStatePublished{}
-		var fernTestValueScheduledAt string
+		var fernTestValueScheduledAt time.Time
 		obj.SetScheduledAt(fernTestValueScheduledAt)
 		assert.Equal(t, fernTestValueScheduledAt, obj.ScheduledAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -2925,7 +2926,7 @@ func TestSettersArticleStatePublished(t *testing.T) {
 
 	t.Run("SetEditedAt", func(t *testing.T) {
 		obj := &ArticleStatePublished{}
-		var fernTestValueEditedAt *string
+		var fernTestValueEditedAt *time.Time
 		obj.SetEditedAt(fernTestValueEditedAt)
 		assert.Equal(t, fernTestValueEditedAt, obj.EditedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -2949,7 +2950,7 @@ func TestSettersArticleStatePublished(t *testing.T) {
 
 	t.Run("SetPublishedAt", func(t *testing.T) {
 		obj := &ArticleStatePublished{}
-		var fernTestValuePublishedAt string
+		var fernTestValuePublishedAt time.Time
 		obj.SetPublishedAt(fernTestValuePublishedAt)
 		assert.Equal(t, fernTestValuePublishedAt, obj.PublishedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -2957,7 +2958,7 @@ func TestSettersArticleStatePublished(t *testing.T) {
 
 	t.Run("SetRemovedAt", func(t *testing.T) {
 		obj := &ArticleStatePublished{}
-		var fernTestValueRemovedAt *string
+		var fernTestValueRemovedAt *time.Time
 		obj.SetRemovedAt(fernTestValueRemovedAt)
 		assert.Equal(t, fernTestValueRemovedAt, obj.RemovedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -2970,7 +2971,7 @@ func TestGettersArticleStatePublished(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStatePublished{}
-		var expected string
+		var expected time.Time
 		obj.ScheduledAt = expected
 
 		// Act & Assert
@@ -3016,7 +3017,7 @@ func TestGettersArticleStatePublished(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStatePublished{}
-		var expected *string
+		var expected *time.Time
 		obj.EditedAt = expected
 
 		// Act & Assert
@@ -3105,7 +3106,7 @@ func TestGettersArticleStatePublished(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStatePublished{}
-		var expected string
+		var expected time.Time
 		obj.PublishedAt = expected
 
 		// Act & Assert
@@ -3128,7 +3129,7 @@ func TestGettersArticleStatePublished(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStatePublished{}
-		var expected *string
+		var expected *time.Time
 		obj.RemovedAt = expected
 
 		// Act & Assert
@@ -3164,7 +3165,7 @@ func TestSettersMarkExplicitArticleStatePublished(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStatePublished{}
-		var fernTestValueScheduledAt string
+		var fernTestValueScheduledAt time.Time
 
 		// Act
 		obj.SetScheduledAt(fernTestValueScheduledAt)
@@ -3226,7 +3227,7 @@ func TestSettersMarkExplicitArticleStatePublished(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStatePublished{}
-		var fernTestValueEditedAt *string
+		var fernTestValueEditedAt *time.Time
 
 		// Act
 		obj.SetEditedAt(fernTestValueEditedAt)
@@ -3319,7 +3320,7 @@ func TestSettersMarkExplicitArticleStatePublished(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStatePublished{}
-		var fernTestValuePublishedAt string
+		var fernTestValuePublishedAt time.Time
 
 		// Act
 		obj.SetPublishedAt(fernTestValuePublishedAt)
@@ -3350,7 +3351,7 @@ func TestSettersMarkExplicitArticleStatePublished(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStatePublished{}
-		var fernTestValueRemovedAt *string
+		var fernTestValueRemovedAt *time.Time
 
 		// Act
 		obj.SetRemovedAt(fernTestValueRemovedAt)
@@ -3382,7 +3383,7 @@ func TestSettersMarkExplicitArticleStatePublished(t *testing.T) {
 func TestSettersArticleStatePublishing(t *testing.T) {
 	t.Run("SetScheduledAt", func(t *testing.T) {
 		obj := &ArticleStatePublishing{}
-		var fernTestValueScheduledAt string
+		var fernTestValueScheduledAt time.Time
 		obj.SetScheduledAt(fernTestValueScheduledAt)
 		assert.Equal(t, fernTestValueScheduledAt, obj.ScheduledAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -3398,7 +3399,7 @@ func TestSettersArticleStatePublishing(t *testing.T) {
 
 	t.Run("SetSince", func(t *testing.T) {
 		obj := &ArticleStatePublishing{}
-		var fernTestValueSince string
+		var fernTestValueSince time.Time
 		obj.SetSince(fernTestValueSince)
 		assert.Equal(t, fernTestValueSince, obj.Since)
 		assert.NotNil(t, obj.explicitFields)
@@ -3411,7 +3412,7 @@ func TestGettersArticleStatePublishing(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStatePublishing{}
-		var expected string
+		var expected time.Time
 		obj.ScheduledAt = expected
 
 		// Act & Assert
@@ -3457,7 +3458,7 @@ func TestGettersArticleStatePublishing(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStatePublishing{}
-		var expected string
+		var expected time.Time
 		obj.Since = expected
 
 		// Act & Assert
@@ -3483,7 +3484,7 @@ func TestSettersMarkExplicitArticleStatePublishing(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStatePublishing{}
-		var fernTestValueScheduledAt string
+		var fernTestValueScheduledAt time.Time
 
 		// Act
 		obj.SetScheduledAt(fernTestValueScheduledAt)
@@ -3545,7 +3546,7 @@ func TestSettersMarkExplicitArticleStatePublishing(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStatePublishing{}
-		var fernTestValueSince string
+		var fernTestValueSince time.Time
 
 		// Act
 		obj.SetSince(fernTestValueSince)
@@ -3577,7 +3578,7 @@ func TestSettersMarkExplicitArticleStatePublishing(t *testing.T) {
 func TestSettersArticleStateScheduled(t *testing.T) {
 	t.Run("SetScheduledAt", func(t *testing.T) {
 		obj := &ArticleStateScheduled{}
-		var fernTestValueScheduledAt string
+		var fernTestValueScheduledAt time.Time
 		obj.SetScheduledAt(fernTestValueScheduledAt)
 		assert.Equal(t, fernTestValueScheduledAt, obj.ScheduledAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -3598,7 +3599,7 @@ func TestGettersArticleStateScheduled(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStateScheduled{}
-		var expected string
+		var expected time.Time
 		obj.ScheduledAt = expected
 
 		// Act & Assert
@@ -3647,7 +3648,7 @@ func TestSettersMarkExplicitArticleStateScheduled(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStateScheduled{}
-		var fernTestValueScheduledAt string
+		var fernTestValueScheduledAt time.Time
 
 		// Act
 		obj.SetScheduledAt(fernTestValueScheduledAt)
@@ -3710,7 +3711,7 @@ func TestSettersMarkExplicitArticleStateScheduled(t *testing.T) {
 func TestSettersArticleStateUnconfirmed(t *testing.T) {
 	t.Run("SetScheduledAt", func(t *testing.T) {
 		obj := &ArticleStateUnconfirmed{}
-		var fernTestValueScheduledAt string
+		var fernTestValueScheduledAt time.Time
 		obj.SetScheduledAt(fernTestValueScheduledAt)
 		assert.Equal(t, fernTestValueScheduledAt, obj.ScheduledAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -3726,7 +3727,7 @@ func TestSettersArticleStateUnconfirmed(t *testing.T) {
 
 	t.Run("SetAttemptedAt", func(t *testing.T) {
 		obj := &ArticleStateUnconfirmed{}
-		var fernTestValueAttemptedAt string
+		var fernTestValueAttemptedAt time.Time
 		obj.SetAttemptedAt(fernTestValueAttemptedAt)
 		assert.Equal(t, fernTestValueAttemptedAt, obj.AttemptedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -3747,7 +3748,7 @@ func TestGettersArticleStateUnconfirmed(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStateUnconfirmed{}
-		var expected string
+		var expected time.Time
 		obj.ScheduledAt = expected
 
 		// Act & Assert
@@ -3793,7 +3794,7 @@ func TestGettersArticleStateUnconfirmed(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStateUnconfirmed{}
-		var expected string
+		var expected time.Time
 		obj.AttemptedAt = expected
 
 		// Act & Assert
@@ -3842,7 +3843,7 @@ func TestSettersMarkExplicitArticleStateUnconfirmed(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStateUnconfirmed{}
-		var fernTestValueScheduledAt string
+		var fernTestValueScheduledAt time.Time
 
 		// Act
 		obj.SetScheduledAt(fernTestValueScheduledAt)
@@ -3904,7 +3905,7 @@ func TestSettersMarkExplicitArticleStateUnconfirmed(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleStateUnconfirmed{}
-		var fernTestValueAttemptedAt string
+		var fernTestValueAttemptedAt time.Time
 
 		// Act
 		obj.SetAttemptedAt(fernTestValueAttemptedAt)
@@ -3967,7 +3968,7 @@ func TestSettersMarkExplicitArticleStateUnconfirmed(t *testing.T) {
 func TestSettersArticleTime(t *testing.T) {
 	t.Run("SetAt", func(t *testing.T) {
 		obj := &ArticleTime{}
-		var fernTestValueAt *string
+		var fernTestValueAt *time.Time
 		obj.SetAt(fernTestValueAt)
 		assert.Equal(t, fernTestValueAt, obj.At)
 		assert.NotNil(t, obj.explicitFields)
@@ -3988,7 +3989,7 @@ func TestGettersArticleTime(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleTime{}
-		var expected *string
+		var expected *time.Time
 		obj.At = expected
 
 		// Act & Assert
@@ -4047,7 +4048,7 @@ func TestSettersMarkExplicitArticleTime(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ArticleTime{}
-		var fernTestValueAt *string
+		var fernTestValueAt *time.Time
 
 		// Act
 		obj.SetAt(fernTestValueAt)

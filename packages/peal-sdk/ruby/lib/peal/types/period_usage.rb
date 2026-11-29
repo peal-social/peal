@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A count that starts again from zero at `resetsAt`.
     class PeriodUsage < Internal::Types::Model
       field :resets_at, -> { String }, optional: false, nullable: false, api_name: "resetsAt"
 

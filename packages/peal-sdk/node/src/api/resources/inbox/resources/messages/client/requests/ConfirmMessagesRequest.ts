@@ -8,6 +8,8 @@
  *     }
  */
 export interface ConfirmMessagesRequest {
+    /** The id of the message sent from Peal, as a conversation's `sent` lists it. */
     messageId: string;
+    /** `true` when the message is on the platform; `false` when it never went out. */
     sent: boolean;
 }

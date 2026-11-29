@@ -39,16 +39,25 @@ public final class MeterTerms {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The units included with a payment method.
+     */
     @JsonProperty("allowance")
     public int getAllowance() {
         return allowance;
     }
 
+    /**
+     * @return The units included without a payment method: past them, the meter pauses.
+     */
     @JsonProperty("allowanceWithout")
     public int getAllowanceWithout() {
         return allowanceWithout;
     }
 
+    /**
+     * @return What may be spent past the allowance unless the account changes it, in cents. Null where there is no ceiling.
+     */
     @JsonIgnore
     public Optional<Integer> getCeiling() {
         if (ceiling == null) {
@@ -95,12 +104,18 @@ public final class MeterTerms {
     }
 
     public interface AllowanceStage {
+        /**
+         * <p>The units included with a payment method.</p>
+         */
         AllowanceWithoutStage allowance(int allowance);
 
         Builder from(MeterTerms other);
     }
 
     public interface AllowanceWithoutStage {
+        /**
+         * <p>The units included without a payment method: past them, the meter pauses.</p>
+         */
         _FinalStage allowanceWithout(int allowanceWithout);
     }
 
@@ -111,6 +126,9 @@ public final class MeterTerms {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>What may be spent past the allowance unless the account changes it, in cents. Null where there is no ceiling.</p>
+         */
         _FinalStage ceiling(Optional<Integer> ceiling);
 
         _FinalStage ceiling(Integer ceiling);
@@ -138,6 +156,10 @@ public final class MeterTerms {
             return this;
         }
 
+        /**
+         * <p>The units included with a payment method.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("allowance")
         public AllowanceWithoutStage allowance(int allowance) {
@@ -145,6 +167,10 @@ public final class MeterTerms {
             return this;
         }
 
+        /**
+         * <p>The units included without a payment method: past them, the meter pauses.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("allowanceWithout")
         public _FinalStage allowanceWithout(int allowanceWithout) {
@@ -152,6 +178,10 @@ public final class MeterTerms {
             return this;
         }
 
+        /**
+         * <p>What may be spent past the allowance unless the account changes it, in cents. Null where there is no ceiling.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage ceiling(Nullable<Integer> ceiling) {
             if (ceiling.isNull()) {
@@ -164,12 +194,19 @@ public final class MeterTerms {
             return this;
         }
 
+        /**
+         * <p>What may be spent past the allowance unless the account changes it, in cents. Null where there is no ceiling.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage ceiling(Integer ceiling) {
             this.ceiling = Optional.ofNullable(ceiling);
             return this;
         }
 
+        /**
+         * <p>What may be spent past the allowance unless the account changes it, in cents. Null where there is no ceiling.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "ceiling", nulls = Nulls.SKIP)
         public _FinalStage ceiling(Optional<Integer> ceiling) {

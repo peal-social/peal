@@ -11,6 +11,9 @@ public record SuggestionHashtags : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The hashtags to add to the post, each with its #.
+    /// </summary>
     [JsonPropertyName("hashtags")]
     public IEnumerable<string> Hashtags { get; set; } = new List<string>();
 

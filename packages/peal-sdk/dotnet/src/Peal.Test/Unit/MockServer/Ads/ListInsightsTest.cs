@@ -23,7 +23,7 @@ public class ListInsightsTest : BaseMockServerTest
                   "reach": true,
                   "results": true
                 },
-                "connectedAt": "connectedAt",
+                "connectedAt": "2024-01-15T09:30:00.000Z",
                 "connectionId": "connectionId",
                 "currency": "currency",
                 "externalId": "externalId",
@@ -32,19 +32,19 @@ public class ListInsightsTest : BaseMockServerTest
                 "monthlyCeiling": 1000000,
                 "name": "name",
                 "network": "meta",
-                "newAdsUntrackedUntil": "newAdsUntrackedUntil",
+                "newAdsUntrackedUntil": "2024-01-15T09:30:00.000Z",
                 "reachedThrough": "reachedThrough",
                 "spendCap": 1000000,
                 "spendingEnabled": true,
                 "status": "active",
-                "syncedAt": "syncedAt",
+                "syncedAt": "2024-01-15T09:30:00.000Z",
                 "timeZone": "timeZone",
-                "unreachableSince": "unreachableSince"
+                "unreachableSince": "2024-01-15T09:30:00.000Z"
               },
-              "from": "from",
+              "from": "2023-01-15",
               "rows": [
                 {
-                  "day": "day",
+                  "day": "2023-01-15",
                   "totals": {
                     "clicks": 1000000,
                     "impressions": 1000000,
@@ -54,7 +54,7 @@ public class ListInsightsTest : BaseMockServerTest
                   }
                 },
                 {
-                  "day": "day",
+                  "day": "2023-01-15",
                   "totals": {
                     "clicks": 1000000,
                     "impressions": 1000000,
@@ -64,7 +64,7 @@ public class ListInsightsTest : BaseMockServerTest
                   }
                 }
               ],
-              "to": "to"
+              "to": "2023-01-15"
             }
             """;
 
@@ -95,44 +95,52 @@ public class ListInsightsTest : BaseMockServerTest
             {
               "account": {
                 "access": "working",
-                "amountSpent": 1000000,
+                "amountSpent": 84210,
                 "capabilities": {
                   "ads": true,
                   "boosts": true,
                   "reach": true,
                   "results": true
                 },
-                "connectedAt": "connectedAt",
-                "connectionId": "connectionId",
-                "currency": "currency",
-                "externalId": "externalId",
-                "id": "id",
-                "minorUnitDigits": 1.1,
-                "monthlyCeiling": 1000000,
-                "name": "name",
+                "connectedAt": "2026-11-04T10:12:00.000Z",
+                "connectionId": "019a4b10-2e3f-7c41-9a5b-6c7d8e9f0a12",
+                "currency": "EUR",
+                "externalId": "act_4815162342",
+                "id": "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
+                "minorUnitDigits": 2,
+                "monthlyCeiling": 50000,
+                "name": "Harbour Coffee ads",
                 "network": "meta",
-                "newAdsUntrackedUntil": "newAdsUntrackedUntil",
-                "reachedThrough": "reachedThrough",
-                "spendCap": 1000000,
+                "spendCap": 500000,
                 "spendingEnabled": true,
                 "status": "active",
-                "syncedAt": "syncedAt",
-                "timeZone": "timeZone",
-                "unreachableSince": "unreachableSince"
+                "syncedAt": "2026-11-29T08:43:00.000Z",
+                "timeZone": "Europe/Paris"
               },
-              "from": "from",
+              "from": "2026-11-28",
               "rows": [
                 {
-                  "day": "day",
+                  "day": "2026-11-28",
                   "totals": {
-                    "clicks": 1000000,
-                    "impressions": 1000000,
-                    "reach": 1000000,
-                    "spend": 1000000
+                    "clicks": 51,
+                    "impressions": 2310,
+                    "reach": 1640,
+                    "results": 83,
+                    "spend": 590
+                  }
+                },
+                {
+                  "day": "2026-11-29",
+                  "totals": {
+                    "clicks": 47,
+                    "impressions": 2105,
+                    "reach": 1512,
+                    "results": 76,
+                    "spend": 545
                   }
                 }
               ],
-              "to": "to"
+              "to": "2026-11-29"
             }
             """;
 
@@ -141,6 +149,8 @@ public class ListInsightsTest : BaseMockServerTest
                 WireMock
                     .RequestBuilders.Request.Create()
                     .WithPath("/api/v1/ads/accounts/accountId/insights")
+                    .WithParam("from", "2026-11-29")
+                    .WithParam("to", "2026-11-29")
                     .UsingGet()
             )
             .RespondWith(
@@ -151,7 +161,12 @@ public class ListInsightsTest : BaseMockServerTest
             );
 
         var response = await Client.Ads.ListInsightsAsync(
-            new ListInsightsAdsRequest { AccountId = "accountId" }
+            new ListInsightsAdsRequest
+            {
+                AccountId = "accountId",
+                From = new DateOnly(2026, 11, 29),
+                To = new DateOnly(2026, 11, 29),
+            }
         );
         JsonAssert.AreEqual(response, mockResponse);
     }

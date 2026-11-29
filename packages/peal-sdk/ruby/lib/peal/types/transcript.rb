@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What was said in a file of the media library, as the provider wrote it.
     class Transcript < Internal::Types::Model
       field :description_saved, -> { Internal::Types::Boolean }, optional: false, nullable: false, api_name: "descriptionSaved"
 

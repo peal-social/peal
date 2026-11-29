@@ -79,8 +79,11 @@ func (c *Client) List(
 // Example:
 //
 //	request := &peal.NewUpload{
-//	    ByteSize: int64(1000000),
-//	    ContentType: "contentType",
+//	    ByteSize: int64(24117248),
+//	    ContentType: "video/mp4",
+//	    FileName: peal.String(
+//	        "opening-day.mp4",
+//	    ),
 //	}
 //	_, err := client.Media.Create(
 //	    context.TODO(),
@@ -107,7 +110,10 @@ func (c *Client) Create(
 // Example:
 //
 //	request := &peal.MediaImport{
-//	    URL: "url",
+//	    AltText: peal.String(
+//	        "The shop front of Harbour Coffee at dawn.",
+//	    ),
+//	    URL: "https://files.example.com/photos/shop-front.jpg",
 //	}
 //	_, err := client.Media.ImportFromURL(
 //	    context.TODO(),
@@ -189,6 +195,9 @@ func (c *Client) Delete(
 //
 //	request := &peal.MediaDescription{
 //	    MediaID: "mediaId",
+//	    AltText: peal.String(
+//	        "A barista pouring milk into a flat white on a wooden counter.",
+//	    ),
 //	}
 //	_, err := client.Media.Describe(
 //	    context.TODO(),
@@ -237,7 +246,7 @@ func (c *Client) Complete(
 	return response.Body, nil
 }
 
-// Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+// Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
 //
 // Example:
 //

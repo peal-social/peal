@@ -3,9 +3,10 @@
 /**
  * @example
  *     {
- *         name: "name"
+ *         name: "Brightloop"
  *     }
  */
 export interface OpenPartner {
+    /** The partner's name, which its customers read on the hosted pages: from 1 to 80 characters. */
     name: string;
 }

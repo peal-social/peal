@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace keeps `allowed` recycling rules active or paused, the most it may: stop one before starting another.
+    # Nothing was started.
     class TooManyRecyclingRulesEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

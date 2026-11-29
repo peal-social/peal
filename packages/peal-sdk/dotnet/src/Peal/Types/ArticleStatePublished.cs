@@ -11,26 +11,47 @@ public record ArticleStatePublished : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// When Peal sends the article, in UTC (ISO 8601).
+    /// </summary>
     [JsonPropertyName("scheduledAt")]
-    public required string ScheduledAt { get; set; }
+    public required DateTime ScheduledAt { get; set; }
 
+    /// <summary>
+    /// The IANA time zone the article is scheduled in.
+    /// </summary>
     [JsonPropertyName("timeZone")]
     public required string TimeZone { get; set; }
 
+    /// <summary>
+    /// When Peal last sent it to the site again, in UTC (ISO 8601), or null.
+    /// </summary>
     [JsonPropertyName("editedAt")]
-    public string? EditedAt { get; set; }
+    public DateTime? EditedAt { get; set; }
 
+    /// <summary>
+    /// The post's address on the site, or null when the site gave none.
+    /// </summary>
     [JsonPropertyName("permalink")]
     public string? Permalink { get; set; }
 
+    /// <summary>
+    /// The post's id on the site.
+    /// </summary>
     [JsonPropertyName("platformPostId")]
     public required string PlatformPostId { get; set; }
 
+    /// <summary>
+    /// When it was published, in UTC (ISO 8601).
+    /// </summary>
     [JsonPropertyName("publishedAt")]
-    public required string PublishedAt { get; set; }
+    public required DateTime PublishedAt { get; set; }
 
+    /// <summary>
+    /// When Peal moved it to the site's trash, in UTC (ISO 8601), or null.
+    /// </summary>
     [JsonPropertyName("removedAt")]
-    public string? RemovedAt { get; set; }
+    public DateTime? RemovedAt { get; set; }
 
     [JsonIgnore]
     public ReadOnlyAdditionalProperties AdditionalProperties { get; private set; } = new();

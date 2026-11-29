@@ -57,11 +57,13 @@ class TranscriptionsClient
      * ```php
      * $client->media->transcriptions->create(
      *     'mediaId',
-     *     new TranscriptionRequest([]),
+     *     new TranscriptionRequest([
+     *         'saveAsDescription' => true,
+     *     ]),
      * );
      * ```
      *
-     * @param string $mediaId
+     * @param string $mediaId The id of the audio or video file to transcribe, as `media.list` answers it.
      * @param TranscriptionRequest $request
      * @param ?array{
      *   baseUrl?: string,

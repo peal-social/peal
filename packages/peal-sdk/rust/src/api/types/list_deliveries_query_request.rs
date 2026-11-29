@@ -3,13 +3,17 @@ pub use crate::prelude::*;
 /// Query parameters for listDeliveries
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ListDeliveriesQueryRequest {
+    /// The `nextCursor` of the page before, for the next page. The first page when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
+    /// How many deliveries to answer, from 1 to 100. 30 when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<String>,
+    /// Only the deliveries of this event type.
     #[serde(rename = "eventType")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_type: Option<WebhookEventType>,
+    /// Only the deliveries in this status.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<WebhookDeliveryStatus>,
 }

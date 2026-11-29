@@ -28,6 +28,9 @@ public final class MediaStatusUploaded {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Why the file is not ready yet.
+     */
     @JsonProperty("probe")
     public ProbeState getProbe() {
         return probe;
@@ -63,6 +66,9 @@ public final class MediaStatusUploaded {
     }
 
     public interface ProbeStage {
+        /**
+         * <p>Why the file is not ready yet.</p>
+         */
         _FinalStage probe(@NotNull ProbeState probe);
 
         Builder from(MediaStatusUploaded other);
@@ -90,6 +96,10 @@ public final class MediaStatusUploaded {
             return this;
         }
 
+        /**
+         * <p>Why the file is not ready yet.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("probe")
         public _FinalStage probe(@NotNull ProbeState probe) {

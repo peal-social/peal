@@ -7,5 +7,6 @@
  *     }
  */
 export interface GetPrivateReplyMessagesRequest {
+    /** The id of the private reply. */
     privateReplyId: string;
 }

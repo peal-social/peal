@@ -10,6 +10,7 @@ import (
 	os "os"
 	testing "testing"
 
+	peal "github.com/peal-social/peal/packages/peal-sdk/go"
 	client "github.com/peal-social/peal/packages/peal-sdk/go/client"
 	media "github.com/peal-social/peal/packages/peal-sdk/go/media"
 	option "github.com/peal-social/peal/packages/peal-sdk/go/option"
@@ -89,7 +90,10 @@ func TestMediaVoiceoversCreateWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &media.VoiceoverRequest{
-		Text: "text",
+		Text: "Our winter menu is here: three new drinks, all week long.",
+		Voice: peal.String(
+			"example-voice",
+		),
 	}
 	_, invocationErr := client.Media.Voiceovers.Create(
 		context.TODO(),

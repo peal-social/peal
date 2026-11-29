@@ -41,26 +41,41 @@ public final class EngagementDay {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The day, on the range's calendar.
+     */
     @JsonProperty("date")
     public String getDate() {
         return date;
     }
 
+    /**
+     * @return The likes the range's posts gained that day; negative when more were taken back.
+     */
     @JsonProperty("likes")
     public int getLikes() {
         return likes;
     }
 
+    /**
+     * @return The quotes the range's posts gained that day; negative when more were taken back.
+     */
     @JsonProperty("quotes")
     public int getQuotes() {
         return quotes;
     }
 
+    /**
+     * @return The replies the range's posts gained that day; negative when more were taken back.
+     */
     @JsonProperty("replies")
     public int getReplies() {
         return replies;
     }
 
+    /**
+     * @return The reposts the range's posts gained that day; negative when more were taken back.
+     */
     @JsonProperty("reposts")
     public int getReposts() {
         return reposts;
@@ -100,24 +115,39 @@ public final class EngagementDay {
     }
 
     public interface DateStage {
+        /**
+         * <p>The day, on the range's calendar.</p>
+         */
         LikesStage date(@NotNull String date);
 
         Builder from(EngagementDay other);
     }
 
     public interface LikesStage {
+        /**
+         * <p>The likes the range's posts gained that day; negative when more were taken back.</p>
+         */
         QuotesStage likes(int likes);
     }
 
     public interface QuotesStage {
+        /**
+         * <p>The quotes the range's posts gained that day; negative when more were taken back.</p>
+         */
         RepliesStage quotes(int quotes);
     }
 
     public interface RepliesStage {
+        /**
+         * <p>The replies the range's posts gained that day; negative when more were taken back.</p>
+         */
         RepostsStage replies(int replies);
     }
 
     public interface RepostsStage {
+        /**
+         * <p>The reposts the range's posts gained that day; negative when more were taken back.</p>
+         */
         _FinalStage reposts(int reposts);
     }
 
@@ -156,6 +186,10 @@ public final class EngagementDay {
             return this;
         }
 
+        /**
+         * <p>The day, on the range's calendar.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("date")
         public LikesStage date(@NotNull String date) {
@@ -163,6 +197,10 @@ public final class EngagementDay {
             return this;
         }
 
+        /**
+         * <p>The likes the range's posts gained that day; negative when more were taken back.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("likes")
         public QuotesStage likes(int likes) {
@@ -170,6 +208,10 @@ public final class EngagementDay {
             return this;
         }
 
+        /**
+         * <p>The quotes the range's posts gained that day; negative when more were taken back.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("quotes")
         public RepliesStage quotes(int quotes) {
@@ -177,6 +219,10 @@ public final class EngagementDay {
             return this;
         }
 
+        /**
+         * <p>The replies the range's posts gained that day; negative when more were taken back.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("replies")
         public RepostsStage replies(int replies) {
@@ -184,6 +230,10 @@ public final class EngagementDay {
             return this;
         }
 
+        /**
+         * <p>The reposts the range's posts gained that day; negative when more were taken back.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reposts")
         public _FinalStage reposts(int reposts) {

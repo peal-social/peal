@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What a workspace decided about its direct messages.
     class InboxMessageSettings < Internal::Types::Model
       field :applications, -> { Internal::Types::Array[Peal::Types::InboxMessageApplication] }, optional: false, nullable: false
 

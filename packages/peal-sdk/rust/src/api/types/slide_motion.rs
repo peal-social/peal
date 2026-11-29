@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// How a slide moves while it shows. `none`: still. `zoomIn`, `zoomOut`: a slow zoom. `slide`: a slow pan. New motions join the end of the list.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SlideMotion {

@@ -490,7 +490,7 @@ public partial class InvitationsClient : IInvitationsClient
     /// </summary>
     /// <example><code>
     /// await client.Workspace.Invitations.CreateAsync(
-    ///     new NewInvitation { Email = "email", Role = Role.Owner }
+    ///     new NewInvitation { Email = "sam@example.com", Role = Role.Editor }
     /// );
     /// </code></example>
     public WithRawResponseTask<Invitation> CreateAsync(

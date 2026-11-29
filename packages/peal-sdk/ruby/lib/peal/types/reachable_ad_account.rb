@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # An ad account a sign-in reaches at its network, before the workspace connects it.
     class ReachableAdAccount < Internal::Types::Model
       field :connected, -> { Internal::Types::Boolean }, optional: false, nullable: false
 

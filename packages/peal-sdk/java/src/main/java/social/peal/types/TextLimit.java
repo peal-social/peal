@@ -31,11 +31,17 @@ public final class TextLimit {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The most the text may hold, counted in <code>unit</code>.
+     */
     @JsonProperty("maximum")
     public int getMaximum() {
         return maximum;
     }
 
+    /**
+     * @return What <code>maximum</code> counts.
+     */
     @JsonProperty("unit")
     public TextUnit getUnit() {
         return unit;
@@ -71,12 +77,18 @@ public final class TextLimit {
     }
 
     public interface MaximumStage {
+        /**
+         * <p>The most the text may hold, counted in <code>unit</code>.</p>
+         */
         UnitStage maximum(int maximum);
 
         Builder from(TextLimit other);
     }
 
     public interface UnitStage {
+        /**
+         * <p>What <code>maximum</code> counts.</p>
+         */
         _FinalStage unit(@NotNull TextUnit unit);
     }
 
@@ -105,6 +117,10 @@ public final class TextLimit {
             return this;
         }
 
+        /**
+         * <p>The most the text may hold, counted in <code>unit</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maximum")
         public UnitStage maximum(int maximum) {
@@ -112,6 +128,10 @@ public final class TextLimit {
             return this;
         }
 
+        /**
+         * <p>What <code>maximum</code> counts.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("unit")
         public _FinalStage unit(@NotNull TextUnit unit) {

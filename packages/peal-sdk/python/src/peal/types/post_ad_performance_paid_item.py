@@ -9,9 +9,20 @@ from .paid_totals import PaidTotals
 
 
 class PostAdPerformancePaidItem(UniversalBaseModel):
-    account: AdAccount
-    ads: int
-    totals: PaidTotals
+    account: AdAccount = pydantic.Field()
+    """
+    The ad account the ads are on.
+    """
+
+    ads: int = pydantic.Field()
+    """
+    How many of the account's ads promote the post.
+    """
+
+    totals: PaidTotals = pydantic.Field()
+    """
+    What those ads did, in the account's currency.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

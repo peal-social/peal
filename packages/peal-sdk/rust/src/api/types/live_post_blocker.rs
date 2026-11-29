@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why Peal cannot change a post once it is live on a platform. `noApi`: the platform has no call for it. `permission`: it needs a permission Peal does not ask for, which the platform grants after a review. `unverified`: the platform's documentation does not say that Peal's permissions allow it, so Peal does not try it on members' accounts.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum LivePostBlocker {

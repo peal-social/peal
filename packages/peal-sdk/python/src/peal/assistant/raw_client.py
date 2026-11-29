@@ -58,7 +58,7 @@ class RawAssistantClient:
         Returns
         -------
         HttpResponse[AssistantStatus]
-            AssistantStatus
+            What the writing assistant does for the workspace, who does it, and how many requests are left.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/assistant",
@@ -148,8 +148,10 @@ class RawAssistantClient:
         Parameters
         ----------
         action : AssistantAction
+            What the assistant does with the text.
 
         text : str
+            The post's text, as plain text, or for `write` the post's subject. At most the status's `maxTextLength` characters (AssistantInputRejected otherwise).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -157,7 +159,7 @@ class RawAssistantClient:
         Returns
         -------
         HttpResponse[Suggestion]
-            Suggestion
+            What the assistant offers, for the person to accept or discard: a `text` that replaces the post's, or `hashtags` to add to it. Nothing of it is saved.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -309,7 +311,7 @@ class RawAssistantClient:
         Returns
         -------
         HttpResponse[ImageProviderSetting]
-            ImageProviderSetting
+            The workspace's image provider, or null when it brought none.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/assistant/image-provider",
@@ -405,12 +407,16 @@ class RawAssistantClient:
         Parameters
         ----------
         model : str
+            The model the provider is asked for, on one line, 200 characters at most.
 
         api_key : typing.Optional[str]
+            The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
 
         base_url : typing.Optional[str]
+            The API's base address, public HTTPS, 2048 characters at most: for `openai-compatible`, the one `/images/generations` follows, such as `https://images.example.com/v1`. Left out, the provider's own address; `openai-compatible` has none, and needs it.
 
         provider : typing.Optional[AiImageProvider]
+            The provider by name, which sets the API it speaks and its default address. `openai-compatible` when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -418,7 +424,7 @@ class RawAssistantClient:
         Returns
         -------
         HttpResponse[ImageProvider]
-            ImageProvider
+            The image provider a workspace brought: where its prompts go and which model is asked. Its key is never shown.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/assistant/image-provider",
@@ -630,7 +636,7 @@ class RawAssistantClient:
         Returns
         -------
         HttpResponse[TextProviderSetting]
-            TextProviderSetting
+            The workspace's text provider, or null when it brought none.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/assistant/text-provider",
@@ -727,14 +733,19 @@ class RawAssistantClient:
         Parameters
         ----------
         model : str
+            The model the provider is asked for, on one line, 200 characters at most.
 
         api_key : typing.Optional[str]
+            The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
 
         base_url : typing.Optional[str]
+            The API's base address, public HTTPS, 2048 characters at most: `https://api.anthropic.com` for Anthropic, which `/v1/messages` follows; for an OpenAI-compatible endpoint, the one `/chat/completions` follows, such as `https://text.example.com/v1`. Left out, the provider's own address; `openai-compatible` has none, and needs it.
 
         kind : typing.Optional[TextProviderKind]
+            The API it speaks, read only when `provider` is left out: `anthropic` names Anthropic, `openai-compatible` (or nothing) another endpoint.
 
         provider : typing.Optional[AiProvider]
+            The provider by name, which sets the API it speaks and its default address. Left out, `kind` says it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -742,7 +753,7 @@ class RawAssistantClient:
         Returns
         -------
         HttpResponse[TextProvider]
-            TextProvider
+            The text provider a workspace brought: the API it speaks, where its drafts go and which model is asked. Its key is never shown.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/assistant/text-provider",
@@ -1054,7 +1065,7 @@ class RawAssistantClient:
         Returns
         -------
         HttpResponse[AiProviderConnections]
-            AiProviderConnections
+            The providers the workspace connected, in the catalogue's order.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/assistant/providers",
@@ -1149,10 +1160,13 @@ class RawAssistantClient:
         Parameters
         ----------
         provider : AiProvider
+            The provider, by its name in Peal's catalogue.
 
         api_key : typing.Optional[str]
+            The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored for this provider that can be read and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
 
         base_url : typing.Optional[str]
+            Where the provider is reached, public HTTPS, 2048 characters at most. Left out, its own address; `openai-compatible` has none, and needs the one `/chat/completions` and `/images/generations` follow, such as `https://ai.example.com/v1`.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1160,7 +1174,7 @@ class RawAssistantClient:
         Returns
         -------
         HttpResponse[AiProviderConnection]
-            AiProviderConnection
+            A provider the workspace connected with a key of its own: where it is reached, and that its key is kept. The key is never shown. What the workspace uses it for is `assistant.models`' to say.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/assistant/providers/{encode_path_param(provider)}",
@@ -1280,6 +1294,7 @@ class RawAssistantClient:
         Parameters
         ----------
         provider : AiProvider
+            The provider, by its name in Peal's catalogue.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1373,8 +1388,10 @@ class RawAssistantClient:
         Parameters
         ----------
         provider : AiProvider
+            The provider, by its name in Peal's catalogue.
 
         model : typing.Optional[str]
+            The model to ask, on one line, 200 characters at most. Left out, the one the workspace's text is written with when this provider writes it, else the first Peal suggests.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1499,7 +1516,7 @@ class RawAssistantClient:
         Returns
         -------
         HttpResponse[AiCapabilityModels]
-            AiCapabilityModels
+            What the workspace uses for each use, chosen or not.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/assistant/models",
@@ -1594,10 +1611,13 @@ class RawAssistantClient:
         Parameters
         ----------
         capability : AiCapability
+            The use to choose a provider and a model for.
 
         provider : AiProvider
+            A provider the workspace connected that offers this use.
 
         model : typing.Optional[str]
+            The model the provider is asked for, on one line, 200 characters at most. Every use needs one (AiModelRequired otherwise) but `composition`, which takes none: its model is always `edit`.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1605,7 +1625,7 @@ class RawAssistantClient:
         Returns
         -------
         HttpResponse[AiCapabilityModel]
-            AiCapabilityModel
+            What the workspace uses for one use: the provider it connected and the model asked, or null for both when it chose none, and its requests then go to the server's model, when `serverModel` says there is one, or to nobody.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/assistant/models/{encode_path_param(capability)}",
@@ -1714,6 +1734,7 @@ class RawAssistantClient:
         Parameters
         ----------
         capability : AiCapability
+            The use to choose a provider and a model for.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1813,7 +1834,7 @@ class AsyncRawAssistantClient:
         Returns
         -------
         AsyncHttpResponse[AssistantStatus]
-            AssistantStatus
+            What the writing assistant does for the workspace, who does it, and how many requests are left.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/assistant",
@@ -1903,8 +1924,10 @@ class AsyncRawAssistantClient:
         Parameters
         ----------
         action : AssistantAction
+            What the assistant does with the text.
 
         text : str
+            The post's text, as plain text, or for `write` the post's subject. At most the status's `maxTextLength` characters (AssistantInputRejected otherwise).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1912,7 +1935,7 @@ class AsyncRawAssistantClient:
         Returns
         -------
         AsyncHttpResponse[Suggestion]
-            Suggestion
+            What the assistant offers, for the person to accept or discard: a `text` that replaces the post's, or `hashtags` to add to it. Nothing of it is saved.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -2064,7 +2087,7 @@ class AsyncRawAssistantClient:
         Returns
         -------
         AsyncHttpResponse[ImageProviderSetting]
-            ImageProviderSetting
+            The workspace's image provider, or null when it brought none.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/assistant/image-provider",
@@ -2160,12 +2183,16 @@ class AsyncRawAssistantClient:
         Parameters
         ----------
         model : str
+            The model the provider is asked for, on one line, 200 characters at most.
 
         api_key : typing.Optional[str]
+            The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
 
         base_url : typing.Optional[str]
+            The API's base address, public HTTPS, 2048 characters at most: for `openai-compatible`, the one `/images/generations` follows, such as `https://images.example.com/v1`. Left out, the provider's own address; `openai-compatible` has none, and needs it.
 
         provider : typing.Optional[AiImageProvider]
+            The provider by name, which sets the API it speaks and its default address. `openai-compatible` when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2173,7 +2200,7 @@ class AsyncRawAssistantClient:
         Returns
         -------
         AsyncHttpResponse[ImageProvider]
-            ImageProvider
+            The image provider a workspace brought: where its prompts go and which model is asked. Its key is never shown.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/assistant/image-provider",
@@ -2387,7 +2414,7 @@ class AsyncRawAssistantClient:
         Returns
         -------
         AsyncHttpResponse[TextProviderSetting]
-            TextProviderSetting
+            The workspace's text provider, or null when it brought none.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/assistant/text-provider",
@@ -2484,14 +2511,19 @@ class AsyncRawAssistantClient:
         Parameters
         ----------
         model : str
+            The model the provider is asked for, on one line, 200 characters at most.
 
         api_key : typing.Optional[str]
+            The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
 
         base_url : typing.Optional[str]
+            The API's base address, public HTTPS, 2048 characters at most: `https://api.anthropic.com` for Anthropic, which `/v1/messages` follows; for an OpenAI-compatible endpoint, the one `/chat/completions` follows, such as `https://text.example.com/v1`. Left out, the provider's own address; `openai-compatible` has none, and needs it.
 
         kind : typing.Optional[TextProviderKind]
+            The API it speaks, read only when `provider` is left out: `anthropic` names Anthropic, `openai-compatible` (or nothing) another endpoint.
 
         provider : typing.Optional[AiProvider]
+            The provider by name, which sets the API it speaks and its default address. Left out, `kind` says it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2499,7 +2531,7 @@ class AsyncRawAssistantClient:
         Returns
         -------
         AsyncHttpResponse[TextProvider]
-            TextProvider
+            The text provider a workspace brought: the API it speaks, where its drafts go and which model is asked. Its key is never shown.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/assistant/text-provider",
@@ -2815,7 +2847,7 @@ class AsyncRawAssistantClient:
         Returns
         -------
         AsyncHttpResponse[AiProviderConnections]
-            AiProviderConnections
+            The providers the workspace connected, in the catalogue's order.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/assistant/providers",
@@ -2910,10 +2942,13 @@ class AsyncRawAssistantClient:
         Parameters
         ----------
         provider : AiProvider
+            The provider, by its name in Peal's catalogue.
 
         api_key : typing.Optional[str]
+            The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored for this provider that can be read and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
 
         base_url : typing.Optional[str]
+            Where the provider is reached, public HTTPS, 2048 characters at most. Left out, its own address; `openai-compatible` has none, and needs the one `/chat/completions` and `/images/generations` follow, such as `https://ai.example.com/v1`.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2921,7 +2956,7 @@ class AsyncRawAssistantClient:
         Returns
         -------
         AsyncHttpResponse[AiProviderConnection]
-            AiProviderConnection
+            A provider the workspace connected with a key of its own: where it is reached, and that its key is kept. The key is never shown. What the workspace uses it for is `assistant.models`' to say.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/assistant/providers/{encode_path_param(provider)}",
@@ -3041,6 +3076,7 @@ class AsyncRawAssistantClient:
         Parameters
         ----------
         provider : AiProvider
+            The provider, by its name in Peal's catalogue.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -3134,8 +3170,10 @@ class AsyncRawAssistantClient:
         Parameters
         ----------
         provider : AiProvider
+            The provider, by its name in Peal's catalogue.
 
         model : typing.Optional[str]
+            The model to ask, on one line, 200 characters at most. Left out, the one the workspace's text is written with when this provider writes it, else the first Peal suggests.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -3262,7 +3300,7 @@ class AsyncRawAssistantClient:
         Returns
         -------
         AsyncHttpResponse[AiCapabilityModels]
-            AiCapabilityModels
+            What the workspace uses for each use, chosen or not.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/assistant/models",
@@ -3357,10 +3395,13 @@ class AsyncRawAssistantClient:
         Parameters
         ----------
         capability : AiCapability
+            The use to choose a provider and a model for.
 
         provider : AiProvider
+            A provider the workspace connected that offers this use.
 
         model : typing.Optional[str]
+            The model the provider is asked for, on one line, 200 characters at most. Every use needs one (AiModelRequired otherwise) but `composition`, which takes none: its model is always `edit`.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -3368,7 +3409,7 @@ class AsyncRawAssistantClient:
         Returns
         -------
         AsyncHttpResponse[AiCapabilityModel]
-            AiCapabilityModel
+            What the workspace uses for one use: the provider it connected and the model asked, or null for both when it chose none, and its requests then go to the server's model, when `serverModel` says there is one, or to nobody.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/assistant/models/{encode_path_param(capability)}",
@@ -3477,6 +3518,7 @@ class AsyncRawAssistantClient:
         Parameters
         ----------
         capability : AiCapability
+            The use to choose a provider and a model for.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.

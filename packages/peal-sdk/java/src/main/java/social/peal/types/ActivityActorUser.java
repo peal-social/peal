@@ -32,6 +32,9 @@ public final class ActivityActorUser {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The member's user id. Null once the member closed their account.
+     */
     @JsonIgnore
     public Optional<String> getUserId() {
         if (userId == null) {
@@ -88,6 +91,9 @@ public final class ActivityActorUser {
             return this;
         }
 
+        /**
+         * <p>The member's user id. Null once the member closed their account.</p>
+         */
         @JsonSetter(value = "userId", nulls = Nulls.SKIP)
         public Builder userId(Optional<String> userId) {
             this.userId = userId;

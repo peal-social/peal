@@ -168,7 +168,7 @@ export class ReviewsClient {
      * @example
      *     await client.inbox.reviews.reply({
      *         reviewId: "reviewId",
-     *         text: "text"
+     *         text: "Thank you, Jordan. See you soon!"
      *     })
      */
     public reply(request: Peal.inbox.NewInboxReviewReply, requestOptions?: ReviewsClient.RequestOptions): core.HttpResponsePromise<Peal.InboxReviewReply> {

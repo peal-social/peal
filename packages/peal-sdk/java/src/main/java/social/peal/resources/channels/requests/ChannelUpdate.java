@@ -32,6 +32,9 @@ public final class ChannelUpdate {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The name the workspace calls the channel by: 60 characters at most, on one line, with no spaces at either end. Null takes the name away.
+     */
     @JsonIgnore
     public Optional<String> getLabel() {
         if (label == null) {
@@ -88,6 +91,9 @@ public final class ChannelUpdate {
             return this;
         }
 
+        /**
+         * <p>The name the workspace calls the channel by: 60 characters at most, on one line, with no spaces at either end. Null takes the name away.</p>
+         */
         @JsonSetter(value = "label", nulls = Nulls.SKIP)
         public Builder label(Optional<String> label) {
             this.label = label;

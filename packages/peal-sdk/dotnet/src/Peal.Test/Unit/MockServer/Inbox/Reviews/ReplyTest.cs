@@ -21,11 +21,11 @@ public class ReplyTest : BaseMockServerTest
         const string mockResponse = """
             {
               "authorId": "authorId",
-              "createdAt": "createdAt",
+              "createdAt": "2024-01-15T09:30:00.000Z",
               "id": "id",
               "reason": "channelUnavailable",
               "reviewId": "reviewId",
-              "settledAt": "settledAt",
+              "settledAt": "2024-01-15T09:30:00.000Z",
               "status": "sending",
               "text": "text",
               "threadId": "threadId"
@@ -59,21 +59,19 @@ public class ReplyTest : BaseMockServerTest
     {
         const string requestJson = """
             {
-              "text": "text"
+              "text": "Thank you, Jordan. See you soon!"
             }
             """;
 
         const string mockResponse = """
             {
-              "authorId": "authorId",
-              "createdAt": "createdAt",
-              "id": "id",
-              "reason": "channelUnavailable",
-              "reviewId": "reviewId",
-              "settledAt": "settledAt",
+              "authorId": "019a4c1f-2b7c-7d35-9e4f-8a3b5c0d6e29",
+              "createdAt": "2026-11-06T12:10:00.000Z",
+              "id": "019a4c51-8c9d-7abd-9b2c-6d1e4f8a5b0c",
+              "reviewId": "019a4c50-5a6b-7d8a-8e9f-3a8b0c5d1e7f",
               "status": "sending",
-              "text": "text",
-              "threadId": "threadId"
+              "text": "Thank you, Jordan. See you soon!",
+              "threadId": "019a4c50-3e4f-7c79-9d8e-2f7a9b4c0d6e"
             }
             """;
 
@@ -94,7 +92,11 @@ public class ReplyTest : BaseMockServerTest
             );
 
         var response = await Client.Inbox.Reviews.ReplyAsync(
-            new NewInboxReviewReply { ReviewId = "reviewId", Text = "text" }
+            new NewInboxReviewReply
+            {
+                ReviewId = "reviewId",
+                Text = "Thank you, Jordan. See you soon!",
+            }
         );
         JsonAssert.AreEqual(response, mockResponse);
     }

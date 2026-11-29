@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What became of a feed's item. `made`: a post was made. `heldBack`: a draft was made in place of the queue's post, and `reason` says why. `skipped`: nothing was made, and `reason` says why. `claimed`: its post is being sent. `abandoned`: its send was never confirmed, and Peal does not try it again.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FeedItemOutcome {

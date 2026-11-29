@@ -9,12 +9,12 @@ use Peal\Channels\Types\ReconnectChannelsRequestReposts;
 class ReconnectChannelsRequest extends JsonSerializableType
 {
     /**
-     * @var ?value-of<ReconnectChannelsRequestMessages> $messages
+     * @var ?value-of<ReconnectChannelsRequestMessages> $messages `true` also asks the account for its direct messages, where the platform asks for them apart. `false` when left out.
      */
     public ?string $messages;
 
     /**
-     * @var ?value-of<ReconnectChannelsRequestReposts> $reposts
+     * @var ?value-of<ReconnectChannelsRequestReposts> $reposts `true` also asks to repost the account's own posts, where the platform asks for that apart (Bluesky). `false` when left out.
      */
     public ?string $reposts;
 

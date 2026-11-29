@@ -16,8 +16,10 @@ var (
 )
 
 type ConfirmReplyCommentsRequest struct {
+	// The id of the reply, as a thread's `replies` lists it.
 	ReplyID string `json:"-" url:"-"`
-	Sent    bool   `json:"sent" url:"-"`
+	// `true` when the reply is on the platform; `false` when it never went out.
+	Sent bool `json:"sent" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -72,6 +74,7 @@ var (
 )
 
 type GetAbilitiesCommentsRequest struct {
+	// The id of the channel.
 	ChannelID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -99,6 +102,7 @@ var (
 )
 
 type GetThreadCommentsRequest struct {
+	// The id of the thread, as `inbox.comments.listThreads` answers it.
 	ThreadID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -130,10 +134,15 @@ var (
 )
 
 type ListThreadsCommentsRequest struct {
-	ChannelID  *string                               `json:"-" url:"channelId,omitempty"`
-	Cursor     *string                               `json:"-" url:"cursor,omitempty"`
-	Limit      *string                               `json:"-" url:"limit,omitempty"`
-	PostID     *string                               `json:"-" url:"postId,omitempty"`
+	// Lists only the threads of this channel.
+	ChannelID *string `json:"-" url:"channelId,omitempty"`
+	// The `nextCursor` of the previous page, for the next one. Left out, the first page.
+	Cursor *string `json:"-" url:"cursor,omitempty"`
+	// How many threads to answer, from 1 to 100. 30 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
+	// Lists only the threads of this post.
+	PostID *string `json:"-" url:"postId,omitempty"`
+	// `true` lists only the threads with a comment waiting for an answer.
 	Unanswered *ListThreadsCommentsRequestUnanswered `json:"-" url:"unanswered,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -190,8 +199,10 @@ var (
 )
 
 type ModerateCommentsRequest struct {
-	CommentID string                          `json:"-" url:"-"`
-	Action    pealsdkgo.InboxModerationAction `json:"action" url:"-"`
+	// The id of the comment, as a thread's `comments` lists it.
+	CommentID string `json:"-" url:"-"`
+	// What to ask of the channel's account.
+	Action pealsdkgo.InboxModerationAction `json:"action" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -248,9 +259,12 @@ var (
 )
 
 type NewInboxReply struct {
+	// Any text of your choosing, 1 to 255 characters, new for each reply. Sent again within 24 hours with the same comment and text, it answers what the first request made and makes nothing more.
 	IdempotencyKey *string `json:"-" url:"-"`
-	CommentID      string  `json:"-" url:"-"`
-	Text           string  `json:"text" url:"-"`
+	// The id of the comment, as a thread's `comments` lists it.
+	CommentID string `json:"-" url:"-"`
+	// The reply, in plain text: 1 to 5000 characters, and no longer than the platform takes.
+	Text string `json:"text" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -313,8 +327,10 @@ var (
 )
 
 type SetAnsweredCommentsRequest struct {
+	// The id of the comment, as a thread's `comments` lists it.
 	CommentID string `json:"-" url:"-"`
-	Answered  bool   `json:"answered" url:"-"`
+	// `true` says the comment needs no answer; `false` says it waits for one again.
+	Answered bool `json:"answered" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -391,6 +407,7 @@ var (
 )
 
 type WithdrawReplyCommentsRequest struct {
+	// The id of the reply, as a thread's `replies` lists it.
 	ReplyID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

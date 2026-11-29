@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -28,7 +29,7 @@ public final class ReviewComment {
 
     private final Reviewer author;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final String id;
 
@@ -45,7 +46,7 @@ public final class ReviewComment {
     private ReviewComment(
             Optional<CommentAnchor> anchor,
             Reviewer author,
-            String createdAt,
+            OffsetDateTime createdAt,
             String id,
             Optional<String> parentId,
             String postId,
@@ -63,6 +64,9 @@ public final class ReviewComment {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What the thread is about. Set on a comment that starts a thread about one channel or some words; null on the others.
+     */
     @JsonIgnore
     public Optional<CommentAnchor> getAnchor() {
         if (anchor == null) {
@@ -71,21 +75,33 @@ public final class ReviewComment {
         return anchor;
     }
 
+    /**
+     * @return Who wrote the comment.
+     */
     @JsonProperty("author")
     public Reviewer getAuthor() {
         return author;
     }
 
+    /**
+     * @return When the comment was written, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return The comment's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The id of the comment that started the thread this one answers. Null on a comment that starts a thread.
+     */
     @JsonIgnore
     public Optional<String> getParentId() {
         if (parentId == null) {
@@ -94,11 +110,17 @@ public final class ReviewComment {
         return parentId;
     }
 
+    /**
+     * @return The id of the post the comment is on.
+     */
     @JsonProperty("postId")
     public String getPostId() {
         return postId;
     }
 
+    /**
+     * @return Who resolved the thread, and when. Set on the comment that started a thread once the thread is resolved; null otherwise.
+     */
     @JsonIgnore
     public Optional<ReviewCommentResolved> getResolved() {
         if (resolved == null) {
@@ -107,6 +129,9 @@ public final class ReviewComment {
         return resolved;
     }
 
+    /**
+     * @return The comment, in plain text.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -175,24 +200,39 @@ public final class ReviewComment {
     }
 
     public interface AuthorStage {
+        /**
+         * <p>Who wrote the comment.</p>
+         */
         CreatedAtStage author(@NotNull Reviewer author);
 
         Builder from(ReviewComment other);
     }
 
     public interface CreatedAtStage {
-        IdStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the comment was written, in UTC (ISO 8601).</p>
+         */
+        IdStage createdAt(@NotNull OffsetDateTime createdAt);
     }
 
     public interface IdStage {
+        /**
+         * <p>The comment's id.</p>
+         */
         PostIdStage id(@NotNull String id);
     }
 
     public interface PostIdStage {
+        /**
+         * <p>The id of the post the comment is on.</p>
+         */
         TextStage postId(@NotNull String postId);
     }
 
     public interface TextStage {
+        /**
+         * <p>The comment, in plain text.</p>
+         */
         _FinalStage text(@NotNull String text);
     }
 
@@ -203,18 +243,27 @@ public final class ReviewComment {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>What the thread is about. Set on a comment that starts a thread about one channel or some words; null on the others.</p>
+         */
         _FinalStage anchor(Optional<CommentAnchor> anchor);
 
         _FinalStage anchor(CommentAnchor anchor);
 
         _FinalStage anchor(Nullable<CommentAnchor> anchor);
 
+        /**
+         * <p>The id of the comment that started the thread this one answers. Null on a comment that starts a thread.</p>
+         */
         _FinalStage parentId(Optional<String> parentId);
 
         _FinalStage parentId(String parentId);
 
         _FinalStage parentId(Nullable<String> parentId);
 
+        /**
+         * <p>Who resolved the thread, and when. Set on the comment that started a thread once the thread is resolved; null otherwise.</p>
+         */
         _FinalStage resolved(Optional<ReviewCommentResolved> resolved);
 
         _FinalStage resolved(ReviewCommentResolved resolved);
@@ -227,7 +276,7 @@ public final class ReviewComment {
             implements AuthorStage, CreatedAtStage, IdStage, PostIdStage, TextStage, _FinalStage {
         private Reviewer author;
 
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String id;
 
@@ -258,6 +307,10 @@ public final class ReviewComment {
             return this;
         }
 
+        /**
+         * <p>Who wrote the comment.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("author")
         public CreatedAtStage author(@NotNull Reviewer author) {
@@ -265,13 +318,21 @@ public final class ReviewComment {
             return this;
         }
 
+        /**
+         * <p>When the comment was written, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public IdStage createdAt(@NotNull String createdAt) {
+        public IdStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The comment's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public PostIdStage id(@NotNull String id) {
@@ -279,6 +340,10 @@ public final class ReviewComment {
             return this;
         }
 
+        /**
+         * <p>The id of the post the comment is on.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("postId")
         public TextStage postId(@NotNull String postId) {
@@ -286,6 +351,10 @@ public final class ReviewComment {
             return this;
         }
 
+        /**
+         * <p>The comment, in plain text.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -293,6 +362,10 @@ public final class ReviewComment {
             return this;
         }
 
+        /**
+         * <p>Who resolved the thread, and when. Set on the comment that started a thread once the thread is resolved; null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage resolved(Nullable<ReviewCommentResolved> resolved) {
             if (resolved.isNull()) {
@@ -305,12 +378,19 @@ public final class ReviewComment {
             return this;
         }
 
+        /**
+         * <p>Who resolved the thread, and when. Set on the comment that started a thread once the thread is resolved; null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage resolved(ReviewCommentResolved resolved) {
             this.resolved = Optional.ofNullable(resolved);
             return this;
         }
 
+        /**
+         * <p>Who resolved the thread, and when. Set on the comment that started a thread once the thread is resolved; null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "resolved", nulls = Nulls.SKIP)
         public _FinalStage resolved(Optional<ReviewCommentResolved> resolved) {
@@ -318,6 +398,10 @@ public final class ReviewComment {
             return this;
         }
 
+        /**
+         * <p>The id of the comment that started the thread this one answers. Null on a comment that starts a thread.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage parentId(Nullable<String> parentId) {
             if (parentId.isNull()) {
@@ -330,12 +414,19 @@ public final class ReviewComment {
             return this;
         }
 
+        /**
+         * <p>The id of the comment that started the thread this one answers. Null on a comment that starts a thread.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage parentId(String parentId) {
             this.parentId = Optional.ofNullable(parentId);
             return this;
         }
 
+        /**
+         * <p>The id of the comment that started the thread this one answers. Null on a comment that starts a thread.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "parentId", nulls = Nulls.SKIP)
         public _FinalStage parentId(Optional<String> parentId) {
@@ -343,6 +434,10 @@ public final class ReviewComment {
             return this;
         }
 
+        /**
+         * <p>What the thread is about. Set on a comment that starts a thread about one channel or some words; null on the others.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage anchor(Nullable<CommentAnchor> anchor) {
             if (anchor.isNull()) {
@@ -355,12 +450,19 @@ public final class ReviewComment {
             return this;
         }
 
+        /**
+         * <p>What the thread is about. Set on a comment that starts a thread about one channel or some words; null on the others.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage anchor(CommentAnchor anchor) {
             this.anchor = Optional.ofNullable(anchor);
             return this;
         }
 
+        /**
+         * <p>What the thread is about. Set on a comment that starts a thread about one channel or some words; null on the others.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "anchor", nulls = Nulls.SKIP)
         public _FinalStage anchor(Optional<CommentAnchor> anchor) {

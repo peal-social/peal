@@ -1,17 +1,23 @@
 pub use crate::prelude::*;
 
+/// How much of each limit the workspace uses now.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct Usage {
+    /// The writing assistant's requests today (UTC).
     #[serde(rename = "assistantRequests")]
     #[serde(default)]
     pub assistant_requests: PeriodUsage,
+    /// The channels connected.
     #[serde(default)]
     pub channels: i64,
+    /// The bytes of media stored, uploads in progress included.
     #[serde(rename = "mediaStorage")]
     #[serde(default)]
     pub media_storage: i64,
+    /// The workspace's members.
     #[serde(default)]
     pub members: i64,
+    /// The posts going out this month (UTC).
     #[serde(rename = "scheduledPosts")]
     #[serde(default)]
     pub scheduled_posts: PeriodUsage,

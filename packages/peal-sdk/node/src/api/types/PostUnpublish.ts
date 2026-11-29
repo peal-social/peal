@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What asking to unpublish a whole post made: a change on each channel where it can be, and why not on the others.
+ */
 export interface PostUnpublish {
+    /** The change made on each channel where it can be unpublished. */
     changes: Peal.LivePostChange[];
+    /** The channels where it cannot be, each with why. */
     refused: Peal.LivePostRefusedTarget[];
 }

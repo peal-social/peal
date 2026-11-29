@@ -17,10 +17,14 @@ var (
 )
 
 type NewPartnerKey struct {
-	ExpiresInDays *int                     `json:"expiresInDays,omitempty" url:"-"`
-	Name          string                   `json:"name" url:"-"`
-	Permissions   []pealsdkgo.Permission   `json:"permissions" url:"-"`
-	Scopes        []pealsdkgo.PartnerScope `json:"scopes" url:"-"`
+	// How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
+	ExpiresInDays *int `json:"expiresInDays,omitempty" url:"-"`
+	// The key's name, from 1 to 80 characters.
+	Name string `json:"name" url:"-"`
+	// What the key may do in each workspace the partner owns. Members, invitations, API keys and billing changes are refused (422).
+	Permissions []pealsdkgo.Permission `json:"permissions" url:"-"`
+	// What the key may do with those workspaces themselves.
+	Scopes []pealsdkgo.PartnerScope `json:"scopes" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -92,10 +96,14 @@ var (
 )
 
 type ListWorkspacesAccountRequest struct {
-	Before     *string `json:"-" url:"before,omitempty"`
+	// The `next` of the page before, as it was answered, for the next page. The first page when left out.
+	Before *string `json:"-" url:"before,omitempty"`
+	// Only the workspace with this external id, exactly.
 	ExternalID *string `json:"-" url:"externalId,omitempty"`
-	Limit      *string `json:"-" url:"limit,omitempty"`
-	Name       *string `json:"-" url:"name,omitempty"`
+	// How many workspaces to answer, from 1 to 100. 50 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
+	// Only the workspaces whose name holds this text, whatever its case.
+	Name *string `json:"-" url:"name,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -143,6 +151,7 @@ var (
 )
 
 type OpenPartner struct {
+	// The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
 	Name string `json:"name" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -192,8 +201,10 @@ var (
 )
 
 type OverviewAccountRequest struct {
+	// The `next` of the page before, as it was answered, for the next page. The first page when left out.
 	Before *string `json:"-" url:"before,omitempty"`
-	Limit  *string `json:"-" url:"limit,omitempty"`
+	// How many workspaces to answer, from 1 to 100. 50 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -227,6 +238,7 @@ var (
 )
 
 type RevokeKeyAccountRequest struct {
+	// The key's id, as `partner.account.listKeys` answers it.
 	PartnerKeyID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -257,9 +269,13 @@ var (
 )
 
 type PartnerChange struct {
-	AccentColor   *string  `json:"accentColor,omitempty" url:"-"`
-	LogoURL       *string  `json:"logoUrl,omitempty" url:"-"`
-	Name          *string  `json:"name,omitempty" url:"-"`
+	// The accent colour, as `#RRGGBB`, with at least 3:1 contrast against white and against `#FAFAF9`. Null removes it.
+	AccentColor *string `json:"accentColor,omitempty" url:"-"`
+	// The logo's HTTPS address, 2048 characters at most, shown from there on the hosted pages. Null removes it.
+	LogoURL *string `json:"logoUrl,omitempty" url:"-"`
+	// The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
+	Name *string `json:"name,omitempty" url:"-"`
+	// The origins a hosted page may send a customer back to, 20 at most, in place of the whole list. Each is an origin as browsers write it (`https://app.example.com`).
 	ReturnOrigins []string `json:"returnOrigins,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

@@ -7,6 +7,7 @@ import (
 	fmt "fmt"
 	internal "github.com/peal-social/peal/packages/peal-sdk/go/internal"
 	big "math/big"
+	time "time"
 )
 
 var (
@@ -14,6 +15,7 @@ var (
 )
 
 type CompleteMediaRequest struct {
+	// The media's id, as `media.list` answers it.
 	MediaID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -44,10 +46,14 @@ var (
 )
 
 type NewUpload struct {
-	AltText     *string `json:"altText,omitempty" url:"-"`
-	ByteSize    int64   `json:"byteSize" url:"-"`
-	ContentType string  `json:"contentType" url:"-"`
-	FileName    *string `json:"fileName,omitempty" url:"-"`
+	// What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.
+	AltText *string `json:"altText,omitempty" url:"-"`
+	// The file's exact size, in bytes: the signed requests take this size only. Images up to 16 MiB, videos up to 1 GiB, documents and audio up to 100 MiB (MediaTooLarge).
+	ByteSize int64 `json:"byteSize" url:"-"`
+	// The file's content type, one of `MediaContentType`'s (UnsupportedMediaType otherwise). The signed requests take this type only.
+	ContentType string `json:"contentType" url:"-"`
+	// What the file is called on the device it comes from, so members find it in the library. Peal keeps its last segment, without any folder, on one line without control characters, and cuts it at 255 characters.
+	FileName *string `json:"fileName,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -116,6 +122,7 @@ var (
 )
 
 type DeleteMediaRequest struct {
+	// The media's id, as `media.list` answers it.
 	MediaID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -144,7 +151,9 @@ var (
 )
 
 type MediaDescription struct {
-	MediaID string  `json:"-" url:"-"`
+	// The media's id, as `media.list` answers it.
+	MediaID string `json:"-" url:"-"`
+	// What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). Null, or only spaces, removes it.
 	AltText *string `json:"altText,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -200,6 +209,7 @@ var (
 )
 
 type GetMediaRequest struct {
+	// The media's id, as `media.list` answers it.
 	MediaID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -228,8 +238,10 @@ var (
 )
 
 type MediaImport struct {
+	// What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.
 	AltText *string `json:"altText,omitempty" url:"-"`
-	URL     string  `json:"url" url:"-"`
+	// The file's address: an HTTPS URL anyone can fetch, without credentials, 2048 characters at most.
+	URL string `json:"url" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -287,10 +299,14 @@ var (
 )
 
 type ListMediaRequest struct {
-	Cursor *string     `json:"-" url:"cursor,omitempty"`
-	Kind   *MediaKind  `json:"-" url:"kind,omitempty"`
-	Limit  *string     `json:"-" url:"limit,omitempty"`
-	Q      *MediaQuery `json:"-" url:"q,omitempty"`
+	// The `nextCursor` of the previous page, for the next one. Left out, the first page.
+	Cursor *string `json:"-" url:"cursor,omitempty"`
+	// Only media of this kind. Left out, every kind.
+	Kind *MediaKind `json:"-" url:"kind,omitempty"`
+	// How many media to answer, from 1 to 100. 30 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
+	// Only media whose file name or description holds this text, whatever its case: 1 to 100 characters. A file added before Peal kept names is found by its description only.
+	Q *MediaQuery `json:"-" url:"q,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -343,9 +359,12 @@ var mediaPageNullableFields = map[string]*big.Int{
 	"nextCursor": mediaPageFieldNextCursor,
 }
 
+// A page of the workspace's media, newest first.
 type MediaPage struct {
-	Items      []*Media `json:"items" url:"items"`
-	NextCursor *string  `json:"nextCursor,omitempty" url:"nextCursor,omitempty"`
+	// The page's media, newest first.
+	Items []*Media `json:"items" url:"items"`
+	// The cursor of the next page, to pass as `cursor`. Null on the last page.
+	NextCursor *string `json:"nextCursor,omitempty" url:"nextCursor,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -447,6 +466,7 @@ func (m *MediaPage) String() string {
 	return fmt.Sprintf("%#v", m)
 }
 
+// Text to find in the library's file names and descriptions, whatever its case: 1 to 100 characters, without a NUL.
 type MediaQuery = string
 
 var (
@@ -456,10 +476,15 @@ var (
 	mediaUsageFieldScheduledArticles = big.NewInt(1 << 3)
 )
 
+// The posts and articles that show a media, by what deleting it would do to them.
 type MediaUsage struct {
-	Drafts            []string `json:"drafts" url:"drafts"`
-	Scheduled         []string `json:"scheduled" url:"scheduled"`
-	DraftArticles     []string `json:"draftArticles" url:"draftArticles"`
+	// The ids of the drafts that show it, which lose it when it is deleted.
+	Drafts []string `json:"drafts" url:"drafts"`
+	// The ids of the posts scheduled or publishing that show it, which keep it from being deleted.
+	Scheduled []string `json:"scheduled" url:"scheduled"`
+	// The ids of the articles not yet on their site nor on their way (drafts, failed ones and those to check) that show it, which lose it when it is deleted.
+	DraftArticles []string `json:"draftArticles" url:"draftArticles"`
+	// The ids of the articles scheduled or publishing that show it, which keep it from being deleted.
 	ScheduledArticles []string `json:"scheduledArticles" url:"scheduledArticles"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -588,8 +613,11 @@ var (
 	preparedUploadFieldUpload = big.NewInt(1 << 1)
 )
 
+// The pending media, and how to send its file.
 type PreparedUpload struct {
-	Media  *Media        `json:"media" url:"media"`
+	// The new media, `pending` until its upload is completed.
+	Media *Media `json:"media" url:"media"`
+	// How to send the file, and until when.
 	Upload *UploadTarget `json:"upload" url:"upload"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -691,10 +719,14 @@ var (
 	signedRequestFieldURL     = big.NewInt(1 << 2)
 )
 
+// A request the client sends straight to the media store, with the file's bytes as its body. Send the headers exactly as given: the store checks them.
 type SignedRequest struct {
-	Headers map[string]string   `json:"headers" url:"headers"`
-	Method  SignedRequestMethod `json:"method" url:"method"`
-	URL     string              `json:"url" url:"url"`
+	// The headers to send, by name. Send them exactly as given: the store checks them.
+	Headers map[string]string `json:"headers" url:"headers"`
+	// The HTTP method, always `PUT`.
+	Method SignedRequestMethod `json:"method" url:"method"`
+	// The signed address to send the bytes to. Keep it out of logs: anyone who holds it can upload.
+	URL string `json:"url" url:"url"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -803,6 +835,7 @@ func (s *SignedRequest) String() string {
 	return fmt.Sprintf("%#v", s)
 }
 
+// The HTTP method, always `PUT`.
 type SignedRequestMethod string
 
 const (
@@ -828,10 +861,14 @@ var (
 	uploadPartFieldRequest    = big.NewInt(1 << 2)
 )
 
+// One part of a file uploaded in parts, with its exact size.
 type UploadPart struct {
-	ByteSize   int64          `json:"byteSize" url:"byteSize"`
-	PartNumber int            `json:"partNumber" url:"partNumber"`
-	Request    *SignedRequest `json:"request" url:"request"`
+	// The part's exact size, in bytes.
+	ByteSize int64 `json:"byteSize" url:"byteSize"`
+	// The part's number, from 1. Part n holds the file's bytes from `(n - 1) × partSize`.
+	PartNumber int `json:"partNumber" url:"partNumber"`
+	// The request that sends this part.
+	Request *SignedRequest `json:"request" url:"request"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -940,6 +977,7 @@ func (u *UploadPart) String() string {
 	return fmt.Sprintf("%#v", u)
 }
 
+// How to send the file. `single`: one PUT of the whole file, up to 16 MiB, which only creates it (sent again once the file is stored, the store answers 412). `multipart`: one PUT per part, in any order, several at once, each of which can be sent again.
 type UploadTarget struct {
 	Type      string
 	Single    *UploadTargetSingle
@@ -1073,9 +1111,12 @@ var (
 )
 
 type UploadTargetMultipart struct {
-	ExpiresAt string        `json:"expiresAt" url:"expiresAt"`
-	PartSize  int           `json:"partSize" url:"partSize"`
-	Parts     []*UploadPart `json:"parts" url:"parts"`
+	// Until when the parts' requests can start, in UTC (ISO 8601): six hours after the upload was created.
+	ExpiresAt time.Time `json:"expiresAt" url:"expiresAt"`
+	// The size of each part but the last, in bytes. The last part holds what is left.
+	PartSize int `json:"partSize" url:"partSize"`
+	// Every part of the file, in order, each with its request.
+	Parts []*UploadPart `json:"parts" url:"parts"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1084,9 +1125,9 @@ type UploadTargetMultipart struct {
 	rawJSON         json.RawMessage
 }
 
-func (u *UploadTargetMultipart) GetExpiresAt() string {
+func (u *UploadTargetMultipart) GetExpiresAt() time.Time {
 	if u == nil {
-		return ""
+		return time.Time{}
 	}
 	return u.ExpiresAt
 }
@@ -1123,7 +1164,7 @@ func (u *UploadTargetMultipart) require(field *big.Int) {
 
 // SetExpiresAt sets the ExpiresAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (u *UploadTargetMultipart) SetExpiresAt(expiresAt string) {
+func (u *UploadTargetMultipart) SetExpiresAt(expiresAt time.Time) {
 	u.ExpiresAt = expiresAt
 	u.require(uploadTargetMultipartFieldExpiresAt)
 }
@@ -1143,12 +1184,18 @@ func (u *UploadTargetMultipart) SetParts(parts []*UploadPart) {
 }
 
 func (u *UploadTargetMultipart) UnmarshalJSON(data []byte) error {
-	type unmarshaler UploadTargetMultipart
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed UploadTargetMultipart
+	var unmarshaler = struct {
+		embed
+		ExpiresAt *internal.DateTime `json:"expiresAt"`
+	}{
+		embed: embed(*u),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*u = UploadTargetMultipart(value)
+	*u = UploadTargetMultipart(unmarshaler.embed)
+	u.ExpiresAt = unmarshaler.ExpiresAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *u)
 	if err != nil {
 		return err
@@ -1162,8 +1209,10 @@ func (u *UploadTargetMultipart) MarshalJSON() ([]byte, error) {
 	type embed UploadTargetMultipart
 	var marshaler = struct {
 		embed
+		ExpiresAt *internal.DateTime `json:"expiresAt"`
 	}{
-		embed: embed(*u),
+		embed:     embed(*u),
+		ExpiresAt: internal.NewDateTime(u.ExpiresAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, u.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -1190,8 +1239,10 @@ var (
 )
 
 type UploadTargetSingle struct {
-	ExpiresAt string         `json:"expiresAt" url:"expiresAt"`
-	Request   *SignedRequest `json:"request" url:"request"`
+	// Until when the request can start, in UTC (ISO 8601): ten minutes after the upload was created.
+	ExpiresAt time.Time `json:"expiresAt" url:"expiresAt"`
+	// The one PUT that sends the whole file.
+	Request *SignedRequest `json:"request" url:"request"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1200,9 +1251,9 @@ type UploadTargetSingle struct {
 	rawJSON         json.RawMessage
 }
 
-func (u *UploadTargetSingle) GetExpiresAt() string {
+func (u *UploadTargetSingle) GetExpiresAt() time.Time {
 	if u == nil {
-		return ""
+		return time.Time{}
 	}
 	return u.ExpiresAt
 }
@@ -1232,7 +1283,7 @@ func (u *UploadTargetSingle) require(field *big.Int) {
 
 // SetExpiresAt sets the ExpiresAt field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (u *UploadTargetSingle) SetExpiresAt(expiresAt string) {
+func (u *UploadTargetSingle) SetExpiresAt(expiresAt time.Time) {
 	u.ExpiresAt = expiresAt
 	u.require(uploadTargetSingleFieldExpiresAt)
 }
@@ -1245,12 +1296,18 @@ func (u *UploadTargetSingle) SetRequest(request *SignedRequest) {
 }
 
 func (u *UploadTargetSingle) UnmarshalJSON(data []byte) error {
-	type unmarshaler UploadTargetSingle
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed UploadTargetSingle
+	var unmarshaler = struct {
+		embed
+		ExpiresAt *internal.DateTime `json:"expiresAt"`
+	}{
+		embed: embed(*u),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*u = UploadTargetSingle(value)
+	*u = UploadTargetSingle(unmarshaler.embed)
+	u.ExpiresAt = unmarshaler.ExpiresAt.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *u)
 	if err != nil {
 		return err
@@ -1264,8 +1321,10 @@ func (u *UploadTargetSingle) MarshalJSON() ([]byte, error) {
 	type embed UploadTargetSingle
 	var marshaler = struct {
 		embed
+		ExpiresAt *internal.DateTime `json:"expiresAt"`
 	}{
-		embed: embed(*u),
+		embed:     embed(*u),
+		ExpiresAt: internal.NewDateTime(u.ExpiresAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, u.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -1291,6 +1350,7 @@ var (
 )
 
 type UsageMediaRequest struct {
+	// The media's id, as `media.list` answers it.
 	MediaID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

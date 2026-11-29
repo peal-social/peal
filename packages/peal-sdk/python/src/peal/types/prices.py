@@ -9,8 +9,19 @@ from .prices_meters import PricesMeters
 
 
 class Prices(UniversalBaseModel):
-    accounts: PricesAccounts
-    meters: PricesMeters
+    """
+    What is priced in one currency: the account ladder and each meter.
+    """
+
+    accounts: PricesAccounts = pydantic.Field()
+    """
+    The graduated ladder of connected accounts, from a billing account's first.
+    """
+
+    meters: PricesMeters = pydantic.Field()
+    """
+    The price of each unit past a meter's allowance.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

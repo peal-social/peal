@@ -1,17 +1,23 @@
 pub use crate::prelude::*;
 
+/// Whether the workspace transcribes its audio and videos, with the provider it chose and its own key, and how many it may still ask for today.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AssistantTranscriptionsStatus {
+    /// Whether the workspace makes transcripts: a provider and a model are chosen for `transcription`, and its key can be read. Clients hide them otherwise.
     #[serde(default)]
     pub available: bool,
+    /// How many the workspace may ask for each UTC day.
     #[serde(rename = "dailyLimit")]
     #[serde(default)]
     pub daily_limit: i64,
+    /// The largest file a transcript is made of, in bytes.
     #[serde(rename = "maxBytes")]
     #[serde(default)]
     pub max_bytes: i64,
+    /// The provider chosen for transcripts, or null when none is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider: Option<AiProvider>,
+    /// How many the workspace may still ask for today. Midnight UTC starts the count again.
     #[serde(default)]
     pub remaining: i64,
 }

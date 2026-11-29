@@ -18,11 +18,16 @@ var (
 )
 
 type NewCommentRule struct {
-	ChannelID    *string  `json:"channelId,omitempty" url:"-"`
-	Keywords     []string `json:"keywords" url:"-"`
-	PostID       *string  `json:"postId,omitempty" url:"-"`
-	PrivateReply *string  `json:"privateReply,omitempty" url:"-"`
-	Reply        string   `json:"reply" url:"-"`
+	// The id of the channel whose posts' comments the rule answers. Give exactly one of `channelId` and `postId`.
+	ChannelID *string `json:"channelId,omitempty" url:"-"`
+	// The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.
+	Keywords []string `json:"keywords" url:"-"`
+	// The id of a post that went out, whose comments the rule answers on the channels the post is for. Give exactly one of `channelId` and `postId`.
+	PostID *string `json:"postId,omitempty" url:"-"`
+	// The one private message sent to the author of each comment the rule answers, after its public reply is out: on Instagram and Facebook Pages, within 7 days of the comment, on the channels whose messages are on. Plain text, 5000 characters at most, not empty. Left out, the rule answers in public only.
+	PrivateReply *string `json:"privateReply,omitempty" url:"-"`
+	// The public reply the rule sends. Plain text, 5000 characters at most, not empty, and no longer than each platform takes.
+	Reply string `json:"reply" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -98,6 +103,7 @@ var (
 )
 
 type DeleteCommentRulesRequest struct {
+	// The id of the comment rule.
 	RuleID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -125,6 +131,7 @@ var (
 )
 
 type GetCommentRulesRequest struct {
+	// The id of the comment rule.
 	RuleID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -154,8 +161,11 @@ var (
 )
 
 type ListCommentRulesRequest struct {
-	Cursor *string                      `json:"-" url:"cursor,omitempty"`
-	Limit  *string                      `json:"-" url:"limit,omitempty"`
+	// The `nextCursor` of the previous page, for the next one. Left out, the first page.
+	Cursor *string `json:"-" url:"cursor,omitempty"`
+	// How many comment rules to answer, from 1 to 100. 50 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
+	// Lists only the rules in this status.
 	Status *pealsdkgo.CommentRuleStatus `json:"-" url:"status,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -201,11 +211,16 @@ var (
 )
 
 type CommentRuleChange struct {
-	RuleID       string   `json:"-" url:"-"`
-	Keywords     []string `json:"keywords,omitempty" url:"-"`
-	Paused       *bool    `json:"paused,omitempty" url:"-"`
-	PrivateReply *string  `json:"privateReply,omitempty" url:"-"`
-	Reply        *string  `json:"reply,omitempty" url:"-"`
+	// The id of the comment rule.
+	RuleID string `json:"-" url:"-"`
+	// The rule's new keywords. The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.
+	Keywords []string `json:"keywords,omitempty" url:"-"`
+	// `true` pauses the rule; `false` sets it going again.
+	Paused *bool `json:"paused,omitempty" url:"-"`
+	// The rule's new private reply, 5000 characters at most, not empty. Null takes it off.
+	PrivateReply *string `json:"privateReply,omitempty" url:"-"`
+	// The rule's new public reply, 5000 characters at most, not empty.
+	Reply *string `json:"reply,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`

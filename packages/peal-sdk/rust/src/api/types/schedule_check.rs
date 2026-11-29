@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Whether a post's time can be kept. `ok`: it can. `inPast`: it is more than a minute ago. `invalidTimeZone`: its zone is no IANA time zone.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ScheduleCheck {

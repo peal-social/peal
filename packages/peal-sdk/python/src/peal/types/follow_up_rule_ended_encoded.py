@@ -11,15 +11,45 @@ from .follow_up_rule_ended_encoded_tag import FollowUpRuleEndedEncodedTag
 
 
 class FollowUpRuleEndedEncoded(UniversalBaseModel):
+    """
+    The follow-up rule ended (`reason`) and changes no more: start another one. Nothing was changed.
+    """
+
     tag: typing_extensions.Annotated[
-        FollowUpRuleEndedEncodedTag, FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
+        FollowUpRuleEndedEncodedTag,
+        FieldMetadata(alias="_tag"),
+        pydantic.Field(alias="_tag", description="The kind of object, always `FollowUpRuleEnded`."),
     ]
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The kind of object, always `FollowUpRuleEnded`.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    reason: FollowUpEndReason
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    reason: FollowUpEndReason = pydantic.Field()
+    """
+    Why the follow-up rule ended.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

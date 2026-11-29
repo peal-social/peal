@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class SetConversationReadMessagesRequest extends JsonSerializableType
 {
     /**
-     * @var bool $read
+     * @var bool $read `true` marks the conversation read; `false` marks it unread again.
      */
     #[JsonProperty('read')]
     public bool $read;

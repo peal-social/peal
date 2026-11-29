@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What a plan limits. `channels`: channels connected; `members`: members, pending invitations counted when inviting; `scheduledPosts`: posts going out in a calendar month (UTC); `assistantRequests`: writing assistant requests in a day (UTC); `mediaStorage`: the bytes of media stored, uploads in progress included.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PlanLimit {

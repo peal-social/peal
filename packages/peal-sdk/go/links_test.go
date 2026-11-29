@@ -7,6 +7,7 @@ import (
 	assert "github.com/stretchr/testify/assert"
 	require "github.com/stretchr/testify/require"
 	testing "testing"
+	time "time"
 )
 
 func TestSettersGetLinksRequest(t *testing.T) {
@@ -436,7 +437,7 @@ func TestSettersShortLink(t *testing.T) {
 
 	t.Run("SetCreatedAt", func(t *testing.T) {
 		obj := &ShortLink{}
-		var fernTestValueCreatedAt string
+		var fernTestValueCreatedAt time.Time
 		obj.SetCreatedAt(fernTestValueCreatedAt)
 		assert.Equal(t, fernTestValueCreatedAt, obj.CreatedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -551,7 +552,7 @@ func TestGettersShortLink(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ShortLink{}
-		var expected string
+		var expected time.Time
 		obj.CreatedAt = expected
 
 		// Act & Assert
@@ -810,7 +811,7 @@ func TestSettersMarkExplicitShortLink(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ShortLink{}
-		var fernTestValueCreatedAt string
+		var fernTestValueCreatedAt time.Time
 
 		// Act
 		obj.SetCreatedAt(fernTestValueCreatedAt)

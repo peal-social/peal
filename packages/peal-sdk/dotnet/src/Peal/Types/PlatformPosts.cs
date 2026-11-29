@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// How many posts went out on one platform.
+/// </summary>
 [Serializable]
 public record PlatformPosts : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record PlatformPosts : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The platform.
+    /// </summary>
     [JsonPropertyName("platform")]
     public required Platform Platform { get; set; }
 
+    /// <summary>
+    /// How many posts went out on it.
+    /// </summary>
     [JsonPropertyName("posts")]
     public required int Posts { get; set; }
 

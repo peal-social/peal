@@ -4,71 +4,76 @@ namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
+use DateTime;
+use Peal\Core\Types\Date;
 
+/**
+ * The comments under one post that went live on one channel.
+ */
 class InboxThread extends JsonSerializableType
 {
     /**
-     * @var string $channelId
+     * @var string $channelId The id of the channel the post went live on.
      */
     #[JsonProperty('channelId')]
     public string $channelId;
 
     /**
-     * @var ?value-of<InboxCollectionEnd> $collectionEnded
+     * @var ?value-of<InboxCollectionEnd> $collectionEnded Why Peal no longer reads the thread's comments. Null while it reads them.
      */
     #[JsonProperty('collectionEnded')]
     public ?string $collectionEnded;
 
     /**
-     * @var int $comments
+     * @var int $comments How many of the thread's comments the platform still shows.
      */
     #[JsonProperty('comments')]
     public int $comments;
 
     /**
-     * @var string $id
+     * @var string $id The thread's id.
      */
     #[JsonProperty('id')]
     public string $id;
 
     /**
-     * @var ?string $lastCollectedAt
+     * @var ?DateTime $lastCollectedAt When Peal last read the thread's comments, in UTC (ISO 8601). Null before the first read.
      */
-    #[JsonProperty('lastCollectedAt')]
-    public ?string $lastCollectedAt;
+    #[JsonProperty('lastCollectedAt'), Date(Date::TYPE_DATETIME)]
+    public ?DateTime $lastCollectedAt;
 
     /**
-     * @var ?string $lastCommentAt
+     * @var ?DateTime $lastCommentAt When the latest comment the platform still shows was written, in UTC (ISO 8601). Null when there is none.
      */
-    #[JsonProperty('lastCommentAt')]
-    public ?string $lastCommentAt;
+    #[JsonProperty('lastCommentAt'), Date(Date::TYPE_DATETIME)]
+    public ?DateTime $lastCommentAt;
 
     /**
-     * @var ?string $permalink
+     * @var ?string $permalink The post's address on the platform. Null when Peal does not know it.
      */
     #[JsonProperty('permalink')]
     public ?string $permalink;
 
     /**
-     * @var string $postId
+     * @var string $postId The id of the post.
      */
     #[JsonProperty('postId')]
     public string $postId;
 
     /**
-     * @var string $publishedAt
+     * @var DateTime $publishedAt When the post went live on the channel, in UTC (ISO 8601).
      */
-    #[JsonProperty('publishedAt')]
-    public string $publishedAt;
+    #[JsonProperty('publishedAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $publishedAt;
 
     /**
-     * @var string $targetId
+     * @var string $targetId The id of the post's target on that channel, as the posts API lists it.
      */
     #[JsonProperty('targetId')]
     public string $targetId;
 
     /**
-     * @var int $unanswered
+     * @var int $unanswered How many of the thread's comments wait for an answer.
      */
     #[JsonProperty('unanswered')]
     public int $unanswered;
@@ -79,12 +84,12 @@ class InboxThread extends JsonSerializableType
      *   comments: int,
      *   id: string,
      *   postId: string,
-     *   publishedAt: string,
+     *   publishedAt: DateTime,
      *   targetId: string,
      *   unanswered: int,
      *   collectionEnded?: ?value-of<InboxCollectionEnd>,
-     *   lastCollectedAt?: ?string,
-     *   lastCommentAt?: ?string,
+     *   lastCollectedAt?: ?DateTime,
+     *   lastCommentAt?: ?DateTime,
      *   permalink?: ?string,
      * } $values
      */

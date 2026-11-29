@@ -47,11 +47,17 @@ public final class ReviewedMedia {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The file's alt text. Empty when it has none; a document has none.
+     */
     @JsonProperty("altText")
     public String getAltText() {
         return altText;
     }
 
+    /**
+     * @return What kind of file it is. Null, as <code>url</code> is, for a file that cannot be shown.
+     */
     @JsonIgnore
     public Optional<MediaKind> getKind() {
         if (kind == null) {
@@ -60,11 +66,17 @@ public final class ReviewedMedia {
         return kind;
     }
 
+    /**
+     * @return The id of the file in the workspace's media.
+     */
     @JsonProperty("mediaId")
     public String getMediaId() {
         return mediaId;
     }
 
+    /**
+     * @return An address that reads the file from the media store, for two hours. Null for a file that cannot be shown.
+     */
     @JsonIgnore
     public Optional<String> getUrl() {
         if (url == null) {
@@ -118,12 +130,18 @@ public final class ReviewedMedia {
     }
 
     public interface AltTextStage {
+        /**
+         * <p>The file's alt text. Empty when it has none; a document has none.</p>
+         */
         MediaIdStage altText(@NotNull String altText);
 
         Builder from(ReviewedMedia other);
     }
 
     public interface MediaIdStage {
+        /**
+         * <p>The id of the file in the workspace's media.</p>
+         */
         _FinalStage mediaId(@NotNull String mediaId);
     }
 
@@ -134,12 +152,18 @@ public final class ReviewedMedia {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>What kind of file it is. Null, as <code>url</code> is, for a file that cannot be shown.</p>
+         */
         _FinalStage kind(Optional<MediaKind> kind);
 
         _FinalStage kind(MediaKind kind);
 
         _FinalStage kind(Nullable<MediaKind> kind);
 
+        /**
+         * <p>An address that reads the file from the media store, for two hours. Null for a file that cannot be shown.</p>
+         */
         _FinalStage url(Optional<String> url);
 
         _FinalStage url(String url);
@@ -170,6 +194,10 @@ public final class ReviewedMedia {
             return this;
         }
 
+        /**
+         * <p>The file's alt text. Empty when it has none; a document has none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("altText")
         public MediaIdStage altText(@NotNull String altText) {
@@ -177,6 +205,10 @@ public final class ReviewedMedia {
             return this;
         }
 
+        /**
+         * <p>The id of the file in the workspace's media.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("mediaId")
         public _FinalStage mediaId(@NotNull String mediaId) {
@@ -184,6 +216,10 @@ public final class ReviewedMedia {
             return this;
         }
 
+        /**
+         * <p>An address that reads the file from the media store, for two hours. Null for a file that cannot be shown.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage url(Nullable<String> url) {
             if (url.isNull()) {
@@ -196,12 +232,19 @@ public final class ReviewedMedia {
             return this;
         }
 
+        /**
+         * <p>An address that reads the file from the media store, for two hours. Null for a file that cannot be shown.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage url(String url) {
             this.url = Optional.ofNullable(url);
             return this;
         }
 
+        /**
+         * <p>An address that reads the file from the media store, for two hours. Null for a file that cannot be shown.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "url", nulls = Nulls.SKIP)
         public _FinalStage url(Optional<String> url) {
@@ -209,6 +252,10 @@ public final class ReviewedMedia {
             return this;
         }
 
+        /**
+         * <p>What kind of file it is. Null, as <code>url</code> is, for a file that cannot be shown.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage kind(Nullable<MediaKind> kind) {
             if (kind.isNull()) {
@@ -221,12 +268,19 @@ public final class ReviewedMedia {
             return this;
         }
 
+        /**
+         * <p>What kind of file it is. Null, as <code>url</code> is, for a file that cannot be shown.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage kind(MediaKind kind) {
             this.kind = Optional.ofNullable(kind);
             return this;
         }
 
+        /**
+         * <p>What kind of file it is. Null, as <code>url</code> is, for a file that cannot be shown.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "kind", nulls = Nulls.SKIP)
         public _FinalStage kind(Optional<MediaKind> kind) {

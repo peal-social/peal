@@ -8,8 +8,19 @@ from .api_keys_at_stake_roles import ApiKeysAtStakeRoles
 
 
 class ApiKeysAtStake(UniversalBaseModel):
-    removal: int
-    roles: ApiKeysAtStakeRoles
+    """
+    How many of the API keys a member made would stop working if they were removed or given another role. Keys made before Peal recorded their maker are not counted, as they stay.
+    """
+
+    removal: int = pydantic.Field()
+    """
+    How many would stop working if the member were removed.
+    """
+
+    roles: ApiKeysAtStakeRoles = pydantic.Field()
+    """
+    By role, how many would stop working if the member's role became that one: a key whose permissions the new role does not hold is revoked.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

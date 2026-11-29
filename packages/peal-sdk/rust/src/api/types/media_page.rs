@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A page of the workspace's media, newest first.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct MediaPage {
+    /// The page's media, newest first.
     #[serde(default)]
     pub items: Vec<Media>,
+    /// The cursor of the next page, to pass as `cursor`. Null on the last page.
     #[serde(rename = "nextCursor")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,

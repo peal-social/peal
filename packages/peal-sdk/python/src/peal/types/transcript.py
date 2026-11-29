@@ -10,16 +10,43 @@ from .transcript_duration_seconds import TranscriptDurationSeconds
 
 
 class Transcript(UniversalBaseModel):
+    """
+    What was said in a file of the media library, as the provider wrote it.
+    """
+
     description_saved: typing_extensions.Annotated[
-        bool, FieldMetadata(alias="descriptionSaved"), pydantic.Field(alias="descriptionSaved")
+        bool,
+        FieldMetadata(alias="descriptionSaved"),
+        pydantic.Field(
+            alias="descriptionSaved",
+            description="Whether the transcript is now the file's description: it was asked for, and short enough for one.",
+        ),
     ]
+    """
+    Whether the transcript is now the file's description: it was asked for, and short enough for one.
+    """
+
     duration_seconds: typing_extensions.Annotated[
         typing.Optional[TranscriptDurationSeconds],
         FieldMetadata(alias="durationSeconds"),
-        pydantic.Field(alias="durationSeconds"),
+        pydantic.Field(
+            alias="durationSeconds",
+            description="How long the audio lasts, in seconds, or null when the provider does not say.",
+        ),
     ] = None
-    language: typing.Optional[str] = None
-    text: str
+    """
+    How long the audio lasts, in seconds, or null when the provider does not say.
+    """
+
+    language: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The language spoken, as the provider names it, or null when it does not say.
+    """
+
+    text: str = pydantic.Field()
+    """
+    What is said in the file, as the provider wrote it.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -7,8 +7,12 @@ import * as Peal from "../../../../../../index.js";
  *     {}
  */
 export interface ListThreadsReviewsRequest {
+    /** Lists only the location of this channel. */
     channelId?: string;
+    /** The `nextCursor` of the previous page, for the next one. Left out, the first page. */
     cursor?: string;
+    /** How many locations to answer, from 1 to 100. 30 when left out. */
     limit?: string;
+    /** `true` lists only the locations with a review waiting for an answer. */
     unanswered?: Peal.inbox.ListThreadsReviewsRequestUnanswered;
 }

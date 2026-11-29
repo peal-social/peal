@@ -2,10 +2,18 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A thread whole: its comments, the replies sent from Peal, and what its channel can do.
+ */
 export interface InboxThreadDetail {
+    /** What the thread's channel can do about its comments. */
     abilities: Peal.InboxAbilities;
+    /** The thread's comments, oldest first. */
     comments: Peal.InboxComment[];
+    /** The channel's platform. Null once the channel was disconnected. */
     platform: Peal.Platform | null;
+    /** The replies sent from Peal, oldest first. */
     replies: Peal.InboxReply[];
+    /** The thread. */
     thread: Peal.InboxThread;
 }

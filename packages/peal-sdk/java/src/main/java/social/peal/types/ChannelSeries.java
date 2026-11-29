@@ -65,26 +65,41 @@ public final class ChannelSeries {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The channel's id, as <code>channels.list</code> answers it.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return Every day of the range, in order.
+     */
     @JsonProperty("days")
     public List<ChannelDay> getDays() {
         return days;
     }
 
+    /**
+     * @return The channel's followers at the end of the range, and their change over it.
+     */
     @JsonProperty("followers")
     public FollowerChange getFollowers() {
         return followers;
     }
 
+    /**
+     * @return The range's first day.
+     */
     @JsonProperty("from")
     public String getFrom() {
         return from;
     }
 
+    /**
+     * @return The channel's platform; null for a channel that left the workspace before Peal noted it.
+     */
     @JsonIgnore
     public Optional<Platform> getPlatform() {
         if (platform == null) {
@@ -93,16 +108,25 @@ public final class ChannelSeries {
         return platform;
     }
 
+    /**
+     * @return The IANA time zone the days run in, such as Europe/Paris.
+     */
     @JsonProperty("timeZone")
     public String getTimeZone() {
         return timeZone;
     }
 
+    /**
+     * @return The range's last day, included.
+     */
     @JsonProperty("to")
     public String getTo() {
         return to;
     }
 
+    /**
+     * @return The totals of the channel's posts published over the range.
+     */
     @JsonProperty("totals")
     public DashboardTotals getTotals() {
         return totals;
@@ -159,28 +183,46 @@ public final class ChannelSeries {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         */
         FollowersStage channelId(@NotNull String channelId);
 
         Builder from(ChannelSeries other);
     }
 
     public interface FollowersStage {
+        /**
+         * <p>The channel's followers at the end of the range, and their change over it.</p>
+         */
         FromStage followers(@NotNull FollowerChange followers);
     }
 
     public interface FromStage {
+        /**
+         * <p>The range's first day.</p>
+         */
         TimeZoneStage from(@NotNull String from);
     }
 
     public interface TimeZoneStage {
+        /**
+         * <p>The IANA time zone the days run in, such as Europe/Paris.</p>
+         */
         ToStage timeZone(@NotNull String timeZone);
     }
 
     public interface ToStage {
+        /**
+         * <p>The range's last day, included.</p>
+         */
         TotalsStage to(@NotNull String to);
     }
 
     public interface TotalsStage {
+        /**
+         * <p>The totals of the channel's posts published over the range.</p>
+         */
         _FinalStage totals(@NotNull DashboardTotals totals);
     }
 
@@ -191,12 +233,18 @@ public final class ChannelSeries {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Every day of the range, in order.</p>
+         */
         _FinalStage days(List<ChannelDay> days);
 
         _FinalStage addDays(ChannelDay days);
 
         _FinalStage addAllDays(List<ChannelDay> days);
 
+        /**
+         * <p>The channel's platform; null for a channel that left the workspace before Peal noted it.</p>
+         */
         _FinalStage platform(Optional<Platform> platform);
 
         _FinalStage platform(Platform platform);
@@ -240,6 +288,10 @@ public final class ChannelSeries {
             return this;
         }
 
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public FollowersStage channelId(@NotNull String channelId) {
@@ -247,6 +299,10 @@ public final class ChannelSeries {
             return this;
         }
 
+        /**
+         * <p>The channel's followers at the end of the range, and their change over it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("followers")
         public FromStage followers(@NotNull FollowerChange followers) {
@@ -254,6 +310,10 @@ public final class ChannelSeries {
             return this;
         }
 
+        /**
+         * <p>The range's first day.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("from")
         public TimeZoneStage from(@NotNull String from) {
@@ -261,6 +321,10 @@ public final class ChannelSeries {
             return this;
         }
 
+        /**
+         * <p>The IANA time zone the days run in, such as Europe/Paris.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("timeZone")
         public ToStage timeZone(@NotNull String timeZone) {
@@ -268,6 +332,10 @@ public final class ChannelSeries {
             return this;
         }
 
+        /**
+         * <p>The range's last day, included.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("to")
         public TotalsStage to(@NotNull String to) {
@@ -275,6 +343,10 @@ public final class ChannelSeries {
             return this;
         }
 
+        /**
+         * <p>The totals of the channel's posts published over the range.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("totals")
         public _FinalStage totals(@NotNull DashboardTotals totals) {
@@ -282,6 +354,10 @@ public final class ChannelSeries {
             return this;
         }
 
+        /**
+         * <p>The channel's platform; null for a channel that left the workspace before Peal noted it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage platform(Nullable<Platform> platform) {
             if (platform.isNull()) {
@@ -294,12 +370,19 @@ public final class ChannelSeries {
             return this;
         }
 
+        /**
+         * <p>The channel's platform; null for a channel that left the workspace before Peal noted it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage platform(Platform platform) {
             this.platform = Optional.ofNullable(platform);
             return this;
         }
 
+        /**
+         * <p>The channel's platform; null for a channel that left the workspace before Peal noted it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "platform", nulls = Nulls.SKIP)
         public _FinalStage platform(Optional<Platform> platform) {
@@ -307,6 +390,10 @@ public final class ChannelSeries {
             return this;
         }
 
+        /**
+         * <p>Every day of the range, in order.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllDays(List<ChannelDay> days) {
             if (days != null) {
@@ -315,12 +402,19 @@ public final class ChannelSeries {
             return this;
         }
 
+        /**
+         * <p>Every day of the range, in order.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addDays(ChannelDay days) {
             this.days.add(days);
             return this;
         }
 
+        /**
+         * <p>Every day of the range, in order.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "days", nulls = Nulls.SKIP)
         public _FinalStage days(List<ChannelDay> days) {

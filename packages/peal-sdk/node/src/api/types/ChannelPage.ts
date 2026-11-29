@@ -2,16 +2,28 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A page of the workspace's channels, oldest first.
+ */
 export interface ChannelPage {
+    /** How many channels match the `platform` and `q` asked for, by status, whatever `status` asked for. */
     counts: ChannelPage.Counts;
+    /** The channels of this page, oldest first. */
     items: Peal.Channel[];
+    /** Pass it as `cursor`, with the same filters, for the next page. Null on the last page. */
     nextCursor: string | null;
 }
 
 export namespace ChannelPage {
+    /**
+     * How many channels match the `platform` and `q` asked for, by status, whatever `status` asked for.
+     */
     export interface Counts {
+        /** How many matching channels are `active`. */
         active: number;
+        /** How many matching channels are `disabled`. */
         disabled: number;
+        /** How many matching channels are `refreshNeeded`. */
         refreshNeeded: number;
     }
 }

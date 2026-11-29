@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A change that could break a client, which the versioning policy allows only when decided on.
+/// </summary>
 [Serializable]
 public record BreakingChange : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record BreakingChange : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// What changed.
+    /// </summary>
     [JsonPropertyName("change")]
     public required string Change { get; set; }
 
+    /// <summary>
+    /// Why it changed, and what clients do about it.
+    /// </summary>
     [JsonPropertyName("reason")]
     public required string Reason { get; set; }
 

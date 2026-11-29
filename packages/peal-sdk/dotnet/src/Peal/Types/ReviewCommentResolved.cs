@@ -11,9 +11,15 @@ public record ReviewCommentResolved : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// When the thread was resolved, in UTC (ISO 8601).
+    /// </summary>
     [JsonPropertyName("at")]
-    public required string At { get; set; }
+    public required DateTime At { get; set; }
 
+    /// <summary>
+    /// Who resolved the thread.
+    /// </summary>
     [JsonPropertyName("by")]
     public required Reviewer By { get; set; }
 

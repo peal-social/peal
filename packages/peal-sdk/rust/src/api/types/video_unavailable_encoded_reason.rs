@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// `notSet`: no provider and model are chosen for videos. `keyUnreadable`: the chosen provider's key can no longer be read; connect the provider again with its key.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum VideoUnavailableEncodedReason {

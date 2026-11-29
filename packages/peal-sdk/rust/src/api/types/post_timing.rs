@@ -16,7 +16,8 @@ pub enum PostTiming {
     #[non_exhaustive]
     At {
         #[serde(default)]
-        at: String,
+        #[serde(with = "crate::core::flexible_datetime::offset")]
+        at: DateTime<FixedOffset>,
         #[serde(rename = "timeZone")]
         #[serde(default)]
         time_zone: String,
@@ -42,7 +43,7 @@ impl PostTiming {
         Self::Now { time_zone: None }
     }
 
-    pub fn at(at: String, time_zone: String) -> Self {
+    pub fn at(at: DateTime<FixedOffset>, time_zone: String) -> Self {
         Self::At { at, time_zone }
     }
 

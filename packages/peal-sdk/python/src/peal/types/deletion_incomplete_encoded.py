@@ -10,17 +10,52 @@ from .deletion_incomplete_encoded_tag import DeletionIncompleteEncodedTag
 
 
 class DeletionIncompleteEncoded(UniversalBaseModel):
+    """
+    The deletion cancelled `subscriptionsCancelled` subscriptions at Stripe, at once and for good, then failed: nothing was deleted. The workspaces stay, on the free plan once Stripe confirms, with everything in them. Tell the person their subscriptions were cancelled, then send the deletion again: it cancels nothing more.
+    """
+
     tag: typing_extensions.Annotated[
-        DeletionIncompleteEncodedTag, FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
+        DeletionIncompleteEncodedTag,
+        FieldMetadata(alias="_tag"),
+        pydantic.Field(alias="_tag", description="The kind of object, always `DeletionIncomplete`."),
     ]
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The kind of object, always `DeletionIncomplete`.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
     subscriptions_cancelled: typing_extensions.Annotated[
-        int, FieldMetadata(alias="subscriptionsCancelled"), pydantic.Field(alias="subscriptionsCancelled")
+        int,
+        FieldMetadata(alias="subscriptionsCancelled"),
+        pydantic.Field(
+            alias="subscriptionsCancelled",
+            description="How many subscriptions were cancelled at Stripe before the deletion failed.",
+        ),
     ]
+    """
+    How many subscriptions were cancelled at Stripe before the deletion failed.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -57,16 +57,16 @@ public class UsageTest : BaseMockServerTest
         const string mockResponse = """
             {
               "drafts": [
-                "drafts"
+                "019a5b12-7d3e-7a40-9f61-4c2e8b0d5a17"
               ],
               "scheduled": [
-                "scheduled"
+                "019a5b18-1e6f-7c22-b3a9-7d4f0e2c6b85"
               ],
               "draftArticles": [
                 "draftArticles"
               ],
               "scheduledArticles": [
-                "scheduledArticles"
+                "019a5a41-2b9c-7d06-8c3e-5e7f1a2b4d98"
               ]
             }
             """;

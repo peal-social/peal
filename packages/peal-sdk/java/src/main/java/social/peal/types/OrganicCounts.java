@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -30,7 +31,7 @@ public final class OrganicCounts {
 
     private final Optional<Integer> likes;
 
-    private final Optional<String> readAt;
+    private final Optional<OffsetDateTime> readAt;
 
     private final Optional<Integer> replies;
 
@@ -42,7 +43,7 @@ public final class OrganicCounts {
             String channelId,
             Optional<Integer> impressions,
             Optional<Integer> likes,
-            Optional<String> readAt,
+            Optional<OffsetDateTime> readAt,
             Optional<Integer> replies,
             Optional<Integer> reposts,
             Map<String, Object> additionalProperties) {
@@ -55,11 +56,17 @@ public final class OrganicCounts {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel the post went out on.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return How many times the post was shown, as last read; null where the platform tells none, which is not zero.
+     */
     @JsonIgnore
     public Optional<Integer> getImpressions() {
         if (impressions == null) {
@@ -68,6 +75,9 @@ public final class OrganicCounts {
         return impressions;
     }
 
+    /**
+     * @return The post's likes, as last read; null where the platform tells none, which is not zero.
+     */
     @JsonIgnore
     public Optional<Integer> getLikes() {
         if (likes == null) {
@@ -76,14 +86,20 @@ public final class OrganicCounts {
         return likes;
     }
 
+    /**
+     * @return When analytics last read the counts, in UTC (ISO 8601). Null before the first read, or where the platform's counts are not read: the counts are then null too.
+     */
     @JsonIgnore
-    public Optional<String> getReadAt() {
+    public Optional<OffsetDateTime> getReadAt() {
         if (readAt == null) {
             return Optional.empty();
         }
         return readAt;
     }
 
+    /**
+     * @return The post's replies, as last read; null where the platform tells none, which is not zero.
+     */
     @JsonIgnore
     public Optional<Integer> getReplies() {
         if (replies == null) {
@@ -92,6 +108,9 @@ public final class OrganicCounts {
         return replies;
     }
 
+    /**
+     * @return The post's reposts, as last read; null where the platform tells none, which is not zero.
+     */
     @JsonIgnore
     public Optional<Integer> getReposts() {
         if (reposts == null) {
@@ -114,7 +133,7 @@ public final class OrganicCounts {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("readAt")
-    private Optional<String> _getReadAt() {
+    private Optional<OffsetDateTime> _getReadAt() {
         return readAt;
     }
 
@@ -165,6 +184,9 @@ public final class OrganicCounts {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the channel the post went out on.</p>
+         */
         _FinalStage channelId(@NotNull String channelId);
 
         Builder from(OrganicCounts other);
@@ -177,30 +199,45 @@ public final class OrganicCounts {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>How many times the post was shown, as last read; null where the platform tells none, which is not zero.</p>
+         */
         _FinalStage impressions(Optional<Integer> impressions);
 
         _FinalStage impressions(Integer impressions);
 
         _FinalStage impressions(Nullable<Integer> impressions);
 
+        /**
+         * <p>The post's likes, as last read; null where the platform tells none, which is not zero.</p>
+         */
         _FinalStage likes(Optional<Integer> likes);
 
         _FinalStage likes(Integer likes);
 
         _FinalStage likes(Nullable<Integer> likes);
 
-        _FinalStage readAt(Optional<String> readAt);
+        /**
+         * <p>When analytics last read the counts, in UTC (ISO 8601). Null before the first read, or where the platform's counts are not read: the counts are then null too.</p>
+         */
+        _FinalStage readAt(Optional<OffsetDateTime> readAt);
 
-        _FinalStage readAt(String readAt);
+        _FinalStage readAt(OffsetDateTime readAt);
 
-        _FinalStage readAt(Nullable<String> readAt);
+        _FinalStage readAt(Nullable<OffsetDateTime> readAt);
 
+        /**
+         * <p>The post's replies, as last read; null where the platform tells none, which is not zero.</p>
+         */
         _FinalStage replies(Optional<Integer> replies);
 
         _FinalStage replies(Integer replies);
 
         _FinalStage replies(Nullable<Integer> replies);
 
+        /**
+         * <p>The post's reposts, as last read; null where the platform tells none, which is not zero.</p>
+         */
         _FinalStage reposts(Optional<Integer> reposts);
 
         _FinalStage reposts(Integer reposts);
@@ -216,7 +253,7 @@ public final class OrganicCounts {
 
         private Optional<Integer> replies = Optional.empty();
 
-        private Optional<String> readAt = Optional.empty();
+        private Optional<OffsetDateTime> readAt = Optional.empty();
 
         private Optional<Integer> likes = Optional.empty();
 
@@ -237,6 +274,10 @@ public final class OrganicCounts {
             return this;
         }
 
+        /**
+         * <p>The id of the channel the post went out on.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public _FinalStage channelId(@NotNull String channelId) {
@@ -244,6 +285,10 @@ public final class OrganicCounts {
             return this;
         }
 
+        /**
+         * <p>The post's reposts, as last read; null where the platform tells none, which is not zero.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reposts(Nullable<Integer> reposts) {
             if (reposts.isNull()) {
@@ -256,12 +301,19 @@ public final class OrganicCounts {
             return this;
         }
 
+        /**
+         * <p>The post's reposts, as last read; null where the platform tells none, which is not zero.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reposts(Integer reposts) {
             this.reposts = Optional.ofNullable(reposts);
             return this;
         }
 
+        /**
+         * <p>The post's reposts, as last read; null where the platform tells none, which is not zero.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "reposts", nulls = Nulls.SKIP)
         public _FinalStage reposts(Optional<Integer> reposts) {
@@ -269,6 +321,10 @@ public final class OrganicCounts {
             return this;
         }
 
+        /**
+         * <p>The post's replies, as last read; null where the platform tells none, which is not zero.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage replies(Nullable<Integer> replies) {
             if (replies.isNull()) {
@@ -281,12 +337,19 @@ public final class OrganicCounts {
             return this;
         }
 
+        /**
+         * <p>The post's replies, as last read; null where the platform tells none, which is not zero.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage replies(Integer replies) {
             this.replies = Optional.ofNullable(replies);
             return this;
         }
 
+        /**
+         * <p>The post's replies, as last read; null where the platform tells none, which is not zero.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "replies", nulls = Nulls.SKIP)
         public _FinalStage replies(Optional<Integer> replies) {
@@ -294,8 +357,12 @@ public final class OrganicCounts {
             return this;
         }
 
+        /**
+         * <p>When analytics last read the counts, in UTC (ISO 8601). Null before the first read, or where the platform's counts are not read: the counts are then null too.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage readAt(Nullable<String> readAt) {
+        public _FinalStage readAt(Nullable<OffsetDateTime> readAt) {
             if (readAt.isNull()) {
                 this.readAt = null;
             } else if (readAt.isEmpty()) {
@@ -306,19 +373,30 @@ public final class OrganicCounts {
             return this;
         }
 
+        /**
+         * <p>When analytics last read the counts, in UTC (ISO 8601). Null before the first read, or where the platform's counts are not read: the counts are then null too.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage readAt(String readAt) {
+        public _FinalStage readAt(OffsetDateTime readAt) {
             this.readAt = Optional.ofNullable(readAt);
             return this;
         }
 
+        /**
+         * <p>When analytics last read the counts, in UTC (ISO 8601). Null before the first read, or where the platform's counts are not read: the counts are then null too.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "readAt", nulls = Nulls.SKIP)
-        public _FinalStage readAt(Optional<String> readAt) {
+        public _FinalStage readAt(Optional<OffsetDateTime> readAt) {
             this.readAt = readAt;
             return this;
         }
 
+        /**
+         * <p>The post's likes, as last read; null where the platform tells none, which is not zero.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage likes(Nullable<Integer> likes) {
             if (likes.isNull()) {
@@ -331,12 +409,19 @@ public final class OrganicCounts {
             return this;
         }
 
+        /**
+         * <p>The post's likes, as last read; null where the platform tells none, which is not zero.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage likes(Integer likes) {
             this.likes = Optional.ofNullable(likes);
             return this;
         }
 
+        /**
+         * <p>The post's likes, as last read; null where the platform tells none, which is not zero.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "likes", nulls = Nulls.SKIP)
         public _FinalStage likes(Optional<Integer> likes) {
@@ -344,6 +429,10 @@ public final class OrganicCounts {
             return this;
         }
 
+        /**
+         * <p>How many times the post was shown, as last read; null where the platform tells none, which is not zero.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage impressions(Nullable<Integer> impressions) {
             if (impressions.isNull()) {
@@ -356,12 +445,19 @@ public final class OrganicCounts {
             return this;
         }
 
+        /**
+         * <p>How many times the post was shown, as last read; null where the platform tells none, which is not zero.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage impressions(Integer impressions) {
             this.impressions = Optional.ofNullable(impressions);
             return this;
         }
 
+        /**
+         * <p>How many times the post was shown, as last read; null where the platform tells none, which is not zero.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "impressions", nulls = Nulls.SKIP)
         public _FinalStage impressions(Optional<Integer> impressions) {

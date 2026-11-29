@@ -88,11 +88,15 @@ module Peal
         #
         # @example
         #   client.automations.recycling.create(
+        #     count: 6,
         #     every: {
-        #       count: 1,
-        #       unit: "days"
+        #       count: 2,
+        #       unit: "weeks"
         #     },
-        #     post_id: "postId"
+        #     post_id: "019a6c55-0f1a-7d2b-e4f5-0a6b2c7d9e74",
+        #     variants: [{
+        #       text: "Open all summer, as before."
+        #     }]
         #   )
         #
         # @return [Peal::Types::RecyclingRule]
@@ -222,7 +226,10 @@ module Peal
         # @option params [String] :rule_id
         #
         # @example
-        #   client.automations.recycling.update(rule_id: "ruleId")
+        #   client.automations.recycling.update(
+        #     rule_id: "ruleId",
+        #     until_: "2027-03-31"
+        #   )
         #
         # @return [Peal::Types::RecyclingRule]
         def update(request_options: {}, **params)
@@ -275,7 +282,12 @@ module Peal
         # @option params [String] :rule_id
         #
         # @example
-        #   client.automations.recycling.resume(rule_id: "ruleId")
+        #   client.automations.recycling.resume(
+        #     rule_id: "ruleId",
+        #     variants: [{
+        #       text: "Back for the spring, at the same address."
+        #     }]
+        #   )
         #
         # @return [Peal::Types::RecyclingRule]
         def resume(request_options: {}, **params)

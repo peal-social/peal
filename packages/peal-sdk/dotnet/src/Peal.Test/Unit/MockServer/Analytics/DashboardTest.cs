@@ -125,7 +125,7 @@ public class DashboardTest : BaseMockServerTest
               ],
               "days": [
                 {
-                  "date": "date",
+                  "date": "2023-01-15",
                   "followers": 1,
                   "likes": 1,
                   "quotes": 1,
@@ -135,7 +135,7 @@ public class DashboardTest : BaseMockServerTest
                   "views": 1
                 },
                 {
-                  "date": "date",
+                  "date": "2023-01-15",
                   "followers": 1,
                   "likes": 1,
                   "quotes": 1,
@@ -145,7 +145,7 @@ public class DashboardTest : BaseMockServerTest
                   "views": 1
                 }
               ],
-              "from": "from",
+              "from": "2023-01-15",
               "platforms": [
                 {
                   "followers": {
@@ -221,11 +221,11 @@ public class DashboardTest : BaseMockServerTest
                 }
               ],
               "previous": {
-                "from": "from",
-                "to": "to"
+                "from": "2023-01-15",
+                "to": "2023-01-15"
               },
               "timeZone": "timeZone",
-              "to": "to",
+              "to": "2023-01-15",
               "topPosts": [
                 {
                   "channelId": "channelId",
@@ -242,7 +242,7 @@ public class DashboardTest : BaseMockServerTest
                   },
                   "permalink": "permalink",
                   "postId": "postId",
-                  "publishedAt": "publishedAt",
+                  "publishedAt": "2024-01-15T09:30:00.000Z",
                   "targetId": "targetId"
                 },
                 {
@@ -260,7 +260,7 @@ public class DashboardTest : BaseMockServerTest
                   },
                   "permalink": "permalink",
                   "postId": "postId",
-                  "publishedAt": "publishedAt",
+                  "publishedAt": "2024-01-15T09:30:00.000Z",
                   "targetId": "targetId"
                 }
               ]
@@ -294,115 +294,161 @@ public class DashboardTest : BaseMockServerTest
         const string mockResponse = """
             {
               "followers": {
-                "current": 1,
-                "gained": 1
+                "current": 4812,
+                "gained": 236
               },
               "previousFollowers": {
-                "current": 1,
-                "gained": 1
+                "current": 4576,
+                "gained": 198
               },
               "previousKept": true,
               "previousTotals": {
-                "clicks": 1,
-                "engagement": 1,
-                "impressions": 1,
-                "likes": 1,
-                "posts": 1,
-                "quotes": 1,
-                "reach": 1,
-                "replies": 1,
-                "reposts": 1,
-                "saves": 1
+                "clicks": 71,
+                "engagement": 958,
+                "impressions": 20150,
+                "likes": 731,
+                "posts": 15,
+                "quotes": 9,
+                "reach": 14020,
+                "replies": 118,
+                "reposts": 100,
+                "saves": 25
               },
               "totals": {
-                "clicks": 1,
-                "engagement": 1,
-                "impressions": 1,
-                "likes": 1,
-                "posts": 1,
-                "quotes": 1,
-                "reach": 1,
-                "replies": 1,
-                "reposts": 1,
-                "saves": 1
+                "clicks": 96,
+                "engagement": 1184,
+                "impressions": 24800,
+                "likes": 902,
+                "posts": 18,
+                "quotes": 14,
+                "reach": 17300,
+                "replies": 141,
+                "reposts": 127,
+                "saves": 33
               },
               "channels": [
                 {
-                  "followers": {},
-                  "previousFollowers": {},
+                  "followers": {
+                    "current": 4812,
+                    "gained": 236
+                  },
+                  "previousFollowers": {
+                    "current": 4576,
+                    "gained": 198
+                  },
                   "previousKept": true,
                   "previousTotals": {
-                    "engagement": 1,
-                    "likes": 1,
-                    "posts": 1,
-                    "replies": 1,
-                    "reposts": 1
+                    "clicks": 71,
+                    "engagement": 958,
+                    "impressions": 20150,
+                    "likes": 731,
+                    "posts": 15,
+                    "quotes": 9,
+                    "reach": 14020,
+                    "replies": 118,
+                    "reposts": 100,
+                    "saves": 25
                   },
                   "totals": {
-                    "engagement": 1,
-                    "likes": 1,
-                    "posts": 1,
-                    "replies": 1,
-                    "reposts": 1
+                    "clicks": 96,
+                    "engagement": 1184,
+                    "impressions": 24800,
+                    "likes": 902,
+                    "posts": 18,
+                    "quotes": 14,
+                    "reach": 17300,
+                    "replies": 141,
+                    "reposts": 127,
+                    "saves": 33
                   },
-                  "channelId": "channelId",
-                  "platform": "x"
+                  "channelId": "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+                  "platform": "instagram"
                 }
               ],
               "days": [
                 {
-                  "date": "date",
-                  "followers": 1,
-                  "likes": 1,
+                  "date": "2026-11-28",
+                  "followers": 4801,
+                  "likes": 41,
                   "quotes": 1,
-                  "reach": 1,
-                  "replies": 1,
-                  "reposts": 1,
-                  "views": 1
+                  "reach": 1220,
+                  "replies": 6,
+                  "reposts": 5,
+                  "views": 1870
+                },
+                {
+                  "date": "2026-11-29",
+                  "followers": 4812,
+                  "likes": 37,
+                  "quotes": 0,
+                  "reach": 1105,
+                  "replies": 4,
+                  "reposts": 3,
+                  "views": 1690
                 }
               ],
-              "from": "from",
+              "from": "2026-11-23",
               "platforms": [
                 {
-                  "followers": {},
-                  "previousFollowers": {},
+                  "followers": {
+                    "current": 4812,
+                    "gained": 236
+                  },
+                  "previousFollowers": {
+                    "current": 4576,
+                    "gained": 198
+                  },
                   "previousKept": true,
                   "previousTotals": {
-                    "engagement": 1,
-                    "likes": 1,
-                    "posts": 1,
-                    "replies": 1,
-                    "reposts": 1
+                    "clicks": 71,
+                    "engagement": 958,
+                    "impressions": 20150,
+                    "likes": 731,
+                    "posts": 15,
+                    "quotes": 9,
+                    "reach": 14020,
+                    "replies": 118,
+                    "reposts": 100,
+                    "saves": 25
                   },
                   "totals": {
-                    "engagement": 1,
-                    "likes": 1,
-                    "posts": 1,
-                    "replies": 1,
-                    "reposts": 1
+                    "clicks": 96,
+                    "engagement": 1184,
+                    "impressions": 24800,
+                    "likes": 902,
+                    "posts": 18,
+                    "quotes": 14,
+                    "reach": 17300,
+                    "replies": 141,
+                    "reposts": 127,
+                    "saves": 33
                   },
-                  "platform": "x"
+                  "platform": "instagram"
                 }
               ],
               "previous": {
-                "from": "from",
-                "to": "to"
+                "from": "2026-11-16",
+                "to": "2026-11-22"
               },
-              "timeZone": "timeZone",
-              "to": "to",
+              "timeZone": "Europe/Paris",
+              "to": "2026-11-29",
               "topPosts": [
                 {
-                  "channelId": "channelId",
-                  "engagement": 1,
+                  "channelId": "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+                  "engagement": 260,
                   "metrics": {
-                    "likes": 1,
-                    "replies": 1,
-                    "reposts": 1
+                    "clicks": 38,
+                    "impressions": 5120,
+                    "likes": 214,
+                    "reach": 3960,
+                    "replies": 27,
+                    "reposts": 19,
+                    "saves": 11
                   },
-                  "permalink": "permalink",
-                  "postId": "postId",
-                  "publishedAt": "publishedAt",
-                  "targetId": "targetId"
+                  "permalink": "https://example.com/harbourcoffee/posts/1029",
+                  "postId": "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
+                  "publishedAt": "2026-11-12T08:30:00.000Z",
+                  "targetId": "019a5c34-9fa0-7b21-83d4-e5f6a7b8c9d0"
                 }
               ]
             }
@@ -413,7 +459,9 @@ public class DashboardTest : BaseMockServerTest
                 WireMock
                     .RequestBuilders.Request.Create()
                     .WithPath("/api/v1/analytics/dashboard")
+                    .WithParam("from", "2026-11-29")
                     .WithParam("timeZone", "timeZone")
+                    .WithParam("to", "2026-11-29")
                     .UsingGet()
             )
             .RespondWith(
@@ -424,7 +472,12 @@ public class DashboardTest : BaseMockServerTest
             );
 
         var response = await Client.Analytics.DashboardAsync(
-            new DashboardAnalyticsRequest { TimeZone = "timeZone" }
+            new DashboardAnalyticsRequest
+            {
+                From = new DateOnly(2026, 11, 29),
+                TimeZone = "timeZone",
+                To = new DateOnly(2026, 11, 29),
+            }
         );
         JsonAssert.AreEqual(response, mockResponse);
     }

@@ -30,6 +30,9 @@ public final class FeedItems {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The feed's 50 newest items at most, newest first.
+     */
     @JsonProperty("items")
     public List<FeedItem> getItems() {
         return items;
@@ -77,6 +80,9 @@ public final class FeedItems {
             return this;
         }
 
+        /**
+         * <p>The feed's 50 newest items at most, newest first.</p>
+         */
         @JsonSetter(value = "items", nulls = Nulls.SKIP)
         public Builder items(List<FeedItem> items) {
             this.items.clear();

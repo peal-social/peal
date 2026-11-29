@@ -8,6 +8,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// What a member found on the platform for an unconfirmed post: `published`, live there, or `notPublished`, not there.
+/// </summary>
 [JsonConverter(typeof(TargetConfirmation.JsonConverter))]
 [Serializable]
 public record TargetConfirmation

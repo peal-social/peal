@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A workspace a partner owns: one of its customers.
     class CustomerWorkspace < Internal::Types::Model
       field :channels, -> { Integer }, optional: false, nullable: false
 

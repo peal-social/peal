@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// `unreachable`: the model's provider could not be reached or failed; the request does not count toward the quota. `timedOut`: the model took too long; it may have worked on the request, so it counts. `declined`: the provider refused the text under its policies. `invalidAnswer`: the model answered with something the assistant cannot use; trying again usually works.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AssistantFailedEncodedReason {

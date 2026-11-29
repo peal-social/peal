@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The text is blank, or longer than the assistant takes (`maxLength`).
     class AssistantInputRejectedEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::AssistantInputRejectedEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

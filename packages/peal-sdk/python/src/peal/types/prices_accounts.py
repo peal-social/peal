@@ -8,7 +8,14 @@ from .account_band import AccountBand
 
 
 class PricesAccounts(UniversalBaseModel):
-    bands: typing.List[AccountBand]
+    """
+    The graduated ladder of connected accounts, from a billing account's first.
+    """
+
+    bands: typing.List[AccountBand] = pydantic.Field()
+    """
+    The ladder's bands, from the first account.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

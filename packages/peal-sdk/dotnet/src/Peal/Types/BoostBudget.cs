@@ -15,11 +15,14 @@ public record BoostBudget : IJsonOnDeserialized
         new Dictionary<string, JsonElement>();
 
     /// <summary>
-    /// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+    /// The budget, in the ad account's currency's minor units: more than 0.
     /// </summary>
     [JsonPropertyName("amount")]
     public required long Amount { get; set; }
 
+    /// <summary>
+    /// `total` for the whole run, `daily` for each day of it.
+    /// </summary>
     [JsonPropertyName("kind")]
     public required BoostBudgetKind Kind { get; set; }
 

@@ -7,5 +7,6 @@
  *     }
  */
 export interface PostPerformanceAdsRequest {
+    /** The published post's id. */
     postId: string;
 }

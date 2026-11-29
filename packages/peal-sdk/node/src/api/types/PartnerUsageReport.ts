@@ -2,12 +2,22 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What a partner account used across the workspaces it holds, day by day (UTC), and per workspace. Counts only: nothing here is priced or limits anything.
+ */
 export interface PartnerUsageReport {
+    /** The limits of the home workspace's plan. Null on a server that does not bill. */
     allowances: Peal.PlanAllowances | null;
+    /** What the account holds now. Null on a page after the first, which answers its own workspaces alone. */
     current: Peal.PartnerHoldings | null;
+    /** Every day of the period, oldest first. Null on a page after the first. */
     days: Peal.PartnerUsageReportDay[] | null;
+    /** The days the report covers. */
     period: Peal.UsagePeriod;
+    /** The home workspace's plan. Null on a server that does not bill. */
     plan: Peal.Plan | null;
+    /** The period's usage across every workspace that still exists, with `channelDays` from the partner's daily counts. Null on a page after the first. */
     totals: Peal.UsageTotals | null;
+    /** A page of the partner's workspaces, with what each used. */
     workspaces: Peal.TenantUsagePage;
 }

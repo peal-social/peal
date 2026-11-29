@@ -19,7 +19,7 @@ public class ListTest : BaseMockServerTest
                   "channelIds"
                 ],
                 "channelSetId": "channelSetId",
-                "createdAt": "createdAt",
+                "createdAt": "2024-01-15T09:30:00.000Z",
                 "id": "id",
                 "isDefault": true,
                 "name": "name",
@@ -45,7 +45,7 @@ public class ListTest : BaseMockServerTest
                   "channelIds"
                 ],
                 "channelSetId": "channelSetId",
-                "createdAt": "createdAt",
+                "createdAt": "2024-01-15T09:30:00.000Z",
                 "id": "id",
                 "isDefault": true,
                 "name": "name",
@@ -93,20 +93,28 @@ public class ListTest : BaseMockServerTest
             [
               {
                 "channelIds": [
-                  "channelIds"
+                  "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                  "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"
                 ],
-                "channelSetId": "channelSetId",
-                "createdAt": "createdAt",
-                "id": "id",
+                "createdAt": "2026-11-03T08:30:00.000Z",
+                "id": "019a5a12-3b4c-7d5e-8f60-7a8b9c0d1e2f",
                 "isDefault": true,
-                "name": "name",
+                "name": "Weekday mornings",
                 "slots": [
                   {
                     "day": "monday",
-                    "time": "time"
+                    "time": "09:30"
+                  },
+                  {
+                    "day": "wednesday",
+                    "time": "09:30"
+                  },
+                  {
+                    "day": "friday",
+                    "time": "11:00"
                   }
                 ],
-                "timeZone": "timeZone",
+                "timeZone": "Europe/London",
                 "unavailableChannelIds": [
                   "unavailableChannelIds"
                 ]

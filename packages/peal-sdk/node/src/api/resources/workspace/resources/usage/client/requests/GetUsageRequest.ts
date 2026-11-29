@@ -4,9 +4,14 @@ import * as Peal from "../../../../../../index.js";
 
 /**
  * @example
- *     {}
+ *     {
+ *         from: "2026-11-29",
+ *         to: "2026-11-29"
+ *     }
  */
 export interface GetUsageRequest {
+    /** The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today. */
     from?: Peal.CalendarDay;
+    /** The last day of the period, in UTC. The period holds 92 days at most, both ends included. */
     to?: Peal.CalendarDay;
 }

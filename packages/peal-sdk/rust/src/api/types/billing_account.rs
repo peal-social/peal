@@ -1,24 +1,33 @@
 pub use crate::prelude::*;
 
+/// The billing account a workspace is on: who pays for it, a person or a partner, across every workspace of the account, which share one plan and count their channels together. The billing workspace holds the subscription.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct BillingAccount {
+    /// The id of the workspace that bills the account, where its plan is ordered.
     #[serde(rename = "billingWorkspaceId")]
     #[serde(default)]
     pub billing_workspace_id: String,
+    /// The billing workspace's name, for a member of it. Null for anyone else.
     #[serde(rename = "billingWorkspaceName")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub billing_workspace_name: Option<String>,
+    /// The billing account's id.
     #[serde(default)]
     pub id: String,
+    /// The account's other workspaces that the reader is a member of.
     #[serde(rename = "otherWorkspaces")]
     #[serde(default)]
     pub other_workspaces: Vec<AccountWorkspace>,
+    /// Whether the account is a partner's: its home workspace and the workspaces it owns.
     #[serde(default)]
     pub partner: bool,
+    /// Whether the reader pays for the account.
     #[serde(default)]
     pub payer: bool,
+    /// The open offer to hand this workspace to another payer, shown to the payer and to the owner it is offered to. Null otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transfer: Option<BillingTransfer>,
+    /// How many workspaces the account holds, this one included.
     #[serde(default)]
     pub workspaces: i64,
 }

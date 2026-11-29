@@ -2,10 +2,18 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A post's review: its comments, oldest first, its approvals, newest first, and the post as each of its channels will receive it now, which is what the pending approval is for. Decide on what this answer shows, with the `id` and `subjectHash` of its pending approval.
+ */
 export interface PostReview {
+    /** The approvals asked for the post and what was decided, newest first. */
     approvals: Peal.ApprovalRequest[];
+    /** The post as each of its channels will receive it now. */
     channels: Peal.ReviewedChannel[];
+    /** The post's comments, oldest first. */
     comments: Peal.ReviewComment[];
+    /** The files the post shows, in order. */
     media: Peal.ReviewedMedia[];
+    /** The poll the post asks with its first part. An approval covers it. Left out on a post without one. */
     poll?: Peal.Poll | undefined;
 }

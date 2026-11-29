@@ -461,11 +461,16 @@ public class GetTest : BaseMockServerTest
               "capabilities": {
                 "analytics": {
                   "accountNumbers": [
-                    "followers"
+                    "followers",
+                    "following",
+                    "posts"
                   ],
                   "perPost": true,
                   "postCounts": [
-                    "likes"
+                    "likes",
+                    "reposts",
+                    "replies",
+                    "quotes"
                   ]
                 },
                 "followUps": {
@@ -477,10 +482,10 @@ public class GetTest : BaseMockServerTest
                     }
                   ],
                   "kind": "thread",
-                  "maxCount": 1
+                  "maxCount": 24
                 },
                 "livePost": {
-                  "edit": true,
+                  "edit": false,
                   "editBlockedBy": "noApi",
                   "unpublish": true,
                   "unpublishBlockedBy": "noApi"
@@ -513,27 +518,38 @@ public class GetTest : BaseMockServerTest
                 ],
                 "media": {
                   "altText": {
-                    "maxLength": 1
+                    "maxLength": 2000,
+                    "shown": true
                   },
                   "formats": [
                     {
-                      "contentType": "image/gif",
-                      "kind": "image"
+                      "contentType": "image/jpeg",
+                      "kind": "image",
+                      "maxByteSize": 2000000,
+                      "maxMediaWith": 4
+                    },
+                    {
+                      "contentType": "video/mp4",
+                      "kind": "video",
+                      "maxByteSize": 300000000,
+                      "maxDurationMs": 180000,
+                      "maxMediaWith": 1
                     }
                   ],
-                  "maxCount": 1,
+                  "maxCount": 4,
                   "maxTotalByteSize": 1000000,
                   "maxVideos": 1,
-                  "mixesKinds": true,
-                  "required": true
+                  "mixesKinds": false,
+                  "required": false
                 },
                 "options": {
                   "constraints": [
                     {
-                      "_tag": "needsOneOf",
+                      "_tag": "neededWith",
                       "field": "field",
-                      "oneOf": [
-                        "oneOf"
+                      "other": "other",
+                      "values": [
+                        "values"
                       ]
                     }
                   ],
@@ -545,16 +561,19 @@ public class GetTest : BaseMockServerTest
                       "forbiddenCharacters": [
                         "forbiddenCharacters"
                       ],
-                      "name": "name",
-                      "required": true,
-                      "type": "boolean",
+                      "ifLeftOut": "everyone",
+                      "name": "replies",
+                      "required": false,
+                      "type": "choice",
                       "values": [
-                        "values"
+                        "everyone",
+                        "nobody",
+                        "limited"
                       ]
                     }
                   ]
                 },
-                "platform": "x",
+                "platform": "bluesky",
                 "poll": {
                   "choiceLimit": {
                     "maximum": 1,
@@ -575,6 +594,12 @@ public class GetTest : BaseMockServerTest
                       "altText": {
                         "maxLength": 1
                       },
+                      "formats": [
+                        {
+                          "contentType": "image/gif",
+                          "kind": "image"
+                        }
+                      ],
                       "maxCount": 1,
                       "required": true
                     },
@@ -588,8 +613,12 @@ public class GetTest : BaseMockServerTest
                   ],
                   "limits": [
                     {
-                      "maximum": 1,
+                      "maximum": 300,
                       "unit": "graphemes"
+                    },
+                    {
+                      "maximum": 65536,
+                      "unit": "utf16Units"
                     }
                   ],
                   "limitsWithMedia": [
@@ -597,14 +626,11 @@ public class GetTest : BaseMockServerTest
                       "maximum": 1,
                       "unit": "graphemes"
                     }
-                  ],
-                  "maxHashtags": 1,
-                  "maxLinks": 1,
-                  "maxMentions": 1
+                  ]
                 },
                 "version": 1
               },
-              "channelId": "channelId"
+              "channelId": "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f10"
             }
             """;
 

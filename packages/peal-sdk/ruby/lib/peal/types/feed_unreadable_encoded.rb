@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # Peal read the address and could not take what it gave as a feed: `reason` says why. Nothing was kept.
     class FeedUnreadableEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

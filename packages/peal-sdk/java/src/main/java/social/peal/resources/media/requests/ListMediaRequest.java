@@ -44,21 +44,33 @@ public final class ListMediaRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The <code>nextCursor</code> of the previous page, for the next one. Left out, the first page.
+     */
     @JsonProperty("cursor")
     public Optional<String> getCursor() {
         return cursor;
     }
 
+    /**
+     * @return Only media of this kind. Left out, every kind.
+     */
     @JsonProperty("kind")
     public Optional<MediaKind> getKind() {
         return kind;
     }
 
+    /**
+     * @return How many media to answer, from 1 to 100. 30 when left out.
+     */
     @JsonProperty("limit")
     public Optional<String> getLimit() {
         return limit;
     }
 
+    /**
+     * @return Only media whose file name or description holds this text, whatever its case: 1 to 100 characters. A file added before Peal kept names is found by its description only.
+     */
     @JsonProperty("q")
     public Optional<String> getQ() {
         return q;
@@ -115,6 +127,9 @@ public final class ListMediaRequest {
             return this;
         }
 
+        /**
+         * <p>The <code>nextCursor</code> of the previous page, for the next one. Left out, the first page.</p>
+         */
         @JsonSetter(value = "cursor", nulls = Nulls.SKIP)
         public Builder cursor(Optional<String> cursor) {
             this.cursor = cursor;
@@ -126,6 +141,9 @@ public final class ListMediaRequest {
             return this;
         }
 
+        /**
+         * <p>Only media of this kind. Left out, every kind.</p>
+         */
         @JsonSetter(value = "kind", nulls = Nulls.SKIP)
         public Builder kind(Optional<MediaKind> kind) {
             this.kind = kind;
@@ -137,6 +155,9 @@ public final class ListMediaRequest {
             return this;
         }
 
+        /**
+         * <p>How many media to answer, from 1 to 100. 30 when left out.</p>
+         */
         @JsonSetter(value = "limit", nulls = Nulls.SKIP)
         public Builder limit(Optional<String> limit) {
             this.limit = limit;
@@ -148,6 +169,9 @@ public final class ListMediaRequest {
             return this;
         }
 
+        /**
+         * <p>Only media whose file name or description holds this text, whatever its case: 1 to 100 characters. A file added before Peal kept names is found by its description only.</p>
+         */
         @JsonSetter(value = "q", nulls = Nulls.SKIP)
         public Builder q(Optional<String> q) {
             this.q = q;

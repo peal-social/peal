@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -38,9 +39,9 @@ public final class InboxComment {
 
     private final Optional<InboxPrivateReply> privateReply;
 
-    private final Optional<String> privateReplyUntil;
+    private final Optional<OffsetDateTime> privateReplyUntil;
 
-    private final String receivedAt;
+    private final OffsetDateTime receivedAt;
 
     private final InboxCommentState state;
 
@@ -48,7 +49,7 @@ public final class InboxComment {
 
     private final String threadId;
 
-    private final String writtenAt;
+    private final OffsetDateTime writtenAt;
 
     private final Map<String, Object> additionalProperties;
 
@@ -60,12 +61,12 @@ public final class InboxComment {
             Optional<String> parentId,
             Optional<String> permalink,
             Optional<InboxPrivateReply> privateReply,
-            Optional<String> privateReplyUntil,
-            String receivedAt,
+            Optional<OffsetDateTime> privateReplyUntil,
+            OffsetDateTime receivedAt,
             InboxCommentState state,
             String text,
             String threadId,
-            String writtenAt,
+            OffsetDateTime writtenAt,
             Map<String, Object> additionalProperties) {
         this.author = author;
         this.forgotten = forgotten;
@@ -83,6 +84,9 @@ public final class InboxComment {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Who wrote the comment. Null once the platform no longer shows it (<code>deleted</code>), or when the platform does not show who wrote it, as Facebook may not.
+     */
     @JsonIgnore
     public Optional<InboxAuthor> getAuthor() {
         if (author == null) {
@@ -91,21 +95,33 @@ public final class InboxComment {
         return author;
     }
 
+    /**
+     * @return Present on a <code>deleted</code> comment Peal forgot for its age, absent otherwise.
+     */
     @JsonProperty("forgotten")
     public Optional<InboxCommentForgotten> getForgotten() {
         return forgotten;
     }
 
+    /**
+     * @return The comment's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return Whether the channel's account likes the comment.
+     */
     @JsonProperty("liked")
     public boolean getLiked() {
         return liked;
     }
 
+    /**
+     * @return The id of the comment of this thread it answers. Null when it answers the post, or a comment Peal does not keep.
+     */
     @JsonIgnore
     public Optional<String> getParentId() {
         if (parentId == null) {
@@ -114,6 +130,9 @@ public final class InboxComment {
         return parentId;
     }
 
+    /**
+     * @return The comment's address on the platform. Null when the platform gives none.
+     */
     @JsonIgnore
     public Optional<String> getPermalink() {
         if (permalink == null) {
@@ -122,6 +141,9 @@ public final class InboxComment {
         return permalink;
     }
 
+    /**
+     * @return The latest private message sent its author from Peal. Null when none was, and to whoever may not read the workspace's direct messages.
+     */
     @JsonIgnore
     public Optional<InboxPrivateReply> getPrivateReply() {
         if (privateReply == null) {
@@ -130,36 +152,54 @@ public final class InboxComment {
         return privateReply;
     }
 
+    /**
+     * @return Until when Peal offers a private reply to the comment, in UTC (ISO 8601): seven days after it was written, less an hour. Null where the channel cannot send one now (the thread's <code>abilities.privateReply</code>), where the platform no longer shows the comment, and once that time has passed.
+     */
     @JsonIgnore
-    public Optional<String> getPrivateReplyUntil() {
+    public Optional<OffsetDateTime> getPrivateReplyUntil() {
         if (privateReplyUntil == null) {
             return Optional.empty();
         }
         return privateReplyUntil;
     }
 
+    /**
+     * @return When Peal first read the comment, in UTC (ISO 8601).
+     */
     @JsonProperty("receivedAt")
-    public String getReceivedAt() {
+    public OffsetDateTime getReceivedAt() {
         return receivedAt;
     }
 
+    /**
+     * @return Where the comment stands.
+     */
     @JsonProperty("state")
     public InboxCommentState getState() {
         return state;
     }
 
+    /**
+     * @return The comment, in plain text. Empty once it is deleted.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
     }
 
+    /**
+     * @return The id of the thread the comment is in.
+     */
     @JsonProperty("threadId")
     public String getThreadId() {
         return threadId;
     }
 
+    /**
+     * @return When its author wrote the comment, as the platform says, in UTC (ISO 8601).
+     */
     @JsonProperty("writtenAt")
-    public String getWrittenAt() {
+    public OffsetDateTime getWrittenAt() {
         return writtenAt;
     }
 
@@ -189,7 +229,7 @@ public final class InboxComment {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("privateReplyUntil")
-    private Optional<String> _getPrivateReplyUntil() {
+    private Optional<OffsetDateTime> _getPrivateReplyUntil() {
         return privateReplyUntil;
     }
 
@@ -248,33 +288,54 @@ public final class InboxComment {
     }
 
     public interface IdStage {
+        /**
+         * <p>The comment's id.</p>
+         */
         LikedStage id(@NotNull String id);
 
         Builder from(InboxComment other);
     }
 
     public interface LikedStage {
+        /**
+         * <p>Whether the channel's account likes the comment.</p>
+         */
         ReceivedAtStage liked(boolean liked);
     }
 
     public interface ReceivedAtStage {
-        StateStage receivedAt(@NotNull String receivedAt);
+        /**
+         * <p>When Peal first read the comment, in UTC (ISO 8601).</p>
+         */
+        StateStage receivedAt(@NotNull OffsetDateTime receivedAt);
     }
 
     public interface StateStage {
+        /**
+         * <p>Where the comment stands.</p>
+         */
         TextStage state(@NotNull InboxCommentState state);
     }
 
     public interface TextStage {
+        /**
+         * <p>The comment, in plain text. Empty once it is deleted.</p>
+         */
         ThreadIdStage text(@NotNull String text);
     }
 
     public interface ThreadIdStage {
+        /**
+         * <p>The id of the thread the comment is in.</p>
+         */
         WrittenAtStage threadId(@NotNull String threadId);
     }
 
     public interface WrittenAtStage {
-        _FinalStage writtenAt(@NotNull String writtenAt);
+        /**
+         * <p>When its author wrote the comment, as the platform says, in UTC (ISO 8601).</p>
+         */
+        _FinalStage writtenAt(@NotNull OffsetDateTime writtenAt);
     }
 
     public interface _FinalStage {
@@ -284,39 +345,57 @@ public final class InboxComment {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Who wrote the comment. Null once the platform no longer shows it (<code>deleted</code>), or when the platform does not show who wrote it, as Facebook may not.</p>
+         */
         _FinalStage author(Optional<InboxAuthor> author);
 
         _FinalStage author(InboxAuthor author);
 
         _FinalStage author(Nullable<InboxAuthor> author);
 
+        /**
+         * <p>Present on a <code>deleted</code> comment Peal forgot for its age, absent otherwise.</p>
+         */
         _FinalStage forgotten(Optional<InboxCommentForgotten> forgotten);
 
         _FinalStage forgotten(InboxCommentForgotten forgotten);
 
+        /**
+         * <p>The id of the comment of this thread it answers. Null when it answers the post, or a comment Peal does not keep.</p>
+         */
         _FinalStage parentId(Optional<String> parentId);
 
         _FinalStage parentId(String parentId);
 
         _FinalStage parentId(Nullable<String> parentId);
 
+        /**
+         * <p>The comment's address on the platform. Null when the platform gives none.</p>
+         */
         _FinalStage permalink(Optional<String> permalink);
 
         _FinalStage permalink(String permalink);
 
         _FinalStage permalink(Nullable<String> permalink);
 
+        /**
+         * <p>The latest private message sent its author from Peal. Null when none was, and to whoever may not read the workspace's direct messages.</p>
+         */
         _FinalStage privateReply(Optional<InboxPrivateReply> privateReply);
 
         _FinalStage privateReply(InboxPrivateReply privateReply);
 
         _FinalStage privateReply(Nullable<InboxPrivateReply> privateReply);
 
-        _FinalStage privateReplyUntil(Optional<String> privateReplyUntil);
+        /**
+         * <p>Until when Peal offers a private reply to the comment, in UTC (ISO 8601): seven days after it was written, less an hour. Null where the channel cannot send one now (the thread's <code>abilities.privateReply</code>), where the platform no longer shows the comment, and once that time has passed.</p>
+         */
+        _FinalStage privateReplyUntil(Optional<OffsetDateTime> privateReplyUntil);
 
-        _FinalStage privateReplyUntil(String privateReplyUntil);
+        _FinalStage privateReplyUntil(OffsetDateTime privateReplyUntil);
 
-        _FinalStage privateReplyUntil(Nullable<String> privateReplyUntil);
+        _FinalStage privateReplyUntil(Nullable<OffsetDateTime> privateReplyUntil);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -333,7 +412,7 @@ public final class InboxComment {
 
         private boolean liked;
 
-        private String receivedAt;
+        private OffsetDateTime receivedAt;
 
         private InboxCommentState state;
 
@@ -341,9 +420,9 @@ public final class InboxComment {
 
         private String threadId;
 
-        private String writtenAt;
+        private OffsetDateTime writtenAt;
 
-        private Optional<String> privateReplyUntil = Optional.empty();
+        private Optional<OffsetDateTime> privateReplyUntil = Optional.empty();
 
         private Optional<InboxPrivateReply> privateReply = Optional.empty();
 
@@ -377,6 +456,10 @@ public final class InboxComment {
             return this;
         }
 
+        /**
+         * <p>The comment's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public LikedStage id(@NotNull String id) {
@@ -384,6 +467,10 @@ public final class InboxComment {
             return this;
         }
 
+        /**
+         * <p>Whether the channel's account likes the comment.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("liked")
         public ReceivedAtStage liked(boolean liked) {
@@ -391,13 +478,21 @@ public final class InboxComment {
             return this;
         }
 
+        /**
+         * <p>When Peal first read the comment, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("receivedAt")
-        public StateStage receivedAt(@NotNull String receivedAt) {
+        public StateStage receivedAt(@NotNull OffsetDateTime receivedAt) {
             this.receivedAt = Objects.requireNonNull(receivedAt, "receivedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>Where the comment stands.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("state")
         public TextStage state(@NotNull InboxCommentState state) {
@@ -405,6 +500,10 @@ public final class InboxComment {
             return this;
         }
 
+        /**
+         * <p>The comment, in plain text. Empty once it is deleted.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public ThreadIdStage text(@NotNull String text) {
@@ -412,6 +511,10 @@ public final class InboxComment {
             return this;
         }
 
+        /**
+         * <p>The id of the thread the comment is in.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("threadId")
         public WrittenAtStage threadId(@NotNull String threadId) {
@@ -419,15 +522,23 @@ public final class InboxComment {
             return this;
         }
 
+        /**
+         * <p>When its author wrote the comment, as the platform says, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("writtenAt")
-        public _FinalStage writtenAt(@NotNull String writtenAt) {
+        public _FinalStage writtenAt(@NotNull OffsetDateTime writtenAt) {
             this.writtenAt = Objects.requireNonNull(writtenAt, "writtenAt must not be null");
             return this;
         }
 
+        /**
+         * <p>Until when Peal offers a private reply to the comment, in UTC (ISO 8601): seven days after it was written, less an hour. Null where the channel cannot send one now (the thread's <code>abilities.privateReply</code>), where the platform no longer shows the comment, and once that time has passed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage privateReplyUntil(Nullable<String> privateReplyUntil) {
+        public _FinalStage privateReplyUntil(Nullable<OffsetDateTime> privateReplyUntil) {
             if (privateReplyUntil.isNull()) {
                 this.privateReplyUntil = null;
             } else if (privateReplyUntil.isEmpty()) {
@@ -438,19 +549,30 @@ public final class InboxComment {
             return this;
         }
 
+        /**
+         * <p>Until when Peal offers a private reply to the comment, in UTC (ISO 8601): seven days after it was written, less an hour. Null where the channel cannot send one now (the thread's <code>abilities.privateReply</code>), where the platform no longer shows the comment, and once that time has passed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage privateReplyUntil(String privateReplyUntil) {
+        public _FinalStage privateReplyUntil(OffsetDateTime privateReplyUntil) {
             this.privateReplyUntil = Optional.ofNullable(privateReplyUntil);
             return this;
         }
 
+        /**
+         * <p>Until when Peal offers a private reply to the comment, in UTC (ISO 8601): seven days after it was written, less an hour. Null where the channel cannot send one now (the thread's <code>abilities.privateReply</code>), where the platform no longer shows the comment, and once that time has passed.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "privateReplyUntil", nulls = Nulls.SKIP)
-        public _FinalStage privateReplyUntil(Optional<String> privateReplyUntil) {
+        public _FinalStage privateReplyUntil(Optional<OffsetDateTime> privateReplyUntil) {
             this.privateReplyUntil = privateReplyUntil;
             return this;
         }
 
+        /**
+         * <p>The latest private message sent its author from Peal. Null when none was, and to whoever may not read the workspace's direct messages.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage privateReply(Nullable<InboxPrivateReply> privateReply) {
             if (privateReply.isNull()) {
@@ -463,12 +585,19 @@ public final class InboxComment {
             return this;
         }
 
+        /**
+         * <p>The latest private message sent its author from Peal. Null when none was, and to whoever may not read the workspace's direct messages.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage privateReply(InboxPrivateReply privateReply) {
             this.privateReply = Optional.ofNullable(privateReply);
             return this;
         }
 
+        /**
+         * <p>The latest private message sent its author from Peal. Null when none was, and to whoever may not read the workspace's direct messages.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "privateReply", nulls = Nulls.SKIP)
         public _FinalStage privateReply(Optional<InboxPrivateReply> privateReply) {
@@ -476,6 +605,10 @@ public final class InboxComment {
             return this;
         }
 
+        /**
+         * <p>The comment's address on the platform. Null when the platform gives none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage permalink(Nullable<String> permalink) {
             if (permalink.isNull()) {
@@ -488,12 +621,19 @@ public final class InboxComment {
             return this;
         }
 
+        /**
+         * <p>The comment's address on the platform. Null when the platform gives none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage permalink(String permalink) {
             this.permalink = Optional.ofNullable(permalink);
             return this;
         }
 
+        /**
+         * <p>The comment's address on the platform. Null when the platform gives none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "permalink", nulls = Nulls.SKIP)
         public _FinalStage permalink(Optional<String> permalink) {
@@ -501,6 +641,10 @@ public final class InboxComment {
             return this;
         }
 
+        /**
+         * <p>The id of the comment of this thread it answers. Null when it answers the post, or a comment Peal does not keep.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage parentId(Nullable<String> parentId) {
             if (parentId.isNull()) {
@@ -513,12 +657,19 @@ public final class InboxComment {
             return this;
         }
 
+        /**
+         * <p>The id of the comment of this thread it answers. Null when it answers the post, or a comment Peal does not keep.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage parentId(String parentId) {
             this.parentId = Optional.ofNullable(parentId);
             return this;
         }
 
+        /**
+         * <p>The id of the comment of this thread it answers. Null when it answers the post, or a comment Peal does not keep.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "parentId", nulls = Nulls.SKIP)
         public _FinalStage parentId(Optional<String> parentId) {
@@ -526,12 +677,19 @@ public final class InboxComment {
             return this;
         }
 
+        /**
+         * <p>Present on a <code>deleted</code> comment Peal forgot for its age, absent otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage forgotten(InboxCommentForgotten forgotten) {
             this.forgotten = Optional.ofNullable(forgotten);
             return this;
         }
 
+        /**
+         * <p>Present on a <code>deleted</code> comment Peal forgot for its age, absent otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "forgotten", nulls = Nulls.SKIP)
         public _FinalStage forgotten(Optional<InboxCommentForgotten> forgotten) {
@@ -539,6 +697,10 @@ public final class InboxComment {
             return this;
         }
 
+        /**
+         * <p>Who wrote the comment. Null once the platform no longer shows it (<code>deleted</code>), or when the platform does not show who wrote it, as Facebook may not.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage author(Nullable<InboxAuthor> author) {
             if (author.isNull()) {
@@ -551,12 +713,19 @@ public final class InboxComment {
             return this;
         }
 
+        /**
+         * <p>Who wrote the comment. Null once the platform no longer shows it (<code>deleted</code>), or when the platform does not show who wrote it, as Facebook may not.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage author(InboxAuthor author) {
             this.author = Optional.ofNullable(author);
             return this;
         }
 
+        /**
+         * <p>Who wrote the comment. Null once the platform no longer shows it (<code>deleted</code>), or when the platform does not show who wrote it, as Facebook may not.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "author", nulls = Nulls.SKIP)
         public _FinalStage author(Optional<InboxAuthor> author) {

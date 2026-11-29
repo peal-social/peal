@@ -10,8 +10,16 @@ from ..core.serialization import FieldMetadata
 
 class ChannelStatusDisabled(UniversalBaseModel):
     refresh_needed: typing_extensions.Annotated[
-        bool, FieldMetadata(alias="refreshNeeded"), pydantic.Field(alias="refreshNeeded")
+        bool,
+        FieldMetadata(alias="refreshNeeded"),
+        pydantic.Field(
+            alias="refreshNeeded",
+            description="Whether the channel's token stopped working while it was off. When true, turning the channel back on asks to reconnect it.",
+        ),
     ]
+    """
+    Whether the channel's token stopped working while it was off. When true, turning the channel back on asks to reconnect it.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

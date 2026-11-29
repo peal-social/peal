@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where a follow-up is. `armed`: it waits for the likes threshold until `until`. `waiting`: its channel must be connected again to carry it (a Bluesky repost before the account granted reposts); it is armed once it can, until `until`. `sending`: it is going out. `sent`: it went out. `failed`: it could not go out, and `reason` says why. `unconfirmed`: it may be live, so check the platform; Peal never sends it again. `expired`: its window passed. `cancelled`: it was given up.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FollowUpStatus {

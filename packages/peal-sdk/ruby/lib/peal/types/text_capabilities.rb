@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What a platform takes of a post's text. A count that is null is one Peal does not check, and the platform may
+    # still refuse the post.
     class TextCapabilities < Internal::Types::Model
       field :forbidden_characters, -> { Internal::Types::Array[String] }, optional: false, nullable: false, api_name: "forbiddenCharacters"
 

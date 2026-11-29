@@ -11,9 +11,15 @@ public record AccountRestrictionOptionValues : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The option narrowed.
+    /// </summary>
     [JsonPropertyName("field")]
     public required string Field { get; set; }
 
+    /// <summary>
+    /// The only values the option takes on this channel.
+    /// </summary>
     [JsonPropertyName("values")]
     public IEnumerable<string> Values { get; set; } = new List<string>();
 

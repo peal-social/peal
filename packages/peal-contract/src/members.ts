@@ -2,47 +2,68 @@ import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api";
 
 import { Authentication } from "./authentication.ts";
+import { docsLink } from "./docs-link.ts";
 import { Forbidden } from "./forbidden.ts";
+import { InstantSchema } from "./instant.ts";
 import { WorkspaceAccess } from "./workspace-access.ts";
 import { workspaceHeaders } from "./workspace-header.ts";
 
 const count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
-/**
- * How many of the API keys a member made would stop working: if they were
- * removed, and if their role became each role (a key whose permissions
- * the new role does not hold is revoked). Keys made before Peal recorded
- * their maker are not counted, as they stay.
- */
+const ifRole = (role: string) =>
+  count.annotateKey({
+    description: `How many would stop working if the member became ${role}.`,
+  });
+
 export const ApiKeysAtStakeSchema = Schema.Struct({
-  removal: count,
-  roles: Schema.Struct({
-    admin: count,
-    contributor: count,
-    editor: count,
-    owner: count,
-    viewer: count,
+  removal: count.annotateKey({
+    description: "How many would stop working if the member were removed.",
   }),
-}).annotate({ identifier: "ApiKeysAtStake" });
+  roles: Schema.Struct({
+    admin: ifRole("an admin"),
+    contributor: ifRole("a contributor"),
+    editor: ifRole("an editor"),
+    owner: ifRole("an owner"),
+    viewer: ifRole("a viewer"),
+  }).annotateKey({
+    description:
+      "By role, how many would stop working if the member's role became that one: a key whose permissions the new role does not hold is revoked.",
+  }),
+}).annotate({
+  description:
+    "How many of the API keys a member made would stop working if they were removed or given another role. Keys made before Peal recorded their maker are not counted, as they stay.",
+  identifier: "ApiKeysAtStake",
+});
 
 export type ApiKeysAtStake = typeof ApiKeysAtStakeSchema.Type;
 
-/** Someone who belongs to the workspace, with their role there. */
 export const WorkspaceMemberSchema = Schema.Struct({
-  // What removing them or changing their role would revoke of the API keys
-  // they made, for a reader who may manage members (member:update) alone.
-  apiKeysAtStake: Schema.optionalKey(ApiKeysAtStakeSchema),
-  email: Schema.String,
-  // When they joined the workspace.
-  joinedAt: Schema.DateTimeUtc,
-  name: Schema.String,
-  // One of the roles RoleSchema lists.
-  role: Schema.String,
-  // Whether their account has two-step verification on, for a reader who
-  // may manage members (member:update) alone.
-  twoStepEnabled: Schema.optionalKey(Schema.Boolean),
-  userId: Schema.String,
-}).annotate({ identifier: "WorkspaceMember" });
+  apiKeysAtStake: Schema.optionalKey(ApiKeysAtStakeSchema).annotateKey({
+    description:
+      "What removing the member or changing their role would revoke of the API keys they made. Only a reader who may manage members (member:update) gets it.",
+  }),
+  email: Schema.String.annotate({ format: "email" }).annotateKey({
+    description: "The member's email address.",
+  }),
+  joinedAt: InstantSchema.annotateKey({
+    description: "When the member joined the workspace, in UTC (ISO 8601).",
+  }),
+  name: Schema.String.annotateKey({ description: "The member's name." }),
+  role: Schema.String.annotateKey({
+    description:
+      "The member's role in the workspace: `owner`, `admin`, `editor`, `contributor` or `viewer`.",
+  }),
+  twoStepEnabled: Schema.optionalKey(Schema.Boolean).annotateKey({
+    description:
+      "Whether the member's account has two-step verification on. Only a reader who may manage members (member:update) gets it.",
+  }),
+  userId: Schema.String.annotate({ format: "uuid" }).annotateKey({
+    description: "The id of the member's user account.",
+  }),
+}).annotate({
+  description: "Someone who belongs to the workspace, with their role there.",
+  identifier: "WorkspaceMember",
+});
 
 export type WorkspaceMember = typeof WorkspaceMemberSchema.Type;
 
@@ -62,6 +83,7 @@ export class MembersApi extends HttpApiGroup.make("workspace.members")
       OpenApi.annotations({
         description:
           "Lists the workspace's members, in the order they joined, with their name, email address and role, and, to a member who may manage members (member:update), whether each one's account has two-step verification on and how many of the API keys they made would stop working if they were removed or given another role. Every member may see them, as the workspace's settings show them; an API key may not, as members' addresses are not a script's to read.",
+        externalDocs: docsLink("/guides/workspace", "Workspace settings"),
         summary: "List members",
       })
     )

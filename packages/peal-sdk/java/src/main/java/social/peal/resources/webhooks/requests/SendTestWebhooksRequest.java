@@ -31,6 +31,9 @@ public final class SendTestWebhooksRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Send a sample of this event type in place of <code>webhook.test</code>.
+     */
     @JsonProperty("eventType")
     public Optional<SubscribableWebhookEventType> getEventType() {
         return eventType;
@@ -78,6 +81,9 @@ public final class SendTestWebhooksRequest {
             return this;
         }
 
+        /**
+         * <p>Send a sample of this event type in place of <code>webhook.test</code>.</p>
+         */
         @JsonSetter(value = "eventType", nulls = Nulls.SKIP)
         public Builder eventType(Optional<SubscribableWebhookEventType> eventType) {
             this.eventType = eventType;

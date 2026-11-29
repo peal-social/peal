@@ -173,7 +173,7 @@ export class MessagesClient {
      * @example
      *     await client.inbox.messages.send({
      *         conversationId: "conversationId",
-     *         text: "text"
+     *         text: "Hi Alex, the order ships tomorrow."
      *     })
      */
     public send(request: Peal.inbox.NewInboxMessage, requestOptions?: MessagesClient.RequestOptions): core.HttpResponsePromise<Peal.InboxOutgoingMessage> {
@@ -242,8 +242,8 @@ export class MessagesClient {
      *
      * @example
      *     await client.inbox.messages.sendPrivateReply({
-     *         commentId: "commentId",
-     *         text: "text"
+     *         commentId: "019a4c30-4e5f-7a57-9b6c-0d5e7f2a8b4c",
+     *         text: "Thanks for asking. Here is the link: https://example.com/tasting"
      *     })
      */
     public sendPrivateReply(request: Peal.inbox.NewInboxPrivateReply, requestOptions?: MessagesClient.RequestOptions): core.HttpResponsePromise<Peal.InboxPrivateReply> {
@@ -622,7 +622,7 @@ export class MessagesClient {
      * @example
      *     await client.inbox.messages.setApplication({
      *         allowed: true,
-     *         clientId: "clientId"
+     *         clientId: "example-assistant"
      *     })
      */
     public setApplication(request: Peal.inbox.SetApplicationMessagesRequest, requestOptions?: MessagesClient.RequestOptions): core.HttpResponsePromise<Peal.InboxMessageSettings> {

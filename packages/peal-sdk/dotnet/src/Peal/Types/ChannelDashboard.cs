@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A dashboard's numbers for one channel.
+/// </summary>
 [Serializable]
 public record ChannelDashboard : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record ChannelDashboard : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// Followers at the end of the range, and their change over it.
+    /// </summary>
     [JsonPropertyName("followers")]
     public required FollowerChange Followers { get; set; }
 
+    /// <summary>
+    /// Followers at the end of the range before, and their change over it.
+    /// </summary>
     [JsonPropertyName("previousFollowers")]
     public required FollowerChange PreviousFollowers { get; set; }
 
@@ -23,15 +32,27 @@ public record ChannelDashboard : IJsonOnDeserialized
     [JsonPropertyName("previousKept")]
     public required bool PreviousKept { get; set; }
 
+    /// <summary>
+    /// The totals of the posts published over the range before, of the same length.
+    /// </summary>
     [JsonPropertyName("previousTotals")]
     public required DashboardTotals PreviousTotals { get; set; }
 
+    /// <summary>
+    /// The totals of the posts published over the range.
+    /// </summary>
     [JsonPropertyName("totals")]
     public required DashboardTotals Totals { get; set; }
 
+    /// <summary>
+    /// The channel's id, as `channels.list` answers it.
+    /// </summary>
     [JsonPropertyName("channelId")]
     public required string ChannelId { get; set; }
 
+    /// <summary>
+    /// The channel's platform; null for a channel that left the workspace before Peal noted it.
+    /// </summary>
     [JsonPropertyName("platform")]
     public Platform? Platform { get; set; }
 

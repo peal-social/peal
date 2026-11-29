@@ -11,6 +11,9 @@ public record ArticleViolationSiteStatusNotTaken : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The `siteStatus` the site does not take.
+    /// </summary>
     [JsonPropertyName("status")]
     public required ArticleViolationSiteStatusNotTakenStatus Status { get; set; }
 

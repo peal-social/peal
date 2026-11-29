@@ -1,13 +1,18 @@
 pub use crate::prelude::*;
 
+/// What a channel can carry of a comment rule.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct ChannelCommentRule {
+    /// The channel's id.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// The channel's platform.
     pub platform: Platform,
+    /// Whether the channel can carry the rule's private reply, whether the rule has one or not.
     #[serde(rename = "privateReply")]
     pub private_reply: CommentRulePrivateAbility,
+    /// Whether the channel can carry the rule's public reply.
     pub reply: CommentRuleAbility,
 }
 

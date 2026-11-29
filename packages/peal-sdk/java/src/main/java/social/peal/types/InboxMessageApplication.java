@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -26,30 +27,42 @@ import social.peal.core.ObjectMappers;
 public final class InboxMessageApplication {
     private final String clientId;
 
-    private final String grantedAt;
+    private final OffsetDateTime grantedAt;
 
     private final Optional<String> grantedBy;
 
     private final Map<String, Object> additionalProperties;
 
     private InboxMessageApplication(
-            String clientId, String grantedAt, Optional<String> grantedBy, Map<String, Object> additionalProperties) {
+            String clientId,
+            OffsetDateTime grantedAt,
+            Optional<String> grantedBy,
+            Map<String, Object> additionalProperties) {
         this.clientId = clientId;
         this.grantedAt = grantedAt;
         this.grantedBy = grantedBy;
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The application's OAuth client id.
+     */
     @JsonProperty("clientId")
     public String getClientId() {
         return clientId;
     }
 
+    /**
+     * @return When the owner allowed it, in UTC (ISO 8601).
+     */
     @JsonProperty("grantedAt")
-    public String getGrantedAt() {
+    public OffsetDateTime getGrantedAt() {
         return grantedAt;
     }
 
+    /**
+     * @return The user id of the owner who allowed it. Null once their account is closed.
+     */
     @JsonIgnore
     public Optional<String> getGrantedBy() {
         if (grantedBy == null) {
@@ -96,13 +109,19 @@ public final class InboxMessageApplication {
     }
 
     public interface ClientIdStage {
+        /**
+         * <p>The application's OAuth client id.</p>
+         */
         GrantedAtStage clientId(@NotNull String clientId);
 
         Builder from(InboxMessageApplication other);
     }
 
     public interface GrantedAtStage {
-        _FinalStage grantedAt(@NotNull String grantedAt);
+        /**
+         * <p>When the owner allowed it, in UTC (ISO 8601).</p>
+         */
+        _FinalStage grantedAt(@NotNull OffsetDateTime grantedAt);
     }
 
     public interface _FinalStage {
@@ -112,6 +131,9 @@ public final class InboxMessageApplication {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The user id of the owner who allowed it. Null once their account is closed.</p>
+         */
         _FinalStage grantedBy(Optional<String> grantedBy);
 
         _FinalStage grantedBy(String grantedBy);
@@ -123,7 +145,7 @@ public final class InboxMessageApplication {
     public static final class Builder implements ClientIdStage, GrantedAtStage, _FinalStage {
         private String clientId;
 
-        private String grantedAt;
+        private OffsetDateTime grantedAt;
 
         private Optional<String> grantedBy = Optional.empty();
 
@@ -139,6 +161,10 @@ public final class InboxMessageApplication {
             return this;
         }
 
+        /**
+         * <p>The application's OAuth client id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("clientId")
         public GrantedAtStage clientId(@NotNull String clientId) {
@@ -146,13 +172,21 @@ public final class InboxMessageApplication {
             return this;
         }
 
+        /**
+         * <p>When the owner allowed it, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("grantedAt")
-        public _FinalStage grantedAt(@NotNull String grantedAt) {
+        public _FinalStage grantedAt(@NotNull OffsetDateTime grantedAt) {
             this.grantedAt = Objects.requireNonNull(grantedAt, "grantedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The user id of the owner who allowed it. Null once their account is closed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage grantedBy(Nullable<String> grantedBy) {
             if (grantedBy.isNull()) {
@@ -165,12 +199,19 @@ public final class InboxMessageApplication {
             return this;
         }
 
+        /**
+         * <p>The user id of the owner who allowed it. Null once their account is closed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage grantedBy(String grantedBy) {
             this.grantedBy = Optional.ofNullable(grantedBy);
             return this;
         }
 
+        /**
+         * <p>The user id of the owner who allowed it. Null once their account is closed.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "grantedBy", nulls = Nulls.SKIP)
         public _FinalStage grantedBy(Optional<String> grantedBy) {

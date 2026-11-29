@@ -2,8 +2,10 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct NewInvitation {
+    /// The address to invite, 254 characters at most. Peal emails the invitation's link there.
     #[serde(default)]
     pub email: String,
+    /// The role the invitee gets on joining. Only owners invite owners.
     pub role: Role,
 }
 

@@ -46,10 +46,13 @@ class RawCommentRulesClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            The `nextCursor` of the previous page, for the next one. Left out, the first page.
 
         limit : typing.Optional[str]
+            How many comment rules to answer, from 1 to 100. 50 when left out.
 
         status : typing.Optional[CommentRuleStatus]
+            Lists only the rules in this status.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -57,7 +60,7 @@ class RawCommentRulesClient:
         Returns
         -------
         HttpResponse[CommentRulePage]
-            CommentRulePage
+            A page of the workspace's comment rules.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/automations/comment-rules",
@@ -159,14 +162,19 @@ class RawCommentRulesClient:
         Parameters
         ----------
         keywords : typing.Sequence[str]
+            The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.
 
         reply : str
+            The public reply the rule sends. Plain text, 5000 characters at most, not empty, and no longer than each platform takes.
 
         channel_id : typing.Optional[str]
+            The id of the channel whose posts' comments the rule answers. Give exactly one of `channelId` and `postId`.
 
         post_id : typing.Optional[str]
+            The id of a post that went out, whose comments the rule answers on the channels the post is for. Give exactly one of `channelId` and `postId`.
 
         private_reply : typing.Optional[str]
+            The one private message sent to the author of each comment the rule answers, after its public reply is out: on Instagram and Facebook Pages, within 7 days of the comment, on the channels whose messages are on. Plain text, 5000 characters at most, not empty. Left out, the rule answers in public only.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -174,7 +182,7 @@ class RawCommentRulesClient:
         Returns
         -------
         HttpResponse[CommentRule]
-            CommentRule
+            A rule that answers comments holding a keyword, by itself.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -395,6 +403,7 @@ class RawCommentRulesClient:
         Parameters
         ----------
         rule_id : str
+            The id of the comment rule.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -402,7 +411,7 @@ class RawCommentRulesClient:
         Returns
         -------
         HttpResponse[CommentRule]
-            CommentRule
+            A rule that answers comments holding a keyword, by itself.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/automations/comment-rules/{encode_path_param(rule_id)}",
@@ -490,6 +499,7 @@ class RawCommentRulesClient:
         Parameters
         ----------
         rule_id : str
+            The id of the comment rule.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -586,14 +596,19 @@ class RawCommentRulesClient:
         Parameters
         ----------
         rule_id : str
+            The id of the comment rule.
 
         keywords : typing.Optional[typing.Sequence[str]]
+            The rule's new keywords. The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.
 
         paused : typing.Optional[bool]
+            `true` pauses the rule; `false` sets it going again.
 
         private_reply : typing.Optional[str]
+            The rule's new private reply, 5000 characters at most, not empty. Null takes it off.
 
         reply : typing.Optional[str]
+            The rule's new public reply, 5000 characters at most, not empty.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -601,7 +616,7 @@ class RawCommentRulesClient:
         Returns
         -------
         HttpResponse[CommentRule]
-            CommentRule
+            A rule that answers comments holding a keyword, by itself.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -736,10 +751,13 @@ class AsyncRawCommentRulesClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            The `nextCursor` of the previous page, for the next one. Left out, the first page.
 
         limit : typing.Optional[str]
+            How many comment rules to answer, from 1 to 100. 50 when left out.
 
         status : typing.Optional[CommentRuleStatus]
+            Lists only the rules in this status.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -747,7 +765,7 @@ class AsyncRawCommentRulesClient:
         Returns
         -------
         AsyncHttpResponse[CommentRulePage]
-            CommentRulePage
+            A page of the workspace's comment rules.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/automations/comment-rules",
@@ -849,14 +867,19 @@ class AsyncRawCommentRulesClient:
         Parameters
         ----------
         keywords : typing.Sequence[str]
+            The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.
 
         reply : str
+            The public reply the rule sends. Plain text, 5000 characters at most, not empty, and no longer than each platform takes.
 
         channel_id : typing.Optional[str]
+            The id of the channel whose posts' comments the rule answers. Give exactly one of `channelId` and `postId`.
 
         post_id : typing.Optional[str]
+            The id of a post that went out, whose comments the rule answers on the channels the post is for. Give exactly one of `channelId` and `postId`.
 
         private_reply : typing.Optional[str]
+            The one private message sent to the author of each comment the rule answers, after its public reply is out: on Instagram and Facebook Pages, within 7 days of the comment, on the channels whose messages are on. Plain text, 5000 characters at most, not empty. Left out, the rule answers in public only.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -864,7 +887,7 @@ class AsyncRawCommentRulesClient:
         Returns
         -------
         AsyncHttpResponse[CommentRule]
-            CommentRule
+            A rule that answers comments holding a keyword, by itself.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1085,6 +1108,7 @@ class AsyncRawCommentRulesClient:
         Parameters
         ----------
         rule_id : str
+            The id of the comment rule.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1092,7 +1116,7 @@ class AsyncRawCommentRulesClient:
         Returns
         -------
         AsyncHttpResponse[CommentRule]
-            CommentRule
+            A rule that answers comments holding a keyword, by itself.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/automations/comment-rules/{encode_path_param(rule_id)}",
@@ -1182,6 +1206,7 @@ class AsyncRawCommentRulesClient:
         Parameters
         ----------
         rule_id : str
+            The id of the comment rule.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1278,14 +1303,19 @@ class AsyncRawCommentRulesClient:
         Parameters
         ----------
         rule_id : str
+            The id of the comment rule.
 
         keywords : typing.Optional[typing.Sequence[str]]
+            The rule's new keywords. The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.
 
         paused : typing.Optional[bool]
+            `true` pauses the rule; `false` sets it going again.
 
         private_reply : typing.Optional[str]
+            The rule's new private reply, 5000 characters at most, not empty. Null takes it off.
 
         reply : typing.Optional[str]
+            The rule's new public reply, 5000 characters at most, not empty.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1293,7 +1323,7 @@ class AsyncRawCommentRulesClient:
         Returns
         -------
         AsyncHttpResponse[CommentRule]
-            CommentRule
+            A rule that answers comments holding a keyword, by itself.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}

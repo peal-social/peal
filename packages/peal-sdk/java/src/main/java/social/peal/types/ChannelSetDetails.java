@@ -42,16 +42,25 @@ public final class ChannelSetDetails {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ids of the set's channels, in order, 1 to 50, each once, as <code>channels.list</code> answers them. Each must be connected now.
+     */
     @JsonProperty("channelIds")
     public List<String> getChannelIds() {
         return channelIds;
     }
 
+    /**
+     * @return The set's name: 60 characters at most, on one line, with no spaces at either end. No other set of the workspace may have it, whatever its case.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return The options posts made with the set take on some of its channels, once per channel. Unfinished options are kept, and checked when a post that takes them is scheduled. Left out, none.
+     */
     @JsonProperty("options")
     public Optional<List<ChannelOptions>> getOptions() {
         return options;
@@ -87,6 +96,9 @@ public final class ChannelSetDetails {
     }
 
     public interface NameStage {
+        /**
+         * <p>The set's name: 60 characters at most, on one line, with no spaces at either end. No other set of the workspace may have it, whatever its case.</p>
+         */
         _FinalStage name(@NotNull String name);
 
         Builder from(ChannelSetDetails other);
@@ -99,12 +111,18 @@ public final class ChannelSetDetails {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The ids of the set's channels, in order, 1 to 50, each once, as <code>channels.list</code> answers them. Each must be connected now.</p>
+         */
         _FinalStage channelIds(List<String> channelIds);
 
         _FinalStage addChannelIds(String channelIds);
 
         _FinalStage addAllChannelIds(List<String> channelIds);
 
+        /**
+         * <p>The options posts made with the set take on some of its channels, once per channel. Unfinished options are kept, and checked when a post that takes them is scheduled. Left out, none.</p>
+         */
         _FinalStage options(Optional<List<ChannelOptions>> options);
 
         _FinalStage options(List<ChannelOptions> options);
@@ -130,6 +148,10 @@ public final class ChannelSetDetails {
             return this;
         }
 
+        /**
+         * <p>The set's name: 60 characters at most, on one line, with no spaces at either end. No other set of the workspace may have it, whatever its case.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public _FinalStage name(@NotNull String name) {
@@ -137,12 +159,19 @@ public final class ChannelSetDetails {
             return this;
         }
 
+        /**
+         * <p>The options posts made with the set take on some of its channels, once per channel. Unfinished options are kept, and checked when a post that takes them is scheduled. Left out, none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage options(List<ChannelOptions> options) {
             this.options = Optional.ofNullable(options);
             return this;
         }
 
+        /**
+         * <p>The options posts made with the set take on some of its channels, once per channel. Unfinished options are kept, and checked when a post that takes them is scheduled. Left out, none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "options", nulls = Nulls.SKIP)
         public _FinalStage options(Optional<List<ChannelOptions>> options) {
@@ -150,6 +179,10 @@ public final class ChannelSetDetails {
             return this;
         }
 
+        /**
+         * <p>The ids of the set's channels, in order, 1 to 50, each once, as <code>channels.list</code> answers them. Each must be connected now.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllChannelIds(List<String> channelIds) {
             if (channelIds != null) {
@@ -158,12 +191,19 @@ public final class ChannelSetDetails {
             return this;
         }
 
+        /**
+         * <p>The ids of the set's channels, in order, 1 to 50, each once, as <code>channels.list</code> answers them. Each must be connected now.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addChannelIds(String channelIds) {
             this.channelIds.add(channelIds);
             return this;
         }
 
+        /**
+         * <p>The ids of the set's channels, in order, 1 to 50, each once, as <code>channels.list</code> answers them. Each must be connected now.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelIds", nulls = Nulls.SKIP)
         public _FinalStage channelIds(List<String> channelIds) {

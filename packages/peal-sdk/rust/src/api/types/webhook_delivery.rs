@@ -1,52 +1,78 @@
 pub use crate::prelude::*;
 
+/// One event on its way to an endpoint, as the endpoint's log keeps it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct WebhookDelivery {
+    /// How many attempts were made so far, out of 8.
     #[serde(default)]
     pub attempts: i64,
+    /// When the delivery succeeded or failed for good, in UTC (ISO 8601). Null while it is pending.
     #[serde(rename = "completedAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub completed_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub completed_at: Option<DateTime<FixedOffset>>,
+    /// When the delivery was created, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// How long the last attempt took, in milliseconds. Null before the first attempt.
     #[serde(rename = "durationMs")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<i64>,
+    /// The id of the endpoint the delivery goes to.
     #[serde(rename = "endpointId")]
     #[serde(default)]
     pub endpoint_id: String,
+    /// Why the last attempt got no answer, when it got none. Null otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<WebhookAttemptError>,
+    /// The event's id, which the receiver gets as `webhook-id`.
     #[serde(rename = "eventId")]
     #[serde(default)]
     pub event_id: String,
+    /// The event's type.
     #[serde(rename = "eventType")]
     pub event_type: WebhookEventType,
+    /// Why the delivery failed for good, once it has. Null otherwise.
     #[serde(rename = "failureReason")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failure_reason: Option<WebhookDeliveryFailure>,
+    /// The delivery's id.
     #[serde(default)]
     pub id: String,
+    /// When the last attempt was made, in UTC (ISO 8601). Null before the first.
     #[serde(rename = "lastAttemptAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_attempt_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub last_attempt_at: Option<DateTime<FixedOffset>>,
+    /// When the next attempt is made, in UTC (ISO 8601), while one is left. Null otherwise.
     #[serde(rename = "nextAttemptAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub next_attempt_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub next_attempt_at: Option<DateTime<FixedOffset>>,
+    /// The id of the delivery this one sends again. Null for an event's first delivery.
     #[serde(rename = "redeliveryOf")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub redelivery_of: Option<String>,
+    /// The start of what the receiver answered the last attempt with, when that was not a success: one line, 256 characters at most. Null otherwise.
     #[serde(rename = "responseExcerpt")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub response_excerpt: Option<String>,
+    /// The HTTP status the receiver answered the last attempt with. Null before the first attempt, and when the last one got no answer.
     #[serde(rename = "responseStatus")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub response_status: Option<i64>,
+    /// Where the delivery is.
     pub status: WebhookDeliveryStatus,
+    /// For a partner endpoint, the partner's own id for the workspace the event happened in. Null when the partner gave none, and for any other workspace.
     #[serde(rename = "workspaceExternalId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub workspace_external_id: Option<String>,
+    /// The id of the workspace the event happened in: for a partner endpoint, one of the partner's workspaces.
     #[serde(rename = "workspaceId")]
     #[serde(default)]
     pub workspace_id: String,
@@ -62,8 +88,8 @@ impl WebhookDelivery {
 #[non_exhaustive]
 pub struct WebhookDeliveryBuilder {
     attempts: Option<i64>,
-    completed_at: Option<String>,
-    created_at: Option<String>,
+    completed_at: Option<DateTime<FixedOffset>>,
+    created_at: Option<DateTime<FixedOffset>>,
     duration_ms: Option<i64>,
     endpoint_id: Option<String>,
     error: Option<WebhookAttemptError>,
@@ -71,8 +97,8 @@ pub struct WebhookDeliveryBuilder {
     event_type: Option<WebhookEventType>,
     failure_reason: Option<WebhookDeliveryFailure>,
     id: Option<String>,
-    last_attempt_at: Option<String>,
-    next_attempt_at: Option<String>,
+    last_attempt_at: Option<DateTime<FixedOffset>>,
+    next_attempt_at: Option<DateTime<FixedOffset>>,
     redelivery_of: Option<String>,
     response_excerpt: Option<String>,
     response_status: Option<i64>,
@@ -87,13 +113,13 @@ impl WebhookDeliveryBuilder {
         self
     }
 
-    pub fn completed_at(mut self, value: impl Into<String>) -> Self {
-        self.completed_at = Some(value.into());
+    pub fn completed_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.completed_at = Some(value);
         self
     }
 
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 
@@ -132,13 +158,13 @@ impl WebhookDeliveryBuilder {
         self
     }
 
-    pub fn last_attempt_at(mut self, value: impl Into<String>) -> Self {
-        self.last_attempt_at = Some(value.into());
+    pub fn last_attempt_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.last_attempt_at = Some(value);
         self
     }
 
-    pub fn next_attempt_at(mut self, value: impl Into<String>) -> Self {
-        self.next_attempt_at = Some(value.into());
+    pub fn next_attempt_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.next_attempt_at = Some(value);
         self
     }
 

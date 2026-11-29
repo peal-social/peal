@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The platform did not do what was asked, and nothing changed in Peal: asking again is safe.
     class InboxActionFailedEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::InboxActionFailedEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

@@ -65,7 +65,16 @@ func (c *Client) List(
 // Example:
 //
 //	request := &automations.NewFollowUpRule{
-//	    Likes: 1,
+//	    Comment: peal.String(
+//	        "Thank you all for reading! The winter blend is in shops this week.",
+//	    ),
+//	    Likes: 50,
+//	    PostID: peal.String(
+//	        "019a8e47-1b2c-7d53-a4e6-3c9d5b8f0e27",
+//	    ),
+//	    Repost: peal.Bool(
+//	        true,
+//	    ),
 //	}
 //	_, err := client.Automations.FollowUps.Create(
 //	    context.TODO(),
@@ -168,6 +177,12 @@ func (c *Client) Delete(
 //
 //	request := &automations.FollowUpRuleChange{
 //	    RuleID: "ruleId",
+//	    Likes: peal.Int(
+//	        100,
+//	    ),
+//	    Paused: peal.Bool(
+//	        false,
+//	    ),
 //	}
 //	_, err := client.Automations.FollowUps.Update(
 //	    context.TODO(),

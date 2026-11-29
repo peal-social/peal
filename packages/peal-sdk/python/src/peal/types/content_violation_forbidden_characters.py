@@ -10,10 +10,29 @@ from .platform import Platform
 
 
 class ContentViolationForbiddenCharacters(UniversalBaseModel):
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
-    part: typing.Optional[int] = None
-    platform: Platform
-    characters: typing.List[str]
+    channel_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="channelId"),
+        pydantic.Field(alias="channelId", description="The id of the channel it is about."),
+    ]
+    """
+    The id of the channel it is about.
+    """
+
+    part: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+    """
+
+    platform: Platform = pydantic.Field()
+    """
+    The channel's platform.
+    """
+
+    characters: typing.List[str] = pydantic.Field()
+    """
+    The characters the platform refuses that the text holds, each once.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

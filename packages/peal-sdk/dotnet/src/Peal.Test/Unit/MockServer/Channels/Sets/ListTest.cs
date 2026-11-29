@@ -18,7 +18,7 @@ public class ListTest : BaseMockServerTest
                   "channelIds",
                   "channelIds"
                 ],
-                "createdAt": "createdAt",
+                "createdAt": "2024-01-15T09:30:00.000Z",
                 "id": "id",
                 "name": "name",
                 "options": [
@@ -77,7 +77,7 @@ public class ListTest : BaseMockServerTest
                   "channelIds",
                   "channelIds"
                 ],
-                "createdAt": "createdAt",
+                "createdAt": "2024-01-15T09:30:00.000Z",
                 "id": "id",
                 "name": "name",
                 "options": [
@@ -159,16 +159,17 @@ public class ListTest : BaseMockServerTest
             [
               {
                 "channelIds": [
-                  "channelIds"
+                  "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                  "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"
                 ],
-                "createdAt": "createdAt",
-                "id": "id",
-                "name": "name",
+                "createdAt": "2026-11-05T11:45:00.000Z",
+                "id": "019a5c34-5d6e-7f70-ab81-9c0d1e2f3a4b",
+                "name": "Social",
                 "options": [
                   {
-                    "channelId": "channelId",
+                    "channelId": "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
                     "options": {
-                      "platform": "youtube"
+                      "platform": "mastodon"
                     }
                   }
                 ],

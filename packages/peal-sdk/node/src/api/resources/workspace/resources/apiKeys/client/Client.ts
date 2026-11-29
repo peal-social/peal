@@ -97,8 +97,9 @@ export class ApiKeysClient {
      *
      * @example
      *     await client.workspace.apiKeys.create({
-     *         name: "name",
-     *         permissions: ["activity:read"]
+     *         expiresInDays: 90,
+     *         name: "Order desk sync",
+     *         permissions: ["post:read", "post:create", "post:schedule"]
      *     })
      */
     public create(request: Peal.workspace.NewApiKey, requestOptions?: ApiKeysClient.RequestOptions): core.HttpResponsePromise<Peal.CreatedApiKey> {

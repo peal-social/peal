@@ -1,12 +1,16 @@
 pub use crate::prelude::*;
 
+/// Who wrote a comment, as their platform shows them publicly. Peal reads and keeps nothing else of them.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct InboxAuthor {
+    /// The name they show. Null when the platform gives none, as on LinkedIn.
     #[serde(rename = "displayName")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
+    /// Their handle on the platform. Empty where the platform gives none, as on Facebook.
     #[serde(default)]
     pub handle: String,
+    /// Their id on the platform. On LinkedIn, a URN: `urn:li:person:…`, or `urn:li:organization:…` for a page.
     #[serde(rename = "platformId")]
     #[serde(default)]
     pub platform_id: String,

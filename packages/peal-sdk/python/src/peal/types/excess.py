@@ -8,9 +8,24 @@ from .held_limit import HeldLimit
 
 
 class Excess(UniversalBaseModel):
-    allowed: int
-    limit: HeldLimit
-    used: int
+    """
+    Something a workspace holds more of than its plan allows: `used` of `limit`, where the plan allows `allowed`.
+    """
+
+    allowed: int = pydantic.Field()
+    """
+    How much of it the plan allows.
+    """
+
+    limit: HeldLimit = pydantic.Field()
+    """
+    The limit.
+    """
+
+    used: int = pydantic.Field()
+    """
+    How much of it the workspace holds.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

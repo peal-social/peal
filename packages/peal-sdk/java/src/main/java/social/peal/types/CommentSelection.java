@@ -43,6 +43,9 @@ public final class CommentSelection {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Where the words are in the text the post has on the channel now. Null once the text no longer holds them: the comment then keeps the quote alone.
+     */
     @JsonIgnore
     public Optional<CommentSelectionLocated> getLocated() {
         if (located == null) {
@@ -51,11 +54,17 @@ public final class CommentSelection {
         return located;
     }
 
+    /**
+     * @return The words, as they were when the comment was written.
+     */
     @JsonProperty("quote")
     public String getQuote() {
         return quote;
     }
 
+    /**
+     * @return Where the words started when the comment was written.
+     */
     @JsonProperty("start")
     public int getStart() {
         return start;
@@ -97,12 +106,18 @@ public final class CommentSelection {
     }
 
     public interface QuoteStage {
+        /**
+         * <p>The words, as they were when the comment was written.</p>
+         */
         StartStage quote(@NotNull String quote);
 
         Builder from(CommentSelection other);
     }
 
     public interface StartStage {
+        /**
+         * <p>Where the words started when the comment was written.</p>
+         */
         _FinalStage start(int start);
     }
 
@@ -113,6 +128,9 @@ public final class CommentSelection {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Where the words are in the text the post has on the channel now. Null once the text no longer holds them: the comment then keeps the quote alone.</p>
+         */
         _FinalStage located(Optional<CommentSelectionLocated> located);
 
         _FinalStage located(CommentSelectionLocated located);
@@ -140,6 +158,10 @@ public final class CommentSelection {
             return this;
         }
 
+        /**
+         * <p>The words, as they were when the comment was written.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("quote")
         public StartStage quote(@NotNull String quote) {
@@ -147,6 +169,10 @@ public final class CommentSelection {
             return this;
         }
 
+        /**
+         * <p>Where the words started when the comment was written.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("start")
         public _FinalStage start(int start) {
@@ -154,6 +180,10 @@ public final class CommentSelection {
             return this;
         }
 
+        /**
+         * <p>Where the words are in the text the post has on the channel now. Null once the text no longer holds them: the comment then keeps the quote alone.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage located(Nullable<CommentSelectionLocated> located) {
             if (located.isNull()) {
@@ -166,12 +196,19 @@ public final class CommentSelection {
             return this;
         }
 
+        /**
+         * <p>Where the words are in the text the post has on the channel now. Null once the text no longer holds them: the comment then keeps the quote alone.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage located(CommentSelectionLocated located) {
             this.located = Optional.ofNullable(located);
             return this;
         }
 
+        /**
+         * <p>Where the words are in the text the post has on the channel now. Null once the text no longer holds them: the comment then keeps the quote alone.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "located", nulls = Nulls.SKIP)
         public _FinalStage located(Optional<CommentSelectionLocated> located) {

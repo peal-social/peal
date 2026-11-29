@@ -61,8 +61,8 @@ func (c *Client) List(
 // Example:
 //
 //	request := &peal.TagDetails{
-//	    Colour: peal.TagColourGray,
-//	    Name: "name",
+//	    Colour: peal.TagColourTeal,
+//	    Name: "Product launch",
 //	}
 //	_, err := client.Posts.Tags.Create(
 //	    context.TODO(),
@@ -118,8 +118,8 @@ func (c *Client) Delete(
 //	request := &posts.UpdateTagsRequest{
 //	    TagID: "tagId",
 //	    Body: &peal.TagDetails{
-//	        Colour: peal.TagColourGray,
-//	        Name: "name",
+//	        Colour: peal.TagColourTeal,
+//	        Name: "Product launch",
 //	    },
 //	}
 //	_, err := client.Posts.Tags.Update(

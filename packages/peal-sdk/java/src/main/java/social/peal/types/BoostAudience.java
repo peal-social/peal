@@ -36,16 +36,25 @@ public final class BoostAudience {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The oldest age the boost is shown to, from 18 to 65; 65 means &quot;65 and over&quot;.
+     */
     @JsonProperty("ageMax")
     public int getAgeMax() {
         return ageMax;
     }
 
+    /**
+     * @return The youngest age the boost is shown to, from 18 to 65.
+     */
     @JsonProperty("ageMin")
     public int getAgeMin() {
         return ageMin;
     }
 
+    /**
+     * @return The countries the boost is shown in, as ISO 3166-1 alpha-2 codes in capitals (<code>FR</code>): 1 to 25, each once.
+     */
     @JsonProperty("countries")
     public List<String> getCountries() {
         return countries;
@@ -81,12 +90,18 @@ public final class BoostAudience {
     }
 
     public interface AgeMaxStage {
+        /**
+         * <p>The oldest age the boost is shown to, from 18 to 65; 65 means &quot;65 and over&quot;.</p>
+         */
         AgeMinStage ageMax(int ageMax);
 
         Builder from(BoostAudience other);
     }
 
     public interface AgeMinStage {
+        /**
+         * <p>The youngest age the boost is shown to, from 18 to 65.</p>
+         */
         _FinalStage ageMin(int ageMin);
     }
 
@@ -97,6 +112,9 @@ public final class BoostAudience {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The countries the boost is shown in, as ISO 3166-1 alpha-2 codes in capitals (<code>FR</code>): 1 to 25, each once.</p>
+         */
         _FinalStage countries(List<String> countries);
 
         _FinalStage addCountries(String countries);
@@ -124,6 +142,10 @@ public final class BoostAudience {
             return this;
         }
 
+        /**
+         * <p>The oldest age the boost is shown to, from 18 to 65; 65 means &quot;65 and over&quot;.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("ageMax")
         public AgeMinStage ageMax(int ageMax) {
@@ -131,6 +153,10 @@ public final class BoostAudience {
             return this;
         }
 
+        /**
+         * <p>The youngest age the boost is shown to, from 18 to 65.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("ageMin")
         public _FinalStage ageMin(int ageMin) {
@@ -138,6 +164,10 @@ public final class BoostAudience {
             return this;
         }
 
+        /**
+         * <p>The countries the boost is shown in, as ISO 3166-1 alpha-2 codes in capitals (<code>FR</code>): 1 to 25, each once.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllCountries(List<String> countries) {
             if (countries != null) {
@@ -146,12 +176,19 @@ public final class BoostAudience {
             return this;
         }
 
+        /**
+         * <p>The countries the boost is shown in, as ISO 3166-1 alpha-2 codes in capitals (<code>FR</code>): 1 to 25, each once.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addCountries(String countries) {
             this.countries.add(countries);
             return this;
         }
 
+        /**
+         * <p>The countries the boost is shown in, as ISO 3166-1 alpha-2 codes in capitals (<code>FR</code>): 1 to 25, each once.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "countries", nulls = Nulls.SKIP)
         public _FinalStage countries(List<String> countries) {

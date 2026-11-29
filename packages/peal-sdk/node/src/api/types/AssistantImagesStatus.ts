@@ -2,13 +2,24 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * Whether the workspace makes images, who makes them, and what one costs.
+ */
 export interface AssistantImagesStatus {
+    /** The shapes an image can be made in. */
     aspects: Peal.ImageAspect[];
+    /** Whether images can be made: the workspace brought its own image provider, or the server has an image model. Clients hide images otherwise. */
     available: boolean;
+    /** How many of the day's requests images of the server's model may take: the day's limit, but none while the workspace's plan is on trial. Under `requestCost`, the workspace makes no image with it (AssistantQuotaExceeded). It bounds nothing while `source` is `workspace`. */
     dailyLimit: number;
+    /** The longest description an image is made from, in UTF-16 code units. */
     maxPromptLength: number;
-    requestCost: number;
+    /** On a server that bills, the month of the server's images. Null elsewhere, and while `source` is `workspace`. */
     month: Peal.AssistantMonth | null;
+    /** Why images are off when the server could make them, or null. */
     reason: Peal.AssistantOffReason | null;
+    /** How many of the day's requests an image costs: 0 when `source` is `workspace`. */
+    requestCost: number;
+    /** Who makes the images, or null when nobody does (`available` false). */
     source: Peal.AssistantImageSource | null;
 }

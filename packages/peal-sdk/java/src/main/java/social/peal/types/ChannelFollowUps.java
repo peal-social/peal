@@ -42,21 +42,33 @@ public final class ChannelFollowUps {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The channel's id.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return Whether the rule's comment can go out on the channel, or why not.
+     */
     @JsonProperty("comment")
     public FollowUpAbility getComment() {
         return comment;
     }
 
+    /**
+     * @return The channel's platform.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return Whether the rule's repost can go out on the channel, or why not.
+     */
     @JsonProperty("repost")
     public FollowUpAbility getRepost() {
         return repost;
@@ -95,20 +107,32 @@ public final class ChannelFollowUps {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The channel's id.</p>
+         */
         CommentStage channelId(@NotNull String channelId);
 
         Builder from(ChannelFollowUps other);
     }
 
     public interface CommentStage {
+        /**
+         * <p>Whether the rule's comment can go out on the channel, or why not.</p>
+         */
         PlatformStage comment(@NotNull FollowUpAbility comment);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The channel's platform.</p>
+         */
         RepostStage platform(@NotNull Platform platform);
     }
 
     public interface RepostStage {
+        /**
+         * <p>Whether the rule's repost can go out on the channel, or why not.</p>
+         */
         _FinalStage repost(@NotNull FollowUpAbility repost);
     }
 
@@ -143,6 +167,10 @@ public final class ChannelFollowUps {
             return this;
         }
 
+        /**
+         * <p>The channel's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public CommentStage channelId(@NotNull String channelId) {
@@ -150,6 +178,10 @@ public final class ChannelFollowUps {
             return this;
         }
 
+        /**
+         * <p>Whether the rule's comment can go out on the channel, or why not.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("comment")
         public PlatformStage comment(@NotNull FollowUpAbility comment) {
@@ -157,6 +189,10 @@ public final class ChannelFollowUps {
             return this;
         }
 
+        /**
+         * <p>The channel's platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public RepostStage platform(@NotNull Platform platform) {
@@ -164,6 +200,10 @@ public final class ChannelFollowUps {
             return this;
         }
 
+        /**
+         * <p>Whether the rule's repost can go out on the channel, or why not.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("repost")
         public _FinalStage repost(@NotNull FollowUpAbility repost) {

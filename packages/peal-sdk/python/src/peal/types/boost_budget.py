@@ -14,10 +14,13 @@ class BoostBudget(UniversalBaseModel):
 
     amount: int = pydantic.Field()
     """
-    An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+    The budget, in the ad account's currency's minor units: more than 0.
     """
 
-    kind: BoostBudgetKind
+    kind: BoostBudgetKind = pydantic.Field()
+    """
+    `total` for the whole run, `daily` for each day of it.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -1,11 +1,15 @@
 pub use crate::prelude::*;
 
+/// A page of a partner's workspaces and what each used.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct TenantUsagePage {
+    /// What to pass as `before` for the next page. Null on the last page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
+    /// How many workspaces the partner owns, its home workspace left out.
     #[serde(default)]
     pub total: i64,
+    /// The page's workspaces, newest first, as the list of the partner's workspaces orders them. The home workspace comes first, on the first page only.
     #[serde(default)]
     pub workspaces: Vec<TenantUsage>,
 }

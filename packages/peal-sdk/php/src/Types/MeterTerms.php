@@ -5,22 +5,25 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * A meter's terms, per billing account and calendar month (UTC).
+ */
 class MeterTerms extends JsonSerializableType
 {
     /**
-     * @var int $allowance
+     * @var int $allowance The units included with a payment method.
      */
     #[JsonProperty('allowance')]
     public int $allowance;
 
     /**
-     * @var int $allowanceWithout
+     * @var int $allowanceWithout The units included without a payment method: past them, the meter pauses.
      */
     #[JsonProperty('allowanceWithout')]
     public int $allowanceWithout;
 
     /**
-     * @var ?int $ceiling
+     * @var ?int $ceiling What may be spent past the allowance unless the account changes it, in cents. Null where there is no ceiling.
      */
     #[JsonProperty('ceiling')]
     public ?int $ceiling;

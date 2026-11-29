@@ -9,6 +9,8 @@ import * as Peal from "../../../../index.js";
  *     }
  */
 export interface SendTestWebhooksRequest {
+    /** The endpoint's id, as `webhooks.list` answers it. */
     endpointId: string;
+    /** Send a sample of this event type in place of `webhook.test`. */
     eventType?: Peal.SubscribableWebhookEventType;
 }

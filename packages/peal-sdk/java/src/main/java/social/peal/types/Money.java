@@ -31,11 +31,17 @@ public final class Money {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The amount, in the currency's smallest unit (cents).
+     */
     @JsonProperty("amount")
     public int getAmount() {
         return amount;
     }
 
+    /**
+     * @return The currency, as an ISO 4217 code (<code>usd</code>).
+     */
     @JsonProperty("currency")
     public String getCurrency() {
         return currency;
@@ -71,12 +77,18 @@ public final class Money {
     }
 
     public interface AmountStage {
+        /**
+         * <p>The amount, in the currency's smallest unit (cents).</p>
+         */
         CurrencyStage amount(int amount);
 
         Builder from(Money other);
     }
 
     public interface CurrencyStage {
+        /**
+         * <p>The currency, as an ISO 4217 code (<code>usd</code>).</p>
+         */
         _FinalStage currency(@NotNull String currency);
     }
 
@@ -105,6 +117,10 @@ public final class Money {
             return this;
         }
 
+        /**
+         * <p>The amount, in the currency's smallest unit (cents).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("amount")
         public CurrencyStage amount(int amount) {
@@ -112,6 +128,10 @@ public final class Money {
             return this;
         }
 
+        /**
+         * <p>The currency, as an ISO 4217 code (<code>usd</code>).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("currency")
         public _FinalStage currency(@NotNull String currency) {

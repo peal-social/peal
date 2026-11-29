@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -19,23 +20,30 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = UploadTargetSingle.Builder.class)
 public final class UploadTargetSingle {
-    private final String expiresAt;
+    private final OffsetDateTime expiresAt;
 
     private final SignedRequest request;
 
     private final Map<String, Object> additionalProperties;
 
-    private UploadTargetSingle(String expiresAt, SignedRequest request, Map<String, Object> additionalProperties) {
+    private UploadTargetSingle(
+            OffsetDateTime expiresAt, SignedRequest request, Map<String, Object> additionalProperties) {
         this.expiresAt = expiresAt;
         this.request = request;
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Until when the request can start, in UTC (ISO 8601): ten minutes after the upload was created.
+     */
     @JsonProperty("expiresAt")
-    public String getExpiresAt() {
+    public OffsetDateTime getExpiresAt() {
         return expiresAt;
     }
 
+    /**
+     * @return The one PUT that sends the whole file.
+     */
     @JsonProperty("request")
     public SignedRequest getRequest() {
         return request;
@@ -71,12 +79,18 @@ public final class UploadTargetSingle {
     }
 
     public interface ExpiresAtStage {
-        RequestStage expiresAt(@NotNull String expiresAt);
+        /**
+         * <p>Until when the request can start, in UTC (ISO 8601): ten minutes after the upload was created.</p>
+         */
+        RequestStage expiresAt(@NotNull OffsetDateTime expiresAt);
 
         Builder from(UploadTargetSingle other);
     }
 
     public interface RequestStage {
+        /**
+         * <p>The one PUT that sends the whole file.</p>
+         */
         _FinalStage request(@NotNull SignedRequest request);
     }
 
@@ -90,7 +104,7 @@ public final class UploadTargetSingle {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements ExpiresAtStage, RequestStage, _FinalStage {
-        private String expiresAt;
+        private OffsetDateTime expiresAt;
 
         private SignedRequest request;
 
@@ -105,13 +119,21 @@ public final class UploadTargetSingle {
             return this;
         }
 
+        /**
+         * <p>Until when the request can start, in UTC (ISO 8601): ten minutes after the upload was created.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("expiresAt")
-        public RequestStage expiresAt(@NotNull String expiresAt) {
+        public RequestStage expiresAt(@NotNull OffsetDateTime expiresAt) {
             this.expiresAt = Objects.requireNonNull(expiresAt, "expiresAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The one PUT that sends the whole file.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("request")
         public _FinalStage request(@NotNull SignedRequest request) {

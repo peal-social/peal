@@ -2,6 +2,9 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * When a new post goes out: `now`, `at` an instant, or on the next free slot of a `queue`. It keeps the IANA time zone it was chosen in: for `queue`, the queue's own.
+ */
 export type PostTiming = 
     | Peal.PostTiming.Now
     | Peal.PostTiming.At

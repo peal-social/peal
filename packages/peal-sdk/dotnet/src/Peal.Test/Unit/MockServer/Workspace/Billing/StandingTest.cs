@@ -30,14 +30,14 @@ public class StandingTest : BaseMockServerTest
                 "partner": true,
                 "payer": true,
                 "transfer": {
-                  "expiresAt": "expiresAt",
-                  "offeredAt": "offeredAt",
+                  "expiresAt": "2024-01-15T09:30:00.000Z",
+                  "offeredAt": "2024-01-15T09:30:00.000Z",
                   "offeredBy": "offeredBy",
                   "toUserId": "toUserId"
                 },
                 "workspaces": 1
               },
-              "graceUntil": "graceUntil",
+              "graceUntil": "2024-01-15T09:30:00.000Z",
               "mustReduce": true,
               "over": [
                 {
@@ -81,27 +81,20 @@ public class StandingTest : BaseMockServerTest
         const string mockResponse = """
             {
               "account": {
-                "billingWorkspaceId": "billingWorkspaceId",
-                "billingWorkspaceName": "billingWorkspaceName",
-                "id": "id",
+                "billingWorkspaceId": "4f6c2a1e-8b3d-4e7a-9c21-5d0f3b8a6e14",
+                "billingWorkspaceName": "Harbour Coffee",
+                "id": "019a3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
                 "otherWorkspaces": [
                   {
                     "name": "name",
                     "workspaceId": "workspaceId"
                   }
                 ],
-                "partner": true,
+                "partner": false,
                 "payer": true,
-                "transfer": {
-                  "expiresAt": "expiresAt",
-                  "offeredAt": "offeredAt",
-                  "offeredBy": "offeredBy",
-                  "toUserId": "toUserId"
-                },
                 "workspaces": 1
               },
-              "graceUntil": "graceUntil",
-              "mustReduce": true,
+              "mustReduce": false,
               "over": [
                 {
                   "allowed": 1000000,
@@ -109,9 +102,8 @@ public class StandingTest : BaseMockServerTest
                   "used": 1000000
                 }
               ],
-              "plan": "free",
-              "planWithRoom": "starter",
-              "scheduledPosts": 1
+              "plan": "payAsYouGo",
+              "scheduledPosts": 41
             }
             """;
 

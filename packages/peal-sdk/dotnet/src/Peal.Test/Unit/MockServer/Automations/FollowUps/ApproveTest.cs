@@ -15,7 +15,7 @@ public class ApproveTest : BaseMockServerTest
         const string mockResponse = """
             {
               "approval": "notNeeded",
-              "approvedAt": "approvedAt",
+              "approvedAt": "2024-01-15T09:30:00.000Z",
               "approvedBy": "approvedBy",
               "channels": [
                 {
@@ -33,42 +33,42 @@ public class ApproveTest : BaseMockServerTest
               ],
               "channelId": "channelId",
               "comment": "comment",
-              "createdAt": "createdAt",
+              "createdAt": "2024-01-15T09:30:00.000Z",
               "endedReason": "stopped",
               "followUps": [
                 {
-                  "armedAt": "armedAt",
+                  "armedAt": "2024-01-15T09:30:00.000Z",
                   "channelId": "channelId",
                   "id": "id",
                   "kind": "comment",
                   "likes": 1,
-                  "notBefore": "notBefore",
+                  "notBefore": "2024-01-15T09:30:00.000Z",
                   "permalink": "permalink",
                   "platformPostId": "platformPostId",
                   "postId": "postId",
                   "reason": "reason",
-                  "sentAt": "sentAt",
+                  "sentAt": "2024-01-15T09:30:00.000Z",
                   "status": "armed",
                   "targetId": "targetId",
-                  "triggeredAt": "triggeredAt",
-                  "until": "until"
+                  "triggeredAt": "2024-01-15T09:30:00.000Z",
+                  "until": "2024-01-15T09:30:00.000Z"
                 },
                 {
-                  "armedAt": "armedAt",
+                  "armedAt": "2024-01-15T09:30:00.000Z",
                   "channelId": "channelId",
                   "id": "id",
                   "kind": "comment",
                   "likes": 1,
-                  "notBefore": "notBefore",
+                  "notBefore": "2024-01-15T09:30:00.000Z",
                   "permalink": "permalink",
                   "platformPostId": "platformPostId",
                   "postId": "postId",
                   "reason": "reason",
-                  "sentAt": "sentAt",
+                  "sentAt": "2024-01-15T09:30:00.000Z",
                   "status": "armed",
                   "targetId": "targetId",
-                  "triggeredAt": "triggeredAt",
-                  "until": "until"
+                  "triggeredAt": "2024-01-15T09:30:00.000Z",
+                  "until": "2024-01-15T09:30:00.000Z"
                 }
               ],
               "id": "id",
@@ -111,47 +111,38 @@ public class ApproveTest : BaseMockServerTest
         const string mockResponse = """
             {
               "approval": "notNeeded",
-              "approvedAt": "approvedAt",
-              "approvedBy": "approvedBy",
               "channels": [
                 {
-                  "channelId": "channelId",
+                  "channelId": "019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e01",
                   "comment": "available",
-                  "platform": "x",
-                  "repost": "available"
+                  "platform": "bluesky",
+                  "repost": "notAsked"
                 }
               ],
-              "channelId": "channelId",
-              "comment": "comment",
-              "createdAt": "createdAt",
-              "endedReason": "stopped",
+              "comment": "Thank you all for reading! The winter blend is in shops this week.",
+              "createdAt": "2026-11-17T16:20:00.000Z",
               "followUps": [
                 {
-                  "armedAt": "armedAt",
-                  "channelId": "channelId",
-                  "id": "id",
+                  "armedAt": "2026-11-18T09:00:00.000Z",
+                  "channelId": "019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e01",
+                  "id": "019a9c03-4e5f-7a68-b1c2-7d3e9f4a6b31",
                   "kind": "comment",
-                  "likes": 1,
-                  "notBefore": "notBefore",
-                  "permalink": "permalink",
-                  "platformPostId": "platformPostId",
-                  "postId": "postId",
-                  "reason": "reason",
-                  "sentAt": "sentAt",
-                  "status": "armed",
-                  "targetId": "targetId",
-                  "triggeredAt": "triggeredAt",
-                  "until": "until"
+                  "likes": 57,
+                  "permalink": "https://bsky.example.com/post/3kxample",
+                  "platformPostId": "at://did:plc:synthetic/app.bsky.feed.post/3kxample",
+                  "postId": "019a8e47-1b2c-7d53-a4e6-3c9d5b8f0e27",
+                  "sentAt": "2026-11-18T15:10:00.000Z",
+                  "status": "sent",
+                  "targetId": "019a8e47-1b2c-7d53-a4e6-3c9d5b8f0e41",
+                  "triggeredAt": "2026-11-18T15:00:00.000Z"
                 }
               ],
-              "id": "id",
-              "likes": 1,
-              "postId": "postId",
-              "repost": true,
-              "startedBy": "startedBy",
+              "id": "019a9a12-6d7e-7b89-c2d3-8e4f0a5b7c52",
+              "likes": 50,
+              "postId": "019a8e47-1b2c-7d53-a4e6-3c9d5b8f0e27",
+              "repost": false,
+              "startedBy": "5b8e2c1a-7d4f-4e9b-a3c6-1f2e8d7b9a40",
               "startedVia": {
-                "id": "id",
-                "name": "name",
                 "via": "web"
               },
               "status": "active"

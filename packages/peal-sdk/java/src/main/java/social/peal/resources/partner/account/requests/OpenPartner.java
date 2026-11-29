@@ -28,6 +28,9 @@ public final class OpenPartner {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
@@ -63,6 +66,9 @@ public final class OpenPartner {
     }
 
     public interface NameStage {
+        /**
+         * <p>The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.</p>
+         */
         _FinalStage name(@NotNull String name);
 
         Builder from(OpenPartner other);
@@ -90,6 +96,10 @@ public final class OpenPartner {
             return this;
         }
 
+        /**
+         * <p>The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public _FinalStage name(@NotNull String name) {

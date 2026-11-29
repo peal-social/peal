@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ResolveApprovalsRequest {
+    /// `true` resolves the thread, `false` reopens it.
     #[serde(default)]
     pub resolved: bool,
 }

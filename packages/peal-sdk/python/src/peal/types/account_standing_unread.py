@@ -8,7 +8,10 @@ from .account_unread_reason import AccountUnreadReason
 
 
 class AccountStandingUnread(UniversalBaseModel):
-    reason: AccountUnreadReason
+    reason: AccountUnreadReason = pydantic.Field()
+    """
+    Why the platform could not be asked.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

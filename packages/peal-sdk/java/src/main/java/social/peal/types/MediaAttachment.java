@@ -31,11 +31,17 @@ public final class MediaAttachment {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The text that describes the file to people who cannot see it, 5000 characters at most. Empty when it has none. Each platform's own limit is checked when the post is scheduled.
+     */
     @JsonProperty("altText")
     public String getAltText() {
         return altText;
     }
 
+    /**
+     * @return The id of a file of the workspace's media library, as <code>media.list</code> answers it.
+     */
     @JsonProperty("mediaId")
     public String getMediaId() {
         return mediaId;
@@ -71,12 +77,18 @@ public final class MediaAttachment {
     }
 
     public interface AltTextStage {
+        /**
+         * <p>The text that describes the file to people who cannot see it, 5000 characters at most. Empty when it has none. Each platform's own limit is checked when the post is scheduled.</p>
+         */
         MediaIdStage altText(@NotNull String altText);
 
         Builder from(MediaAttachment other);
     }
 
     public interface MediaIdStage {
+        /**
+         * <p>The id of a file of the workspace's media library, as <code>media.list</code> answers it.</p>
+         */
         _FinalStage mediaId(@NotNull String mediaId);
     }
 
@@ -105,6 +117,10 @@ public final class MediaAttachment {
             return this;
         }
 
+        /**
+         * <p>The text that describes the file to people who cannot see it, 5000 characters at most. Empty when it has none. Each platform's own limit is checked when the post is scheduled.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("altText")
         public MediaIdStage altText(@NotNull String altText) {
@@ -112,6 +128,10 @@ public final class MediaAttachment {
             return this;
         }
 
+        /**
+         * <p>The id of a file of the workspace's media library, as <code>media.list</code> answers it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("mediaId")
         public _FinalStage mediaId(@NotNull String mediaId) {

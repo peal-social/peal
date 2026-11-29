@@ -104,8 +104,20 @@ export class DraftsClient {
      *
      * @example
      *     await client.posts.drafts.create({
-     *         channelIds: ["channelIds"],
+     *         channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34"],
      *         content: {
+     *             followUps: [{
+     *                     delaySeconds: 1,
+     *                     media: [{
+     *                             altText: "altText",
+     *                             mediaId: "mediaId"
+     *                         }],
+     *                     overrides: [{
+     *                             channelId: "channelId",
+     *                             text: "text"
+     *                         }],
+     *                     text: "text"
+     *                 }],
      *             media: [{
      *                     altText: "altText",
      *                     mediaId: "mediaId"
@@ -114,7 +126,7 @@ export class DraftsClient {
      *                     channelId: "channelId",
      *                     text: "text"
      *                 }],
-     *             text: "text"
+     *             text: "Draft: our opening hours over the holidays."
      *         }
      *     })
      */

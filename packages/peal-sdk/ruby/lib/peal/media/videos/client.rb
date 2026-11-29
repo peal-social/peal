@@ -78,8 +78,10 @@ module Peal
         #
         # @example
         #   client.media.videos.create(
-        #     aspect: "square",
-        #     prompt: "prompt"
+        #     aspect: "portrait",
+        #     duration_seconds: 8,
+        #     image_media_id: "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+        #     prompt: "Steam rising slowly from a cup of coffee on a wooden counter."
         #   )
         #
         # @return [Peal::Types::VideoGeneration]

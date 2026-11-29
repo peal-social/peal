@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class TikTokAccountPostingReady extends JsonSerializableType
 {
     /**
-     * @var TikTokCreator $creator
+     * @var TikTokCreator $creator The creator's posting settings.
      */
     #[JsonProperty('creator')]
     public TikTokCreator $creator;

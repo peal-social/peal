@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// A channel's status, by name, to narrow a search to it. `active`: posts go out. `refreshNeeded`: the account must be reconnected. `disabled`: turned off.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ChannelStatusName {

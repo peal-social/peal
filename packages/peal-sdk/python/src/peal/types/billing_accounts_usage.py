@@ -10,15 +10,48 @@ from .money import Money
 
 
 class BillingAccountsUsage(UniversalBaseModel):
+    """
+    The connected accounts of a workspace's billing account this calendar month (UTC), which per-account pricing bills: each day counts the most accounts connected at once across the account's workspaces, for days 1 to 30 (the 31st is free), and the month's account-days go through the rate card's ladder.
+    """
+
     account_days: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="accountDays"), pydantic.Field(alias="accountDays")
+        typing.Optional[int],
+        FieldMetadata(alias="accountDays"),
+        pydantic.Field(
+            alias="accountDays",
+            description="The month's account-days so far, today's included. Null on a server that does not bill, which counts none.",
+        ),
     ] = None
-    connected: int
-    estimate: typing.Optional[Money] = None
+    """
+    The month's account-days so far, today's included. Null on a server that does not bill, which counts none.
+    """
+
+    connected: int = pydantic.Field()
+    """
+    The accounts this workspace connected itself.
+    """
+
+    estimate: typing.Optional[Money] = pydantic.Field(default=None)
+    """
+    What the month's account-days cost so far, by the rate card's ladder, in US dollar cents excluding tax. Null on a server that does not bill.
+    """
+
     next_account: typing_extensions.Annotated[
-        typing.Optional[Money], FieldMetadata(alias="nextAccount"), pydantic.Field(alias="nextAccount")
+        typing.Optional[Money],
+        FieldMetadata(alias="nextAccount"),
+        pydantic.Field(
+            alias="nextAccount",
+            description="What one more account would cost a month, at the band it falls in, in US dollar cents excluding tax. Null on a server that does not bill.",
+        ),
     ] = None
-    pooled: int
+    """
+    What one more account would cost a month, at the band it falls in, in US dollar cents excluding tax. Null on a server that does not bill.
+    """
+
+    pooled: int = pydantic.Field()
+    """
+    The accounts connected across the billing account's workspaces.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

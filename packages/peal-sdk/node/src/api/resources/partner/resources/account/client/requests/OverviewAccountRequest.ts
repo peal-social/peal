@@ -5,6 +5,8 @@
  *     {}
  */
 export interface OverviewAccountRequest {
+    /** The `next` of the page before, as it was answered, for the next page. The first page when left out. */
     before?: string;
+    /** How many workspaces to answer, from 1 to 100. 50 when left out. */
     limit?: string;
 }

@@ -3,10 +3,13 @@ pub use crate::prelude::*;
 /// Query parameters for list
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AutomationsRecyclingListQueryRequest {
+    /// Where the page starts: the `nextCursor` of the page before. The first page when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
+    /// How many rules to answer, from 1 to 100. 50 when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<String>,
+    /// Where a recycling rule is. `active`: it makes posts. `paused`: it makes none until it is set going again. `ended`: it makes no more, and `endedReason` says why.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<RecyclingStatus>,
 }

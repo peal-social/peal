@@ -7,5 +7,6 @@
  *     }
  */
 export interface GetArticlesRequest {
+    /** The article's id, as `articles.list` answers it. */
     articleId: string;
 }

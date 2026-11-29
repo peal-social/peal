@@ -11,15 +11,45 @@ from .slideshow_request_rejected_encoded_tag import SlideshowRequestRejectedEnco
 
 
 class SlideshowRequestRejectedEncoded(UniversalBaseModel):
+    """
+    The slide video cannot be composed as asked: a slide's image is not a ready image of the workspace's library (`imageNotFound`) or not a JPEG or a PNG (`imageNotSupported`), the voice-over is not a ready audio file whose length is known (`voiceoverNotFound`), the slides would last longer than a slide video may (`tooLong`), or, fitted to the voice-over, each slide would last more (`voiceoverTooLong`) or less (`voiceoverTooShort`) than a slide may. For an edit: it is not a Shotstack Edit Peal sends (`editInvalid`), a library file it names is not a ready file of the workspace (`mediaNotFound`) or not of a kind its asset takes (`mediaNotSupported`), it lasts too long (`editTooLong`), it has too many tracks or clips (`editTooLarge`), or it asks for an output Peal does not render (`outputNotSupported`). Nothing was asked or counted.
+    """
+
     tag: typing_extensions.Annotated[
-        SlideshowRequestRejectedEncodedTag, FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
+        SlideshowRequestRejectedEncodedTag,
+        FieldMetadata(alias="_tag"),
+        pydantic.Field(alias="_tag", description="The kind of object, always `SlideshowRequestRejected`."),
     ]
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The kind of object, always `SlideshowRequestRejected`.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    reason: SlideshowRejection
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    reason: SlideshowRejection = pydantic.Field()
+    """
+    Why it cannot be composed.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

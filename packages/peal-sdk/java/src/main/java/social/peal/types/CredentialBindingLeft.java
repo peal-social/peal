@@ -28,6 +28,9 @@ public final class CredentialBindingLeft {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the workspace the token was bound to.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
@@ -63,6 +66,9 @@ public final class CredentialBindingLeft {
     }
 
     public interface IdStage {
+        /**
+         * <p>The id of the workspace the token was bound to.</p>
+         */
         _FinalStage id(@NotNull String id);
 
         Builder from(CredentialBindingLeft other);
@@ -90,6 +96,10 @@ public final class CredentialBindingLeft {
             return this;
         }
 
+        /**
+         * <p>The id of the workspace the token was bound to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public _FinalStage id(@NotNull String id) {

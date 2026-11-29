@@ -7,5 +7,6 @@
  *     }
  */
 export interface WithdrawReplyReviewsRequest {
+    /** The id of the review, as a thread's `reviews` lists it. */
     reviewId: string;
 }

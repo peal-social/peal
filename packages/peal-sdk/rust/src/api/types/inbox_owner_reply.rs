@@ -1,14 +1,19 @@
 pub use crate::prelude::*;
 
+/// The location's reply to a review, as the platform shows it, whoever wrote it.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct InboxOwnerReply {
+    /// Where Google's moderation has the reply. Null when the platform does not say.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moderation: Option<InboxOwnerReplyModeration>,
+    /// The reply, in plain text.
     #[serde(default)]
     pub text: String,
+    /// When the reply was last changed, in UTC (ISO 8601).
     #[serde(rename = "updatedAt")]
     #[serde(default)]
-    pub updated_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub updated_at: DateTime<FixedOffset>,
 }
 
 impl InboxOwnerReply {
@@ -22,7 +27,7 @@ impl InboxOwnerReply {
 pub struct InboxOwnerReplyBuilder {
     moderation: Option<InboxOwnerReplyModeration>,
     text: Option<String>,
-    updated_at: Option<String>,
+    updated_at: Option<DateTime<FixedOffset>>,
 }
 
 impl InboxOwnerReplyBuilder {
@@ -36,8 +41,8 @@ impl InboxOwnerReplyBuilder {
         self
     }
 
-    pub fn updated_at(mut self, value: impl Into<String>) -> Self {
-        self.updated_at = Some(value.into());
+    pub fn updated_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.updated_at = Some(value);
         self
     }
 

@@ -121,7 +121,7 @@ class ApprovalsClient
      * ```php
      * $client->approvals->updateSettings(
      *     new ReviewSettings([
-     *         'approvalPolicy' => ApprovalPolicy::Never->value,
+     *         'approvalPolicy' => ApprovalPolicy::ContributorsAndApplications->value,
      *     ]),
      * );
      * ```
@@ -234,7 +234,7 @@ class ApprovalsClient
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The id of the post.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -287,12 +287,19 @@ class ApprovalsClient
      * $client->approvals->comment(
      *     'postId',
      *     new NewComment([
-     *         'text' => 'text',
+     *         'anchor' => new NewCommentAnchor([
+     *             'channelId' => '019a4c20-3d1e-7a42-8b6f-2c9d4e7a1b05',
+     *             'selection' => new NewCommentAnchorSelection([
+     *                 'quote' => 'winter blend',
+     *                 'start' => 8,
+     *             ]),
+     *         ]),
+     *         'text' => 'Can we say which days it is on sale?',
      *     ]),
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The id of the post.
      * @param NewComment $request
      * @param ?array{
      *   baseUrl?: string,
@@ -354,8 +361,8 @@ class ApprovalsClient
      * );
      * ```
      *
-     * @param string $postId
-     * @param string $commentId
+     * @param string $postId The id of the post.
+     * @param string $commentId The id of the comment that started the thread.
      * @param ResolveApprovalsRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -411,13 +418,13 @@ class ApprovalsClient
      * $client->approvals->approve(
      *     'postId',
      *     new ApprovalDecision([
-     *         'approvalId' => 'approvalId',
-     *         'subjectHash' => 'subjectHash',
+     *         'approvalId' => '019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a',
+     *         'subjectHash' => '9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e',
      *     ]),
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The id of the post.
      * @param ApprovalDecision $request
      * @param ?array{
      *   baseUrl?: string,
@@ -473,14 +480,14 @@ class ApprovalsClient
      * $client->approvals->requestChanges(
      *     'postId',
      *     new ChangesRequest([
-     *         'approvalId' => 'approvalId',
-     *         'subjectHash' => 'subjectHash',
-     *         'comment' => 'comment',
+     *         'approvalId' => '019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a',
+     *         'subjectHash' => '9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e',
+     *         'comment' => 'Please add the opening hours to the last line.',
      *     ]),
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The id of the post.
      * @param ChangesRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -538,7 +545,7 @@ class ApprovalsClient
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The id of the post.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -591,12 +598,13 @@ class ApprovalsClient
      * $client->approvals->createLink(
      *     'postId',
      *     new NewReviewLink([
-     *         'access' => ReviewLinkAccess::View->value,
+     *         'access' => ReviewLinkAccess::Comment->value,
+     *         'expiresInHours' => 336,
      *     ]),
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The id of the post.
      * @param NewReviewLink $request
      * @param ?array{
      *   baseUrl?: string,
@@ -654,7 +662,7 @@ class ApprovalsClient
      * );
      * ```
      *
-     * @param string $linkId
+     * @param string $linkId The id of the review link.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

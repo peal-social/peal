@@ -2,6 +2,9 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * Which workspace an OAuth client's token acts in. `unbound`: none, as the command line's, and it acts in the person's workspaces as each decides; `bound`: the workspace it was bound to (MCP clients), with what it may do there; `left`: the workspace it was bound to, which the person has left since, so it may do nothing anywhere until the client connects again.
+ */
 export type CredentialBinding = 
     | Peal.CredentialBinding.Unbound
     | Peal.CredentialBinding.Bound

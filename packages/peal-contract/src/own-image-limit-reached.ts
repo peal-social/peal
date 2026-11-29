@@ -1,19 +1,20 @@
 import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
+import { InstantSchema } from "./instant.ts";
 
-/**
- * The workspace asked its own image provider for as many images as a day
- * allows (UTC): none of Peal's assistant requests were spent.
- */
 export class OwnImageLimitReached extends Schema.TaggedError<OwnImageLimitReached>()(
   "OwnImageLimitReached",
   {
     ...errorEnvelope,
-    // How many images a workspace's own provider is asked for each day.
-    dailyLimit: Schema.Int,
-    // Midnight UTC, when the day's count starts again.
-    resetsAt: Schema.DateTimeUtc,
+    dailyLimit: Schema.Int.annotateKey({
+      description:
+        "How many images a workspace may ask its own provider for each day.",
+    }),
+    resetsAt: InstantSchema.annotateKey({
+      description:
+        "When the day's count starts again, at midnight UTC (ISO 8601).",
+    }),
   },
   {
     description:

@@ -7,5 +7,6 @@
  *     }
  */
 export interface GetQueuesRequest {
+    /** The queue's id, as `automations.queues.list` answers it. */
     queueId: string;
 }

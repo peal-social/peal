@@ -59,7 +59,7 @@ class TiktokCreatorClient
      * );
      * ```
      *
-     * @param string $channelId
+     * @param string $channelId The id of the TikTok channel.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

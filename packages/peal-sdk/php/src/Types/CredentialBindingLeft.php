@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class CredentialBindingLeft extends JsonSerializableType
 {
     /**
-     * @var string $id
+     * @var string $id The id of the workspace the token was bound to.
      */
     #[JsonProperty('id')]
     public string $id;

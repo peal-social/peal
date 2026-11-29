@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A partner account, with what it holds.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PartnerOverview {
+    /// The partner account.
     #[serde(default)]
     pub partner: Partner,
+    /// What the partner account holds.
     #[serde(default)]
     pub usage: PartnerUsage,
 }

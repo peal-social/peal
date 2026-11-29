@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// The API key or the OAuth client a request came through.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ActivityApplication {
+    /// The key's id, or the OAuth client's `client_id`.
     #[serde(default)]
     pub id: String,
+    /// The name the key or the client had then. Null when it had none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
 }

@@ -2,9 +2,11 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct NewCustomerWorkspace {
+    /// The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. None when left out.
     #[serde(rename = "externalId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub external_id: Option<String>,
+    /// The workspace's name, from 1 to 120 characters.
     #[serde(default)]
     pub name: String,
 }

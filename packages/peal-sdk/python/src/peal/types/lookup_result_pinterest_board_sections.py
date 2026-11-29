@@ -10,10 +10,19 @@ from .pinterest_board_section import PinterestBoardSection
 
 
 class LookupResultPinterestBoardSections(UniversalBaseModel):
-    items: typing.List[PinterestBoardSection]
+    items: typing.List[PinterestBoardSection] = pydantic.Field()
+    """
+    The items of this page.
+    """
+
     next_cursor: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="nextCursor"), pydantic.Field(alias="nextCursor")
+        typing.Optional[str],
+        FieldMetadata(alias="nextCursor"),
+        pydantic.Field(alias="nextCursor", description="Pass it as `cursor` for the next page. Null on the last page."),
     ] = None
+    """
+    Pass it as `cursor` for the next page. Null on the last page.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

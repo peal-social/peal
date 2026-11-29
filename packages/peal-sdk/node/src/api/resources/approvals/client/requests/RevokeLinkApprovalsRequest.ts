@@ -7,5 +7,6 @@
  *     }
  */
 export interface RevokeLinkApprovalsRequest {
+    /** The id of the review link. */
     linkId: string;
 }

@@ -2,19 +2,32 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A campaign of an ad account as last read from its network, made through Peal or not, with what it did over the report's days.
+ */
 export interface AdCampaign {
-    /** An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it. */
+    /** The campaign's budget for each day, in the account's currency's minor units; null when the campaign has no daily budget of its own. */
     dailyBudget: number | null;
+    /** When the campaign ends, in UTC (ISO 8601); null when it has no end. */
     endsAt: string | null;
+    /** The campaign's id at its network, which `listAds` takes as `campaignId`. */
     externalId: string;
+    /** The network's own word for the campaign's kind, where it gives one (Google Ads' channel: `SEARCH`, `PERFORMANCE_MAX`); null on Meta, whose `objective` says it. Older servers leave it out. */
     kind?: (string | null) | undefined;
+    /** The campaign's name at its network. */
     name: string;
+    /** What the campaign is for. */
     objective: Peal.CampaignObjective;
+    /** The campaign's status, as its network writes it. */
     rawStatus: string;
+    /** When the campaign starts, in UTC (ISO 8601); null when the network gave no start. */
     startsAt: string | null;
+    /** Whether the campaign runs, in Peal's words. */
     status: Peal.AdObjectStatus;
+    /** When Peal last read the campaign, in UTC (ISO 8601). */
     syncedAt: string;
-    /** An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it. */
+    /** The campaign's budget for its whole run, in the account's currency's minor units; null when the campaign has no total budget of its own. */
     totalBudget: number | null;
+    /** What the campaign did over the report's days. */
     totals: Peal.PaidTotals;
 }

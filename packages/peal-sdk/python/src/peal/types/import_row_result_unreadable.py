@@ -9,9 +9,20 @@ from .import_row_result_unreadable_cells import ImportRowResultUnreadableCells
 
 
 class ImportRowResultUnreadable(UniversalBaseModel):
-    cells: typing.Optional[ImportRowResultUnreadableCells] = None
-    problems: typing.List[ImportCellProblem]
-    row: int
+    cells: typing.Optional[ImportRowResultUnreadableCells] = pydantic.Field(default=None)
+    """
+    Set when the row has more or fewer cells than the first line names, as a comma its text did not quote makes it. Such a row is not read at all, and `problems` is empty.
+    """
+
+    problems: typing.List[ImportCellProblem] = pydantic.Field()
+    """
+    The cells that could not be read.
+    """
+
+    row: int = pydantic.Field()
+    """
+    The row's place under the file's first line, from 1. Blank lines are not counted.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

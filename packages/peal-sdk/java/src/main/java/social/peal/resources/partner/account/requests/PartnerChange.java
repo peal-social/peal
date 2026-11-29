@@ -47,6 +47,9 @@ public final class PartnerChange {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The accent colour, as <code>#RRGGBB</code>, with at least 3:1 contrast against white and against <code>#FAFAF9</code>. Null removes it.
+     */
     @JsonIgnore
     public Optional<String> getAccentColor() {
         if (accentColor == null) {
@@ -55,6 +58,9 @@ public final class PartnerChange {
         return accentColor;
     }
 
+    /**
+     * @return The logo's HTTPS address, 2048 characters at most, shown from there on the hosted pages. Null removes it.
+     */
     @JsonIgnore
     public Optional<String> getLogoUrl() {
         if (logoUrl == null) {
@@ -63,11 +69,17 @@ public final class PartnerChange {
         return logoUrl;
     }
 
+    /**
+     * @return The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
+     */
     @JsonProperty("name")
     public Optional<String> getName() {
         return name;
     }
 
+    /**
+     * @return The origins a hosted page may send a customer back to, 20 at most, in place of the whole list. Each is an origin as browsers write it (<code>https://app.example.com</code>).
+     */
     @JsonProperty("returnOrigins")
     public Optional<List<String>> getReturnOrigins() {
         return returnOrigins;
@@ -139,6 +151,9 @@ public final class PartnerChange {
             return this;
         }
 
+        /**
+         * <p>The accent colour, as <code>#RRGGBB</code>, with at least 3:1 contrast against white and against <code>#FAFAF9</code>. Null removes it.</p>
+         */
         @JsonSetter(value = "accentColor", nulls = Nulls.SKIP)
         public Builder accentColor(Optional<String> accentColor) {
             this.accentColor = accentColor;
@@ -161,6 +176,9 @@ public final class PartnerChange {
             return this;
         }
 
+        /**
+         * <p>The logo's HTTPS address, 2048 characters at most, shown from there on the hosted pages. Null removes it.</p>
+         */
         @JsonSetter(value = "logoUrl", nulls = Nulls.SKIP)
         public Builder logoUrl(Optional<String> logoUrl) {
             this.logoUrl = logoUrl;
@@ -183,6 +201,9 @@ public final class PartnerChange {
             return this;
         }
 
+        /**
+         * <p>The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.</p>
+         */
         @JsonSetter(value = "name", nulls = Nulls.SKIP)
         public Builder name(Optional<String> name) {
             this.name = name;
@@ -194,6 +215,9 @@ public final class PartnerChange {
             return this;
         }
 
+        /**
+         * <p>The origins a hosted page may send a customer back to, 20 at most, in place of the whole list. Each is an origin as browsers write it (<code>https://app.example.com</code>).</p>
+         */
         @JsonSetter(value = "returnOrigins", nulls = Nulls.SKIP)
         public Builder returnOrigins(Optional<List<String>> returnOrigins) {
             this.returnOrigins = returnOrigins;

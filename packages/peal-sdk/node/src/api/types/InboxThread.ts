@@ -2,16 +2,30 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The comments under one post that went live on one channel.
+ */
 export interface InboxThread {
+    /** The id of the channel the post went live on. */
     channelId: string;
+    /** Why Peal no longer reads the thread's comments. Null while it reads them. */
     collectionEnded: Peal.InboxCollectionEnd | null;
+    /** How many of the thread's comments the platform still shows. */
     comments: number;
+    /** The thread's id. */
     id: string;
+    /** When Peal last read the thread's comments, in UTC (ISO 8601). Null before the first read. */
     lastCollectedAt: string | null;
+    /** When the latest comment the platform still shows was written, in UTC (ISO 8601). Null when there is none. */
     lastCommentAt: string | null;
+    /** The post's address on the platform. Null when Peal does not know it. */
     permalink: string | null;
+    /** The id of the post. */
     postId: string;
+    /** When the post went live on the channel, in UTC (ISO 8601). */
     publishedAt: string;
+    /** The id of the post's target on that channel, as the posts API lists it. */
     targetId: string;
+    /** How many of the thread's comments wait for an answer. */
     unanswered: number;
 }

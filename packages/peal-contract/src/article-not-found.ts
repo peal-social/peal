@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** No article of the workspace has this id. */
 export class ArticleNotFound extends Schema.TaggedError<ArticleNotFound>()(
   "ArticleNotFound",
   { ...errorEnvelope },

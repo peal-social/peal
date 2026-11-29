@@ -31,11 +31,17 @@ public final class CreatedPartnerKey {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The secret, shown this once: send it as <code>Authorization: Bearer &lt;key&gt;</code>.
+     */
     @JsonProperty("key")
     public String getKey() {
         return key;
     }
 
+    /**
+     * @return The key, as listed.
+     */
     @JsonProperty("partnerKey")
     public PartnerKey getPartnerKey() {
         return partnerKey;
@@ -71,12 +77,18 @@ public final class CreatedPartnerKey {
     }
 
     public interface KeyStage {
+        /**
+         * <p>The secret, shown this once: send it as <code>Authorization: Bearer &lt;key&gt;</code>.</p>
+         */
         PartnerKeyStage key(@NotNull String key);
 
         Builder from(CreatedPartnerKey other);
     }
 
     public interface PartnerKeyStage {
+        /**
+         * <p>The key, as listed.</p>
+         */
         _FinalStage partnerKey(@NotNull PartnerKey partnerKey);
     }
 
@@ -105,6 +117,10 @@ public final class CreatedPartnerKey {
             return this;
         }
 
+        /**
+         * <p>The secret, shown this once: send it as <code>Authorization: Bearer &lt;key&gt;</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("key")
         public PartnerKeyStage key(@NotNull String key) {
@@ -112,6 +128,10 @@ public final class CreatedPartnerKey {
             return this;
         }
 
+        /**
+         * <p>The key, as listed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("partnerKey")
         public _FinalStage partnerKey(@NotNull PartnerKey partnerKey) {

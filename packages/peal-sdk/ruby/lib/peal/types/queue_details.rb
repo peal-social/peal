@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A queue's name, time zone, slots and channels, as a member writes them.
     class QueueDetails < Internal::Types::Model
       field :channel_ids, -> { Internal::Types::Array[String] }, optional: true, nullable: false, api_name: "channelIds"
 

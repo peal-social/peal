@@ -149,7 +149,8 @@ module Peal
       # @example
       #   client.ads.complete_connect(
       #     network: "meta",
-      #     state: "state"
+      #     code: "synthetic-authorization-code",
+      #     state: "synthetic-state"
       #   )
       #
       # @return [Peal::Types::AdSignInResult]
@@ -244,7 +245,7 @@ module Peal
       # @example
       #   client.ads.connect_accounts(
       #     connection_id: "connectionId",
-      #     external_ids: ["externalIds"]
+      #     external_ids: ["act_4815162342"]
       #   )
       #
       # @return [Array[Peal::Types::AdAccount]]
@@ -467,7 +468,11 @@ module Peal
       # @example
       #   client.ads.set_spending(
       #     account_id: "accountId",
-      #     enabled: true
+      #     enabled: true,
+      #     monthly_ceiling: {
+      #       amount: 50000,
+      #       currency: "EUR"
+      #     }
       #   )
       #
       # @return [Peal::Types::AdSpending]
@@ -519,7 +524,11 @@ module Peal
       # @option params [String, nil] :to
       #
       # @example
-      #   client.ads.list_campaigns(account_id: "accountId")
+      #   client.ads.list_campaigns(
+      #     account_id: "accountId",
+      #     from: "2026-11-29",
+      #     to: "2026-11-29"
+      #   )
       #
       # @return [Peal::Types::AdCampaignReport]
       def list_campaigns(request_options: {}, **params)
@@ -571,7 +580,11 @@ module Peal
       # @option params [String, nil] :campaign_id
       #
       # @example
-      #   client.ads.list_ads(account_id: "accountId")
+      #   client.ads.list_ads(
+      #     account_id: "accountId",
+      #     from: "2026-11-29",
+      #     to: "2026-11-29"
+      #   )
       #
       # @return [Peal::Types::AdReport]
       def list_ads(request_options: {}, **params)
@@ -623,7 +636,11 @@ module Peal
       # @option params [String, nil] :to
       #
       # @example
-      #   client.ads.list_insights(account_id: "accountId")
+      #   client.ads.list_insights(
+      #     account_id: "accountId",
+      #     from: "2026-11-29",
+      #     to: "2026-11-29"
+      #   )
       #
       # @return [Peal::Types::AdInsightReport]
       def list_insights(request_options: {}, **params)
@@ -716,21 +733,24 @@ module Peal
       #
       # @example
       #   client.ads.quote_boost(
-      #     account_id: "accountId",
+      #     account_id: "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
       #     audience: {
-      #       ageMax: 1,
-      #       ageMin: 1,
-      #       countries: ["countries"]
+      #       ageMax: 45,
+      #       ageMin: 25,
+      #       countries: %w[FR BE]
       #     },
+      #     beneficiary: "Harbour Coffee",
       #     budget: {
-      #       amount: 1000000,
+      #       amount: 5000,
       #       kind: "total"
       #     },
-      #     channel_id: "channelId",
-      #     currency: "currency",
-      #     ends_at: "endsAt",
-      #     post_id: "postId",
-      #     special_ad_category: "none"
+      #     channel_id: "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+      #     currency: "EUR",
+      #     ends_at: "2026-12-06T09:00:00Z",
+      #     payer: "Harbour Coffee",
+      #     post_id: "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
+      #     special_ad_category: "none",
+      #     starts_at: "2026-11-30T09:00:00Z"
       #   )
       #
       # @return [Peal::Types::BoostQuote]
@@ -834,21 +854,24 @@ module Peal
       # @example
       #   client.ads.create_boost(
       #     idempotency_key: "idempotency-key",
-      #     account_id: "accountId",
+      #     account_id: "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
       #     audience: {
-      #       ageMax: 1,
-      #       ageMin: 1,
-      #       countries: ["countries"]
+      #       ageMax: 45,
+      #       ageMin: 25,
+      #       countries: %w[FR BE]
       #     },
+      #     beneficiary: "Harbour Coffee",
       #     budget: {
-      #       amount: 1000000,
+      #       amount: 5000,
       #       kind: "total"
       #     },
-      #     channel_id: "channelId",
-      #     currency: "currency",
-      #     ends_at: "endsAt",
-      #     post_id: "postId",
-      #     special_ad_category: "none"
+      #     channel_id: "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+      #     currency: "EUR",
+      #     ends_at: "2026-12-06T09:00:00Z",
+      #     payer: "Harbour Coffee",
+      #     post_id: "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
+      #     special_ad_category: "none",
+      #     starts_at: "2026-11-30T09:00:00Z"
       #   )
       #
       # @return [Peal::Types::Boost]

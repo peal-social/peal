@@ -61,16 +61,25 @@ public final class ReviewedChannel {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The channel's id.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The parts that follow the post on the channel, in order, as the channel will receive them. An approval covers them. Empty for a post of one part.
+     */
     @JsonProperty("followUps")
     public List<ReviewedPart> getFollowUps() {
         return followUps;
     }
 
+    /**
+     * @return The account's name on its platform. Null once the channel was disconnected.
+     */
     @JsonIgnore
     public Optional<String> getHandle() {
         if (handle == null) {
@@ -79,11 +88,17 @@ public final class ReviewedChannel {
         return handle;
     }
 
+    /**
+     * @return The files the post shows on this channel in place of its own <code>media</code>, in order. An approval covers them. Left out where the channel shows the post's files.
+     */
     @JsonProperty("media")
     public Optional<List<ReviewedMedia>> getMedia() {
         return media;
     }
 
+    /**
+     * @return What the post has on this channel that only its platform takes, such as a Pin's link and board, or a video's title and privacy. An approval covers them. Null where the platform takes none.
+     */
     @JsonIgnore
     public Optional<TargetOptions> getOptions() {
         if (options == null) {
@@ -92,6 +107,9 @@ public final class ReviewedChannel {
         return options;
     }
 
+    /**
+     * @return The channel's platform. Null once the channel was disconnected.
+     */
     @JsonIgnore
     public Optional<Platform> getPlatform() {
         if (platform == null) {
@@ -100,6 +118,9 @@ public final class ReviewedChannel {
         return platform;
     }
 
+    /**
+     * @return The post's text on this channel, as it will go out.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -160,12 +181,18 @@ public final class ReviewedChannel {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The channel's id.</p>
+         */
         TextStage channelId(@NotNull String channelId);
 
         Builder from(ReviewedChannel other);
     }
 
     public interface TextStage {
+        /**
+         * <p>The post's text on this channel, as it will go out.</p>
+         */
         _FinalStage text(@NotNull String text);
     }
 
@@ -176,28 +203,43 @@ public final class ReviewedChannel {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The parts that follow the post on the channel, in order, as the channel will receive them. An approval covers them. Empty for a post of one part.</p>
+         */
         _FinalStage followUps(List<ReviewedPart> followUps);
 
         _FinalStage addFollowUps(ReviewedPart followUps);
 
         _FinalStage addAllFollowUps(List<ReviewedPart> followUps);
 
+        /**
+         * <p>The account's name on its platform. Null once the channel was disconnected.</p>
+         */
         _FinalStage handle(Optional<String> handle);
 
         _FinalStage handle(String handle);
 
         _FinalStage handle(Nullable<String> handle);
 
+        /**
+         * <p>The files the post shows on this channel in place of its own <code>media</code>, in order. An approval covers them. Left out where the channel shows the post's files.</p>
+         */
         _FinalStage media(Optional<List<ReviewedMedia>> media);
 
         _FinalStage media(List<ReviewedMedia> media);
 
+        /**
+         * <p>What the post has on this channel that only its platform takes, such as a Pin's link and board, or a video's title and privacy. An approval covers them. Null where the platform takes none.</p>
+         */
         _FinalStage options(Optional<TargetOptions> options);
 
         _FinalStage options(TargetOptions options);
 
         _FinalStage options(Nullable<TargetOptions> options);
 
+        /**
+         * <p>The channel's platform. Null once the channel was disconnected.</p>
+         */
         _FinalStage platform(Optional<Platform> platform);
 
         _FinalStage platform(Platform platform);
@@ -237,6 +279,10 @@ public final class ReviewedChannel {
             return this;
         }
 
+        /**
+         * <p>The channel's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public TextStage channelId(@NotNull String channelId) {
@@ -244,6 +290,10 @@ public final class ReviewedChannel {
             return this;
         }
 
+        /**
+         * <p>The post's text on this channel, as it will go out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -251,6 +301,10 @@ public final class ReviewedChannel {
             return this;
         }
 
+        /**
+         * <p>The channel's platform. Null once the channel was disconnected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage platform(Nullable<Platform> platform) {
             if (platform.isNull()) {
@@ -263,12 +317,19 @@ public final class ReviewedChannel {
             return this;
         }
 
+        /**
+         * <p>The channel's platform. Null once the channel was disconnected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage platform(Platform platform) {
             this.platform = Optional.ofNullable(platform);
             return this;
         }
 
+        /**
+         * <p>The channel's platform. Null once the channel was disconnected.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "platform", nulls = Nulls.SKIP)
         public _FinalStage platform(Optional<Platform> platform) {
@@ -276,6 +337,10 @@ public final class ReviewedChannel {
             return this;
         }
 
+        /**
+         * <p>What the post has on this channel that only its platform takes, such as a Pin's link and board, or a video's title and privacy. An approval covers them. Null where the platform takes none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage options(Nullable<TargetOptions> options) {
             if (options.isNull()) {
@@ -288,12 +353,19 @@ public final class ReviewedChannel {
             return this;
         }
 
+        /**
+         * <p>What the post has on this channel that only its platform takes, such as a Pin's link and board, or a video's title and privacy. An approval covers them. Null where the platform takes none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage options(TargetOptions options) {
             this.options = Optional.ofNullable(options);
             return this;
         }
 
+        /**
+         * <p>What the post has on this channel that only its platform takes, such as a Pin's link and board, or a video's title and privacy. An approval covers them. Null where the platform takes none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "options", nulls = Nulls.SKIP)
         public _FinalStage options(Optional<TargetOptions> options) {
@@ -301,12 +373,19 @@ public final class ReviewedChannel {
             return this;
         }
 
+        /**
+         * <p>The files the post shows on this channel in place of its own <code>media</code>, in order. An approval covers them. Left out where the channel shows the post's files.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage media(List<ReviewedMedia> media) {
             this.media = Optional.ofNullable(media);
             return this;
         }
 
+        /**
+         * <p>The files the post shows on this channel in place of its own <code>media</code>, in order. An approval covers them. Left out where the channel shows the post's files.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "media", nulls = Nulls.SKIP)
         public _FinalStage media(Optional<List<ReviewedMedia>> media) {
@@ -314,6 +393,10 @@ public final class ReviewedChannel {
             return this;
         }
 
+        /**
+         * <p>The account's name on its platform. Null once the channel was disconnected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage handle(Nullable<String> handle) {
             if (handle.isNull()) {
@@ -326,12 +409,19 @@ public final class ReviewedChannel {
             return this;
         }
 
+        /**
+         * <p>The account's name on its platform. Null once the channel was disconnected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage handle(String handle) {
             this.handle = Optional.ofNullable(handle);
             return this;
         }
 
+        /**
+         * <p>The account's name on its platform. Null once the channel was disconnected.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "handle", nulls = Nulls.SKIP)
         public _FinalStage handle(Optional<String> handle) {
@@ -339,6 +429,10 @@ public final class ReviewedChannel {
             return this;
         }
 
+        /**
+         * <p>The parts that follow the post on the channel, in order, as the channel will receive them. An approval covers them. Empty for a post of one part.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllFollowUps(List<ReviewedPart> followUps) {
             if (followUps != null) {
@@ -347,12 +441,19 @@ public final class ReviewedChannel {
             return this;
         }
 
+        /**
+         * <p>The parts that follow the post on the channel, in order, as the channel will receive them. An approval covers them. Empty for a post of one part.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addFollowUps(ReviewedPart followUps) {
             this.followUps.add(followUps);
             return this;
         }
 
+        /**
+         * <p>The parts that follow the post on the channel, in order, as the channel will receive them. An approval covers them. Empty for a post of one part.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "followUps", nulls = Nulls.SKIP)
         public _FinalStage followUps(List<ReviewedPart> followUps) {

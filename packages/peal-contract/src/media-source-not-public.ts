@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** The address to import is not one Peal fetches. */
 export class MediaSourceNotPublic extends Schema.TaggedError<MediaSourceNotPublic>()(
   "MediaSourceNotPublic",
   { ...errorEnvelope },

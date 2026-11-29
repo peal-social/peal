@@ -11,6 +11,9 @@ public record AssistantActionRewrite : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The tone to rewrite the post in.
+    /// </summary>
     [JsonPropertyName("tone")]
     public required AssistantTone Tone { get; set; }
 

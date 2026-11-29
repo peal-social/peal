@@ -1,7 +1,9 @@
 pub use crate::prelude::*;
 
+/// How the writing assistant's prices are made: its cost, plus a margin.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct RateCardAssistant {
+    /// The margin added to the assistant's cost, in percent.
     #[serde(default)]
     pub margin: i64,
 }

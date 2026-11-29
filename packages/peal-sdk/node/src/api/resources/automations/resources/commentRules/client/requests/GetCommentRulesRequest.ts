@@ -7,5 +7,6 @@
  *     }
  */
 export interface GetCommentRulesRequest {
+    /** The id of the comment rule. */
     ruleId: string;
 }

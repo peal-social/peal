@@ -5,6 +5,9 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Exception;
 
+/**
+ * What the assistant does with the text. `rewrite`: the same post in another `tone`. `shorten`: the post cut down to fit `platform`'s limits. `translate`: the post in another `language`. `hashtags`: hashtags that suit the post, to add to it. `write`: a first post from a subject, which the request's `text` gives in the person's words, optionally in a `tone`, in a `language` and within the limits of a `platform`.
+ */
 class AssistantAction extends JsonSerializableType
 {
     /**

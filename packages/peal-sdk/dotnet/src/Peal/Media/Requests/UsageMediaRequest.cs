@@ -6,6 +6,9 @@ namespace Peal;
 [Serializable]
 public record UsageMediaRequest
 {
+    /// <summary>
+    /// The media's id, as `media.list` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string MediaId { get; set; }
 

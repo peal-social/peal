@@ -11,9 +11,15 @@ public record PostTimingAt : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// When the post goes out, in UTC (ISO 8601). A time less than a minute ago publishes now.
+    /// </summary>
     [JsonPropertyName("at")]
-    public required string At { get; set; }
+    public required DateTime At { get; set; }
 
+    /// <summary>
+    /// The IANA time zone the time was chosen in, such as `Europe/Paris`, which calendars show the post in. An offset such as `+01:00` is refused.
+    /// </summary>
     [JsonPropertyName("timeZone")]
     public required string TimeZone { get; set; }
 

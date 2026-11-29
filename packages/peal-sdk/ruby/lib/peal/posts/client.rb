@@ -26,8 +26,8 @@ module Peal
       #
       # @example
       #   client.posts.calendar(
-      #     from: "from",
-      #     to: "to"
+      #     from: "2024-01-15T09:30:00Z",
+      #     to: "2024-01-15T09:30:00Z"
       #   )
       #
       # @return [Array[Peal::Types::Post]]
@@ -193,18 +193,31 @@ module Peal
       #
       # @example
       #   client.posts.create(
-      #     channel_ids: ["channelIds"],
+      #     channel_ids: %w[019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34 019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45],
       #     content: {
+      #       followUps: [{
+      #         delaySeconds: 1,
+      #         media: [{
+      #           altText: "altText",
+      #           mediaId: "mediaId"
+      #         }],
+      #         overrides: [{
+      #           channelId: "channelId",
+      #           text: "text"
+      #         }],
+      #         text: "text"
+      #       }],
       #       media: [{
-      #         altText: "altText",
-      #         mediaId: "mediaId"
+      #         altText: "A cup of coffee on a wooden counter",
+      #         mediaId: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
       #       }],
       #       overrides: [{
       #         channelId: "channelId",
       #         text: "text"
       #       }],
-      #       text: "text"
-      #     }
+      #       text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
+      #     },
+      #     tag_ids: ["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"]
       #   )
       #
       # @return [Peal::Types::Post]
@@ -275,18 +288,59 @@ module Peal
       #
       # @example
       #   client.posts.bulk(posts: [{
-      #     channelIds: ["channelIds"],
+      #     channelIds: %w[019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34 019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45],
       #     content: {
+      #       followUps: [{
+      #         delaySeconds: 1,
+      #         media: [{
+      #           altText: "altText",
+      #           mediaId: "mediaId"
+      #         }],
+      #         overrides: [{
+      #           channelId: "channelId",
+      #           text: "text"
+      #         }],
+      #         text: "text"
+      #       }],
       #       media: [{
-      #         altText: "altText",
-      #         mediaId: "mediaId"
+      #         altText: "A cup of coffee on a wooden counter",
+      #         mediaId: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
       #       }],
       #       overrides: [{
       #         channelId: "channelId",
       #         text: "text"
       #       }],
-      #       text: "text"
-      #     }
+      #       text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
+      #     },
+      #     tagIds: ["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"],
+      #     idempotencyKey: "winter-blend-friday"
+      #   }, {
+      #     channelIds: %w[019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34 019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45],
+      #     content: {
+      #       followUps: [{
+      #         delaySeconds: 1,
+      #         media: [{
+      #           altText: "altText",
+      #           mediaId: "mediaId"
+      #         }],
+      #         overrides: [{
+      #           channelId: "channelId",
+      #           text: "text"
+      #         }],
+      #         text: "text"
+      #       }],
+      #       media: [{
+      #         altText: "A cup of coffee on a wooden counter",
+      #         mediaId: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
+      #       }],
+      #       overrides: [{
+      #         channelId: "channelId",
+      #         text: "text"
+      #       }],
+      #       text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
+      #     },
+      #     tagIds: ["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"],
+      #     idempotencyKey: "winter-blend-saturday"
       #   }])
       #
       # @return [Peal::Types::BulkResult]
@@ -355,7 +409,12 @@ module Peal
       # @option params [String, nil] :idempotency_key
       #
       # @example
-      #   client.posts.import(csv: "csv")
+      #   client.posts.import(
+      #     csv: "text,channels,at,time_zone
+      #     \"Winter blend is back, come early!\",019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34,2026-11-20 09:00,Europe/London
+      #     ",
+      #     dry_run: true
+      #   )
       #
       # @return [Peal::Types::ImportResult]
       def import(request_options: {}, **params)
@@ -416,17 +475,29 @@ module Peal
       #
       # @example
       #   client.posts.validate(
-      #     channel_ids: ["channelIds"],
+      #     channel_ids: %w[019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34 019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45],
       #     content: {
+      #       followUps: [{
+      #         delaySeconds: 1,
+      #         media: [{
+      #           altText: "altText",
+      #           mediaId: "mediaId"
+      #         }],
+      #         overrides: [{
+      #           channelId: "channelId",
+      #           text: "text"
+      #         }],
+      #         text: "text"
+      #       }],
       #       media: [{
-      #         altText: "altText",
-      #         mediaId: "mediaId"
+      #         altText: "A cup of coffee on a wooden counter",
+      #         mediaId: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
       #       }],
       #       overrides: [{
       #         channelId: "channelId",
       #         text: "text"
       #       }],
-      #       text: "text"
+      #       text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
       #     }
       #   )
       #
@@ -516,8 +587,20 @@ module Peal
       # @example
       #   client.posts.update(
       #     post_id: "postId",
-      #     channel_ids: ["channelIds"],
+      #     channel_ids: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34"],
       #     content: {
+      #       followUps: [{
+      #         delaySeconds: 1,
+      #         media: [{
+      #           altText: "altText",
+      #           mediaId: "mediaId"
+      #         }],
+      #         overrides: [{
+      #           channelId: "channelId",
+      #           text: "text"
+      #         }],
+      #         text: "text"
+      #       }],
       #       media: [{
       #         altText: "altText",
       #         mediaId: "mediaId"
@@ -526,7 +609,7 @@ module Peal
       #         channelId: "channelId",
       #         text: "text"
       #       }],
-      #       text: "text"
+      #       text: "Draft: our opening hours over the holidays."
       #     }
       #   )
       #
@@ -669,7 +752,7 @@ module Peal
       # @example
       #   client.posts.set_tags(
       #     post_id: "postId",
-      #     tag_ids: ["tagIds"]
+      #     tag_ids: ["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"]
       #   )
       #
       # @return [Peal::Types::Post]
@@ -772,9 +855,9 @@ module Peal
       # @example
       #   client.posts.schedule(
       #     post_id: "postId",
-      #     at: "at",
-      #     channel_ids: ["channelIds"],
-      #     time_zone: "timeZone"
+      #     at: "2026-11-20T09:00:00Z",
+      #     channel_ids: %w[019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34 019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45],
+      #     time_zone: "Europe/London"
       #   )
       #
       # @return [Peal::Types::Post]
@@ -827,8 +910,8 @@ module Peal
       # @example
       #   client.posts.reschedule(
       #     post_id: "postId",
-      #     at: "at",
-      #     time_zone: "timeZone"
+      #     at: "2026-11-20T09:00:00Z",
+      #     time_zone: "Europe/London"
       #   )
       #
       # @return [Peal::Types::Post]
@@ -884,7 +967,10 @@ module Peal
       # @option params [String] :post_id
       #
       # @example
-      #   client.posts.enqueue(post_id: "postId")
+      #   client.posts.enqueue(
+      #     post_id: "postId",
+      #     queue_id: "019a5a12-3b4c-7d5e-8f60-7a8b9c0d1e2f"
+      #   )
       #
       # @return [Peal::Types::Post]
       def enqueue(request_options: {}, **params)
@@ -1262,7 +1348,8 @@ module Peal
       #   client.posts.edit_target(
       #     post_id: "postId",
       #     target_id: "targetId",
-      #     text: "text"
+      #     part: 0,
+      #     text: "Our winter blend is back on Friday. Free tasting from 8am! #coffee"
       #   )
       #
       # @return [Peal::Types::LivePostChange]

@@ -33,11 +33,17 @@ public final class ListInsightsAdsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The first day, YYYY-MM-DD on the account's calendar. With <code>to</code>, at most 366 days, both included; the last 30 days when left out.
+     */
     @JsonProperty("from")
     public Optional<String> getFrom() {
         return from;
     }
 
+    /**
+     * @return The last day, YYYY-MM-DD on the account's calendar, included.
+     */
     @JsonProperty("to")
     public Optional<String> getTo() {
         return to;
@@ -88,6 +94,9 @@ public final class ListInsightsAdsRequest {
             return this;
         }
 
+        /**
+         * <p>The first day, YYYY-MM-DD on the account's calendar. With <code>to</code>, at most 366 days, both included; the last 30 days when left out.</p>
+         */
         @JsonSetter(value = "from", nulls = Nulls.SKIP)
         public Builder from(Optional<String> from) {
             this.from = from;
@@ -99,6 +108,9 @@ public final class ListInsightsAdsRequest {
             return this;
         }
 
+        /**
+         * <p>The last day, YYYY-MM-DD on the account's calendar, included.</p>
+         */
         @JsonSetter(value = "to", nulls = Nulls.SKIP)
         public Builder to(Optional<String> to) {
             this.to = to;

@@ -4,10 +4,12 @@
  * @example
  *     {
  *         connectionId: "connectionId",
- *         externalIds: ["externalIds"]
+ *         externalIds: ["act_4815162342"]
  *     }
  */
 export interface AdAccountsToConnect {
+    /** The sign-in's id, as `listConnections` answers it. */
     connectionId: string;
+    /** The ids at the network of the accounts to connect, as `reachableAccounts` answers them (`externalId`): 1 to 25. */
     externalIds: string[];
 }

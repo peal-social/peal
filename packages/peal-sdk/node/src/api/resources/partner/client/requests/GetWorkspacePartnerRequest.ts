@@ -7,5 +7,6 @@
  *     }
  */
 export interface GetWorkspacePartnerRequest {
+    /** The workspace's id, as `partner.listWorkspaces` answers it. */
     workspaceId: string;
 }

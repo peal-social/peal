@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # Some tags asked for are not the workspace's: `tagIds` lists them.
     class UnknownTagsEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::UnknownTagsEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

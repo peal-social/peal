@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What a bulk request came to.
+ */
 export interface BulkResult {
+    /** How many posts it made, or answered again from an earlier request. */
     created: number;
+    /** One result per post, in the order sent. */
     items: Peal.BulkPostResult[];
+    /** How many posts it refused. */
     refused: number;
 }

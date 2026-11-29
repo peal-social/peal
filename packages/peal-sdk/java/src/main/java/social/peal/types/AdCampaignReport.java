@@ -45,21 +45,33 @@ public final class AdCampaignReport {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ad account the report is about.
+     */
     @JsonProperty("account")
     public AdAccount getAccount() {
         return account;
     }
 
+    /**
+     * @return The first day the report covers, on the account's calendar (its time zone).
+     */
     @JsonProperty("from")
     public String getFrom() {
         return from;
     }
 
+    /**
+     * @return The account's campaigns, a thousand at most, each with what it did over the days.
+     */
     @JsonProperty("rows")
     public List<AdCampaign> getRows() {
         return rows;
     }
 
+    /**
+     * @return The last day the report covers, included, on the account's calendar.
+     */
     @JsonProperty("to")
     public String getTo() {
         return to;
@@ -98,16 +110,25 @@ public final class AdCampaignReport {
     }
 
     public interface AccountStage {
+        /**
+         * <p>The ad account the report is about.</p>
+         */
         FromStage account(@NotNull AdAccount account);
 
         Builder from(AdCampaignReport other);
     }
 
     public interface FromStage {
+        /**
+         * <p>The first day the report covers, on the account's calendar (its time zone).</p>
+         */
         ToStage from(@NotNull String from);
     }
 
     public interface ToStage {
+        /**
+         * <p>The last day the report covers, included, on the account's calendar.</p>
+         */
         _FinalStage to(@NotNull String to);
     }
 
@@ -118,6 +139,9 @@ public final class AdCampaignReport {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The account's campaigns, a thousand at most, each with what it did over the days.</p>
+         */
         _FinalStage rows(List<AdCampaign> rows);
 
         _FinalStage addRows(AdCampaign rows);
@@ -148,6 +172,10 @@ public final class AdCampaignReport {
             return this;
         }
 
+        /**
+         * <p>The ad account the report is about.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("account")
         public FromStage account(@NotNull AdAccount account) {
@@ -155,6 +183,10 @@ public final class AdCampaignReport {
             return this;
         }
 
+        /**
+         * <p>The first day the report covers, on the account's calendar (its time zone).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("from")
         public ToStage from(@NotNull String from) {
@@ -162,6 +194,10 @@ public final class AdCampaignReport {
             return this;
         }
 
+        /**
+         * <p>The last day the report covers, included, on the account's calendar.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("to")
         public _FinalStage to(@NotNull String to) {
@@ -169,6 +205,10 @@ public final class AdCampaignReport {
             return this;
         }
 
+        /**
+         * <p>The account's campaigns, a thousand at most, each with what it did over the days.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllRows(List<AdCampaign> rows) {
             if (rows != null) {
@@ -177,12 +217,19 @@ public final class AdCampaignReport {
             return this;
         }
 
+        /**
+         * <p>The account's campaigns, a thousand at most, each with what it did over the days.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addRows(AdCampaign rows) {
             this.rows.add(rows);
             return this;
         }
 
+        /**
+         * <p>The account's campaigns, a thousand at most, each with what it did over the days.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "rows", nulls = Nulls.SKIP)
         public _FinalStage rows(List<AdCampaign> rows) {

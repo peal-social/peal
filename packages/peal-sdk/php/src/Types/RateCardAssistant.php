@@ -5,10 +5,13 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * How the writing assistant's prices are made: its cost, plus a margin.
+ */
 class RateCardAssistant extends JsonSerializableType
 {
     /**
-     * @var int $margin
+     * @var int $margin The margin added to the assistant's cost, in percent.
      */
     #[JsonProperty('margin')]
     public int $margin;

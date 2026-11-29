@@ -5,10 +5,13 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * The workspace's image provider, or null when it brought none.
+ */
 class ImageProviderSetting extends JsonSerializableType
 {
     /**
-     * @var ?ImageProvider $provider
+     * @var ?ImageProvider $provider The workspace's image provider, or null when it brought none.
      */
     #[JsonProperty('provider')]
     public ?ImageProvider $provider;

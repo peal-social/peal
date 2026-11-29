@@ -61,21 +61,33 @@ public final class InboxConversationDetail {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What the conversation's channel can do with its messages.
+     */
     @JsonProperty("abilities")
     public InboxMessageAbilities getAbilities() {
         return abilities;
     }
 
+    /**
+     * @return The conversation.
+     */
     @JsonProperty("conversation")
     public InboxConversation getConversation() {
         return conversation;
     }
 
+    /**
+     * @return A page of its messages as the platform gave them, oldest first: the latest, or those before <code>cursor</code>.
+     */
     @JsonProperty("messages")
     public List<InboxDirectMessage> getMessages() {
         return messages;
     }
 
+    /**
+     * @return Pass it as <code>cursor</code> for the page of older messages. Null on the oldest.
+     */
     @JsonIgnore
     public Optional<String> getNextCursor() {
         if (nextCursor == null) {
@@ -84,6 +96,9 @@ public final class InboxConversationDetail {
         return nextCursor;
     }
 
+    /**
+     * @return The channel's platform. Null once the channel was disconnected.
+     */
     @JsonIgnore
     public Optional<Platform> getPlatform() {
         if (platform == null) {
@@ -92,11 +107,17 @@ public final class InboxConversationDetail {
         return platform;
     }
 
+    /**
+     * @return The messages sent from Peal, oldest first.
+     */
     @JsonProperty("sent")
     public List<InboxOutgoingMessage> getSent() {
         return sent;
     }
 
+    /**
+     * @return Whether the account may answer, and until when.
+     */
     @JsonProperty("window")
     public InboxReplyWindow getWindow() {
         return window;
@@ -157,16 +178,25 @@ public final class InboxConversationDetail {
     }
 
     public interface AbilitiesStage {
+        /**
+         * <p>What the conversation's channel can do with its messages.</p>
+         */
         ConversationStage abilities(@NotNull InboxMessageAbilities abilities);
 
         Builder from(InboxConversationDetail other);
     }
 
     public interface ConversationStage {
+        /**
+         * <p>The conversation.</p>
+         */
         WindowStage conversation(@NotNull InboxConversation conversation);
     }
 
     public interface WindowStage {
+        /**
+         * <p>Whether the account may answer, and until when.</p>
+         */
         _FinalStage window(@NotNull InboxReplyWindow window);
     }
 
@@ -177,24 +207,36 @@ public final class InboxConversationDetail {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>A page of its messages as the platform gave them, oldest first: the latest, or those before <code>cursor</code>.</p>
+         */
         _FinalStage messages(List<InboxDirectMessage> messages);
 
         _FinalStage addMessages(InboxDirectMessage messages);
 
         _FinalStage addAllMessages(List<InboxDirectMessage> messages);
 
+        /**
+         * <p>Pass it as <code>cursor</code> for the page of older messages. Null on the oldest.</p>
+         */
         _FinalStage nextCursor(Optional<String> nextCursor);
 
         _FinalStage nextCursor(String nextCursor);
 
         _FinalStage nextCursor(Nullable<String> nextCursor);
 
+        /**
+         * <p>The channel's platform. Null once the channel was disconnected.</p>
+         */
         _FinalStage platform(Optional<Platform> platform);
 
         _FinalStage platform(Platform platform);
 
         _FinalStage platform(Nullable<Platform> platform);
 
+        /**
+         * <p>The messages sent from Peal, oldest first.</p>
+         */
         _FinalStage sent(List<InboxOutgoingMessage> sent);
 
         _FinalStage addSent(InboxOutgoingMessage sent);
@@ -234,6 +276,10 @@ public final class InboxConversationDetail {
             return this;
         }
 
+        /**
+         * <p>What the conversation's channel can do with its messages.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("abilities")
         public ConversationStage abilities(@NotNull InboxMessageAbilities abilities) {
@@ -241,6 +287,10 @@ public final class InboxConversationDetail {
             return this;
         }
 
+        /**
+         * <p>The conversation.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("conversation")
         public WindowStage conversation(@NotNull InboxConversation conversation) {
@@ -248,6 +298,10 @@ public final class InboxConversationDetail {
             return this;
         }
 
+        /**
+         * <p>Whether the account may answer, and until when.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("window")
         public _FinalStage window(@NotNull InboxReplyWindow window) {
@@ -255,6 +309,10 @@ public final class InboxConversationDetail {
             return this;
         }
 
+        /**
+         * <p>The messages sent from Peal, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllSent(List<InboxOutgoingMessage> sent) {
             if (sent != null) {
@@ -263,12 +321,19 @@ public final class InboxConversationDetail {
             return this;
         }
 
+        /**
+         * <p>The messages sent from Peal, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addSent(InboxOutgoingMessage sent) {
             this.sent.add(sent);
             return this;
         }
 
+        /**
+         * <p>The messages sent from Peal, oldest first.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "sent", nulls = Nulls.SKIP)
         public _FinalStage sent(List<InboxOutgoingMessage> sent) {
@@ -279,6 +344,10 @@ public final class InboxConversationDetail {
             return this;
         }
 
+        /**
+         * <p>The channel's platform. Null once the channel was disconnected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage platform(Nullable<Platform> platform) {
             if (platform.isNull()) {
@@ -291,12 +360,19 @@ public final class InboxConversationDetail {
             return this;
         }
 
+        /**
+         * <p>The channel's platform. Null once the channel was disconnected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage platform(Platform platform) {
             this.platform = Optional.ofNullable(platform);
             return this;
         }
 
+        /**
+         * <p>The channel's platform. Null once the channel was disconnected.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "platform", nulls = Nulls.SKIP)
         public _FinalStage platform(Optional<Platform> platform) {
@@ -304,6 +380,10 @@ public final class InboxConversationDetail {
             return this;
         }
 
+        /**
+         * <p>Pass it as <code>cursor</code> for the page of older messages. Null on the oldest.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage nextCursor(Nullable<String> nextCursor) {
             if (nextCursor.isNull()) {
@@ -316,12 +396,19 @@ public final class InboxConversationDetail {
             return this;
         }
 
+        /**
+         * <p>Pass it as <code>cursor</code> for the page of older messages. Null on the oldest.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage nextCursor(String nextCursor) {
             this.nextCursor = Optional.ofNullable(nextCursor);
             return this;
         }
 
+        /**
+         * <p>Pass it as <code>cursor</code> for the page of older messages. Null on the oldest.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "nextCursor", nulls = Nulls.SKIP)
         public _FinalStage nextCursor(Optional<String> nextCursor) {
@@ -329,6 +416,10 @@ public final class InboxConversationDetail {
             return this;
         }
 
+        /**
+         * <p>A page of its messages as the platform gave them, oldest first: the latest, or those before <code>cursor</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllMessages(List<InboxDirectMessage> messages) {
             if (messages != null) {
@@ -337,12 +428,19 @@ public final class InboxConversationDetail {
             return this;
         }
 
+        /**
+         * <p>A page of its messages as the platform gave them, oldest first: the latest, or those before <code>cursor</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addMessages(InboxDirectMessage messages) {
             this.messages.add(messages);
             return this;
         }
 
+        /**
+         * <p>A page of its messages as the platform gave them, oldest first: the latest, or those before <code>cursor</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "messages", nulls = Nulls.SKIP)
         public _FinalStage messages(List<InboxDirectMessage> messages) {

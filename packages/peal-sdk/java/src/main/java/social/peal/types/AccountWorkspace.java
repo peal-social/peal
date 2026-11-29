@@ -31,11 +31,17 @@ public final class AccountWorkspace {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The workspace's name.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return The workspace's id.
+     */
     @JsonProperty("workspaceId")
     public String getWorkspaceId() {
         return workspaceId;
@@ -71,12 +77,18 @@ public final class AccountWorkspace {
     }
 
     public interface NameStage {
+        /**
+         * <p>The workspace's name.</p>
+         */
         WorkspaceIdStage name(@NotNull String name);
 
         Builder from(AccountWorkspace other);
     }
 
     public interface WorkspaceIdStage {
+        /**
+         * <p>The workspace's id.</p>
+         */
         _FinalStage workspaceId(@NotNull String workspaceId);
     }
 
@@ -105,6 +117,10 @@ public final class AccountWorkspace {
             return this;
         }
 
+        /**
+         * <p>The workspace's name.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public WorkspaceIdStage name(@NotNull String name) {
@@ -112,6 +128,10 @@ public final class AccountWorkspace {
             return this;
         }
 
+        /**
+         * <p>The workspace's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("workspaceId")
         public _FinalStage workspaceId(@NotNull String workspaceId) {

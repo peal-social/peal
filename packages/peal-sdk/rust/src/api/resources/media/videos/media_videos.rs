@@ -17,6 +17,7 @@ impl VideosClient {
     ///
     /// # Arguments
     ///
+    /// * `status` - Only the videos in this status. Left out, all of them.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -99,10 +100,10 @@ impl VideosClient {
     ///         .videos
     ///         .create(
     ///             &VideoGenerationRequest {
-    ///                 aspect: ImageAspect::Square,
-    ///                 prompt: "prompt".to_string(),
-    ///                 duration_seconds: None,
-    ///                 image_media_id: None,
+    ///                 aspect: ImageAspect::Portrait,
+    ///                 duration_seconds: Some(8),
+    ///                 image_media_id: Some("019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52".to_string()),
+    ///                 prompt: "Steam rising slowly from a cup of coffee on a wooden counter.".to_string(),
     ///             },
     ///             None,
     ///         )
@@ -137,6 +138,7 @@ impl VideosClient {
     ///
     /// # Arguments
     ///
+    /// * `generation_id` - The video job's id, as creating it or `media.videos.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

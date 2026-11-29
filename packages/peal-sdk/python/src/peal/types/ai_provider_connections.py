@@ -8,7 +8,14 @@ from .ai_provider_connection import AiProviderConnection
 
 
 class AiProviderConnections(UniversalBaseModel):
-    providers: typing.List[AiProviderConnection]
+    """
+    The providers the workspace connected, in the catalogue's order.
+    """
+
+    providers: typing.List[AiProviderConnection] = pydantic.Field()
+    """
+    The connected providers, in the catalogue's order.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

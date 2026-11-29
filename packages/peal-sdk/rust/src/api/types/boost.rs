@@ -1,55 +1,79 @@
 pub use crate::prelude::*;
 
+/// One published post promoted as an ad on one ad account, made through Peal, with what it commits against the account's monthly ceiling.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct Boost {
+    /// The id of the ad account the boost spends from.
     #[serde(rename = "accountId")]
     #[serde(default)]
     pub account_id: String,
+    /// Who the boost is shown to.
     #[serde(default)]
     pub audience: BoostAudience,
+    /// Who benefits from the ad; null when it was not given.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub beneficiary: Option<String>,
+    /// The boost's budget.
     pub budget: BoostBudget,
+    /// The id of the channel the post is boosted on.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
-    /// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+    /// The most the boost can cost, in the account's currency's minor units, counted against the monthly ceiling. It only goes down: once stopped, to what the boost can have cost.
     #[serde(default)]
     pub committed: i64,
+    /// When the boost was asked for, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
-    /// An ISO 4217 currency code, in capitals: `EUR`, `USD`.
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// The budget's currency, the ad account's: an ISO 4217 code in capitals.
     #[serde(default)]
     pub currency: String,
+    /// When the run ends, in UTC (ISO 8601).
     #[serde(rename = "endsAt")]
     #[serde(default)]
-    pub ends_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub ends_at: DateTime<FixedOffset>,
+    /// Why the boost failed; null unless `state` is `failed`.
     #[serde(rename = "failureReason")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failure_reason: Option<BoostFailureReason>,
+    /// The boost's id.
     #[serde(default)]
     pub id: String,
+    /// The network's own code for its refusal; null otherwise.
     #[serde(rename = "networkCode")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub network_code: Option<String>,
+    /// What the boost is for: `engagement`, more people reacting to the post. Others may join it.
     pub objective: BoostObjective,
+    /// Who pays for the ad; null when it was not given.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payer: Option<String>,
+    /// Where the ad shows: `facebook` for a Facebook Page's post, `instagram` for an Instagram account's.
     pub platform: BoostPlatform,
+    /// The id of the boosted post.
     #[serde(rename = "postId")]
     #[serde(default)]
     pub post_id: String,
+    /// When the run starts, in UTC (ISO 8601).
     #[serde(rename = "startsAt")]
     #[serde(default)]
-    pub starts_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub starts_at: DateTime<FixedOffset>,
+    /// Where the boost stands.
     pub state: BoostState,
+    /// Since when the boost has been in its `state`, in UTC (ISO 8601).
     #[serde(rename = "stateAt")]
     #[serde(default)]
-    pub state_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub state_at: DateTime<FixedOffset>,
+    /// When the boost last changed, in UTC (ISO 8601).
     #[serde(rename = "updatedAt")]
     #[serde(default)]
-    pub updated_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub updated_at: DateTime<FixedOffset>,
 }
 
 impl Boost {
@@ -67,9 +91,9 @@ pub struct BoostBuilder {
     budget: Option<BoostBudget>,
     channel_id: Option<String>,
     committed: Option<i64>,
-    created_at: Option<String>,
+    created_at: Option<DateTime<FixedOffset>>,
     currency: Option<String>,
-    ends_at: Option<String>,
+    ends_at: Option<DateTime<FixedOffset>>,
     failure_reason: Option<BoostFailureReason>,
     id: Option<String>,
     network_code: Option<String>,
@@ -77,10 +101,10 @@ pub struct BoostBuilder {
     payer: Option<String>,
     platform: Option<BoostPlatform>,
     post_id: Option<String>,
-    starts_at: Option<String>,
+    starts_at: Option<DateTime<FixedOffset>>,
     state: Option<BoostState>,
-    state_at: Option<String>,
-    updated_at: Option<String>,
+    state_at: Option<DateTime<FixedOffset>>,
+    updated_at: Option<DateTime<FixedOffset>>,
 }
 
 impl BoostBuilder {
@@ -114,8 +138,8 @@ impl BoostBuilder {
         self
     }
 
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 
@@ -124,8 +148,8 @@ impl BoostBuilder {
         self
     }
 
-    pub fn ends_at(mut self, value: impl Into<String>) -> Self {
-        self.ends_at = Some(value.into());
+    pub fn ends_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.ends_at = Some(value);
         self
     }
 
@@ -164,8 +188,8 @@ impl BoostBuilder {
         self
     }
 
-    pub fn starts_at(mut self, value: impl Into<String>) -> Self {
-        self.starts_at = Some(value.into());
+    pub fn starts_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.starts_at = Some(value);
         self
     }
 
@@ -174,13 +198,13 @@ impl BoostBuilder {
         self
     }
 
-    pub fn state_at(mut self, value: impl Into<String>) -> Self {
-        self.state_at = Some(value.into());
+    pub fn state_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.state_at = Some(value);
         self
     }
 
-    pub fn updated_at(mut self, value: impl Into<String>) -> Self {
-        self.updated_at = Some(value.into());
+    pub fn updated_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.updated_at = Some(value);
         self
     }
 

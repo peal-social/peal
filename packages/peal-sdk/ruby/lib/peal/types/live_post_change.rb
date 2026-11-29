@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A change asked of a post that is live on one channel: `unpublish` deletes every part of it from the platform, the
+    # last part of a thread first; `edit` replaces the text of one part. It never holds an edit's text.
     class LivePostChange < Internal::Types::Model
       field :already_gone, -> { Internal::Types::Boolean }, optional: true, nullable: false, api_name: "alreadyGone"
 

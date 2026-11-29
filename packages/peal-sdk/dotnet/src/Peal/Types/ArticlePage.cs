@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A page of the workspace's articles, newest first.
+/// </summary>
 [Serializable]
 public record ArticlePage : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record ArticlePage : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The page's articles, newest first.
+    /// </summary>
     [JsonPropertyName("items")]
     public IEnumerable<Article> Items { get; set; } = new List<Article>();
 
+    /// <summary>
+    /// The cursor of the next page, to pass as `cursor`. Null on the last page.
+    /// </summary>
     [JsonPropertyName("nextCursor")]
     public string? NextCursor { get; set; }
 

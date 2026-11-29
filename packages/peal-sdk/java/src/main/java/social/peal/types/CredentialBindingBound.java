@@ -49,21 +49,33 @@ public final class CredentialBindingBound {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the workspace the token is bound to.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The workspace's name.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return What the token may do there: the member's role, less what the scopes leave out.
+     */
     @JsonProperty("permissions")
     public List<Permission> getPermissions() {
         return permissions;
     }
 
+    /**
+     * @return Why the workspace refuses the person, who may then do nothing there. Null when it does not.
+     */
     @JsonIgnore
     public Optional<OverviewRefusal> getRefused() {
         if (refused == null) {
@@ -111,12 +123,18 @@ public final class CredentialBindingBound {
     }
 
     public interface IdStage {
+        /**
+         * <p>The id of the workspace the token is bound to.</p>
+         */
         NameStage id(@NotNull String id);
 
         Builder from(CredentialBindingBound other);
     }
 
     public interface NameStage {
+        /**
+         * <p>The workspace's name.</p>
+         */
         _FinalStage name(@NotNull String name);
     }
 
@@ -127,12 +145,18 @@ public final class CredentialBindingBound {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>What the token may do there: the member's role, less what the scopes leave out.</p>
+         */
         _FinalStage permissions(List<Permission> permissions);
 
         _FinalStage addPermissions(Permission permissions);
 
         _FinalStage addAllPermissions(List<Permission> permissions);
 
+        /**
+         * <p>Why the workspace refuses the person, who may then do nothing there. Null when it does not.</p>
+         */
         _FinalStage refused(Optional<OverviewRefusal> refused);
 
         _FinalStage refused(OverviewRefusal refused);
@@ -163,6 +187,10 @@ public final class CredentialBindingBound {
             return this;
         }
 
+        /**
+         * <p>The id of the workspace the token is bound to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public NameStage id(@NotNull String id) {
@@ -170,6 +198,10 @@ public final class CredentialBindingBound {
             return this;
         }
 
+        /**
+         * <p>The workspace's name.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public _FinalStage name(@NotNull String name) {
@@ -177,6 +209,10 @@ public final class CredentialBindingBound {
             return this;
         }
 
+        /**
+         * <p>Why the workspace refuses the person, who may then do nothing there. Null when it does not.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage refused(Nullable<OverviewRefusal> refused) {
             if (refused.isNull()) {
@@ -189,12 +225,19 @@ public final class CredentialBindingBound {
             return this;
         }
 
+        /**
+         * <p>Why the workspace refuses the person, who may then do nothing there. Null when it does not.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage refused(OverviewRefusal refused) {
             this.refused = Optional.ofNullable(refused);
             return this;
         }
 
+        /**
+         * <p>Why the workspace refuses the person, who may then do nothing there. Null when it does not.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "refused", nulls = Nulls.SKIP)
         public _FinalStage refused(Optional<OverviewRefusal> refused) {
@@ -202,6 +245,10 @@ public final class CredentialBindingBound {
             return this;
         }
 
+        /**
+         * <p>What the token may do there: the member's role, less what the scopes leave out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllPermissions(List<Permission> permissions) {
             if (permissions != null) {
@@ -210,12 +257,19 @@ public final class CredentialBindingBound {
             return this;
         }
 
+        /**
+         * <p>What the token may do there: the member's role, less what the scopes leave out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addPermissions(Permission permissions) {
             this.permissions.add(permissions);
             return this;
         }
 
+        /**
+         * <p>What the token may do there: the member's role, less what the scopes leave out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "permissions", nulls = Nulls.SKIP)
         public _FinalStage permissions(List<Permission> permissions) {

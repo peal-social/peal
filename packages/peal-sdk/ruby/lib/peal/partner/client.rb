@@ -188,7 +188,10 @@ module Peal
       # @option params [String, nil] :idempotency_key
       #
       # @example
-      #   client.partner.create_workspace(name: "name")
+      #   client.partner.create_workspace(
+      #     external_id: "cust_4821",
+      #     name: "Harbour Coffee"
+      #   )
       #
       # @return [Peal::Types::CustomerWorkspace]
       def create_workspace(request_options: {}, **params)
@@ -333,7 +336,10 @@ module Peal
       # @option params [String] :workspace_id
       #
       # @example
-      #   client.partner.update_workspace(workspace_id: "workspaceId")
+      #   client.partner.update_workspace(
+      #     workspace_id: "workspaceId",
+      #     name: "Harbour Coffee Roasters"
+      #   )
       #
       # @return [Peal::Types::CustomerWorkspace]
       def update_workspace(request_options: {}, **params)
@@ -403,7 +409,7 @@ module Peal
       #   client.partner.move_channel(
       #     workspace_id: "workspaceId",
       #     channel_id: "channelId",
-      #     to_workspace_id: "toWorkspaceId"
+      #     to_workspace_id: "3d6f9b2e-4a7c-4e1d-8f3b-5c7e9a1d3f6b"
       #   )
       #
       # @return [Peal::Types::MovedChannel]

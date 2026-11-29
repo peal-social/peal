@@ -8,7 +8,14 @@ from .slideshow import Slideshow
 
 
 class Slideshows(UniversalBaseModel):
-    slideshows: typing.List[Slideshow]
+    """
+    The slide video jobs the workspace asked for.
+    """
+
+    slideshows: typing.List[Slideshow] = pydantic.Field()
+    """
+    The jobs, newest first, 50 at most.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

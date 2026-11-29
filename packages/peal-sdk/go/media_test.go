@@ -7,6 +7,7 @@ import (
 	assert "github.com/stretchr/testify/assert"
 	require "github.com/stretchr/testify/require"
 	testing "testing"
+	time "time"
 )
 
 func TestSettersCompleteMediaRequest(t *testing.T) {
@@ -1744,7 +1745,7 @@ func TestGettersUploadTarget(t *testing.T) {
 func TestSettersUploadTargetMultipart(t *testing.T) {
 	t.Run("SetExpiresAt", func(t *testing.T) {
 		obj := &UploadTargetMultipart{}
-		var fernTestValueExpiresAt string
+		var fernTestValueExpiresAt time.Time
 		obj.SetExpiresAt(fernTestValueExpiresAt)
 		assert.Equal(t, fernTestValueExpiresAt, obj.ExpiresAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -1773,7 +1774,7 @@ func TestGettersUploadTargetMultipart(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &UploadTargetMultipart{}
-		var expected string
+		var expected time.Time
 		obj.ExpiresAt = expected
 
 		// Act & Assert
@@ -1855,7 +1856,7 @@ func TestSettersMarkExplicitUploadTargetMultipart(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &UploadTargetMultipart{}
-		var fernTestValueExpiresAt string
+		var fernTestValueExpiresAt time.Time
 
 		// Act
 		obj.SetExpiresAt(fernTestValueExpiresAt)
@@ -1949,7 +1950,7 @@ func TestSettersMarkExplicitUploadTargetMultipart(t *testing.T) {
 func TestSettersUploadTargetSingle(t *testing.T) {
 	t.Run("SetExpiresAt", func(t *testing.T) {
 		obj := &UploadTargetSingle{}
-		var fernTestValueExpiresAt string
+		var fernTestValueExpiresAt time.Time
 		obj.SetExpiresAt(fernTestValueExpiresAt)
 		assert.Equal(t, fernTestValueExpiresAt, obj.ExpiresAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -1970,7 +1971,7 @@ func TestGettersUploadTargetSingle(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &UploadTargetSingle{}
-		var expected string
+		var expected time.Time
 		obj.ExpiresAt = expected
 
 		// Act & Assert
@@ -2029,7 +2030,7 @@ func TestSettersMarkExplicitUploadTargetSingle(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &UploadTargetSingle{}
-		var fernTestValueExpiresAt string
+		var fernTestValueExpiresAt time.Time
 
 		// Act
 		obj.SetExpiresAt(fernTestValueExpiresAt)

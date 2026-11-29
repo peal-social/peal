@@ -8,7 +8,7 @@ use Peal\Types\SubscribableWebhookEventType;
 class SendTestWebhooksRequest extends JsonSerializableType
 {
     /**
-     * @var ?value-of<SubscribableWebhookEventType> $eventType
+     * @var ?value-of<SubscribableWebhookEventType> $eventType Send a sample of this event type in place of `webhook.test`.
      */
     public ?string $eventType;
 

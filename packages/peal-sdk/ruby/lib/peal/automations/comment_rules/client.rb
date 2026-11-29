@@ -94,8 +94,10 @@ module Peal
         #
         # @example
         #   client.automations.comment_rules.create(
-        #     keywords: ["keywords"],
-        #     reply: "reply"
+        #     keywords: %w[menu price],
+        #     post_id: "019a4c21-5e8f-7b13-9a2c-6d1e3f8b4c07",
+        #     private_reply: "Here is our full menu: https://example.com/menu",
+        #     reply: "Thanks! We sent you the menu in a private message."
         #   )
         #
         # @return [Peal::Types::CommentRule]
@@ -273,7 +275,10 @@ module Peal
         # @option params [String] :rule_id
         #
         # @example
-        #   client.automations.comment_rules.update(rule_id: "ruleId")
+        #   client.automations.comment_rules.update(
+        #     rule_id: "ruleId",
+        #     paused: true
+        #   )
         #
         # @return [Peal::Types::CommentRule]
         def update(request_options: {}, **params)

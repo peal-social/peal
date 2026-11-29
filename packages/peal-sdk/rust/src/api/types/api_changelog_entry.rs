@@ -1,17 +1,24 @@
 pub use crate::prelude::*;
 
+/// One release of the API: what it changed from the one before.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ApiChangelogEntry {
+    /// How many additions the release made in all: operations, fields, values and errors.
     #[serde(default)]
     pub additions: i64,
+    /// The changes that could break a client. Empty in almost every release: the API only grows.
     #[serde(default)]
     pub breaking: Vec<BreakingChange>,
+    /// The day of the release, in UTC (ISO 8601, as `2026-11-09`), which is the API's version.
     #[serde(default)]
-    pub date: String,
+    pub date: NaiveDate,
+    /// The operations the release deprecated, by operation id (`posts.list`).
     #[serde(default)]
     pub deprecations: Vec<String>,
+    /// The operations the release added, by operation id.
     #[serde(default)]
     pub operations: Vec<String>,
+    /// The release's title.
     #[serde(default)]
     pub title: String,
 }
@@ -27,7 +34,7 @@ impl ApiChangelogEntry {
 pub struct ApiChangelogEntryBuilder {
     additions: Option<i64>,
     breaking: Option<Vec<BreakingChange>>,
-    date: Option<String>,
+    date: Option<NaiveDate>,
     deprecations: Option<Vec<String>>,
     operations: Option<Vec<String>>,
     title: Option<String>,
@@ -44,8 +51,8 @@ impl ApiChangelogEntryBuilder {
         self
     }
 
-    pub fn date(mut self, value: impl Into<String>) -> Self {
-        self.date = Some(value.into());
+    pub fn date(mut self, value: NaiveDate) -> Self {
+        self.date = Some(value);
         self
     }
 

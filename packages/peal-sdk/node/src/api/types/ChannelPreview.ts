@@ -2,16 +2,30 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What a post would be on one of its channels: its first part as the channel receives it, counted as the platform counts it, the parts after it, and what the platform or the account would refuse.
+ */
 export interface ChannelPreview {
+    /** The channel's id, as `channels.list` answers it. */
     channelId: string;
+    /** How many hashtags it holds. */
     hashtags: Peal.LimitedCount;
+    /** How many different links it holds. */
     links: Peal.LimitedCount;
+    /** How many images and videos the channel receives with it. */
     media: Peal.LimitedCount;
+    /** How many mentions it holds. */
     mentions: Peal.LimitedCount;
+    /** The parts after the first, in order; none for a post alone. They are previewed whether or not the platform takes parts: where it takes none, `violations` holds `tooManyParts`. */
     parts: Peal.PartPreview[];
+    /** The channel's platform. */
     platform: Peal.Platform;
+    /** The text the channel receives for the first part: its override there, or the post's own, signatures included. */
     text: string;
+    /** Its length against each of the platform's limits, one per limit: Bluesky counts graphemes and bytes. None where the format the options choose sends no text. */
     textCounts: Peal.TextCount[];
+    /** True when the post has text for the channel and its format (a story) goes out without it: a note, not a violation. Left out otherwise. */
     textNotSent?: boolean | undefined;
+    /** Everything the platform, or the account, would refuse on this channel; a violation of a later part names it by `part`. */
     violations: Peal.ContentViolation[];
 }

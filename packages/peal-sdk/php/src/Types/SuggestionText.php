@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class SuggestionText extends JsonSerializableType
 {
     /**
-     * @var string $text
+     * @var string $text The text that replaces the post's.
      */
     #[JsonProperty('text')]
     public string $text;

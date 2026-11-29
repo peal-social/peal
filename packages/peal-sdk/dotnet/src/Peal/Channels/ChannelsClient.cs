@@ -2853,10 +2853,10 @@ public partial class ChannelsClient : IChannelsClient
     /// await client.Channels.ConnectSiteAsync(
     ///     new ConnectSite
     ///     {
-    ///         Address = "address",
-    ///         ApplicationPassword = "applicationPassword",
+    ///         Address = "https://blog.example.com",
+    ///         ApplicationPassword = "synthetic-app-password",
     ///         Platform = SitePlatform.Wordpress,
-    ///         UserName = "userName",
+    ///         UserName = "editor",
     ///     }
     /// );
     /// </code></example>
@@ -2876,7 +2876,12 @@ public partial class ChannelsClient : IChannelsClient
     /// </summary>
     /// <example><code>
     /// await client.Channels.ConnectSiteWithKeyAsync(
-    ///     new ConnectSiteWithKey { ApiKey = "apiKey", Platform = KeySitePlatform.Devto }
+    ///     new ConnectSiteWithKey
+    ///     {
+    ///         ApiKey = "synthetic-hashnode-token",
+    ///         Platform = KeySitePlatform.Hashnode,
+    ///         Publication = "blog.example.com",
+    ///     }
     /// );
     /// </code></example>
     public WithRawResponseTask<Channel> ConnectSiteWithKeyAsync(
@@ -2933,7 +2938,12 @@ public partial class ChannelsClient : IChannelsClient
     /// </summary>
     /// <example><code>
     /// await client.Channels.CompleteSiteSignInAsync(
-    ///     new SiteSignInCallback { Platform = OAuthSitePlatform.WordpressCom, State = "state" }
+    ///     new SiteSignInCallback
+    ///     {
+    ///         Platform = OAuthSitePlatform.WordpressCom,
+    ///         Code = "code_synthetic_2d8f",
+    ///         State = "st_synthetic_6a1c",
+    ///     }
     /// );
     /// </code></example>
     public WithRawResponseTask<Channel> CompleteSiteSignInAsync(
@@ -2951,7 +2961,9 @@ public partial class ChannelsClient : IChannelsClient
     /// Starts connecting an account of the platform: answers with the platform's sign-in page, where the browser goes next. For Instagram, `connection` picks Instagram Login (the professional account itself, no Facebook Page needed), Facebook Login (the accounts linked to the caller's Pages) or Unified login (`unifiedLogin`: the accounts a business portfolio shares, signing in with Instagram or Facebook, no Facebook Page needed); without it, the server's preferred way. The connection is tied to the caller and the workspace, and must be completed within 15 minutes. On a server that bills, a workspace whose plan allows no more channels gets PlanLimitReached, and an X account needs a payment method on per-account pricing, as X's calls are billed at X's rates (UsageAllowanceReached `xApi`, `paymentMethodRequired` without one). Needs channel:connect.
     /// </summary>
     /// <example><code>
-    /// await client.Channels.ConnectAsync(new ConnectChannel { Platform = Platform.X });
+    /// await client.Channels.ConnectAsync(
+    ///     new ConnectChannel { Platform = Platform.X, Instance = "mastodon.example" }
+    /// );
     /// </code></example>
     public WithRawResponseTask<Authorization> ConnectAsync(
         ConnectChannel request,
@@ -2969,7 +2981,12 @@ public partial class ChannelsClient : IChannelsClient
     /// </summary>
     /// <example><code>
     /// await client.Channels.CompleteConnectAsync(
-    ///     new ConnectCallback { Platform = Platform.X, State = "state" }
+    ///     new ConnectCallback
+    ///     {
+    ///         Platform = Platform.X,
+    ///         Code = "code_synthetic_7c1e",
+    ///         State = "st_synthetic_4f2a",
+    ///     }
     /// );
     /// </code></example>
     public WithRawResponseTask<ConnectOutcome> CompleteConnectAsync(
@@ -2991,8 +3008,8 @@ public partial class ChannelsClient : IChannelsClient
     ///     new ChooseAccounts
     ///     {
     ///         Platform = Platform.X,
-    ///         AccountIds = new List&lt;string&gt;() { "accountIds" },
-    ///         Selection = "selection",
+    ///         AccountIds = new List&lt;string&gt;() { "100200300400500" },
+    ///         Selection = "sel_synthetic_9b3d",
     ///     }
     /// );
     /// </code></example>

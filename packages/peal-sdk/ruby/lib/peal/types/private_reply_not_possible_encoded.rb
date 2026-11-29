@@ -4,6 +4,9 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The comment cannot get a private reply: the channel's own account wrote it (`ownComment`), the platform no longer
+    # shows it (`gone`), or it was written longer ago than the platform's seven days allow, less Peal's hour (`tooOld`).
+    # Nothing was journalled, nor asked of the platform.
     class PrivateReplyNotPossibleEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

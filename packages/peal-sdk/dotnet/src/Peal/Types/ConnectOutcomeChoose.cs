@@ -11,15 +11,27 @@ public record ConnectOutcomeChoose : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The accounts the sign-in reached, to choose among.
+    /// </summary>
     [JsonPropertyName("accounts")]
     public IEnumerable<ChoosableAccount> Accounts { get; set; } = new List<ChoosableAccount>();
 
+    /// <summary>
+    /// The way in the sign-in took, on platforms that have several: a new sign-in for another list of accounts starts with it. Null on other platforms.
+    /// </summary>
     [JsonPropertyName("connection")]
     public ChannelConnection? Connection { get; set; }
 
+    /// <summary>
+    /// When the choice can no longer be made, in UTC (ISO 8601).
+    /// </summary>
     [JsonPropertyName("expiresAt")]
-    public required string ExpiresAt { get; set; }
+    public required DateTime ExpiresAt { get; set; }
 
+    /// <summary>
+    /// Names this choice: send it back to `channels.chooseAccounts` with the accounts chosen.
+    /// </summary>
     [JsonPropertyName("selection")]
     public required string Selection { get; set; }
 

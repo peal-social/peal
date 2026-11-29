@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # Where a workspace is told what happens in it. It never shows its signing secret, which is shown once, when it is
+    # created or rotated.
     class WebhookEndpoint < Internal::Types::Model
       field :channel_ids, -> { Internal::Types::Array[String] }, optional: false, nullable: false, api_name: "channelIds"
 

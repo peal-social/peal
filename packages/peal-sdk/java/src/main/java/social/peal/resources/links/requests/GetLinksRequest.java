@@ -32,11 +32,17 @@ public final class GetLinksRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
+     */
     @JsonProperty("from")
     public Optional<String> getFrom() {
         return from;
     }
 
+    /**
+     * @return The last UTC day to count clicks on, YYYY-MM-DD, included.
+     */
     @JsonProperty("to")
     public Optional<String> getTo() {
         return to;
@@ -87,6 +93,9 @@ public final class GetLinksRequest {
             return this;
         }
 
+        /**
+         * <p>The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.</p>
+         */
         @JsonSetter(value = "from", nulls = Nulls.SKIP)
         public Builder from(Optional<String> from) {
             this.from = from;
@@ -98,6 +107,9 @@ public final class GetLinksRequest {
             return this;
         }
 
+        /**
+         * <p>The last UTC day to count clicks on, YYYY-MM-DD, included.</p>
+         */
         @JsonSetter(value = "to", nulls = Nulls.SKIP)
         public Builder to(Optional<String> to) {
             this.to = to;

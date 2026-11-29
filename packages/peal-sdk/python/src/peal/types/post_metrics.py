@@ -7,14 +7,49 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class PostMetrics(UniversalBaseModel):
-    clicks: typing.Optional[int] = None
-    impressions: typing.Optional[int] = None
-    likes: int
-    quotes: typing.Optional[int] = None
-    reach: typing.Optional[int] = None
-    replies: int
-    reposts: int
-    saves: typing.Optional[int] = None
+    """
+    A post's counts on its platform. A count the platform does not tell is null: unknown, never zero.
+    """
+
+    clicks: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    Clicks on the post; null where the platform does not tell it, which is not zero.
+    """
+
+    impressions: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    How many times the post was shown. Neither Mastodon nor Bluesky tells it; null where the platform does not tell it, which is not zero.
+    """
+
+    likes: int = pydantic.Field()
+    """
+    Likes: Mastodon's favourites, Pinterest's reactions.
+    """
+
+    quotes: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    How many posts quote the post. Mastodon counts them from version 4.5; null where the platform does not tell it, which is not zero.
+    """
+
+    reach: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    How many accounts saw the post; null where the platform does not tell it, which is not zero.
+    """
+
+    replies: int = pydantic.Field()
+    """
+    Replies to the post.
+    """
+
+    reposts: int = pydantic.Field()
+    """
+    Reposts: Mastodon's boosts, Pinterest's saves.
+    """
+
+    saves: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    Saves (bookmarks); null where the platform does not tell it, which is not zero.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

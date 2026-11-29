@@ -3,9 +3,14 @@
 import * as Peal from "../index.js";
 
 export interface ContentViolationMediaTypeUnsupported {
+    /** The id of the channel it is about. */
     channelId: string;
+    /** The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel. */
     part?: number | undefined;
+    /** The channel's platform. */
     platform: Peal.Platform;
+    /** The id of the image or video it is about. */
     mediaId: string;
+    /** The file's type. */
     contentType: Peal.MediaContentType;
 }

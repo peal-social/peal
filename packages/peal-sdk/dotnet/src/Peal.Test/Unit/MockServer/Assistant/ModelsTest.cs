@@ -19,14 +19,14 @@ public class ModelsTest : BaseMockServerTest
                   "model": "model",
                   "provider": "anthropic",
                   "serverModel": true,
-                  "updatedAt": "updatedAt"
+                  "updatedAt": "2024-01-15T09:30:00.000Z"
                 },
                 {
                   "capability": "text",
                   "model": "model",
                   "provider": "anthropic",
                   "serverModel": true,
-                  "updatedAt": "updatedAt"
+                  "updatedAt": "2024-01-15T09:30:00.000Z"
                 }
               ]
             }
@@ -58,10 +58,14 @@ public class ModelsTest : BaseMockServerTest
               "models": [
                 {
                   "capability": "text",
-                  "model": "model",
-                  "provider": "anthropic",
+                  "model": "example-text-model",
+                  "provider": "openai-compatible",
                   "serverModel": true,
-                  "updatedAt": "updatedAt"
+                  "updatedAt": "2026-11-02T16:55:00.000Z"
+                },
+                {
+                  "capability": "image",
+                  "serverModel": true
                 }
               ]
             }

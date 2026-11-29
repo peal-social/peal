@@ -15,6 +15,7 @@ use Psr\Http\Client\ClientExceptionInterface;
 use Peal\Links\Requests\ShortLinkSettings;
 use Peal\Links\Requests\ListLinksRequest;
 use Peal\Types\ShortLinkPage;
+use Peal\Core\Json\JsonSerializer;
 use Peal\Links\Requests\GetLinksRequest;
 use Peal\Types\ShortLinkReport;
 
@@ -170,7 +171,10 @@ class LinksClient
      * Example:
      * ```php
      * $client->links->list(
-     *     new ListLinksRequest([]),
+     *     new ListLinksRequest([
+     *         'from' => new DateTime('2026-11-29'),
+     *         'to' => new DateTime('2026-11-29'),
+     *     ]),
      * );
      * ```
      *
@@ -198,7 +202,7 @@ class LinksClient
             $query['cursor'] = $request->cursor;
         }
         if ($request->from != null) {
-            $query['from'] = $request->from;
+            $query['from'] = JsonSerializer::serializeDate($request->from);
         }
         if ($request->limit != null) {
             $query['limit'] = $request->limit;
@@ -207,7 +211,7 @@ class LinksClient
             $query['postId'] = $request->postId;
         }
         if ($request->to != null) {
-            $query['to'] = $request->to;
+            $query['to'] = JsonSerializer::serializeDate($request->to);
         }
         try {
             $response = $this->client->sendRequest(
@@ -246,11 +250,14 @@ class LinksClient
      * ```php
      * $client->links->get(
      *     'linkId',
-     *     new GetLinksRequest([]),
+     *     new GetLinksRequest([
+     *         'from' => new DateTime('2026-11-29'),
+     *         'to' => new DateTime('2026-11-29'),
+     *     ]),
      * );
      * ```
      *
-     * @param string $linkId
+     * @param string $linkId The short link's id, as `links.list` answers it.
      * @param GetLinksRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -269,10 +276,10 @@ class LinksClient
         $options = array_merge($this->options, $options ?? []);
         $query = [];
         if ($request->from != null) {
-            $query['from'] = $request->from;
+            $query['from'] = JsonSerializer::serializeDate($request->from);
         }
         if ($request->to != null) {
-            $query['to'] = $request->to;
+            $query['to'] = JsonSerializer::serializeDate($request->to);
         }
         try {
             $response = $this->client->sendRequest(

@@ -47,6 +47,9 @@ public final class NewUpload {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.
+     */
     @JsonIgnore
     public Optional<String> getAltText() {
         if (altText == null) {
@@ -55,16 +58,25 @@ public final class NewUpload {
         return altText;
     }
 
+    /**
+     * @return The file's exact size, in bytes: the signed requests take this size only. Images up to 16 MiB, videos up to 1 GiB, documents and audio up to 100 MiB (MediaTooLarge).
+     */
     @JsonProperty("byteSize")
     public long getByteSize() {
         return byteSize;
     }
 
+    /**
+     * @return The file's content type, one of <code>MediaContentType</code>'s (UnsupportedMediaType otherwise). The signed requests take this type only.
+     */
     @JsonProperty("contentType")
     public String getContentType() {
         return contentType;
     }
 
+    /**
+     * @return What the file is called on the device it comes from, so members find it in the library. Peal keeps its last segment, without any folder, on one line without control characters, and cuts it at 255 characters.
+     */
     @JsonIgnore
     public Optional<String> getFileName() {
         if (fileName == null) {
@@ -118,12 +130,18 @@ public final class NewUpload {
     }
 
     public interface ByteSizeStage {
+        /**
+         * <p>The file's exact size, in bytes: the signed requests take this size only. Images up to 16 MiB, videos up to 1 GiB, documents and audio up to 100 MiB (MediaTooLarge).</p>
+         */
         ContentTypeStage byteSize(long byteSize);
 
         Builder from(NewUpload other);
     }
 
     public interface ContentTypeStage {
+        /**
+         * <p>The file's content type, one of <code>MediaContentType</code>'s (UnsupportedMediaType otherwise). The signed requests take this type only.</p>
+         */
         _FinalStage contentType(@NotNull String contentType);
     }
 
@@ -134,12 +152,18 @@ public final class NewUpload {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.</p>
+         */
         _FinalStage altText(Optional<String> altText);
 
         _FinalStage altText(String altText);
 
         _FinalStage altText(Nullable<String> altText);
 
+        /**
+         * <p>What the file is called on the device it comes from, so members find it in the library. Peal keeps its last segment, without any folder, on one line without control characters, and cuts it at 255 characters.</p>
+         */
         _FinalStage fileName(Optional<String> fileName);
 
         _FinalStage fileName(String fileName);
@@ -170,6 +194,10 @@ public final class NewUpload {
             return this;
         }
 
+        /**
+         * <p>The file's exact size, in bytes: the signed requests take this size only. Images up to 16 MiB, videos up to 1 GiB, documents and audio up to 100 MiB (MediaTooLarge).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("byteSize")
         public ContentTypeStage byteSize(long byteSize) {
@@ -177,6 +205,10 @@ public final class NewUpload {
             return this;
         }
 
+        /**
+         * <p>The file's content type, one of <code>MediaContentType</code>'s (UnsupportedMediaType otherwise). The signed requests take this type only.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("contentType")
         public _FinalStage contentType(@NotNull String contentType) {
@@ -184,6 +216,10 @@ public final class NewUpload {
             return this;
         }
 
+        /**
+         * <p>What the file is called on the device it comes from, so members find it in the library. Peal keeps its last segment, without any folder, on one line without control characters, and cuts it at 255 characters.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage fileName(Nullable<String> fileName) {
             if (fileName.isNull()) {
@@ -196,12 +232,19 @@ public final class NewUpload {
             return this;
         }
 
+        /**
+         * <p>What the file is called on the device it comes from, so members find it in the library. Peal keeps its last segment, without any folder, on one line without control characters, and cuts it at 255 characters.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage fileName(String fileName) {
             this.fileName = Optional.ofNullable(fileName);
             return this;
         }
 
+        /**
+         * <p>What the file is called on the device it comes from, so members find it in the library. Peal keeps its last segment, without any folder, on one line without control characters, and cuts it at 255 characters.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "fileName", nulls = Nulls.SKIP)
         public _FinalStage fileName(Optional<String> fileName) {
@@ -209,6 +252,10 @@ public final class NewUpload {
             return this;
         }
 
+        /**
+         * <p>What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage altText(Nullable<String> altText) {
             if (altText.isNull()) {
@@ -221,12 +268,19 @@ public final class NewUpload {
             return this;
         }
 
+        /**
+         * <p>What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage altText(String altText) {
             this.altText = Optional.ofNullable(altText);
             return this;
         }
 
+        /**
+         * <p>What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "altText", nulls = Nulls.SKIP)
         public _FinalStage altText(Optional<String> altText) {

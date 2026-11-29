@@ -12,11 +12,34 @@ from .reviewed_media import ReviewedMedia
 
 
 class PostReview(UniversalBaseModel):
-    approvals: typing.List[ApprovalRequest]
-    channels: typing.List[ReviewedChannel]
-    comments: typing.List[ReviewComment]
-    media: typing.List[ReviewedMedia]
-    poll: typing.Optional[Poll] = None
+    """
+    A post's review: its comments, oldest first, its approvals, newest first, and the post as each of its channels will receive it now, which is what the pending approval is for. Decide on what this answer shows, with the `id` and `subjectHash` of its pending approval.
+    """
+
+    approvals: typing.List[ApprovalRequest] = pydantic.Field()
+    """
+    The approvals asked for the post and what was decided, newest first.
+    """
+
+    channels: typing.List[ReviewedChannel] = pydantic.Field()
+    """
+    The post as each of its channels will receive it now.
+    """
+
+    comments: typing.List[ReviewComment] = pydantic.Field()
+    """
+    The post's comments, oldest first.
+    """
+
+    media: typing.List[ReviewedMedia] = pydantic.Field()
+    """
+    The files the post shows, in order.
+    """
+
+    poll: typing.Optional[Poll] = pydantic.Field(default=None)
+    """
+    The poll the post asks with its first part. An approval covers it. Left out on a post without one.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

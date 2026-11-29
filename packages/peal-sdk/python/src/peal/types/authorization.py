@@ -9,9 +9,21 @@ from ..core.serialization import FieldMetadata
 
 
 class Authorization(UniversalBaseModel):
+    """
+    Where to send the browser to sign in to the platform. The platform sends it back to the web app's callback page, which completes the connection.
+    """
+
     authorization_url: typing_extensions.Annotated[
-        str, FieldMetadata(alias="authorizationUrl"), pydantic.Field(alias="authorizationUrl")
+        str,
+        FieldMetadata(alias="authorizationUrl"),
+        pydantic.Field(
+            alias="authorizationUrl",
+            description="The platform's sign-in page, where the browser goes next. The platform sends it back to the web app's callback page.",
+        ),
     ]
+    """
+    The platform's sign-in page, where the browser goes next. The platform sends it back to the web app's callback page.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

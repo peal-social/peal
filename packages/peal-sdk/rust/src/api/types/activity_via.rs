@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// How a request authenticated. `session`: a person's session in the web app; `apiKey`: an API key of the workspace; `oauth`: an OAuth client acting for a member through the API (the command line, another application); `mcp`: an OAuth client through the MCP endpoint; `partnerKey`: a partner key, in a workspace its partner owns; `connectLink`: a connect link, on its hosted page, where nobody signs in.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ActivityVia {

@@ -28,6 +28,9 @@ public final class AccountStandingUnread {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Why the platform could not be asked.
+     */
     @JsonProperty("reason")
     public AccountUnreadReason getReason() {
         return reason;
@@ -63,6 +66,9 @@ public final class AccountStandingUnread {
     }
 
     public interface ReasonStage {
+        /**
+         * <p>Why the platform could not be asked.</p>
+         */
         _FinalStage reason(@NotNull AccountUnreadReason reason);
 
         Builder from(AccountStandingUnread other);
@@ -90,6 +96,10 @@ public final class AccountStandingUnread {
             return this;
         }
 
+        /**
+         * <p>Why the platform could not be asked.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reason")
         public _FinalStage reason(@NotNull AccountUnreadReason reason) {

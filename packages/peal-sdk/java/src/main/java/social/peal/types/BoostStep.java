@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -24,23 +25,23 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = BoostStep.Builder.class)
 public final class BoostStep {
-    private final Optional<String> finishedAt;
+    private final Optional<OffsetDateTime> finishedAt;
 
     private final Optional<String> networkCode;
 
     private final Optional<BoostStepOutcome> outcome;
 
-    private final String startedAt;
+    private final OffsetDateTime startedAt;
 
     private final BoostStepStep step;
 
     private final Map<String, Object> additionalProperties;
 
     private BoostStep(
-            Optional<String> finishedAt,
+            Optional<OffsetDateTime> finishedAt,
             Optional<String> networkCode,
             Optional<BoostStepOutcome> outcome,
-            String startedAt,
+            OffsetDateTime startedAt,
             BoostStepStep step,
             Map<String, Object> additionalProperties) {
         this.finishedAt = finishedAt;
@@ -51,14 +52,20 @@ public final class BoostStep {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When the request ended, in UTC (ISO 8601); null while it is in flight.
+     */
     @JsonIgnore
-    public Optional<String> getFinishedAt() {
+    public Optional<OffsetDateTime> getFinishedAt() {
         if (finishedAt == null) {
             return Optional.empty();
         }
         return finishedAt;
     }
 
+    /**
+     * @return The network's own code for its refusal; null otherwise.
+     */
     @JsonIgnore
     public Optional<String> getNetworkCode() {
         if (networkCode == null) {
@@ -67,6 +74,9 @@ public final class BoostStep {
         return networkCode;
     }
 
+    /**
+     * @return How the request ended; null while it is in flight.
+     */
     @JsonIgnore
     public Optional<BoostStepOutcome> getOutcome() {
         if (outcome == null) {
@@ -75,11 +85,17 @@ public final class BoostStep {
         return outcome;
     }
 
+    /**
+     * @return When Peal sent the request, in UTC (ISO 8601).
+     */
     @JsonProperty("startedAt")
-    public String getStartedAt() {
+    public OffsetDateTime getStartedAt() {
         return startedAt;
     }
 
+    /**
+     * @return What the request did: make the campaign, its ad set or its ad, each paused (<code>createCampaign</code>, <code>createAdSet</code>, <code>createAd</code>); turn the ad, the ad set or the campaign on (<code>activateAd</code>, <code>activateAdSet</code>, <code>activateCampaign</code>, the one request that spends); or <code>pause</code> or <code>resume</code> the boost.
+     */
     @JsonProperty("step")
     public BoostStepStep getStep() {
         return step;
@@ -87,7 +103,7 @@ public final class BoostStep {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("finishedAt")
-    private Optional<String> _getFinishedAt() {
+    private Optional<OffsetDateTime> _getFinishedAt() {
         return finishedAt;
     }
 
@@ -137,12 +153,18 @@ public final class BoostStep {
     }
 
     public interface StartedAtStage {
-        StepStage startedAt(@NotNull String startedAt);
+        /**
+         * <p>When Peal sent the request, in UTC (ISO 8601).</p>
+         */
+        StepStage startedAt(@NotNull OffsetDateTime startedAt);
 
         Builder from(BoostStep other);
     }
 
     public interface StepStage {
+        /**
+         * <p>What the request did: make the campaign, its ad set or its ad, each paused (<code>createCampaign</code>, <code>createAdSet</code>, <code>createAd</code>); turn the ad, the ad set or the campaign on (<code>activateAd</code>, <code>activateAdSet</code>, <code>activateCampaign</code>, the one request that spends); or <code>pause</code> or <code>resume</code> the boost.</p>
+         */
         _FinalStage step(@NotNull BoostStepStep step);
     }
 
@@ -153,18 +175,27 @@ public final class BoostStep {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
-        _FinalStage finishedAt(Optional<String> finishedAt);
+        /**
+         * <p>When the request ended, in UTC (ISO 8601); null while it is in flight.</p>
+         */
+        _FinalStage finishedAt(Optional<OffsetDateTime> finishedAt);
 
-        _FinalStage finishedAt(String finishedAt);
+        _FinalStage finishedAt(OffsetDateTime finishedAt);
 
-        _FinalStage finishedAt(Nullable<String> finishedAt);
+        _FinalStage finishedAt(Nullable<OffsetDateTime> finishedAt);
 
+        /**
+         * <p>The network's own code for its refusal; null otherwise.</p>
+         */
         _FinalStage networkCode(Optional<String> networkCode);
 
         _FinalStage networkCode(String networkCode);
 
         _FinalStage networkCode(Nullable<String> networkCode);
 
+        /**
+         * <p>How the request ended; null while it is in flight.</p>
+         */
         _FinalStage outcome(Optional<BoostStepOutcome> outcome);
 
         _FinalStage outcome(BoostStepOutcome outcome);
@@ -174,7 +205,7 @@ public final class BoostStep {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements StartedAtStage, StepStage, _FinalStage {
-        private String startedAt;
+        private OffsetDateTime startedAt;
 
         private BoostStepStep step;
 
@@ -182,7 +213,7 @@ public final class BoostStep {
 
         private Optional<String> networkCode = Optional.empty();
 
-        private Optional<String> finishedAt = Optional.empty();
+        private Optional<OffsetDateTime> finishedAt = Optional.empty();
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -198,13 +229,21 @@ public final class BoostStep {
             return this;
         }
 
+        /**
+         * <p>When Peal sent the request, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("startedAt")
-        public StepStage startedAt(@NotNull String startedAt) {
+        public StepStage startedAt(@NotNull OffsetDateTime startedAt) {
             this.startedAt = Objects.requireNonNull(startedAt, "startedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>What the request did: make the campaign, its ad set or its ad, each paused (<code>createCampaign</code>, <code>createAdSet</code>, <code>createAd</code>); turn the ad, the ad set or the campaign on (<code>activateAd</code>, <code>activateAdSet</code>, <code>activateCampaign</code>, the one request that spends); or <code>pause</code> or <code>resume</code> the boost.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("step")
         public _FinalStage step(@NotNull BoostStepStep step) {
@@ -212,6 +251,10 @@ public final class BoostStep {
             return this;
         }
 
+        /**
+         * <p>How the request ended; null while it is in flight.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage outcome(Nullable<BoostStepOutcome> outcome) {
             if (outcome.isNull()) {
@@ -224,12 +267,19 @@ public final class BoostStep {
             return this;
         }
 
+        /**
+         * <p>How the request ended; null while it is in flight.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage outcome(BoostStepOutcome outcome) {
             this.outcome = Optional.ofNullable(outcome);
             return this;
         }
 
+        /**
+         * <p>How the request ended; null while it is in flight.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "outcome", nulls = Nulls.SKIP)
         public _FinalStage outcome(Optional<BoostStepOutcome> outcome) {
@@ -237,6 +287,10 @@ public final class BoostStep {
             return this;
         }
 
+        /**
+         * <p>The network's own code for its refusal; null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage networkCode(Nullable<String> networkCode) {
             if (networkCode.isNull()) {
@@ -249,12 +303,19 @@ public final class BoostStep {
             return this;
         }
 
+        /**
+         * <p>The network's own code for its refusal; null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage networkCode(String networkCode) {
             this.networkCode = Optional.ofNullable(networkCode);
             return this;
         }
 
+        /**
+         * <p>The network's own code for its refusal; null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "networkCode", nulls = Nulls.SKIP)
         public _FinalStage networkCode(Optional<String> networkCode) {
@@ -262,8 +323,12 @@ public final class BoostStep {
             return this;
         }
 
+        /**
+         * <p>When the request ended, in UTC (ISO 8601); null while it is in flight.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage finishedAt(Nullable<String> finishedAt) {
+        public _FinalStage finishedAt(Nullable<OffsetDateTime> finishedAt) {
             if (finishedAt.isNull()) {
                 this.finishedAt = null;
             } else if (finishedAt.isEmpty()) {
@@ -274,15 +339,22 @@ public final class BoostStep {
             return this;
         }
 
+        /**
+         * <p>When the request ended, in UTC (ISO 8601); null while it is in flight.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage finishedAt(String finishedAt) {
+        public _FinalStage finishedAt(OffsetDateTime finishedAt) {
             this.finishedAt = Optional.ofNullable(finishedAt);
             return this;
         }
 
+        /**
+         * <p>When the request ended, in UTC (ISO 8601); null while it is in flight.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "finishedAt", nulls = Nulls.SKIP)
-        public _FinalStage finishedAt(Optional<String> finishedAt) {
+        public _FinalStage finishedAt(Optional<OffsetDateTime> finishedAt) {
             this.finishedAt = finishedAt;
             return this;
         }

@@ -34,11 +34,17 @@ public final class RecyclingVariantsInvalidEncodedVariantsItem {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The variant's place in the list, from 1.
+     */
     @JsonProperty("variant")
     public int getVariant() {
         return variant;
     }
 
+    /**
+     * @return Every rule the post breaks with this variant, as scheduling it would answer them.
+     */
     @JsonProperty("violations")
     public List<ContentViolation> getViolations() {
         return violations;
@@ -75,6 +81,9 @@ public final class RecyclingVariantsInvalidEncodedVariantsItem {
     }
 
     public interface VariantStage {
+        /**
+         * <p>The variant's place in the list, from 1.</p>
+         */
         _FinalStage variant(int variant);
 
         Builder from(RecyclingVariantsInvalidEncodedVariantsItem other);
@@ -87,6 +96,9 @@ public final class RecyclingVariantsInvalidEncodedVariantsItem {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Every rule the post breaks with this variant, as scheduling it would answer them.</p>
+         */
         _FinalStage violations(List<ContentViolation> violations);
 
         _FinalStage addViolations(ContentViolation violations);
@@ -111,6 +123,10 @@ public final class RecyclingVariantsInvalidEncodedVariantsItem {
             return this;
         }
 
+        /**
+         * <p>The variant's place in the list, from 1.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("variant")
         public _FinalStage variant(int variant) {
@@ -118,6 +134,10 @@ public final class RecyclingVariantsInvalidEncodedVariantsItem {
             return this;
         }
 
+        /**
+         * <p>Every rule the post breaks with this variant, as scheduling it would answer them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllViolations(List<ContentViolation> violations) {
             if (violations != null) {
@@ -126,12 +146,19 @@ public final class RecyclingVariantsInvalidEncodedVariantsItem {
             return this;
         }
 
+        /**
+         * <p>Every rule the post breaks with this variant, as scheduling it would answer them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addViolations(ContentViolation violations) {
             this.violations.add(violations);
             return this;
         }
 
+        /**
+         * <p>Every rule the post breaks with this variant, as scheduling it would answer them.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "violations", nulls = Nulls.SKIP)
         public _FinalStage violations(List<ContentViolation> violations) {

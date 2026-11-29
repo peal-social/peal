@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A page of the workspaces a partner owns, newest first.
+ */
 export interface CustomerWorkspacePage {
+    /** What to pass as `before` for the next page. Null on the last page. */
     next: string | null;
+    /** How many workspaces the filters find in all. */
     total: number;
+    /** The page's workspaces, newest first. */
     workspaces: Peal.CustomerWorkspace[];
 }

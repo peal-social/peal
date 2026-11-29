@@ -11,6 +11,9 @@ public record AccountStandingUnread : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// Why the platform could not be asked.
+    /// </summary>
     [JsonPropertyName("reason")]
     public required AccountUnreadReason Reason { get; set; }
 

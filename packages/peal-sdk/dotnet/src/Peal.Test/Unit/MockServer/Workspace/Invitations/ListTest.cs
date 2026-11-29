@@ -14,17 +14,17 @@ public class ListTest : BaseMockServerTest
         const string mockResponse = """
             [
               {
-                "createdAt": "createdAt",
+                "createdAt": "2024-01-15T09:30:00.000Z",
                 "email": "email",
-                "expiresAt": "expiresAt",
+                "expiresAt": "2024-01-15T09:30:00.000Z",
                 "id": "id",
                 "inviterId": "inviterId",
                 "role": "role"
               },
               {
-                "createdAt": "createdAt",
+                "createdAt": "2024-01-15T09:30:00.000Z",
                 "email": "email",
-                "expiresAt": "expiresAt",
+                "expiresAt": "2024-01-15T09:30:00.000Z",
                 "id": "id",
                 "inviterId": "inviterId",
                 "role": "role"
@@ -56,12 +56,12 @@ public class ListTest : BaseMockServerTest
         const string mockResponse = """
             [
               {
-                "createdAt": "createdAt",
-                "email": "email",
-                "expiresAt": "expiresAt",
-                "id": "id",
-                "inviterId": "inviterId",
-                "role": "role"
+                "createdAt": "2026-11-20T15:30:00.000Z",
+                "email": "sam@example.com",
+                "expiresAt": "2026-11-27T15:30:00.000Z",
+                "id": "0f4d2b6a-8c1e-4a3f-9b5d-7e2c4a6f8b1d",
+                "inviterId": "7c1e9a42-3b5d-4f86-a0c2-9d4e6b8f1a37",
+                "role": "editor"
               }
             ]
             """;

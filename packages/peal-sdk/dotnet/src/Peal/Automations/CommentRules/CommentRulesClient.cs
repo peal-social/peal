@@ -984,8 +984,10 @@ public partial class CommentRulesClient : ICommentRulesClient
     /// await client.Automations.CommentRules.CreateAsync(
     ///     new NewCommentRule
     ///     {
-    ///         Keywords = new List&lt;string&gt;() { "keywords" },
-    ///         Reply = "reply",
+    ///         Keywords = new List&lt;string&gt;() { "menu", "price" },
+    ///         PostId = "019a4c21-5e8f-7b13-9a2c-6d1e3f8b4c07",
+    ///         PrivateReply = "Here is our full menu: https://example.com/menu",
+    ///         Reply = "Thanks! We sent you the menu in a private message.",
     ///     }
     /// );
     /// </code></example>
@@ -1054,7 +1056,9 @@ public partial class CommentRulesClient : ICommentRulesClient
     /// Changes a rule's keywords, reply or private reply (`privateReply` null takes it off), or pauses it (`paused` true) or sets it going again (false); what it leaves out stays. A paused rule looks at nothing, answers no comment received while it was paused, and sends none of the private replies that waited for their public reply. An ended rule changes no more (CommentRuleEnded). Needs engagement:reply, and engagement:message to give a private reply, or to change the keywords or the reply of a rule that holds one or set it going again (an application, the owner's consent for messages too); pausing a rule, or taking its private reply off, needs engagement:reply alone.
     /// </summary>
     /// <example><code>
-    /// await client.Automations.CommentRules.UpdateAsync(new CommentRuleChange { RuleId = "ruleId" });
+    /// await client.Automations.CommentRules.UpdateAsync(
+    ///     new CommentRuleChange { RuleId = "ruleId", Paused = true }
+    /// );
     /// </code></example>
     public WithRawResponseTask<CommentRule> UpdateAsync(
         CommentRuleChange request,

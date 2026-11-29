@@ -2,15 +2,24 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The account was not connected; `reason` says why. Nothing was saved.
+ */
 export interface ConnectFailedEncoded {
+    /** The kind of object, always `ConnectFailed`. */
     _tag: ConnectFailedEncoded.Tag;
+    /** The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract. */
     code?: string | undefined;
+    /** One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it. */
     message?: string | undefined;
+    /** The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help. */
     requestId?: string | undefined;
+    /** Why the account was not connected. */
     reason: Peal.ConnectFailureReason;
 }
 
 export namespace ConnectFailedEncoded {
+    /** The kind of object, always `ConnectFailed`. */
     export const Tag = {
             ConnectFailed: "ConnectFailed"
         } as const;

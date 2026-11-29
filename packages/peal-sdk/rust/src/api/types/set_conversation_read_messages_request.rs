@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct SetConversationReadMessagesRequest {
+    /// `true` marks the conversation read; `false` marks it unread again.
     #[serde(default)]
     pub read: bool,
 }

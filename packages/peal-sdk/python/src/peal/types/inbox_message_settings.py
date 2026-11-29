@@ -9,8 +9,19 @@ from .inbox_message_channel import InboxMessageChannel
 
 
 class InboxMessageSettings(UniversalBaseModel):
-    applications: typing.List[InboxMessageApplication]
-    channels: typing.List[InboxMessageChannel]
+    """
+    What a workspace decided about its direct messages.
+    """
+
+    applications: typing.List[InboxMessageApplication] = pydantic.Field()
+    """
+    The applications the owner let read and answer the workspace's direct messages.
+    """
+
+    channels: typing.List[InboxMessageChannel] = pydantic.Field()
+    """
+    The channels whose direct messages are on.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

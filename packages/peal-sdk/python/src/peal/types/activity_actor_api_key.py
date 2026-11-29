@@ -9,7 +9,17 @@ from ..core.serialization import FieldMetadata
 
 
 class ActivityActorApiKey(UniversalBaseModel):
-    api_key_id: typing_extensions.Annotated[str, FieldMetadata(alias="apiKeyId"), pydantic.Field(alias="apiKeyId")]
+    api_key_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="apiKeyId"),
+        pydantic.Field(
+            alias="apiKeyId",
+            description="The key's id: an API key of the workspace, a key of the partner that owns it (`via` is `partnerKey`), or a connect link, as `connect-link:` followed by its id (`via` is `connectLink`).",
+        ),
+    ]
+    """
+    The key's id: an API key of the workspace, a key of the partner that owns it (`via` is `partnerKey`), or a connect link, as `connect-link:` followed by its id (`via` is `connectLink`).
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

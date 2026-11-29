@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The reply is not in a state that allows this: only an unconfirmed reply is confirmed, and only a sent one, which
+    # Peal knows the address of, is taken back.
     class ReplyStatusConflictEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::ReplyStatusConflictEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

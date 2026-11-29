@@ -31,6 +31,9 @@ public final class RecyclingResume {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. Left out, the rule keeps its own.
+     */
     @JsonProperty("variants")
     public Optional<List<RecyclingVariant>> getVariants() {
         return variants;
@@ -78,6 +81,9 @@ public final class RecyclingResume {
             return this;
         }
 
+        /**
+         * <p>The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. Left out, the rule keeps its own.</p>
+         */
         @JsonSetter(value = "variants", nulls = Nulls.SKIP)
         public Builder variants(Optional<List<RecyclingVariant>> variants) {
             this.variants = variants;

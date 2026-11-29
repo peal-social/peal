@@ -5,6 +5,8 @@
  *     {}
  */
 export interface ListFeedsRequest {
+    /** Where the page starts: the `nextCursor` of the page before. The first page when left out. */
     cursor?: string;
+    /** How many feeds to answer, from 1 to 100. 50 when left out. */
     limit?: string;
 }

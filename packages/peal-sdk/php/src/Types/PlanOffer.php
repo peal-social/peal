@@ -5,22 +5,25 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * A plan a workspace can be on, and what it allows.
+ */
 class PlanOffer extends JsonSerializableType
 {
     /**
-     * @var PlanAllowances $allowances
+     * @var PlanAllowances $allowances What the plan allows the billing account.
      */
     #[JsonProperty('allowances')]
     public PlanAllowances $allowances;
 
     /**
-     * @var value-of<Plan> $plan
+     * @var value-of<Plan> $plan The plan.
      */
     #[JsonProperty('plan')]
     public string $plan;
 
     /**
-     * @var ?PlanPrice $price
+     * @var ?PlanPrice $price The plan's prices. Null for `free` and `payAsYouGo`, which the rate card prices.
      */
     #[JsonProperty('price')]
     public ?PlanPrice $price;

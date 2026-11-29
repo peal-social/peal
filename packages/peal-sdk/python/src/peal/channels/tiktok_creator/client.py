@@ -30,6 +30,7 @@ class TiktokCreatorClient:
         Parameters
         ----------
         channel_id : str
+            The id of the TikTok channel.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -37,7 +38,7 @@ class TiktokCreatorClient:
         Returns
         -------
         TikTokAccount
-            TikTokAccount
+            A TikTok channel's creator, as the composer shows them.
 
         Examples
         --------
@@ -77,6 +78,7 @@ class AsyncTiktokCreatorClient:
         Parameters
         ----------
         channel_id : str
+            The id of the TikTok channel.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -84,7 +86,7 @@ class AsyncTiktokCreatorClient:
         Returns
         -------
         TikTokAccount
-            TikTokAccount
+            A TikTok channel's creator, as the composer shows them.
 
         Examples
         --------

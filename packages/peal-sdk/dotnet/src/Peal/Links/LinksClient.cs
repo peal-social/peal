@@ -665,7 +665,9 @@ public partial class LinksClient : ILinksClient
     /// Lists the workspace's short links, newest first, 50 a page unless `limit` (at most 100) says otherwise, those of one post (`postId`) or one channel (`channelId`), each with its clicks from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today). Pass the page's `nextCursor` as `cursor` for the next one. Clicks are counted by UTC day and kept 400 days; a request from an automated reader (a crawler, a link preview), a prefetch or a HEAD is redirected but not counted, so the figure is approximate, and nothing about the visitor is kept. Needs analytics:read.
     /// </summary>
     /// <example><code>
-    /// await client.Links.ListAsync(new ListLinksRequest());
+    /// await client.Links.ListAsync(
+    ///     new ListLinksRequest { From = new DateOnly(2026, 11, 29), To = new DateOnly(2026, 11, 29) }
+    /// );
     /// </code></example>
     public WithRawResponseTask<ShortLinkPage> ListAsync(
         ListLinksRequest request,
@@ -682,7 +684,14 @@ public partial class LinksClient : ILinksClient
     /// Answers one short link with its clicks each day from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today), oldest first. Clicks are counted by UTC day and kept 400 days; a request from an automated reader (a crawler, a link preview), a prefetch or a HEAD is redirected but not counted, so the figure is approximate, and nothing about the visitor is kept. Needs analytics:read.
     /// </summary>
     /// <example><code>
-    /// await client.Links.GetAsync(new GetLinksRequest { LinkId = "linkId" });
+    /// await client.Links.GetAsync(
+    ///     new GetLinksRequest
+    ///     {
+    ///         LinkId = "linkId",
+    ///         From = new DateOnly(2026, 11, 29),
+    ///         To = new DateOnly(2026, 11, 29),
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<ShortLinkReport> GetAsync(
         GetLinksRequest request,

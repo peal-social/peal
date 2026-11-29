@@ -11,9 +11,15 @@ public record ImportRowResultRefused : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// What `posts.create` would have answered for it.
+    /// </summary>
     [JsonPropertyName("refusal")]
     public required PostRefusal Refusal { get; set; }
 
+    /// <summary>
+    /// The row's place under the file's first line, from 1. Blank lines are not counted.
+    /// </summary>
     [JsonPropertyName("row")]
     public required int Row { get; set; }
 

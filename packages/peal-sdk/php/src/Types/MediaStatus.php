@@ -5,6 +5,9 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Exception;
 
+/**
+ * Where a media is in its life. `pending`: waiting for the client to upload the file. `uploaded`: stored with the declared size and type, not probed yet (`probe` says why). `ready`: probed, and usable in posts. `rejected`: the stored file was not the declared one, and was deleted.
+ */
 class MediaStatus extends JsonSerializableType
 {
     /**

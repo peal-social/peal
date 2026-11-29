@@ -1,24 +1,32 @@
 pub use crate::prelude::*;
 
+/// What a platform takes of a post's images and videos.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct MediaCapabilities {
+    /// What the platform takes of each file's alt text.
     #[serde(rename = "altText")]
     #[serde(default)]
     pub alt_text: MediaCapabilitiesAltText,
+    /// The file types the platform takes, each with its limits; a type left out is refused. Null when Peal knows none of the platform's media rules yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub formats: Option<Vec<MediaFormat>>,
+    /// The most images and videos a post may show, together.
     #[serde(rename = "maxCount")]
     #[serde(default)]
     pub max_count: i64,
+    /// The most bytes all of a part's files may weigh together. Left out where the platform has no such limit.
     #[serde(rename = "maxTotalByteSize")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_total_byte_size: Option<i64>,
+    /// The most videos a post may show. Null when Peal checks no such limit apart from `maxCount`.
     #[serde(rename = "maxVideos")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_videos: Option<i64>,
+    /// Whether one post may show images and videos together. Null when Peal does not know.
     #[serde(rename = "mixesKinds")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mixes_kinds: Option<bool>,
+    /// Whether the platform publishes nothing without an image or a video.
     #[serde(default)]
     pub required: bool,
 }

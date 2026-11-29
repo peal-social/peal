@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -32,15 +33,15 @@ public final class InboxThread {
 
     private final String id;
 
-    private final Optional<String> lastCollectedAt;
+    private final Optional<OffsetDateTime> lastCollectedAt;
 
-    private final Optional<String> lastCommentAt;
+    private final Optional<OffsetDateTime> lastCommentAt;
 
     private final Optional<String> permalink;
 
     private final String postId;
 
-    private final String publishedAt;
+    private final OffsetDateTime publishedAt;
 
     private final String targetId;
 
@@ -53,11 +54,11 @@ public final class InboxThread {
             Optional<InboxCollectionEnd> collectionEnded,
             int comments,
             String id,
-            Optional<String> lastCollectedAt,
-            Optional<String> lastCommentAt,
+            Optional<OffsetDateTime> lastCollectedAt,
+            Optional<OffsetDateTime> lastCommentAt,
             Optional<String> permalink,
             String postId,
-            String publishedAt,
+            OffsetDateTime publishedAt,
             String targetId,
             int unanswered,
             Map<String, Object> additionalProperties) {
@@ -75,11 +76,17 @@ public final class InboxThread {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel the post went live on.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return Why Peal no longer reads the thread's comments. Null while it reads them.
+     */
     @JsonIgnore
     public Optional<InboxCollectionEnd> getCollectionEnded() {
         if (collectionEnded == null) {
@@ -88,32 +95,47 @@ public final class InboxThread {
         return collectionEnded;
     }
 
+    /**
+     * @return How many of the thread's comments the platform still shows.
+     */
     @JsonProperty("comments")
     public int getComments() {
         return comments;
     }
 
+    /**
+     * @return The thread's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return When Peal last read the thread's comments, in UTC (ISO 8601). Null before the first read.
+     */
     @JsonIgnore
-    public Optional<String> getLastCollectedAt() {
+    public Optional<OffsetDateTime> getLastCollectedAt() {
         if (lastCollectedAt == null) {
             return Optional.empty();
         }
         return lastCollectedAt;
     }
 
+    /**
+     * @return When the latest comment the platform still shows was written, in UTC (ISO 8601). Null when there is none.
+     */
     @JsonIgnore
-    public Optional<String> getLastCommentAt() {
+    public Optional<OffsetDateTime> getLastCommentAt() {
         if (lastCommentAt == null) {
             return Optional.empty();
         }
         return lastCommentAt;
     }
 
+    /**
+     * @return The post's address on the platform. Null when Peal does not know it.
+     */
     @JsonIgnore
     public Optional<String> getPermalink() {
         if (permalink == null) {
@@ -122,21 +144,33 @@ public final class InboxThread {
         return permalink;
     }
 
+    /**
+     * @return The id of the post.
+     */
     @JsonProperty("postId")
     public String getPostId() {
         return postId;
     }
 
+    /**
+     * @return When the post went live on the channel, in UTC (ISO 8601).
+     */
     @JsonProperty("publishedAt")
-    public String getPublishedAt() {
+    public OffsetDateTime getPublishedAt() {
         return publishedAt;
     }
 
+    /**
+     * @return The id of the post's target on that channel, as the posts API lists it.
+     */
     @JsonProperty("targetId")
     public String getTargetId() {
         return targetId;
     }
 
+    /**
+     * @return How many of the thread's comments wait for an answer.
+     */
     @JsonProperty("unanswered")
     public int getUnanswered() {
         return unanswered;
@@ -150,13 +184,13 @@ public final class InboxThread {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("lastCollectedAt")
-    private Optional<String> _getLastCollectedAt() {
+    private Optional<OffsetDateTime> _getLastCollectedAt() {
         return lastCollectedAt;
     }
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("lastCommentAt")
-    private Optional<String> _getLastCommentAt() {
+    private Optional<OffsetDateTime> _getLastCommentAt() {
         return lastCommentAt;
     }
 
@@ -217,32 +251,53 @@ public final class InboxThread {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the channel the post went live on.</p>
+         */
         CommentsStage channelId(@NotNull String channelId);
 
         Builder from(InboxThread other);
     }
 
     public interface CommentsStage {
+        /**
+         * <p>How many of the thread's comments the platform still shows.</p>
+         */
         IdStage comments(int comments);
     }
 
     public interface IdStage {
+        /**
+         * <p>The thread's id.</p>
+         */
         PostIdStage id(@NotNull String id);
     }
 
     public interface PostIdStage {
+        /**
+         * <p>The id of the post.</p>
+         */
         PublishedAtStage postId(@NotNull String postId);
     }
 
     public interface PublishedAtStage {
-        TargetIdStage publishedAt(@NotNull String publishedAt);
+        /**
+         * <p>When the post went live on the channel, in UTC (ISO 8601).</p>
+         */
+        TargetIdStage publishedAt(@NotNull OffsetDateTime publishedAt);
     }
 
     public interface TargetIdStage {
+        /**
+         * <p>The id of the post's target on that channel, as the posts API lists it.</p>
+         */
         UnansweredStage targetId(@NotNull String targetId);
     }
 
     public interface UnansweredStage {
+        /**
+         * <p>How many of the thread's comments wait for an answer.</p>
+         */
         _FinalStage unanswered(int unanswered);
     }
 
@@ -253,24 +308,36 @@ public final class InboxThread {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Why Peal no longer reads the thread's comments. Null while it reads them.</p>
+         */
         _FinalStage collectionEnded(Optional<InboxCollectionEnd> collectionEnded);
 
         _FinalStage collectionEnded(InboxCollectionEnd collectionEnded);
 
         _FinalStage collectionEnded(Nullable<InboxCollectionEnd> collectionEnded);
 
-        _FinalStage lastCollectedAt(Optional<String> lastCollectedAt);
+        /**
+         * <p>When Peal last read the thread's comments, in UTC (ISO 8601). Null before the first read.</p>
+         */
+        _FinalStage lastCollectedAt(Optional<OffsetDateTime> lastCollectedAt);
 
-        _FinalStage lastCollectedAt(String lastCollectedAt);
+        _FinalStage lastCollectedAt(OffsetDateTime lastCollectedAt);
 
-        _FinalStage lastCollectedAt(Nullable<String> lastCollectedAt);
+        _FinalStage lastCollectedAt(Nullable<OffsetDateTime> lastCollectedAt);
 
-        _FinalStage lastCommentAt(Optional<String> lastCommentAt);
+        /**
+         * <p>When the latest comment the platform still shows was written, in UTC (ISO 8601). Null when there is none.</p>
+         */
+        _FinalStage lastCommentAt(Optional<OffsetDateTime> lastCommentAt);
 
-        _FinalStage lastCommentAt(String lastCommentAt);
+        _FinalStage lastCommentAt(OffsetDateTime lastCommentAt);
 
-        _FinalStage lastCommentAt(Nullable<String> lastCommentAt);
+        _FinalStage lastCommentAt(Nullable<OffsetDateTime> lastCommentAt);
 
+        /**
+         * <p>The post's address on the platform. Null when Peal does not know it.</p>
+         */
         _FinalStage permalink(Optional<String> permalink);
 
         _FinalStage permalink(String permalink);
@@ -296,7 +363,7 @@ public final class InboxThread {
 
         private String postId;
 
-        private String publishedAt;
+        private OffsetDateTime publishedAt;
 
         private String targetId;
 
@@ -304,9 +371,9 @@ public final class InboxThread {
 
         private Optional<String> permalink = Optional.empty();
 
-        private Optional<String> lastCommentAt = Optional.empty();
+        private Optional<OffsetDateTime> lastCommentAt = Optional.empty();
 
-        private Optional<String> lastCollectedAt = Optional.empty();
+        private Optional<OffsetDateTime> lastCollectedAt = Optional.empty();
 
         private Optional<InboxCollectionEnd> collectionEnded = Optional.empty();
 
@@ -330,6 +397,10 @@ public final class InboxThread {
             return this;
         }
 
+        /**
+         * <p>The id of the channel the post went live on.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public CommentsStage channelId(@NotNull String channelId) {
@@ -337,6 +408,10 @@ public final class InboxThread {
             return this;
         }
 
+        /**
+         * <p>How many of the thread's comments the platform still shows.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("comments")
         public IdStage comments(int comments) {
@@ -344,6 +419,10 @@ public final class InboxThread {
             return this;
         }
 
+        /**
+         * <p>The thread's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public PostIdStage id(@NotNull String id) {
@@ -351,6 +430,10 @@ public final class InboxThread {
             return this;
         }
 
+        /**
+         * <p>The id of the post.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("postId")
         public PublishedAtStage postId(@NotNull String postId) {
@@ -358,13 +441,21 @@ public final class InboxThread {
             return this;
         }
 
+        /**
+         * <p>When the post went live on the channel, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("publishedAt")
-        public TargetIdStage publishedAt(@NotNull String publishedAt) {
+        public TargetIdStage publishedAt(@NotNull OffsetDateTime publishedAt) {
             this.publishedAt = Objects.requireNonNull(publishedAt, "publishedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The id of the post's target on that channel, as the posts API lists it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("targetId")
         public UnansweredStage targetId(@NotNull String targetId) {
@@ -372,6 +463,10 @@ public final class InboxThread {
             return this;
         }
 
+        /**
+         * <p>How many of the thread's comments wait for an answer.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("unanswered")
         public _FinalStage unanswered(int unanswered) {
@@ -379,6 +474,10 @@ public final class InboxThread {
             return this;
         }
 
+        /**
+         * <p>The post's address on the platform. Null when Peal does not know it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage permalink(Nullable<String> permalink) {
             if (permalink.isNull()) {
@@ -391,12 +490,19 @@ public final class InboxThread {
             return this;
         }
 
+        /**
+         * <p>The post's address on the platform. Null when Peal does not know it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage permalink(String permalink) {
             this.permalink = Optional.ofNullable(permalink);
             return this;
         }
 
+        /**
+         * <p>The post's address on the platform. Null when Peal does not know it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "permalink", nulls = Nulls.SKIP)
         public _FinalStage permalink(Optional<String> permalink) {
@@ -404,8 +510,12 @@ public final class InboxThread {
             return this;
         }
 
+        /**
+         * <p>When the latest comment the platform still shows was written, in UTC (ISO 8601). Null when there is none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage lastCommentAt(Nullable<String> lastCommentAt) {
+        public _FinalStage lastCommentAt(Nullable<OffsetDateTime> lastCommentAt) {
             if (lastCommentAt.isNull()) {
                 this.lastCommentAt = null;
             } else if (lastCommentAt.isEmpty()) {
@@ -416,21 +526,32 @@ public final class InboxThread {
             return this;
         }
 
+        /**
+         * <p>When the latest comment the platform still shows was written, in UTC (ISO 8601). Null when there is none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage lastCommentAt(String lastCommentAt) {
+        public _FinalStage lastCommentAt(OffsetDateTime lastCommentAt) {
             this.lastCommentAt = Optional.ofNullable(lastCommentAt);
             return this;
         }
 
+        /**
+         * <p>When the latest comment the platform still shows was written, in UTC (ISO 8601). Null when there is none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "lastCommentAt", nulls = Nulls.SKIP)
-        public _FinalStage lastCommentAt(Optional<String> lastCommentAt) {
+        public _FinalStage lastCommentAt(Optional<OffsetDateTime> lastCommentAt) {
             this.lastCommentAt = lastCommentAt;
             return this;
         }
 
+        /**
+         * <p>When Peal last read the thread's comments, in UTC (ISO 8601). Null before the first read.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage lastCollectedAt(Nullable<String> lastCollectedAt) {
+        public _FinalStage lastCollectedAt(Nullable<OffsetDateTime> lastCollectedAt) {
             if (lastCollectedAt.isNull()) {
                 this.lastCollectedAt = null;
             } else if (lastCollectedAt.isEmpty()) {
@@ -441,19 +562,30 @@ public final class InboxThread {
             return this;
         }
 
+        /**
+         * <p>When Peal last read the thread's comments, in UTC (ISO 8601). Null before the first read.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage lastCollectedAt(String lastCollectedAt) {
+        public _FinalStage lastCollectedAt(OffsetDateTime lastCollectedAt) {
             this.lastCollectedAt = Optional.ofNullable(lastCollectedAt);
             return this;
         }
 
+        /**
+         * <p>When Peal last read the thread's comments, in UTC (ISO 8601). Null before the first read.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "lastCollectedAt", nulls = Nulls.SKIP)
-        public _FinalStage lastCollectedAt(Optional<String> lastCollectedAt) {
+        public _FinalStage lastCollectedAt(Optional<OffsetDateTime> lastCollectedAt) {
             this.lastCollectedAt = lastCollectedAt;
             return this;
         }
 
+        /**
+         * <p>Why Peal no longer reads the thread's comments. Null while it reads them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage collectionEnded(Nullable<InboxCollectionEnd> collectionEnded) {
             if (collectionEnded.isNull()) {
@@ -466,12 +598,19 @@ public final class InboxThread {
             return this;
         }
 
+        /**
+         * <p>Why Peal no longer reads the thread's comments. Null while it reads them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage collectionEnded(InboxCollectionEnd collectionEnded) {
             this.collectionEnded = Optional.ofNullable(collectionEnded);
             return this;
         }
 
+        /**
+         * <p>Why Peal no longer reads the thread's comments. Null while it reads them.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "collectionEnded", nulls = Nulls.SKIP)
         public _FinalStage collectionEnded(Optional<InboxCollectionEnd> collectionEnded) {

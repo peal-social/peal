@@ -11,8 +11,13 @@ from .media_content_type import MediaContentType
 
 class AccountRestrictionMediaTypesRefused(UniversalBaseModel):
     content_types: typing_extensions.Annotated[
-        typing.List[MediaContentType], FieldMetadata(alias="contentTypes"), pydantic.Field(alias="contentTypes")
+        typing.List[MediaContentType],
+        FieldMetadata(alias="contentTypes"),
+        pydantic.Field(alias="contentTypes", description="The file types refused on this channel."),
     ]
+    """
+    The file types refused on this channel.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

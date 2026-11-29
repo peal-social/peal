@@ -1,13 +1,18 @@
 pub use crate::prelude::*;
 
+/// A weekday and hour in the reading's time zone: how many of the channel's posts went live in it, and the median of what each was given.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct BestTimesHour {
+    /// The hour, from 0 to 23, in the reading's time zone.
     #[serde(default)]
     pub hour: i64,
+    /// The median of what each of those posts was given: likes, reposts, replies and quotes together, those the platform gives. Null under 3 posts in the hour, or when the range has too few posts to rank (`enough` false).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub median: Option<BestTimesHourMedian>,
+    /// How many of the channel's posts went live in that hour.
     #[serde(default)]
     pub posts: i64,
+    /// The weekday, in the reading's time zone.
     pub weekday: Weekday,
 }
 

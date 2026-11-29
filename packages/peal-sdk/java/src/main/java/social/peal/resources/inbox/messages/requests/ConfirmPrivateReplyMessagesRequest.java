@@ -27,6 +27,9 @@ public final class ConfirmPrivateReplyMessagesRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return <code>true</code> when the private reply reached the person; <code>false</code> when it did not.
+     */
     @JsonProperty("went")
     public boolean getWent() {
         return went;
@@ -63,6 +66,9 @@ public final class ConfirmPrivateReplyMessagesRequest {
     }
 
     public interface WentStage {
+        /**
+         * <p><code>true</code> when the private reply reached the person; <code>false</code> when it did not.</p>
+         */
         _FinalStage went(boolean went);
 
         Builder from(ConfirmPrivateReplyMessagesRequest other);
@@ -90,6 +96,10 @@ public final class ConfirmPrivateReplyMessagesRequest {
             return this;
         }
 
+        /**
+         * <p><code>true</code> when the private reply reached the person; <code>false</code> when it did not.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("went")
         public _FinalStage went(boolean went) {

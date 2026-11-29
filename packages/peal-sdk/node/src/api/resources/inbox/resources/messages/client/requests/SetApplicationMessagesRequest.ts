@@ -4,10 +4,12 @@
  * @example
  *     {
  *         allowed: true,
- *         clientId: "clientId"
+ *         clientId: "example-assistant"
  *     }
  */
 export interface SetApplicationMessagesRequest {
+    /** `true` lets the application read and answer the direct messages; `false` takes that back. */
     allowed: boolean;
+    /** The application's OAuth client id, 1 to 255 characters. */
     clientId: string;
 }

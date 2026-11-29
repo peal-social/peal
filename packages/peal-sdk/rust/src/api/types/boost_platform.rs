@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where the ad shows: `facebook` for a Facebook Page's post, `instagram` for an Instagram account's.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum BoostPlatform {

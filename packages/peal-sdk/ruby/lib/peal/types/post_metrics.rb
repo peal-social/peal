@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A post's counts on its platform. A count the platform does not tell is null: unknown, never zero.
     class PostMetrics < Internal::Types::Model
       field :clicks, -> { Integer }, optional: false, nullable: true
 

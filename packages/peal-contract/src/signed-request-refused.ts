@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** The request was not signed with the app's secret, or is malformed. */
 export class SignedRequestRefused extends Schema.TaggedError<SignedRequestRefused>()(
   "SignedRequestRefused",
   { ...errorEnvelope },

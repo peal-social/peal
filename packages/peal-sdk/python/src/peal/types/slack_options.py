@@ -14,8 +14,16 @@ class SlackOptions(UniversalBaseModel):
     """
 
     unfurl_links: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="unfurlLinks"), pydantic.Field(alias="unfurlLinks")
+        typing.Optional[bool],
+        FieldMetadata(alias="unfurlLinks"),
+        pydantic.Field(
+            alias="unfurlLinks",
+            description="True shows previews of the pages and the media the text links to. Left out, the message shows none.",
+        ),
     ] = None
+    """
+    True shows previews of the pages and the media the text links to. Left out, the message shows none.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

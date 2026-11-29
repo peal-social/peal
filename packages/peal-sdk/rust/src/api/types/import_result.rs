@@ -1,12 +1,16 @@
 pub use crate::prelude::*;
 
+/// What a CSV import came to.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct ImportResult {
+    /// How many posts it made, or answered again from an earlier request.
     #[serde(default)]
     pub created: i64,
+    /// Whether it only checked the file.
     #[serde(rename = "dryRun")]
     #[serde(default)]
     pub dry_run: bool,
+    /// One result per row, in the file's order.
     #[serde(default)]
     pub rows: Vec<ImportRowResult>,
 }

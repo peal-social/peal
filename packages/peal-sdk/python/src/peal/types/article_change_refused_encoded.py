@@ -9,11 +9,31 @@ from ..core.serialization import FieldMetadata
 
 
 class ArticleChangeRefusedEncoded(UniversalBaseModel):
-    code: str
-    message: typing.Optional[str] = None
+    """
+    The site refused to change the article's post, or the website must be connected again. Nothing changed.
+    """
+
+    code: str = pydantic.Field()
+    """
+    The error's stable name, `article_change_refused`, as on every error: the server writes it over the site's own code.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

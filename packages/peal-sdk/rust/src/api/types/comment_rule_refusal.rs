@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a comment rule was refused. `keywords`: none, more than 10, or one longer than 60 characters. `emptyReply`: the reply is empty. `noChannel`: it answers on no channel of the inbox (a post's rule needs a post that went out). `channels`: no channel can carry its reply, or it is too long for one that could. `emptyPrivateReply`: its private reply is empty. `privateReply`: no channel that answers can carry its private reply, or it is too long for one that could.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CommentRuleRefusal {

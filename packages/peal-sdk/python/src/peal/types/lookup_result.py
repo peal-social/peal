@@ -17,6 +17,10 @@ from .you_tube_video_category import YouTubeVideoCategory
 
 
 class LookupResult_YoutubeVideoCategories(UniversalBaseModel):
+    """
+    A page of what a lookup answered, tagged by the lookup's name. A lookup that reads one thing, as `tiktokCreator`, answers it as the only item.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["youtubeVideoCategories"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "youtubeVideoCategories"
@@ -36,6 +40,10 @@ class LookupResult_YoutubeVideoCategories(UniversalBaseModel):
 
 
 class LookupResult_YoutubePlaylists(UniversalBaseModel):
+    """
+    A page of what a lookup answered, tagged by the lookup's name. A lookup that reads one thing, as `tiktokCreator`, answers it as the only item.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["youtubePlaylists"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "youtubePlaylists"
@@ -55,6 +63,10 @@ class LookupResult_YoutubePlaylists(UniversalBaseModel):
 
 
 class LookupResult_TiktokCreator(UniversalBaseModel):
+    """
+    A page of what a lookup answered, tagged by the lookup's name. A lookup that reads one thing, as `tiktokCreator`, answers it as the only item.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["tiktokCreator"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "tiktokCreator"
@@ -74,6 +86,10 @@ class LookupResult_TiktokCreator(UniversalBaseModel):
 
 
 class LookupResult_PinterestBoards(UniversalBaseModel):
+    """
+    A page of what a lookup answered, tagged by the lookup's name. A lookup that reads one thing, as `tiktokCreator`, answers it as the only item.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["pinterestBoards"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "pinterestBoards"
@@ -93,6 +109,10 @@ class LookupResult_PinterestBoards(UniversalBaseModel):
 
 
 class LookupResult_PinterestBoardSections(UniversalBaseModel):
+    """
+    A page of what a lookup answered, tagged by the lookup's name. A lookup that reads one thing, as `tiktokCreator`, answers it as the only item.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["pinterestBoardSections"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "pinterestBoardSections"
@@ -112,6 +132,10 @@ class LookupResult_PinterestBoardSections(UniversalBaseModel):
 
 
 class LookupResult_LinkedinOrganizations(UniversalBaseModel):
+    """
+    A page of what a lookup answered, tagged by the lookup's name. A lookup that reads one thing, as `tiktokCreator`, answers it as the only item.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["linkedinOrganizations"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "linkedinOrganizations"

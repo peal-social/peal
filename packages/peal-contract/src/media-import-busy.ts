@@ -2,10 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * Too many imports, images the assistant makes, or probes of uploaded
- * files are under way: ask again in a moment.
- */
 export class MediaImportBusy extends Schema.TaggedError<MediaImportBusy>()(
   "MediaImportBusy",
   { ...errorEnvelope },

@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -26,7 +27,7 @@ import social.peal.core.ObjectMappers;
 public final class PublicationAttempt {
     private final int attempt;
 
-    private final String finishedAt;
+    private final OffsetDateTime finishedAt;
 
     private final int part;
 
@@ -34,11 +35,11 @@ public final class PublicationAttempt {
 
     private final AttemptResult result;
 
-    private final Optional<String> retryAt;
+    private final Optional<OffsetDateTime> retryAt;
 
     private final int round;
 
-    private final String startedAt;
+    private final OffsetDateTime startedAt;
 
     private final String targetId;
 
@@ -46,13 +47,13 @@ public final class PublicationAttempt {
 
     private PublicationAttempt(
             int attempt,
-            String finishedAt,
+            OffsetDateTime finishedAt,
             int part,
             Optional<String> refusalCode,
             AttemptResult result,
-            Optional<String> retryAt,
+            Optional<OffsetDateTime> retryAt,
             int round,
-            String startedAt,
+            OffsetDateTime startedAt,
             String targetId,
             Map<String, Object> additionalProperties) {
         this.attempt = attempt;
@@ -67,21 +68,33 @@ public final class PublicationAttempt {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The attempt's number in its round, from 1.
+     */
     @JsonProperty("attempt")
     public int getAttempt() {
         return attempt;
     }
 
+    /**
+     * @return When the attempt ended, in UTC (ISO 8601).
+     */
     @JsonProperty("finishedAt")
-    public String getFinishedAt() {
+    public OffsetDateTime getFinishedAt() {
         return finishedAt;
     }
 
+    /**
+     * @return The place of the part it sent, from 0 (the first part).
+     */
     @JsonProperty("part")
     public int getPart() {
         return part;
     }
 
+    /**
+     * @return The code behind a refusal, for support and for programs that tell refusals apart more finely than <code>result</code>: the platform's own error code as it gave it (<code>duplicate</code>, <code>190</code>, <code>quotaExceeded</code>), or Peal's when Peal refused before calling the platform. Null when the attempt was not refused, or the refusal has no code. Codes are the platforms', and change with them.
+     */
     @JsonIgnore
     public Optional<String> getRefusalCode() {
         if (refusalCode == null) {
@@ -90,29 +103,44 @@ public final class PublicationAttempt {
         return refusalCode;
     }
 
+    /**
+     * @return How it ended.
+     */
     @JsonProperty("result")
     public AttemptResult getResult() {
         return result;
     }
 
+    /**
+     * @return When Peal tried again, in UTC (ISO 8601). Null when it did not.
+     */
     @JsonIgnore
-    public Optional<String> getRetryAt() {
+    public Optional<OffsetDateTime> getRetryAt() {
         if (retryAt == null) {
             return Optional.empty();
         }
         return retryAt;
     }
 
+    /**
+     * @return The round it belongs to: 1, and one more for each repost.
+     */
     @JsonProperty("round")
     public int getRound() {
         return round;
     }
 
+    /**
+     * @return When the attempt started, in UTC (ISO 8601).
+     */
     @JsonProperty("startedAt")
-    public String getStartedAt() {
+    public OffsetDateTime getStartedAt() {
         return startedAt;
     }
 
+    /**
+     * @return The id of the target, the post on one channel, it was for.
+     */
     @JsonProperty("targetId")
     public String getTargetId() {
         return targetId;
@@ -126,7 +154,7 @@ public final class PublicationAttempt {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("retryAt")
-    private Optional<String> _getRetryAt() {
+    private Optional<OffsetDateTime> _getRetryAt() {
         return retryAt;
     }
 
@@ -177,32 +205,53 @@ public final class PublicationAttempt {
     }
 
     public interface AttemptStage {
+        /**
+         * <p>The attempt's number in its round, from 1.</p>
+         */
         FinishedAtStage attempt(int attempt);
 
         Builder from(PublicationAttempt other);
     }
 
     public interface FinishedAtStage {
-        PartStage finishedAt(@NotNull String finishedAt);
+        /**
+         * <p>When the attempt ended, in UTC (ISO 8601).</p>
+         */
+        PartStage finishedAt(@NotNull OffsetDateTime finishedAt);
     }
 
     public interface PartStage {
+        /**
+         * <p>The place of the part it sent, from 0 (the first part).</p>
+         */
         ResultStage part(int part);
     }
 
     public interface ResultStage {
+        /**
+         * <p>How it ended.</p>
+         */
         RoundStage result(@NotNull AttemptResult result);
     }
 
     public interface RoundStage {
+        /**
+         * <p>The round it belongs to: 1, and one more for each repost.</p>
+         */
         StartedAtStage round(int round);
     }
 
     public interface StartedAtStage {
-        TargetIdStage startedAt(@NotNull String startedAt);
+        /**
+         * <p>When the attempt started, in UTC (ISO 8601).</p>
+         */
+        TargetIdStage startedAt(@NotNull OffsetDateTime startedAt);
     }
 
     public interface TargetIdStage {
+        /**
+         * <p>The id of the target, the post on one channel, it was for.</p>
+         */
         _FinalStage targetId(@NotNull String targetId);
     }
 
@@ -213,17 +262,23 @@ public final class PublicationAttempt {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The code behind a refusal, for support and for programs that tell refusals apart more finely than <code>result</code>: the platform's own error code as it gave it (<code>duplicate</code>, <code>190</code>, <code>quotaExceeded</code>), or Peal's when Peal refused before calling the platform. Null when the attempt was not refused, or the refusal has no code. Codes are the platforms', and change with them.</p>
+         */
         _FinalStage refusalCode(Optional<String> refusalCode);
 
         _FinalStage refusalCode(String refusalCode);
 
         _FinalStage refusalCode(Nullable<String> refusalCode);
 
-        _FinalStage retryAt(Optional<String> retryAt);
+        /**
+         * <p>When Peal tried again, in UTC (ISO 8601). Null when it did not.</p>
+         */
+        _FinalStage retryAt(Optional<OffsetDateTime> retryAt);
 
-        _FinalStage retryAt(String retryAt);
+        _FinalStage retryAt(OffsetDateTime retryAt);
 
-        _FinalStage retryAt(Nullable<String> retryAt);
+        _FinalStage retryAt(Nullable<OffsetDateTime> retryAt);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -238,7 +293,7 @@ public final class PublicationAttempt {
                     _FinalStage {
         private int attempt;
 
-        private String finishedAt;
+        private OffsetDateTime finishedAt;
 
         private int part;
 
@@ -246,11 +301,11 @@ public final class PublicationAttempt {
 
         private int round;
 
-        private String startedAt;
+        private OffsetDateTime startedAt;
 
         private String targetId;
 
-        private Optional<String> retryAt = Optional.empty();
+        private Optional<OffsetDateTime> retryAt = Optional.empty();
 
         private Optional<String> refusalCode = Optional.empty();
 
@@ -272,6 +327,10 @@ public final class PublicationAttempt {
             return this;
         }
 
+        /**
+         * <p>The attempt's number in its round, from 1.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("attempt")
         public FinishedAtStage attempt(int attempt) {
@@ -279,13 +338,21 @@ public final class PublicationAttempt {
             return this;
         }
 
+        /**
+         * <p>When the attempt ended, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("finishedAt")
-        public PartStage finishedAt(@NotNull String finishedAt) {
+        public PartStage finishedAt(@NotNull OffsetDateTime finishedAt) {
             this.finishedAt = Objects.requireNonNull(finishedAt, "finishedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The place of the part it sent, from 0 (the first part).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("part")
         public ResultStage part(int part) {
@@ -293,6 +360,10 @@ public final class PublicationAttempt {
             return this;
         }
 
+        /**
+         * <p>How it ended.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("result")
         public RoundStage result(@NotNull AttemptResult result) {
@@ -300,6 +371,10 @@ public final class PublicationAttempt {
             return this;
         }
 
+        /**
+         * <p>The round it belongs to: 1, and one more for each repost.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("round")
         public StartedAtStage round(int round) {
@@ -307,13 +382,21 @@ public final class PublicationAttempt {
             return this;
         }
 
+        /**
+         * <p>When the attempt started, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("startedAt")
-        public TargetIdStage startedAt(@NotNull String startedAt) {
+        public TargetIdStage startedAt(@NotNull OffsetDateTime startedAt) {
             this.startedAt = Objects.requireNonNull(startedAt, "startedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The id of the target, the post on one channel, it was for.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("targetId")
         public _FinalStage targetId(@NotNull String targetId) {
@@ -321,8 +404,12 @@ public final class PublicationAttempt {
             return this;
         }
 
+        /**
+         * <p>When Peal tried again, in UTC (ISO 8601). Null when it did not.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage retryAt(Nullable<String> retryAt) {
+        public _FinalStage retryAt(Nullable<OffsetDateTime> retryAt) {
             if (retryAt.isNull()) {
                 this.retryAt = null;
             } else if (retryAt.isEmpty()) {
@@ -333,19 +420,30 @@ public final class PublicationAttempt {
             return this;
         }
 
+        /**
+         * <p>When Peal tried again, in UTC (ISO 8601). Null when it did not.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage retryAt(String retryAt) {
+        public _FinalStage retryAt(OffsetDateTime retryAt) {
             this.retryAt = Optional.ofNullable(retryAt);
             return this;
         }
 
+        /**
+         * <p>When Peal tried again, in UTC (ISO 8601). Null when it did not.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "retryAt", nulls = Nulls.SKIP)
-        public _FinalStage retryAt(Optional<String> retryAt) {
+        public _FinalStage retryAt(Optional<OffsetDateTime> retryAt) {
             this.retryAt = retryAt;
             return this;
         }
 
+        /**
+         * <p>The code behind a refusal, for support and for programs that tell refusals apart more finely than <code>result</code>: the platform's own error code as it gave it (<code>duplicate</code>, <code>190</code>, <code>quotaExceeded</code>), or Peal's when Peal refused before calling the platform. Null when the attempt was not refused, or the refusal has no code. Codes are the platforms', and change with them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage refusalCode(Nullable<String> refusalCode) {
             if (refusalCode.isNull()) {
@@ -358,12 +456,19 @@ public final class PublicationAttempt {
             return this;
         }
 
+        /**
+         * <p>The code behind a refusal, for support and for programs that tell refusals apart more finely than <code>result</code>: the platform's own error code as it gave it (<code>duplicate</code>, <code>190</code>, <code>quotaExceeded</code>), or Peal's when Peal refused before calling the platform. Null when the attempt was not refused, or the refusal has no code. Codes are the platforms', and change with them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage refusalCode(String refusalCode) {
             this.refusalCode = Optional.ofNullable(refusalCode);
             return this;
         }
 
+        /**
+         * <p>The code behind a refusal, for support and for programs that tell refusals apart more finely than <code>result</code>: the platform's own error code as it gave it (<code>duplicate</code>, <code>190</code>, <code>quotaExceeded</code>), or Peal's when Peal refused before calling the platform. Null when the attempt was not refused, or the refusal has no code. Codes are the platforms', and change with them.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "refusalCode", nulls = Nulls.SKIP)
         public _FinalStage refusalCode(Optional<String> refusalCode) {

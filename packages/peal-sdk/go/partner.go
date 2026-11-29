@@ -16,9 +16,12 @@ var (
 )
 
 type NewCustomerWorkspace struct {
+	// Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.
 	IdempotencyKey *string `json:"-" url:"-"`
-	ExternalID     *string `json:"externalId,omitempty" url:"-"`
-	Name           string  `json:"name" url:"-"`
+	// The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. None when left out.
+	ExternalID *string `json:"externalId,omitempty" url:"-"`
+	// The workspace's name, from 1 to 120 characters.
+	Name string `json:"name" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -80,6 +83,7 @@ var (
 )
 
 type DeleteWorkspacePartnerRequest struct {
+	// The workspace's id, as `partner.listWorkspaces` answers it.
 	WorkspaceID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -107,6 +111,7 @@ var (
 )
 
 type GetWorkspacePartnerRequest struct {
+	// The workspace's id, as `partner.listWorkspaces` answers it.
 	WorkspaceID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -137,10 +142,14 @@ var (
 )
 
 type ListWorkspacesPartnerRequest struct {
-	Before     *string `json:"-" url:"before,omitempty"`
+	// The `next` of the page before, as it was answered, for the next page. The first page when left out.
+	Before *string `json:"-" url:"before,omitempty"`
+	// Only the workspace with this external id, exactly.
 	ExternalID *string `json:"-" url:"externalId,omitempty"`
-	Limit      *string `json:"-" url:"limit,omitempty"`
-	Name       *string `json:"-" url:"name,omitempty"`
+	// How many workspaces to answer, from 1 to 100. 50 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
+	// Only the workspaces whose name holds this text, whatever its case.
+	Name *string `json:"-" url:"name,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -191,10 +200,14 @@ var (
 )
 
 type ChannelMove struct {
+	// Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.
 	IdempotencyKey *string `json:"-" url:"-"`
-	WorkspaceID    string  `json:"-" url:"-"`
-	ChannelID      string  `json:"-" url:"-"`
-	ToWorkspaceID  string  `json:"toWorkspaceId" url:"-"`
+	// The workspace's id, as `partner.listWorkspaces` answers it.
+	WorkspaceID string `json:"-" url:"-"`
+	// The id of the channel to move, in that workspace.
+	ChannelID string `json:"-" url:"-"`
+	// The id of the workspace the channel goes to, which the partner owns.
+	ToWorkspaceID string `json:"toWorkspaceId" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -264,8 +277,10 @@ var (
 )
 
 type OverviewPartnerRequest struct {
+	// The `next` of the page before, as it was answered, for the next page. The first page when left out.
 	Before *string `json:"-" url:"before,omitempty"`
-	Limit  *string `json:"-" url:"limit,omitempty"`
+	// How many workspaces to answer, from 1 to 100. 50 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -299,9 +314,12 @@ var (
 	movedChannelFieldPostsLeft = big.NewInt(1 << 1)
 )
 
+// A channel moved, and what it left behind.
 type MovedChannel struct {
-	Channel   *Channel `json:"channel" url:"channel"`
-	PostsLeft int      `json:"postsLeft" url:"postsLeft"`
+	// The channel in the workspace it went to, under its new id.
+	Channel *Channel `json:"channel" url:"channel"`
+	// How many posts of the workspace it left still had it to go out on (awaiting approval, scheduled or being published). They fail there for this channel, as for a disconnected one, unless changed.
+	PostsLeft int `json:"postsLeft" url:"postsLeft"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -401,9 +419,12 @@ var (
 	partnerOverviewFieldUsage   = big.NewInt(1 << 1)
 )
 
+// A partner account, with what it holds.
 type PartnerOverview struct {
-	Partner *Partner      `json:"partner" url:"partner"`
-	Usage   *PartnerUsage `json:"usage" url:"usage"`
+	// The partner account.
+	Partner *Partner `json:"partner" url:"partner"`
+	// What the partner account holds.
+	Usage *PartnerUsage `json:"usage" url:"usage"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -505,9 +526,12 @@ var (
 )
 
 type CustomerWorkspaceChange struct {
-	WorkspaceID string  `json:"-" url:"-"`
-	ExternalID  *string `json:"externalId,omitempty" url:"-"`
-	Name        *string `json:"name,omitempty" url:"-"`
+	// The workspace's id, as `partner.listWorkspaces` answers it.
+	WorkspaceID string `json:"-" url:"-"`
+	// The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. Null removes it.
+	ExternalID *string `json:"externalId,omitempty" url:"-"`
+	// The workspace's name, from 1 to 120 characters.
+	Name *string `json:"name,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`

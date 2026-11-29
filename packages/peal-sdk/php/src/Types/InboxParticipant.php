@@ -5,22 +5,25 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * Another account in a conversation, as its platform shows it: its id there, its handle and the name it shows. Peal keeps nothing more of it.
+ */
 class InboxParticipant extends JsonSerializableType
 {
     /**
-     * @var ?string $displayName
+     * @var ?string $displayName The name the account shows. Null when it shows none.
      */
     #[JsonProperty('displayName')]
     public ?string $displayName;
 
     /**
-     * @var string $handle
+     * @var string $handle The account's handle on the platform.
      */
     #[JsonProperty('handle')]
     public string $handle;
 
     /**
-     * @var string $platformId
+     * @var string $platformId The account's id on the platform.
      */
     #[JsonProperty('platformId')]
     public string $platformId;

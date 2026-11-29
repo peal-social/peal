@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct BulkPosts {
+    /// The posts to create, 1 to 50, taken in order.
     #[serde(default)]
     pub posts: Vec<BulkPost>,
 }

@@ -30,6 +30,9 @@ public final class SuggestionHashtags {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The hashtags to add to the post, each with its #.
+     */
     @JsonProperty("hashtags")
     public List<String> getHashtags() {
         return hashtags;
@@ -77,6 +80,9 @@ public final class SuggestionHashtags {
             return this;
         }
 
+        /**
+         * <p>The hashtags to add to the post, each with its #.</p>
+         */
         @JsonSetter(value = "hashtags", nulls = Nulls.SKIP)
         public Builder hashtags(List<String> hashtags) {
             this.hashtags.clear();

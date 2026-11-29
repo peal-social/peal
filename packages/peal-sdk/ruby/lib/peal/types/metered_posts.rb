@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A month's posts on a platform that bills the server for each post, and how many of them held a link.
     class MeteredPosts < Internal::Types::Model
       field :month, -> { String }, optional: false, nullable: false
 

@@ -7,5 +7,6 @@
  *     }
  */
 export interface ListLinksApprovalsRequest {
+    /** The id of the post. */
     postId: string;
 }

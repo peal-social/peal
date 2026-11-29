@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class PostTimingNow extends JsonSerializableType
 {
     /**
-     * @var ?string $timeZone
+     * @var ?string $timeZone The IANA time zone the time was chosen in, such as `Europe/Paris`, which calendars show the post in. An offset such as `+01:00` is refused. Left out, UTC.
      */
     #[JsonProperty('timeZone')]
     public ?string $timeZone;

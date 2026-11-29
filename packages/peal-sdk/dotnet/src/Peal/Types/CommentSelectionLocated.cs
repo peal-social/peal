@@ -11,9 +11,15 @@ public record CommentSelectionLocated : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// Where the words end now, just past their last character.
+    /// </summary>
     [JsonPropertyName("end")]
     public required int End { get; set; }
 
+    /// <summary>
+    /// Where the words start now.
+    /// </summary>
     [JsonPropertyName("start")]
     public required int Start { get; set; }
 

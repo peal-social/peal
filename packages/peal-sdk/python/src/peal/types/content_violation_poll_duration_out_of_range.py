@@ -10,18 +10,51 @@ from .platform import Platform
 
 
 class ContentViolationPollDurationOutOfRange(UniversalBaseModel):
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
-    part: typing.Optional[int] = None
-    platform: Platform
+    channel_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="channelId"),
+        pydantic.Field(alias="channelId", description="The id of the channel it is about."),
+    ]
+    """
+    The id of the channel it is about.
+    """
+
+    part: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+    """
+
+    platform: Platform = pydantic.Field()
+    """
+    The channel's platform.
+    """
+
     duration_minutes: typing_extensions.Annotated[
-        int, FieldMetadata(alias="durationMinutes"), pydantic.Field(alias="durationMinutes")
+        int,
+        FieldMetadata(alias="durationMinutes"),
+        pydantic.Field(alias="durationMinutes", description="How many minutes the poll stays open."),
     ]
+    """
+    How many minutes the poll stays open.
+    """
+
     maximum_minutes: typing_extensions.Annotated[
-        int, FieldMetadata(alias="maximumMinutes"), pydantic.Field(alias="maximumMinutes")
+        int,
+        FieldMetadata(alias="maximumMinutes"),
+        pydantic.Field(alias="maximumMinutes", description="The longest the platform takes, in minutes."),
     ]
+    """
+    The longest the platform takes, in minutes.
+    """
+
     minimum_minutes: typing_extensions.Annotated[
-        int, FieldMetadata(alias="minimumMinutes"), pydantic.Field(alias="minimumMinutes")
+        int,
+        FieldMetadata(alias="minimumMinutes"),
+        pydantic.Field(alias="minimumMinutes", description="The shortest the platform takes, in minutes."),
     ]
+    """
+    The shortest the platform takes, in minutes.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

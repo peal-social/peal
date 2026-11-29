@@ -8,19 +8,19 @@ use Peal\Core\Json\JsonProperty;
 class OptionConstraintNotWith extends JsonSerializableType
 {
     /**
-     * @var string $field
+     * @var string $field The yes-or-no option the rule is about.
      */
     #[JsonProperty('field')]
     public string $field;
 
     /**
-     * @var string $other
+     * @var string $other The option that must not have `value` while `field` is true.
      */
     #[JsonProperty('other')]
     public string $other;
 
     /**
-     * @var string $value
+     * @var string $value The value `other` must not have.
      */
     #[JsonProperty('value')]
     public string $value;

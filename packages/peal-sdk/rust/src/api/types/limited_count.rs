@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// How many of something a post holds, and the most its platform takes.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct LimitedCount {
+    /// How many the post holds.
     #[serde(default)]
     pub count: i64,
+    /// The most the platform takes. Null when Peal knows no limit for the platform.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub maximum: Option<i64>,
 }

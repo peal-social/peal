@@ -9,11 +9,37 @@ from ..core.serialization import FieldMetadata
 
 
 class InboxAuthor(UniversalBaseModel):
+    """
+    Who wrote a comment, as their platform shows them publicly. Peal reads and keeps nothing else of them.
+    """
+
     display_name: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="displayName"), pydantic.Field(alias="displayName")
+        typing.Optional[str],
+        FieldMetadata(alias="displayName"),
+        pydantic.Field(
+            alias="displayName", description="The name they show. Null when the platform gives none, as on LinkedIn."
+        ),
     ] = None
-    handle: str
-    platform_id: typing_extensions.Annotated[str, FieldMetadata(alias="platformId"), pydantic.Field(alias="platformId")]
+    """
+    The name they show. Null when the platform gives none, as on LinkedIn.
+    """
+
+    handle: str = pydantic.Field()
+    """
+    Their handle on the platform. Empty where the platform gives none, as on Facebook.
+    """
+
+    platform_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="platformId"),
+        pydantic.Field(
+            alias="platformId",
+            description="Their id on the platform. On LinkedIn, a URN: `urn:li:person:…`, or `urn:li:organization:…` for a page.",
+        ),
+    ]
+    """
+    Their id on the platform. On LinkedIn, a URN: `urn:li:person:…`, or `urn:li:organization:…` for a page.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

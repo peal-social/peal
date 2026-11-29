@@ -69,12 +69,16 @@ class SignaturesClient:
         Parameters
         ----------
         name : str
+            The signature's name: 60 characters at most, on one line, with no spaces at either end. No other signature of the workspace may have it, whatever its case.
 
         text : str
+            The text it adds, 1 to 2000 characters, with no spaces at either end.
 
         is_default : typing.Optional[bool]
+            True to make it the default of its scope, instead of the one that was. Left out, it is no default.
 
         scope : typing.Optional[SignatureScope]
+            What it is meant for. Left out, the whole workspace.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -82,19 +86,21 @@ class SignaturesClient:
         Returns
         -------
         Signature
-            Signature
+            A block of text a workspace keeps to end its posts with. Once added, it is text of the post, counted against each platform's limit.
 
         Examples
         --------
-        from peal import Peal
+        from peal import Peal, SignatureScope_Workspace
 
         client = Peal(
             workspace="YOUR_WORKSPACE",
             token="YOUR_TOKEN",
         )
         client.posts.signatures.create(
-            name="name",
-            text="text",
+            is_default=True,
+            name="Shop footer",
+            scope=SignatureScope_Workspace(),
+            text="Harbour Coffee, 12 Quay Street. Open daily from 7am.",
         )
         """
         _response = self._raw_client.create(
@@ -118,14 +124,19 @@ class SignaturesClient:
         Parameters
         ----------
         signature_id : str
+            The signature's id, as `posts.signatures.list` answers it.
 
         name : str
+            The signature's name: 60 characters at most, on one line, with no spaces at either end. No other signature of the workspace may have it, whatever its case.
 
         text : str
+            The text it adds, 1 to 2000 characters, with no spaces at either end.
 
         is_default : typing.Optional[bool]
+            True to make it the default of its scope, instead of the one that was. Left out, it is no default.
 
         scope : typing.Optional[SignatureScope]
+            What it is meant for. Left out, the whole workspace.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -133,11 +144,11 @@ class SignaturesClient:
         Returns
         -------
         Signature
-            Signature
+            A block of text a workspace keeps to end its posts with. Once added, it is text of the post, counted against each platform's limit.
 
         Examples
         --------
-        from peal import Peal
+        from peal import Peal, SignatureScope_Workspace
 
         client = Peal(
             workspace="YOUR_WORKSPACE",
@@ -145,8 +156,10 @@ class SignaturesClient:
         )
         client.posts.signatures.update(
             signature_id="signatureId",
-            name="name",
-            text="text",
+            is_default=True,
+            name="Shop footer",
+            scope=SignatureScope_Workspace(),
+            text="Harbour Coffee, 12 Quay Street. Open daily from 7am.",
         )
         """
         _response = self._raw_client.update(
@@ -161,6 +174,7 @@ class SignaturesClient:
         Parameters
         ----------
         signature_id : str
+            The signature's id, as `posts.signatures.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -250,12 +264,16 @@ class AsyncSignaturesClient:
         Parameters
         ----------
         name : str
+            The signature's name: 60 characters at most, on one line, with no spaces at either end. No other signature of the workspace may have it, whatever its case.
 
         text : str
+            The text it adds, 1 to 2000 characters, with no spaces at either end.
 
         is_default : typing.Optional[bool]
+            True to make it the default of its scope, instead of the one that was. Left out, it is no default.
 
         scope : typing.Optional[SignatureScope]
+            What it is meant for. Left out, the whole workspace.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -263,13 +281,13 @@ class AsyncSignaturesClient:
         Returns
         -------
         Signature
-            Signature
+            A block of text a workspace keeps to end its posts with. Once added, it is text of the post, counted against each platform's limit.
 
         Examples
         --------
         import asyncio
 
-        from peal import AsyncPeal
+        from peal import AsyncPeal, SignatureScope_Workspace
 
         client = AsyncPeal(
             workspace="YOUR_WORKSPACE",
@@ -279,8 +297,10 @@ class AsyncSignaturesClient:
 
         async def main() -> None:
             await client.posts.signatures.create(
-                name="name",
-                text="text",
+                is_default=True,
+                name="Shop footer",
+                scope=SignatureScope_Workspace(),
+                text="Harbour Coffee, 12 Quay Street. Open daily from 7am.",
             )
 
 
@@ -307,14 +327,19 @@ class AsyncSignaturesClient:
         Parameters
         ----------
         signature_id : str
+            The signature's id, as `posts.signatures.list` answers it.
 
         name : str
+            The signature's name: 60 characters at most, on one line, with no spaces at either end. No other signature of the workspace may have it, whatever its case.
 
         text : str
+            The text it adds, 1 to 2000 characters, with no spaces at either end.
 
         is_default : typing.Optional[bool]
+            True to make it the default of its scope, instead of the one that was. Left out, it is no default.
 
         scope : typing.Optional[SignatureScope]
+            What it is meant for. Left out, the whole workspace.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -322,13 +347,13 @@ class AsyncSignaturesClient:
         Returns
         -------
         Signature
-            Signature
+            A block of text a workspace keeps to end its posts with. Once added, it is text of the post, counted against each platform's limit.
 
         Examples
         --------
         import asyncio
 
-        from peal import AsyncPeal
+        from peal import AsyncPeal, SignatureScope_Workspace
 
         client = AsyncPeal(
             workspace="YOUR_WORKSPACE",
@@ -339,8 +364,10 @@ class AsyncSignaturesClient:
         async def main() -> None:
             await client.posts.signatures.update(
                 signature_id="signatureId",
-                name="name",
-                text="text",
+                is_default=True,
+                name="Shop footer",
+                scope=SignatureScope_Workspace(),
+                text="Harbour Coffee, 12 Quay Street. Open daily from 7am.",
             )
 
 
@@ -358,6 +385,7 @@ class AsyncSignaturesClient:
         Parameters
         ----------
         signature_id : str
+            The signature's id, as `posts.signatures.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.

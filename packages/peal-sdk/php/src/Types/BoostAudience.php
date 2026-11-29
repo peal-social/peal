@@ -12,19 +12,19 @@ use Peal\Core\Types\ArrayType;
 class BoostAudience extends JsonSerializableType
 {
     /**
-     * @var int $ageMax
+     * @var int $ageMax The oldest age the boost is shown to, from 18 to 65; 65 means "65 and over".
      */
     #[JsonProperty('ageMax')]
     public int $ageMax;
 
     /**
-     * @var int $ageMin
+     * @var int $ageMin The youngest age the boost is shown to, from 18 to 65.
      */
     #[JsonProperty('ageMin')]
     public int $ageMin;
 
     /**
-     * @var array<string> $countries
+     * @var array<string> $countries The countries the boost is shown in, as ISO 3166-1 alpha-2 codes in capitals (`FR`): 1 to 25, each once.
      */
     #[JsonProperty('countries'), ArrayType(['string'])]
     public array $countries;

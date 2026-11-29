@@ -111,7 +111,7 @@ func TestApprovalsUpdateSettingsWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &peal.ReviewSettings{
-		ApprovalPolicy: peal.ApprovalPolicyNever,
+		ApprovalPolicy: peal.ApprovalPolicyContributorsAndApplications,
 	}
 	_, invocationErr := client.Approvals.UpdateSettings(
 		context.TODO(),
@@ -186,7 +186,14 @@ func TestApprovalsCommentWithWireMock(
 	)
 	request := &peal.NewComment{
 		PostID: "postId",
-		Text:   "text",
+		Anchor: &peal.NewCommentAnchor{
+			ChannelID: "019a4c20-3d1e-7a42-8b6f-2c9d4e7a1b05",
+			Selection: &peal.NewCommentAnchorSelection{
+				Quote: "winter blend",
+				Start: 8,
+			},
+		},
+		Text: "Can we say which days it is on sale?",
 	}
 	_, invocationErr := client.Approvals.Comment(
 		context.TODO(),
@@ -241,8 +248,8 @@ func TestApprovalsApproveWithWireMock(
 	)
 	request := &peal.ApprovalDecision{
 		PostID:      "postId",
-		ApprovalID:  "approvalId",
-		SubjectHash: "subjectHash",
+		ApprovalID:  "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+		SubjectHash: "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e",
 	}
 	_, invocationErr := client.Approvals.Approve(
 		context.TODO(),
@@ -269,9 +276,9 @@ func TestApprovalsRequestChangesWithWireMock(
 	)
 	request := &peal.ChangesRequest{
 		PostID:      "postId",
-		ApprovalID:  "approvalId",
-		SubjectHash: "subjectHash",
-		Comment:     "comment",
+		ApprovalID:  "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+		SubjectHash: "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e",
+		Comment:     "Please add the opening hours to the last line.",
 	}
 	_, invocationErr := client.Approvals.RequestChanges(
 		context.TODO(),
@@ -324,7 +331,10 @@ func TestApprovalsCreateLinkWithWireMock(
 	)
 	request := &peal.NewReviewLink{
 		PostID: "postId",
-		Access: peal.ReviewLinkAccessView,
+		Access: peal.ReviewLinkAccessComment,
+		ExpiresInHours: peal.Int(
+			336,
+		),
 	}
 	_, invocationErr := client.Approvals.CreateLink(
 		context.TODO(),

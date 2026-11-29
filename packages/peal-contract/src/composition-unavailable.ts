@@ -2,16 +2,14 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * The workspace composes no slide video: it chose no service for
- * `composition` (`notSet`), or the key of the one it chose can no longer
- * be read (`keyUnreadable`) and must be typed again.
- */
 export class CompositionUnavailable extends Schema.TaggedError<CompositionUnavailable>()(
   "CompositionUnavailable",
   {
     ...errorEnvelope,
-    reason: Schema.Literals(["notSet", "keyUnreadable"]),
+    reason: Schema.Literals(["notSet", "keyUnreadable"]).annotateKey({
+      description:
+        "`notSet`: no service is chosen for slide videos. `keyUnreadable`: the chosen service's key can no longer be read; connect it again with its key.",
+    }),
   },
   {
     description:

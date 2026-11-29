@@ -11,31 +11,70 @@ from .ad_account_unsupported import AdAccountUnsupported
 
 
 class ReachableAdAccount(UniversalBaseModel):
-    connected: bool
-    currency: str = pydantic.Field()
     """
-    An ISO 4217 currency code, in capitals: `EUR`, `USD`.
+    An ad account a sign-in reaches at its network, before the workspace connects it.
     """
 
-    external_id: typing_extensions.Annotated[str, FieldMetadata(alias="externalId"), pydantic.Field(alias="externalId")]
-    name: str
+    connected: bool = pydantic.Field()
+    """
+    Whether the workspace already connects the account.
+    """
+
+    currency: str = pydantic.Field()
+    """
+    The account's currency, an ISO 4217 code in capitals.
+    """
+
+    external_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="externalId"),
+        pydantic.Field(
+            alias="externalId",
+            description="The account's id at its network, which `connectAccounts` takes in `externalIds`.",
+        ),
+    ]
+    """
+    The account's id at its network, which `connectAccounts` takes in `externalIds`.
+    """
+
+    name: str = pydantic.Field()
+    """
+    The account's name at its network.
+    """
+
     spend_cap: typing_extensions.Annotated[
         typing.Optional[int],
         FieldMetadata(alias="spendCap"),
         pydantic.Field(
             alias="spendCap",
-            description="An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.",
+            description="The account's own spending cap at its network, in its currency's minor units; null when it has none.",
         ),
     ] = None
     """
-    An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+    The account's own spending cap at its network, in its currency's minor units; null when it has none.
     """
 
-    status: AdAccountStatus
+    status: AdAccountStatus = pydantic.Field()
+    """
+    Where the account stands at its network.
+    """
+
     time_zone: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="timeZone"), pydantic.Field(alias="timeZone")
+        typing.Optional[str],
+        FieldMetadata(alias="timeZone"),
+        pydantic.Field(
+            alias="timeZone",
+            description="The account's time zone, an IANA name such as Europe/Paris; null when the network gave one Peal does not know.",
+        ),
     ] = None
-    unsupported: typing.Optional[AdAccountUnsupported] = None
+    """
+    The account's time zone, an IANA name such as Europe/Paris; null when the network gave one Peal does not know.
+    """
+
+    unsupported: typing.Optional[AdAccountUnsupported] = pydantic.Field(default=None)
+    """
+    Why Peal cannot connect the account; null when it can.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

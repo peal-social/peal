@@ -28,6 +28,9 @@ public final class AccountRestrictionOptionNeedsReconnect {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The option refused until the channel is connected again, to grant what it needs.
+     */
     @JsonProperty("field")
     public String getField() {
         return field;
@@ -64,6 +67,9 @@ public final class AccountRestrictionOptionNeedsReconnect {
     }
 
     public interface FieldStage {
+        /**
+         * <p>The option refused until the channel is connected again, to grant what it needs.</p>
+         */
         _FinalStage field(@NotNull String field);
 
         Builder from(AccountRestrictionOptionNeedsReconnect other);
@@ -91,6 +97,10 @@ public final class AccountRestrictionOptionNeedsReconnect {
             return this;
         }
 
+        /**
+         * <p>The option refused until the channel is connected again, to grant what it needs.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("field")
         public _FinalStage field(@NotNull String field) {

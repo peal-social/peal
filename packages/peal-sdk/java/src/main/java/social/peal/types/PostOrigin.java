@@ -40,6 +40,9 @@ public final class PostOrigin {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The API key's id (<code>apiKey</code>) or the OAuth client's (<code>application</code>). Null for <code>web</code>.
+     */
     @JsonIgnore
     public Optional<String> getId() {
         if (id == null) {
@@ -48,6 +51,9 @@ public final class PostOrigin {
         return id;
     }
 
+    /**
+     * @return What the key or the application was called at the time. Null when it had no name, and for <code>web</code>.
+     */
     @JsonIgnore
     public Optional<String> getName() {
         if (name == null) {
@@ -56,6 +62,9 @@ public final class PostOrigin {
         return name;
     }
 
+    /**
+     * @return What the request came through.
+     */
     @JsonProperty("via")
     public PostOriginVia getVia() {
         return via;
@@ -103,6 +112,9 @@ public final class PostOrigin {
     }
 
     public interface ViaStage {
+        /**
+         * <p>What the request came through.</p>
+         */
         _FinalStage via(@NotNull PostOriginVia via);
 
         Builder from(PostOrigin other);
@@ -115,12 +127,18 @@ public final class PostOrigin {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The API key's id (<code>apiKey</code>) or the OAuth client's (<code>application</code>). Null for <code>web</code>.</p>
+         */
         _FinalStage id(Optional<String> id);
 
         _FinalStage id(String id);
 
         _FinalStage id(Nullable<String> id);
 
+        /**
+         * <p>What the key or the application was called at the time. Null when it had no name, and for <code>web</code>.</p>
+         */
         _FinalStage name(Optional<String> name);
 
         _FinalStage name(String name);
@@ -148,6 +166,10 @@ public final class PostOrigin {
             return this;
         }
 
+        /**
+         * <p>What the request came through.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("via")
         public _FinalStage via(@NotNull PostOriginVia via) {
@@ -155,6 +177,10 @@ public final class PostOrigin {
             return this;
         }
 
+        /**
+         * <p>What the key or the application was called at the time. Null when it had no name, and for <code>web</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage name(Nullable<String> name) {
             if (name.isNull()) {
@@ -167,12 +193,19 @@ public final class PostOrigin {
             return this;
         }
 
+        /**
+         * <p>What the key or the application was called at the time. Null when it had no name, and for <code>web</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage name(String name) {
             this.name = Optional.ofNullable(name);
             return this;
         }
 
+        /**
+         * <p>What the key or the application was called at the time. Null when it had no name, and for <code>web</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "name", nulls = Nulls.SKIP)
         public _FinalStage name(Optional<String> name) {
@@ -180,6 +213,10 @@ public final class PostOrigin {
             return this;
         }
 
+        /**
+         * <p>The API key's id (<code>apiKey</code>) or the OAuth client's (<code>application</code>). Null for <code>web</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage id(Nullable<String> id) {
             if (id.isNull()) {
@@ -192,12 +229,19 @@ public final class PostOrigin {
             return this;
         }
 
+        /**
+         * <p>The API key's id (<code>apiKey</code>) or the OAuth client's (<code>application</code>). Null for <code>web</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage id(String id) {
             this.id = Optional.ofNullable(id);
             return this;
         }
 
+        /**
+         * <p>The API key's id (<code>apiKey</code>) or the OAuth client's (<code>application</code>). Null for <code>web</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "id", nulls = Nulls.SKIP)
         public _FinalStage id(Optional<String> id) {

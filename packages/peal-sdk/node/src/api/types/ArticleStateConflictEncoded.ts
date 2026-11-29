@@ -2,15 +2,24 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The article's state does not allow this; `state` is the one it has.
+ */
 export interface ArticleStateConflictEncoded {
+    /** The kind of object, always `ArticleStateConflict`. */
     _tag: ArticleStateConflictEncoded.Tag;
+    /** The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract. */
     code?: string | undefined;
+    /** One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it. */
     message?: string | undefined;
+    /** The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help. */
     requestId?: string | undefined;
+    /** The state the article is in. */
     state: Peal.ArticleStateName;
 }
 
 export namespace ArticleStateConflictEncoded {
+    /** The kind of object, always `ArticleStateConflict`. */
     export const Tag = {
             ArticleStateConflict: "ArticleStateConflict"
         } as const;

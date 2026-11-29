@@ -11,6 +11,9 @@ public record ArticleViolationTitleTooLong : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The longest title the site takes, in characters.
+    /// </summary>
     [JsonPropertyName("maximum")]
     public required int Maximum { get; set; }
 

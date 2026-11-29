@@ -145,18 +145,25 @@ class RawConnectLinksClient:
         Parameters
         ----------
         channel_id : typing.Optional[str]
+            The id of a channel to reconnect, as `channels.list` answers it, instead of connecting a new account: only a sign-in to the channel's own account goes through.
 
         connection : typing.Optional[ChannelConnection]
+            The way in, on the platforms that have several: for Instagram, Instagram Login or Facebook Login; for LinkedIn, the member's profile or the company pages they manage. Left out, the server's first. With several platforms, it applies to the one it belongs to.
 
         expires_in_hours : typing.Optional[int]
+            How long the link works, in hours, from 1 to 720. 168 when left out.
 
         locale : typing.Optional[ConnectLinkLocale]
+            The language the hosted page opens in. Left out, the visitor's own.
 
         platform : typing.Optional[Platform]
+            The platform the link connects. Give it or `platforms`, never both.
 
         platforms : typing.Optional[typing.Sequence[Platform]]
+            Several platforms the link connects, each once, in the order its page offers them. Give it or `platform`, never both; only one with `channelId`.
 
         return_url : typing.Optional[str]
+            Where the hosted page sends people once done, 2048 characters at most. Its origin must be one the workspace's partner account registered.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -164,7 +171,7 @@ class RawConnectLinksClient:
         Returns
         -------
         HttpResponse[CreatedConnectLink]
-            CreatedConnectLink
+            A connect link just created, with the address that opens it.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -281,6 +288,7 @@ class RawConnectLinksClient:
         Parameters
         ----------
         link_id : str
+            The connect link's id, as `channels.connectLinks.create` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -288,7 +296,7 @@ class RawConnectLinksClient:
         Returns
         -------
         HttpResponse[ConnectLink]
-            ConnectLink
+            A link that lets whoever owns a social account connect it to the workspace on a hosted page, without a Peal account. Its token is never shown again: only the address answered when it was created holds it.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/channels/connect-links/{encode_path_param(link_id)}",
@@ -378,6 +386,7 @@ class RawConnectLinksClient:
         Parameters
         ----------
         link_id : str
+            The connect link's id, as `channels.connectLinks.create` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -385,7 +394,7 @@ class RawConnectLinksClient:
         Returns
         -------
         HttpResponse[ConnectLink]
-            ConnectLink
+            A link that lets whoever owns a social account connect it to the workspace on a hosted page, without a Peal account. Its token is never shown again: only the address answered when it was created holds it.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/channels/connect-links/{encode_path_param(link_id)}",
@@ -584,18 +593,25 @@ class AsyncRawConnectLinksClient:
         Parameters
         ----------
         channel_id : typing.Optional[str]
+            The id of a channel to reconnect, as `channels.list` answers it, instead of connecting a new account: only a sign-in to the channel's own account goes through.
 
         connection : typing.Optional[ChannelConnection]
+            The way in, on the platforms that have several: for Instagram, Instagram Login or Facebook Login; for LinkedIn, the member's profile or the company pages they manage. Left out, the server's first. With several platforms, it applies to the one it belongs to.
 
         expires_in_hours : typing.Optional[int]
+            How long the link works, in hours, from 1 to 720. 168 when left out.
 
         locale : typing.Optional[ConnectLinkLocale]
+            The language the hosted page opens in. Left out, the visitor's own.
 
         platform : typing.Optional[Platform]
+            The platform the link connects. Give it or `platforms`, never both.
 
         platforms : typing.Optional[typing.Sequence[Platform]]
+            Several platforms the link connects, each once, in the order its page offers them. Give it or `platform`, never both; only one with `channelId`.
 
         return_url : typing.Optional[str]
+            Where the hosted page sends people once done, 2048 characters at most. Its origin must be one the workspace's partner account registered.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -603,7 +619,7 @@ class AsyncRawConnectLinksClient:
         Returns
         -------
         AsyncHttpResponse[CreatedConnectLink]
-            CreatedConnectLink
+            A connect link just created, with the address that opens it.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -720,6 +736,7 @@ class AsyncRawConnectLinksClient:
         Parameters
         ----------
         link_id : str
+            The connect link's id, as `channels.connectLinks.create` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -727,7 +744,7 @@ class AsyncRawConnectLinksClient:
         Returns
         -------
         AsyncHttpResponse[ConnectLink]
-            ConnectLink
+            A link that lets whoever owns a social account connect it to the workspace on a hosted page, without a Peal account. Its token is never shown again: only the address answered when it was created holds it.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/channels/connect-links/{encode_path_param(link_id)}",
@@ -817,6 +834,7 @@ class AsyncRawConnectLinksClient:
         Parameters
         ----------
         link_id : str
+            The connect link's id, as `channels.connectLinks.create` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -824,7 +842,7 @@ class AsyncRawConnectLinksClient:
         Returns
         -------
         AsyncHttpResponse[ConnectLink]
-            ConnectLink
+            A link that lets whoever owns a social account connect it to the workspace on a hosted page, without a Peal account. Its token is never shown again: only the address answered when it was created holds it.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/channels/connect-links/{encode_path_param(link_id)}",

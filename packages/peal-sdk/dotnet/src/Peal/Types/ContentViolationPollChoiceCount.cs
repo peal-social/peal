@@ -11,21 +11,39 @@ public record ContentViolationPollChoiceCount : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The id of the channel it is about.
+    /// </summary>
     [JsonPropertyName("channelId")]
     public required string ChannelId { get; set; }
 
+    /// <summary>
+    /// The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+    /// </summary>
     [JsonPropertyName("part")]
     public int? Part { get; set; }
 
+    /// <summary>
+    /// The channel's platform.
+    /// </summary>
     [JsonPropertyName("platform")]
     public required Platform Platform { get; set; }
 
+    /// <summary>
+    /// How many choices the poll has.
+    /// </summary>
     [JsonPropertyName("count")]
     public required int Count { get; set; }
 
+    /// <summary>
+    /// The most choices the platform takes.
+    /// </summary>
     [JsonPropertyName("maximum")]
     public required int Maximum { get; set; }
 
+    /// <summary>
+    /// The fewest choices the platform takes.
+    /// </summary>
     [JsonPropertyName("minimum")]
     public required int Minimum { get; set; }
 

@@ -2,9 +2,16 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A month's posts on a platform that bills the server for each post, and how many of them held a link.
+ */
 export interface MeteredPosts {
+    /** The month, as its first day (UTC). */
     month: Peal.CalendarDay;
+    /** The platform. */
     platform: Peal.Platform;
+    /** How many posts went out on it that month. */
     posts: number;
+    /** How many of them held a link. */
     postsWithLinks: number;
 }

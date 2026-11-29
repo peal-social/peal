@@ -3,12 +3,16 @@ pub use crate::prelude::*;
 /// Query parameters for list
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct WorkspaceActivityListQueryRequest {
+    /// Only what one member (their user id) or one API key (its id) asked for.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub actor: Option<String>,
+    /// The `nextCursor` of the page before, for the next page. The first page when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
+    /// How many events to answer, from 1 to 100. 30 when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<String>,
+    /// Only the events of this operation, as `operation` names it (`posts.schedule`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub operation: Option<String>,
 }

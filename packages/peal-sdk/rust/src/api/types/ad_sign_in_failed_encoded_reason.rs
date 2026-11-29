@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why the sign-in failed. `denied`: the person refused, or left out a permission reading needs. `expired`: the sign-in is unknown, done already, older than 15 minutes or someone else's; start again. `failed`: the network refused the exchange. `notConfigured`: the server has no key to encrypt the token with.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AdSignInFailedEncodedReason {

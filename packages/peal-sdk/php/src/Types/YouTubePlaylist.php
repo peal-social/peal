@@ -5,22 +5,25 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * A playlist of a YouTube channel.
+ */
 class YouTubePlaylist extends JsonSerializableType
 {
     /**
-     * @var string $id
+     * @var string $id The playlist's id on YouTube.
      */
     #[JsonProperty('id')]
     public string $id;
 
     /**
-     * @var ?string $privacy
+     * @var ?string $privacy Who can see the playlist, as YouTube says: public, unlisted or private. Null when YouTube does not say.
      */
     #[JsonProperty('privacy')]
     public ?string $privacy;
 
     /**
-     * @var string $title
+     * @var string $title The playlist's title.
      */
     #[JsonProperty('title')]
     public string $title;

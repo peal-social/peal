@@ -9,5 +9,6 @@ import * as Peal from "../../../../index.js";
  *     }
  */
 export interface DisconnectProviderAssistantRequest {
+    /** The provider, by its name in Peal's catalogue. */
     provider: Peal.AiProvider;
 }

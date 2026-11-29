@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -26,7 +27,7 @@ import social.peal.core.ObjectMappers;
 public final class CustomerWorkspace {
     private final int channels;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final Optional<String> externalId;
 
@@ -38,7 +39,7 @@ public final class CustomerWorkspace {
 
     private CustomerWorkspace(
             int channels,
-            String createdAt,
+            OffsetDateTime createdAt,
             Optional<String> externalId,
             String id,
             String name,
@@ -51,16 +52,25 @@ public final class CustomerWorkspace {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many channels are connected in the workspace.
+     */
     @JsonProperty("channels")
     public int getChannels() {
         return channels;
     }
 
+    /**
+     * @return When the workspace was created, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return The partner's own id for its customer. Null when it gave none.
+     */
     @JsonIgnore
     public Optional<String> getExternalId() {
         if (externalId == null) {
@@ -69,11 +79,17 @@ public final class CustomerWorkspace {
         return externalId;
     }
 
+    /**
+     * @return The workspace's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The workspace's name.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
@@ -119,20 +135,32 @@ public final class CustomerWorkspace {
     }
 
     public interface ChannelsStage {
+        /**
+         * <p>How many channels are connected in the workspace.</p>
+         */
         CreatedAtStage channels(int channels);
 
         Builder from(CustomerWorkspace other);
     }
 
     public interface CreatedAtStage {
-        IdStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the workspace was created, in UTC (ISO 8601).</p>
+         */
+        IdStage createdAt(@NotNull OffsetDateTime createdAt);
     }
 
     public interface IdStage {
+        /**
+         * <p>The workspace's id.</p>
+         */
         NameStage id(@NotNull String id);
     }
 
     public interface NameStage {
+        /**
+         * <p>The workspace's name.</p>
+         */
         _FinalStage name(@NotNull String name);
     }
 
@@ -143,6 +171,9 @@ public final class CustomerWorkspace {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The partner's own id for its customer. Null when it gave none.</p>
+         */
         _FinalStage externalId(Optional<String> externalId);
 
         _FinalStage externalId(String externalId);
@@ -154,7 +185,7 @@ public final class CustomerWorkspace {
     public static final class Builder implements ChannelsStage, CreatedAtStage, IdStage, NameStage, _FinalStage {
         private int channels;
 
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String id;
 
@@ -176,6 +207,10 @@ public final class CustomerWorkspace {
             return this;
         }
 
+        /**
+         * <p>How many channels are connected in the workspace.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channels")
         public CreatedAtStage channels(int channels) {
@@ -183,13 +218,21 @@ public final class CustomerWorkspace {
             return this;
         }
 
+        /**
+         * <p>When the workspace was created, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public IdStage createdAt(@NotNull String createdAt) {
+        public IdStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The workspace's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public NameStage id(@NotNull String id) {
@@ -197,6 +240,10 @@ public final class CustomerWorkspace {
             return this;
         }
 
+        /**
+         * <p>The workspace's name.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public _FinalStage name(@NotNull String name) {
@@ -204,6 +251,10 @@ public final class CustomerWorkspace {
             return this;
         }
 
+        /**
+         * <p>The partner's own id for its customer. Null when it gave none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage externalId(Nullable<String> externalId) {
             if (externalId.isNull()) {
@@ -216,12 +267,19 @@ public final class CustomerWorkspace {
             return this;
         }
 
+        /**
+         * <p>The partner's own id for its customer. Null when it gave none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage externalId(String externalId) {
             this.externalId = Optional.ofNullable(externalId);
             return this;
         }
 
+        /**
+         * <p>The partner's own id for its customer. Null when it gave none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "externalId", nulls = Nulls.SKIP)
         public _FinalStage externalId(Optional<String> externalId) {

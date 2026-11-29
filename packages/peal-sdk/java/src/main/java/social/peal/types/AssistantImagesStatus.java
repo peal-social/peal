@@ -33,11 +33,11 @@ public final class AssistantImagesStatus {
 
     private final int maxPromptLength;
 
-    private final int requestCost;
-
     private final Optional<AssistantMonth> month;
 
     private final Optional<AssistantOffReason> reason;
+
+    private final int requestCost;
 
     private final Optional<AssistantImageSource> source;
 
@@ -48,47 +48,57 @@ public final class AssistantImagesStatus {
             boolean available,
             int dailyLimit,
             int maxPromptLength,
-            int requestCost,
             Optional<AssistantMonth> month,
             Optional<AssistantOffReason> reason,
+            int requestCost,
             Optional<AssistantImageSource> source,
             Map<String, Object> additionalProperties) {
         this.aspects = aspects;
         this.available = available;
         this.dailyLimit = dailyLimit;
         this.maxPromptLength = maxPromptLength;
-        this.requestCost = requestCost;
         this.month = month;
         this.reason = reason;
+        this.requestCost = requestCost;
         this.source = source;
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The shapes an image can be made in.
+     */
     @JsonProperty("aspects")
     public List<ImageAspect> getAspects() {
         return aspects;
     }
 
+    /**
+     * @return Whether images can be made: the workspace brought its own image provider, or the server has an image model. Clients hide images otherwise.
+     */
     @JsonProperty("available")
     public boolean getAvailable() {
         return available;
     }
 
+    /**
+     * @return How many of the day's requests images of the server's model may take: the day's limit, but none while the workspace's plan is on trial. Under <code>requestCost</code>, the workspace makes no image with it (AssistantQuotaExceeded). It bounds nothing while <code>source</code> is <code>workspace</code>.
+     */
     @JsonProperty("dailyLimit")
     public int getDailyLimit() {
         return dailyLimit;
     }
 
+    /**
+     * @return The longest description an image is made from, in UTF-16 code units.
+     */
     @JsonProperty("maxPromptLength")
     public int getMaxPromptLength() {
         return maxPromptLength;
     }
 
-    @JsonProperty("requestCost")
-    public int getRequestCost() {
-        return requestCost;
-    }
-
+    /**
+     * @return On a server that bills, the month of the server's images. Null elsewhere, and while <code>source</code> is <code>workspace</code>.
+     */
     @JsonIgnore
     public Optional<AssistantMonth> getMonth() {
         if (month == null) {
@@ -97,6 +107,9 @@ public final class AssistantImagesStatus {
         return month;
     }
 
+    /**
+     * @return Why images are off when the server could make them, or null.
+     */
     @JsonIgnore
     public Optional<AssistantOffReason> getReason() {
         if (reason == null) {
@@ -105,6 +118,17 @@ public final class AssistantImagesStatus {
         return reason;
     }
 
+    /**
+     * @return How many of the day's requests an image costs: 0 when <code>source</code> is <code>workspace</code>.
+     */
+    @JsonProperty("requestCost")
+    public int getRequestCost() {
+        return requestCost;
+    }
+
+    /**
+     * @return Who makes the images, or null when nobody does (<code>available</code> false).
+     */
     @JsonIgnore
     public Optional<AssistantImageSource> getSource() {
         if (source == null) {
@@ -147,9 +171,9 @@ public final class AssistantImagesStatus {
                 && available == other.available
                 && dailyLimit == other.dailyLimit
                 && maxPromptLength == other.maxPromptLength
-                && requestCost == other.requestCost
                 && month.equals(other.month)
                 && reason.equals(other.reason)
+                && requestCost == other.requestCost
                 && source.equals(other.source);
     }
 
@@ -160,9 +184,9 @@ public final class AssistantImagesStatus {
                 this.available,
                 this.dailyLimit,
                 this.maxPromptLength,
-                this.requestCost,
                 this.month,
                 this.reason,
+                this.requestCost,
                 this.source);
     }
 
@@ -176,20 +200,32 @@ public final class AssistantImagesStatus {
     }
 
     public interface AvailableStage {
+        /**
+         * <p>Whether images can be made: the workspace brought its own image provider, or the server has an image model. Clients hide images otherwise.</p>
+         */
         DailyLimitStage available(boolean available);
 
         Builder from(AssistantImagesStatus other);
     }
 
     public interface DailyLimitStage {
+        /**
+         * <p>How many of the day's requests images of the server's model may take: the day's limit, but none while the workspace's plan is on trial. Under <code>requestCost</code>, the workspace makes no image with it (AssistantQuotaExceeded). It bounds nothing while <code>source</code> is <code>workspace</code>.</p>
+         */
         MaxPromptLengthStage dailyLimit(int dailyLimit);
     }
 
     public interface MaxPromptLengthStage {
+        /**
+         * <p>The longest description an image is made from, in UTF-16 code units.</p>
+         */
         RequestCostStage maxPromptLength(int maxPromptLength);
     }
 
     public interface RequestCostStage {
+        /**
+         * <p>How many of the day's requests an image costs: 0 when <code>source</code> is <code>workspace</code>.</p>
+         */
         _FinalStage requestCost(int requestCost);
     }
 
@@ -200,24 +236,36 @@ public final class AssistantImagesStatus {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The shapes an image can be made in.</p>
+         */
         _FinalStage aspects(List<ImageAspect> aspects);
 
         _FinalStage addAspects(ImageAspect aspects);
 
         _FinalStage addAllAspects(List<ImageAspect> aspects);
 
+        /**
+         * <p>On a server that bills, the month of the server's images. Null elsewhere, and while <code>source</code> is <code>workspace</code>.</p>
+         */
         _FinalStage month(Optional<AssistantMonth> month);
 
         _FinalStage month(AssistantMonth month);
 
         _FinalStage month(Nullable<AssistantMonth> month);
 
+        /**
+         * <p>Why images are off when the server could make them, or null.</p>
+         */
         _FinalStage reason(Optional<AssistantOffReason> reason);
 
         _FinalStage reason(AssistantOffReason reason);
 
         _FinalStage reason(Nullable<AssistantOffReason> reason);
 
+        /**
+         * <p>Who makes the images, or null when nobody does (<code>available</code> false).</p>
+         */
         _FinalStage source(Optional<AssistantImageSource> source);
 
         _FinalStage source(AssistantImageSource source);
@@ -254,13 +302,17 @@ public final class AssistantImagesStatus {
             available(other.getAvailable());
             dailyLimit(other.getDailyLimit());
             maxPromptLength(other.getMaxPromptLength());
-            requestCost(other.getRequestCost());
             month(other.getMonth());
             reason(other.getReason());
+            requestCost(other.getRequestCost());
             source(other.getSource());
             return this;
         }
 
+        /**
+         * <p>Whether images can be made: the workspace brought its own image provider, or the server has an image model. Clients hide images otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("available")
         public DailyLimitStage available(boolean available) {
@@ -268,6 +320,10 @@ public final class AssistantImagesStatus {
             return this;
         }
 
+        /**
+         * <p>How many of the day's requests images of the server's model may take: the day's limit, but none while the workspace's plan is on trial. Under <code>requestCost</code>, the workspace makes no image with it (AssistantQuotaExceeded). It bounds nothing while <code>source</code> is <code>workspace</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("dailyLimit")
         public MaxPromptLengthStage dailyLimit(int dailyLimit) {
@@ -275,6 +331,10 @@ public final class AssistantImagesStatus {
             return this;
         }
 
+        /**
+         * <p>The longest description an image is made from, in UTF-16 code units.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maxPromptLength")
         public RequestCostStage maxPromptLength(int maxPromptLength) {
@@ -282,6 +342,10 @@ public final class AssistantImagesStatus {
             return this;
         }
 
+        /**
+         * <p>How many of the day's requests an image costs: 0 when <code>source</code> is <code>workspace</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("requestCost")
         public _FinalStage requestCost(int requestCost) {
@@ -289,6 +353,10 @@ public final class AssistantImagesStatus {
             return this;
         }
 
+        /**
+         * <p>Who makes the images, or null when nobody does (<code>available</code> false).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage source(Nullable<AssistantImageSource> source) {
             if (source.isNull()) {
@@ -301,12 +369,19 @@ public final class AssistantImagesStatus {
             return this;
         }
 
+        /**
+         * <p>Who makes the images, or null when nobody does (<code>available</code> false).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage source(AssistantImageSource source) {
             this.source = Optional.ofNullable(source);
             return this;
         }
 
+        /**
+         * <p>Who makes the images, or null when nobody does (<code>available</code> false).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "source", nulls = Nulls.SKIP)
         public _FinalStage source(Optional<AssistantImageSource> source) {
@@ -314,6 +389,10 @@ public final class AssistantImagesStatus {
             return this;
         }
 
+        /**
+         * <p>Why images are off when the server could make them, or null.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reason(Nullable<AssistantOffReason> reason) {
             if (reason.isNull()) {
@@ -326,12 +405,19 @@ public final class AssistantImagesStatus {
             return this;
         }
 
+        /**
+         * <p>Why images are off when the server could make them, or null.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reason(AssistantOffReason reason) {
             this.reason = Optional.ofNullable(reason);
             return this;
         }
 
+        /**
+         * <p>Why images are off when the server could make them, or null.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "reason", nulls = Nulls.SKIP)
         public _FinalStage reason(Optional<AssistantOffReason> reason) {
@@ -339,6 +425,10 @@ public final class AssistantImagesStatus {
             return this;
         }
 
+        /**
+         * <p>On a server that bills, the month of the server's images. Null elsewhere, and while <code>source</code> is <code>workspace</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage month(Nullable<AssistantMonth> month) {
             if (month.isNull()) {
@@ -351,12 +441,19 @@ public final class AssistantImagesStatus {
             return this;
         }
 
+        /**
+         * <p>On a server that bills, the month of the server's images. Null elsewhere, and while <code>source</code> is <code>workspace</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage month(AssistantMonth month) {
             this.month = Optional.ofNullable(month);
             return this;
         }
 
+        /**
+         * <p>On a server that bills, the month of the server's images. Null elsewhere, and while <code>source</code> is <code>workspace</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "month", nulls = Nulls.SKIP)
         public _FinalStage month(Optional<AssistantMonth> month) {
@@ -364,6 +461,10 @@ public final class AssistantImagesStatus {
             return this;
         }
 
+        /**
+         * <p>The shapes an image can be made in.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllAspects(List<ImageAspect> aspects) {
             if (aspects != null) {
@@ -372,12 +473,19 @@ public final class AssistantImagesStatus {
             return this;
         }
 
+        /**
+         * <p>The shapes an image can be made in.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAspects(ImageAspect aspects) {
             this.aspects.add(aspects);
             return this;
         }
 
+        /**
+         * <p>The shapes an image can be made in.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "aspects", nulls = Nulls.SKIP)
         public _FinalStage aspects(List<ImageAspect> aspects) {
@@ -395,9 +503,9 @@ public final class AssistantImagesStatus {
                     available,
                     dailyLimit,
                     maxPromptLength,
-                    requestCost,
                     month,
                     reason,
+                    requestCost,
                     source,
                     additionalProperties);
         }
@@ -408,9 +516,9 @@ public final class AssistantImagesStatus {
                     || key.equalsIgnoreCase("available")
                     || key.equalsIgnoreCase("dailyLimit")
                     || key.equalsIgnoreCase("maxPromptLength")
-                    || key.equalsIgnoreCase("requestCost")
                     || key.equalsIgnoreCase("month")
                     || key.equalsIgnoreCase("reason")
+                    || key.equalsIgnoreCase("requestCost")
                     || key.equalsIgnoreCase("source")) {
                 return;
             }

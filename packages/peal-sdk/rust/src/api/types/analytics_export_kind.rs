@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What an export lists: `posts`, each post published in the range on each channel with its latest counts; `accounts`, each channel's account day by day.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AnalyticsExportKind {

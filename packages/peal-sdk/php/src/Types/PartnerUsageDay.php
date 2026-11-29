@@ -4,23 +4,28 @@ namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
+use DateTime;
+use Peal\Core\Types\Date;
 
+/**
+ * What a partner held at the end of a day (UTC).
+ */
 class PartnerUsageDay extends JsonSerializableType
 {
     /**
-     * @var int $channels
+     * @var int $channels How many channels were connected across the partner's workspaces and its home workspace.
      */
     #[JsonProperty('channels')]
     public int $channels;
 
     /**
-     * @var string $day
+     * @var DateTime $day The day, in UTC, as `2026-11-10`.
      */
-    #[JsonProperty('day')]
-    public string $day;
+    #[JsonProperty('day'), Date(Date::TYPE_DATE)]
+    public DateTime $day;
 
     /**
-     * @var int $workspaces
+     * @var int $workspaces How many workspaces the partner owned.
      */
     #[JsonProperty('workspaces')]
     public int $workspaces;
@@ -28,7 +33,7 @@ class PartnerUsageDay extends JsonSerializableType
     /**
      * @param array{
      *   channels: int,
-     *   day: string,
+     *   day: DateTime,
      *   workspaces: int,
      * } $values
      */

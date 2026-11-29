@@ -11,9 +11,20 @@ from .allowance_reason import AllowanceReason
 
 class PostWarningXNotBilled(UniversalBaseModel):
     channel_ids: typing_extensions.Annotated[
-        typing.List[str], FieldMetadata(alias="channelIds"), pydantic.Field(alias="channelIds")
+        typing.List[str],
+        FieldMetadata(alias="channelIds"),
+        pydantic.Field(
+            alias="channelIds", description="The ids of its channels on X that the billing account cannot pay for now."
+        ),
     ]
-    reason: AllowanceReason
+    """
+    The ids of its channels on X that the billing account cannot pay for now.
+    """
+
+    reason: AllowanceReason = pydantic.Field()
+    """
+    Why, as UsageAllowanceReached says it.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

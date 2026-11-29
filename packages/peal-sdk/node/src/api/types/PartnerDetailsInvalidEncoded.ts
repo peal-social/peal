@@ -2,15 +2,24 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A value cannot be kept; `field` names it. A name is empty, too long or holds control characters; a logo is not an HTTPS URL on the default port; an accent colour is not `#RRGGBB`, or has less than 3:1 contrast against white or against `#FAFAF9`; a return origin is not an origin (scheme, host and port: HTTPS, or HTTP on this machine alone), or there are more than a partner registers; a partner key was asked for a permission only people hold. Nothing was saved.
+ */
 export interface PartnerDetailsInvalidEncoded {
+    /** The kind of object, always `PartnerDetailsInvalid`. */
     _tag: PartnerDetailsInvalidEncoded.Tag;
+    /** The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract. */
     code?: string | undefined;
+    /** One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it. */
     message?: string | undefined;
+    /** The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help. */
     requestId?: string | undefined;
+    /** The field whose value cannot be kept. */
     field: Peal.PartnerDetailField;
 }
 
 export namespace PartnerDetailsInvalidEncoded {
+    /** The kind of object, always `PartnerDetailsInvalid`. */
     export const Tag = {
             PartnerDetailsInvalid: "PartnerDetailsInvalid"
         } as const;

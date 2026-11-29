@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A workspace's posts that need someone, counted.
     class OverviewPosts < Internal::Types::Model
       field :awaiting_approval, -> { Integer }, optional: false, nullable: false, api_name: "awaitingApproval"
 

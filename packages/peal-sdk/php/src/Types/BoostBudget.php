@@ -11,13 +11,13 @@ use Peal\Core\Json\JsonProperty;
 class BoostBudget extends JsonSerializableType
 {
     /**
-     * @var int $amount An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+     * @var int $amount The budget, in the ad account's currency's minor units: more than 0.
      */
     #[JsonProperty('amount')]
     public int $amount;
 
     /**
-     * @var value-of<BoostBudgetKind> $kind
+     * @var value-of<BoostBudgetKind> $kind `total` for the whole run, `daily` for each day of it.
      */
     #[JsonProperty('kind')]
     public string $kind;

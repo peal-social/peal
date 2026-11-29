@@ -63,14 +63,13 @@ public class ReachableAccountsTest : BaseMockServerTest
         const string mockResponse = """
             [
               {
-                "connected": true,
-                "currency": "currency",
-                "externalId": "externalId",
-                "name": "name",
-                "spendCap": 1000000,
+                "connected": false,
+                "currency": "EUR",
+                "externalId": "act_4815162342",
+                "name": "Harbour Coffee ads",
+                "spendCap": 500000,
                 "status": "active",
-                "timeZone": "timeZone",
-                "unsupported": "timeZoneUnknown"
+                "timeZone": "Europe/Paris"
               }
             ]
             """;

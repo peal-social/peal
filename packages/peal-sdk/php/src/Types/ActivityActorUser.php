@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class ActivityActorUser extends JsonSerializableType
 {
     /**
-     * @var ?string $userId
+     * @var ?string $userId The member's user id. Null once the member closed their account.
      */
     #[JsonProperty('userId')]
     public ?string $userId;

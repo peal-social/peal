@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The days a report covers, both included.
+ */
 export interface UsagePeriod {
+    /** The first day, in UTC. */
     from: Peal.CalendarDay;
+    /** The last day, in UTC. */
     to: Peal.CalendarDay;
 }

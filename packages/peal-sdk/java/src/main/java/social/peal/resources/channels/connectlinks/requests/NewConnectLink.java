@@ -59,36 +59,57 @@ public final class NewConnectLink {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of a channel to reconnect, as <code>channels.list</code> answers it, instead of connecting a new account: only a sign-in to the channel's own account goes through.
+     */
     @JsonProperty("channelId")
     public Optional<String> getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The way in, on the platforms that have several: for Instagram, Instagram Login or Facebook Login; for LinkedIn, the member's profile or the company pages they manage. Left out, the server's first. With several platforms, it applies to the one it belongs to.
+     */
     @JsonProperty("connection")
     public Optional<ChannelConnection> getConnection() {
         return connection;
     }
 
+    /**
+     * @return How long the link works, in hours, from 1 to 720. 168 when left out.
+     */
     @JsonProperty("expiresInHours")
     public Optional<Integer> getExpiresInHours() {
         return expiresInHours;
     }
 
+    /**
+     * @return The language the hosted page opens in. Left out, the visitor's own.
+     */
     @JsonProperty("locale")
     public Optional<ConnectLinkLocale> getLocale() {
         return locale;
     }
 
+    /**
+     * @return The platform the link connects. Give it or <code>platforms</code>, never both.
+     */
     @JsonProperty("platform")
     public Optional<Platform> getPlatform() {
         return platform;
     }
 
+    /**
+     * @return Several platforms the link connects, each once, in the order its page offers them. Give it or <code>platform</code>, never both; only one with <code>channelId</code>.
+     */
     @JsonProperty("platforms")
     public Optional<List<Platform>> getPlatforms() {
         return platforms;
     }
 
+    /**
+     * @return Where the hosted page sends people once done, 2048 characters at most. Its origin must be one the workspace's partner account registered.
+     */
     @JsonProperty("returnUrl")
     public Optional<String> getReturnUrl() {
         return returnUrl;
@@ -167,6 +188,9 @@ public final class NewConnectLink {
             return this;
         }
 
+        /**
+         * <p>The id of a channel to reconnect, as <code>channels.list</code> answers it, instead of connecting a new account: only a sign-in to the channel's own account goes through.</p>
+         */
         @JsonSetter(value = "channelId", nulls = Nulls.SKIP)
         public Builder channelId(Optional<String> channelId) {
             this.channelId = channelId;
@@ -178,6 +202,9 @@ public final class NewConnectLink {
             return this;
         }
 
+        /**
+         * <p>The way in, on the platforms that have several: for Instagram, Instagram Login or Facebook Login; for LinkedIn, the member's profile or the company pages they manage. Left out, the server's first. With several platforms, it applies to the one it belongs to.</p>
+         */
         @JsonSetter(value = "connection", nulls = Nulls.SKIP)
         public Builder connection(Optional<ChannelConnection> connection) {
             this.connection = connection;
@@ -189,6 +216,9 @@ public final class NewConnectLink {
             return this;
         }
 
+        /**
+         * <p>How long the link works, in hours, from 1 to 720. 168 when left out.</p>
+         */
         @JsonSetter(value = "expiresInHours", nulls = Nulls.SKIP)
         public Builder expiresInHours(Optional<Integer> expiresInHours) {
             this.expiresInHours = expiresInHours;
@@ -200,6 +230,9 @@ public final class NewConnectLink {
             return this;
         }
 
+        /**
+         * <p>The language the hosted page opens in. Left out, the visitor's own.</p>
+         */
         @JsonSetter(value = "locale", nulls = Nulls.SKIP)
         public Builder locale(Optional<ConnectLinkLocale> locale) {
             this.locale = locale;
@@ -211,6 +244,9 @@ public final class NewConnectLink {
             return this;
         }
 
+        /**
+         * <p>The platform the link connects. Give it or <code>platforms</code>, never both.</p>
+         */
         @JsonSetter(value = "platform", nulls = Nulls.SKIP)
         public Builder platform(Optional<Platform> platform) {
             this.platform = platform;
@@ -222,6 +258,9 @@ public final class NewConnectLink {
             return this;
         }
 
+        /**
+         * <p>Several platforms the link connects, each once, in the order its page offers them. Give it or <code>platform</code>, never both; only one with <code>channelId</code>.</p>
+         */
         @JsonSetter(value = "platforms", nulls = Nulls.SKIP)
         public Builder platforms(Optional<List<Platform>> platforms) {
             this.platforms = platforms;
@@ -233,6 +272,9 @@ public final class NewConnectLink {
             return this;
         }
 
+        /**
+         * <p>Where the hosted page sends people once done, 2048 characters at most. Its origin must be one the workspace's partner account registered.</p>
+         */
         @JsonSetter(value = "returnUrl", nulls = Nulls.SKIP)
         public Builder returnUrl(Optional<String> returnUrl) {
             this.returnUrl = returnUrl;

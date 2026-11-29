@@ -10,10 +10,31 @@ from ..core.serialization import FieldMetadata
 
 class PostWarningQueueChannelsDropped(UniversalBaseModel):
     channel_ids: typing_extensions.Annotated[
-        typing.List[str], FieldMetadata(alias="channelIds"), pydantic.Field(alias="channelIds")
+        typing.List[str],
+        FieldMetadata(alias="channelIds"),
+        pydantic.Field(
+            alias="channelIds", description="The ids of the channels left out, which are no longer connected."
+        ),
     ]
-    queue_id: typing_extensions.Annotated[str, FieldMetadata(alias="queueId"), pydantic.Field(alias="queueId")]
-    queue_name: typing_extensions.Annotated[str, FieldMetadata(alias="queueName"), pydantic.Field(alias="queueName")]
+    """
+    The ids of the channels left out, which are no longer connected.
+    """
+
+    queue_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="queueId"),
+        pydantic.Field(alias="queueId", description="The id of the queue they belong to."),
+    ]
+    """
+    The id of the queue they belong to.
+    """
+
+    queue_name: typing_extensions.Annotated[
+        str, FieldMetadata(alias="queueName"), pydantic.Field(alias="queueName", description="The queue's name.")
+    ]
+    """
+    The queue's name.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

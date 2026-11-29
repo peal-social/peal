@@ -10,13 +10,41 @@ from .text_provider_refused_encoded_reason import TextProviderRefusedEncodedReas
 
 
 class TextProviderRefusedEncoded(UniversalBaseModel):
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The workspace's own text provider refused its key, its account, its model or its address, answered with a redirect, which Peal never follows (the address is not the API's), or its key must be typed again (`reason`, and the provider's `status` when it answered). Nothing was spent of Peal's assistant requests. Fix the settings in the workspace's assistant settings (`PUT /api/v1/assistant/text-provider`, which needs assistant:configure), or remove them to write with the server's model again.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    reason: TextProviderRefusedEncodedReason
-    status: typing.Optional[int] = None
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    reason: TextProviderRefusedEncodedReason = pydantic.Field()
+    """
+    `settingsRefused`: the provider refused the key, the account, the model or the address. `redirected`: it answered with a redirect, which Peal never follows; the address lacks the API's host or version. `addressRefused`: the address is one Peal sends nothing to (not public, or a name that does not resolve). `keyUnreadable`: the stored key can no longer be read; type it again.
+    """
+
+    status: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    The HTTP status the provider answered: 401, 402, 403 or 404 for `settingsRefused`, a 3xx for `redirected`. Null for `addressRefused` and `keyUnreadable`.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -1,8 +1,11 @@
 pub use crate::prelude::*;
 
+/// What this server offers of ads, and on which networks.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct AdsStatus {
+    /// What the server offers of ads.
     pub mode: AdsMode,
+    /// The ad networks the server reaches.
     #[serde(default)]
     pub networks: Vec<AdNetwork>,
 }

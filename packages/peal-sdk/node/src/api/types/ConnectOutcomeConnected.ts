@@ -3,5 +3,6 @@
 import * as Peal from "../index.js";
 
 export interface ConnectOutcomeConnected {
+    /** The channel the account became, or the one it reconnected. */
     channel: Peal.Channel;
 }

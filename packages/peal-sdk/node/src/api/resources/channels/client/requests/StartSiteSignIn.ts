@@ -9,6 +9,8 @@ import * as Peal from "../../../../index.js";
  *     }
  */
 export interface StartSiteSignIn {
+    /** The website's platform: `wordpressCom`. */
     platform: Peal.OAuthSitePlatform;
+    /** The id of the channel to reconnect, as `channels.list` answers it. The sign-in must reach that channel's site again. Left out, the sign-in connects a new site. */
     channelId?: string;
 }

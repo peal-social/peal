@@ -1,13 +1,18 @@
 pub use crate::prelude::*;
 
+/// A page of a partner's customers, each with what needs attention.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PartnerHealth {
+    /// The partner account as a whole, on the first page only. Null on the others.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub account: Option<PartnerHealthAccount>,
+    /// What to pass as `before` for the next page. Null on the last page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
+    /// How many workspaces the partner owns.
     #[serde(default)]
     pub total: i64,
+    /// The page's workspaces, each with what needs attention.
     #[serde(default)]
     pub workspaces: Vec<CustomerHealth>,
 }

@@ -12,26 +12,78 @@ from .instagram_trial_reel import InstagramTrialReel
 
 class InstagramOptions(UniversalBaseModel):
     """
-    How a post goes out on an Instagram account. Scheduling needs none of them; `format` `story` makes it a story, sent without the post's text and taking none of the other options; `shareToFeed`, `coverMediaId`, `thumbOffsetMs`, `audioName` and `trialReel` are for a post of one video (a reel), and each of `collaborators` receives an invitation.
+    How a post goes out on an Instagram account: its caption is the post's text. Scheduling needs none of them; `format` `story` makes it a story, sent without the post's text and taking none of the other options; `shareToFeed`, `coverMediaId`, `thumbOffsetMs`, `audioName` and `trialReel` are for a post of one video (a reel), and each of `collaborators` receives an invitation.
     """
 
     audio_name: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="audioName"), pydantic.Field(alias="audioName")
+        typing.Optional[str],
+        FieldMetadata(alias="audioName"),
+        pydantic.Field(
+            alias="audioName",
+            description="For a reel: the name of its audio, on one line, 100 characters at most. Instagram lets it be renamed once.",
+        ),
     ] = None
-    collaborators: typing.Optional[typing.List[str]] = None
+    """
+    For a reel: the name of its audio, on one line, 100 characters at most. Instagram lets it be renamed once.
+    """
+
+    collaborators: typing.Optional[typing.List[str]] = pydantic.Field(default=None)
+    """
+    The usernames of other accounts invited to co-author the post, 3 at most. Each receives an invitation, so set it only for accounts the user named.
+    """
+
     cover_media_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="coverMediaId"), pydantic.Field(alias="coverMediaId")
+        typing.Optional[str],
+        FieldMetadata(alias="coverMediaId"),
+        pydantic.Field(
+            alias="coverMediaId",
+            description="For a reel: the id of a JPEG of the workspace's library, 8388608 bytes at most, as its cover. It wins over `thumbOffsetMs`.",
+        ),
     ] = None
-    format: typing.Optional[InstagramFormat] = None
+    """
+    For a reel: the id of a JPEG of the workspace's library, 8388608 bytes at most, as its cover. It wins over `thumbOffsetMs`.
+    """
+
+    format: typing.Optional[InstagramFormat] = pydantic.Field(default=None)
+    """
+    `story`: one image or video, shown for 24 hours, sent without the post's text. A feed post when left out or `feed`.
+    """
+
     share_to_feed: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="shareToFeed"), pydantic.Field(alias="shareToFeed")
+        typing.Optional[bool],
+        FieldMetadata(alias="shareToFeed"),
+        pydantic.Field(
+            alias="shareToFeed",
+            description="For a reel: shows it in the feed too, besides the Reels tab. Instagram decides when left out.",
+        ),
     ] = None
+    """
+    For a reel: shows it in the feed too, besides the Reels tab. Instagram decides when left out.
+    """
+
     thumb_offset_ms: typing_extensions.Annotated[
-        typing.Optional[int], FieldMetadata(alias="thumbOffsetMs"), pydantic.Field(alias="thumbOffsetMs")
+        typing.Optional[int],
+        FieldMetadata(alias="thumbOffsetMs"),
+        pydantic.Field(
+            alias="thumbOffsetMs",
+            description="For a reel: the frame used as its cover, in milliseconds from its start. The first frame when left out.",
+        ),
     ] = None
+    """
+    For a reel: the frame used as its cover, in milliseconds from its start. The first frame when left out.
+    """
+
     trial_reel: typing_extensions.Annotated[
-        typing.Optional[InstagramTrialReel], FieldMetadata(alias="trialReel"), pydantic.Field(alias="trialReel")
+        typing.Optional[InstagramTrialReel],
+        FieldMetadata(alias="trialReel"),
+        pydantic.Field(
+            alias="trialReel",
+            description="Makes the reel a trial reel, shared with non-followers first, and says how it graduates.",
+        ),
     ] = None
+    """
+    Makes the reel a trial reel, shared with non-followers first, and says how it graduates.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

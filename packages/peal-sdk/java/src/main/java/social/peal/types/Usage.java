@@ -46,26 +46,41 @@ public final class Usage {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The writing assistant's requests today (UTC).
+     */
     @JsonProperty("assistantRequests")
     public PeriodUsage getAssistantRequests() {
         return assistantRequests;
     }
 
+    /**
+     * @return The channels connected.
+     */
     @JsonProperty("channels")
     public int getChannels() {
         return channels;
     }
 
+    /**
+     * @return The bytes of media stored, uploads in progress included.
+     */
     @JsonProperty("mediaStorage")
     public long getMediaStorage() {
         return mediaStorage;
     }
 
+    /**
+     * @return The workspace's members.
+     */
     @JsonProperty("members")
     public int getMembers() {
         return members;
     }
 
+    /**
+     * @return The posts going out this month (UTC).
+     */
     @JsonProperty("scheduledPosts")
     public PeriodUsage getScheduledPosts() {
         return scheduledPosts;
@@ -106,24 +121,39 @@ public final class Usage {
     }
 
     public interface AssistantRequestsStage {
+        /**
+         * <p>The writing assistant's requests today (UTC).</p>
+         */
         ChannelsStage assistantRequests(@NotNull PeriodUsage assistantRequests);
 
         Builder from(Usage other);
     }
 
     public interface ChannelsStage {
+        /**
+         * <p>The channels connected.</p>
+         */
         MediaStorageStage channels(int channels);
     }
 
     public interface MediaStorageStage {
+        /**
+         * <p>The bytes of media stored, uploads in progress included.</p>
+         */
         MembersStage mediaStorage(long mediaStorage);
     }
 
     public interface MembersStage {
+        /**
+         * <p>The workspace's members.</p>
+         */
         ScheduledPostsStage members(int members);
     }
 
     public interface ScheduledPostsStage {
+        /**
+         * <p>The posts going out this month (UTC).</p>
+         */
         _FinalStage scheduledPosts(@NotNull PeriodUsage scheduledPosts);
     }
 
@@ -167,6 +197,10 @@ public final class Usage {
             return this;
         }
 
+        /**
+         * <p>The writing assistant's requests today (UTC).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("assistantRequests")
         public ChannelsStage assistantRequests(@NotNull PeriodUsage assistantRequests) {
@@ -174,6 +208,10 @@ public final class Usage {
             return this;
         }
 
+        /**
+         * <p>The channels connected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channels")
         public MediaStorageStage channels(int channels) {
@@ -181,6 +219,10 @@ public final class Usage {
             return this;
         }
 
+        /**
+         * <p>The bytes of media stored, uploads in progress included.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("mediaStorage")
         public MembersStage mediaStorage(long mediaStorage) {
@@ -188,6 +230,10 @@ public final class Usage {
             return this;
         }
 
+        /**
+         * <p>The workspace's members.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("members")
         public ScheduledPostsStage members(int members) {
@@ -195,6 +241,10 @@ public final class Usage {
             return this;
         }
 
+        /**
+         * <p>The posts going out this month (UTC).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("scheduledPosts")
         public _FinalStage scheduledPosts(@NotNull PeriodUsage scheduledPosts) {

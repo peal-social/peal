@@ -103,8 +103,13 @@ export class WebhooksClient {
      *
      * @example
      *     await client.webhooks.create({
-     *         eventTypes: ["post.scheduled"],
-     *         url: "url"
+     *         description: "Order desk",
+     *         eventTypes: ["post.published", "post.failed"],
+     *         headers: [{
+     *                 name: "X-Gateway-Token",
+     *                 value: "synthetic-gateway-token"
+     *             }],
+     *         url: "https://hooks.example.com/peal"
      *     })
      */
     public create(request: Peal.NewWebhookEndpoint, requestOptions?: WebhooksClient.RequestOptions): core.HttpResponsePromise<Peal.WebhookEndpointSecret> {
@@ -182,8 +187,8 @@ export class WebhooksClient {
             eventType: eventType != null ? eventType : undefined,
             status: status != null ? status : undefined,
             endpointId,
-            since,
-            until
+            since: since != null ? since : undefined,
+            until: until != null ? until : undefined
         };
         const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
         let _headers: core.Fetcher.Args["headers"] = mergeHeaders(_authRequest.headers, this._options?.headers, mergeOnlyDefinedHeaders({ "Peal-Version": requestOptions?.pealVersion ?? "2026-11-09", "Peal-Workspace": requestOptions?.workspace ?? this._options?.workspace }), requestOptions?.headers);
@@ -420,7 +425,9 @@ export class WebhooksClient {
      *
      * @example
      *     await client.webhooks.update({
-     *         endpointId: "endpointId"
+     *         endpointId: "endpointId",
+     *         channelIds: ["019a8f10-2c3d-7e4f-8a5b-6c7d8e9f0a1b"],
+     *         eventTypes: ["post.published", "post.failed", "post.unconfirmed"]
      *     })
      */
     public update(request: Peal.WebhookEndpointChange, requestOptions?: WebhooksClient.RequestOptions): core.HttpResponsePromise<Peal.WebhookEndpoint> {

@@ -10,15 +10,52 @@ from .alt_text_too_long_encoded_tag import AltTextTooLongEncodedTag
 
 
 class AltTextTooLongEncoded(UniversalBaseModel):
+    """
+    The media's description (its alt text) is longer than Peal keeps: `maxLength` says how long it may be. Nothing was saved.
+    """
+
     tag: typing_extensions.Annotated[
-        AltTextTooLongEncodedTag, FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
+        AltTextTooLongEncodedTag,
+        FieldMetadata(alias="_tag"),
+        pydantic.Field(alias="_tag", description="The kind of object, always `AltTextTooLong`."),
     ]
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The kind of object, always `AltTextTooLong`.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    max_length: typing_extensions.Annotated[int, FieldMetadata(alias="maxLength"), pydantic.Field(alias="maxLength")]
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    max_length: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="maxLength"),
+        pydantic.Field(
+            alias="maxLength",
+            description="The longest description Peal keeps, in UTF-16 code units, once spaces at either end are trimmed.",
+        ),
+    ]
+    """
+    The longest description Peal keeps, in UTF-16 code units, once spaces at either end are trimmed.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

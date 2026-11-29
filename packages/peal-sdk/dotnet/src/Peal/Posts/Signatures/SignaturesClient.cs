@@ -668,7 +668,15 @@ public partial class SignaturesClient : ISignaturesClient
     /// Adds a signature to the workspace: a name no other signature of the workspace has whatever its case, a text of 2000 characters at most, and the `scope` it is meant for (the whole `workspace`, a `platform`, or one `channel` of the workspace). With `isDefault`, new posts that ask for the default signatures take it in its scope, and the signature that was the default of that scope is one no longer. A signature is text of the post once added: it counts against each platform's limit when the post is scheduled. A workspace keeps 50 signatures at most. Needs post:update, and channel:read for a channel's.
     /// </summary>
     /// <example><code>
-    /// await client.Posts.Signatures.CreateAsync(new SignatureDetails { Name = "name", Text = "text" });
+    /// await client.Posts.Signatures.CreateAsync(
+    ///     new SignatureDetails
+    ///     {
+    ///         IsDefault = true,
+    ///         Name = "Shop footer",
+    ///         Scope = new SignatureScope(new SignatureScope.Workspace(new SignatureScopeWorkspace())),
+    ///         Text = "Harbour Coffee, 12 Quay Street. Open daily from 7am.",
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<Signature> CreateAsync(
         SignatureDetails request,
@@ -689,7 +697,13 @@ public partial class SignaturesClient : ISignaturesClient
     ///     new UpdateSignaturesRequest
     ///     {
     ///         SignatureId = "signatureId",
-    ///         Body = new SignatureDetails { Name = "name", Text = "text" },
+    ///         Body = new SignatureDetails
+    ///         {
+    ///             IsDefault = true,
+    ///             Name = "Shop footer",
+    ///             Scope = new SignatureScope(new SignatureScope.Workspace(new SignatureScopeWorkspace())),
+    ///             Text = "Harbour Coffee, 12 Quay Street. Open daily from 7am.",
+    ///         },
     ///     }
     /// );
     /// </code></example>

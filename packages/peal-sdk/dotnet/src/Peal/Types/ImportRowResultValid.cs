@@ -11,6 +11,9 @@ public record ImportRowResultValid : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The row's place under the file's first line, from 1. Blank lines are not counted.
+    /// </summary>
     [JsonPropertyName("row")]
     public required int Row { get; set; }
 

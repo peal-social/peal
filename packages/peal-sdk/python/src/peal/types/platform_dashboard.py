@@ -12,10 +12,26 @@ from .platform import Platform
 
 
 class PlatformDashboard(UniversalBaseModel):
-    followers: FollowerChange
+    """
+    A dashboard's numbers for the channels of one platform.
+    """
+
+    followers: FollowerChange = pydantic.Field()
+    """
+    Followers at the end of the range, and their change over it.
+    """
+
     previous_followers: typing_extensions.Annotated[
-        FollowerChange, FieldMetadata(alias="previousFollowers"), pydantic.Field(alias="previousFollowers")
+        FollowerChange,
+        FieldMetadata(alias="previousFollowers"),
+        pydantic.Field(
+            alias="previousFollowers", description="Followers at the end of the range before, and their change over it."
+        ),
     ]
+    """
+    Followers at the end of the range before, and their change over it.
+    """
+
     previous_kept: typing_extensions.Annotated[
         bool,
         FieldMetadata(alias="previousKept"),
@@ -29,10 +45,26 @@ class PlatformDashboard(UniversalBaseModel):
     """
 
     previous_totals: typing_extensions.Annotated[
-        DashboardTotals, FieldMetadata(alias="previousTotals"), pydantic.Field(alias="previousTotals")
+        DashboardTotals,
+        FieldMetadata(alias="previousTotals"),
+        pydantic.Field(
+            alias="previousTotals",
+            description="The totals of the posts published over the range before, of the same length.",
+        ),
     ]
-    totals: DashboardTotals
-    platform: Platform
+    """
+    The totals of the posts published over the range before, of the same length.
+    """
+
+    totals: DashboardTotals = pydantic.Field()
+    """
+    The totals of the posts published over the range.
+    """
+
+    platform: Platform = pydantic.Field()
+    """
+    The platform.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

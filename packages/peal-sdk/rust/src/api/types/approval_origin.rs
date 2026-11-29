@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// How whoever asked for an approval reached Peal. `member`: in the web app. `apiKey`: with an API key. `application`: through an OAuth client acting for a member.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ApprovalOrigin {

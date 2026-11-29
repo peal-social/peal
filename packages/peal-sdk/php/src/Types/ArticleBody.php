@@ -12,13 +12,13 @@ use Peal\Core\Types\ArrayType;
 class ArticleBody extends JsonSerializableType
 {
     /**
-     * @var array<mixed> $content
+     * @var array<mixed> $content The document's blocks, each with a `type`: `paragraph` and `heading` (`attrs.level` 2, 3 or 4) of inline `text` (with `marks`: `bold`, `italic`, `strike`, `code`, and `link` with `attrs.href` on http, https or mailto) and `hardBreak`; `bulletList` and `orderedList` (`attrs.start`) of `listItem`s; `blockquote`; `horizontalRule`; `codeBlock` of plain text; `image` with `attrs.mediaId`, a file of the workspace's library, and `attrs.alt`. Anything else is refused (ArticleRejected `bodyInvalid`).
      */
     #[JsonProperty('content'), ArrayType(['mixed'])]
     public array $content;
 
     /**
-     * @var value-of<ArticleBodyType> $type
+     * @var value-of<ArticleBodyType> $type Always `doc`.
      */
     #[JsonProperty('type')]
     public string $type;

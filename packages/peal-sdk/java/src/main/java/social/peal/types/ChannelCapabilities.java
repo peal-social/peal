@@ -38,16 +38,25 @@ public final class ChannelCapabilities {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What the channel's own account narrows, read from the platform now, or why it could not be read.
+     */
     @JsonProperty("account")
     public AccountStanding getAccount() {
         return account;
     }
 
+    /**
+     * @return The rules of the channel's platform.
+     */
     @JsonProperty("capabilities")
     public PlatformCapabilities getCapabilities() {
         return capabilities;
     }
 
+    /**
+     * @return The channel's id, as <code>channels.list</code> answers it.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
@@ -85,16 +94,25 @@ public final class ChannelCapabilities {
     }
 
     public interface AccountStage {
+        /**
+         * <p>What the channel's own account narrows, read from the platform now, or why it could not be read.</p>
+         */
         CapabilitiesStage account(@NotNull AccountStanding account);
 
         Builder from(ChannelCapabilities other);
     }
 
     public interface CapabilitiesStage {
+        /**
+         * <p>The rules of the channel's platform.</p>
+         */
         ChannelIdStage capabilities(@NotNull PlatformCapabilities capabilities);
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         */
         _FinalStage channelId(@NotNull String channelId);
     }
 
@@ -126,6 +144,10 @@ public final class ChannelCapabilities {
             return this;
         }
 
+        /**
+         * <p>What the channel's own account narrows, read from the platform now, or why it could not be read.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("account")
         public CapabilitiesStage account(@NotNull AccountStanding account) {
@@ -133,6 +155,10 @@ public final class ChannelCapabilities {
             return this;
         }
 
+        /**
+         * <p>The rules of the channel's platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("capabilities")
         public ChannelIdStage capabilities(@NotNull PlatformCapabilities capabilities) {
@@ -140,6 +166,10 @@ public final class ChannelCapabilities {
             return this;
         }
 
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public _FinalStage channelId(@NotNull String channelId) {

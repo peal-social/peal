@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using Peal;
 using Peal.Channels;
 using Peal.Test.Unit.MockServer;
 using Peal.Test.Utils;
@@ -28,10 +29,10 @@ public class CreateTest : BaseMockServerTest
                   "x",
                   "x"
                 ],
-                "completedAt": "completedAt",
-                "createdAt": "createdAt",
-                "expiresAt": "expiresAt",
-                "failedAt": "failedAt",
+                "completedAt": "2024-01-15T09:30:00.000Z",
+                "createdAt": "2024-01-15T09:30:00.000Z",
+                "expiresAt": "2024-01-15T09:30:00.000Z",
+                "failedAt": "2024-01-15T09:30:00.000Z",
                 "failure": "platformNotSupported",
                 "id": "id",
                 "platform": "x",
@@ -81,33 +82,38 @@ public class CreateTest : BaseMockServerTest
     public async Task MockServerTest_2()
     {
         const string requestJson = """
-            {}
+            {
+              "expiresInHours": 72,
+              "locale": "en",
+              "platforms": [
+                "instagram",
+                "facebook"
+              ],
+              "returnUrl": "https://app.example.com/settings/social"
+            }
             """;
 
         const string mockResponse = """
             {
               "link": {
-                "channelId": "channelId",
                 "channelIds": [
                   "channelIds"
                 ],
                 "connectedPlatforms": [
                   "x"
                 ],
-                "completedAt": "completedAt",
-                "createdAt": "createdAt",
-                "expiresAt": "expiresAt",
-                "failedAt": "failedAt",
-                "failure": "platformNotSupported",
-                "id": "id",
-                "platform": "x",
+                "createdAt": "2026-11-20T10:00:00.000Z",
+                "expiresAt": "2026-11-27T10:00:00.000Z",
+                "id": "019a4c1e-8c3e-7f42-8d5a-6e9b3c7f2a21",
+                "platform": "instagram",
                 "platforms": [
-                  "x"
+                  "instagram",
+                  "facebook"
                 ],
-                "returnUrl": "returnUrl",
+                "returnUrl": "https://app.example.com/settings/social",
                 "status": "pending"
               },
-              "url": "url"
+              "url": "https://app.example.com/connect/cl_synthetic_5e7b"
             }
             """;
 
@@ -127,7 +133,15 @@ public class CreateTest : BaseMockServerTest
                     .WithBody(mockResponse)
             );
 
-        var response = await Client.Channels.ConnectLinks.CreateAsync(new NewConnectLink());
+        var response = await Client.Channels.ConnectLinks.CreateAsync(
+            new NewConnectLink
+            {
+                ExpiresInHours = 72,
+                Locale = ConnectLinkLocale.En,
+                Platforms = new List<Platform>() { Platform.Instagram, Platform.Facebook },
+                ReturnUrl = "https://app.example.com/settings/social",
+            }
+        );
         JsonAssert.AreEqual(response, mockResponse);
     }
 }

@@ -1,10 +1,14 @@
 pub use crate::prelude::*;
 
+/// Something a workspace holds more of than its plan allows: `used` of `limit`, where the plan allows `allowed`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct Excess {
+    /// How much of it the plan allows.
     #[serde(default)]
     pub allowed: i64,
+    /// The limit.
     pub limit: HeldLimit,
+    /// How much of it the workspace holds.
     #[serde(default)]
     pub used: i64,
 }

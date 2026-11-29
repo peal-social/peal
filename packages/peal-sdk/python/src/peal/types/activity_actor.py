@@ -11,6 +11,10 @@ from ..core.serialization import FieldMetadata
 
 
 class ActivityActor_User(UniversalBaseModel):
+    """
+    Who asked: a member (`user`), or a key (`apiKey`). A connect link stands for whoever held the link's address, who is never named.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["user"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "user"
@@ -29,6 +33,10 @@ class ActivityActor_User(UniversalBaseModel):
 
 
 class ActivityActor_ApiKey(UniversalBaseModel):
+    """
+    Who asked: a member (`user`), or a key (`apiKey`). A connect link stands for whoever held the link's address, who is never named.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["apiKey"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "apiKey"

@@ -65,11 +65,19 @@ func (c *Client) List(
 // Example:
 //
 //	request := &automations.NewRecyclingRule{
+//	    Count: peal.Int(
+//	        6,
+//	    ),
 //	    Every: &peal.RecyclingInterval{
-//	        Count: 1,
-//	        Unit: peal.RecyclingUnitDays,
+//	        Count: 2,
+//	        Unit: peal.RecyclingUnitWeeks,
 //	    },
-//	    PostID: "postId",
+//	    PostID: "019a6c55-0f1a-7d2b-e4f5-0a6b2c7d9e74",
+//	    Variants: []*peal.RecyclingVariant{
+//	        &peal.RecyclingVariant{
+//	            Text: "Open all summer, as before.",
+//	        },
+//	    },
 //	}
 //	_, err := client.Automations.Recycling.Create(
 //	    context.TODO(),
@@ -151,6 +159,11 @@ func (c *Client) Delete(
 //
 //	request := &automations.RecyclingRuleChange{
 //	    RuleID: "ruleId",
+//	    Until: peal.Time(
+//	        peal.MustParseDate(
+//	            "2027-03-31",
+//	        ),
+//	    ),
 //	}
 //	_, err := client.Automations.Recycling.Update(
 //	    context.TODO(),
@@ -178,6 +191,11 @@ func (c *Client) Update(
 //
 //	request := &automations.RecyclingResume{
 //	    RuleID: "ruleId",
+//	    Variants: []*peal.RecyclingVariant{
+//	        &peal.RecyclingVariant{
+//	            Text: "Back for the spring, at the same address.",
+//	        },
+//	    },
 //	}
 //	_, err := client.Automations.Recycling.Resume(
 //	    context.TODO(),

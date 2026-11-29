@@ -129,9 +129,12 @@ class CommentRulesClient
      * $client->automations->commentRules->create(
      *     new NewCommentRule([
      *         'keywords' => [
-     *             'keywords',
+     *             'menu',
+     *             'price',
      *         ],
-     *         'reply' => 'reply',
+     *         'postId' => '019a4c21-5e8f-7b13-9a2c-6d1e3f8b4c07',
+     *         'privateReply' => 'Here is our full menu: https://example.com/menu',
+     *         'reply' => 'Thanks! We sent you the menu in a private message.',
      *     ]),
      * );
      * ```
@@ -245,7 +248,7 @@ class CommentRulesClient
      * );
      * ```
      *
-     * @param string $ruleId
+     * @param string $ruleId The id of the comment rule.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -300,7 +303,7 @@ class CommentRulesClient
      * );
      * ```
      *
-     * @param string $ruleId
+     * @param string $ruleId The id of the comment rule.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -345,11 +348,13 @@ class CommentRulesClient
      * ```php
      * $client->automations->commentRules->update(
      *     'ruleId',
-     *     new CommentRuleChange([]),
+     *     new CommentRuleChange([
+     *         'paused' => true,
+     *     ]),
      * );
      * ```
      *
-     * @param string $ruleId
+     * @param string $ruleId The id of the comment rule.
      * @param CommentRuleChange $request
      * @param ?array{
      *   baseUrl?: string,

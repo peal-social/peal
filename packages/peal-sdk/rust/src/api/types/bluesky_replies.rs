@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Who may reply to a Bluesky thread: `everyone`, `nobody`, or those its `reply…` options name (`limited`).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum BlueskyReplies {

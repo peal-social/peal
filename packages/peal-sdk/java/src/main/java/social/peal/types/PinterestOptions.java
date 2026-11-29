@@ -51,31 +51,49 @@ public final class PinterestOptions {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the board the Pin is saved to, as the <code>pinterestBoards</code> lookup answers it: digits. Needed to schedule.
+     */
     @JsonProperty("boardId")
     public Optional<String> getBoardId() {
         return boardId;
     }
 
+    /**
+     * @return The id of a section of that board, as the <code>pinterestBoardSections</code> lookup answers it.
+     */
     @JsonProperty("boardSectionId")
     public Optional<String> getBoardSectionId() {
         return boardSectionId;
     }
 
+    /**
+     * @return The second of a video its cover is taken at. 0, the first frame, when left out; the last frame when the video is shorter.
+     */
     @JsonProperty("coverSecond")
     public Optional<Integer> getCoverSecond() {
         return coverSecond;
     }
 
+    /**
+     * @return The colour Pinterest shows while the image loads, as &quot;#6E7874&quot;.
+     */
     @JsonProperty("dominantColor")
     public Optional<String> getDominantColor() {
         return dominantColor;
     }
 
+    /**
+     * @return Where people land when they click the Pin: an http or https address of 2048 characters at most.
+     */
     @JsonProperty("link")
     public Optional<String> getLink() {
         return link;
     }
 
+    /**
+     * @return The Pin's title, 100 characters at most.
+     */
     @JsonProperty("title")
     public Optional<String> getTitle() {
         return title;
@@ -144,6 +162,9 @@ public final class PinterestOptions {
             return this;
         }
 
+        /**
+         * <p>The id of the board the Pin is saved to, as the <code>pinterestBoards</code> lookup answers it: digits. Needed to schedule.</p>
+         */
         @JsonSetter(value = "boardId", nulls = Nulls.SKIP)
         public Builder boardId(Optional<String> boardId) {
             this.boardId = boardId;
@@ -155,6 +176,9 @@ public final class PinterestOptions {
             return this;
         }
 
+        /**
+         * <p>The id of a section of that board, as the <code>pinterestBoardSections</code> lookup answers it.</p>
+         */
         @JsonSetter(value = "boardSectionId", nulls = Nulls.SKIP)
         public Builder boardSectionId(Optional<String> boardSectionId) {
             this.boardSectionId = boardSectionId;
@@ -166,6 +190,9 @@ public final class PinterestOptions {
             return this;
         }
 
+        /**
+         * <p>The second of a video its cover is taken at. 0, the first frame, when left out; the last frame when the video is shorter.</p>
+         */
         @JsonSetter(value = "coverSecond", nulls = Nulls.SKIP)
         public Builder coverSecond(Optional<Integer> coverSecond) {
             this.coverSecond = coverSecond;
@@ -177,6 +204,9 @@ public final class PinterestOptions {
             return this;
         }
 
+        /**
+         * <p>The colour Pinterest shows while the image loads, as &quot;#6E7874&quot;.</p>
+         */
         @JsonSetter(value = "dominantColor", nulls = Nulls.SKIP)
         public Builder dominantColor(Optional<String> dominantColor) {
             this.dominantColor = dominantColor;
@@ -188,6 +218,9 @@ public final class PinterestOptions {
             return this;
         }
 
+        /**
+         * <p>Where people land when they click the Pin: an http or https address of 2048 characters at most.</p>
+         */
         @JsonSetter(value = "link", nulls = Nulls.SKIP)
         public Builder link(Optional<String> link) {
             this.link = link;
@@ -199,6 +232,9 @@ public final class PinterestOptions {
             return this;
         }
 
+        /**
+         * <p>The Pin's title, 100 characters at most.</p>
+         */
         @JsonSetter(value = "title", nulls = Nulls.SKIP)
         public Builder title(Optional<String> title) {
             this.title = title;

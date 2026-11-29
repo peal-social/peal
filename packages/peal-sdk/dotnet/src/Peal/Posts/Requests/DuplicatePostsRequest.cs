@@ -6,6 +6,9 @@ namespace Peal;
 [Serializable]
 public record DuplicatePostsRequest
 {
+    /// <summary>
+    /// The post's id, as `posts.list` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string PostId { get; set; }
 

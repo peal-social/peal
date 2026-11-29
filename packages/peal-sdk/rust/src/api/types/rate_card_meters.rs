@@ -1,19 +1,25 @@
 pub use crate::prelude::*;
 
+/// Each meter's allowances and ceiling.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct RateCardMeters {
+    /// The terms of the writing assistant's images.
     #[serde(rename = "assistantImages")]
     #[serde(default)]
     pub assistant_images: MeterTerms,
+    /// The terms of the writing assistant's requests.
     #[serde(rename = "assistantRequests")]
     #[serde(default)]
     pub assistant_requests: MeterTerms,
+    /// The terms of managed ads.
     #[serde(rename = "managedAds")]
     #[serde(default)]
     pub managed_ads: MeterTerms,
+    /// The terms of inbox messages sent.
     #[serde(rename = "outboundMessages")]
     #[serde(default)]
     pub outbound_messages: MeterTerms,
+    /// The terms of X's API calls.
     #[serde(rename = "xApi")]
     #[serde(default)]
     pub x_api: MeterTerms,

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a boost as asked cannot be made. `currencyMismatch`: the budget's currency is not the ad account's. `budgetEmpty`: the budget is zero. `endsBeforeStart`: the run ends before it starts, or has ended. `runTooShort`: the run is shorter than a day, or, with a daily budget, not longer than one. `runTooLong`: the run is longer than 90 days. `startsTooFarAhead`: the run starts more than 30 days ahead. `ageRange`: the youngest age is above the oldest. `specialCategory`: the ad is of a special category (housing, employment, financial products and services, social issues, elections or politics), which Peal does not boost. `beneficiaryRequired`: the audience is in the European Union, and the boost does not say who benefits from the ad and who pays for it.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum BoostViolation {

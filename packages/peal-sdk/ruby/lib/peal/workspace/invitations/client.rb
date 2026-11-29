@@ -68,8 +68,8 @@ module Peal
         #
         # @example
         #   client.workspace.invitations.create(
-        #     email: "email",
-        #     role: "owner"
+        #     email: "sam@example.com",
+        #     role: "editor"
         #   )
         #
         # @return [Peal::Types::Invitation]

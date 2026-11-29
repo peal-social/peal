@@ -1,21 +1,29 @@
 pub use crate::prelude::*;
 
+/// The workspace's posts published over a range of days, in a time zone: their latest counts, in all and by channel, what they gained each day, and the five people did the most with.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AnalyticsSummary {
+    /// The latest counts of the range's posts, by channel.
     #[serde(default)]
     pub channels: Vec<ChannelMetrics>,
+    /// Every day of the range, in order.
     #[serde(default)]
     pub days: Vec<EngagementDay>,
+    /// The range's first day.
     #[serde(default)]
     pub from: CalendarDay,
+    /// The IANA time zone the days run in, such as Europe/Paris.
     #[serde(rename = "timeZone")]
     #[serde(default)]
     pub time_zone: String,
+    /// The range's last day, included.
     #[serde(default)]
     pub to: CalendarDay,
+    /// The five posts of the range with the most engagement.
     #[serde(rename = "topPosts")]
     #[serde(default)]
     pub top_posts: Vec<TopPost>,
+    /// The latest counts of all the range's posts, added up.
     #[serde(default)]
     pub totals: MetricTotals,
 }

@@ -38,7 +38,7 @@ func (b *BadGatewayError) GetBody() any {
 	return b.Body
 }
 
-// The range ends before it starts, or spans more than the list takes: 62 days for the posts scheduled in a range. | The request names no workspace, and its credential belongs to none: send the workspace's id in the `Peal-Workspace` header. Nothing was done.
+// The range ends before it starts, or spans more than the list takes: 62 days for the posts scheduled in a range. | The request names no workspace, and its credential belongs to none: send the workspace's id in the `Peal-Workspace` header, as a session, the command line's sign-in and a partner key do. An API key or an application bound to a workspace need not. Nothing was done.
 type BadRequestError struct {
 	*core.APIError
 	Body any
@@ -162,7 +162,7 @@ func (i *InternalServerError) GetBody() *DeletionIncompleteEncoded {
 	return i.Body
 }
 
-// No workspace with this id is open to the caller.
+// No workspace with this id is open to the caller. Whether it exists for someone else is not told.
 type NotFoundError struct {
 	*core.APIError
 	Body any

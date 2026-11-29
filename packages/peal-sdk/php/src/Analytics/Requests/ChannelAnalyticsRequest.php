@@ -3,35 +3,36 @@
 namespace Peal\Analytics\Requests;
 
 use Peal\Core\Json\JsonSerializableType;
+use DateTime;
 
 class ChannelAnalyticsRequest extends JsonSerializableType
 {
     /**
-     * @var ?string $days
+     * @var ?string $days The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
      */
     public ?string $days;
 
     /**
-     * @var ?string $from
+     * @var ?DateTime $from The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
      */
-    public ?string $from;
+    public ?DateTime $from;
 
     /**
-     * @var string $timeZone
+     * @var string $timeZone The IANA time zone the days run in, such as Europe/Paris.
      */
     public string $timeZone;
 
     /**
-     * @var ?string $to
+     * @var ?DateTime $to The range's last day, YYYY-MM-DD, included.
      */
-    public ?string $to;
+    public ?DateTime $to;
 
     /**
      * @param array{
      *   timeZone: string,
      *   days?: ?string,
-     *   from?: ?string,
-     *   to?: ?string,
+     *   from?: ?DateTime,
+     *   to?: ?DateTime,
      * } $values
      */
     public function __construct(

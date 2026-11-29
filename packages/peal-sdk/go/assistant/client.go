@@ -65,7 +65,7 @@ func (c *Client) Status(
 //	            Tone: peal.AssistantToneProfessional,
 //	        },
 //	    },
-//	    Text: "text",
+//	    Text: "Our winter menu is available from Monday in every shop.",
 //	}
 //	_, err := client.Assistant.Suggest(
 //	    context.TODO(),
@@ -113,7 +113,14 @@ func (c *Client) ImageProvider(
 // Example:
 //
 //	request := &peal.ImageProviderChange{
-//	    Model: "model",
+//	    APIKey: peal.String(
+//	        "sk-synthetic-image-key",
+//	    ),
+//	    BaseURL: peal.String(
+//	        "https://images.example.com/v1",
+//	    ),
+//	    Model: "example-image-model",
+//	    Provider: peal.AiImageProviderOpenaiCompatible.Ptr(),
 //	}
 //	_, err := client.Assistant.SetImageProvider(
 //	    context.TODO(),
@@ -182,7 +189,15 @@ func (c *Client) TextProvider(
 // Example:
 //
 //	request := &peal.TextProviderChange{
-//	    Model: "model",
+//	    APIKey: peal.String(
+//	        "sk-synthetic-text-key",
+//	    ),
+//	    BaseURL: peal.String(
+//	        "https://text.example.com/v1",
+//	    ),
+//	    Kind: peal.TextProviderKindOpenaiCompatible.Ptr(),
+//	    Model: "example-text-model",
+//	    Provider: peal.AiProviderOpenaiCompatible.Ptr(),
 //	}
 //	_, err := client.Assistant.SetTextProvider(
 //	    context.TODO(),
@@ -273,6 +288,12 @@ func (c *Client) Providers(
 //
 //	request := &peal.AiProviderConnectionChange{
 //	    Provider: peal.AiProviderAnthropic,
+//	    APIKey: peal.String(
+//	        "sk-synthetic-provider-key",
+//	    ),
+//	    BaseURL: peal.String(
+//	        "https://ai.example.com/v1",
+//	    ),
 //	}
 //	_, err := client.Assistant.ConnectProvider(
 //	    context.TODO(),
@@ -327,6 +348,9 @@ func (c *Client) DisconnectProvider(
 //
 //	request := &peal.AiProviderTest{
 //	    Provider: peal.AiProviderAnthropic,
+//	    Model: peal.String(
+//	        "example-text-model",
+//	    ),
 //	}
 //	err := client.Assistant.TestProvider(
 //	    context.TODO(),
@@ -375,7 +399,10 @@ func (c *Client) Models(
 //
 //	request := &peal.AiCapabilityModelChange{
 //	    Capability: peal.AiCapabilityText,
-//	    Provider: peal.AiProviderAnthropic,
+//	    Model: peal.String(
+//	        "example-text-model",
+//	    ),
+//	    Provider: peal.AiProviderOpenaiCompatible,
 //	}
 //	_, err := client.Assistant.SetModel(
 //	    context.TODO(),

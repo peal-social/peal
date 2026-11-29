@@ -11,13 +11,25 @@ from .facebook_format import FacebookFormat
 
 class FacebookOptions(UniversalBaseModel):
     """
-    How a post goes out on a Facebook Page. Scheduling needs none of them; `format` makes it a `story`, sent without the post's text, or a `reel`; `videoTitle` is for a post of a video or a reel.
+    How a post goes out on a Facebook Page: its text is the post's text, except on a story, which is sent without it. Scheduling needs none of them; `format` makes it a `story` or a `reel`; `videoTitle` is for a post of a video or a reel.
     """
 
-    format: typing.Optional[FacebookFormat] = None
+    format: typing.Optional[FacebookFormat] = pydantic.Field(default=None)
+    """
+    `story`: one image or video, shown for 24 hours, sent without the post's text. `reel`: one vertical video. A feed post when left out or `feed`.
+    """
+
     video_title: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="videoTitle"), pydantic.Field(alias="videoTitle")
+        typing.Optional[str],
+        FieldMetadata(alias="videoTitle"),
+        pydantic.Field(
+            alias="videoTitle",
+            description="A video's title, on one line, 255 characters at most: for a post of a video or a reel only.",
+        ),
     ] = None
+    """
+    A video's title, on one line, 255 characters at most: for a post of a video or a reel only.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

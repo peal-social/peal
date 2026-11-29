@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace has no channel with this id.
     class ChannelNotFoundEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

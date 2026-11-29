@@ -12,6 +12,10 @@ from .media_content_type import MediaContentType
 
 
 class AccountRestriction_OptionValues(UniversalBaseModel):
+    """
+    What a channel's own account narrows in its platform's rules. `optionValues`: an option takes only some of its values. `optionFixed`: a yes-or-no option must have one value. `videoDuration`: the longest video. `mediaTypesRefused`: file types refused on the channel. `optionNeedsReconnect`: an option refused until the channel is connected again, to grant what it needs. `partsNeedReconnect`: a first comment refused until then.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["optionValues"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "optionValues"
@@ -29,6 +33,10 @@ class AccountRestriction_OptionValues(UniversalBaseModel):
 
 
 class AccountRestriction_OptionFixed(UniversalBaseModel):
+    """
+    What a channel's own account narrows in its platform's rules. `optionValues`: an option takes only some of its values. `optionFixed`: a yes-or-no option must have one value. `videoDuration`: the longest video. `mediaTypesRefused`: file types refused on the channel. `optionNeedsReconnect`: an option refused until the channel is connected again, to grant what it needs. `partsNeedReconnect`: a first comment refused until then.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["optionFixed"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "optionFixed"
@@ -46,6 +54,10 @@ class AccountRestriction_OptionFixed(UniversalBaseModel):
 
 
 class AccountRestriction_VideoDuration(UniversalBaseModel):
+    """
+    What a channel's own account narrows in its platform's rules. `optionValues`: an option takes only some of its values. `optionFixed`: a yes-or-no option must have one value. `videoDuration`: the longest video. `mediaTypesRefused`: file types refused on the channel. `optionNeedsReconnect`: an option refused until the channel is connected again, to grant what it needs. `partsNeedReconnect`: a first comment refused until then.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["videoDuration"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "videoDuration"
@@ -62,6 +74,10 @@ class AccountRestriction_VideoDuration(UniversalBaseModel):
 
 
 class AccountRestriction_MediaTypesRefused(UniversalBaseModel):
+    """
+    What a channel's own account narrows in its platform's rules. `optionValues`: an option takes only some of its values. `optionFixed`: a yes-or-no option must have one value. `videoDuration`: the longest video. `mediaTypesRefused`: file types refused on the channel. `optionNeedsReconnect`: an option refused until the channel is connected again, to grant what it needs. `partsNeedReconnect`: a first comment refused until then.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["mediaTypesRefused"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "mediaTypesRefused"
@@ -80,6 +96,10 @@ class AccountRestriction_MediaTypesRefused(UniversalBaseModel):
 
 
 class AccountRestriction_OptionNeedsReconnect(UniversalBaseModel):
+    """
+    What a channel's own account narrows in its platform's rules. `optionValues`: an option takes only some of its values. `optionFixed`: a yes-or-no option must have one value. `videoDuration`: the longest video. `mediaTypesRefused`: file types refused on the channel. `optionNeedsReconnect`: an option refused until the channel is connected again, to grant what it needs. `partsNeedReconnect`: a first comment refused until then.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["optionNeedsReconnect"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "optionNeedsReconnect"
@@ -96,6 +116,10 @@ class AccountRestriction_OptionNeedsReconnect(UniversalBaseModel):
 
 
 class AccountRestriction_PartsNeedReconnect(UniversalBaseModel):
+    """
+    What a channel's own account narrows in its platform's rules. `optionValues`: an option takes only some of its values. `optionFixed`: a yes-or-no option must have one value. `videoDuration`: the longest video. `mediaTypesRefused`: file types refused on the channel. `optionNeedsReconnect`: an option refused until the channel is connected again, to grant what it needs. `partsNeedReconnect`: a first comment refused until then.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["partsNeedReconnect"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "partsNeedReconnect"

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why an item was skipped or held back. `existing`: the feed held it when it was added, moved or resumed. `tooMany`: more items came than a run (3) or a UTC day (12) makes. `empty`: the template wrote nothing. The rest are what the queue refused: `contentRejected` (the platforms refuse the text), `planLimit` (no room left in the plan), `queueFull` (no free slot), `noChannels` (no channel left), `duplicate` (the same post is already going out) and `queueGone` (the queue was deleted).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FeedItemReason {

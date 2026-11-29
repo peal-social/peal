@@ -111,11 +111,38 @@ export class ArticlesClient {
      * @example
      *     await client.articles.create({
      *         body: {
-     *             content: [],
+     *             content: [{
+     *                     "content": [
+     *                         {
+     *                             "text": "Our winter menu",
+     *                             "type": "text"
+     *                         }
+     *                     ],
+     *                     "type": "heading",
+     *                     "attrs": {
+     *                         "level": 2
+     *                     }
+     *                 }, {
+     *                     "content": [
+     *                         {
+     *                             "text": "Three new drinks arrive at Harbour Coffee this week.",
+     *                             "type": "text"
+     *                         }
+     *                     ],
+     *                     "type": "paragraph"
+     *                 }],
      *             type: "doc"
      *         },
-     *         title: "title",
-     *         channelId: "channelId"
+     *         categories: ["News"],
+     *         coverMediaId: "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+     *         excerpt: "Three new drinks for the cold months.",
+     *         tags: ["winter", "menu"],
+     *         title: "Our winter menu is here",
+     *         channelId: "019a3c90-6f15-7b2d-9e48-c1a7d3f05b62",
+     *         schedule: {
+     *             at: "2026-11-12T08:00:00Z",
+     *             timeZone: "Europe/Paris"
+     *         }
      *     })
      */
     public create(request: Peal.NewArticle, requestOptions?: ArticlesClient.RequestOptions): core.HttpResponsePromise<Peal.Article> {
@@ -308,10 +335,34 @@ export class ArticlesClient {
      *         articleId: "articleId",
      *         body: {
      *             body: {
-     *                 content: [],
+     *                 content: [{
+     *                         "content": [
+     *                             {
+     *                                 "text": "Our winter menu",
+     *                                 "type": "text"
+     *                             }
+     *                         ],
+     *                         "type": "heading",
+     *                         "attrs": {
+     *                             "level": 2
+     *                         }
+     *                     }, {
+     *                         "content": [
+     *                             {
+     *                                 "text": "Three new drinks arrive at Harbour Coffee this week.",
+     *                                 "type": "text"
+     *                             }
+     *                         ],
+     *                         "type": "paragraph"
+     *                     }],
      *                 type: "doc"
      *             },
-     *             title: "title"
+     *             categories: ["News"],
+     *             coverMediaId: "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+     *             excerpt: "Three new drinks for the cold months.",
+     *             siteStatus: "publish",
+     *             tags: ["winter", "menu"],
+     *             title: "Our winter menu is here"
      *         }
      *     })
      */
@@ -383,7 +434,8 @@ export class ArticlesClient {
      *     await client.articles.schedule({
      *         articleId: "articleId",
      *         body: {
-     *             timeZone: "timeZone"
+     *             at: "2026-11-12T08:00:00Z",
+     *             timeZone: "Europe/Paris"
      *         }
      *     })
      */
@@ -653,10 +705,34 @@ export class ArticlesClient {
      *         articleId: "articleId",
      *         body: {
      *             body: {
-     *                 content: [],
+     *                 content: [{
+     *                         "content": [
+     *                             {
+     *                                 "text": "Our winter menu",
+     *                                 "type": "text"
+     *                             }
+     *                         ],
+     *                         "type": "heading",
+     *                         "attrs": {
+     *                             "level": 2
+     *                         }
+     *                     }, {
+     *                         "content": [
+     *                             {
+     *                                 "text": "Three new drinks arrive at Harbour Coffee this week.",
+     *                                 "type": "text"
+     *                             }
+     *                         ],
+     *                         "type": "paragraph"
+     *                     }],
      *                 type: "doc"
      *             },
-     *             title: "title"
+     *             categories: ["News"],
+     *             coverMediaId: "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+     *             excerpt: "Three new drinks for the cold months.",
+     *             siteStatus: "publish",
+     *             tags: ["winter", "menu"],
+     *             title: "Our winter menu is here"
      *         }
      *     })
      */

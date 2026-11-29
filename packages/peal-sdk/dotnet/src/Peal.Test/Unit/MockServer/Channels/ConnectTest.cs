@@ -54,12 +54,14 @@ public class ConnectTest : BaseMockServerTest
     public async Task MockServerTest_2()
     {
         const string requestJson = """
-            {}
+            {
+              "instance": "mastodon.example"
+            }
             """;
 
         const string mockResponse = """
             {
-              "authorizationUrl": "authorizationUrl"
+              "authorizationUrl": "https://social.example.com/oauth/authorize?client_id=peal-example&state=st_synthetic_4f2a"
             }
             """;
 
@@ -80,7 +82,7 @@ public class ConnectTest : BaseMockServerTest
             );
 
         var response = await Client.Channels.ConnectAsync(
-            new ConnectChannel { Platform = Platform.X }
+            new ConnectChannel { Platform = Platform.X, Instance = "mastodon.example" }
         );
         JsonAssert.AreEqual(response, mockResponse);
     }

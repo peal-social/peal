@@ -1,23 +1,32 @@
 pub use crate::prelude::*;
 
+/// A channel's numbers day by day over a range.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ChannelSeries {
+    /// The channel's id, as `channels.list` answers it.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// Every day of the range, in order.
     #[serde(default)]
     pub days: Vec<ChannelDay>,
+    /// The channel's followers at the end of the range, and their change over it.
     #[serde(default)]
     pub followers: FollowerChange,
+    /// The range's first day.
     #[serde(default)]
     pub from: CalendarDay,
+    /// The channel's platform; null for a channel that left the workspace before Peal noted it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platform: Option<Platform>,
+    /// The IANA time zone the days run in, such as Europe/Paris.
     #[serde(rename = "timeZone")]
     #[serde(default)]
     pub time_zone: String,
+    /// The range's last day, included.
     #[serde(default)]
     pub to: CalendarDay,
+    /// The totals of the channel's posts published over the range.
     #[serde(default)]
     pub totals: DashboardTotals,
 }

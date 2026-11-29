@@ -9,8 +9,19 @@ from .boost_step import BoostStep
 
 
 class BoostDetail(UniversalBaseModel):
-    boost: Boost
-    steps: typing.List[BoostStep]
+    """
+    A boost with the journal of the requests Peal sent the ad network for it.
+    """
+
+    boost: Boost = pydantic.Field()
+    """
+    The boost.
+    """
+
+    steps: typing.List[BoostStep] = pydantic.Field()
+    """
+    The requests Peal sent the network for it, oldest first.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

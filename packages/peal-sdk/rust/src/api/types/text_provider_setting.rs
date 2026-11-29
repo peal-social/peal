@@ -1,7 +1,9 @@
 pub use crate::prelude::*;
 
+/// The workspace's text provider, or null when it brought none.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct TextProviderSetting {
+    /// The workspace's text provider, or null when it brought none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider: Option<TextProvider>,
 }

@@ -7,7 +7,10 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class ArticleViolationTitleTooLong(UniversalBaseModel):
-    maximum: int
+    maximum: int = pydantic.Field()
+    """
+    The longest title the site takes, in characters.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

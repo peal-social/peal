@@ -2,14 +2,18 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ImageProviderChange {
+    /// The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
     #[serde(rename = "apiKey")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub api_key: Option<String>,
+    /// The API's base address, public HTTPS, 2048 characters at most: for `openai-compatible`, the one `/images/generations` follows, such as `https://images.example.com/v1`. Left out, the provider's own address; `openai-compatible` has none, and needs it.
     #[serde(rename = "baseUrl")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base_url: Option<String>,
+    /// The model the provider is asked for, on one line, 200 characters at most.
     #[serde(default)]
     pub model: String,
+    /// The provider by name, which sets the API it speaks and its default address. `openai-compatible` when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider: Option<AiImageProvider>,
 }

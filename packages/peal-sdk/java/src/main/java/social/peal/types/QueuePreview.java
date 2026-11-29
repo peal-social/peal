@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -25,7 +26,7 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = QueuePreview.Builder.class)
 public final class QueuePreview {
-    private final Optional<String> nextFree;
+    private final Optional<OffsetDateTime> nextFree;
 
     private final Optional<QueueNoRoom> noRoom;
 
@@ -34,7 +35,7 @@ public final class QueuePreview {
     private final Map<String, Object> additionalProperties;
 
     private QueuePreview(
-            Optional<String> nextFree,
+            Optional<OffsetDateTime> nextFree,
             Optional<QueueNoRoom> noRoom,
             List<PreviewSlot> slots,
             Map<String, Object> additionalProperties) {
@@ -44,14 +45,20 @@ public final class QueuePreview {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The slot a post added now would take, in UTC (ISO 8601), which may come after <code>slots</code>. Null when there is none, and <code>noRoom</code> says why.
+     */
     @JsonIgnore
-    public Optional<String> getNextFree() {
+    public Optional<OffsetDateTime> getNextFree() {
         if (nextFree == null) {
             return Optional.empty();
         }
         return nextFree;
     }
 
+    /**
+     * @return Why no slot is free: the queue has no slot (<code>noSlots</code>), or every slot of the coming year is taken (<code>full</code>). Null when one is.
+     */
     @JsonIgnore
     public Optional<QueueNoRoom> getNoRoom() {
         if (noRoom == null) {
@@ -60,6 +67,9 @@ public final class QueuePreview {
         return noRoom;
     }
 
+    /**
+     * @return The queue's next slots after now, in order.
+     */
     @JsonProperty("slots")
     public List<PreviewSlot> getSlots() {
         return slots;
@@ -67,7 +77,7 @@ public final class QueuePreview {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("nextFree")
-    private Optional<String> _getNextFree() {
+    private Optional<OffsetDateTime> _getNextFree() {
         return nextFree;
     }
 
@@ -108,7 +118,7 @@ public final class QueuePreview {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder {
-        private Optional<String> nextFree = Optional.empty();
+        private Optional<OffsetDateTime> nextFree = Optional.empty();
 
         private Optional<QueueNoRoom> noRoom = Optional.empty();
 
@@ -125,18 +135,21 @@ public final class QueuePreview {
             return this;
         }
 
+        /**
+         * <p>The slot a post added now would take, in UTC (ISO 8601), which may come after <code>slots</code>. Null when there is none, and <code>noRoom</code> says why.</p>
+         */
         @JsonSetter(value = "nextFree", nulls = Nulls.SKIP)
-        public Builder nextFree(Optional<String> nextFree) {
+        public Builder nextFree(Optional<OffsetDateTime> nextFree) {
             this.nextFree = nextFree;
             return this;
         }
 
-        public Builder nextFree(String nextFree) {
+        public Builder nextFree(OffsetDateTime nextFree) {
             this.nextFree = Optional.ofNullable(nextFree);
             return this;
         }
 
-        public Builder nextFree(Nullable<String> nextFree) {
+        public Builder nextFree(Nullable<OffsetDateTime> nextFree) {
             if (nextFree.isNull()) {
                 this.nextFree = null;
             } else if (nextFree.isEmpty()) {
@@ -147,6 +160,9 @@ public final class QueuePreview {
             return this;
         }
 
+        /**
+         * <p>Why no slot is free: the queue has no slot (<code>noSlots</code>), or every slot of the coming year is taken (<code>full</code>). Null when one is.</p>
+         */
         @JsonSetter(value = "noRoom", nulls = Nulls.SKIP)
         public Builder noRoom(Optional<QueueNoRoom> noRoom) {
             this.noRoom = noRoom;
@@ -169,6 +185,9 @@ public final class QueuePreview {
             return this;
         }
 
+        /**
+         * <p>The queue's next slots after now, in order.</p>
+         */
         @JsonSetter(value = "slots", nulls = Nulls.SKIP)
         public Builder slots(List<PreviewSlot> slots) {
             this.slots.clear();

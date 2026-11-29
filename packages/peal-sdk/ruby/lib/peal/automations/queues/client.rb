@@ -69,12 +69,20 @@ module Peal
         #
         # @example
         #   client.automations.queues.create(
-        #     name: "name",
+        #     channel_ids: %w[019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34 019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45],
+        #     is_default: true,
+        #     name: "Weekday mornings",
         #     slots: [{
         #       day: "monday",
-        #       time: "time"
+        #       time: "09:30"
+        #     }, {
+        #       day: "wednesday",
+        #       time: "09:30"
+        #     }, {
+        #       day: "friday",
+        #       time: "11:00"
         #     }],
-        #     time_zone: "timeZone"
+        #     time_zone: "Europe/London"
         #   )
         #
         # @return [Peal::Types::Queue]
@@ -171,12 +179,20 @@ module Peal
         # @example
         #   client.automations.queues.update(
         #     queue_id: "queueId",
-        #     name: "name",
+        #     channel_ids: %w[019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34 019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45],
+        #     is_default: true,
+        #     name: "Weekday mornings",
         #     slots: [{
         #       day: "monday",
-        #       time: "time"
+        #       time: "09:30"
+        #     }, {
+        #       day: "wednesday",
+        #       time: "09:30"
+        #     }, {
+        #       day: "friday",
+        #       time: "11:00"
         #     }],
-        #     time_zone: "timeZone"
+        #     time_zone: "Europe/London"
         #   )
         #
         # @return [Peal::Types::Queue]

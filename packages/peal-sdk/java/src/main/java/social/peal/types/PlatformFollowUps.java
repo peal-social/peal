@@ -38,16 +38,25 @@ public final class PlatformFollowUps {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether a rule's comment can go out on the platform, or why not.
+     */
     @JsonProperty("comment")
     public PlatformFollowUpComment getComment() {
         return comment;
     }
 
+    /**
+     * @return The platform.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return Whether a rule's repost can go out on the platform, or why not.
+     */
     @JsonProperty("repost")
     public PlatformFollowUpRepost getRepost() {
         return repost;
@@ -83,16 +92,25 @@ public final class PlatformFollowUps {
     }
 
     public interface CommentStage {
+        /**
+         * <p>Whether a rule's comment can go out on the platform, or why not.</p>
+         */
         PlatformStage comment(@NotNull PlatformFollowUpComment comment);
 
         Builder from(PlatformFollowUps other);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The platform.</p>
+         */
         RepostStage platform(@NotNull Platform platform);
     }
 
     public interface RepostStage {
+        /**
+         * <p>Whether a rule's repost can go out on the platform, or why not.</p>
+         */
         _FinalStage repost(@NotNull PlatformFollowUpRepost repost);
     }
 
@@ -124,6 +142,10 @@ public final class PlatformFollowUps {
             return this;
         }
 
+        /**
+         * <p>Whether a rule's comment can go out on the platform, or why not.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("comment")
         public PlatformStage comment(@NotNull PlatformFollowUpComment comment) {
@@ -131,6 +153,10 @@ public final class PlatformFollowUps {
             return this;
         }
 
+        /**
+         * <p>The platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public RepostStage platform(@NotNull Platform platform) {
@@ -138,6 +164,10 @@ public final class PlatformFollowUps {
             return this;
         }
 
+        /**
+         * <p>Whether a rule's repost can go out on the platform, or why not.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("repost")
         public _FinalStage repost(@NotNull PlatformFollowUpRepost repost) {

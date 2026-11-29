@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -24,30 +25,30 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = ArticleStatePublished.Builder.class)
 public final class ArticleStatePublished {
-    private final String scheduledAt;
+    private final OffsetDateTime scheduledAt;
 
     private final String timeZone;
 
-    private final Optional<String> editedAt;
+    private final Optional<OffsetDateTime> editedAt;
 
     private final Optional<String> permalink;
 
     private final String platformPostId;
 
-    private final String publishedAt;
+    private final OffsetDateTime publishedAt;
 
-    private final Optional<String> removedAt;
+    private final Optional<OffsetDateTime> removedAt;
 
     private final Map<String, Object> additionalProperties;
 
     private ArticleStatePublished(
-            String scheduledAt,
+            OffsetDateTime scheduledAt,
             String timeZone,
-            Optional<String> editedAt,
+            Optional<OffsetDateTime> editedAt,
             Optional<String> permalink,
             String platformPostId,
-            String publishedAt,
-            Optional<String> removedAt,
+            OffsetDateTime publishedAt,
+            Optional<OffsetDateTime> removedAt,
             Map<String, Object> additionalProperties) {
         this.scheduledAt = scheduledAt;
         this.timeZone = timeZone;
@@ -59,24 +60,36 @@ public final class ArticleStatePublished {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When Peal sends the article, in UTC (ISO 8601).
+     */
     @JsonProperty("scheduledAt")
-    public String getScheduledAt() {
+    public OffsetDateTime getScheduledAt() {
         return scheduledAt;
     }
 
+    /**
+     * @return The IANA time zone the article is scheduled in.
+     */
     @JsonProperty("timeZone")
     public String getTimeZone() {
         return timeZone;
     }
 
+    /**
+     * @return When Peal last sent it to the site again, in UTC (ISO 8601), or null.
+     */
     @JsonIgnore
-    public Optional<String> getEditedAt() {
+    public Optional<OffsetDateTime> getEditedAt() {
         if (editedAt == null) {
             return Optional.empty();
         }
         return editedAt;
     }
 
+    /**
+     * @return The post's address on the site, or null when the site gave none.
+     */
     @JsonIgnore
     public Optional<String> getPermalink() {
         if (permalink == null) {
@@ -85,18 +98,27 @@ public final class ArticleStatePublished {
         return permalink;
     }
 
+    /**
+     * @return The post's id on the site.
+     */
     @JsonProperty("platformPostId")
     public String getPlatformPostId() {
         return platformPostId;
     }
 
+    /**
+     * @return When it was published, in UTC (ISO 8601).
+     */
     @JsonProperty("publishedAt")
-    public String getPublishedAt() {
+    public OffsetDateTime getPublishedAt() {
         return publishedAt;
     }
 
+    /**
+     * @return When Peal moved it to the site's trash, in UTC (ISO 8601), or null.
+     */
     @JsonIgnore
-    public Optional<String> getRemovedAt() {
+    public Optional<OffsetDateTime> getRemovedAt() {
         if (removedAt == null) {
             return Optional.empty();
         }
@@ -105,7 +127,7 @@ public final class ArticleStatePublished {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("editedAt")
-    private Optional<String> _getEditedAt() {
+    private Optional<OffsetDateTime> _getEditedAt() {
         return editedAt;
     }
 
@@ -117,7 +139,7 @@ public final class ArticleStatePublished {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("removedAt")
-    private Optional<String> _getRemovedAt() {
+    private Optional<OffsetDateTime> _getRemovedAt() {
         return removedAt;
     }
 
@@ -164,21 +186,33 @@ public final class ArticleStatePublished {
     }
 
     public interface ScheduledAtStage {
-        TimeZoneStage scheduledAt(@NotNull String scheduledAt);
+        /**
+         * <p>When Peal sends the article, in UTC (ISO 8601).</p>
+         */
+        TimeZoneStage scheduledAt(@NotNull OffsetDateTime scheduledAt);
 
         Builder from(ArticleStatePublished other);
     }
 
     public interface TimeZoneStage {
+        /**
+         * <p>The IANA time zone the article is scheduled in.</p>
+         */
         PlatformPostIdStage timeZone(@NotNull String timeZone);
     }
 
     public interface PlatformPostIdStage {
+        /**
+         * <p>The post's id on the site.</p>
+         */
         PublishedAtStage platformPostId(@NotNull String platformPostId);
     }
 
     public interface PublishedAtStage {
-        _FinalStage publishedAt(@NotNull String publishedAt);
+        /**
+         * <p>When it was published, in UTC (ISO 8601).</p>
+         */
+        _FinalStage publishedAt(@NotNull OffsetDateTime publishedAt);
     }
 
     public interface _FinalStage {
@@ -188,41 +222,50 @@ public final class ArticleStatePublished {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
-        _FinalStage editedAt(Optional<String> editedAt);
+        /**
+         * <p>When Peal last sent it to the site again, in UTC (ISO 8601), or null.</p>
+         */
+        _FinalStage editedAt(Optional<OffsetDateTime> editedAt);
 
-        _FinalStage editedAt(String editedAt);
+        _FinalStage editedAt(OffsetDateTime editedAt);
 
-        _FinalStage editedAt(Nullable<String> editedAt);
+        _FinalStage editedAt(Nullable<OffsetDateTime> editedAt);
 
+        /**
+         * <p>The post's address on the site, or null when the site gave none.</p>
+         */
         _FinalStage permalink(Optional<String> permalink);
 
         _FinalStage permalink(String permalink);
 
         _FinalStage permalink(Nullable<String> permalink);
 
-        _FinalStage removedAt(Optional<String> removedAt);
+        /**
+         * <p>When Peal moved it to the site's trash, in UTC (ISO 8601), or null.</p>
+         */
+        _FinalStage removedAt(Optional<OffsetDateTime> removedAt);
 
-        _FinalStage removedAt(String removedAt);
+        _FinalStage removedAt(OffsetDateTime removedAt);
 
-        _FinalStage removedAt(Nullable<String> removedAt);
+        _FinalStage removedAt(Nullable<OffsetDateTime> removedAt);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder
             implements ScheduledAtStage, TimeZoneStage, PlatformPostIdStage, PublishedAtStage, _FinalStage {
-        private String scheduledAt;
+        private OffsetDateTime scheduledAt;
 
         private String timeZone;
 
         private String platformPostId;
 
-        private String publishedAt;
+        private OffsetDateTime publishedAt;
 
-        private Optional<String> removedAt = Optional.empty();
+        private Optional<OffsetDateTime> removedAt = Optional.empty();
 
         private Optional<String> permalink = Optional.empty();
 
-        private Optional<String> editedAt = Optional.empty();
+        private Optional<OffsetDateTime> editedAt = Optional.empty();
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -240,13 +283,21 @@ public final class ArticleStatePublished {
             return this;
         }
 
+        /**
+         * <p>When Peal sends the article, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("scheduledAt")
-        public TimeZoneStage scheduledAt(@NotNull String scheduledAt) {
+        public TimeZoneStage scheduledAt(@NotNull OffsetDateTime scheduledAt) {
             this.scheduledAt = Objects.requireNonNull(scheduledAt, "scheduledAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The IANA time zone the article is scheduled in.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("timeZone")
         public PlatformPostIdStage timeZone(@NotNull String timeZone) {
@@ -254,6 +305,10 @@ public final class ArticleStatePublished {
             return this;
         }
 
+        /**
+         * <p>The post's id on the site.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platformPostId")
         public PublishedAtStage platformPostId(@NotNull String platformPostId) {
@@ -261,15 +316,23 @@ public final class ArticleStatePublished {
             return this;
         }
 
+        /**
+         * <p>When it was published, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("publishedAt")
-        public _FinalStage publishedAt(@NotNull String publishedAt) {
+        public _FinalStage publishedAt(@NotNull OffsetDateTime publishedAt) {
             this.publishedAt = Objects.requireNonNull(publishedAt, "publishedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>When Peal moved it to the site's trash, in UTC (ISO 8601), or null.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage removedAt(Nullable<String> removedAt) {
+        public _FinalStage removedAt(Nullable<OffsetDateTime> removedAt) {
             if (removedAt.isNull()) {
                 this.removedAt = null;
             } else if (removedAt.isEmpty()) {
@@ -280,19 +343,30 @@ public final class ArticleStatePublished {
             return this;
         }
 
+        /**
+         * <p>When Peal moved it to the site's trash, in UTC (ISO 8601), or null.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage removedAt(String removedAt) {
+        public _FinalStage removedAt(OffsetDateTime removedAt) {
             this.removedAt = Optional.ofNullable(removedAt);
             return this;
         }
 
+        /**
+         * <p>When Peal moved it to the site's trash, in UTC (ISO 8601), or null.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "removedAt", nulls = Nulls.SKIP)
-        public _FinalStage removedAt(Optional<String> removedAt) {
+        public _FinalStage removedAt(Optional<OffsetDateTime> removedAt) {
             this.removedAt = removedAt;
             return this;
         }
 
+        /**
+         * <p>The post's address on the site, or null when the site gave none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage permalink(Nullable<String> permalink) {
             if (permalink.isNull()) {
@@ -305,12 +379,19 @@ public final class ArticleStatePublished {
             return this;
         }
 
+        /**
+         * <p>The post's address on the site, or null when the site gave none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage permalink(String permalink) {
             this.permalink = Optional.ofNullable(permalink);
             return this;
         }
 
+        /**
+         * <p>The post's address on the site, or null when the site gave none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "permalink", nulls = Nulls.SKIP)
         public _FinalStage permalink(Optional<String> permalink) {
@@ -318,8 +399,12 @@ public final class ArticleStatePublished {
             return this;
         }
 
+        /**
+         * <p>When Peal last sent it to the site again, in UTC (ISO 8601), or null.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage editedAt(Nullable<String> editedAt) {
+        public _FinalStage editedAt(Nullable<OffsetDateTime> editedAt) {
             if (editedAt.isNull()) {
                 this.editedAt = null;
             } else if (editedAt.isEmpty()) {
@@ -330,15 +415,22 @@ public final class ArticleStatePublished {
             return this;
         }
 
+        /**
+         * <p>When Peal last sent it to the site again, in UTC (ISO 8601), or null.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage editedAt(String editedAt) {
+        public _FinalStage editedAt(OffsetDateTime editedAt) {
             this.editedAt = Optional.ofNullable(editedAt);
             return this;
         }
 
+        /**
+         * <p>When Peal last sent it to the site again, in UTC (ISO 8601), or null.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "editedAt", nulls = Nulls.SKIP)
-        public _FinalStage editedAt(Optional<String> editedAt) {
+        public _FinalStage editedAt(Optional<OffsetDateTime> editedAt) {
             this.editedAt = editedAt;
             return this;
         }

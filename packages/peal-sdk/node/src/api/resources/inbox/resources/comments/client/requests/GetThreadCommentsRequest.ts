@@ -7,5 +7,6 @@
  *     }
  */
 export interface GetThreadCommentsRequest {
+    /** The id of the thread, as `inbox.comments.listThreads` answers it. */
     threadId: string;
 }

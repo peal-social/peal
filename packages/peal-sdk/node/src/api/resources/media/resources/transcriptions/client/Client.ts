@@ -45,7 +45,8 @@ export class TranscriptionsClient {
      *
      * @example
      *     await client.media.transcriptions.create({
-     *         mediaId: "mediaId"
+     *         mediaId: "mediaId",
+     *         saveAsDescription: true
      *     })
      */
     public create(request: Peal.media.TranscriptionRequest, requestOptions?: TranscriptionsClient.RequestOptions): core.HttpResponsePromise<Peal.Transcript> {

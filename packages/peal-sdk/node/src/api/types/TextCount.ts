@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A text's length in one of the units a platform counts in, and its limit.
+ */
 export interface TextCount {
+    /** The text's length, counted in `unit`. */
     length: number;
+    /** The most the platform takes, in the same unit. */
     maximum: number;
+    /** What is counted. */
     unit: Peal.TextUnit;
 }

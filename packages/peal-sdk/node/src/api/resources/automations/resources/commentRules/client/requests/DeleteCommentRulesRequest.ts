@@ -7,5 +7,6 @@
  *     }
  */
 export interface DeleteCommentRulesRequest {
+    /** The id of the comment rule. */
     ruleId: string;
 }

@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What a part of a post after its first would be on a channel, counted as the platform counts it.
     class PartPreview < Internal::Types::Model
       field :hashtags, -> { Peal::Types::LimitedCount }, optional: false, nullable: false
 

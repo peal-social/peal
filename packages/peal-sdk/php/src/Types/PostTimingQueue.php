@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class PostTimingQueue extends JsonSerializableType
 {
     /**
-     * @var ?string $queueId
+     * @var ?string $queueId The id of the queue, as `automations.queues.list` answers it. Left out, the workspace's default queue.
      */
     #[JsonProperty('queueId')]
     public ?string $queueId;

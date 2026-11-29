@@ -46,21 +46,33 @@ public final class PlatformRateLimitedEncoded {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.
+     */
     @JsonProperty("code")
     public Optional<String> getCode() {
         return code;
     }
 
+    /**
+     * @return One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+     */
     @JsonProperty("message")
     public Optional<String> getMessage() {
         return message;
     }
 
+    /**
+     * @return The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.
+     */
     @JsonProperty("requestId")
     public Optional<String> getRequestId() {
         return requestId;
     }
 
+    /**
+     * @return How many seconds the platform asked to wait before trying again; null when it did not say.
+     */
     @JsonIgnore
     public Optional<Integer> getRetryAfterSeconds() {
         if (retryAfterSeconds == null) {
@@ -129,6 +141,9 @@ public final class PlatformRateLimitedEncoded {
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         @JsonSetter(value = "code", nulls = Nulls.SKIP)
         public Builder code(Optional<String> code) {
             this.code = code;
@@ -140,6 +155,9 @@ public final class PlatformRateLimitedEncoded {
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         @JsonSetter(value = "message", nulls = Nulls.SKIP)
         public Builder message(Optional<String> message) {
             this.message = message;
@@ -151,6 +169,9 @@ public final class PlatformRateLimitedEncoded {
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         @JsonSetter(value = "requestId", nulls = Nulls.SKIP)
         public Builder requestId(Optional<String> requestId) {
             this.requestId = requestId;
@@ -162,6 +183,9 @@ public final class PlatformRateLimitedEncoded {
             return this;
         }
 
+        /**
+         * <p>How many seconds the platform asked to wait before trying again; null when it did not say.</p>
+         */
         @JsonSetter(value = "retryAfterSeconds", nulls = Nulls.SKIP)
         public Builder retryAfterSeconds(Optional<Integer> retryAfterSeconds) {
             this.retryAfterSeconds = retryAfterSeconds;

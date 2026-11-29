@@ -85,16 +85,25 @@ public final class FieldDescription {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The types of file a <code>media</code> field may name, as <code>image/jpeg</code>. Empty for any other type.
+     */
     @JsonProperty("contentTypes")
     public List<String> getContentTypes() {
         return contentTypes;
     }
 
+    /**
+     * @return Characters refused anywhere in a text.
+     */
     @JsonProperty("forbiddenCharacters")
     public List<String> getForbiddenCharacters() {
         return forbiddenCharacters;
     }
 
+    /**
+     * @return What the platform does when the field is left out. Null when it says nothing.
+     */
     @JsonIgnore
     public Optional<FieldDefault> getIfLeftOut() {
         if (ifLeftOut == null) {
@@ -103,6 +112,9 @@ public final class FieldDescription {
         return ifLeftOut;
     }
 
+    /**
+     * @return The lookup that answers the values the field takes on an account. Null when there is none.
+     */
     @JsonIgnore
     public Optional<LookupName> getLookup() {
         if (lookup == null) {
@@ -111,6 +123,9 @@ public final class FieldDescription {
         return lookup;
     }
 
+    /**
+     * @return The largest file a <code>media</code> field may name, in bytes.
+     */
     @JsonIgnore
     public Optional<Long> getMaxByteSize() {
         if (maxByteSize == null) {
@@ -119,6 +134,9 @@ public final class FieldDescription {
         return maxByteSize;
     }
 
+    /**
+     * @return The longest text, in code points. For a <code>textList</code>, the length of all its texts together, as the platform counts them.
+     */
     @JsonIgnore
     public Optional<Integer> getMaxLength() {
         if (maxLength == null) {
@@ -127,6 +145,9 @@ public final class FieldDescription {
         return maxLength;
     }
 
+    /**
+     * @return The largest whole number. For a <code>mentionList</code>, the most accounts it names; for a <code>textList</code>, the most texts it holds.
+     */
     @JsonIgnore
     public Optional<Integer> getMaximum() {
         if (maximum == null) {
@@ -135,6 +156,9 @@ public final class FieldDescription {
         return maximum;
     }
 
+    /**
+     * @return The smallest whole number.
+     */
     @JsonIgnore
     public Optional<Integer> getMinimum() {
         if (minimum == null) {
@@ -143,11 +167,17 @@ public final class FieldDescription {
         return minimum;
     }
 
+    /**
+     * @return The field's name, as the options or the lookup's input write it.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return A regular expression the whole text matches. For a <code>textList</code>, each of its texts matches it.
+     */
     @JsonIgnore
     public Optional<String> getPattern() {
         if (pattern == null) {
@@ -156,16 +186,25 @@ public final class FieldDescription {
         return pattern;
     }
 
+    /**
+     * @return For an option, whether scheduling the post needs it (a draft may lack it). For a lookup's input, whether running the lookup needs it.
+     */
     @JsonProperty("required")
     public boolean getRequired() {
         return required;
     }
 
+    /**
+     * @return What the field holds.
+     */
     @JsonProperty("type")
     public FieldType getType() {
         return type;
     }
 
+    /**
+     * @return The values a <code>choice</code> field takes. Empty for any other type.
+     */
     @JsonProperty("values")
     public List<String> getValues() {
         return values;
@@ -268,16 +307,25 @@ public final class FieldDescription {
     }
 
     public interface NameStage {
+        /**
+         * <p>The field's name, as the options or the lookup's input write it.</p>
+         */
         RequiredStage name(@NotNull String name);
 
         Builder from(FieldDescription other);
     }
 
     public interface RequiredStage {
+        /**
+         * <p>For an option, whether scheduling the post needs it (a draft may lack it). For a lookup's input, whether running the lookup needs it.</p>
+         */
         TypeStage required(boolean required);
     }
 
     public interface TypeStage {
+        /**
+         * <p>What the field holds.</p>
+         */
         _FinalStage type(@NotNull FieldType type);
     }
 
@@ -288,60 +336,90 @@ public final class FieldDescription {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The types of file a <code>media</code> field may name, as <code>image/jpeg</code>. Empty for any other type.</p>
+         */
         _FinalStage contentTypes(List<String> contentTypes);
 
         _FinalStage addContentTypes(String contentTypes);
 
         _FinalStage addAllContentTypes(List<String> contentTypes);
 
+        /**
+         * <p>Characters refused anywhere in a text.</p>
+         */
         _FinalStage forbiddenCharacters(List<String> forbiddenCharacters);
 
         _FinalStage addForbiddenCharacters(String forbiddenCharacters);
 
         _FinalStage addAllForbiddenCharacters(List<String> forbiddenCharacters);
 
+        /**
+         * <p>What the platform does when the field is left out. Null when it says nothing.</p>
+         */
         _FinalStage ifLeftOut(Optional<FieldDefault> ifLeftOut);
 
         _FinalStage ifLeftOut(FieldDefault ifLeftOut);
 
         _FinalStage ifLeftOut(Nullable<FieldDefault> ifLeftOut);
 
+        /**
+         * <p>The lookup that answers the values the field takes on an account. Null when there is none.</p>
+         */
         _FinalStage lookup(Optional<LookupName> lookup);
 
         _FinalStage lookup(LookupName lookup);
 
         _FinalStage lookup(Nullable<LookupName> lookup);
 
+        /**
+         * <p>The largest file a <code>media</code> field may name, in bytes.</p>
+         */
         _FinalStage maxByteSize(Optional<Long> maxByteSize);
 
         _FinalStage maxByteSize(Long maxByteSize);
 
         _FinalStage maxByteSize(Nullable<Long> maxByteSize);
 
+        /**
+         * <p>The longest text, in code points. For a <code>textList</code>, the length of all its texts together, as the platform counts them.</p>
+         */
         _FinalStage maxLength(Optional<Integer> maxLength);
 
         _FinalStage maxLength(Integer maxLength);
 
         _FinalStage maxLength(Nullable<Integer> maxLength);
 
+        /**
+         * <p>The largest whole number. For a <code>mentionList</code>, the most accounts it names; for a <code>textList</code>, the most texts it holds.</p>
+         */
         _FinalStage maximum(Optional<Integer> maximum);
 
         _FinalStage maximum(Integer maximum);
 
         _FinalStage maximum(Nullable<Integer> maximum);
 
+        /**
+         * <p>The smallest whole number.</p>
+         */
         _FinalStage minimum(Optional<Integer> minimum);
 
         _FinalStage minimum(Integer minimum);
 
         _FinalStage minimum(Nullable<Integer> minimum);
 
+        /**
+         * <p>A regular expression the whole text matches. For a <code>textList</code>, each of its texts matches it.</p>
+         */
         _FinalStage pattern(Optional<String> pattern);
 
         _FinalStage pattern(String pattern);
 
         _FinalStage pattern(Nullable<String> pattern);
 
+        /**
+         * <p>The values a <code>choice</code> field takes. Empty for any other type.</p>
+         */
         _FinalStage values(List<String> values);
 
         _FinalStage addValues(String values);
@@ -399,6 +477,10 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>The field's name, as the options or the lookup's input write it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public RequiredStage name(@NotNull String name) {
@@ -406,6 +488,10 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>For an option, whether scheduling the post needs it (a draft may lack it). For a lookup's input, whether running the lookup needs it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("required")
         public TypeStage required(boolean required) {
@@ -413,6 +499,10 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>What the field holds.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("type")
         public _FinalStage type(@NotNull FieldType type) {
@@ -420,6 +510,10 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>The values a <code>choice</code> field takes. Empty for any other type.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllValues(List<String> values) {
             if (values != null) {
@@ -428,12 +522,19 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>The values a <code>choice</code> field takes. Empty for any other type.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addValues(String values) {
             this.values.add(values);
             return this;
         }
 
+        /**
+         * <p>The values a <code>choice</code> field takes. Empty for any other type.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "values", nulls = Nulls.SKIP)
         public _FinalStage values(List<String> values) {
@@ -444,6 +545,10 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>A regular expression the whole text matches. For a <code>textList</code>, each of its texts matches it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage pattern(Nullable<String> pattern) {
             if (pattern.isNull()) {
@@ -456,12 +561,19 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>A regular expression the whole text matches. For a <code>textList</code>, each of its texts matches it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage pattern(String pattern) {
             this.pattern = Optional.ofNullable(pattern);
             return this;
         }
 
+        /**
+         * <p>A regular expression the whole text matches. For a <code>textList</code>, each of its texts matches it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "pattern", nulls = Nulls.SKIP)
         public _FinalStage pattern(Optional<String> pattern) {
@@ -469,6 +581,10 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>The smallest whole number.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage minimum(Nullable<Integer> minimum) {
             if (minimum.isNull()) {
@@ -481,12 +597,19 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>The smallest whole number.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage minimum(Integer minimum) {
             this.minimum = Optional.ofNullable(minimum);
             return this;
         }
 
+        /**
+         * <p>The smallest whole number.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "minimum", nulls = Nulls.SKIP)
         public _FinalStage minimum(Optional<Integer> minimum) {
@@ -494,6 +617,10 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>The largest whole number. For a <code>mentionList</code>, the most accounts it names; for a <code>textList</code>, the most texts it holds.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maximum(Nullable<Integer> maximum) {
             if (maximum.isNull()) {
@@ -506,12 +633,19 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>The largest whole number. For a <code>mentionList</code>, the most accounts it names; for a <code>textList</code>, the most texts it holds.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maximum(Integer maximum) {
             this.maximum = Optional.ofNullable(maximum);
             return this;
         }
 
+        /**
+         * <p>The largest whole number. For a <code>mentionList</code>, the most accounts it names; for a <code>textList</code>, the most texts it holds.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "maximum", nulls = Nulls.SKIP)
         public _FinalStage maximum(Optional<Integer> maximum) {
@@ -519,6 +653,10 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>The longest text, in code points. For a <code>textList</code>, the length of all its texts together, as the platform counts them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxLength(Nullable<Integer> maxLength) {
             if (maxLength.isNull()) {
@@ -531,12 +669,19 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>The longest text, in code points. For a <code>textList</code>, the length of all its texts together, as the platform counts them.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxLength(Integer maxLength) {
             this.maxLength = Optional.ofNullable(maxLength);
             return this;
         }
 
+        /**
+         * <p>The longest text, in code points. For a <code>textList</code>, the length of all its texts together, as the platform counts them.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "maxLength", nulls = Nulls.SKIP)
         public _FinalStage maxLength(Optional<Integer> maxLength) {
@@ -544,6 +689,10 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>The largest file a <code>media</code> field may name, in bytes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxByteSize(Nullable<Long> maxByteSize) {
             if (maxByteSize.isNull()) {
@@ -556,12 +705,19 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>The largest file a <code>media</code> field may name, in bytes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxByteSize(Long maxByteSize) {
             this.maxByteSize = Optional.ofNullable(maxByteSize);
             return this;
         }
 
+        /**
+         * <p>The largest file a <code>media</code> field may name, in bytes.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "maxByteSize", nulls = Nulls.SKIP)
         public _FinalStage maxByteSize(Optional<Long> maxByteSize) {
@@ -569,6 +725,10 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>The lookup that answers the values the field takes on an account. Null when there is none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage lookup(Nullable<LookupName> lookup) {
             if (lookup.isNull()) {
@@ -581,12 +741,19 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>The lookup that answers the values the field takes on an account. Null when there is none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage lookup(LookupName lookup) {
             this.lookup = Optional.ofNullable(lookup);
             return this;
         }
 
+        /**
+         * <p>The lookup that answers the values the field takes on an account. Null when there is none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "lookup", nulls = Nulls.SKIP)
         public _FinalStage lookup(Optional<LookupName> lookup) {
@@ -594,6 +761,10 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>What the platform does when the field is left out. Null when it says nothing.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage ifLeftOut(Nullable<FieldDefault> ifLeftOut) {
             if (ifLeftOut.isNull()) {
@@ -606,12 +777,19 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>What the platform does when the field is left out. Null when it says nothing.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage ifLeftOut(FieldDefault ifLeftOut) {
             this.ifLeftOut = Optional.ofNullable(ifLeftOut);
             return this;
         }
 
+        /**
+         * <p>What the platform does when the field is left out. Null when it says nothing.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "ifLeftOut", nulls = Nulls.SKIP)
         public _FinalStage ifLeftOut(Optional<FieldDefault> ifLeftOut) {
@@ -619,6 +797,10 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>Characters refused anywhere in a text.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllForbiddenCharacters(List<String> forbiddenCharacters) {
             if (forbiddenCharacters != null) {
@@ -627,12 +809,19 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>Characters refused anywhere in a text.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addForbiddenCharacters(String forbiddenCharacters) {
             this.forbiddenCharacters.add(forbiddenCharacters);
             return this;
         }
 
+        /**
+         * <p>Characters refused anywhere in a text.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "forbiddenCharacters", nulls = Nulls.SKIP)
         public _FinalStage forbiddenCharacters(List<String> forbiddenCharacters) {
@@ -643,6 +832,10 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>The types of file a <code>media</code> field may name, as <code>image/jpeg</code>. Empty for any other type.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllContentTypes(List<String> contentTypes) {
             if (contentTypes != null) {
@@ -651,12 +844,19 @@ public final class FieldDescription {
             return this;
         }
 
+        /**
+         * <p>The types of file a <code>media</code> field may name, as <code>image/jpeg</code>. Empty for any other type.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addContentTypes(String contentTypes) {
             this.contentTypes.add(contentTypes);
             return this;
         }
 
+        /**
+         * <p>The types of file a <code>media</code> field may name, as <code>image/jpeg</code>. Empty for any other type.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "contentTypes", nulls = Nulls.SKIP)
         public _FinalStage contentTypes(List<String> contentTypes) {

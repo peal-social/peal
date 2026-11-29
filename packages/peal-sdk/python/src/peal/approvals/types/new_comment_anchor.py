@@ -10,8 +10,26 @@ from .new_comment_anchor_selection import NewCommentAnchorSelection
 
 
 class NewCommentAnchor(UniversalBaseModel):
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
-    selection: typing.Optional[NewCommentAnchorSelection] = None
+    """
+    What the new thread is about: the post on one channel, or some words of its text there. Leave it out for a comment on the whole post, and for an answer.
+    """
+
+    channel_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="channelId"),
+        pydantic.Field(
+            alias="channelId",
+            description="The id of one of the post's channels, whose version of the post the thread is about.",
+        ),
+    ]
+    """
+    The id of one of the post's channels, whose version of the post the thread is about.
+    """
+
+    selection: typing.Optional[NewCommentAnchorSelection] = pydantic.Field(default=None)
+    """
+    Some words of the post's text on the channel. Leave it out for a thread about the post on that channel as a whole.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

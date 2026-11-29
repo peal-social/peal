@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A post a recycling rule will make, and the variant it will say.
+/// </summary>
 [Serializable]
 public record RecyclingComing : IJsonOnDeserialized
 {
@@ -11,12 +14,21 @@ public record RecyclingComing : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// When the post is due, in UTC (ISO 8601). On a queue, it takes the queue's first free slot from then.
+    /// </summary>
     [JsonPropertyName("at")]
-    public required string At { get; set; }
+    public required DateTime At { get; set; }
 
+    /// <summary>
+    /// Its place among the rule's posts, from 1 for the source.
+    /// </summary>
     [JsonPropertyName("occurrence")]
     public required int Occurrence { get; set; }
 
+    /// <summary>
+    /// The place of the variant it will say, from 1; null for the source's own text.
+    /// </summary>
     [JsonPropertyName("variant")]
     public int? Variant { get; set; }
 

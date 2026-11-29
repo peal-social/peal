@@ -14,6 +14,7 @@ var (
 )
 
 type GetThreadReviewsRequest struct {
+	// The id of the location's thread, as `inbox.reviews.listThreads` answers it.
 	ThreadID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -44,9 +45,13 @@ var (
 )
 
 type ListThreadsReviewsRequest struct {
-	ChannelID  *string                              `json:"-" url:"channelId,omitempty"`
-	Cursor     *string                              `json:"-" url:"cursor,omitempty"`
-	Limit      *string                              `json:"-" url:"limit,omitempty"`
+	// Lists only the location of this channel.
+	ChannelID *string `json:"-" url:"channelId,omitempty"`
+	// The `nextCursor` of the previous page, for the next one. Left out, the first page.
+	Cursor *string `json:"-" url:"cursor,omitempty"`
+	// How many locations to answer, from 1 to 100. 30 when left out.
+	Limit *string `json:"-" url:"limit,omitempty"`
+	// `true` lists only the locations with a review waiting for an answer.
 	Unanswered *ListThreadsReviewsRequestUnanswered `json:"-" url:"unanswered,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -97,9 +102,12 @@ var (
 )
 
 type NewInboxReviewReply struct {
+	// Any text of your choosing, 1 to 255 characters, new for each reply. Sent again within 24 hours with the same review and text, it answers the reply the first request made and sends no other.
 	IdempotencyKey *string `json:"-" url:"-"`
-	ReviewID       string  `json:"-" url:"-"`
-	Text           string  `json:"text" url:"-"`
+	// The id of the review, as a thread's `reviews` lists it.
+	ReviewID string `json:"-" url:"-"`
+	// The reply, in plain text: 1 to 4096 characters without a NUL character, and 4096 UTF-8 bytes at most, as Google counts.
+	Text string `json:"text" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -162,8 +170,10 @@ var (
 )
 
 type SetAnsweredReviewsRequest struct {
+	// The id of the review, as a thread's `reviews` lists it.
 	ReviewID string `json:"-" url:"-"`
-	Answered bool   `json:"answered" url:"-"`
+	// `true` says the review needs no answer; `false` says it waits for one again.
+	Answered bool `json:"answered" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -240,6 +250,7 @@ var (
 )
 
 type WithdrawReplyReviewsRequest struct {
+	// The id of the review, as a thread's `reviews` lists it.
 	ReviewID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

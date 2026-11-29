@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The poll a post may ask on a platform with its first part, whose text is the question. A poll never goes beside a
+    # file.
     class PollCapabilities < Internal::Types::Model
       field :choice_limit, -> { Peal::Types::TextLimit }, optional: false, nullable: false, api_name: "choiceLimit"
 

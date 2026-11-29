@@ -7,5 +7,6 @@
  *     }
  */
 export interface RemoveAccountAdsRequest {
+    /** The ad account's id in Peal, as `listAccounts` answers it. */
     accountId: string;
 }

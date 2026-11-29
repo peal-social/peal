@@ -122,7 +122,10 @@ module Peal
       # @option params [String, nil] :to
       #
       # @example
-      #   client.links.list
+      #   client.links.list(
+      #     from: "2026-11-29",
+      #     to: "2026-11-29"
+      #   )
       #
       # @return [Peal::Types::ShortLinkPage]
       def list(request_options: {}, **params)
@@ -177,7 +180,11 @@ module Peal
       # @option params [String, nil] :to
       #
       # @example
-      #   client.links.get(link_id: "linkId")
+      #   client.links.get(
+      #     link_id: "linkId",
+      #     from: "2026-11-29",
+      #     to: "2026-11-29"
+      #   )
       #
       # @return [Peal::Types::ShortLinkReport]
       def get(request_options: {}, **params)

@@ -2,28 +2,37 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct PostToValidate {
+    /// True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).
     #[serde(rename = "allowDuplicate")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allow_duplicate: Option<bool>,
+    /// The ids of the channels it goes to, as `channels.list` answers them.
     #[serde(rename = "channelIds")]
     #[serde(default)]
     pub channel_ids: Vec<String>,
+    /// The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
     #[serde(rename = "channelSets")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_sets: Option<Vec<String>>,
+    /// What it says.
     #[serde(default)]
     pub content: PostContent,
+    /// True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
     #[serde(rename = "defaultSignatures")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_signatures: Option<bool>,
+    /// The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<ChannelOptions>>,
+    /// As `posts.create` takes it. The check counts the text as written, which a short address never makes longer.
     #[serde(rename = "shortenLinks")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shorten_links: Option<bool>,
+    /// The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
     #[serde(rename = "signatureId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub signature_id: Option<String>,
+    /// When it would go out. Left out, as for a draft, neither the time nor the plan's room is checked.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub when: Option<PostTiming>,
 }

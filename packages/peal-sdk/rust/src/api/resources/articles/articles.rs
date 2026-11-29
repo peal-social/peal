@@ -17,6 +17,9 @@ impl ArticlesClient {
     ///
     /// # Arguments
     ///
+    /// * `cursor` - The `nextCursor` of the previous page, for the next one. Left out, the first page.
+    /// * `limit` - How many articles to answer, from 1 to 100. 50 when left out.
+    /// * `status` - Only the articles in this state. Left out, all of them.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -95,26 +98,24 @@ impl ArticlesClient {
     ///         ..Default::default()
     ///     };
     ///     let client = PealClient::new(config).expect("Failed to build client");
-    ///     client
-    ///         .articles
-    ///         .create(
-    ///             &NewArticle {
-    ///                 body: ArticleBody {
-    ///                     content: vec![],
-    ///                     r#type: ArticleBodyType::Doc,
-    ///                 },
-    ///                 title: "title".to_string(),
-    ///                 channel_id: "channelId".to_string(),
-    ///                 categories: None,
-    ///                 cover_media_id: None,
-    ///                 excerpt: None,
-    ///                 site_status: None,
-    ///                 tags: None,
-    ///                 schedule: None,
-    ///             },
-    ///             None,
-    ///         )
-    ///         .await;
+    ///     client.articles.create(&NewArticle {
+    ///         body: ArticleBody {
+    ///             content: vec![serde_json::json!({"content":[{"text":"Our winter menu","type":"text"}],"type":"heading","attrs":{"level":2}}), serde_json::json!({"content":[{"text":"Three new drinks arrive at Harbour Coffee this week.","type":"text"}],"type":"paragraph"})],
+    ///             r#type: ArticleBodyType::Doc
+    ///         },
+    ///         categories: Some(vec!["News".to_string()]),
+    ///         cover_media_id: Some("019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52".to_string()),
+    ///         excerpt: Some("Three new drinks for the cold months.".to_string()),
+    ///         tags: Some(vec!["winter".to_string(), "menu".to_string()]),
+    ///         title: "Our winter menu is here".to_string(),
+    ///         channel_id: "019a3c90-6f15-7b2d-9e48-c1a7d3f05b62".to_string(),
+    ///         schedule: Some(ArticleTime {
+    ///             at: Some(DateTime::parse_from_rfc3339("2026-11-12T08:00:00Z").unwrap()),
+    ///             time_zone: "Europe/Paris".to_string(),
+    ///             ..Default::default()
+    ///         }),
+    ///         site_status: None
+    ///     }, None).await;
     /// }
     /// ```
     pub async fn create(
@@ -145,6 +146,7 @@ impl ArticlesClient {
     ///
     /// # Arguments
     ///
+    /// * `article_id` - The article's id, as `articles.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -193,6 +195,7 @@ impl ArticlesClient {
     ///
     /// # Arguments
     ///
+    /// * `article_id` - The article's id, as `articles.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -241,6 +244,7 @@ impl ArticlesClient {
     ///
     /// # Arguments
     ///
+    /// * `article_id` - The article's id, as `articles.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -259,25 +263,18 @@ impl ArticlesClient {
     ///         ..Default::default()
     ///     };
     ///     let client = PealClient::new(config).expect("Failed to build client");
-    ///     client
-    ///         .articles
-    ///         .update(
-    ///             &"articleId".to_string(),
-    ///             &ArticleInput {
-    ///                 body: ArticleBody {
-    ///                     content: vec![],
-    ///                     r#type: ArticleBodyType::Doc,
-    ///                 },
-    ///                 categories: None,
-    ///                 cover_media_id: None,
-    ///                 excerpt: None,
-    ///                 site_status: None,
-    ///                 tags: None,
-    ///                 title: "title".to_string(),
-    ///             },
-    ///             None,
-    ///         )
-    ///         .await;
+    ///     client.articles.update(&"articleId".to_string(), &ArticleInput {
+    ///         body: ArticleBody {
+    ///             content: vec![serde_json::json!({"content":[{"text":"Our winter menu","type":"text"}],"type":"heading","attrs":{"level":2}}), serde_json::json!({"content":[{"text":"Three new drinks arrive at Harbour Coffee this week.","type":"text"}],"type":"paragraph"})],
+    ///             r#type: ArticleBodyType::Doc
+    ///         },
+    ///         categories: Some(vec!["News".to_string()]),
+    ///         cover_media_id: Some("019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52".to_string()),
+    ///         excerpt: Some("Three new drinks for the cold months.".to_string()),
+    ///         site_status: Some(ArticleSiteStatus::Publish),
+    ///         tags: Some(vec!["winter".to_string(), "menu".to_string()]),
+    ///         title: "Our winter menu is here".to_string()
+    ///     }, None).await;
     /// }
     /// ```
     pub async fn update(
@@ -309,6 +306,7 @@ impl ArticlesClient {
     ///
     /// # Arguments
     ///
+    /// * `article_id` - The article's id, as `articles.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -332,7 +330,8 @@ impl ArticlesClient {
     ///         .schedule(
     ///             &"articleId".to_string(),
     ///             &ArticleTime {
-    ///                 time_zone: "timeZone".to_string(),
+    ///                 at: Some(DateTime::parse_from_rfc3339("2026-11-12T08:00:00Z").unwrap()),
+    ///                 time_zone: "Europe/Paris".to_string(),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -369,6 +368,7 @@ impl ArticlesClient {
     ///
     /// # Arguments
     ///
+    /// * `article_id` - The article's id, as `articles.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -421,6 +421,7 @@ impl ArticlesClient {
     ///
     /// # Arguments
     ///
+    /// * `article_id` - The article's id, as `articles.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -470,6 +471,7 @@ impl ArticlesClient {
     ///
     /// # Arguments
     ///
+    /// * `article_id` - The article's id, as `articles.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -522,6 +524,7 @@ impl ArticlesClient {
     ///
     /// # Arguments
     ///
+    /// * `article_id` - The article's id, as `articles.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -540,25 +543,18 @@ impl ArticlesClient {
     ///         ..Default::default()
     ///     };
     ///     let client = PealClient::new(config).expect("Failed to build client");
-    ///     client
-    ///         .articles
-    ///         .update_on_site(
-    ///             &"articleId".to_string(),
-    ///             &ArticleInput {
-    ///                 body: ArticleBody {
-    ///                     content: vec![],
-    ///                     r#type: ArticleBodyType::Doc,
-    ///                 },
-    ///                 categories: None,
-    ///                 cover_media_id: None,
-    ///                 excerpt: None,
-    ///                 site_status: None,
-    ///                 tags: None,
-    ///                 title: "title".to_string(),
-    ///             },
-    ///             None,
-    ///         )
-    ///         .await;
+    ///     client.articles.update_on_site(&"articleId".to_string(), &ArticleInput {
+    ///         body: ArticleBody {
+    ///             content: vec![serde_json::json!({"content":[{"text":"Our winter menu","type":"text"}],"type":"heading","attrs":{"level":2}}), serde_json::json!({"content":[{"text":"Three new drinks arrive at Harbour Coffee this week.","type":"text"}],"type":"paragraph"})],
+    ///             r#type: ArticleBodyType::Doc
+    ///         },
+    ///         categories: Some(vec!["News".to_string()]),
+    ///         cover_media_id: Some("019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52".to_string()),
+    ///         excerpt: Some("Three new drinks for the cold months.".to_string()),
+    ///         site_status: Some(ArticleSiteStatus::Publish),
+    ///         tags: Some(vec!["winter".to_string(), "menu".to_string()]),
+    ///         title: "Our winter menu is here".to_string()
+    ///     }, None).await;
     /// }
     /// ```
     pub async fn update_on_site(

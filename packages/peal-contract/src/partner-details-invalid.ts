@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** What was sent for a partner account, a partner key or a workspace cannot be kept. */
 export class PartnerDetailsInvalid extends Schema.TaggedError<PartnerDetailsInvalid>()(
   "PartnerDetailsInvalid",
   {
@@ -14,7 +13,13 @@ export class PartnerDetailsInvalid extends Schema.TaggedError<PartnerDetailsInva
       "returnOrigins",
       "externalId",
       "permissions",
-    ]).annotate({ identifier: "PartnerDetailField" }),
+    ])
+      .annotate({
+        description:
+          "A field of a partner account, a partner key or a workspace: `name`, `logoUrl`, `accentColor`, `returnOrigins`, `externalId` or `permissions`.",
+        identifier: "PartnerDetailField",
+      })
+      .annotateKey({ description: "The field whose value cannot be kept." }),
   },
   {
     description:

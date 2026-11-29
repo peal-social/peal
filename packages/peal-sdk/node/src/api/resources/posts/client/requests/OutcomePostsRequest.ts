@@ -7,6 +7,8 @@
  *     }
  */
 export interface OutcomePostsRequest {
+    /** The post's id, as `posts.list` answers it. */
     postId: string;
+    /** How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once. */
     wait?: string;
 }

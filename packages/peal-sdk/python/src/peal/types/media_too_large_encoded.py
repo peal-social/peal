@@ -10,16 +10,54 @@ from .media_too_large_encoded_kind import MediaTooLargeEncodedKind
 
 
 class MediaTooLargeEncoded(UniversalBaseModel):
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The file is larger than Peal stores for its kind: 16 MiB for an image, 1 GiB for a video, 100 MiB for a document or an audio file.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    byte_size: typing_extensions.Annotated[int, FieldMetadata(alias="byteSize"), pydantic.Field(alias="byteSize")]
-    kind: MediaTooLargeEncodedKind
-    max_byte_size: typing_extensions.Annotated[
-        int, FieldMetadata(alias="maxByteSize"), pydantic.Field(alias="maxByteSize")
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    byte_size: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="byteSize"),
+        pydantic.Field(alias="byteSize", description="The size declared for the file, in bytes."),
     ]
+    """
+    The size declared for the file, in bytes.
+    """
+
+    kind: MediaTooLargeEncodedKind = pydantic.Field()
+    """
+    The kind of file, as its content type gives it.
+    """
+
+    max_byte_size: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="maxByteSize"),
+        pydantic.Field(alias="maxByteSize", description="The largest file Peal stores for this kind, in bytes."),
+    ]
+    """
+    The largest file Peal stores for this kind, in bytes.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

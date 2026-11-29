@@ -723,8 +723,25 @@ public partial class SlideshowsClient : ISlideshowsClient
     /// await client.Media.Slideshows.CreateAsync(
     ///     new SlideshowRequest
     ///     {
-    ///         Aspect = ImageAspect.Square,
-    ///         Slides = new List&lt;Slide&gt;() { new Slide { MediaId = "mediaId" } },
+    ///         Aspect = ImageAspect.Portrait,
+    ///         SecondsPerSlide = 4,
+    ///         Slides = new List&lt;Slide&gt;()
+    ///         {
+    ///             new Slide
+    ///             {
+    ///                 Caption = "Winter blend",
+    ///                 MediaId = "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+    ///                 Motion = SlideMotion.ZoomIn,
+    ///             },
+    ///             new Slide
+    ///             {
+    ///                 Caption = "Back on Friday",
+    ///                 MediaId = "019a6c91-2b3c-7d4e-9f50-6b7c8d9e0f12",
+    ///                 Motion = SlideMotion.Slide,
+    ///             },
+    ///         },
+    ///         Transition = SlideTransition.Fade,
+    ///         VoiceoverMediaId = "019a6c92-3c4d-7e5f-a061-7c8d9e0f1a23",
     ///     }
     /// );
     /// </code></example>
@@ -744,7 +761,53 @@ public partial class SlideshowsClient : ISlideshowsClient
     /// </summary>
     /// <example><code>
     /// await client.Media.Slideshows.CreateFromEditAsync(
-    ///     new EditRenderRequest { Edit = new Dictionary&lt;string, object?&gt;() { { "key", "value" } } }
+    ///     new EditRenderRequest
+    ///     {
+    ///         Edit = new Dictionary&lt;string, object?&gt;()
+    ///         {
+    ///             {
+    ///                 "output",
+    ///                 new Dictionary&lt;object, object?&gt;() { { "format", "mp4" }, { "resolution", "hd" } }
+    ///             },
+    ///             {
+    ///                 "timeline",
+    ///                 new Dictionary&lt;object, object?&gt;()
+    ///                 {
+    ///                     {
+    ///                         "tracks",
+    ///                         new List&lt;object?&gt;()
+    ///                         {
+    ///                             new Dictionary&lt;object, object?&gt;()
+    ///                             {
+    ///                                 {
+    ///                                     "clips",
+    ///                                     new List&lt;object?&gt;()
+    ///                                     {
+    ///                                         new Dictionary&lt;object, object?&gt;()
+    ///                                         {
+    ///                                             {
+    ///                                                 "asset",
+    ///                                                 new Dictionary&lt;object, object?&gt;()
+    ///                                                 {
+    ///                                                     {
+    ///                                                         "src",
+    ///                                                         "peal:media/019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
+    ///                                                     },
+    ///                                                     { "type", "image" },
+    ///                                                 }
+    ///                                             },
+    ///                                             { "length", 5 },
+    ///                                             { "start", 0 },
+    ///                                         },
+    ///                                     }
+    ///                                 },
+    ///                             },
+    ///                         }
+    ///                     },
+    ///                 }
+    ///             },
+    ///         },
+    ///     }
     /// );
     /// </code></example>
     public WithRawResponseTask<Slideshow> CreateFromEditAsync(

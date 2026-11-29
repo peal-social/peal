@@ -1,8 +1,11 @@
 pub use crate::prelude::*;
 
+/// The pending media, and how to send its file.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PreparedUpload {
+    /// The new media, `pending` until its upload is completed.
     pub media: Media,
+    /// How to send the file, and until when.
     pub upload: UploadTarget,
 }
 

@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The message mentions accounts outside the conversation, which a Mastodon direct status would reach too: take the
+    # mentions out. Nothing was sent.
     class MessageMentionsOutsideEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

@@ -2,18 +2,17 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * The file cannot be transcribed: it is no audio or video (`notAudio`),
- * it is not ready yet (`notReady`), or it is larger than a transcript
- * takes (`tooLarge`, past `maxBytes`).
- */
 export class TranscriptionRejected extends Schema.TaggedError<TranscriptionRejected>()(
   "TranscriptionRejected",
   {
     ...errorEnvelope,
-    // The largest file a transcript is made of, in bytes.
-    maxBytes: Schema.Int,
-    reason: Schema.Literals(["notAudio", "notReady", "tooLarge"]),
+    maxBytes: Schema.Int.annotateKey({
+      description: "The largest file a transcript is made of, in bytes.",
+    }),
+    reason: Schema.Literals(["notAudio", "notReady", "tooLarge"]).annotateKey({
+      description:
+        "`notAudio`: the file is no audio or video. `notReady`: it is not ready yet. `tooLarge`: it is larger than `maxBytes`.",
+    }),
   },
   {
     description:

@@ -5,11 +5,16 @@ import * as Peal from "../../../../index.js";
 /**
  * @example
  *     {
- *         linkId: "linkId"
+ *         linkId: "linkId",
+ *         from: "2026-11-29",
+ *         to: "2026-11-29"
  *     }
  */
 export interface GetLinksRequest {
+    /** The short link's id, as `links.list` answers it. */
     linkId: string;
+    /** The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out. */
     from?: Peal.CalendarDay;
+    /** The last UTC day to count clicks on, YYYY-MM-DD, included. */
     to?: Peal.CalendarDay;
 }

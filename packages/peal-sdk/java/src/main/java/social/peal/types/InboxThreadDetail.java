@@ -53,16 +53,25 @@ public final class InboxThreadDetail {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What the thread's channel can do about its comments.
+     */
     @JsonProperty("abilities")
     public InboxAbilities getAbilities() {
         return abilities;
     }
 
+    /**
+     * @return The thread's comments, oldest first.
+     */
     @JsonProperty("comments")
     public List<InboxComment> getComments() {
         return comments;
     }
 
+    /**
+     * @return The channel's platform. Null once the channel was disconnected.
+     */
     @JsonIgnore
     public Optional<Platform> getPlatform() {
         if (platform == null) {
@@ -71,11 +80,17 @@ public final class InboxThreadDetail {
         return platform;
     }
 
+    /**
+     * @return The replies sent from Peal, oldest first.
+     */
     @JsonProperty("replies")
     public List<InboxReply> getReplies() {
         return replies;
     }
 
+    /**
+     * @return The thread.
+     */
     @JsonProperty("thread")
     public InboxThread getThread() {
         return thread;
@@ -121,12 +136,18 @@ public final class InboxThreadDetail {
     }
 
     public interface AbilitiesStage {
+        /**
+         * <p>What the thread's channel can do about its comments.</p>
+         */
         ThreadStage abilities(@NotNull InboxAbilities abilities);
 
         Builder from(InboxThreadDetail other);
     }
 
     public interface ThreadStage {
+        /**
+         * <p>The thread.</p>
+         */
         _FinalStage thread(@NotNull InboxThread thread);
     }
 
@@ -137,18 +158,27 @@ public final class InboxThreadDetail {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The thread's comments, oldest first.</p>
+         */
         _FinalStage comments(List<InboxComment> comments);
 
         _FinalStage addComments(InboxComment comments);
 
         _FinalStage addAllComments(List<InboxComment> comments);
 
+        /**
+         * <p>The channel's platform. Null once the channel was disconnected.</p>
+         */
         _FinalStage platform(Optional<Platform> platform);
 
         _FinalStage platform(Platform platform);
 
         _FinalStage platform(Nullable<Platform> platform);
 
+        /**
+         * <p>The replies sent from Peal, oldest first.</p>
+         */
         _FinalStage replies(List<InboxReply> replies);
 
         _FinalStage addReplies(InboxReply replies);
@@ -182,6 +212,10 @@ public final class InboxThreadDetail {
             return this;
         }
 
+        /**
+         * <p>What the thread's channel can do about its comments.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("abilities")
         public ThreadStage abilities(@NotNull InboxAbilities abilities) {
@@ -189,6 +223,10 @@ public final class InboxThreadDetail {
             return this;
         }
 
+        /**
+         * <p>The thread.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("thread")
         public _FinalStage thread(@NotNull InboxThread thread) {
@@ -196,6 +234,10 @@ public final class InboxThreadDetail {
             return this;
         }
 
+        /**
+         * <p>The replies sent from Peal, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllReplies(List<InboxReply> replies) {
             if (replies != null) {
@@ -204,12 +246,19 @@ public final class InboxThreadDetail {
             return this;
         }
 
+        /**
+         * <p>The replies sent from Peal, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addReplies(InboxReply replies) {
             this.replies.add(replies);
             return this;
         }
 
+        /**
+         * <p>The replies sent from Peal, oldest first.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "replies", nulls = Nulls.SKIP)
         public _FinalStage replies(List<InboxReply> replies) {
@@ -220,6 +269,10 @@ public final class InboxThreadDetail {
             return this;
         }
 
+        /**
+         * <p>The channel's platform. Null once the channel was disconnected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage platform(Nullable<Platform> platform) {
             if (platform.isNull()) {
@@ -232,12 +285,19 @@ public final class InboxThreadDetail {
             return this;
         }
 
+        /**
+         * <p>The channel's platform. Null once the channel was disconnected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage platform(Platform platform) {
             this.platform = Optional.ofNullable(platform);
             return this;
         }
 
+        /**
+         * <p>The channel's platform. Null once the channel was disconnected.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "platform", nulls = Nulls.SKIP)
         public _FinalStage platform(Optional<Platform> platform) {
@@ -245,6 +305,10 @@ public final class InboxThreadDetail {
             return this;
         }
 
+        /**
+         * <p>The thread's comments, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllComments(List<InboxComment> comments) {
             if (comments != null) {
@@ -253,12 +317,19 @@ public final class InboxThreadDetail {
             return this;
         }
 
+        /**
+         * <p>The thread's comments, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addComments(InboxComment comments) {
             this.comments.add(comments);
             return this;
         }
 
+        /**
+         * <p>The thread's comments, oldest first.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "comments", nulls = Nulls.SKIP)
         public _FinalStage comments(List<InboxComment> comments) {

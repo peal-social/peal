@@ -78,8 +78,19 @@ impl SetsClient {
     ///         .sets
     ///         .create(
     ///             &ChannelSetDetails {
-    ///                 channel_ids: vec!["channelIds".to_string()],
-    ///                 name: "name".to_string(),
+    ///                 channel_ids: vec![
+    ///                     "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(),
+    ///                     "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45".to_string(),
+    ///                 ],
+    ///                 name: "Social".to_string(),
+    ///                 options: Some(vec![ChannelOptions {
+    ///                     channel_id: "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(),
+    ///                     options: TargetOptions::Mastodon {
+    ///                         data: MastodonOptions {
+    ///                             ..Default::default()
+    ///                         },
+    ///                     },
+    ///                 }]),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -115,6 +126,7 @@ impl SetsClient {
     ///
     /// # Arguments
     ///
+    /// * `channel_set_id` - The channel set's id, as `channels.sets.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -139,8 +151,19 @@ impl SetsClient {
     ///         .update(
     ///             &"channelSetId".to_string(),
     ///             &ChannelSetDetails {
-    ///                 channel_ids: vec!["channelIds".to_string()],
-    ///                 name: "name".to_string(),
+    ///                 channel_ids: vec![
+    ///                     "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(),
+    ///                     "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45".to_string(),
+    ///                 ],
+    ///                 name: "Social".to_string(),
+    ///                 options: Some(vec![ChannelOptions {
+    ///                     channel_id: "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(),
+    ///                     options: TargetOptions::Mastodon {
+    ///                         data: MastodonOptions {
+    ///                             ..Default::default()
+    ///                         },
+    ///                     },
+    ///                 }]),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -176,6 +199,7 @@ impl SetsClient {
     ///
     /// # Arguments
     ///
+    /// * `channel_set_id` - The channel set's id, as `channels.sets.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

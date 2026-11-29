@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # One of a range's posts that people did the most with, on one channel.
     class TopPost < Internal::Types::Model
       field :channel_id, -> { String }, optional: false, nullable: false, api_name: "channelId"
 

@@ -7,7 +7,10 @@ import * as Peal from "../../../../index.js";
  *     {}
  */
 export interface ListArticlesRequest {
+    /** The `nextCursor` of the previous page, for the next one. Left out, the first page. */
     cursor?: string;
+    /** How many articles to answer, from 1 to 100. 50 when left out. */
     limit?: string;
+    /** Only the articles in this state. Left out, all of them. */
     status?: Peal.ArticleStateName;
 }

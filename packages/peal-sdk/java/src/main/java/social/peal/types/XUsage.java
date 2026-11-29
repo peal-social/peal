@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -25,23 +26,29 @@ import social.peal.core.ObjectMappers;
 public final class XUsage {
     private final boolean reads;
 
-    private final Optional<String> setAt;
+    private final Optional<OffsetDateTime> setAt;
 
     private final Map<String, Object> additionalProperties;
 
-    private XUsage(boolean reads, Optional<String> setAt, Map<String, Object> additionalProperties) {
+    private XUsage(boolean reads, Optional<OffsetDateTime> setAt, Map<String, Object> additionalProperties) {
         this.reads = reads;
         this.setAt = setAt;
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether the workspace reads its X channels' counts, which X bills.
+     */
     @JsonProperty("reads")
     public boolean getReads() {
         return reads;
     }
 
+    /**
+     * @return When <code>reads</code> last changed, in UTC (ISO 8601). Null when it never did, so it is off.
+     */
     @JsonIgnore
-    public Optional<String> getSetAt() {
+    public Optional<OffsetDateTime> getSetAt() {
         if (setAt == null) {
             return Optional.empty();
         }
@@ -50,7 +57,7 @@ public final class XUsage {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("setAt")
-    private Optional<String> _getSetAt() {
+    private Optional<OffsetDateTime> _getSetAt() {
         return setAt;
     }
 
@@ -84,6 +91,9 @@ public final class XUsage {
     }
 
     public interface ReadsStage {
+        /**
+         * <p>Whether the workspace reads its X channels' counts, which X bills.</p>
+         */
         _FinalStage reads(boolean reads);
 
         Builder from(XUsage other);
@@ -96,18 +106,21 @@ public final class XUsage {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
-        _FinalStage setAt(Optional<String> setAt);
+        /**
+         * <p>When <code>reads</code> last changed, in UTC (ISO 8601). Null when it never did, so it is off.</p>
+         */
+        _FinalStage setAt(Optional<OffsetDateTime> setAt);
 
-        _FinalStage setAt(String setAt);
+        _FinalStage setAt(OffsetDateTime setAt);
 
-        _FinalStage setAt(Nullable<String> setAt);
+        _FinalStage setAt(Nullable<OffsetDateTime> setAt);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements ReadsStage, _FinalStage {
         private boolean reads;
 
-        private Optional<String> setAt = Optional.empty();
+        private Optional<OffsetDateTime> setAt = Optional.empty();
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -120,6 +133,10 @@ public final class XUsage {
             return this;
         }
 
+        /**
+         * <p>Whether the workspace reads its X channels' counts, which X bills.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reads")
         public _FinalStage reads(boolean reads) {
@@ -127,8 +144,12 @@ public final class XUsage {
             return this;
         }
 
+        /**
+         * <p>When <code>reads</code> last changed, in UTC (ISO 8601). Null when it never did, so it is off.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage setAt(Nullable<String> setAt) {
+        public _FinalStage setAt(Nullable<OffsetDateTime> setAt) {
             if (setAt.isNull()) {
                 this.setAt = null;
             } else if (setAt.isEmpty()) {
@@ -139,15 +160,22 @@ public final class XUsage {
             return this;
         }
 
+        /**
+         * <p>When <code>reads</code> last changed, in UTC (ISO 8601). Null when it never did, so it is off.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage setAt(String setAt) {
+        public _FinalStage setAt(OffsetDateTime setAt) {
             this.setAt = Optional.ofNullable(setAt);
             return this;
         }
 
+        /**
+         * <p>When <code>reads</code> last changed, in UTC (ISO 8601). Null when it never did, so it is off.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "setAt", nulls = Nulls.SKIP)
-        public _FinalStage setAt(Optional<String> setAt) {
+        public _FinalStage setAt(Optional<OffsetDateTime> setAt) {
             this.setAt = setAt;
             return this;
         }

@@ -51,11 +51,17 @@ public final class ChoosableAccount {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The account's id on the platform. <code>channels.chooseAccounts</code> takes it in <code>accountIds</code>.
+     */
     @JsonProperty("accountId")
     public String getAccountId() {
         return accountId;
     }
 
+    /**
+     * @return The address of the account's picture, as the platform serves it. Null when there is none.
+     */
     @JsonIgnore
     public Optional<String> getAvatarUrl() {
         if (avatarUrl == null) {
@@ -64,11 +70,17 @@ public final class ChoosableAccount {
         return avatarUrl;
     }
 
+    /**
+     * @return Whether the workspace has a channel for the account already. Choosing it reconnects that channel.
+     */
     @JsonProperty("connected")
     public boolean getConnected() {
         return connected;
     }
 
+    /**
+     * @return The account's name, when the platform shows one besides the handle. Null otherwise.
+     */
     @JsonIgnore
     public Optional<String> getDisplayName() {
         if (displayName == null) {
@@ -77,6 +89,9 @@ public final class ChoosableAccount {
         return displayName;
     }
 
+    /**
+     * @return The account's handle on its platform.
+     */
     @JsonProperty("handle")
     public String getHandle() {
         return handle;
@@ -128,16 +143,25 @@ public final class ChoosableAccount {
     }
 
     public interface AccountIdStage {
+        /**
+         * <p>The account's id on the platform. <code>channels.chooseAccounts</code> takes it in <code>accountIds</code>.</p>
+         */
         ConnectedStage accountId(@NotNull String accountId);
 
         Builder from(ChoosableAccount other);
     }
 
     public interface ConnectedStage {
+        /**
+         * <p>Whether the workspace has a channel for the account already. Choosing it reconnects that channel.</p>
+         */
         HandleStage connected(boolean connected);
     }
 
     public interface HandleStage {
+        /**
+         * <p>The account's handle on its platform.</p>
+         */
         _FinalStage handle(@NotNull String handle);
     }
 
@@ -148,12 +172,18 @@ public final class ChoosableAccount {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The address of the account's picture, as the platform serves it. Null when there is none.</p>
+         */
         _FinalStage avatarUrl(Optional<String> avatarUrl);
 
         _FinalStage avatarUrl(String avatarUrl);
 
         _FinalStage avatarUrl(Nullable<String> avatarUrl);
 
+        /**
+         * <p>The account's name, when the platform shows one besides the handle. Null otherwise.</p>
+         */
         _FinalStage displayName(Optional<String> displayName);
 
         _FinalStage displayName(String displayName);
@@ -187,6 +217,10 @@ public final class ChoosableAccount {
             return this;
         }
 
+        /**
+         * <p>The account's id on the platform. <code>channels.chooseAccounts</code> takes it in <code>accountIds</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("accountId")
         public ConnectedStage accountId(@NotNull String accountId) {
@@ -194,6 +228,10 @@ public final class ChoosableAccount {
             return this;
         }
 
+        /**
+         * <p>Whether the workspace has a channel for the account already. Choosing it reconnects that channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("connected")
         public HandleStage connected(boolean connected) {
@@ -201,6 +239,10 @@ public final class ChoosableAccount {
             return this;
         }
 
+        /**
+         * <p>The account's handle on its platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("handle")
         public _FinalStage handle(@NotNull String handle) {
@@ -208,6 +250,10 @@ public final class ChoosableAccount {
             return this;
         }
 
+        /**
+         * <p>The account's name, when the platform shows one besides the handle. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage displayName(Nullable<String> displayName) {
             if (displayName.isNull()) {
@@ -220,12 +266,19 @@ public final class ChoosableAccount {
             return this;
         }
 
+        /**
+         * <p>The account's name, when the platform shows one besides the handle. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage displayName(String displayName) {
             this.displayName = Optional.ofNullable(displayName);
             return this;
         }
 
+        /**
+         * <p>The account's name, when the platform shows one besides the handle. Null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "displayName", nulls = Nulls.SKIP)
         public _FinalStage displayName(Optional<String> displayName) {
@@ -233,6 +286,10 @@ public final class ChoosableAccount {
             return this;
         }
 
+        /**
+         * <p>The address of the account's picture, as the platform serves it. Null when there is none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage avatarUrl(Nullable<String> avatarUrl) {
             if (avatarUrl.isNull()) {
@@ -245,12 +302,19 @@ public final class ChoosableAccount {
             return this;
         }
 
+        /**
+         * <p>The address of the account's picture, as the platform serves it. Null when there is none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage avatarUrl(String avatarUrl) {
             this.avatarUrl = Optional.ofNullable(avatarUrl);
             return this;
         }
 
+        /**
+         * <p>The address of the account's picture, as the platform serves it. Null when there is none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "avatarUrl", nulls = Nulls.SKIP)
         public _FinalStage avatarUrl(Optional<String> avatarUrl) {

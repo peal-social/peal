@@ -6,16 +6,19 @@ use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 use Peal\Core\Types\ArrayType;
 
+/**
+ * A page of drafts, newest first.
+ */
 class DraftPage extends JsonSerializableType
 {
     /**
-     * @var array<Post> $items
+     * @var array<Post> $items The drafts of the page, newest first.
      */
     #[JsonProperty('items'), ArrayType([Post::class])]
     public array $items;
 
     /**
-     * @var ?string $nextCursor
+     * @var ?string $nextCursor The cursor of the next page, to send as `cursor`. Null on the last page.
      */
     #[JsonProperty('nextCursor')]
     public ?string $nextCursor;

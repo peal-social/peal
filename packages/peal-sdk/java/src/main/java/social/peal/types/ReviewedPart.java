@@ -38,16 +38,25 @@ public final class ReviewedPart {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many seconds the part waits after the part before it.
+     */
     @JsonProperty("delaySeconds")
     public int getDelaySeconds() {
         return delaySeconds;
     }
 
+    /**
+     * @return The files the part shows, in order.
+     */
     @JsonProperty("media")
     public List<ReviewedMedia> getMedia() {
         return media;
     }
 
+    /**
+     * @return The part's text.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -83,12 +92,18 @@ public final class ReviewedPart {
     }
 
     public interface DelaySecondsStage {
+        /**
+         * <p>How many seconds the part waits after the part before it.</p>
+         */
         TextStage delaySeconds(int delaySeconds);
 
         Builder from(ReviewedPart other);
     }
 
     public interface TextStage {
+        /**
+         * <p>The part's text.</p>
+         */
         _FinalStage text(@NotNull String text);
     }
 
@@ -99,6 +114,9 @@ public final class ReviewedPart {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The files the part shows, in order.</p>
+         */
         _FinalStage media(List<ReviewedMedia> media);
 
         _FinalStage addMedia(ReviewedMedia media);
@@ -126,6 +144,10 @@ public final class ReviewedPart {
             return this;
         }
 
+        /**
+         * <p>How many seconds the part waits after the part before it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("delaySeconds")
         public TextStage delaySeconds(int delaySeconds) {
@@ -133,6 +155,10 @@ public final class ReviewedPart {
             return this;
         }
 
+        /**
+         * <p>The part's text.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -140,6 +166,10 @@ public final class ReviewedPart {
             return this;
         }
 
+        /**
+         * <p>The files the part shows, in order.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllMedia(List<ReviewedMedia> media) {
             if (media != null) {
@@ -148,12 +178,19 @@ public final class ReviewedPart {
             return this;
         }
 
+        /**
+         * <p>The files the part shows, in order.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addMedia(ReviewedMedia media) {
             this.media.add(media);
             return this;
         }
 
+        /**
+         * <p>The files the part shows, in order.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "media", nulls = Nulls.SKIP)
         public _FinalStage media(List<ReviewedMedia> media) {

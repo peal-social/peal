@@ -1,8 +1,11 @@
 pub use crate::prelude::*;
 
+/// A time of the queue's week: a weekday and a wall-clock time.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct QueueSlot {
+    /// The slot's day.
     pub day: Weekday,
+    /// The slot's time of day, on the clock of the queue's time zone. A time daylight saving skips moves to the moment the clocks jump, and a time it repeats happens once.
     #[serde(default)]
     pub time: SlotTime,
 }

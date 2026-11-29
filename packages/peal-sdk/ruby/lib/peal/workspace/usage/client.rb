@@ -32,7 +32,10 @@ module Peal
         # @option params [String, nil] :to
         #
         # @example
-        #   client.workspace.usage.get
+        #   client.workspace.usage.get(
+        #     from: "2026-11-29",
+        #     to: "2026-11-29"
+        #   )
         #
         # @return [Peal::Types::WorkspaceUsageReport]
         def get(request_options: {}, **params)
@@ -98,7 +101,10 @@ module Peal
         # @option params [String, nil] :to
         #
         # @example
-        #   client.workspace.usage.partner
+        #   client.workspace.usage.partner(
+        #     from: "2026-11-29",
+        #     to: "2026-11-29"
+        #   )
         #
         # @return [Peal::Types::PartnerUsageReport]
         def partner(request_options: {}, **params)

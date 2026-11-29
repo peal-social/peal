@@ -1,10 +1,13 @@
 pub use crate::prelude::*;
 
+/// API requests a minute, per key and per application. With a payment method, the server's setting decides.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct RateCardApiRequestsPerMinute {
+    /// The rate limit staff may set for a workspace on request.
     #[serde(rename = "onRequest")]
     #[serde(default)]
     pub on_request: i64,
+    /// The rate limit of a billing account without a payment method.
     #[serde(rename = "withoutPaymentMethod")]
     #[serde(default)]
     pub without_payment_method: i64,

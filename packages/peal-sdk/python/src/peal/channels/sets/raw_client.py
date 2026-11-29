@@ -138,10 +138,13 @@ class RawSetsClient:
         Parameters
         ----------
         channel_ids : typing.Sequence[str]
+            The ids of the set's channels, in order, 1 to 50, each once, as `channels.list` answers them. Each must be connected now.
 
         name : str
+            The set's name: 60 characters at most, on one line, with no spaces at either end. No other set of the workspace may have it, whatever its case.
 
         options : typing.Optional[typing.Sequence[ChannelOptions]]
+            The options posts made with the set take on some of its channels, once per channel. Unfinished options are kept, and checked when a post that takes them is scheduled. Left out, none.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -149,7 +152,7 @@ class RawSetsClient:
         Returns
         -------
         HttpResponse[ChannelSet]
-            ChannelSet
+            A selection of the workspace's channels kept under a name, with the options posts take on some of them. A post names it in `channelSets` instead of listing its channels.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -278,12 +281,16 @@ class RawSetsClient:
         Parameters
         ----------
         channel_set_id : str
+            The channel set's id, as `channels.sets.list` answers it.
 
         channel_ids : typing.Sequence[str]
+            The ids of the set's channels, in order, 1 to 50, each once, as `channels.list` answers them. Each must be connected now.
 
         name : str
+            The set's name: 60 characters at most, on one line, with no spaces at either end. No other set of the workspace may have it, whatever its case.
 
         options : typing.Optional[typing.Sequence[ChannelOptions]]
+            The options posts made with the set take on some of its channels, once per channel. Unfinished options are kept, and checked when a post that takes them is scheduled. Left out, none.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -291,7 +298,7 @@ class RawSetsClient:
         Returns
         -------
         HttpResponse[ChannelSet]
-            ChannelSet
+            A selection of the workspace's channels kept under a name, with the options posts take on some of them. A post names it in `channelSets` instead of listing its channels.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/channels/sets/{encode_path_param(channel_set_id)}",
@@ -414,6 +421,7 @@ class RawSetsClient:
         Parameters
         ----------
         channel_set_id : str
+            The channel set's id, as `channels.sets.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -608,10 +616,13 @@ class AsyncRawSetsClient:
         Parameters
         ----------
         channel_ids : typing.Sequence[str]
+            The ids of the set's channels, in order, 1 to 50, each once, as `channels.list` answers them. Each must be connected now.
 
         name : str
+            The set's name: 60 characters at most, on one line, with no spaces at either end. No other set of the workspace may have it, whatever its case.
 
         options : typing.Optional[typing.Sequence[ChannelOptions]]
+            The options posts made with the set take on some of its channels, once per channel. Unfinished options are kept, and checked when a post that takes them is scheduled. Left out, none.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -619,7 +630,7 @@ class AsyncRawSetsClient:
         Returns
         -------
         AsyncHttpResponse[ChannelSet]
-            ChannelSet
+            A selection of the workspace's channels kept under a name, with the options posts take on some of them. A post names it in `channelSets` instead of listing its channels.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -748,12 +759,16 @@ class AsyncRawSetsClient:
         Parameters
         ----------
         channel_set_id : str
+            The channel set's id, as `channels.sets.list` answers it.
 
         channel_ids : typing.Sequence[str]
+            The ids of the set's channels, in order, 1 to 50, each once, as `channels.list` answers them. Each must be connected now.
 
         name : str
+            The set's name: 60 characters at most, on one line, with no spaces at either end. No other set of the workspace may have it, whatever its case.
 
         options : typing.Optional[typing.Sequence[ChannelOptions]]
+            The options posts made with the set take on some of its channels, once per channel. Unfinished options are kept, and checked when a post that takes them is scheduled. Left out, none.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -761,7 +776,7 @@ class AsyncRawSetsClient:
         Returns
         -------
         AsyncHttpResponse[ChannelSet]
-            ChannelSet
+            A selection of the workspace's channels kept under a name, with the options posts take on some of them. A post names it in `channelSets` instead of listing its channels.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/channels/sets/{encode_path_param(channel_set_id)}",
@@ -884,6 +899,7 @@ class AsyncRawSetsClient:
         Parameters
         ----------
         channel_set_id : str
+            The channel set's id, as `channels.sets.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.

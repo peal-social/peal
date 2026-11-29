@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -26,9 +27,9 @@ import social.peal.core.ObjectMappers;
 public final class WebhookDelivery {
     private final int attempts;
 
-    private final Optional<String> completedAt;
+    private final Optional<OffsetDateTime> completedAt;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final Optional<Integer> durationMs;
 
@@ -44,9 +45,9 @@ public final class WebhookDelivery {
 
     private final String id;
 
-    private final Optional<String> lastAttemptAt;
+    private final Optional<OffsetDateTime> lastAttemptAt;
 
-    private final Optional<String> nextAttemptAt;
+    private final Optional<OffsetDateTime> nextAttemptAt;
 
     private final Optional<String> redeliveryOf;
 
@@ -64,8 +65,8 @@ public final class WebhookDelivery {
 
     private WebhookDelivery(
             int attempts,
-            Optional<String> completedAt,
-            String createdAt,
+            Optional<OffsetDateTime> completedAt,
+            OffsetDateTime createdAt,
             Optional<Integer> durationMs,
             String endpointId,
             Optional<WebhookAttemptError> error,
@@ -73,8 +74,8 @@ public final class WebhookDelivery {
             WebhookEventType eventType,
             Optional<WebhookDeliveryFailure> failureReason,
             String id,
-            Optional<String> lastAttemptAt,
-            Optional<String> nextAttemptAt,
+            Optional<OffsetDateTime> lastAttemptAt,
+            Optional<OffsetDateTime> nextAttemptAt,
             Optional<String> redeliveryOf,
             Optional<String> responseExcerpt,
             Optional<Integer> responseStatus,
@@ -103,24 +104,36 @@ public final class WebhookDelivery {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many attempts were made so far, out of 8.
+     */
     @JsonProperty("attempts")
     public int getAttempts() {
         return attempts;
     }
 
+    /**
+     * @return When the delivery succeeded or failed for good, in UTC (ISO 8601). Null while it is pending.
+     */
     @JsonIgnore
-    public Optional<String> getCompletedAt() {
+    public Optional<OffsetDateTime> getCompletedAt() {
         if (completedAt == null) {
             return Optional.empty();
         }
         return completedAt;
     }
 
+    /**
+     * @return When the delivery was created, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return How long the last attempt took, in milliseconds. Null before the first attempt.
+     */
     @JsonIgnore
     public Optional<Integer> getDurationMs() {
         if (durationMs == null) {
@@ -129,11 +142,17 @@ public final class WebhookDelivery {
         return durationMs;
     }
 
+    /**
+     * @return The id of the endpoint the delivery goes to.
+     */
     @JsonProperty("endpointId")
     public String getEndpointId() {
         return endpointId;
     }
 
+    /**
+     * @return Why the last attempt got no answer, when it got none. Null otherwise.
+     */
     @JsonIgnore
     public Optional<WebhookAttemptError> getError() {
         if (error == null) {
@@ -142,16 +161,25 @@ public final class WebhookDelivery {
         return error;
     }
 
+    /**
+     * @return The event's id, which the receiver gets as <code>webhook-id</code>.
+     */
     @JsonProperty("eventId")
     public String getEventId() {
         return eventId;
     }
 
+    /**
+     * @return The event's type.
+     */
     @JsonProperty("eventType")
     public WebhookEventType getEventType() {
         return eventType;
     }
 
+    /**
+     * @return Why the delivery failed for good, once it has. Null otherwise.
+     */
     @JsonIgnore
     public Optional<WebhookDeliveryFailure> getFailureReason() {
         if (failureReason == null) {
@@ -160,27 +188,39 @@ public final class WebhookDelivery {
         return failureReason;
     }
 
+    /**
+     * @return The delivery's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return When the last attempt was made, in UTC (ISO 8601). Null before the first.
+     */
     @JsonIgnore
-    public Optional<String> getLastAttemptAt() {
+    public Optional<OffsetDateTime> getLastAttemptAt() {
         if (lastAttemptAt == null) {
             return Optional.empty();
         }
         return lastAttemptAt;
     }
 
+    /**
+     * @return When the next attempt is made, in UTC (ISO 8601), while one is left. Null otherwise.
+     */
     @JsonIgnore
-    public Optional<String> getNextAttemptAt() {
+    public Optional<OffsetDateTime> getNextAttemptAt() {
         if (nextAttemptAt == null) {
             return Optional.empty();
         }
         return nextAttemptAt;
     }
 
+    /**
+     * @return The id of the delivery this one sends again. Null for an event's first delivery.
+     */
     @JsonIgnore
     public Optional<String> getRedeliveryOf() {
         if (redeliveryOf == null) {
@@ -189,6 +229,9 @@ public final class WebhookDelivery {
         return redeliveryOf;
     }
 
+    /**
+     * @return The start of what the receiver answered the last attempt with, when that was not a success: one line, 256 characters at most. Null otherwise.
+     */
     @JsonIgnore
     public Optional<String> getResponseExcerpt() {
         if (responseExcerpt == null) {
@@ -197,6 +240,9 @@ public final class WebhookDelivery {
         return responseExcerpt;
     }
 
+    /**
+     * @return The HTTP status the receiver answered the last attempt with. Null before the first attempt, and when the last one got no answer.
+     */
     @JsonIgnore
     public Optional<Integer> getResponseStatus() {
         if (responseStatus == null) {
@@ -205,11 +251,17 @@ public final class WebhookDelivery {
         return responseStatus;
     }
 
+    /**
+     * @return Where the delivery is.
+     */
     @JsonProperty("status")
     public WebhookDeliveryStatus getStatus() {
         return status;
     }
 
+    /**
+     * @return For a partner endpoint, the partner's own id for the workspace the event happened in. Null when the partner gave none, and for any other workspace.
+     */
     @JsonIgnore
     public Optional<String> getWorkspaceExternalId() {
         if (workspaceExternalId == null) {
@@ -218,6 +270,9 @@ public final class WebhookDelivery {
         return workspaceExternalId;
     }
 
+    /**
+     * @return The id of the workspace the event happened in: for a partner endpoint, one of the partner's workspaces.
+     */
     @JsonProperty("workspaceId")
     public String getWorkspaceId() {
         return workspaceId;
@@ -225,7 +280,7 @@ public final class WebhookDelivery {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("completedAt")
-    private Optional<String> _getCompletedAt() {
+    private Optional<OffsetDateTime> _getCompletedAt() {
         return completedAt;
     }
 
@@ -249,13 +304,13 @@ public final class WebhookDelivery {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("lastAttemptAt")
-    private Optional<String> _getLastAttemptAt() {
+    private Optional<OffsetDateTime> _getLastAttemptAt() {
         return lastAttemptAt;
     }
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("nextAttemptAt")
-    private Optional<String> _getNextAttemptAt() {
+    private Optional<OffsetDateTime> _getNextAttemptAt() {
         return nextAttemptAt;
     }
 
@@ -348,36 +403,60 @@ public final class WebhookDelivery {
     }
 
     public interface AttemptsStage {
+        /**
+         * <p>How many attempts were made so far, out of 8.</p>
+         */
         CreatedAtStage attempts(int attempts);
 
         Builder from(WebhookDelivery other);
     }
 
     public interface CreatedAtStage {
-        EndpointIdStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the delivery was created, in UTC (ISO 8601).</p>
+         */
+        EndpointIdStage createdAt(@NotNull OffsetDateTime createdAt);
     }
 
     public interface EndpointIdStage {
+        /**
+         * <p>The id of the endpoint the delivery goes to.</p>
+         */
         EventIdStage endpointId(@NotNull String endpointId);
     }
 
     public interface EventIdStage {
+        /**
+         * <p>The event's id, which the receiver gets as <code>webhook-id</code>.</p>
+         */
         EventTypeStage eventId(@NotNull String eventId);
     }
 
     public interface EventTypeStage {
+        /**
+         * <p>The event's type.</p>
+         */
         IdStage eventType(@NotNull WebhookEventType eventType);
     }
 
     public interface IdStage {
+        /**
+         * <p>The delivery's id.</p>
+         */
         StatusStage id(@NotNull String id);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Where the delivery is.</p>
+         */
         WorkspaceIdStage status(@NotNull WebhookDeliveryStatus status);
     }
 
     public interface WorkspaceIdStage {
+        /**
+         * <p>The id of the workspace the event happened in: for a partner endpoint, one of the partner's workspaces.</p>
+         */
         _FinalStage workspaceId(@NotNull String workspaceId);
     }
 
@@ -388,60 +467,90 @@ public final class WebhookDelivery {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
-        _FinalStage completedAt(Optional<String> completedAt);
+        /**
+         * <p>When the delivery succeeded or failed for good, in UTC (ISO 8601). Null while it is pending.</p>
+         */
+        _FinalStage completedAt(Optional<OffsetDateTime> completedAt);
 
-        _FinalStage completedAt(String completedAt);
+        _FinalStage completedAt(OffsetDateTime completedAt);
 
-        _FinalStage completedAt(Nullable<String> completedAt);
+        _FinalStage completedAt(Nullable<OffsetDateTime> completedAt);
 
+        /**
+         * <p>How long the last attempt took, in milliseconds. Null before the first attempt.</p>
+         */
         _FinalStage durationMs(Optional<Integer> durationMs);
 
         _FinalStage durationMs(Integer durationMs);
 
         _FinalStage durationMs(Nullable<Integer> durationMs);
 
+        /**
+         * <p>Why the last attempt got no answer, when it got none. Null otherwise.</p>
+         */
         _FinalStage error(Optional<WebhookAttemptError> error);
 
         _FinalStage error(WebhookAttemptError error);
 
         _FinalStage error(Nullable<WebhookAttemptError> error);
 
+        /**
+         * <p>Why the delivery failed for good, once it has. Null otherwise.</p>
+         */
         _FinalStage failureReason(Optional<WebhookDeliveryFailure> failureReason);
 
         _FinalStage failureReason(WebhookDeliveryFailure failureReason);
 
         _FinalStage failureReason(Nullable<WebhookDeliveryFailure> failureReason);
 
-        _FinalStage lastAttemptAt(Optional<String> lastAttemptAt);
+        /**
+         * <p>When the last attempt was made, in UTC (ISO 8601). Null before the first.</p>
+         */
+        _FinalStage lastAttemptAt(Optional<OffsetDateTime> lastAttemptAt);
 
-        _FinalStage lastAttemptAt(String lastAttemptAt);
+        _FinalStage lastAttemptAt(OffsetDateTime lastAttemptAt);
 
-        _FinalStage lastAttemptAt(Nullable<String> lastAttemptAt);
+        _FinalStage lastAttemptAt(Nullable<OffsetDateTime> lastAttemptAt);
 
-        _FinalStage nextAttemptAt(Optional<String> nextAttemptAt);
+        /**
+         * <p>When the next attempt is made, in UTC (ISO 8601), while one is left. Null otherwise.</p>
+         */
+        _FinalStage nextAttemptAt(Optional<OffsetDateTime> nextAttemptAt);
 
-        _FinalStage nextAttemptAt(String nextAttemptAt);
+        _FinalStage nextAttemptAt(OffsetDateTime nextAttemptAt);
 
-        _FinalStage nextAttemptAt(Nullable<String> nextAttemptAt);
+        _FinalStage nextAttemptAt(Nullable<OffsetDateTime> nextAttemptAt);
 
+        /**
+         * <p>The id of the delivery this one sends again. Null for an event's first delivery.</p>
+         */
         _FinalStage redeliveryOf(Optional<String> redeliveryOf);
 
         _FinalStage redeliveryOf(String redeliveryOf);
 
         _FinalStage redeliveryOf(Nullable<String> redeliveryOf);
 
+        /**
+         * <p>The start of what the receiver answered the last attempt with, when that was not a success: one line, 256 characters at most. Null otherwise.</p>
+         */
         _FinalStage responseExcerpt(Optional<String> responseExcerpt);
 
         _FinalStage responseExcerpt(String responseExcerpt);
 
         _FinalStage responseExcerpt(Nullable<String> responseExcerpt);
 
+        /**
+         * <p>The HTTP status the receiver answered the last attempt with. Null before the first attempt, and when the last one got no answer.</p>
+         */
         _FinalStage responseStatus(Optional<Integer> responseStatus);
 
         _FinalStage responseStatus(Integer responseStatus);
 
         _FinalStage responseStatus(Nullable<Integer> responseStatus);
 
+        /**
+         * <p>For a partner endpoint, the partner's own id for the workspace the event happened in. Null when the partner gave none, and for any other workspace.</p>
+         */
         _FinalStage workspaceExternalId(Optional<String> workspaceExternalId);
 
         _FinalStage workspaceExternalId(String workspaceExternalId);
@@ -462,7 +571,7 @@ public final class WebhookDelivery {
                     _FinalStage {
         private int attempts;
 
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String endpointId;
 
@@ -484,9 +593,9 @@ public final class WebhookDelivery {
 
         private Optional<String> redeliveryOf = Optional.empty();
 
-        private Optional<String> nextAttemptAt = Optional.empty();
+        private Optional<OffsetDateTime> nextAttemptAt = Optional.empty();
 
-        private Optional<String> lastAttemptAt = Optional.empty();
+        private Optional<OffsetDateTime> lastAttemptAt = Optional.empty();
 
         private Optional<WebhookDeliveryFailure> failureReason = Optional.empty();
 
@@ -494,7 +603,7 @@ public final class WebhookDelivery {
 
         private Optional<Integer> durationMs = Optional.empty();
 
-        private Optional<String> completedAt = Optional.empty();
+        private Optional<OffsetDateTime> completedAt = Optional.empty();
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -523,6 +632,10 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>How many attempts were made so far, out of 8.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("attempts")
         public CreatedAtStage attempts(int attempts) {
@@ -530,13 +643,21 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>When the delivery was created, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public EndpointIdStage createdAt(@NotNull String createdAt) {
+        public EndpointIdStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The id of the endpoint the delivery goes to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("endpointId")
         public EventIdStage endpointId(@NotNull String endpointId) {
@@ -544,6 +665,10 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>The event's id, which the receiver gets as <code>webhook-id</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("eventId")
         public EventTypeStage eventId(@NotNull String eventId) {
@@ -551,6 +676,10 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>The event's type.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("eventType")
         public IdStage eventType(@NotNull WebhookEventType eventType) {
@@ -558,6 +687,10 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>The delivery's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public StatusStage id(@NotNull String id) {
@@ -565,6 +698,10 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>Where the delivery is.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public WorkspaceIdStage status(@NotNull WebhookDeliveryStatus status) {
@@ -572,6 +709,10 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>The id of the workspace the event happened in: for a partner endpoint, one of the partner's workspaces.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("workspaceId")
         public _FinalStage workspaceId(@NotNull String workspaceId) {
@@ -579,6 +720,10 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>For a partner endpoint, the partner's own id for the workspace the event happened in. Null when the partner gave none, and for any other workspace.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage workspaceExternalId(Nullable<String> workspaceExternalId) {
             if (workspaceExternalId.isNull()) {
@@ -591,12 +736,19 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>For a partner endpoint, the partner's own id for the workspace the event happened in. Null when the partner gave none, and for any other workspace.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage workspaceExternalId(String workspaceExternalId) {
             this.workspaceExternalId = Optional.ofNullable(workspaceExternalId);
             return this;
         }
 
+        /**
+         * <p>For a partner endpoint, the partner's own id for the workspace the event happened in. Null when the partner gave none, and for any other workspace.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "workspaceExternalId", nulls = Nulls.SKIP)
         public _FinalStage workspaceExternalId(Optional<String> workspaceExternalId) {
@@ -604,6 +756,10 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>The HTTP status the receiver answered the last attempt with. Null before the first attempt, and when the last one got no answer.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage responseStatus(Nullable<Integer> responseStatus) {
             if (responseStatus.isNull()) {
@@ -616,12 +772,19 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>The HTTP status the receiver answered the last attempt with. Null before the first attempt, and when the last one got no answer.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage responseStatus(Integer responseStatus) {
             this.responseStatus = Optional.ofNullable(responseStatus);
             return this;
         }
 
+        /**
+         * <p>The HTTP status the receiver answered the last attempt with. Null before the first attempt, and when the last one got no answer.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "responseStatus", nulls = Nulls.SKIP)
         public _FinalStage responseStatus(Optional<Integer> responseStatus) {
@@ -629,6 +792,10 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>The start of what the receiver answered the last attempt with, when that was not a success: one line, 256 characters at most. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage responseExcerpt(Nullable<String> responseExcerpt) {
             if (responseExcerpt.isNull()) {
@@ -641,12 +808,19 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>The start of what the receiver answered the last attempt with, when that was not a success: one line, 256 characters at most. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage responseExcerpt(String responseExcerpt) {
             this.responseExcerpt = Optional.ofNullable(responseExcerpt);
             return this;
         }
 
+        /**
+         * <p>The start of what the receiver answered the last attempt with, when that was not a success: one line, 256 characters at most. Null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "responseExcerpt", nulls = Nulls.SKIP)
         public _FinalStage responseExcerpt(Optional<String> responseExcerpt) {
@@ -654,6 +828,10 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>The id of the delivery this one sends again. Null for an event's first delivery.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage redeliveryOf(Nullable<String> redeliveryOf) {
             if (redeliveryOf.isNull()) {
@@ -666,12 +844,19 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>The id of the delivery this one sends again. Null for an event's first delivery.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage redeliveryOf(String redeliveryOf) {
             this.redeliveryOf = Optional.ofNullable(redeliveryOf);
             return this;
         }
 
+        /**
+         * <p>The id of the delivery this one sends again. Null for an event's first delivery.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "redeliveryOf", nulls = Nulls.SKIP)
         public _FinalStage redeliveryOf(Optional<String> redeliveryOf) {
@@ -679,8 +864,12 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>When the next attempt is made, in UTC (ISO 8601), while one is left. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage nextAttemptAt(Nullable<String> nextAttemptAt) {
+        public _FinalStage nextAttemptAt(Nullable<OffsetDateTime> nextAttemptAt) {
             if (nextAttemptAt.isNull()) {
                 this.nextAttemptAt = null;
             } else if (nextAttemptAt.isEmpty()) {
@@ -691,21 +880,32 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>When the next attempt is made, in UTC (ISO 8601), while one is left. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage nextAttemptAt(String nextAttemptAt) {
+        public _FinalStage nextAttemptAt(OffsetDateTime nextAttemptAt) {
             this.nextAttemptAt = Optional.ofNullable(nextAttemptAt);
             return this;
         }
 
+        /**
+         * <p>When the next attempt is made, in UTC (ISO 8601), while one is left. Null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "nextAttemptAt", nulls = Nulls.SKIP)
-        public _FinalStage nextAttemptAt(Optional<String> nextAttemptAt) {
+        public _FinalStage nextAttemptAt(Optional<OffsetDateTime> nextAttemptAt) {
             this.nextAttemptAt = nextAttemptAt;
             return this;
         }
 
+        /**
+         * <p>When the last attempt was made, in UTC (ISO 8601). Null before the first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage lastAttemptAt(Nullable<String> lastAttemptAt) {
+        public _FinalStage lastAttemptAt(Nullable<OffsetDateTime> lastAttemptAt) {
             if (lastAttemptAt.isNull()) {
                 this.lastAttemptAt = null;
             } else if (lastAttemptAt.isEmpty()) {
@@ -716,19 +916,30 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>When the last attempt was made, in UTC (ISO 8601). Null before the first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage lastAttemptAt(String lastAttemptAt) {
+        public _FinalStage lastAttemptAt(OffsetDateTime lastAttemptAt) {
             this.lastAttemptAt = Optional.ofNullable(lastAttemptAt);
             return this;
         }
 
+        /**
+         * <p>When the last attempt was made, in UTC (ISO 8601). Null before the first.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "lastAttemptAt", nulls = Nulls.SKIP)
-        public _FinalStage lastAttemptAt(Optional<String> lastAttemptAt) {
+        public _FinalStage lastAttemptAt(Optional<OffsetDateTime> lastAttemptAt) {
             this.lastAttemptAt = lastAttemptAt;
             return this;
         }
 
+        /**
+         * <p>Why the delivery failed for good, once it has. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage failureReason(Nullable<WebhookDeliveryFailure> failureReason) {
             if (failureReason.isNull()) {
@@ -741,12 +952,19 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>Why the delivery failed for good, once it has. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage failureReason(WebhookDeliveryFailure failureReason) {
             this.failureReason = Optional.ofNullable(failureReason);
             return this;
         }
 
+        /**
+         * <p>Why the delivery failed for good, once it has. Null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "failureReason", nulls = Nulls.SKIP)
         public _FinalStage failureReason(Optional<WebhookDeliveryFailure> failureReason) {
@@ -754,6 +972,10 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>Why the last attempt got no answer, when it got none. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage error(Nullable<WebhookAttemptError> error) {
             if (error.isNull()) {
@@ -766,12 +988,19 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>Why the last attempt got no answer, when it got none. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage error(WebhookAttemptError error) {
             this.error = Optional.ofNullable(error);
             return this;
         }
 
+        /**
+         * <p>Why the last attempt got no answer, when it got none. Null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "error", nulls = Nulls.SKIP)
         public _FinalStage error(Optional<WebhookAttemptError> error) {
@@ -779,6 +1008,10 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>How long the last attempt took, in milliseconds. Null before the first attempt.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage durationMs(Nullable<Integer> durationMs) {
             if (durationMs.isNull()) {
@@ -791,12 +1024,19 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>How long the last attempt took, in milliseconds. Null before the first attempt.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage durationMs(Integer durationMs) {
             this.durationMs = Optional.ofNullable(durationMs);
             return this;
         }
 
+        /**
+         * <p>How long the last attempt took, in milliseconds. Null before the first attempt.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "durationMs", nulls = Nulls.SKIP)
         public _FinalStage durationMs(Optional<Integer> durationMs) {
@@ -804,8 +1044,12 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>When the delivery succeeded or failed for good, in UTC (ISO 8601). Null while it is pending.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage completedAt(Nullable<String> completedAt) {
+        public _FinalStage completedAt(Nullable<OffsetDateTime> completedAt) {
             if (completedAt.isNull()) {
                 this.completedAt = null;
             } else if (completedAt.isEmpty()) {
@@ -816,15 +1060,22 @@ public final class WebhookDelivery {
             return this;
         }
 
+        /**
+         * <p>When the delivery succeeded or failed for good, in UTC (ISO 8601). Null while it is pending.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage completedAt(String completedAt) {
+        public _FinalStage completedAt(OffsetDateTime completedAt) {
             this.completedAt = Optional.ofNullable(completedAt);
             return this;
         }
 
+        /**
+         * <p>When the delivery succeeded or failed for good, in UTC (ISO 8601). Null while it is pending.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "completedAt", nulls = Nulls.SKIP)
-        public _FinalStage completedAt(Optional<String> completedAt) {
+        public _FinalStage completedAt(Optional<OffsetDateTime> completedAt) {
             this.completedAt = completedAt;
             return this;
         }

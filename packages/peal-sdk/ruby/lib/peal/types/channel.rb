@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # An account or a website connected to the workspace. Its tokens are never shown.
     class Channel < Internal::Types::Model
       field :avatar_url, -> { String }, optional: false, nullable: true, api_name: "avatarUrl"
 

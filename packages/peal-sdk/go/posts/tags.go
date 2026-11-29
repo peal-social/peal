@@ -13,6 +13,7 @@ var (
 )
 
 type DeleteTagsRequest struct {
+	// The id of the tag.
 	TagID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -40,6 +41,7 @@ var (
 )
 
 type UpdateTagsRequest struct {
+	// The id of the tag.
 	TagID string                `json:"-" url:"-"`
 	Body  *pealsdkgo.TagDetails `json:"-" url:"-"`
 

@@ -9,8 +9,19 @@ from .partner_usage import PartnerUsage
 
 
 class PartnerOverview(UniversalBaseModel):
-    partner: Partner
-    usage: PartnerUsage
+    """
+    A partner account, with what it holds.
+    """
+
+    partner: Partner = pydantic.Field()
+    """
+    The partner account.
+    """
+
+    usage: PartnerUsage = pydantic.Field()
+    """
+    What the partner account holds.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

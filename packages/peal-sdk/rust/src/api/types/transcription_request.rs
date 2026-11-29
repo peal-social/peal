@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct TranscriptionRequest {
+    /// Whether to save the transcript as the file's description, when it fits one (`descriptionSaved` says whether it did).
     #[serde(rename = "saveAsDescription")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub save_as_description: Option<bool>,

@@ -18,11 +18,16 @@ var (
 )
 
 type SlideshowRequest struct {
-	Aspect           pealsdkgo.ImageAspect      `json:"aspect" url:"-"`
-	SecondsPerSlide  *int                       `json:"secondsPerSlide,omitempty" url:"-"`
-	Slides           []*pealsdkgo.Slide         `json:"slides" url:"-"`
-	Transition       *pealsdkgo.SlideTransition `json:"transition,omitempty" url:"-"`
-	VoiceoverMediaID *string                    `json:"voiceoverMediaId,omitempty" url:"-"`
+	// The video's aspect.
+	Aspect pealsdkgo.ImageAspect `json:"aspect" url:"-"`
+	// How long each slide shows, in whole seconds, from 2 to 10. Left out, the voice-over's length shared between the slides when there is one, else 4.
+	SecondsPerSlide *int `json:"secondsPerSlide,omitempty" url:"-"`
+	// The slides, in the order they show, 2 to 10.
+	Slides []*pealsdkgo.Slide `json:"slides" url:"-"`
+	// How each slide gives way to the next. Left out, `fade`.
+	Transition *pealsdkgo.SlideTransition `json:"transition,omitempty" url:"-"`
+	// The id of a ready audio file of the workspace's library that plays from the first slide, cut at the last one's end. Left out, none.
+	VoiceoverMediaID *string `json:"voiceoverMediaId,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -98,6 +103,7 @@ var (
 )
 
 type EditRenderRequest struct {
+	// The edit, a JSON object in the composition service's Edit format (https://shotstack.io/docs/api/#tocs_edit). The server checks it against that service's schema and Peal's rules.
 	Edit map[string]any `json:"edit" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -146,6 +152,7 @@ var (
 )
 
 type GetSlideshowsRequest struct {
+	// The job's id, as `media.slideshows.list` answers it.
 	SlideshowID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -173,6 +180,7 @@ var (
 )
 
 type ListSlideshowsRequest struct {
+	// Only the jobs in this status.
 	Status *pealsdkgo.SlideshowStatus `json:"-" url:"status,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

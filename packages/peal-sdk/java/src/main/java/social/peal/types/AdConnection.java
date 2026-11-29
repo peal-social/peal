@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -26,9 +27,9 @@ import social.peal.core.ObjectMappers;
 public final class AdConnection {
     private final AdAccess access;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
-    private final Optional<String> expiresAt;
+    private final Optional<OffsetDateTime> expiresAt;
 
     private final Optional<String> grantedBy;
 
@@ -42,8 +43,8 @@ public final class AdConnection {
 
     private AdConnection(
             AdAccess access,
-            String createdAt,
-            Optional<String> expiresAt,
+            OffsetDateTime createdAt,
+            Optional<OffsetDateTime> expiresAt,
             Optional<String> grantedBy,
             String id,
             boolean maySpend,
@@ -59,24 +60,36 @@ public final class AdConnection {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether the network still takes the sign-in.
+     */
     @JsonProperty("access")
     public AdAccess getAccess() {
         return access;
     }
 
+    /**
+     * @return When the sign-in was created, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return When the network said the sign-in ends, in UTC (ISO 8601); null when it gave no end.
+     */
     @JsonIgnore
-    public Optional<String> getExpiresAt() {
+    public Optional<OffsetDateTime> getExpiresAt() {
         if (expiresAt == null) {
             return Optional.empty();
         }
         return expiresAt;
     }
 
+    /**
+     * @return The user id of the member who signed in; null once their account is closed.
+     */
     @JsonIgnore
     public Optional<String> getGrantedBy() {
         if (grantedBy == null) {
@@ -85,16 +98,25 @@ public final class AdConnection {
         return grantedBy;
     }
 
+    /**
+     * @return The sign-in's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return Whether the person allowed what making and running ads takes, on a server that offers spending. Always false on Google Ads, which Peal only reads.
+     */
     @JsonProperty("maySpend")
     public boolean getMaySpend() {
         return maySpend;
     }
 
+    /**
+     * @return The ad network signed in to.
+     */
     @JsonProperty("network")
     public AdNetwork getNetwork() {
         return network;
@@ -102,7 +124,7 @@ public final class AdConnection {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("expiresAt")
-    private Optional<String> _getExpiresAt() {
+    private Optional<OffsetDateTime> _getExpiresAt() {
         return expiresAt;
     }
 
@@ -149,24 +171,39 @@ public final class AdConnection {
     }
 
     public interface AccessStage {
+        /**
+         * <p>Whether the network still takes the sign-in.</p>
+         */
         CreatedAtStage access(@NotNull AdAccess access);
 
         Builder from(AdConnection other);
     }
 
     public interface CreatedAtStage {
-        IdStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the sign-in was created, in UTC (ISO 8601).</p>
+         */
+        IdStage createdAt(@NotNull OffsetDateTime createdAt);
     }
 
     public interface IdStage {
+        /**
+         * <p>The sign-in's id.</p>
+         */
         MaySpendStage id(@NotNull String id);
     }
 
     public interface MaySpendStage {
+        /**
+         * <p>Whether the person allowed what making and running ads takes, on a server that offers spending. Always false on Google Ads, which Peal only reads.</p>
+         */
         NetworkStage maySpend(boolean maySpend);
     }
 
     public interface NetworkStage {
+        /**
+         * <p>The ad network signed in to.</p>
+         */
         _FinalStage network(@NotNull AdNetwork network);
     }
 
@@ -177,12 +214,18 @@ public final class AdConnection {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
-        _FinalStage expiresAt(Optional<String> expiresAt);
+        /**
+         * <p>When the network said the sign-in ends, in UTC (ISO 8601); null when it gave no end.</p>
+         */
+        _FinalStage expiresAt(Optional<OffsetDateTime> expiresAt);
 
-        _FinalStage expiresAt(String expiresAt);
+        _FinalStage expiresAt(OffsetDateTime expiresAt);
 
-        _FinalStage expiresAt(Nullable<String> expiresAt);
+        _FinalStage expiresAt(Nullable<OffsetDateTime> expiresAt);
 
+        /**
+         * <p>The user id of the member who signed in; null once their account is closed.</p>
+         */
         _FinalStage grantedBy(Optional<String> grantedBy);
 
         _FinalStage grantedBy(String grantedBy);
@@ -195,7 +238,7 @@ public final class AdConnection {
             implements AccessStage, CreatedAtStage, IdStage, MaySpendStage, NetworkStage, _FinalStage {
         private AdAccess access;
 
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String id;
 
@@ -205,7 +248,7 @@ public final class AdConnection {
 
         private Optional<String> grantedBy = Optional.empty();
 
-        private Optional<String> expiresAt = Optional.empty();
+        private Optional<OffsetDateTime> expiresAt = Optional.empty();
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -223,6 +266,10 @@ public final class AdConnection {
             return this;
         }
 
+        /**
+         * <p>Whether the network still takes the sign-in.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("access")
         public CreatedAtStage access(@NotNull AdAccess access) {
@@ -230,13 +277,21 @@ public final class AdConnection {
             return this;
         }
 
+        /**
+         * <p>When the sign-in was created, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public IdStage createdAt(@NotNull String createdAt) {
+        public IdStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The sign-in's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public MaySpendStage id(@NotNull String id) {
@@ -244,6 +299,10 @@ public final class AdConnection {
             return this;
         }
 
+        /**
+         * <p>Whether the person allowed what making and running ads takes, on a server that offers spending. Always false on Google Ads, which Peal only reads.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maySpend")
         public NetworkStage maySpend(boolean maySpend) {
@@ -251,6 +310,10 @@ public final class AdConnection {
             return this;
         }
 
+        /**
+         * <p>The ad network signed in to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("network")
         public _FinalStage network(@NotNull AdNetwork network) {
@@ -258,6 +321,10 @@ public final class AdConnection {
             return this;
         }
 
+        /**
+         * <p>The user id of the member who signed in; null once their account is closed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage grantedBy(Nullable<String> grantedBy) {
             if (grantedBy.isNull()) {
@@ -270,12 +337,19 @@ public final class AdConnection {
             return this;
         }
 
+        /**
+         * <p>The user id of the member who signed in; null once their account is closed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage grantedBy(String grantedBy) {
             this.grantedBy = Optional.ofNullable(grantedBy);
             return this;
         }
 
+        /**
+         * <p>The user id of the member who signed in; null once their account is closed.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "grantedBy", nulls = Nulls.SKIP)
         public _FinalStage grantedBy(Optional<String> grantedBy) {
@@ -283,8 +357,12 @@ public final class AdConnection {
             return this;
         }
 
+        /**
+         * <p>When the network said the sign-in ends, in UTC (ISO 8601); null when it gave no end.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage expiresAt(Nullable<String> expiresAt) {
+        public _FinalStage expiresAt(Nullable<OffsetDateTime> expiresAt) {
             if (expiresAt.isNull()) {
                 this.expiresAt = null;
             } else if (expiresAt.isEmpty()) {
@@ -295,15 +373,22 @@ public final class AdConnection {
             return this;
         }
 
+        /**
+         * <p>When the network said the sign-in ends, in UTC (ISO 8601); null when it gave no end.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage expiresAt(String expiresAt) {
+        public _FinalStage expiresAt(OffsetDateTime expiresAt) {
             this.expiresAt = Optional.ofNullable(expiresAt);
             return this;
         }
 
+        /**
+         * <p>When the network said the sign-in ends, in UTC (ISO 8601); null when it gave no end.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "expiresAt", nulls = Nulls.SKIP)
-        public _FinalStage expiresAt(Optional<String> expiresAt) {
+        public _FinalStage expiresAt(Optional<OffsetDateTime> expiresAt) {
             this.expiresAt = expiresAt;
             return this;
         }

@@ -28,6 +28,9 @@ public final class Authorization {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The platform's sign-in page, where the browser goes next. The platform sends it back to the web app's callback page.
+     */
     @JsonProperty("authorizationUrl")
     public String getAuthorizationUrl() {
         return authorizationUrl;
@@ -63,6 +66,9 @@ public final class Authorization {
     }
 
     public interface AuthorizationUrlStage {
+        /**
+         * <p>The platform's sign-in page, where the browser goes next. The platform sends it back to the web app's callback page.</p>
+         */
         _FinalStage authorizationUrl(@NotNull String authorizationUrl);
 
         Builder from(Authorization other);
@@ -90,6 +96,10 @@ public final class Authorization {
             return this;
         }
 
+        /**
+         * <p>The platform's sign-in page, where the browser goes next. The platform sends it back to the web app's callback page.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("authorizationUrl")
         public _FinalStage authorizationUrl(@NotNull String authorizationUrl) {

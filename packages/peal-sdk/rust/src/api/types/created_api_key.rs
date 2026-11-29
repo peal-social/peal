@@ -1,10 +1,13 @@
 pub use crate::prelude::*;
 
+/// A new API key, with its secret, which is shown this once.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct CreatedApiKey {
+    /// The key, as listed.
     #[serde(rename = "apiKey")]
     #[serde(default)]
     pub api_key: ApiKey,
+    /// The secret, shown this once: send it as `Authorization: Bearer <key>`.
     #[serde(default)]
     pub key: String,
 }

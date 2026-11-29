@@ -6,13 +6,17 @@ import {
   FollowUpRefusalSchema,
 } from "./follow-up-rule.ts";
 
-/** The follow-up rule cannot act. */
 export class FollowUpNotPossible extends Schema.TaggedError<FollowUpNotPossible>()(
   "FollowUpNotPossible",
   {
     ...errorEnvelope,
-    channels: Schema.Array(ChannelFollowUpsSchema),
-    reason: FollowUpRefusalSchema,
+    channels: Schema.Array(ChannelFollowUpsSchema).annotateKey({
+      description:
+        "For each channel of the post, whether it can carry each kind of follow-up the rule asks, and why not.",
+    }),
+    reason: FollowUpRefusalSchema.annotateKey({
+      description: "Why the rule cannot act.",
+    }),
   },
   {
     description:

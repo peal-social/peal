@@ -9,8 +9,21 @@ from ..core.serialization import FieldMetadata
 
 
 class OptionConstraintNeedsOneOf(UniversalBaseModel):
-    field: str
-    one_of: typing_extensions.Annotated[typing.List[str], FieldMetadata(alias="oneOf"), pydantic.Field(alias="oneOf")]
+    field: str = pydantic.Field()
+    """
+    The yes-or-no option the rule is about.
+    """
+
+    one_of: typing_extensions.Annotated[
+        typing.List[str],
+        FieldMetadata(alias="oneOf"),
+        pydantic.Field(
+            alias="oneOf", description="The yes-or-no options one of which must be true while `field` is true."
+        ),
+    ]
+    """
+    The yes-or-no options one of which must be true while `field` is true.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

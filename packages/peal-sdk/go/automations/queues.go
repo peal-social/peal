@@ -13,6 +13,7 @@ var (
 )
 
 type DeleteQueuesRequest struct {
+	// The queue's id, as `automations.queues.list` answers it.
 	QueueID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -40,6 +41,7 @@ var (
 )
 
 type GetQueuesRequest struct {
+	// The queue's id, as `automations.queues.list` answers it.
 	QueueID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -67,6 +69,7 @@ var (
 )
 
 type ReshuffleQueuesRequest struct {
+	// The queue's id, as `automations.queues.list` answers it.
 	QueueID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -95,8 +98,10 @@ var (
 )
 
 type SlotsQueuesRequest struct {
-	QueueID string  `json:"-" url:"-"`
-	Count   *string `json:"-" url:"count,omitempty"`
+	// The queue's id, as `automations.queues.list` answers it.
+	QueueID string `json:"-" url:"-"`
+	// How many slots to list, from 1 to 50. 10 when left out.
+	Count *string `json:"-" url:"count,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -130,6 +135,7 @@ var (
 )
 
 type UpdateQueuesRequest struct {
+	// The queue's id, as `automations.queues.list` answers it.
 	QueueID string                  `json:"-" url:"-"`
 	Body    *pealsdkgo.QueueDetails `json:"-" url:"-"`
 

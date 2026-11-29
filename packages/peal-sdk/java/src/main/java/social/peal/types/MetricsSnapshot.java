@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -19,23 +20,29 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = MetricsSnapshot.Builder.class)
 public final class MetricsSnapshot {
-    private final String collectedAt;
+    private final OffsetDateTime collectedAt;
 
     private final PostMetrics metrics;
 
     private final Map<String, Object> additionalProperties;
 
-    private MetricsSnapshot(String collectedAt, PostMetrics metrics, Map<String, Object> additionalProperties) {
+    private MetricsSnapshot(OffsetDateTime collectedAt, PostMetrics metrics, Map<String, Object> additionalProperties) {
         this.collectedAt = collectedAt;
         this.metrics = metrics;
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When the counts were read, in UTC (ISO 8601).
+     */
     @JsonProperty("collectedAt")
-    public String getCollectedAt() {
+    public OffsetDateTime getCollectedAt() {
         return collectedAt;
     }
 
+    /**
+     * @return The counts as read then.
+     */
     @JsonProperty("metrics")
     public PostMetrics getMetrics() {
         return metrics;
@@ -71,12 +78,18 @@ public final class MetricsSnapshot {
     }
 
     public interface CollectedAtStage {
-        MetricsStage collectedAt(@NotNull String collectedAt);
+        /**
+         * <p>When the counts were read, in UTC (ISO 8601).</p>
+         */
+        MetricsStage collectedAt(@NotNull OffsetDateTime collectedAt);
 
         Builder from(MetricsSnapshot other);
     }
 
     public interface MetricsStage {
+        /**
+         * <p>The counts as read then.</p>
+         */
         _FinalStage metrics(@NotNull PostMetrics metrics);
     }
 
@@ -90,7 +103,7 @@ public final class MetricsSnapshot {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements CollectedAtStage, MetricsStage, _FinalStage {
-        private String collectedAt;
+        private OffsetDateTime collectedAt;
 
         private PostMetrics metrics;
 
@@ -105,13 +118,21 @@ public final class MetricsSnapshot {
             return this;
         }
 
+        /**
+         * <p>When the counts were read, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("collectedAt")
-        public MetricsStage collectedAt(@NotNull String collectedAt) {
+        public MetricsStage collectedAt(@NotNull OffsetDateTime collectedAt) {
             this.collectedAt = Objects.requireNonNull(collectedAt, "collectedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The counts as read then.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("metrics")
         public _FinalStage metrics(@NotNull PostMetrics metrics) {

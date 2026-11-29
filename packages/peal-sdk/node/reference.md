@@ -28,8 +28,8 @@ Lists the posts scheduled from `from` (included) to `to` (excluded), at most 62 
 
 ```typescript
 await client.posts.calendar({
-    from: "from",
-    to: "to"
+    from: "2024-01-15T09:30:00Z",
+    to: "2024-01-15T09:30:00Z"
 });
 
 ```
@@ -157,20 +157,35 @@ Creates a post and sends it to some of the workspace's channels in one call: `wh
 
 ```typescript
 await client.posts.create({
-    channelIds: ["channelIds"],
+    channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
     content: {
+        followUps: [{
+                delaySeconds: 1,
+                media: [{
+                        altText: "altText",
+                        mediaId: "mediaId"
+                    }],
+                overrides: [{
+                        channelId: "channelId",
+                        text: "text"
+                    }],
+                text: "text"
+            }],
         media: [{
-                altText: "altText",
-                mediaId: "mediaId"
+                altText: "A cup of coffee on a wooden counter",
+                mediaId: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
             }],
         overrides: [{
                 channelId: "channelId",
                 text: "text"
             }],
-        text: "text"
+        text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
     },
+    tagIds: ["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"],
     when: {
-        _tag: "now"
+        _tag: "at",
+        at: "2024-01-15T09:30:00Z",
+        timeZone: "timeZone"
     }
 });
 
@@ -237,21 +252,69 @@ Creates and sends up to 50 posts in one request, each as `create` would: one pos
 ```typescript
 await client.posts.bulk({
     posts: [{
-            channelIds: ["channelIds"],
+            channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
             content: {
+                followUps: [{
+                        delaySeconds: 1,
+                        media: [{
+                                altText: "altText",
+                                mediaId: "mediaId"
+                            }],
+                        overrides: [{
+                                channelId: "channelId",
+                                text: "text"
+                            }],
+                        text: "text"
+                    }],
                 media: [{
-                        altText: "altText",
-                        mediaId: "mediaId"
+                        altText: "A cup of coffee on a wooden counter",
+                        mediaId: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
                     }],
                 overrides: [{
                         channelId: "channelId",
                         text: "text"
                     }],
-                text: "text"
+                text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
             },
+            tagIds: ["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"],
             when: {
-                _tag: "now"
-            }
+                _tag: "at",
+                at: "2024-01-15T09:30:00Z",
+                timeZone: "timeZone"
+            },
+            idempotencyKey: "winter-blend-friday"
+        }, {
+            channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
+            content: {
+                followUps: [{
+                        delaySeconds: 1,
+                        media: [{
+                                altText: "altText",
+                                mediaId: "mediaId"
+                            }],
+                        overrides: [{
+                                channelId: "channelId",
+                                text: "text"
+                            }],
+                        text: "text"
+                    }],
+                media: [{
+                        altText: "A cup of coffee on a wooden counter",
+                        mediaId: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
+                    }],
+                overrides: [{
+                        channelId: "channelId",
+                        text: "text"
+                    }],
+                text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
+            },
+            tagIds: ["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"],
+            when: {
+                _tag: "at",
+                at: "2024-01-15T09:30:00Z",
+                timeZone: "timeZone"
+            },
+            idempotencyKey: "winter-blend-saturday"
         }]
 });
 
@@ -317,7 +380,8 @@ Creates and sends the posts a CSV file lists, one per row, at most 100 rows unde
 
 ```typescript
 await client.posts.import({
-    csv: "csv"
+    csv: "text,channels,at,time_zone\n\"Winter blend is back, come early!\",019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34,2026-11-20 09:00,Europe/London\n",
+    dryRun: true
 });
 
 ```
@@ -382,17 +446,34 @@ Checks a post without making it, and changes nothing: send what `create` takes, 
 
 ```typescript
 await client.posts.validate({
-    channelIds: ["channelIds"],
+    channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
     content: {
+        followUps: [{
+                delaySeconds: 1,
+                media: [{
+                        altText: "altText",
+                        mediaId: "mediaId"
+                    }],
+                overrides: [{
+                        channelId: "channelId",
+                        text: "text"
+                    }],
+                text: "text"
+            }],
         media: [{
-                altText: "altText",
-                mediaId: "mediaId"
+                altText: "A cup of coffee on a wooden counter",
+                mediaId: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
             }],
         overrides: [{
                 channelId: "channelId",
                 text: "text"
             }],
-        text: "text"
+        text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
+    },
+    when: {
+        _tag: "at",
+        at: "2024-01-15T09:30:00Z",
+        timeZone: "timeZone"
     }
 });
 
@@ -525,8 +606,20 @@ Replaces a draft's content, channels and options: options left out are removed. 
 await client.posts.update({
     postId: "postId",
     body: {
-        channelIds: ["channelIds"],
+        channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34"],
         content: {
+            followUps: [{
+                    delaySeconds: 1,
+                    media: [{
+                            altText: "altText",
+                            mediaId: "mediaId"
+                        }],
+                    overrides: [{
+                            channelId: "channelId",
+                            text: "text"
+                        }],
+                    text: "text"
+                }],
             media: [{
                     altText: "altText",
                     mediaId: "mediaId"
@@ -535,7 +628,7 @@ await client.posts.update({
                     channelId: "channelId",
                     text: "text"
                 }],
-            text: "text"
+            text: "Draft: our opening hours over the holidays."
         }
     }
 });
@@ -733,7 +826,7 @@ Files a post under these tags of the workspace, 10 at most, instead of those it 
 ```typescript
 await client.posts.setTags({
     postId: "postId",
-    tagIds: ["tagIds"]
+    tagIds: ["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"]
 });
 
 ```
@@ -864,9 +957,9 @@ Schedules a draft on some of the workspace's channels at an instant, kept with t
 ```typescript
 await client.posts.schedule({
     postId: "postId",
-    at: "at",
-    channelIds: ["channelIds"],
-    timeZone: "timeZone"
+    at: "2026-11-20T09:00:00Z",
+    channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
+    timeZone: "Europe/London"
 });
 
 ```
@@ -933,8 +1026,8 @@ Moves a scheduled post, or one awaiting approval, to another instant, or schedul
 await client.posts.reschedule({
     postId: "postId",
     body: {
-        at: "at",
-        timeZone: "timeZone"
+        at: "2026-11-20T09:00:00Z",
+        timeZone: "Europe/London"
     }
 });
 
@@ -1000,7 +1093,8 @@ Puts a post on the next free slot of a queue (`queueId`, or the workspace's defa
 
 ```typescript
 await client.posts.enqueue({
-    postId: "postId"
+    postId: "postId",
+    queueId: "019a5a12-3b4c-7d5e-8f60-7a8b9c0d1e2f"
 });
 
 ```
@@ -1466,7 +1560,8 @@ Replaces the text of one part of the post (`part`, from 0, the post itself by de
 await client.posts.editTarget({
     postId: "postId",
     targetId: "targetId",
-    text: "text"
+    part: 0,
+    text: "Our winter blend is back on Friday. Free tasting from 8am! #coffee"
 });
 
 ```
@@ -1782,7 +1877,7 @@ Chooses the workspace's approval policy. It applies to posts scheduled from then
 
 ```typescript
 await client.approvals.updateSettings({
-    approvalPolicy: "never"
+    approvalPolicy: "contributorsAndApplications"
 });
 
 ```
@@ -1968,7 +2063,14 @@ Comments on a post, starts a thread about one of its channels or some words of i
 ```typescript
 await client.approvals.comment({
     postId: "postId",
-    text: "text"
+    anchor: {
+        channelId: "019a4c20-3d1e-7a42-8b6f-2c9d4e7a1b05",
+        selection: {
+            quote: "winter blend",
+            start: 8
+        }
+    },
+    text: "Can we say which days it is on sale?"
 });
 
 ```
@@ -2101,8 +2203,8 @@ Approves a post that waits for an approval, as the reviewer was shown it: send t
 ```typescript
 await client.approvals.approve({
     postId: "postId",
-    approvalId: "approvalId",
-    subjectHash: "subjectHash"
+    approvalId: "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+    subjectHash: "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e"
 });
 
 ```
@@ -2168,9 +2270,9 @@ Sends a post that waits for an approval back to draft, with a comment that says 
 ```typescript
 await client.approvals.requestChanges({
     postId: "postId",
-    approvalId: "approvalId",
-    subjectHash: "subjectHash",
-    comment: "comment"
+    approvalId: "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a",
+    subjectHash: "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e",
+    comment: "Please add the opening hours to the last line."
 });
 
 ```
@@ -2301,7 +2403,8 @@ Makes a link that shows a draft, a post that waits for an approval or a schedule
 ```typescript
 await client.approvals.createLink({
     postId: "postId",
-    access: "view"
+    access: "comment",
+    expiresInHours: 336
 });
 
 ```
@@ -2605,10 +2708,10 @@ Connects a website, to publish articles to it: a WordPress site, by its address,
 
 ```typescript
 await client.channels.connectSite({
-    address: "address",
-    applicationPassword: "applicationPassword",
+    address: "https://blog.example.com",
+    applicationPassword: "synthetic-app-password",
     platform: "wordpress",
-    userName: "userName"
+    userName: "editor"
 });
 
 ```
@@ -2673,8 +2776,9 @@ Connects an account on a publishing platform, to publish articles to it, with a 
 
 ```typescript
 await client.channels.connectSiteWithKey({
-    apiKey: "apiKey",
-    platform: "devto"
+    apiKey: "synthetic-hashnode-token",
+    platform: "hashnode",
+    publication: "blog.example.com"
 });
 
 ```
@@ -2871,7 +2975,8 @@ Completes a website sign-in with what the platform sent back: the site becomes a
 ```typescript
 await client.channels.completeSiteSignIn({
     platform: "wordpressCom",
-    state: "state"
+    code: "code_synthetic_2d8f",
+    state: "st_synthetic_6a1c"
 });
 
 ```
@@ -2936,7 +3041,8 @@ Starts connecting an account of the platform: answers with the platform's sign-i
 
 ```typescript
 await client.channels.connect({
-    platform: "x"
+    platform: "x",
+    instance: "mastodon.example"
 });
 
 ```
@@ -3002,7 +3108,8 @@ Completes a connection with what the platform sent back: the account becomes a c
 ```typescript
 await client.channels.completeConnect({
     platform: "x",
-    state: "state"
+    code: "code_synthetic_7c1e",
+    state: "st_synthetic_4f2a"
 });
 
 ```
@@ -3068,8 +3175,8 @@ Connects the accounts the member chose among those a completed sign-in listed: e
 ```typescript
 await client.channels.chooseAccounts({
     platform: "x",
-    accountIds: ["accountIds"],
-    selection: "selection"
+    accountIds: ["100200300400500"],
+    selection: "sel_synthetic_9b3d"
 });
 
 ```
@@ -3524,8 +3631,9 @@ Records pending media and signs the upload of its file: one PUT for an image or 
 
 ```typescript
 await client.media.create({
-    byteSize: 1000000,
-    contentType: "contentType"
+    byteSize: 24117248,
+    contentType: "video/mp4",
+    fileName: "opening-day.mp4"
 });
 
 ```
@@ -3590,7 +3698,8 @@ Fetches a file from a public address, stores it as media of the workspace and pr
 
 ```typescript
 await client.media.importFromUrl({
-    url: "url"
+    altText: "The shop front of Harbour Coffee at dawn.",
+    url: "https://files.example.com/photos/shop-front.jpg"
 });
 
 ```
@@ -3786,7 +3895,7 @@ Sets the media's description, which platforms show to people who cannot see it. 
 ```typescript
 await client.media.describe({
     mediaId: "mediaId",
-    altText: null
+    altText: "A barista pouring milk into a flat white on a wooden counter."
 });
 
 ```
@@ -3900,7 +4009,7 @@ await client.media.complete({
 <dl>
 <dd>
 
-Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
 </dd>
 </dl>
 </dd>
@@ -3982,9 +4091,9 @@ Sums up the posts published from `from` to `to`, both included and at most 366 d
 
 ```typescript
 await client.analytics.summary({
-    from: "from",
+    from: "2026-11-29",
     timeZone: "timeZone",
-    to: "to"
+    to: "2026-11-29"
 });
 
 ```
@@ -4049,7 +4158,9 @@ Answers a workspace's analytics over a range in one call: the totals of the post
 
 ```typescript
 await client.analytics.dashboard({
-    timeZone: "timeZone"
+    from: "2026-11-29",
+    timeZone: "timeZone",
+    to: "2026-11-29"
 });
 
 ```
@@ -4115,7 +4226,9 @@ Answers one channel's numbers day by day: its followers, the accounts it follows
 ```typescript
 await client.analytics.channel({
     channelId: "channelId",
-    timeZone: "timeZone"
+    from: "2026-11-29",
+    timeZone: "timeZone",
+    to: "2026-11-29"
 });
 
 ```
@@ -4554,7 +4667,8 @@ Completes a sign-in with what the network's page sent back, and answers the ad a
 ```typescript
 await client.ads.completeConnect({
     network: "meta",
-    state: "state"
+    code: "synthetic-authorization-code",
+    state: "synthetic-state"
 });
 
 ```
@@ -4685,7 +4799,7 @@ Connects some of the ad accounts a sign-in reaches, 25 at most, by the ids the n
 ```typescript
 await client.ads.connectAccounts({
     connectionId: "connectionId",
-    externalIds: ["externalIds"]
+    externalIds: ["act_4815162342"]
 });
 
 ```
@@ -5001,7 +5115,11 @@ Decides whether an ad account may spend through Peal, and how much: `enabled` wi
 ```typescript
 await client.ads.setSpending({
     accountId: "accountId",
-    enabled: true
+    enabled: true,
+    monthlyCeiling: {
+        amount: 50000,
+        currency: "EUR"
+    }
 });
 
 ```
@@ -5066,7 +5184,9 @@ Lists an ad account's campaigns as last read from its network (every hour on Met
 
 ```typescript
 await client.ads.listCampaigns({
-    accountId: "accountId"
+    accountId: "accountId",
+    from: "2026-11-29",
+    to: "2026-11-29"
 });
 
 ```
@@ -5131,7 +5251,9 @@ Lists an ad account's ads as last read, those of one campaign with `campaignId` 
 
 ```typescript
 await client.ads.listAds({
-    accountId: "accountId"
+    accountId: "accountId",
+    from: "2026-11-29",
+    to: "2026-11-29"
 });
 
 ```
@@ -5196,7 +5318,9 @@ Sums what an ad account's ads, or its campaigns on Google Ads, did each day: spe
 
 ```typescript
 await client.ads.listInsights({
-    accountId: "accountId"
+    accountId: "accountId",
+    from: "2026-11-29",
+    to: "2026-11-29"
 });
 
 ```
@@ -5326,21 +5450,24 @@ Checks a boost as `createBoost` would, and says what it would commit and the roo
 
 ```typescript
 await client.ads.quoteBoost({
-    accountId: "accountId",
+    accountId: "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
     audience: {
-        ageMax: 1,
-        ageMin: 1,
-        countries: ["countries"]
+        ageMax: 45,
+        ageMin: 25,
+        countries: ["FR", "BE"]
     },
+    beneficiary: "Harbour Coffee",
     budget: {
-        amount: 1000000,
+        amount: 5000,
         kind: "total"
     },
-    channelId: "channelId",
-    currency: "currency",
-    endsAt: "endsAt",
-    postId: "postId",
-    specialAdCategory: "none"
+    channelId: "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+    currency: "EUR",
+    endsAt: "2026-12-06T09:00:00Z",
+    payer: "Harbour Coffee",
+    postId: "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
+    specialAdCategory: "none",
+    startsAt: "2026-11-30T09:00:00Z"
 });
 
 ```
@@ -5470,21 +5597,24 @@ await client.ads.listBoosts();
 await client.ads.createBoost({
     "idempotency-key": "idempotency-key",
     body: {
-        accountId: "accountId",
+        accountId: "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
         audience: {
-            ageMax: 1,
-            ageMin: 1,
-            countries: ["countries"]
+            ageMax: 45,
+            ageMin: 25,
+            countries: ["FR", "BE"]
         },
+        beneficiary: "Harbour Coffee",
         budget: {
-            amount: 1000000,
+            amount: 5000,
             kind: "total"
         },
-        channelId: "channelId",
-        currency: "currency",
-        endsAt: "endsAt",
-        postId: "postId",
-        specialAdCategory: "none"
+        channelId: "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+        currency: "EUR",
+        endsAt: "2026-12-06T09:00:00Z",
+        payer: "Harbour Coffee",
+        postId: "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
+        specialAdCategory: "none",
+        startsAt: "2026-11-30T09:00:00Z"
     }
 });
 
@@ -5938,11 +6068,38 @@ Writes an article for one of the workspace's websites (a channel connected with 
 ```typescript
 await client.articles.create({
     body: {
-        content: [],
+        content: [{
+                "content": [
+                    {
+                        "text": "Our winter menu",
+                        "type": "text"
+                    }
+                ],
+                "type": "heading",
+                "attrs": {
+                    "level": 2
+                }
+            }, {
+                "content": [
+                    {
+                        "text": "Three new drinks arrive at Harbour Coffee this week.",
+                        "type": "text"
+                    }
+                ],
+                "type": "paragraph"
+            }],
         type: "doc"
     },
-    title: "title",
-    channelId: "channelId"
+    categories: ["News"],
+    coverMediaId: "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+    excerpt: "Three new drinks for the cold months.",
+    tags: ["winter", "menu"],
+    title: "Our winter menu is here",
+    channelId: "019a3c90-6f15-7b2d-9e48-c1a7d3f05b62",
+    schedule: {
+        at: "2026-11-12T08:00:00Z",
+        timeZone: "Europe/Paris"
+    }
 });
 
 ```
@@ -6140,10 +6297,34 @@ await client.articles.update({
     articleId: "articleId",
     body: {
         body: {
-            content: [],
+            content: [{
+                    "content": [
+                        {
+                            "text": "Our winter menu",
+                            "type": "text"
+                        }
+                    ],
+                    "type": "heading",
+                    "attrs": {
+                        "level": 2
+                    }
+                }, {
+                    "content": [
+                        {
+                            "text": "Three new drinks arrive at Harbour Coffee this week.",
+                            "type": "text"
+                        }
+                    ],
+                    "type": "paragraph"
+                }],
             type: "doc"
         },
-        title: "title"
+        categories: ["News"],
+        coverMediaId: "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+        excerpt: "Three new drinks for the cold months.",
+        siteStatus: "publish",
+        tags: ["winter", "menu"],
+        title: "Our winter menu is here"
     }
 });
 
@@ -6211,7 +6392,8 @@ Schedules a draft, moves a scheduled article, or schedules one that failed again
 await client.articles.schedule({
     articleId: "articleId",
     body: {
-        timeZone: "timeZone"
+        at: "2026-11-12T08:00:00Z",
+        timeZone: "Europe/Paris"
     }
 });
 
@@ -6475,10 +6657,34 @@ await client.articles.updateOnSite({
     articleId: "articleId",
     body: {
         body: {
-            content: [],
+            content: [{
+                    "content": [
+                        {
+                            "text": "Our winter menu",
+                            "type": "text"
+                        }
+                    ],
+                    "type": "heading",
+                    "attrs": {
+                        "level": 2
+                    }
+                }, {
+                    "content": [
+                        {
+                            "text": "Three new drinks arrive at Harbour Coffee this week.",
+                            "type": "text"
+                        }
+                    ],
+                    "type": "paragraph"
+                }],
             type: "doc"
         },
-        title: "title"
+        categories: ["News"],
+        coverMediaId: "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+        excerpt: "Three new drinks for the cold months.",
+        siteStatus: "publish",
+        tags: ["winter", "menu"],
+        title: "Our winter menu is here"
     }
 });
 
@@ -6664,7 +6870,10 @@ Lists the workspace's short links, newest first, 50 a page unless `limit` (at mo
 <dd>
 
 ```typescript
-await client.links.list();
+await client.links.list({
+    from: "2026-11-29",
+    to: "2026-11-29"
+});
 
 ```
 </dd>
@@ -6728,7 +6937,9 @@ Answers one short link with its clicks each day from `from` to `to` (UTC days, b
 
 ```typescript
 await client.links.get({
-    linkId: "linkId"
+    linkId: "linkId",
+    from: "2026-11-29",
+    to: "2026-11-29"
 });
 
 ```
@@ -6849,8 +7060,13 @@ Adds a webhook endpoint to the workspace, and answers with its signing secret, w
 
 ```typescript
 await client.webhooks.create({
-    eventTypes: ["post.scheduled"],
-    url: "url"
+    description: "Order desk",
+    eventTypes: ["post.published", "post.failed"],
+    headers: [{
+            name: "X-Gateway-Token",
+            value: "synthetic-gateway-token"
+        }],
+    url: "https://hooks.example.com/peal"
 });
 
 ```
@@ -7173,7 +7389,9 @@ Changes an endpoint's address, description, events, filters or headers, or turns
 
 ```typescript
 await client.webhooks.update({
-    endpointId: "endpointId"
+    endpointId: "endpointId",
+    channelIds: ["019a8f10-2c3d-7e4f-8a5b-6c7d8e9f0a1b"],
+    eventTypes: ["post.published", "post.failed", "post.unconfirmed"]
 });
 
 ```
@@ -7559,7 +7777,7 @@ await client.assistant.suggest({
         _tag: "rewrite",
         tone: "professional"
     },
-    text: "text"
+    text: "Our winter menu is available from Monday in every shop."
 });
 
 ```
@@ -7679,7 +7897,10 @@ Sets the image provider the workspace brings, a provider Peal knows by name (Ope
 
 ```typescript
 await client.assistant.setImageProvider({
-    model: "model"
+    apiKey: "sk-synthetic-image-key",
+    baseUrl: "https://images.example.com/v1",
+    model: "example-image-model",
+    provider: "openai-compatible"
 });
 
 ```
@@ -7854,7 +8075,11 @@ Sets the text provider the workspace brings, Anthropic's Messages API or an endp
 
 ```typescript
 await client.assistant.setTextProvider({
-    model: "model"
+    apiKey: "sk-synthetic-text-key",
+    baseUrl: "https://text.example.com/v1",
+    kind: "openai-compatible",
+    model: "example-text-model",
+    provider: "openai-compatible"
 });
 
 ```
@@ -8084,7 +8309,9 @@ Connects a provider of Peal's catalogue (`peal-contract/ai-providers`), or `open
 
 ```typescript
 await client.assistant.connectProvider({
-    provider: "anthropic"
+    provider: "anthropic",
+    apiKey: "sk-synthetic-provider-key",
+    baseUrl: "https://ai.example.com/v1"
 });
 
 ```
@@ -8214,7 +8441,8 @@ Sends a connected provider one short request for text, a rewrite of a fixed sent
 
 ```typescript
 await client.assistant.testProvider({
-    provider: "anthropic"
+    provider: "anthropic",
+    model: "example-text-model"
 });
 
 ```
@@ -8335,7 +8563,8 @@ Chooses the provider and the model for one use: the provider must be connected (
 ```typescript
 await client.assistant.setModel({
     capability: "text",
-    provider: "anthropic"
+    model: "example-text-model",
+    provider: "openai-compatible"
 });
 
 ```
@@ -8647,7 +8876,8 @@ Creates a workspace for one of the partner's customers: it has no members, share
 
 ```typescript
 await client.partner.createWorkspace({
-    name: "name"
+    externalId: "cust_4821",
+    name: "Harbour Coffee"
 });
 
 ```
@@ -8842,7 +9072,8 @@ Changes a workspace's name or external id: what is left out stays as it is, and 
 
 ```typescript
 await client.partner.updateWorkspace({
-    workspaceId: "workspaceId"
+    workspaceId: "workspaceId",
+    name: "Harbour Coffee Roasters"
 });
 
 ```
@@ -8909,7 +9140,7 @@ Moves a channel from a workspace the partner owns to another one it owns (`toWor
 await client.partner.moveChannel({
     workspaceId: "workspaceId",
     channelId: "channelId",
-    toWorkspaceId: "toWorkspaceId"
+    toWorkspaceId: "3d6f9b2e-4a7c-4e1d-8f3b-5c7e9a1d3f6b"
 });
 
 ```
@@ -9260,8 +9491,10 @@ Starts a rule on the comments of a post that went out (`postId`) or of every pos
 
 ```typescript
 await client.automations.commentRules.create({
-    keywords: ["keywords"],
-    reply: "reply"
+    keywords: ["menu", "price"],
+    postId: "019a4c21-5e8f-7b13-9a2c-6d1e3f8b4c07",
+    privateReply: "Here is our full menu: https://example.com/menu",
+    reply: "Thanks! We sent you the menu in a private message."
 });
 
 ```
@@ -9511,7 +9744,8 @@ Changes a rule's keywords, reply or private reply (`privateReply` null takes it 
 
 ```typescript
 await client.automations.commentRules.update({
-    ruleId: "ruleId"
+    ruleId: "ruleId",
+    paused: true
 });
 
 ```
@@ -9632,12 +9866,20 @@ Saves a queue. A slot is a weekday and a time of day (`HH:mm`) in the queue's IA
 
 ```typescript
 await client.automations.queues.create({
-    name: "name",
+    channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
+    isDefault: true,
+    name: "Weekday mornings",
     slots: [{
             day: "monday",
-            time: "time"
+            time: "09:30"
+        }, {
+            day: "wednesday",
+            time: "09:30"
+        }, {
+            day: "friday",
+            time: "11:00"
         }],
-    timeZone: "timeZone"
+    timeZone: "Europe/London"
 });
 
 ```
@@ -9769,12 +10011,20 @@ Replaces a queue's name, zone, slots and channels: every channel must be connect
 await client.automations.queues.update({
     queueId: "queueId",
     body: {
-        name: "name",
+        channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
+        isDefault: true,
+        name: "Weekday mornings",
         slots: [{
                 day: "monday",
-                time: "time"
+                time: "09:30"
+            }, {
+                day: "wednesday",
+                time: "09:30"
+            }, {
+                day: "friday",
+                time: "11:00"
             }],
-        timeZone: "timeZone"
+        timeZone: "Europe/London"
     }
 });
 
@@ -10099,11 +10349,15 @@ Starts a rule that repeats a post that is scheduled, publishing or went out (del
 
 ```typescript
 await client.automations.recycling.create({
+    count: 6,
     every: {
-        count: 1,
-        unit: "days"
+        count: 2,
+        unit: "weeks"
     },
-    postId: "postId"
+    postId: "019a6c55-0f1a-7d2b-e4f5-0a6b2c7d9e74",
+    variants: [{
+            text: "Open all summer, as before."
+        }]
 });
 
 ```
@@ -10298,7 +10552,8 @@ Changes a rule's variants, its `count` or `until` (null takes it away), or pause
 
 ```typescript
 await client.automations.recycling.update({
-    ruleId: "ruleId"
+    ruleId: "ruleId",
+    until: "2027-03-31"
 });
 
 ```
@@ -10363,7 +10618,10 @@ Sets a paused rule going again, or one that ended for a reason that can be put r
 
 ```typescript
 await client.automations.recycling.resume({
-    ruleId: "ruleId"
+    ruleId: "ruleId",
+    variants: [{
+            text: "Back for the spring, at the same address."
+        }]
 });
 
 ```
@@ -10492,7 +10750,10 @@ Starts a rule on a post (`postId`) or on every post a channel publishes from now
 
 ```typescript
 await client.automations.followUps.create({
-    likes: 1
+    comment: "Thank you all for reading! The winter blend is in shops this week.",
+    likes: 50,
+    postId: "019a8e47-1b2c-7d53-a4e6-3c9d5b8f0e27",
+    repost: true
 });
 
 ```
@@ -10742,7 +11003,9 @@ Changes a rule's `likes`, its `comment` (null takes it away) or whether it repos
 
 ```typescript
 await client.automations.followUps.update({
-    ruleId: "ruleId"
+    ruleId: "ruleId",
+    likes: 100,
+    paused: false
 });
 
 ```
@@ -10936,7 +11199,10 @@ Follows a feed at `url`: it is read once, and refused when it is not a feed; eve
 
 ```typescript
 await client.automations.feeds.create({
-    url: "url"
+    attachPicture: true,
+    channelIds: ["019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e01", "019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e02"],
+    template: "New on the blog: {title}\n\n{link}",
+    url: "https://blog.example.com/feed.xml"
 });
 
 ```
@@ -11001,7 +11267,8 @@ Reads an address and answers its title and its 3 newest items, each with what `t
 
 ```typescript
 await client.automations.feeds.preview({
-    url: "url"
+    template: "New on the blog: {title}\n\n{link}",
+    url: "https://blog.example.com/feed.xml"
 });
 
 ```
@@ -11196,7 +11463,8 @@ Changes a feed; what the request leaves out stays. A new `url` is read at once, 
 
 ```typescript
 await client.automations.feeds.update({
-    feedId: "feedId"
+    feedId: "feedId",
+    status: "paused"
 });
 
 ```
@@ -11713,7 +11981,9 @@ Runs one of the channel's lookups: asks the platform now, with the channel's tok
 ```typescript
 await client.channels.lookups.run({
     channelId: "channelId",
-    name: "name"
+    name: "name",
+    language: "en",
+    regionCode: "US"
 });
 
 ```
@@ -11834,8 +12104,14 @@ Saves a selection of the workspace's channels under a name no other set of the w
 
 ```typescript
 await client.channels.sets.create({
-    channelIds: ["channelIds"],
-    name: "name"
+    channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
+    name: "Social",
+    options: [{
+            channelId: "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+            options: {
+                platform: "mastodon"
+            }
+        }]
 });
 
 ```
@@ -11902,8 +12178,14 @@ Replaces a set's name, channels and options: every channel must be connected now
 await client.channels.sets.update({
     channelSetId: "channelSetId",
     body: {
-        channelIds: ["channelIds"],
-        name: "name"
+        channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
+        name: "Social",
+        options: [{
+                channelId: "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                options: {
+                    platform: "mastodon"
+                }
+            }]
     }
 });
 
@@ -12089,7 +12371,12 @@ Creates a link to hand to whoever owns an account of `platform`, or accounts of 
 <dd>
 
 ```typescript
-await client.channels.connectLinks.create();
+await client.channels.connectLinks.create({
+    expiresInHours: 72,
+    locale: "en",
+    platforms: ["instagram", "facebook"],
+    returnUrl: "https://app.example.com/settings/social"
+});
 
 ```
 </dd>
@@ -12544,7 +12831,7 @@ Answers a comment in public, as the channel's account: everyone who sees the pos
 ```typescript
 await client.inbox.comments.reply({
     commentId: "commentId",
-    text: "text"
+    text: "Yes, from Thursday morning."
 });
 
 ```
@@ -13002,7 +13289,7 @@ Answers a conversation privately, as the channel's account: the message goes to 
 ```typescript
 await client.inbox.messages.send({
     conversationId: "conversationId",
-    text: "text"
+    text: "Hi Alex, the order ships tomorrow."
 });
 
 ```
@@ -13067,8 +13354,8 @@ Sends the author of a comment under the workspace's post one private message, as
 
 ```typescript
 await client.inbox.messages.sendPrivateReply({
-    commentId: "commentId",
-    text: "text"
+    commentId: "019a4c30-4e5f-7a57-9b6c-0d5e7f2a8b4c",
+    text: "Thanks for asking. Here is the link: https://example.com/tasting"
 });
 
 ```
@@ -13452,7 +13739,7 @@ Lets an application connected through OAuth (by its client id) read and answer t
 ```typescript
 await client.inbox.messages.setApplication({
     allowed: true,
-    clientId: "clientId"
+    clientId: "example-assistant"
 });
 
 ```
@@ -13713,7 +14000,7 @@ Answers a review in public, as the location: the reply replaces the one the revi
 ```typescript
 await client.inbox.reviews.reply({
     reviewId: "reviewId",
-    text: "text"
+    text: "Thank you, Jordan. See you soon!"
 });
 
 ```
@@ -13911,7 +14198,7 @@ Asks for one image from the prompt, in the aspect asked for, and answers with it
 ```typescript
 await client.media.images.create({
     aspect: "square",
-    prompt: "prompt"
+    prompt: "A cup of coffee on a wooden counter, morning light."
 });
 
 ```
@@ -13977,7 +14264,8 @@ Asks the provider the workspace chose for voice-overs (`PUT .../assistant/models
 
 ```typescript
 await client.media.voiceovers.create({
-    text: "text"
+    text: "Our winter menu is here: three new drinks, all week long.",
+    voice: "example-voice"
 });
 
 ```
@@ -14043,7 +14331,8 @@ Sends a ready audio or video file of the media library, of at most 25000000 byte
 
 ```typescript
 await client.media.transcriptions.create({
-    mediaId: "mediaId"
+    mediaId: "mediaId",
+    saveAsDescription: true
 });
 
 ```
@@ -14172,8 +14461,10 @@ Asks the provider the workspace chose for videos (`PUT .../assistant/models/vide
 
 ```typescript
 await client.media.videos.create({
-    aspect: "square",
-    prompt: "prompt"
+    aspect: "portrait",
+    durationSeconds: 8,
+    imageMediaId: "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+    prompt: "Steam rising slowly from a cup of coffee on a wooden counter."
 });
 
 ```
@@ -14367,10 +14658,19 @@ Asks the service the workspace chose for slide videos (`PUT .../assistant/models
 
 ```typescript
 await client.media.slideshows.create({
-    aspect: "square",
+    aspect: "portrait",
+    secondsPerSlide: 4,
     slides: [{
-            mediaId: "mediaId"
-        }]
+            caption: "Winter blend",
+            mediaId: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+            motion: "zoomIn"
+        }, {
+            caption: "Back on Friday",
+            mediaId: "019a6c91-2b3c-7d4e-9f50-6b7c8d9e0f12",
+            motion: "slide"
+        }],
+    transition: "fade",
+    voiceoverMediaId: "019a6c92-3c4d-7e5f-a061-7c8d9e0f1a23"
 });
 
 ```
@@ -14436,7 +14736,26 @@ Asks the service the workspace chose for slide videos (`PUT .../assistant/models
 ```typescript
 await client.media.slideshows.createFromEdit({
     edit: {
-        "key": "value"
+        "output": {
+            "format": "mp4",
+            "resolution": "hd"
+        },
+        "timeline": {
+            "tracks": [
+                {
+                    "clips": [
+                        {
+                            "asset": {
+                                "src": "peal:media/019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+                                "type": "image"
+                            },
+                            "length": 5,
+                            "start": 0
+                        }
+                    ]
+                }
+            ]
+        }
     }
 });
 
@@ -14623,7 +14942,7 @@ Opens a partner account for the workspace, which becomes its home workspace, und
 
 ```typescript
 await client.partner.account.open({
-    name: "name"
+    name: "Brightloop"
 });
 
 ```
@@ -14742,7 +15061,10 @@ Changes the partner account's name, its logo (an HTTPS URL, shown from that addr
 <dd>
 
 ```typescript
-await client.partner.account.update();
+await client.partner.account.update({
+    accentColor: "#1D4ED8",
+    returnOrigins: ["https://app.example.com"]
+});
 
 ```
 </dd>
@@ -14861,9 +15183,10 @@ Creates a partner key, and answers with the key itself, which is not shown again
 
 ```typescript
 await client.partner.account.createKey({
-    name: "name",
-    permissions: ["activity:read"],
-    scopes: ["workspaces:read"]
+    expiresInDays: 365,
+    name: "Production backend",
+    permissions: ["channel:read", "post:create", "post:schedule"],
+    scopes: ["workspaces:read", "workspaces:write"]
 });
 
 ```
@@ -15119,7 +15442,10 @@ Answers what the partner account uses across the workspaces it holds, from `from
 <dd>
 
 ```typescript
-await client.partner.customerUsage.get();
+await client.partner.customerUsage.get({
+    from: "2026-11-29",
+    to: "2026-11-29"
+});
 
 ```
 </dd>
@@ -15247,8 +15573,20 @@ Creates a draft for some of the workspace's channels, possibly none yet, with op
 
 ```typescript
 await client.posts.drafts.create({
-    channelIds: ["channelIds"],
+    channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34"],
     content: {
+        followUps: [{
+                delaySeconds: 1,
+                media: [{
+                        altText: "altText",
+                        mediaId: "mediaId"
+                    }],
+                overrides: [{
+                        channelId: "channelId",
+                        text: "text"
+                    }],
+                text: "text"
+            }],
         media: [{
                 altText: "altText",
                 mediaId: "mediaId"
@@ -15257,7 +15595,7 @@ await client.posts.drafts.create({
                 channelId: "channelId",
                 text: "text"
             }],
-        text: "text"
+        text: "Draft: our opening hours over the holidays."
     }
 });
 
@@ -15444,8 +15782,8 @@ Adds a tag to the workspace: a name of 40 characters at most, on one line, which
 
 ```typescript
 await client.posts.tags.create({
-    colour: "gray",
-    name: "name"
+    colour: "teal",
+    name: "Product launch"
 });
 
 ```
@@ -15577,8 +15915,8 @@ Gives a tag another name or colour. Its posts keep it. Needs post:update.
 await client.posts.tags.update({
     tagId: "tagId",
     body: {
-        colour: "gray",
-        name: "name"
+        colour: "teal",
+        name: "Product launch"
     }
 });
 
@@ -15700,8 +16038,12 @@ Adds a signature to the workspace: a name no other signature of the workspace ha
 
 ```typescript
 await client.posts.signatures.create({
-    name: "name",
-    text: "text"
+    isDefault: true,
+    name: "Shop footer",
+    scope: {
+        _tag: "workspace"
+    },
+    text: "Harbour Coffee, 12 Quay Street. Open daily from 7am."
 });
 
 ```
@@ -15768,8 +16110,12 @@ Replaces a signature's name, text, scope and whether it is a default. Posts that
 await client.posts.signatures.update({
     signatureId: "signatureId",
     body: {
-        name: "name",
-        text: "text"
+        isDefault: true,
+        name: "Shop footer",
+        scope: {
+            _tag: "workspace"
+        },
+        text: "Harbour Coffee, 12 Quay Street. Open daily from 7am."
     }
 });
 
@@ -16076,8 +16422,9 @@ Creates an API key for the workspace with some of the caller's permissions, and 
 
 ```typescript
 await client.workspace.apiKeys.create({
-    name: "name",
-    permissions: ["activity:read"]
+    expiresInDays: 90,
+    name: "Order desk sync",
+    permissions: ["post:read", "post:create", "post:schedule"]
 });
 
 ```
@@ -16319,8 +16666,8 @@ Invites someone to the workspace with a role: Peal emails them a link that works
 
 ```typescript
 await client.workspace.invitations.create({
-    email: "email",
-    role: "owner"
+    email: "sam@example.com",
+    role: "editor"
 });
 
 ```
@@ -16561,7 +16908,10 @@ Answers what the workspace uses of its plan now, and day by day from `from` to `
 <dd>
 
 ```typescript
-await client.workspace.usage.get();
+await client.workspace.usage.get({
+    from: "2026-11-29",
+    to: "2026-11-29"
+});
 
 ```
 </dd>
@@ -16624,7 +16974,10 @@ Answers what the partner account uses across the workspaces it holds, from `from
 <dd>
 
 ```typescript
-await client.workspace.usage.partner();
+await client.workspace.usage.partner({
+    from: "2026-11-29",
+    to: "2026-11-29"
+});
 
 ```
 </dd>

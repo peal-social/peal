@@ -67,8 +67,9 @@ module Peal
         #
         # @example
         #   client.posts.signatures.create(
-        #     name: "name",
-        #     text: "text"
+        #     is_default: true,
+        #     name: "Shop footer",
+        #     text: "Harbour Coffee, 12 Quay Street. Open daily from 7am."
         #   )
         #
         # @return [Peal::Types::Signature]
@@ -115,8 +116,9 @@ module Peal
         # @example
         #   client.posts.signatures.update(
         #     signature_id: "signatureId",
-        #     name: "name",
-        #     text: "text"
+        #     is_default: true,
+        #     name: "Shop footer",
+        #     text: "Harbour Coffee, 12 Quay Street. Open daily from 7am."
         #   )
         #
         # @return [Peal::Types::Signature]

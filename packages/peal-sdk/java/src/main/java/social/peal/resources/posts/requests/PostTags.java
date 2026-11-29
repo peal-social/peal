@@ -30,6 +30,9 @@ public final class PostTags {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ids of the workspace's tags to file it under, 10 at most, each once. An empty list takes them all off.
+     */
     @JsonProperty("tagIds")
     public List<String> getTagIds() {
         return tagIds;
@@ -77,6 +80,9 @@ public final class PostTags {
             return this;
         }
 
+        /**
+         * <p>The ids of the workspace's tags to file it under, 10 at most, each once. An empty list takes them all off.</p>
+         */
         @JsonSetter(value = "tagIds", nulls = Nulls.SKIP)
         public Builder tagIds(List<String> tagIds) {
             this.tagIds.clear();

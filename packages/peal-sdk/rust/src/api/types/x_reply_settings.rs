@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Who may reply to an X post besides its author: the accounts it follows, the accounts the post mentions, its subscribers, or verified accounts.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum XReplySettings {

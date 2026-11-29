@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -32,9 +33,9 @@ public final class SearchDeliveriesWebhooksRequest {
 
     private final Optional<String> endpointId;
 
-    private final Optional<String> since;
+    private final Optional<OffsetDateTime> since;
 
-    private final Optional<String> until;
+    private final Optional<OffsetDateTime> until;
 
     private final Map<String, Object> additionalProperties;
 
@@ -44,8 +45,8 @@ public final class SearchDeliveriesWebhooksRequest {
             Optional<WebhookEventType> eventType,
             Optional<WebhookDeliveryStatus> status,
             Optional<String> endpointId,
-            Optional<String> since,
-            Optional<String> until,
+            Optional<OffsetDateTime> since,
+            Optional<OffsetDateTime> until,
             Map<String, Object> additionalProperties) {
         this.cursor = cursor;
         this.limit = limit;
@@ -57,38 +58,59 @@ public final class SearchDeliveriesWebhooksRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The <code>nextCursor</code> of the page before, for the next page. The first page when left out.
+     */
     @JsonProperty("cursor")
     public Optional<String> getCursor() {
         return cursor;
     }
 
+    /**
+     * @return How many deliveries to answer, from 1 to 100. 30 when left out.
+     */
     @JsonProperty("limit")
     public Optional<String> getLimit() {
         return limit;
     }
 
+    /**
+     * @return Only the deliveries of this event type.
+     */
     @JsonProperty("eventType")
     public Optional<WebhookEventType> getEventType() {
         return eventType;
     }
 
+    /**
+     * @return Only the deliveries in this status.
+     */
     @JsonProperty("status")
     public Optional<WebhookDeliveryStatus> getStatus() {
         return status;
     }
 
+    /**
+     * @return Only the deliveries to this endpoint.
+     */
     @JsonProperty("endpointId")
     public Optional<String> getEndpointId() {
         return endpointId;
     }
 
+    /**
+     * @return Only the deliveries made at or after this instant, in UTC (ISO 8601).
+     */
     @JsonProperty("since")
-    public Optional<String> getSince() {
+    public Optional<OffsetDateTime> getSince() {
         return since;
     }
 
+    /**
+     * @return Only the deliveries made before this instant, in UTC (ISO 8601).
+     */
     @JsonProperty("until")
-    public Optional<String> getUntil() {
+    public Optional<OffsetDateTime> getUntil() {
         return until;
     }
 
@@ -140,9 +162,9 @@ public final class SearchDeliveriesWebhooksRequest {
 
         private Optional<String> endpointId = Optional.empty();
 
-        private Optional<String> since = Optional.empty();
+        private Optional<OffsetDateTime> since = Optional.empty();
 
-        private Optional<String> until = Optional.empty();
+        private Optional<OffsetDateTime> until = Optional.empty();
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -159,6 +181,9 @@ public final class SearchDeliveriesWebhooksRequest {
             return this;
         }
 
+        /**
+         * <p>The <code>nextCursor</code> of the page before, for the next page. The first page when left out.</p>
+         */
         @JsonSetter(value = "cursor", nulls = Nulls.SKIP)
         public Builder cursor(Optional<String> cursor) {
             this.cursor = cursor;
@@ -170,6 +195,9 @@ public final class SearchDeliveriesWebhooksRequest {
             return this;
         }
 
+        /**
+         * <p>How many deliveries to answer, from 1 to 100. 30 when left out.</p>
+         */
         @JsonSetter(value = "limit", nulls = Nulls.SKIP)
         public Builder limit(Optional<String> limit) {
             this.limit = limit;
@@ -181,6 +209,9 @@ public final class SearchDeliveriesWebhooksRequest {
             return this;
         }
 
+        /**
+         * <p>Only the deliveries of this event type.</p>
+         */
         @JsonSetter(value = "eventType", nulls = Nulls.SKIP)
         public Builder eventType(Optional<WebhookEventType> eventType) {
             this.eventType = eventType;
@@ -192,6 +223,9 @@ public final class SearchDeliveriesWebhooksRequest {
             return this;
         }
 
+        /**
+         * <p>Only the deliveries in this status.</p>
+         */
         @JsonSetter(value = "status", nulls = Nulls.SKIP)
         public Builder status(Optional<WebhookDeliveryStatus> status) {
             this.status = status;
@@ -203,6 +237,9 @@ public final class SearchDeliveriesWebhooksRequest {
             return this;
         }
 
+        /**
+         * <p>Only the deliveries to this endpoint.</p>
+         */
         @JsonSetter(value = "endpointId", nulls = Nulls.SKIP)
         public Builder endpointId(Optional<String> endpointId) {
             this.endpointId = endpointId;
@@ -214,24 +251,30 @@ public final class SearchDeliveriesWebhooksRequest {
             return this;
         }
 
+        /**
+         * <p>Only the deliveries made at or after this instant, in UTC (ISO 8601).</p>
+         */
         @JsonSetter(value = "since", nulls = Nulls.SKIP)
-        public Builder since(Optional<String> since) {
+        public Builder since(Optional<OffsetDateTime> since) {
             this.since = since;
             return this;
         }
 
-        public Builder since(String since) {
+        public Builder since(OffsetDateTime since) {
             this.since = Optional.ofNullable(since);
             return this;
         }
 
+        /**
+         * <p>Only the deliveries made before this instant, in UTC (ISO 8601).</p>
+         */
         @JsonSetter(value = "until", nulls = Nulls.SKIP)
-        public Builder until(Optional<String> until) {
+        public Builder until(Optional<OffsetDateTime> until) {
             this.until = until;
             return this;
         }
 
-        public Builder until(String until) {
+        public Builder until(OffsetDateTime until) {
             this.until = Optional.ofNullable(until);
             return this;
         }

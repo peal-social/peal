@@ -16,6 +16,10 @@ from .text_unit import TextUnit
 
 
 class ContentViolation_NoChannels(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["noChannels"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "noChannels"
@@ -31,6 +35,10 @@ class ContentViolation_NoChannels(UniversalBaseModel):
 
 
 class ContentViolation_OverrideWithoutChannel(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["overrideWithoutChannel"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "overrideWithoutChannel"
@@ -47,6 +55,10 @@ class ContentViolation_OverrideWithoutChannel(UniversalBaseModel):
 
 
 class ContentViolation_OptionsWithoutChannel(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["optionsWithoutChannel"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "optionsWithoutChannel"
@@ -63,6 +75,10 @@ class ContentViolation_OptionsWithoutChannel(UniversalBaseModel):
 
 
 class ContentViolation_OptionsForOtherPlatform(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["optionsForOtherPlatform"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "optionsForOtherPlatform"
@@ -84,6 +100,10 @@ class ContentViolation_OptionsForOtherPlatform(UniversalBaseModel):
 
 
 class ContentViolation_OptionMissing(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["optionMissing"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "optionMissing"
@@ -103,6 +123,10 @@ class ContentViolation_OptionMissing(UniversalBaseModel):
 
 
 class ContentViolation_OptionTooLong(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["optionTooLong"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "optionTooLong"
@@ -124,6 +148,10 @@ class ContentViolation_OptionTooLong(UniversalBaseModel):
 
 
 class ContentViolation_OptionInvalid(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["optionInvalid"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "optionInvalid"
@@ -143,6 +171,10 @@ class ContentViolation_OptionInvalid(UniversalBaseModel):
 
 
 class ContentViolation_Empty(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["empty"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "empty"
@@ -161,6 +193,10 @@ class ContentViolation_Empty(UniversalBaseModel):
 
 
 class ContentViolation_TextTooLong(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["textTooLong"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "textTooLong"
@@ -182,6 +218,10 @@ class ContentViolation_TextTooLong(UniversalBaseModel):
 
 
 class ContentViolation_ForbiddenCharacters(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["forbiddenCharacters"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "forbiddenCharacters"
@@ -201,6 +241,10 @@ class ContentViolation_ForbiddenCharacters(UniversalBaseModel):
 
 
 class ContentViolation_TooManyMedia(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["tooManyMedia"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "tooManyMedia"
@@ -221,6 +265,10 @@ class ContentViolation_TooManyMedia(UniversalBaseModel):
 
 
 class ContentViolation_TooManyParts(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["tooManyParts"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "tooManyParts"
@@ -241,6 +289,10 @@ class ContentViolation_TooManyParts(UniversalBaseModel):
 
 
 class ContentViolation_PartsNeedReconnect(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["partsNeedReconnect"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "partsNeedReconnect"
@@ -259,6 +311,10 @@ class ContentViolation_PartsNeedReconnect(UniversalBaseModel):
 
 
 class ContentViolation_CommentsTurnedOff(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["commentsTurnedOff"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "commentsTurnedOff"
@@ -278,6 +334,10 @@ class ContentViolation_CommentsTurnedOff(UniversalBaseModel):
 
 
 class ContentViolation_PollNotSupported(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["pollNotSupported"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "pollNotSupported"
@@ -296,6 +356,10 @@ class ContentViolation_PollNotSupported(UniversalBaseModel):
 
 
 class ContentViolation_PollChoiceCount(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["pollChoiceCount"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "pollChoiceCount"
@@ -317,6 +381,10 @@ class ContentViolation_PollChoiceCount(UniversalBaseModel):
 
 
 class ContentViolation_PollChoiceLength(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["pollChoiceLength"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "pollChoiceLength"
@@ -339,6 +407,10 @@ class ContentViolation_PollChoiceLength(UniversalBaseModel):
 
 
 class ContentViolation_PollChoiceRepeated(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["pollChoiceRepeated"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "pollChoiceRepeated"
@@ -358,6 +430,10 @@ class ContentViolation_PollChoiceRepeated(UniversalBaseModel):
 
 
 class ContentViolation_PollDurationOutOfRange(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["pollDurationOutOfRange"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "pollDurationOutOfRange"
@@ -385,6 +461,10 @@ class ContentViolation_PollDurationOutOfRange(UniversalBaseModel):
 
 
 class ContentViolation_PollMultipleChoice(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["pollMultipleChoice"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "pollMultipleChoice"
@@ -403,6 +483,10 @@ class ContentViolation_PollMultipleChoice(UniversalBaseModel):
 
 
 class ContentViolation_PollWithMedia(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["pollWithMedia"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "pollWithMedia"
@@ -421,6 +505,10 @@ class ContentViolation_PollWithMedia(UniversalBaseModel):
 
 
 class ContentViolation_MediaRequired(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["mediaRequired"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "mediaRequired"
@@ -439,6 +527,10 @@ class ContentViolation_MediaRequired(UniversalBaseModel):
 
 
 class ContentViolation_TooManyHashtags(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["tooManyHashtags"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "tooManyHashtags"
@@ -459,6 +551,10 @@ class ContentViolation_TooManyHashtags(UniversalBaseModel):
 
 
 class ContentViolation_TooManyMentions(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["tooManyMentions"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "tooManyMentions"
@@ -479,6 +575,10 @@ class ContentViolation_TooManyMentions(UniversalBaseModel):
 
 
 class ContentViolation_TooManyLinks(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["tooManyLinks"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "tooManyLinks"
@@ -499,6 +599,10 @@ class ContentViolation_TooManyLinks(UniversalBaseModel):
 
 
 class ContentViolation_TooManyVideos(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["tooManyVideos"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "tooManyVideos"
@@ -519,6 +623,10 @@ class ContentViolation_TooManyVideos(UniversalBaseModel):
 
 
 class ContentViolation_MixedMedia(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["mixedMedia"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "mixedMedia"
@@ -537,6 +645,10 @@ class ContentViolation_MixedMedia(UniversalBaseModel):
 
 
 class ContentViolation_MediaTypeUnsupported(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["mediaTypeUnsupported"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "mediaTypeUnsupported"
@@ -559,6 +671,10 @@ class ContentViolation_MediaTypeUnsupported(UniversalBaseModel):
 
 
 class ContentViolation_MediaTooLarge(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["mediaTooLarge"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "mediaTooLarge"
@@ -580,6 +696,10 @@ class ContentViolation_MediaTooLarge(UniversalBaseModel):
 
 
 class ContentViolation_MediaTooSmall(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["mediaTooSmall"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "mediaTooSmall"
@@ -601,6 +721,10 @@ class ContentViolation_MediaTooSmall(UniversalBaseModel):
 
 
 class ContentViolation_VideoTooLong(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["videoTooLong"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "videoTooLong"
@@ -622,6 +746,10 @@ class ContentViolation_VideoTooLong(UniversalBaseModel):
 
 
 class ContentViolation_VideoTooShort(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["videoTooShort"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "videoTooShort"
@@ -643,6 +771,10 @@ class ContentViolation_VideoTooShort(UniversalBaseModel):
 
 
 class ContentViolation_TooManyPixels(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["tooManyPixels"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "tooManyPixels"
@@ -665,6 +797,10 @@ class ContentViolation_TooManyPixels(UniversalBaseModel):
 
 
 class ContentViolation_SideOutOfRange(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["sideOutOfRange"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "sideOutOfRange"
@@ -688,6 +824,10 @@ class ContentViolation_SideOutOfRange(UniversalBaseModel):
 
 
 class ContentViolation_SideSumTooLarge(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["sideSumTooLarge"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "sideSumTooLarge"
@@ -710,6 +850,10 @@ class ContentViolation_SideSumTooLarge(UniversalBaseModel):
 
 
 class ContentViolation_MediaTotalTooLarge(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["mediaTotalTooLarge"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "mediaTotalTooLarge"
@@ -730,6 +874,10 @@ class ContentViolation_MediaTotalTooLarge(UniversalBaseModel):
 
 
 class ContentViolation_AspectRatioUnsupported(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["aspectRatioUnsupported"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "aspectRatioUnsupported"
@@ -753,6 +901,10 @@ class ContentViolation_AspectRatioUnsupported(UniversalBaseModel):
 
 
 class ContentViolation_AltTextTooLong(UniversalBaseModel):
+    """
+    Something about a post's content that keeps it from being saved or scheduled. Its `_tag` says what; its fields say where (`channelId`, `platform`, `part` from 1 for a part after the first, `mediaId`, `field` for an option) and by how much (`count`, `length`, `maximum`, `minimum`).
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["altTextTooLong"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "altTextTooLong"

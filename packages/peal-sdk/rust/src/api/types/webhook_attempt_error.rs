@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why an attempt got no answer. `timeout`: none came in time; `connection`: the connection could not be made, or broke; `refused`: Peal did not send it, as the address is no longer HTTPS on a public host.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum WebhookAttemptError {

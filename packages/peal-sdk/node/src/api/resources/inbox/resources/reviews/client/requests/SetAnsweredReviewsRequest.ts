@@ -8,6 +8,8 @@
  *     }
  */
 export interface SetAnsweredReviewsRequest {
+    /** The id of the review, as a thread's `reviews` lists it. */
     reviewId: string;
+    /** `true` says the review needs no answer; `false` says it waits for one again. */
     answered: boolean;
 }

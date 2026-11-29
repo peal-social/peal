@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// The name of an article's state, as its `_tag`: `draft`, `scheduled`, `publishing`, `published`, `failed`, or `unconfirmed` (it may be on the site, which a member checks).
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ArticleStateName {

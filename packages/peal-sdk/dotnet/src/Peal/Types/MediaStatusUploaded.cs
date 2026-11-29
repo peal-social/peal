@@ -11,6 +11,9 @@ public record MediaStatusUploaded : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// Why the file is not ready yet.
+    /// </summary>
     [JsonPropertyName("probe")]
     public required ProbeState Probe { get; set; }
 

@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -34,7 +35,7 @@ public final class Media {
 
     private final MediaContentType contentType;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final Optional<MediaDimensions> dimensions;
 
@@ -50,7 +51,7 @@ public final class Media {
 
     private final MediaStatus status;
 
-    private final String updatedAt;
+    private final OffsetDateTime updatedAt;
 
     private final Optional<String> url;
 
@@ -62,7 +63,7 @@ public final class Media {
             long byteSize,
             Optional<String> codec,
             MediaContentType contentType,
-            String createdAt,
+            OffsetDateTime createdAt,
             Optional<MediaDimensions> dimensions,
             Optional<Integer> durationMs,
             Optional<String> fileName,
@@ -70,7 +71,7 @@ public final class Media {
             MediaKind kind,
             Optional<Integer> pageCount,
             MediaStatus status,
-            String updatedAt,
+            OffsetDateTime updatedAt,
             Optional<String> url,
             Map<String, Object> additionalProperties) {
         this.aiGenerated = aiGenerated;
@@ -91,11 +92,17 @@ public final class Media {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether AI made the file: an image, a video or a voice-over the writing assistant made, or a slide video made of such a file. The file is stored as the provider gave it, and Peal sets no platform's AI label on its own: set it in the post's options (YouTube <code>containsSyntheticMedia</code>, TikTok <code>aiGenerated</code>, X <code>madeWithAi</code>).
+     */
     @JsonProperty("aiGenerated")
     public boolean getAiGenerated() {
         return aiGenerated;
     }
 
+    /**
+     * @return What the file shows, for people who cannot see it, or null when it has no description.
+     */
     @JsonIgnore
     public Optional<String> getAltText() {
         if (altText == null) {
@@ -104,11 +111,17 @@ public final class Media {
         return altText;
     }
 
+    /**
+     * @return The file's size, in bytes.
+     */
     @JsonProperty("byteSize")
     public long getByteSize() {
         return byteSize;
     }
 
+    /**
+     * @return A video's codec, or an audio file's, as ffprobe names it (<code>h264</code>, <code>hevc</code>, <code>mp3</code>). Null until the file is probed, and for images and documents.
+     */
     @JsonIgnore
     public Optional<String> getCodec() {
         if (codec == null) {
@@ -117,16 +130,25 @@ public final class Media {
         return codec;
     }
 
+    /**
+     * @return The file's content type.
+     */
     @JsonProperty("contentType")
     public MediaContentType getContentType() {
         return contentType;
     }
 
+    /**
+     * @return When the media was created, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return An image's or a video's width and height as displayed. Null until the file is probed, and for documents and audio.
+     */
     @JsonIgnore
     public Optional<MediaDimensions> getDimensions() {
         if (dimensions == null) {
@@ -135,6 +157,9 @@ public final class Media {
         return dimensions;
     }
 
+    /**
+     * @return A video's or an audio file's duration, in milliseconds. Null until the file is probed, and for images and documents.
+     */
     @JsonIgnore
     public Optional<Integer> getDurationMs() {
         if (durationMs == null) {
@@ -143,6 +168,9 @@ public final class Media {
         return durationMs;
     }
 
+    /**
+     * @return What the file was called where it came from: the name its upload gave, or the last segment of the address it was imported from. One line without control characters, 255 characters at most. Null for an image the assistant made, for an upload that gave none, and for files added before Peal kept names. Show it as text: a member wrote it.
+     */
     @JsonIgnore
     public Optional<String> getFileName() {
         if (fileName == null) {
@@ -151,16 +179,25 @@ public final class Media {
         return fileName;
     }
 
+    /**
+     * @return The media's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return What the file is.
+     */
     @JsonProperty("kind")
     public MediaKind getKind() {
         return kind;
     }
 
+    /**
+     * @return How many pages a document has. Null until it is probed, when its bytes do not tell, and for other kinds.
+     */
     @JsonIgnore
     public Optional<Integer> getPageCount() {
         if (pageCount == null) {
@@ -169,16 +206,25 @@ public final class Media {
         return pageCount;
     }
 
+    /**
+     * @return Where the media is in its life: only <code>ready</code> media goes in posts.
+     */
     @JsonProperty("status")
     public MediaStatus getStatus() {
         return status;
     }
 
+    /**
+     * @return When the media last changed, in UTC (ISO 8601).
+     */
     @JsonProperty("updatedAt")
-    public String getUpdatedAt() {
+    public OffsetDateTime getUpdatedAt() {
         return updatedAt;
     }
 
+    /**
+     * @return An address the file can be read from for an hour, to show it. Ask for the media again for a fresh one. Null while the file is not stored.
+     */
     @JsonIgnore
     public Optional<String> getUrl() {
         if (url == null) {
@@ -288,37 +334,61 @@ public final class Media {
     }
 
     public interface AiGeneratedStage {
+        /**
+         * <p>Whether AI made the file: an image, a video or a voice-over the writing assistant made, or a slide video made of such a file. The file is stored as the provider gave it, and Peal sets no platform's AI label on its own: set it in the post's options (YouTube <code>containsSyntheticMedia</code>, TikTok <code>aiGenerated</code>, X <code>madeWithAi</code>).</p>
+         */
         ByteSizeStage aiGenerated(boolean aiGenerated);
 
         Builder from(Media other);
     }
 
     public interface ByteSizeStage {
+        /**
+         * <p>The file's size, in bytes.</p>
+         */
         ContentTypeStage byteSize(long byteSize);
     }
 
     public interface ContentTypeStage {
+        /**
+         * <p>The file's content type.</p>
+         */
         CreatedAtStage contentType(@NotNull MediaContentType contentType);
     }
 
     public interface CreatedAtStage {
-        IdStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the media was created, in UTC (ISO 8601).</p>
+         */
+        IdStage createdAt(@NotNull OffsetDateTime createdAt);
     }
 
     public interface IdStage {
+        /**
+         * <p>The media's id.</p>
+         */
         KindStage id(@NotNull String id);
     }
 
     public interface KindStage {
+        /**
+         * <p>What the file is.</p>
+         */
         StatusStage kind(@NotNull MediaKind kind);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Where the media is in its life: only <code>ready</code> media goes in posts.</p>
+         */
         UpdatedAtStage status(@NotNull MediaStatus status);
     }
 
     public interface UpdatedAtStage {
-        _FinalStage updatedAt(@NotNull String updatedAt);
+        /**
+         * <p>When the media last changed, in UTC (ISO 8601).</p>
+         */
+        _FinalStage updatedAt(@NotNull OffsetDateTime updatedAt);
     }
 
     public interface _FinalStage {
@@ -328,42 +398,63 @@ public final class Media {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>What the file shows, for people who cannot see it, or null when it has no description.</p>
+         */
         _FinalStage altText(Optional<String> altText);
 
         _FinalStage altText(String altText);
 
         _FinalStage altText(Nullable<String> altText);
 
+        /**
+         * <p>A video's codec, or an audio file's, as ffprobe names it (<code>h264</code>, <code>hevc</code>, <code>mp3</code>). Null until the file is probed, and for images and documents.</p>
+         */
         _FinalStage codec(Optional<String> codec);
 
         _FinalStage codec(String codec);
 
         _FinalStage codec(Nullable<String> codec);
 
+        /**
+         * <p>An image's or a video's width and height as displayed. Null until the file is probed, and for documents and audio.</p>
+         */
         _FinalStage dimensions(Optional<MediaDimensions> dimensions);
 
         _FinalStage dimensions(MediaDimensions dimensions);
 
         _FinalStage dimensions(Nullable<MediaDimensions> dimensions);
 
+        /**
+         * <p>A video's or an audio file's duration, in milliseconds. Null until the file is probed, and for images and documents.</p>
+         */
         _FinalStage durationMs(Optional<Integer> durationMs);
 
         _FinalStage durationMs(Integer durationMs);
 
         _FinalStage durationMs(Nullable<Integer> durationMs);
 
+        /**
+         * <p>What the file was called where it came from: the name its upload gave, or the last segment of the address it was imported from. One line without control characters, 255 characters at most. Null for an image the assistant made, for an upload that gave none, and for files added before Peal kept names. Show it as text: a member wrote it.</p>
+         */
         _FinalStage fileName(Optional<String> fileName);
 
         _FinalStage fileName(String fileName);
 
         _FinalStage fileName(Nullable<String> fileName);
 
+        /**
+         * <p>How many pages a document has. Null until it is probed, when its bytes do not tell, and for other kinds.</p>
+         */
         _FinalStage pageCount(Optional<Integer> pageCount);
 
         _FinalStage pageCount(Integer pageCount);
 
         _FinalStage pageCount(Nullable<Integer> pageCount);
 
+        /**
+         * <p>An address the file can be read from for an hour, to show it. Ask for the media again for a fresh one. Null while the file is not stored.</p>
+         */
         _FinalStage url(Optional<String> url);
 
         _FinalStage url(String url);
@@ -388,7 +479,7 @@ public final class Media {
 
         private MediaContentType contentType;
 
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String id;
 
@@ -396,7 +487,7 @@ public final class Media {
 
         private MediaStatus status;
 
-        private String updatedAt;
+        private OffsetDateTime updatedAt;
 
         private Optional<String> url = Optional.empty();
 
@@ -436,6 +527,10 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>Whether AI made the file: an image, a video or a voice-over the writing assistant made, or a slide video made of such a file. The file is stored as the provider gave it, and Peal sets no platform's AI label on its own: set it in the post's options (YouTube <code>containsSyntheticMedia</code>, TikTok <code>aiGenerated</code>, X <code>madeWithAi</code>).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("aiGenerated")
         public ByteSizeStage aiGenerated(boolean aiGenerated) {
@@ -443,6 +538,10 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>The file's size, in bytes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("byteSize")
         public ContentTypeStage byteSize(long byteSize) {
@@ -450,6 +549,10 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>The file's content type.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("contentType")
         public CreatedAtStage contentType(@NotNull MediaContentType contentType) {
@@ -457,13 +560,21 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>When the media was created, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public IdStage createdAt(@NotNull String createdAt) {
+        public IdStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The media's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public KindStage id(@NotNull String id) {
@@ -471,6 +582,10 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>What the file is.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("kind")
         public StatusStage kind(@NotNull MediaKind kind) {
@@ -478,6 +593,10 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>Where the media is in its life: only <code>ready</code> media goes in posts.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public UpdatedAtStage status(@NotNull MediaStatus status) {
@@ -485,13 +604,21 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>When the media last changed, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("updatedAt")
-        public _FinalStage updatedAt(@NotNull String updatedAt) {
+        public _FinalStage updatedAt(@NotNull OffsetDateTime updatedAt) {
             this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>An address the file can be read from for an hour, to show it. Ask for the media again for a fresh one. Null while the file is not stored.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage url(Nullable<String> url) {
             if (url.isNull()) {
@@ -504,12 +631,19 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>An address the file can be read from for an hour, to show it. Ask for the media again for a fresh one. Null while the file is not stored.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage url(String url) {
             this.url = Optional.ofNullable(url);
             return this;
         }
 
+        /**
+         * <p>An address the file can be read from for an hour, to show it. Ask for the media again for a fresh one. Null while the file is not stored.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "url", nulls = Nulls.SKIP)
         public _FinalStage url(Optional<String> url) {
@@ -517,6 +651,10 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>How many pages a document has. Null until it is probed, when its bytes do not tell, and for other kinds.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage pageCount(Nullable<Integer> pageCount) {
             if (pageCount.isNull()) {
@@ -529,12 +667,19 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>How many pages a document has. Null until it is probed, when its bytes do not tell, and for other kinds.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage pageCount(Integer pageCount) {
             this.pageCount = Optional.ofNullable(pageCount);
             return this;
         }
 
+        /**
+         * <p>How many pages a document has. Null until it is probed, when its bytes do not tell, and for other kinds.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "pageCount", nulls = Nulls.SKIP)
         public _FinalStage pageCount(Optional<Integer> pageCount) {
@@ -542,6 +687,10 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>What the file was called where it came from: the name its upload gave, or the last segment of the address it was imported from. One line without control characters, 255 characters at most. Null for an image the assistant made, for an upload that gave none, and for files added before Peal kept names. Show it as text: a member wrote it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage fileName(Nullable<String> fileName) {
             if (fileName.isNull()) {
@@ -554,12 +703,19 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>What the file was called where it came from: the name its upload gave, or the last segment of the address it was imported from. One line without control characters, 255 characters at most. Null for an image the assistant made, for an upload that gave none, and for files added before Peal kept names. Show it as text: a member wrote it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage fileName(String fileName) {
             this.fileName = Optional.ofNullable(fileName);
             return this;
         }
 
+        /**
+         * <p>What the file was called where it came from: the name its upload gave, or the last segment of the address it was imported from. One line without control characters, 255 characters at most. Null for an image the assistant made, for an upload that gave none, and for files added before Peal kept names. Show it as text: a member wrote it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "fileName", nulls = Nulls.SKIP)
         public _FinalStage fileName(Optional<String> fileName) {
@@ -567,6 +723,10 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>A video's or an audio file's duration, in milliseconds. Null until the file is probed, and for images and documents.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage durationMs(Nullable<Integer> durationMs) {
             if (durationMs.isNull()) {
@@ -579,12 +739,19 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>A video's or an audio file's duration, in milliseconds. Null until the file is probed, and for images and documents.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage durationMs(Integer durationMs) {
             this.durationMs = Optional.ofNullable(durationMs);
             return this;
         }
 
+        /**
+         * <p>A video's or an audio file's duration, in milliseconds. Null until the file is probed, and for images and documents.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "durationMs", nulls = Nulls.SKIP)
         public _FinalStage durationMs(Optional<Integer> durationMs) {
@@ -592,6 +759,10 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>An image's or a video's width and height as displayed. Null until the file is probed, and for documents and audio.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage dimensions(Nullable<MediaDimensions> dimensions) {
             if (dimensions.isNull()) {
@@ -604,12 +775,19 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>An image's or a video's width and height as displayed. Null until the file is probed, and for documents and audio.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage dimensions(MediaDimensions dimensions) {
             this.dimensions = Optional.ofNullable(dimensions);
             return this;
         }
 
+        /**
+         * <p>An image's or a video's width and height as displayed. Null until the file is probed, and for documents and audio.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "dimensions", nulls = Nulls.SKIP)
         public _FinalStage dimensions(Optional<MediaDimensions> dimensions) {
@@ -617,6 +795,10 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>A video's codec, or an audio file's, as ffprobe names it (<code>h264</code>, <code>hevc</code>, <code>mp3</code>). Null until the file is probed, and for images and documents.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage codec(Nullable<String> codec) {
             if (codec.isNull()) {
@@ -629,12 +811,19 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>A video's codec, or an audio file's, as ffprobe names it (<code>h264</code>, <code>hevc</code>, <code>mp3</code>). Null until the file is probed, and for images and documents.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage codec(String codec) {
             this.codec = Optional.ofNullable(codec);
             return this;
         }
 
+        /**
+         * <p>A video's codec, or an audio file's, as ffprobe names it (<code>h264</code>, <code>hevc</code>, <code>mp3</code>). Null until the file is probed, and for images and documents.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "codec", nulls = Nulls.SKIP)
         public _FinalStage codec(Optional<String> codec) {
@@ -642,6 +831,10 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>What the file shows, for people who cannot see it, or null when it has no description.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage altText(Nullable<String> altText) {
             if (altText.isNull()) {
@@ -654,12 +847,19 @@ public final class Media {
             return this;
         }
 
+        /**
+         * <p>What the file shows, for people who cannot see it, or null when it has no description.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage altText(String altText) {
             this.altText = Optional.ofNullable(altText);
             return this;
         }
 
+        /**
+         * <p>What the file shows, for people who cannot see it, or null when it has no description.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "altText", nulls = Nulls.SKIP)
         public _FinalStage altText(Optional<String> altText) {

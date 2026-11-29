@@ -52,20 +52,53 @@ var client = new PealClient("TOKEN", "WORKSPACE");
 await client.Posts.CreateAsync(
     new NewPost
     {
-        ChannelIds = new List<string>() { "channelIds" },
+        ChannelIds = new List<string>()
+        {
+            "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+            "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+        },
         Content = new PostContent
         {
+            FollowUps = new List<PostPart>()
+            {
+                new PostPart
+                {
+                    DelaySeconds = 1,
+                    Media = new List<MediaAttachment>()
+                    {
+                        new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+                    },
+                    Overrides = new List<TextOverride>()
+                    {
+                        new TextOverride { ChannelId = "channelId", Text = "text" },
+                    },
+                    Text = "text",
+                },
+            },
             Media = new List<MediaAttachment>()
             {
-                new MediaAttachment { AltText = "altText", MediaId = "mediaId" },
+                new MediaAttachment
+                {
+                    AltText = "A cup of coffee on a wooden counter",
+                    MediaId = "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+                },
             },
             Overrides = new List<TextOverride>()
             {
                 new TextOverride { ChannelId = "channelId", Text = "text" },
             },
-            Text = "text",
+            Text = "Our winter blend is back on Friday. Come early for a free tasting! #coffee",
         },
-        When = new PostTiming(new PostTiming.Now(new PostTimingNow())),
+        TagIds = new List<string>() { "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03" },
+        When = new PostTiming(
+            new PostTiming.At(
+                new PostTimingAt
+                {
+                    At = new DateTime(2024, 01, 15, 09, 30, 00, 000),
+                    TimeZone = "timeZone",
+                }
+            )
+        ),
     }
 );
 ```

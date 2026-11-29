@@ -28,6 +28,9 @@ public final class SuggestionText {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The text that replaces the post's.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -63,6 +66,9 @@ public final class SuggestionText {
     }
 
     public interface TextStage {
+        /**
+         * <p>The text that replaces the post's.</p>
+         */
         _FinalStage text(@NotNull String text);
 
         Builder from(SuggestionText other);
@@ -90,6 +96,10 @@ public final class SuggestionText {
             return this;
         }
 
+        /**
+         * <p>The text that replaces the post's.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {

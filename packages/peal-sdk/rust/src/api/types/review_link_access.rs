@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// What a review link lets whoever opens it do. `view`: see the post. `comment`: see it and comment. `approve`: see it, comment, and approve it or ask for changes.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ReviewLinkAccess {

@@ -6,12 +6,17 @@ import * as Peal from "../../../../index.js";
  * @example
  *     {
  *         platform: "wordpressCom",
- *         state: "state"
+ *         code: "code_synthetic_2d8f",
+ *         state: "st_synthetic_6a1c"
  *     }
  */
 export interface SiteSignInCallback {
+    /** The website's platform: `wordpressCom`. */
     platform: Peal.OAuthSitePlatform;
+    /** The `code` query parameter the platform added, when the sign-in went through. 2048 characters at most. */
     code?: string;
+    /** The `error` query parameter the platform added, when the sign-in did not go through. 256 characters at most. */
     error?: string;
+    /** The `state` query parameter, which names the sign-in. 1 to 256 characters. */
     state: string;
 }

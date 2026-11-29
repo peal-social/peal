@@ -54,6 +54,9 @@ public final class MetricTotals {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The posts' impressions, added up; null when no post had any.
+     */
     @JsonIgnore
     public Optional<Integer> getImpressions() {
         if (impressions == null) {
@@ -62,16 +65,25 @@ public final class MetricTotals {
         return impressions;
     }
 
+    /**
+     * @return The posts' likes, added up.
+     */
     @JsonProperty("likes")
     public int getLikes() {
         return likes;
     }
 
+    /**
+     * @return How many posts went live, counting each channel a post went out on.
+     */
     @JsonProperty("posts")
     public int getPosts() {
         return posts;
     }
 
+    /**
+     * @return The posts' quotes, added up; null when no post had any.
+     */
     @JsonIgnore
     public Optional<Integer> getQuotes() {
         if (quotes == null) {
@@ -80,11 +92,17 @@ public final class MetricTotals {
         return quotes;
     }
 
+    /**
+     * @return The posts' replies, added up.
+     */
     @JsonProperty("replies")
     public int getReplies() {
         return replies;
     }
 
+    /**
+     * @return The posts' reposts, added up.
+     */
     @JsonProperty("reposts")
     public int getReposts() {
         return reposts;
@@ -137,20 +155,32 @@ public final class MetricTotals {
     }
 
     public interface LikesStage {
+        /**
+         * <p>The posts' likes, added up.</p>
+         */
         PostsStage likes(int likes);
 
         Builder from(MetricTotals other);
     }
 
     public interface PostsStage {
+        /**
+         * <p>How many posts went live, counting each channel a post went out on.</p>
+         */
         RepliesStage posts(int posts);
     }
 
     public interface RepliesStage {
+        /**
+         * <p>The posts' replies, added up.</p>
+         */
         RepostsStage replies(int replies);
     }
 
     public interface RepostsStage {
+        /**
+         * <p>The posts' reposts, added up.</p>
+         */
         _FinalStage reposts(int reposts);
     }
 
@@ -161,12 +191,18 @@ public final class MetricTotals {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The posts' impressions, added up; null when no post had any.</p>
+         */
         _FinalStage impressions(Optional<Integer> impressions);
 
         _FinalStage impressions(Integer impressions);
 
         _FinalStage impressions(Nullable<Integer> impressions);
 
+        /**
+         * <p>The posts' quotes, added up; null when no post had any.</p>
+         */
         _FinalStage quotes(Optional<Integer> quotes);
 
         _FinalStage quotes(Integer quotes);
@@ -203,6 +239,10 @@ public final class MetricTotals {
             return this;
         }
 
+        /**
+         * <p>The posts' likes, added up.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("likes")
         public PostsStage likes(int likes) {
@@ -210,6 +250,10 @@ public final class MetricTotals {
             return this;
         }
 
+        /**
+         * <p>How many posts went live, counting each channel a post went out on.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("posts")
         public RepliesStage posts(int posts) {
@@ -217,6 +261,10 @@ public final class MetricTotals {
             return this;
         }
 
+        /**
+         * <p>The posts' replies, added up.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("replies")
         public RepostsStage replies(int replies) {
@@ -224,6 +272,10 @@ public final class MetricTotals {
             return this;
         }
 
+        /**
+         * <p>The posts' reposts, added up.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reposts")
         public _FinalStage reposts(int reposts) {
@@ -231,6 +283,10 @@ public final class MetricTotals {
             return this;
         }
 
+        /**
+         * <p>The posts' quotes, added up; null when no post had any.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage quotes(Nullable<Integer> quotes) {
             if (quotes.isNull()) {
@@ -243,12 +299,19 @@ public final class MetricTotals {
             return this;
         }
 
+        /**
+         * <p>The posts' quotes, added up; null when no post had any.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage quotes(Integer quotes) {
             this.quotes = Optional.ofNullable(quotes);
             return this;
         }
 
+        /**
+         * <p>The posts' quotes, added up; null when no post had any.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "quotes", nulls = Nulls.SKIP)
         public _FinalStage quotes(Optional<Integer> quotes) {
@@ -256,6 +319,10 @@ public final class MetricTotals {
             return this;
         }
 
+        /**
+         * <p>The posts' impressions, added up; null when no post had any.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage impressions(Nullable<Integer> impressions) {
             if (impressions.isNull()) {
@@ -268,12 +335,19 @@ public final class MetricTotals {
             return this;
         }
 
+        /**
+         * <p>The posts' impressions, added up; null when no post had any.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage impressions(Integer impressions) {
             this.impressions = Optional.ofNullable(impressions);
             return this;
         }
 
+        /**
+         * <p>The posts' impressions, added up; null when no post had any.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "impressions", nulls = Nulls.SKIP)
         public _FinalStage impressions(Optional<Integer> impressions) {

@@ -114,8 +114,14 @@ func TestMediaVideosCreateWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &media.VideoGenerationRequest{
-		Aspect: peal.ImageAspectSquare,
-		Prompt: "prompt",
+		Aspect: peal.ImageAspectPortrait,
+		DurationSeconds: peal.Int(
+			8,
+		),
+		ImageMediaID: peal.String(
+			"019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+		),
+		Prompt: "Steam rising slowly from a cup of coffee on a wooden counter.",
 	}
 	_, invocationErr := client.Media.Videos.Create(
 		context.TODO(),

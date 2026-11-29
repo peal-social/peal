@@ -44,21 +44,33 @@ public final class ListThreadsReviewsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Lists only the location of this channel.
+     */
     @JsonProperty("channelId")
     public Optional<String> getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The <code>nextCursor</code> of the previous page, for the next one. Left out, the first page.
+     */
     @JsonProperty("cursor")
     public Optional<String> getCursor() {
         return cursor;
     }
 
+    /**
+     * @return How many locations to answer, from 1 to 100. 30 when left out.
+     */
     @JsonProperty("limit")
     public Optional<String> getLimit() {
         return limit;
     }
 
+    /**
+     * @return <code>true</code> lists only the locations with a review waiting for an answer.
+     */
     @JsonProperty("unanswered")
     public Optional<ListThreadsReviewsRequestUnanswered> getUnanswered() {
         return unanswered;
@@ -118,6 +130,9 @@ public final class ListThreadsReviewsRequest {
             return this;
         }
 
+        /**
+         * <p>Lists only the location of this channel.</p>
+         */
         @JsonSetter(value = "channelId", nulls = Nulls.SKIP)
         public Builder channelId(Optional<String> channelId) {
             this.channelId = channelId;
@@ -129,6 +144,9 @@ public final class ListThreadsReviewsRequest {
             return this;
         }
 
+        /**
+         * <p>The <code>nextCursor</code> of the previous page, for the next one. Left out, the first page.</p>
+         */
         @JsonSetter(value = "cursor", nulls = Nulls.SKIP)
         public Builder cursor(Optional<String> cursor) {
             this.cursor = cursor;
@@ -140,6 +158,9 @@ public final class ListThreadsReviewsRequest {
             return this;
         }
 
+        /**
+         * <p>How many locations to answer, from 1 to 100. 30 when left out.</p>
+         */
         @JsonSetter(value = "limit", nulls = Nulls.SKIP)
         public Builder limit(Optional<String> limit) {
             this.limit = limit;
@@ -151,6 +172,9 @@ public final class ListThreadsReviewsRequest {
             return this;
         }
 
+        /**
+         * <p><code>true</code> lists only the locations with a review waiting for an answer.</p>
+         */
         @JsonSetter(value = "unanswered", nulls = Nulls.SKIP)
         public Builder unanswered(Optional<ListThreadsReviewsRequestUnanswered> unanswered) {
             this.unanswered = unanswered;

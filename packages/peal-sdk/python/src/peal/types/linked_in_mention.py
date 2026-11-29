@@ -7,8 +7,19 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class LinkedInMention(UniversalBaseModel):
-    name: str
-    urn: str
+    """
+    A company page a LinkedIn post names. LinkedIn links it where the post's text holds `@` followed by its name.
+    """
+
+    name: str = pydantic.Field()
+    """
+    The page's full name, exactly as the `linkedinOrganizations` lookup answers it, 200 UTF-16 code units at most.
+    """
+
+    urn: str = pydantic.Field()
+    """
+    The page's URN, `urn:li:organization:<id>`, 64 characters at most.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

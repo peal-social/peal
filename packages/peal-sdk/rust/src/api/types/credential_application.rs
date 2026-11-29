@@ -1,11 +1,15 @@
 pub use crate::prelude::*;
 
+/// The OAuth client a token was issued to, with what the person allowed it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CredentialApplication {
+    /// Which workspace the token acts in.
     pub binding: CredentialBinding,
+    /// The OAuth client's `client_id`.
     #[serde(rename = "clientId")]
     #[serde(default)]
     pub client_id: String,
+    /// The scopes the person allowed the client.
     #[serde(default)]
     pub scopes: Vec<String>,
 }

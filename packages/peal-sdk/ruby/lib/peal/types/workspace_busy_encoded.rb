@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A post of the workspace is being published. Try again once it has finished, in a few minutes.
     class WorkspaceBusyEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::WorkspaceBusyEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

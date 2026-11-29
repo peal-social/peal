@@ -5,22 +5,25 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * The trial a workspace could start once, without a payment method. No new trial is offered: the free accounts replace it.
+ */
 class TrialOffer extends JsonSerializableType
 {
     /**
-     * @var bool $available
+     * @var bool $available Whether the member asking may start it for this workspace now. Always false: no new trial is offered.
      */
     #[JsonProperty('available')]
     public bool $available;
 
     /**
-     * @var int $days
+     * @var int $days How many days the trial lasts.
      */
     #[JsonProperty('days')]
     public int $days;
 
     /**
-     * @var value-of<PaidPlan> $plan
+     * @var value-of<PaidPlan> $plan The plan the trial is of.
      */
     #[JsonProperty('plan')]
     public string $plan;

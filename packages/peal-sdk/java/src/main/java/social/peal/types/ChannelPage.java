@@ -45,16 +45,25 @@ public final class ChannelPage {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many channels match the <code>platform</code> and <code>q</code> asked for, by status, whatever <code>status</code> asked for.
+     */
     @JsonProperty("counts")
     public ChannelPageCounts getCounts() {
         return counts;
     }
 
+    /**
+     * @return The channels of this page, oldest first.
+     */
     @JsonProperty("items")
     public List<Channel> getItems() {
         return items;
     }
 
+    /**
+     * @return Pass it as <code>cursor</code>, with the same filters, for the next page. Null on the last page.
+     */
     @JsonIgnore
     public Optional<String> getNextCursor() {
         if (nextCursor == null) {
@@ -99,6 +108,9 @@ public final class ChannelPage {
     }
 
     public interface CountsStage {
+        /**
+         * <p>How many channels match the <code>platform</code> and <code>q</code> asked for, by status, whatever <code>status</code> asked for.</p>
+         */
         _FinalStage counts(@NotNull ChannelPageCounts counts);
 
         Builder from(ChannelPage other);
@@ -111,12 +123,18 @@ public final class ChannelPage {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The channels of this page, oldest first.</p>
+         */
         _FinalStage items(List<Channel> items);
 
         _FinalStage addItems(Channel items);
 
         _FinalStage addAllItems(List<Channel> items);
 
+        /**
+         * <p>Pass it as <code>cursor</code>, with the same filters, for the next page. Null on the last page.</p>
+         */
         _FinalStage nextCursor(Optional<String> nextCursor);
 
         _FinalStage nextCursor(String nextCursor);
@@ -144,6 +162,10 @@ public final class ChannelPage {
             return this;
         }
 
+        /**
+         * <p>How many channels match the <code>platform</code> and <code>q</code> asked for, by status, whatever <code>status</code> asked for.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("counts")
         public _FinalStage counts(@NotNull ChannelPageCounts counts) {
@@ -151,6 +173,10 @@ public final class ChannelPage {
             return this;
         }
 
+        /**
+         * <p>Pass it as <code>cursor</code>, with the same filters, for the next page. Null on the last page.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage nextCursor(Nullable<String> nextCursor) {
             if (nextCursor.isNull()) {
@@ -163,12 +189,19 @@ public final class ChannelPage {
             return this;
         }
 
+        /**
+         * <p>Pass it as <code>cursor</code>, with the same filters, for the next page. Null on the last page.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage nextCursor(String nextCursor) {
             this.nextCursor = Optional.ofNullable(nextCursor);
             return this;
         }
 
+        /**
+         * <p>Pass it as <code>cursor</code>, with the same filters, for the next page. Null on the last page.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "nextCursor", nulls = Nulls.SKIP)
         public _FinalStage nextCursor(Optional<String> nextCursor) {
@@ -176,6 +209,10 @@ public final class ChannelPage {
             return this;
         }
 
+        /**
+         * <p>The channels of this page, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllItems(List<Channel> items) {
             if (items != null) {
@@ -184,12 +221,19 @@ public final class ChannelPage {
             return this;
         }
 
+        /**
+         * <p>The channels of this page, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addItems(Channel items) {
             this.items.add(items);
             return this;
         }
 
+        /**
+         * <p>The channels of this page, oldest first.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "items", nulls = Nulls.SKIP)
         public _FinalStage items(List<Channel> items) {

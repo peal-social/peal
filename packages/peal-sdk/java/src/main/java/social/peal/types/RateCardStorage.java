@@ -34,16 +34,25 @@ public final class RateCardStorage {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The least a billing account with a payment method may store.
+     */
     @JsonProperty("minimum")
     public long getMinimum() {
         return minimum;
     }
 
+    /**
+     * @return What each connected account adds, with a payment method.
+     */
     @JsonProperty("perAccount")
     public long getPerAccount() {
         return perAccount;
     }
 
+    /**
+     * @return What a billing account without a payment method may store.
+     */
     @JsonProperty("withoutPaymentMethod")
     public long getWithoutPaymentMethod() {
         return withoutPaymentMethod;
@@ -81,16 +90,25 @@ public final class RateCardStorage {
     }
 
     public interface MinimumStage {
+        /**
+         * <p>The least a billing account with a payment method may store.</p>
+         */
         PerAccountStage minimum(long minimum);
 
         Builder from(RateCardStorage other);
     }
 
     public interface PerAccountStage {
+        /**
+         * <p>What each connected account adds, with a payment method.</p>
+         */
         WithoutPaymentMethodStage perAccount(long perAccount);
     }
 
     public interface WithoutPaymentMethodStage {
+        /**
+         * <p>What a billing account without a payment method may store.</p>
+         */
         _FinalStage withoutPaymentMethod(long withoutPaymentMethod);
     }
 
@@ -122,6 +140,10 @@ public final class RateCardStorage {
             return this;
         }
 
+        /**
+         * <p>The least a billing account with a payment method may store.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("minimum")
         public PerAccountStage minimum(long minimum) {
@@ -129,6 +151,10 @@ public final class RateCardStorage {
             return this;
         }
 
+        /**
+         * <p>What each connected account adds, with a payment method.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("perAccount")
         public WithoutPaymentMethodStage perAccount(long perAccount) {
@@ -136,6 +162,10 @@ public final class RateCardStorage {
             return this;
         }
 
+        /**
+         * <p>What a billing account without a payment method may store.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("withoutPaymentMethod")
         public _FinalStage withoutPaymentMethod(long withoutPaymentMethod) {

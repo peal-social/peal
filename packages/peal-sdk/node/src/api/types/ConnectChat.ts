@@ -2,6 +2,9 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A chat to connect with its platform's secret, by `platform`.
+ */
 export type ConnectChat = 
     | Peal.ConnectChat.Discord
     | Peal.ConnectChat.Telegram;

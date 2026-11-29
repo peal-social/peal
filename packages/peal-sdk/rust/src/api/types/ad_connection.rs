@@ -1,22 +1,33 @@
 pub use crate::prelude::*;
 
+/// A member's sign-in to an ad network, through which Peal reads the ad accounts it reaches. Its token is never answered.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct AdConnection {
+    /// Whether the network still takes the sign-in.
     pub access: AdAccess,
+    /// When the sign-in was created, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// When the network said the sign-in ends, in UTC (ISO 8601); null when it gave no end.
     #[serde(rename = "expiresAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub expires_at: Option<DateTime<FixedOffset>>,
+    /// The user id of the member who signed in; null once their account is closed.
     #[serde(rename = "grantedBy")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub granted_by: Option<String>,
+    /// The sign-in's id.
     #[serde(default)]
     pub id: String,
+    /// Whether the person allowed what making and running ads takes, on a server that offers spending. Always false on Google Ads, which Peal only reads.
     #[serde(rename = "maySpend")]
     #[serde(default)]
     pub may_spend: bool,
+    /// The ad network signed in to.
     pub network: AdNetwork,
 }
 
@@ -30,8 +41,8 @@ impl AdConnection {
 #[non_exhaustive]
 pub struct AdConnectionBuilder {
     access: Option<AdAccess>,
-    created_at: Option<String>,
-    expires_at: Option<String>,
+    created_at: Option<DateTime<FixedOffset>>,
+    expires_at: Option<DateTime<FixedOffset>>,
     granted_by: Option<String>,
     id: Option<String>,
     may_spend: Option<bool>,
@@ -44,13 +55,13 @@ impl AdConnectionBuilder {
         self
     }
 
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 
-    pub fn expires_at(mut self, value: impl Into<String>) -> Self {
-        self.expires_at = Some(value.into());
+    pub fn expires_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.expires_at = Some(value);
         self
     }
 

@@ -10,10 +10,23 @@ from .partner_key import PartnerKey
 
 
 class CreatedPartnerKey(UniversalBaseModel):
-    key: str
+    """
+    A new partner key, with its secret, which is shown this once.
+    """
+
+    key: str = pydantic.Field()
+    """
+    The secret, shown this once: send it as `Authorization: Bearer <key>`.
+    """
+
     partner_key: typing_extensions.Annotated[
-        PartnerKey, FieldMetadata(alias="partnerKey"), pydantic.Field(alias="partnerKey")
+        PartnerKey,
+        FieldMetadata(alias="partnerKey"),
+        pydantic.Field(alias="partnerKey", description="The key, as listed."),
     ]
+    """
+    The key, as listed.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

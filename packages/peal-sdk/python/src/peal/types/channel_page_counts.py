@@ -9,11 +9,28 @@ from ..core.serialization import FieldMetadata
 
 
 class ChannelPageCounts(UniversalBaseModel):
-    active: int
-    disabled: int
+    """
+    How many channels match the `platform` and `q` asked for, by status, whatever `status` asked for.
+    """
+
+    active: int = pydantic.Field()
+    """
+    How many matching channels are `active`.
+    """
+
+    disabled: int = pydantic.Field()
+    """
+    How many matching channels are `disabled`.
+    """
+
     refresh_needed: typing_extensions.Annotated[
-        int, FieldMetadata(alias="refreshNeeded"), pydantic.Field(alias="refreshNeeded")
+        int,
+        FieldMetadata(alias="refreshNeeded"),
+        pydantic.Field(alias="refreshNeeded", description="How many matching channels are `refreshNeeded`."),
     ]
+    """
+    How many matching channels are `refreshNeeded`.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

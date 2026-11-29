@@ -34,16 +34,25 @@ public final class ImportRowResultCreated {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The post made.
+     */
     @JsonProperty("post")
     public Post getPost() {
         return post;
     }
 
+    /**
+     * @return True when its idempotency key answered a post an earlier request made, as that post now stands.
+     */
     @JsonProperty("replayed")
     public boolean getReplayed() {
         return replayed;
     }
 
+    /**
+     * @return The row's place under the file's first line, from 1. Blank lines are not counted.
+     */
     @JsonProperty("row")
     public int getRow() {
         return row;
@@ -79,16 +88,25 @@ public final class ImportRowResultCreated {
     }
 
     public interface PostStage {
+        /**
+         * <p>The post made.</p>
+         */
         ReplayedStage post(@NotNull Post post);
 
         Builder from(ImportRowResultCreated other);
     }
 
     public interface ReplayedStage {
+        /**
+         * <p>True when its idempotency key answered a post an earlier request made, as that post now stands.</p>
+         */
         RowStage replayed(boolean replayed);
     }
 
     public interface RowStage {
+        /**
+         * <p>The row's place under the file's first line, from 1. Blank lines are not counted.</p>
+         */
         _FinalStage row(int row);
     }
 
@@ -120,6 +138,10 @@ public final class ImportRowResultCreated {
             return this;
         }
 
+        /**
+         * <p>The post made.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("post")
         public ReplayedStage post(@NotNull Post post) {
@@ -127,6 +149,10 @@ public final class ImportRowResultCreated {
             return this;
         }
 
+        /**
+         * <p>True when its idempotency key answered a post an earlier request made, as that post now stands.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("replayed")
         public RowStage replayed(boolean replayed) {
@@ -134,6 +160,10 @@ public final class ImportRowResultCreated {
             return this;
         }
 
+        /**
+         * <p>The row's place under the file's first line, from 1. Blank lines are not counted.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("row")
         public _FinalStage row(int row) {

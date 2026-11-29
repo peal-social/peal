@@ -6,28 +6,31 @@ use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 use Peal\Core\Types\ArrayType;
 
+/**
+ * A page of a partner's customers, each with what needs attention.
+ */
 class PartnerHealth extends JsonSerializableType
 {
     /**
-     * @var ?PartnerHealthAccount $account
+     * @var ?PartnerHealthAccount $account The partner account as a whole, on the first page only. Null on the others.
      */
     #[JsonProperty('account')]
     public ?PartnerHealthAccount $account;
 
     /**
-     * @var ?string $next
+     * @var ?string $next What to pass as `before` for the next page. Null on the last page.
      */
     #[JsonProperty('next')]
     public ?string $next;
 
     /**
-     * @var int $total
+     * @var int $total How many workspaces the partner owns.
      */
     #[JsonProperty('total')]
     public int $total;
 
     /**
-     * @var array<CustomerHealth> $workspaces
+     * @var array<CustomerHealth> $workspaces The page's workspaces, each with what needs attention.
      */
     #[JsonProperty('workspaces'), ArrayType([CustomerHealth::class])]
     public array $workspaces;

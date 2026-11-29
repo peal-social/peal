@@ -5,13 +5,19 @@ import * as Peal from "../../../../../../index.js";
 /**
  * @example
  *     {
- *         ruleId: "ruleId"
+ *         ruleId: "ruleId",
+ *         until: "2027-03-31"
  *     }
  */
 export interface RecyclingRuleChange {
+    /** The recycling rule's id, as `automations.recycling.list` answers it. */
     ruleId: string;
+    /** How many posts it makes in all, the source counted: from 2 to 100. Null takes the count away. */
     count?: number | null;
+    /** True pauses the rule; false sets a paused rule going again. */
     paused?: boolean;
+    /** The last day it makes a post on, as YYYY-MM-DD in the source's time zone. Null takes it away. */
     until?: Peal.CalendarDay | null;
+    /** The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. An empty array takes them away. */
     variants?: Peal.RecyclingVariant[];
 }

@@ -5,6 +5,9 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Exception;
 
+/**
+ * What a member found on the platform for an unconfirmed post: `published`, live there, or `notPublished`, not there.
+ */
 class TargetConfirmation extends JsonSerializableType
 {
     /**

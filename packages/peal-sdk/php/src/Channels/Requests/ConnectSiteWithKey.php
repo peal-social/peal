@@ -9,19 +9,19 @@ use Peal\Types\KeySitePlatform;
 class ConnectSiteWithKey extends JsonSerializableType
 {
     /**
-     * @var string $apiKey
+     * @var string $apiKey The key the member made for Peal: a DEV API key, or a Hashnode personal access token. 200 characters at most. Peal keeps it encrypted and never shows it again.
      */
     #[JsonProperty('apiKey')]
     public string $apiKey;
 
     /**
-     * @var value-of<KeySitePlatform> $platform
+     * @var value-of<KeySitePlatform> $platform The publishing platform: `devto` or `hashnode`.
      */
     #[JsonProperty('platform')]
     public string $platform;
 
     /**
-     * @var ?string $publication
+     * @var ?string $publication Hashnode: the address of the publication to publish to, such as blog.example.com. Left out, the only publication the token's member has.
      */
     #[JsonProperty('publication')]
     public ?string $publication;

@@ -4,6 +4,7 @@ namespace Peal\Posts\Requests;
 
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Types\PostOriginVia;
+use DateTime;
 use Peal\Types\PostOutcome;
 use Peal\Types\Platform;
 use Peal\Posts\Types\ListPostsRequestRemoved;
@@ -13,79 +14,79 @@ use Peal\Types\PostStatus;
 class ListPostsRequest extends JsonSerializableType
 {
     /**
-     * @var ?string $authorId
+     * @var ?string $authorId Only the posts this user created, by the user's id.
      */
     public ?string $authorId;
 
     /**
-     * @var ?string $channelId
+     * @var ?string $channelId Only the posts with a target on this channel. The channel's id, as `channels.list` answers it.
      */
     public ?string $channelId;
 
     /**
-     * @var ?value-of<PostOriginVia> $createdVia
+     * @var ?value-of<PostOriginVia> $createdVia Only the posts created this way: `web`, `apiKey` or `application`.
      */
     public ?string $createdVia;
 
     /**
-     * @var ?string $cursor
+     * @var ?string $cursor Where the page starts: the `nextCursor` of the page before, sent with the same filters and sort. Left out, the first page.
      */
     public ?string $cursor;
 
     /**
-     * @var ?string $from
+     * @var ?DateTime $from Only the posts scheduled at or after this instant, in UTC (ISO 8601). Leaves out posts without a time.
      */
-    public ?string $from;
+    public ?DateTime $from;
 
     /**
-     * @var ?string $limit
+     * @var ?string $limit How many posts to answer, from 1 to 100. 20 when left out.
      */
     public ?string $limit;
 
     /**
-     * @var ?value-of<PostOutcome> $outcome
+     * @var ?value-of<PostOutcome> $outcome Only the finished posts that ended this way.
      */
     public ?string $outcome;
 
     /**
-     * @var ?value-of<Platform> $platform
+     * @var ?value-of<Platform> $platform Only the posts with a target on a connected channel of this platform.
      */
     public ?string $platform;
 
     /**
-     * @var ?string $queueId
+     * @var ?string $queueId Only the posts this queue placed, by the queue's id.
      */
     public ?string $queueId;
 
     /**
-     * @var ?string $recyclingId
+     * @var ?string $recyclingId Only the posts this recycling rule made, by the rule's id.
      */
     public ?string $recyclingId;
 
     /**
-     * @var ?value-of<ListPostsRequestRemoved> $removed
+     * @var ?value-of<ListPostsRequestRemoved> $removed `true`: only the posts Peal deleted from at least one channel's platform. `false`: only the posts deleted from none.
      */
     public ?string $removed;
 
     /**
-     * @var ?value-of<PostSort> $sort
+     * @var ?value-of<PostSort> $sort How the posts are ordered. `createdDesc` when left out.
      */
     public ?string $sort;
 
     /**
-     * @var ?value-of<PostStatus> $status
+     * @var ?value-of<PostStatus> $status Only the posts in this status.
      */
     public ?string $status;
 
     /**
-     * @var ?string $tagId
+     * @var ?string $tagId Only the posts filed under this tag, by the tag's id, as `posts.tags.list` answers it.
      */
     public ?string $tagId;
 
     /**
-     * @var ?string $to
+     * @var ?DateTime $to Only the posts scheduled before this instant, excluded, in UTC (ISO 8601). Leaves out posts without a time.
      */
-    public ?string $to;
+    public ?DateTime $to;
 
     /**
      * @param array{
@@ -93,7 +94,7 @@ class ListPostsRequest extends JsonSerializableType
      *   channelId?: ?string,
      *   createdVia?: ?value-of<PostOriginVia>,
      *   cursor?: ?string,
-     *   from?: ?string,
+     *   from?: ?DateTime,
      *   limit?: ?string,
      *   outcome?: ?value-of<PostOutcome>,
      *   platform?: ?value-of<Platform>,
@@ -103,7 +104,7 @@ class ListPostsRequest extends JsonSerializableType
      *   sort?: ?value-of<PostSort>,
      *   status?: ?value-of<PostStatus>,
      *   tagId?: ?string,
-     *   to?: ?string,
+     *   to?: ?DateTime,
      * } $values
      */
     public function __construct(

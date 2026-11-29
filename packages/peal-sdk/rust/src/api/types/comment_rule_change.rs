@@ -2,13 +2,17 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct CommentRuleChange {
+    /// The rule's new keywords. The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keywords: Option<Vec<String>>,
+    /// `true` pauses the rule; `false` sets it going again.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub paused: Option<bool>,
+    /// The rule's new private reply, 5000 characters at most, not empty. Null takes it off.
     #[serde(rename = "privateReply")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub private_reply: Option<String>,
+    /// The rule's new public reply, 5000 characters at most, not empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reply: Option<String>,
 }

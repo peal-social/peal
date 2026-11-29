@@ -7,5 +7,6 @@
  *     }
  */
 export interface GetAccountAdsRequest {
+    /** The ad account's id in Peal, as `listAccounts` answers it. */
     accountId: string;
 }

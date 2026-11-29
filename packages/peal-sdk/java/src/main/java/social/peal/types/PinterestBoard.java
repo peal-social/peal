@@ -39,16 +39,25 @@ public final class PinterestBoard {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The board's id on Pinterest, which <code>boardId</code> takes.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The board's name.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return Who can see the board, as Pinterest says: PUBLIC or PROTECTED. Null when Pinterest does not say.
+     */
     @JsonIgnore
     public Optional<String> getPrivacy() {
         if (privacy == null) {
@@ -93,12 +102,18 @@ public final class PinterestBoard {
     }
 
     public interface IdStage {
+        /**
+         * <p>The board's id on Pinterest, which <code>boardId</code> takes.</p>
+         */
         NameStage id(@NotNull String id);
 
         Builder from(PinterestBoard other);
     }
 
     public interface NameStage {
+        /**
+         * <p>The board's name.</p>
+         */
         _FinalStage name(@NotNull String name);
     }
 
@@ -109,6 +124,9 @@ public final class PinterestBoard {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Who can see the board, as Pinterest says: PUBLIC or PROTECTED. Null when Pinterest does not say.</p>
+         */
         _FinalStage privacy(Optional<String> privacy);
 
         _FinalStage privacy(String privacy);
@@ -136,6 +154,10 @@ public final class PinterestBoard {
             return this;
         }
 
+        /**
+         * <p>The board's id on Pinterest, which <code>boardId</code> takes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public NameStage id(@NotNull String id) {
@@ -143,6 +165,10 @@ public final class PinterestBoard {
             return this;
         }
 
+        /**
+         * <p>The board's name.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public _FinalStage name(@NotNull String name) {
@@ -150,6 +176,10 @@ public final class PinterestBoard {
             return this;
         }
 
+        /**
+         * <p>Who can see the board, as Pinterest says: PUBLIC or PROTECTED. Null when Pinterest does not say.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage privacy(Nullable<String> privacy) {
             if (privacy.isNull()) {
@@ -162,12 +192,19 @@ public final class PinterestBoard {
             return this;
         }
 
+        /**
+         * <p>Who can see the board, as Pinterest says: PUBLIC or PROTECTED. Null when Pinterest does not say.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage privacy(String privacy) {
             this.privacy = Optional.ofNullable(privacy);
             return this;
         }
 
+        /**
+         * <p>Who can see the board, as Pinterest says: PUBLIC or PROTECTED. Null when Pinterest does not say.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "privacy", nulls = Nulls.SKIP)
         public _FinalStage privacy(Optional<String> privacy) {

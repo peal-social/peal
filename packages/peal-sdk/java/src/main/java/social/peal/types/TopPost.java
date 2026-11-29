@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -34,7 +35,7 @@ public final class TopPost {
 
     private final String postId;
 
-    private final String publishedAt;
+    private final OffsetDateTime publishedAt;
 
     private final String targetId;
 
@@ -46,7 +47,7 @@ public final class TopPost {
             PostMetrics metrics,
             Optional<String> permalink,
             String postId,
-            String publishedAt,
+            OffsetDateTime publishedAt,
             String targetId,
             Map<String, Object> additionalProperties) {
         this.channelId = channelId;
@@ -59,21 +60,33 @@ public final class TopPost {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The channel's id, as <code>channels.list</code> answers it.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return Likes, reposts, replies and quotes together.
+     */
     @JsonProperty("engagement")
     public int getEngagement() {
         return engagement;
     }
 
+    /**
+     * @return The post's latest counts on the channel.
+     */
     @JsonProperty("metrics")
     public PostMetrics getMetrics() {
         return metrics;
     }
 
+    /**
+     * @return The post's address on the platform; null when the platform gave none.
+     */
     @JsonIgnore
     public Optional<String> getPermalink() {
         if (permalink == null) {
@@ -82,16 +95,25 @@ public final class TopPost {
         return permalink;
     }
 
+    /**
+     * @return The post's id.
+     */
     @JsonProperty("postId")
     public String getPostId() {
         return postId;
     }
 
+    /**
+     * @return When the post went live on the channel, in UTC (ISO 8601).
+     */
     @JsonProperty("publishedAt")
-    public String getPublishedAt() {
+    public OffsetDateTime getPublishedAt() {
         return publishedAt;
     }
 
+    /**
+     * @return The id of the post's target on the channel, as the post lists it in <code>targets</code>.
+     */
     @JsonProperty("targetId")
     public String getTargetId() {
         return targetId;
@@ -146,28 +168,46 @@ public final class TopPost {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         */
         EngagementStage channelId(@NotNull String channelId);
 
         Builder from(TopPost other);
     }
 
     public interface EngagementStage {
+        /**
+         * <p>Likes, reposts, replies and quotes together.</p>
+         */
         MetricsStage engagement(int engagement);
     }
 
     public interface MetricsStage {
+        /**
+         * <p>The post's latest counts on the channel.</p>
+         */
         PostIdStage metrics(@NotNull PostMetrics metrics);
     }
 
     public interface PostIdStage {
+        /**
+         * <p>The post's id.</p>
+         */
         PublishedAtStage postId(@NotNull String postId);
     }
 
     public interface PublishedAtStage {
-        TargetIdStage publishedAt(@NotNull String publishedAt);
+        /**
+         * <p>When the post went live on the channel, in UTC (ISO 8601).</p>
+         */
+        TargetIdStage publishedAt(@NotNull OffsetDateTime publishedAt);
     }
 
     public interface TargetIdStage {
+        /**
+         * <p>The id of the post's target on the channel, as the post lists it in <code>targets</code>.</p>
+         */
         _FinalStage targetId(@NotNull String targetId);
     }
 
@@ -178,6 +218,9 @@ public final class TopPost {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The post's address on the platform; null when the platform gave none.</p>
+         */
         _FinalStage permalink(Optional<String> permalink);
 
         _FinalStage permalink(String permalink);
@@ -202,7 +245,7 @@ public final class TopPost {
 
         private String postId;
 
-        private String publishedAt;
+        private OffsetDateTime publishedAt;
 
         private String targetId;
 
@@ -224,6 +267,10 @@ public final class TopPost {
             return this;
         }
 
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public EngagementStage channelId(@NotNull String channelId) {
@@ -231,6 +278,10 @@ public final class TopPost {
             return this;
         }
 
+        /**
+         * <p>Likes, reposts, replies and quotes together.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("engagement")
         public MetricsStage engagement(int engagement) {
@@ -238,6 +289,10 @@ public final class TopPost {
             return this;
         }
 
+        /**
+         * <p>The post's latest counts on the channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("metrics")
         public PostIdStage metrics(@NotNull PostMetrics metrics) {
@@ -245,6 +300,10 @@ public final class TopPost {
             return this;
         }
 
+        /**
+         * <p>The post's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("postId")
         public PublishedAtStage postId(@NotNull String postId) {
@@ -252,13 +311,21 @@ public final class TopPost {
             return this;
         }
 
+        /**
+         * <p>When the post went live on the channel, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("publishedAt")
-        public TargetIdStage publishedAt(@NotNull String publishedAt) {
+        public TargetIdStage publishedAt(@NotNull OffsetDateTime publishedAt) {
             this.publishedAt = Objects.requireNonNull(publishedAt, "publishedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The id of the post's target on the channel, as the post lists it in <code>targets</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("targetId")
         public _FinalStage targetId(@NotNull String targetId) {
@@ -266,6 +333,10 @@ public final class TopPost {
             return this;
         }
 
+        /**
+         * <p>The post's address on the platform; null when the platform gave none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage permalink(Nullable<String> permalink) {
             if (permalink.isNull()) {
@@ -278,12 +349,19 @@ public final class TopPost {
             return this;
         }
 
+        /**
+         * <p>The post's address on the platform; null when the platform gave none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage permalink(String permalink) {
             this.permalink = Optional.ofNullable(permalink);
             return this;
         }
 
+        /**
+         * <p>The post's address on the platform; null when the platform gave none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "permalink", nulls = Nulls.SKIP)
         public _FinalStage permalink(Optional<String> permalink) {

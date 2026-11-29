@@ -157,10 +157,10 @@ func TestChannelsConnectSiteWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &peal.ConnectSite{
-		Address:             "address",
-		ApplicationPassword: "applicationPassword",
+		Address:             "https://blog.example.com",
+		ApplicationPassword: "synthetic-app-password",
 		Platform:            peal.SitePlatformWordpress,
-		UserName:            "userName",
+		UserName:            "editor",
 	}
 	_, invocationErr := client.Channels.ConnectSite(
 		context.TODO(),
@@ -186,8 +186,11 @@ func TestChannelsConnectSiteWithKeyWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &peal.ConnectSiteWithKey{
-		APIKey:   "apiKey",
-		Platform: peal.KeySitePlatformDevto,
+		APIKey:   "synthetic-hashnode-token",
+		Platform: peal.KeySitePlatformHashnode,
+		Publication: peal.String(
+			"blog.example.com",
+		),
 	}
 	_, invocationErr := client.Channels.ConnectSiteWithKey(
 		context.TODO(),
@@ -268,7 +271,10 @@ func TestChannelsCompleteSiteSignInWithWireMock(
 	)
 	request := &peal.SiteSignInCallback{
 		Platform: peal.OAuthSitePlatformWordpressCom,
-		State:    "state",
+		Code: peal.String(
+			"code_synthetic_2d8f",
+		),
+		State: "st_synthetic_6a1c",
 	}
 	_, invocationErr := client.Channels.CompleteSiteSignIn(
 		context.TODO(),
@@ -295,6 +301,9 @@ func TestChannelsConnectWithWireMock(
 	)
 	request := &peal.ConnectChannel{
 		Platform: peal.PlatformX,
+		Instance: peal.String(
+			"mastodon.example",
+		),
 	}
 	_, invocationErr := client.Channels.Connect(
 		context.TODO(),
@@ -321,7 +330,10 @@ func TestChannelsCompleteConnectWithWireMock(
 	)
 	request := &peal.ConnectCallback{
 		Platform: peal.PlatformX,
-		State:    "state",
+		Code: peal.String(
+			"code_synthetic_7c1e",
+		),
+		State: "st_synthetic_4f2a",
 	}
 	_, invocationErr := client.Channels.CompleteConnect(
 		context.TODO(),
@@ -349,9 +361,9 @@ func TestChannelsChooseAccountsWithWireMock(
 	request := &peal.ChooseAccounts{
 		Platform: peal.PlatformX,
 		AccountIDs: []string{
-			"accountIds",
+			"100200300400500",
 		},
-		Selection: "selection",
+		Selection: "sel_synthetic_9b3d",
 	}
 	_, invocationErr := client.Channels.ChooseAccounts(
 		context.TODO(),

@@ -3,11 +3,13 @@
 /**
  * @example
  *     {
- *         from: "from",
- *         to: "to"
+ *         from: "2024-01-15T09:30:00Z",
+ *         to: "2024-01-15T09:30:00Z"
  *     }
  */
 export interface CalendarPostsRequest {
+    /** The start of the range, included, in UTC (ISO 8601). At most 62 days before `to`. */
     from: string;
+    /** The end of the range, excluded, in UTC (ISO 8601). After `from`, 62 days at most. */
     to: string;
 }

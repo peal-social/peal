@@ -37,11 +37,17 @@ public final class ReconnectChannelsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return <code>true</code> also asks the account for its direct messages, where the platform asks for them apart. <code>false</code> when left out.
+     */
     @JsonProperty("messages")
     public Optional<ReconnectChannelsRequestMessages> getMessages() {
         return messages;
     }
 
+    /**
+     * @return <code>true</code> also asks to repost the account's own posts, where the platform asks for that apart (Bluesky). <code>false</code> when left out.
+     */
     @JsonProperty("reposts")
     public Optional<ReconnectChannelsRequestReposts> getReposts() {
         return reposts;
@@ -92,6 +98,9 @@ public final class ReconnectChannelsRequest {
             return this;
         }
 
+        /**
+         * <p><code>true</code> also asks the account for its direct messages, where the platform asks for them apart. <code>false</code> when left out.</p>
+         */
         @JsonSetter(value = "messages", nulls = Nulls.SKIP)
         public Builder messages(Optional<ReconnectChannelsRequestMessages> messages) {
             this.messages = messages;
@@ -103,6 +112,9 @@ public final class ReconnectChannelsRequest {
             return this;
         }
 
+        /**
+         * <p><code>true</code> also asks to repost the account's own posts, where the platform asks for that apart (Bluesky). <code>false</code> when left out.</p>
+         */
         @JsonSetter(value = "reposts", nulls = Nulls.SKIP)
         public Builder reposts(Optional<ReconnectChannelsRequestReposts> reposts) {
             this.reposts = reposts;

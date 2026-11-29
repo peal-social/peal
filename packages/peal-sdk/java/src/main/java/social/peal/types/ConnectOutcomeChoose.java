@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -30,7 +31,7 @@ public final class ConnectOutcomeChoose {
 
     private final Optional<ChannelConnection> connection;
 
-    private final String expiresAt;
+    private final OffsetDateTime expiresAt;
 
     private final String selection;
 
@@ -39,7 +40,7 @@ public final class ConnectOutcomeChoose {
     private ConnectOutcomeChoose(
             List<ChoosableAccount> accounts,
             Optional<ChannelConnection> connection,
-            String expiresAt,
+            OffsetDateTime expiresAt,
             String selection,
             Map<String, Object> additionalProperties) {
         this.accounts = accounts;
@@ -49,11 +50,17 @@ public final class ConnectOutcomeChoose {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The accounts the sign-in reached, to choose among.
+     */
     @JsonProperty("accounts")
     public List<ChoosableAccount> getAccounts() {
         return accounts;
     }
 
+    /**
+     * @return The way in the sign-in took, on platforms that have several: a new sign-in for another list of accounts starts with it. Null on other platforms.
+     */
     @JsonIgnore
     public Optional<ChannelConnection> getConnection() {
         if (connection == null) {
@@ -62,11 +69,17 @@ public final class ConnectOutcomeChoose {
         return connection;
     }
 
+    /**
+     * @return When the choice can no longer be made, in UTC (ISO 8601).
+     */
     @JsonProperty("expiresAt")
-    public String getExpiresAt() {
+    public OffsetDateTime getExpiresAt() {
         return expiresAt;
     }
 
+    /**
+     * @return Names this choice: send it back to <code>channels.chooseAccounts</code> with the accounts chosen.
+     */
     @JsonProperty("selection")
     public String getSelection() {
         return selection;
@@ -111,12 +124,18 @@ public final class ConnectOutcomeChoose {
     }
 
     public interface ExpiresAtStage {
-        SelectionStage expiresAt(@NotNull String expiresAt);
+        /**
+         * <p>When the choice can no longer be made, in UTC (ISO 8601).</p>
+         */
+        SelectionStage expiresAt(@NotNull OffsetDateTime expiresAt);
 
         Builder from(ConnectOutcomeChoose other);
     }
 
     public interface SelectionStage {
+        /**
+         * <p>Names this choice: send it back to <code>channels.chooseAccounts</code> with the accounts chosen.</p>
+         */
         _FinalStage selection(@NotNull String selection);
     }
 
@@ -127,12 +146,18 @@ public final class ConnectOutcomeChoose {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The accounts the sign-in reached, to choose among.</p>
+         */
         _FinalStage accounts(List<ChoosableAccount> accounts);
 
         _FinalStage addAccounts(ChoosableAccount accounts);
 
         _FinalStage addAllAccounts(List<ChoosableAccount> accounts);
 
+        /**
+         * <p>The way in the sign-in took, on platforms that have several: a new sign-in for another list of accounts starts with it. Null on other platforms.</p>
+         */
         _FinalStage connection(Optional<ChannelConnection> connection);
 
         _FinalStage connection(ChannelConnection connection);
@@ -142,7 +167,7 @@ public final class ConnectOutcomeChoose {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements ExpiresAtStage, SelectionStage, _FinalStage {
-        private String expiresAt;
+        private OffsetDateTime expiresAt;
 
         private String selection;
 
@@ -163,13 +188,21 @@ public final class ConnectOutcomeChoose {
             return this;
         }
 
+        /**
+         * <p>When the choice can no longer be made, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("expiresAt")
-        public SelectionStage expiresAt(@NotNull String expiresAt) {
+        public SelectionStage expiresAt(@NotNull OffsetDateTime expiresAt) {
             this.expiresAt = Objects.requireNonNull(expiresAt, "expiresAt must not be null");
             return this;
         }
 
+        /**
+         * <p>Names this choice: send it back to <code>channels.chooseAccounts</code> with the accounts chosen.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("selection")
         public _FinalStage selection(@NotNull String selection) {
@@ -177,6 +210,10 @@ public final class ConnectOutcomeChoose {
             return this;
         }
 
+        /**
+         * <p>The way in the sign-in took, on platforms that have several: a new sign-in for another list of accounts starts with it. Null on other platforms.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage connection(Nullable<ChannelConnection> connection) {
             if (connection.isNull()) {
@@ -189,12 +226,19 @@ public final class ConnectOutcomeChoose {
             return this;
         }
 
+        /**
+         * <p>The way in the sign-in took, on platforms that have several: a new sign-in for another list of accounts starts with it. Null on other platforms.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage connection(ChannelConnection connection) {
             this.connection = Optional.ofNullable(connection);
             return this;
         }
 
+        /**
+         * <p>The way in the sign-in took, on platforms that have several: a new sign-in for another list of accounts starts with it. Null on other platforms.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "connection", nulls = Nulls.SKIP)
         public _FinalStage connection(Optional<ChannelConnection> connection) {
@@ -202,6 +246,10 @@ public final class ConnectOutcomeChoose {
             return this;
         }
 
+        /**
+         * <p>The accounts the sign-in reached, to choose among.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllAccounts(List<ChoosableAccount> accounts) {
             if (accounts != null) {
@@ -210,12 +258,19 @@ public final class ConnectOutcomeChoose {
             return this;
         }
 
+        /**
+         * <p>The accounts the sign-in reached, to choose among.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAccounts(ChoosableAccount accounts) {
             this.accounts.add(accounts);
             return this;
         }
 
+        /**
+         * <p>The accounts the sign-in reached, to choose among.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "accounts", nulls = Nulls.SKIP)
         public _FinalStage accounts(List<ChoosableAccount> accounts) {

@@ -8,6 +8,8 @@
  *     }
  */
 export interface SetAnsweredCommentsRequest {
+    /** The id of the comment, as a thread's `comments` lists it. */
     commentId: string;
+    /** `true` says the comment needs no answer; `false` says it waits for one again. */
     answered: boolean;
 }

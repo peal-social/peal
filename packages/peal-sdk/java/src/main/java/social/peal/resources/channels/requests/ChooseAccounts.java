@@ -34,11 +34,17 @@ public final class ChooseAccounts {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The <code>accountId</code> of each account to connect, from 1 to 100 of those the sign-in listed.
+     */
     @JsonProperty("accountIds")
     public List<String> getAccountIds() {
         return accountIds;
     }
 
+    /**
+     * @return The <code>selection</code> the completed sign-in answered.
+     */
     @JsonProperty("selection")
     public String getSelection() {
         return selection;
@@ -74,6 +80,9 @@ public final class ChooseAccounts {
     }
 
     public interface SelectionStage {
+        /**
+         * <p>The <code>selection</code> the completed sign-in answered.</p>
+         */
         _FinalStage selection(@NotNull String selection);
 
         Builder from(ChooseAccounts other);
@@ -86,6 +95,9 @@ public final class ChooseAccounts {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The <code>accountId</code> of each account to connect, from 1 to 100 of those the sign-in listed.</p>
+         */
         _FinalStage accountIds(List<String> accountIds);
 
         _FinalStage addAccountIds(String accountIds);
@@ -110,6 +122,10 @@ public final class ChooseAccounts {
             return this;
         }
 
+        /**
+         * <p>The <code>selection</code> the completed sign-in answered.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("selection")
         public _FinalStage selection(@NotNull String selection) {
@@ -117,6 +133,10 @@ public final class ChooseAccounts {
             return this;
         }
 
+        /**
+         * <p>The <code>accountId</code> of each account to connect, from 1 to 100 of those the sign-in listed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllAccountIds(List<String> accountIds) {
             if (accountIds != null) {
@@ -125,12 +145,19 @@ public final class ChooseAccounts {
             return this;
         }
 
+        /**
+         * <p>The <code>accountId</code> of each account to connect, from 1 to 100 of those the sign-in listed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAccountIds(String accountIds) {
             this.accountIds.add(accountIds);
             return this;
         }
 
+        /**
+         * <p>The <code>accountId</code> of each account to connect, from 1 to 100 of those the sign-in listed.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "accountIds", nulls = Nulls.SKIP)
         public _FinalStage accountIds(List<String> accountIds) {

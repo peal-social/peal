@@ -31,6 +31,9 @@ public final class AccountRestrictionMediaTypesRefused {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The file types refused on this channel.
+     */
     @JsonProperty("contentTypes")
     public List<MediaContentType> getContentTypes() {
         return contentTypes;
@@ -79,6 +82,9 @@ public final class AccountRestrictionMediaTypesRefused {
             return this;
         }
 
+        /**
+         * <p>The file types refused on this channel.</p>
+         */
         @JsonSetter(value = "contentTypes", nulls = Nulls.SKIP)
         public Builder contentTypes(List<MediaContentType> contentTypes) {
             this.contentTypes.clear();

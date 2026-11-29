@@ -31,11 +31,17 @@ public final class CreatedConnectLink {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The link, as <code>channels.connectLinks.get</code> answers it.
+     */
     @JsonProperty("link")
     public ConnectLink getLink() {
         return link;
     }
 
+    /**
+     * @return The address to hand to the account's owner, shown this once: it holds the link's token, of which Peal keeps only a digest.
+     */
     @JsonProperty("url")
     public String getUrl() {
         return url;
@@ -71,12 +77,18 @@ public final class CreatedConnectLink {
     }
 
     public interface LinkStage {
+        /**
+         * <p>The link, as <code>channels.connectLinks.get</code> answers it.</p>
+         */
         UrlStage link(@NotNull ConnectLink link);
 
         Builder from(CreatedConnectLink other);
     }
 
     public interface UrlStage {
+        /**
+         * <p>The address to hand to the account's owner, shown this once: it holds the link's token, of which Peal keeps only a digest.</p>
+         */
         _FinalStage url(@NotNull String url);
     }
 
@@ -105,6 +117,10 @@ public final class CreatedConnectLink {
             return this;
         }
 
+        /**
+         * <p>The link, as <code>channels.connectLinks.get</code> answers it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("link")
         public UrlStage link(@NotNull ConnectLink link) {
@@ -112,6 +128,10 @@ public final class CreatedConnectLink {
             return this;
         }
 
+        /**
+         * <p>The address to hand to the account's owner, shown this once: it holds the link's token, of which Peal keeps only a digest.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("url")
         public _FinalStage url(@NotNull String url) {

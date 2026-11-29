@@ -1,48 +1,72 @@
 pub use crate::prelude::*;
 
+/// A rule that makes a post repeat: a new post from a source post at an interval, until a count or a day, with text variants taken in turn.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct RecyclingRule {
+    /// The source's time, in UTC (ISO 8601). Every due time counts from it, so moving the source does not move them.
     #[serde(rename = "anchorAt")]
     #[serde(default)]
-    pub anchor_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub anchor_at: DateTime<FixedOffset>,
+    /// The next 3 posts it will make at most, with the variant each says; empty once it ended.
     #[serde(default)]
     pub coming: Vec<RecyclingComing>,
+    /// How many posts it makes in all, the source counted; null for no count. A rule makes 100 at most.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<i64>,
+    /// When the rule was started, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// Why it ended; null unless it did.
     #[serde(rename = "endedReason")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ended_reason: Option<RecyclingEndReason>,
+    /// How long it waits from one post to the next.
     pub every: RecyclingInterval,
+    /// The rule's id.
     #[serde(default)]
     pub id: String,
+    /// The time its latest post had, in UTC (ISO 8601). The next post is made once it has passed.
     #[serde(rename = "lastDueAt")]
     #[serde(default)]
-    pub last_due_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub last_due_at: DateTime<FixedOffset>,
+    /// How many posts it has made, the source counted.
     #[serde(default)]
     pub made: i64,
+    /// When its next post goes out, or from when it takes the queue's first free slot, in UTC (ISO 8601); null once it ended.
     #[serde(rename = "nextDueAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub next_due_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub next_due_at: Option<DateTime<FixedOffset>>,
+    /// The id of the queue it places its posts on; null when each goes out at its due time.
     #[serde(rename = "queueId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub queue_id: Option<String>,
+    /// The id of the post it repeats.
     #[serde(rename = "sourcePostId")]
     #[serde(default)]
     pub source_post_id: String,
+    /// The id of the member who started it; null for an API key, or once they left Peal.
     #[serde(rename = "startedBy")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub started_by: Option<String>,
+    /// How it was started: in the web app, with an API key or through an application. Its posts act as that, as it is when each is made.
     #[serde(rename = "startedVia")]
     pub started_via: PostOrigin,
+    /// Whether the rule makes posts, or why not.
     pub status: RecyclingStatus,
+    /// The IANA time zone its wall-clock times are read in: the source's.
     #[serde(rename = "timeZone")]
     #[serde(default)]
     pub time_zone: String,
+    /// The last day it makes a post on, in its time zone; null for none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub until: Option<CalendarDay>,
+    /// The texts its posts take turns with: the source's text, then each variant in turn, then the source's again. Empty for none.
     #[serde(default)]
     pub variants: Vec<RecyclingRuleVariantsItem>,
 }
@@ -56,16 +80,16 @@ impl RecyclingRule {
 #[derive(Clone, PartialEq, Default, Debug)]
 #[non_exhaustive]
 pub struct RecyclingRuleBuilder {
-    anchor_at: Option<String>,
+    anchor_at: Option<DateTime<FixedOffset>>,
     coming: Option<Vec<RecyclingComing>>,
     count: Option<i64>,
-    created_at: Option<String>,
+    created_at: Option<DateTime<FixedOffset>>,
     ended_reason: Option<RecyclingEndReason>,
     every: Option<RecyclingInterval>,
     id: Option<String>,
-    last_due_at: Option<String>,
+    last_due_at: Option<DateTime<FixedOffset>>,
     made: Option<i64>,
-    next_due_at: Option<String>,
+    next_due_at: Option<DateTime<FixedOffset>>,
     queue_id: Option<String>,
     source_post_id: Option<String>,
     started_by: Option<String>,
@@ -77,8 +101,8 @@ pub struct RecyclingRuleBuilder {
 }
 
 impl RecyclingRuleBuilder {
-    pub fn anchor_at(mut self, value: impl Into<String>) -> Self {
-        self.anchor_at = Some(value.into());
+    pub fn anchor_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.anchor_at = Some(value);
         self
     }
 
@@ -92,8 +116,8 @@ impl RecyclingRuleBuilder {
         self
     }
 
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 
@@ -112,8 +136,8 @@ impl RecyclingRuleBuilder {
         self
     }
 
-    pub fn last_due_at(mut self, value: impl Into<String>) -> Self {
-        self.last_due_at = Some(value.into());
+    pub fn last_due_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.last_due_at = Some(value);
         self
     }
 
@@ -122,8 +146,8 @@ impl RecyclingRuleBuilder {
         self
     }
 
-    pub fn next_due_at(mut self, value: impl Into<String>) -> Self {
-        self.next_due_at = Some(value.into());
+    pub fn next_due_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.next_due_at = Some(value);
         self
     }
 

@@ -52,31 +52,49 @@ public final class ContentViolationPollChoiceCount {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel it is about.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+     */
     @JsonProperty("part")
     public Optional<Integer> getPart() {
         return part;
     }
 
+    /**
+     * @return The channel's platform.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return How many choices the poll has.
+     */
     @JsonProperty("count")
     public int getCount() {
         return count;
     }
 
+    /**
+     * @return The most choices the platform takes.
+     */
     @JsonProperty("maximum")
     public int getMaximum() {
         return maximum;
     }
 
+    /**
+     * @return The fewest choices the platform takes.
+     */
     @JsonProperty("minimum")
     public int getMinimum() {
         return minimum;
@@ -117,24 +135,39 @@ public final class ContentViolationPollChoiceCount {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the channel it is about.</p>
+         */
         PlatformStage channelId(@NotNull String channelId);
 
         Builder from(ContentViolationPollChoiceCount other);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The channel's platform.</p>
+         */
         CountStage platform(@NotNull Platform platform);
     }
 
     public interface CountStage {
+        /**
+         * <p>How many choices the poll has.</p>
+         */
         MaximumStage count(int count);
     }
 
     public interface MaximumStage {
+        /**
+         * <p>The most choices the platform takes.</p>
+         */
         MinimumStage maximum(int maximum);
     }
 
     public interface MinimumStage {
+        /**
+         * <p>The fewest choices the platform takes.</p>
+         */
         _FinalStage minimum(int minimum);
     }
 
@@ -145,6 +178,9 @@ public final class ContentViolationPollChoiceCount {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         */
         _FinalStage part(Optional<Integer> part);
 
         _FinalStage part(Integer part);
@@ -180,6 +216,10 @@ public final class ContentViolationPollChoiceCount {
             return this;
         }
 
+        /**
+         * <p>The id of the channel it is about.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public PlatformStage channelId(@NotNull String channelId) {
@@ -187,6 +227,10 @@ public final class ContentViolationPollChoiceCount {
             return this;
         }
 
+        /**
+         * <p>The channel's platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public CountStage platform(@NotNull Platform platform) {
@@ -194,6 +238,10 @@ public final class ContentViolationPollChoiceCount {
             return this;
         }
 
+        /**
+         * <p>How many choices the poll has.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("count")
         public MaximumStage count(int count) {
@@ -201,6 +249,10 @@ public final class ContentViolationPollChoiceCount {
             return this;
         }
 
+        /**
+         * <p>The most choices the platform takes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maximum")
         public MinimumStage maximum(int maximum) {
@@ -208,6 +260,10 @@ public final class ContentViolationPollChoiceCount {
             return this;
         }
 
+        /**
+         * <p>The fewest choices the platform takes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("minimum")
         public _FinalStage minimum(int minimum) {
@@ -215,12 +271,19 @@ public final class ContentViolationPollChoiceCount {
             return this;
         }
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage part(Integer part) {
             this.part = Optional.ofNullable(part);
             return this;
         }
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "part", nulls = Nulls.SKIP)
         public _FinalStage part(Optional<Integer> part) {

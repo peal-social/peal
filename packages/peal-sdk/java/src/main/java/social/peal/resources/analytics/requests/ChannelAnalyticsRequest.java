@@ -44,21 +44,33 @@ public final class ChannelAnalyticsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The range as a number of days ending today in <code>timeZone</code>: 7, 30 or 90. Give it, or <code>from</code> and <code>to</code>.
+     */
     @JsonProperty("days")
     public Optional<String> getDays() {
         return days;
     }
 
+    /**
+     * @return The range's first day, YYYY-MM-DD, with <code>to</code>: at most 366 days, both included.
+     */
     @JsonProperty("from")
     public Optional<String> getFrom() {
         return from;
     }
 
+    /**
+     * @return The IANA time zone the days run in, such as Europe/Paris.
+     */
     @JsonProperty("timeZone")
     public String getTimeZone() {
         return timeZone;
     }
 
+    /**
+     * @return The range's last day, YYYY-MM-DD, included.
+     */
     @JsonProperty("to")
     public Optional<String> getTo() {
         return to;
@@ -97,6 +109,9 @@ public final class ChannelAnalyticsRequest {
     }
 
     public interface TimeZoneStage {
+        /**
+         * <p>The IANA time zone the days run in, such as Europe/Paris.</p>
+         */
         _FinalStage timeZone(@NotNull String timeZone);
 
         Builder from(ChannelAnalyticsRequest other);
@@ -109,14 +124,23 @@ public final class ChannelAnalyticsRequest {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The range as a number of days ending today in <code>timeZone</code>: 7, 30 or 90. Give it, or <code>from</code> and <code>to</code>.</p>
+         */
         _FinalStage days(Optional<String> days);
 
         _FinalStage days(String days);
 
+        /**
+         * <p>The range's first day, YYYY-MM-DD, with <code>to</code>: at most 366 days, both included.</p>
+         */
         _FinalStage from(Optional<String> from);
 
         _FinalStage from(String from);
 
+        /**
+         * <p>The range's last day, YYYY-MM-DD, included.</p>
+         */
         _FinalStage to(Optional<String> to);
 
         _FinalStage to(String to);
@@ -145,6 +169,10 @@ public final class ChannelAnalyticsRequest {
             return this;
         }
 
+        /**
+         * <p>The IANA time zone the days run in, such as Europe/Paris.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("timeZone")
         public _FinalStage timeZone(@NotNull String timeZone) {
@@ -152,12 +180,19 @@ public final class ChannelAnalyticsRequest {
             return this;
         }
 
+        /**
+         * <p>The range's last day, YYYY-MM-DD, included.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage to(String to) {
             this.to = Optional.ofNullable(to);
             return this;
         }
 
+        /**
+         * <p>The range's last day, YYYY-MM-DD, included.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "to", nulls = Nulls.SKIP)
         public _FinalStage to(Optional<String> to) {
@@ -165,12 +200,19 @@ public final class ChannelAnalyticsRequest {
             return this;
         }
 
+        /**
+         * <p>The range's first day, YYYY-MM-DD, with <code>to</code>: at most 366 days, both included.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage from(String from) {
             this.from = Optional.ofNullable(from);
             return this;
         }
 
+        /**
+         * <p>The range's first day, YYYY-MM-DD, with <code>to</code>: at most 366 days, both included.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "from", nulls = Nulls.SKIP)
         public _FinalStage from(Optional<String> from) {
@@ -178,12 +220,19 @@ public final class ChannelAnalyticsRequest {
             return this;
         }
 
+        /**
+         * <p>The range as a number of days ending today in <code>timeZone</code>: 7, 30 or 90. Give it, or <code>from</code> and <code>to</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage days(String days) {
             this.days = Optional.ofNullable(days);
             return this;
         }
 
+        /**
+         * <p>The range as a number of days ending today in <code>timeZone</code>: 7, 30 or 90. Give it, or <code>from</code> and <code>to</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "days", nulls = Nulls.SKIP)
         public _FinalStage days(Optional<String> days) {

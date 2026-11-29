@@ -36,7 +36,8 @@ A full reference for this library is available [here](./reference.md).
 Instantiate and use the client with the following:
 
 ```python
-from peal import Peal, PostContent, MediaAttachment, TextOverride, PostTiming_Now
+from peal import Peal, PostContent, PostPart, MediaAttachment, TextOverride, PostTiming_At
+import datetime
 
 client = Peal(
     token="<token>",
@@ -44,13 +45,32 @@ client = Peal(
 
 client.posts.create(
     channel_ids=[
-        "channelIds"
+        "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+        "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"
     ],
     content=PostContent(
+        follow_ups=[
+            PostPart(
+                delay_seconds=1,
+                media=[
+                    MediaAttachment(
+                        alt_text="altText",
+                        media_id="mediaId",
+                    )
+                ],
+                overrides=[
+                    TextOverride(
+                        channel_id="channelId",
+                        text="text",
+                    )
+                ],
+                text="text",
+            )
+        ],
         media=[
             MediaAttachment(
-                alt_text="altText",
-                media_id="mediaId",
+                alt_text="A cup of coffee on a wooden counter",
+                media_id="019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
             )
         ],
         overrides=[
@@ -59,9 +79,15 @@ client.posts.create(
                 text="text",
             )
         ],
-        text="text",
+        text="Our winter blend is back on Friday. Come early for a free tasting! #coffee",
     ),
-    when=PostTiming_Now(),
+    tag_ids=[
+        "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"
+    ],
+    when=PostTiming_At(
+        at=datetime.datetime.fromisoformat("2024-01-15T09:30:00+00:00"),
+        time_zone="timeZone",
+    ),
 )
 ```
 
@@ -84,8 +110,9 @@ The SDK also exports an `async` client so that you can make non-blocking calls t
 
 ```python
 import asyncio
+import datetime
 
-from peal import AsyncPeal, PostContent, MediaAttachment, TextOverride, PostTiming_Now
+from peal import AsyncPeal, PostContent, PostPart, MediaAttachment, TextOverride, PostTiming_At
 
 client = AsyncPeal(
     token="<token>",
@@ -95,13 +122,32 @@ client = AsyncPeal(
 async def main() -> None:
     await client.posts.create(
         channel_ids=[
-            "channelIds"
+            "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+            "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"
         ],
         content=PostContent(
+            follow_ups=[
+                PostPart(
+                    delay_seconds=1,
+                    media=[
+                        MediaAttachment(
+                            alt_text="altText",
+                            media_id="mediaId",
+                        )
+                    ],
+                    overrides=[
+                        TextOverride(
+                            channel_id="channelId",
+                            text="text",
+                        )
+                    ],
+                    text="text",
+                )
+            ],
             media=[
                 MediaAttachment(
-                    alt_text="altText",
-                    media_id="mediaId",
+                    alt_text="A cup of coffee on a wooden counter",
+                    media_id="019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
                 )
             ],
             overrides=[
@@ -110,9 +156,15 @@ async def main() -> None:
                     text="text",
                 )
             ],
-            text="text",
+            text="Our winter blend is back on Friday. Come early for a free tasting! #coffee",
         ),
-        when=PostTiming_Now(),
+        tag_ids=[
+            "019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"
+        ],
+        when=PostTiming_At(
+            at=datetime.datetime.fromisoformat("2024-01-15T09:30:00+00:00"),
+            time_zone="timeZone",
+        ),
     )
 
 

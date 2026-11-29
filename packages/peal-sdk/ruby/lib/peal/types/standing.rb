@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # Where a workspace stands against its plan. A plan that shrinks under a workspace (its trial ends, its subscription
+    # is cancelled or left unpaid) deletes nothing, so the workspace can hold more than the plan allows.
     class Standing < Internal::Types::Model
       field :account, -> { Peal::Types::BillingAccount }, optional: true, nullable: false
 

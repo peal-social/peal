@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * One part of a file uploaded in parts, with its exact size.
+ */
 export interface UploadPart {
+    /** The part's exact size, in bytes. */
     byteSize: number;
+    /** The part's number, from 1. Part n holds the file's bytes from `(n - 1) × partSize`. */
     partNumber: number;
+    /** The request that sends this part. */
     request: Peal.SignedRequest;
 }

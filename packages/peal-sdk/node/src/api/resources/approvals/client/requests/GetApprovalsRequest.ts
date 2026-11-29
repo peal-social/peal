@@ -7,5 +7,6 @@
  *     }
  */
 export interface GetApprovalsRequest {
+    /** The id of the post. */
     postId: string;
 }

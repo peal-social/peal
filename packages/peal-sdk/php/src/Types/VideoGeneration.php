@@ -4,65 +4,70 @@ namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
+use DateTime;
+use Peal\Core\Types\Date;
 
+/**
+ * A video the workspace asked its video provider for, and where it stands: a durable job, which ends with a file of the media library or a reason.
+ */
 class VideoGeneration extends JsonSerializableType
 {
     /**
-     * @var value-of<ImageAspect> $aspect
+     * @var value-of<ImageAspect> $aspect The video's shape, as asked.
      */
     #[JsonProperty('aspect')]
     public string $aspect;
 
     /**
-     * @var string $createdAt
+     * @var DateTime $createdAt When the video was asked for, in UTC (ISO 8601).
      */
-    #[JsonProperty('createdAt')]
-    public string $createdAt;
+    #[JsonProperty('createdAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $createdAt;
 
     /**
-     * @var ?int $durationSeconds
+     * @var ?int $durationSeconds The length asked for, in seconds, or null when the provider picks.
      */
     #[JsonProperty('durationSeconds')]
     public ?int $durationSeconds;
 
     /**
-     * @var ?string $finishedAt
+     * @var ?DateTime $finishedAt When it ended, in UTC (ISO 8601), once `succeeded` or `failed`; null before.
      */
-    #[JsonProperty('finishedAt')]
-    public ?string $finishedAt;
+    #[JsonProperty('finishedAt'), Date(Date::TYPE_DATETIME)]
+    public ?DateTime $finishedAt;
 
     /**
-     * @var string $id
+     * @var string $id The video job's id.
      */
     #[JsonProperty('id')]
     public string $id;
 
     /**
-     * @var ?string $imageMediaId
+     * @var ?string $imageMediaId The id of the image of the media library it started from, or null.
      */
     #[JsonProperty('imageMediaId')]
     public ?string $imageMediaId;
 
     /**
-     * @var ?string $mediaId
+     * @var ?string $mediaId The id of the video in the media library, once `succeeded`; null before, and when it failed.
      */
     #[JsonProperty('mediaId')]
     public ?string $mediaId;
 
     /**
-     * @var ?value-of<VideoFailureReason> $reason
+     * @var ?value-of<VideoFailureReason> $reason Why it failed, once `failed`; null otherwise.
      */
     #[JsonProperty('reason')]
     public ?string $reason;
 
     /**
-     * @var ?string $startedAt
+     * @var ?DateTime $startedAt When the provider was asked, in UTC (ISO 8601), once `running`; null while `queued`.
      */
-    #[JsonProperty('startedAt')]
-    public ?string $startedAt;
+    #[JsonProperty('startedAt'), Date(Date::TYPE_DATETIME)]
+    public ?DateTime $startedAt;
 
     /**
-     * @var value-of<VideoGenerationStatus> $status
+     * @var value-of<VideoGenerationStatus> $status Where the video stands.
      */
     #[JsonProperty('status')]
     public string $status;
@@ -70,15 +75,15 @@ class VideoGeneration extends JsonSerializableType
     /**
      * @param array{
      *   aspect: value-of<ImageAspect>,
-     *   createdAt: string,
+     *   createdAt: DateTime,
      *   id: string,
      *   status: value-of<VideoGenerationStatus>,
      *   durationSeconds?: ?int,
-     *   finishedAt?: ?string,
+     *   finishedAt?: ?DateTime,
      *   imageMediaId?: ?string,
      *   mediaId?: ?string,
      *   reason?: ?value-of<VideoFailureReason>,
-     *   startedAt?: ?string,
+     *   startedAt?: ?DateTime,
      * } $values
      */
     public function __construct(

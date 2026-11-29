@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A sign-in to an ad network, completed, and the ad accounts it reaches.
+ */
 export interface AdSignInResult {
+    /** The ad accounts the sign-in reaches. None is connected yet. */
     accounts: Peal.ReachableAdAccount[];
+    /** The sign-in. */
     connection: Peal.AdConnection;
 }

@@ -5,13 +5,19 @@
  *     {
  *         postId: "postId",
  *         targetId: "targetId",
- *         text: "text"
+ *         part: 0,
+ *         text: "Our winter blend is back on Friday. Free tasting from 8am! #coffee"
  *     }
  */
 export interface LivePostEdit {
+    /** The post's id, as `posts.list` answers it. */
     postId: string;
+    /** The id of the post's target on one channel, from the post's `targets`. */
     targetId: string;
+    /** How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once. */
     wait?: string;
+    /** The place of the part to edit, from 0 (the post itself). Left out, 0. */
     part?: number;
+    /** The part's new text on that channel, never empty, 65536 characters at most. It is checked as the channel's text is when a post is scheduled. */
     text: string;
 }

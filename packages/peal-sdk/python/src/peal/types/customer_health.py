@@ -12,14 +12,45 @@ from .overview_posts import OverviewPosts
 
 
 class CustomerHealth(UniversalBaseModel):
-    channels: typing.Optional[OverviewChannels] = None
+    """
+    What needs attention in one of a partner's customers' workspaces. A section is null where the credential may not read it, and answers zeros when there is nothing to attend.
+    """
+
+    channels: typing.Optional[OverviewChannels] = pydantic.Field(default=None)
+    """
+    The workspace's channels that need attention. Null for a key without `channel:read`.
+    """
+
     external_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="externalId"), pydantic.Field(alias="externalId")
+        typing.Optional[str],
+        FieldMetadata(alias="externalId"),
+        pydantic.Field(
+            alias="externalId", description="The partner's own id for its customer. Null when it gave none."
+        ),
     ] = None
-    id: str
-    inbox: typing.Optional[OverviewInbox] = None
-    name: str
-    posts: typing.Optional[OverviewPosts] = None
+    """
+    The partner's own id for its customer. Null when it gave none.
+    """
+
+    id: str = pydantic.Field()
+    """
+    The workspace's id.
+    """
+
+    inbox: typing.Optional[OverviewInbox] = pydantic.Field(default=None)
+    """
+    The workspace's inbox threads that wait for an answer. Null for a key without `engagement:read`.
+    """
+
+    name: str = pydantic.Field()
+    """
+    The workspace's name.
+    """
+
+    posts: typing.Optional[OverviewPosts] = pydantic.Field(default=None)
+    """
+    The workspace's posts that need someone. Null for a key without `post:read`.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

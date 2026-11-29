@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The OAuth client a token was issued to, with what the person allowed it.
+ */
 export interface CredentialApplication {
+    /** Which workspace the token acts in. */
     binding: Peal.CredentialBinding;
+    /** The OAuth client's `client_id`. */
     clientId: string;
+    /** The scopes the person allowed the client. */
     scopes: string[];
 }

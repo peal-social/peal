@@ -7,5 +7,6 @@
  *     }
  */
 export interface DeleteSetsRequest {
+    /** The channel set's id, as `channels.sets.list` answers it. */
     channelSetId: string;
 }

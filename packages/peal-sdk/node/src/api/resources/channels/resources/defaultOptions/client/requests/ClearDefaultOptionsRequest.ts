@@ -7,5 +7,6 @@
  *     }
  */
 export interface ClearDefaultOptionsRequest {
+    /** The channel's id, as `channels.list` answers it. */
     channelId: string;
 }

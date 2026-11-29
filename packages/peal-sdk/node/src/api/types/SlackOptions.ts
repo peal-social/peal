@@ -4,5 +4,6 @@
  * How a post goes out on a Slack channel, on every part of a thread. Scheduling needs none of them.
  */
 export interface SlackOptions {
+    /** True shows previews of the pages and the media the text links to. Left out, the message shows none. */
     unfurlLinks?: boolean | undefined;
 }

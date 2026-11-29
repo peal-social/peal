@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What the workspace uses for one use: the provider it connected and the model asked, or null for both when it chose
+    # none, and its requests then go to the server's model, when `serverModel` says there is one, or to nobody.
     class AiCapabilityModel < Internal::Types::Model
       field :capability, -> { Peal::Types::AiCapability }, optional: false, nullable: false
 

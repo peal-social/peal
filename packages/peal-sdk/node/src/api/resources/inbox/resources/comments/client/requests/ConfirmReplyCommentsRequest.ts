@@ -8,6 +8,8 @@
  *     }
  */
 export interface ConfirmReplyCommentsRequest {
+    /** The id of the reply, as a thread's `replies` lists it. */
     replyId: string;
+    /** `true` when the reply is on the platform; `false` when it never went out. */
     sent: boolean;
 }

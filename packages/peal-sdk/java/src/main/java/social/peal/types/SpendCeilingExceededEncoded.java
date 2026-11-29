@@ -56,36 +56,57 @@ public final class SpendCeilingExceededEncoded {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.
+     */
     @JsonProperty("code")
     public Optional<String> getCode() {
         return code;
     }
 
+    /**
+     * @return One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+     */
     @JsonProperty("message")
     public Optional<String> getMessage() {
         return message;
     }
 
+    /**
+     * @return The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.
+     */
     @JsonProperty("requestId")
     public Optional<String> getRequestId() {
         return requestId;
     }
 
+    /**
+     * @return The monthly ceiling, in minor units of <code>currency</code>.
+     */
     @JsonProperty("ceiling")
     public long getCeiling() {
         return ceiling;
     }
 
+    /**
+     * @return What the account's boosts already commit in the fullest calendar month the run touches, in minor units of <code>currency</code>.
+     */
     @JsonProperty("committed")
     public long getCommitted() {
         return committed;
     }
 
+    /**
+     * @return The ad account's currency, an ISO 4217 code in capitals (<code>EUR</code>), in which the amounts are counted.
+     */
     @JsonProperty("currency")
     public String getCurrency() {
         return currency;
     }
 
+    /**
+     * @return What this boost would add, in minor units of <code>currency</code>.
+     */
     @JsonProperty("requested")
     public long getRequested() {
         return requested;
@@ -128,20 +149,32 @@ public final class SpendCeilingExceededEncoded {
     }
 
     public interface CeilingStage {
+        /**
+         * <p>The monthly ceiling, in minor units of <code>currency</code>.</p>
+         */
         CommittedStage ceiling(long ceiling);
 
         Builder from(SpendCeilingExceededEncoded other);
     }
 
     public interface CommittedStage {
+        /**
+         * <p>What the account's boosts already commit in the fullest calendar month the run touches, in minor units of <code>currency</code>.</p>
+         */
         CurrencyStage committed(long committed);
     }
 
     public interface CurrencyStage {
+        /**
+         * <p>The ad account's currency, an ISO 4217 code in capitals (<code>EUR</code>), in which the amounts are counted.</p>
+         */
         RequestedStage currency(@NotNull String currency);
     }
 
     public interface RequestedStage {
+        /**
+         * <p>What this boost would add, in minor units of <code>currency</code>.</p>
+         */
         _FinalStage requested(long requested);
     }
 
@@ -152,14 +185,23 @@ public final class SpendCeilingExceededEncoded {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         _FinalStage code(Optional<String> code);
 
         _FinalStage code(String code);
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         _FinalStage message(Optional<String> message);
 
         _FinalStage message(String message);
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         _FinalStage requestId(Optional<String> requestId);
 
         _FinalStage requestId(String requestId);
@@ -198,6 +240,10 @@ public final class SpendCeilingExceededEncoded {
             return this;
         }
 
+        /**
+         * <p>The monthly ceiling, in minor units of <code>currency</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("ceiling")
         public CommittedStage ceiling(long ceiling) {
@@ -205,6 +251,10 @@ public final class SpendCeilingExceededEncoded {
             return this;
         }
 
+        /**
+         * <p>What the account's boosts already commit in the fullest calendar month the run touches, in minor units of <code>currency</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("committed")
         public CurrencyStage committed(long committed) {
@@ -212,6 +262,10 @@ public final class SpendCeilingExceededEncoded {
             return this;
         }
 
+        /**
+         * <p>The ad account's currency, an ISO 4217 code in capitals (<code>EUR</code>), in which the amounts are counted.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("currency")
         public RequestedStage currency(@NotNull String currency) {
@@ -219,6 +273,10 @@ public final class SpendCeilingExceededEncoded {
             return this;
         }
 
+        /**
+         * <p>What this boost would add, in minor units of <code>currency</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("requested")
         public _FinalStage requested(long requested) {
@@ -226,12 +284,19 @@ public final class SpendCeilingExceededEncoded {
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage requestId(String requestId) {
             this.requestId = Optional.ofNullable(requestId);
             return this;
         }
 
+        /**
+         * <p>The id of the request, as its <code>X-Request-Id</code> header gives it. Quote it when asking for help.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "requestId", nulls = Nulls.SKIP)
         public _FinalStage requestId(Optional<String> requestId) {
@@ -239,12 +304,19 @@ public final class SpendCeilingExceededEncoded {
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage message(String message) {
             this.message = Optional.ofNullable(message);
             return this;
         }
 
+        /**
+         * <p>One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "message", nulls = Nulls.SKIP)
         public _FinalStage message(Optional<String> message) {
@@ -252,12 +324,19 @@ public final class SpendCeilingExceededEncoded {
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(String code) {
             this.code = Optional.ofNullable(code);
             return this;
         }
 
+        /**
+         * <p>The error's stable name for programs, in snake case (<code>post_not_found</code>). It never changes once published; <code>_tag</code> names the same error for clients generated from this contract.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "code", nulls = Nulls.SKIP)
         public _FinalStage code(Optional<String> code) {

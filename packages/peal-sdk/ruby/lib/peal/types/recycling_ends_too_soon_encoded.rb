@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The rule's ending leaves no post to make: its `until` date comes before the next post is due (`firstDueAt`), or
+    # its `count` is already reached. Nothing was changed.
     class RecyclingEndsTooSoonEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

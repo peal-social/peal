@@ -8,8 +8,19 @@ from .webhook_endpoint import WebhookEndpoint
 
 
 class WebhookEndpointSecret(UniversalBaseModel):
-    endpoint: WebhookEndpoint
-    secret: str
+    """
+    A webhook endpoint with its signing secret, answered once, when the endpoint is created or its secret rotated.
+    """
+
+    endpoint: WebhookEndpoint = pydantic.Field()
+    """
+    The endpoint.
+    """
+
+    secret: str = pydantic.Field()
+    """
+    The signing secret (`whsec_…`), shown this once: verify each delivery's `webhook-signature` with it.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

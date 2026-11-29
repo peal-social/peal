@@ -10,10 +10,23 @@ from .activity_event import ActivityEvent
 
 
 class ActivityPage(UniversalBaseModel):
-    items: typing.List[ActivityEvent]
+    """
+    A page of the workspace's activity log, newest first.
+    """
+
+    items: typing.List[ActivityEvent] = pydantic.Field()
+    """
+    The page's events, newest first.
+    """
+
     next_cursor: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="nextCursor"), pydantic.Field(alias="nextCursor")
+        typing.Optional[str],
+        FieldMetadata(alias="nextCursor"),
+        pydantic.Field(alias="nextCursor", description="Pass it as `cursor` for the next page. Null on the last page."),
     ] = None
+    """
+    Pass it as `cursor` for the next page. Null on the last page.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -3,25 +3,27 @@
 namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
+use DateTime;
 use Peal\Core\Json\JsonProperty;
+use Peal\Core\Types\Date;
 
 class UploadTargetSingle extends JsonSerializableType
 {
     /**
-     * @var string $expiresAt
+     * @var DateTime $expiresAt Until when the request can start, in UTC (ISO 8601): ten minutes after the upload was created.
      */
-    #[JsonProperty('expiresAt')]
-    public string $expiresAt;
+    #[JsonProperty('expiresAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $expiresAt;
 
     /**
-     * @var SignedRequest $request
+     * @var SignedRequest $request The one PUT that sends the whole file.
      */
     #[JsonProperty('request')]
     public SignedRequest $request;
 
     /**
      * @param array{
-     *   expiresAt: string,
+     *   expiresAt: DateTime,
      *   request: SignedRequest,
      * } $values
      */

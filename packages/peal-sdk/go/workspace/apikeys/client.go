@@ -61,9 +61,14 @@ func (c *Client) List(
 // Example:
 //
 //	request := &workspace.NewAPIKey{
-//	    Name: "name",
+//	    ExpiresInDays: peal.Int(
+//	        90,
+//	    ),
+//	    Name: "Order desk sync",
 //	    Permissions: []peal.Permission{
-//	        peal.PermissionActivityRead,
+//	        peal.PermissionPostRead,
+//	        peal.PermissionPostCreate,
+//	        peal.PermissionPostSchedule,
 //	    },
 //	}
 //	_, err := client.Workspace.APIKeys.Create(

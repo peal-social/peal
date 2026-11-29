@@ -1,12 +1,16 @@
 pub use crate::prelude::*;
 
+/// Media stored across the billing account, in decimal bytes (fair use).
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct RateCardStorage {
+    /// The least a billing account with a payment method may store.
     #[serde(default)]
     pub minimum: i64,
+    /// What each connected account adds, with a payment method.
     #[serde(rename = "perAccount")]
     #[serde(default)]
     pub per_account: i64,
+    /// What a billing account without a payment method may store.
     #[serde(rename = "withoutPaymentMethod")]
     #[serde(default)]
     pub without_payment_method: i64,

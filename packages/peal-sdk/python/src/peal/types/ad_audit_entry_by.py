@@ -10,11 +10,27 @@ from .ad_audit_entry_by_kind import AdAuditEntryByKind
 
 
 class AdAuditEntryBy(UniversalBaseModel):
-    id: str
-    kind: AdAuditEntryByKind
+    id: str = pydantic.Field()
+    """
+    The id of the user or of the API key.
+    """
+
+    kind: AdAuditEntryByKind = pydantic.Field()
+    """
+    `user` for a member, `apiKey` for an API key.
+    """
+
     via_client: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="viaClient"), pydantic.Field(alias="viaClient")
+        typing.Optional[str],
+        FieldMetadata(alias="viaClient"),
+        pydantic.Field(
+            alias="viaClient",
+            description="The client id of the application that acted for the member, when one did; null otherwise.",
+        ),
     ] = None
+    """
+    The client id of the application that acted for the member, when one did; null otherwise.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

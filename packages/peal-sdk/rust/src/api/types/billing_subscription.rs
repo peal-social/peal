@@ -1,25 +1,42 @@
 pub use crate::prelude::*;
 
+/// The subscription that buys the workspace its plan.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct BillingSubscription {
+    /// Whether the subscription ends when the period paid for does.
     #[serde(rename = "cancelAtPeriodEnd")]
     #[serde(default)]
     pub cancel_at_period_end: bool,
+    /// When the period paid for ends, in UTC (ISO 8601): the next payment, or the end.
     #[serde(rename = "currentPeriodEnd")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub current_period_end: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub current_period_end: Option<DateTime<FixedOffset>>,
+    /// When the subscription ends once it is set to end, in UTC (ISO 8601): with the period paid for, or on the later day its cancellation asked for. Null while it renews.
     #[serde(rename = "endsAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub ends_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub ends_at: Option<DateTime<FixedOffset>>,
+    /// How often it is paid for.
     pub interval: BillingInterval,
+    /// The plan it buys.
     pub plan: PaidPlan,
+    /// When the contract started, in UTC (ISO 8601): the trial's first day for a trial.
     #[serde(rename = "startedAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub started_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub started_at: Option<DateTime<FixedOffset>>,
+    /// Where it stands.
     pub status: SubscriptionStatus,
+    /// When its trial ends, in UTC (ISO 8601), for a subscription that started with one. Null otherwise.
     #[serde(rename = "trialEnd")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub trial_end: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub trial_end: Option<DateTime<FixedOffset>>,
 }
 
 impl BillingSubscription {
@@ -32,13 +49,13 @@ impl BillingSubscription {
 #[non_exhaustive]
 pub struct BillingSubscriptionBuilder {
     cancel_at_period_end: Option<bool>,
-    current_period_end: Option<String>,
-    ends_at: Option<String>,
+    current_period_end: Option<DateTime<FixedOffset>>,
+    ends_at: Option<DateTime<FixedOffset>>,
     interval: Option<BillingInterval>,
     plan: Option<PaidPlan>,
-    started_at: Option<String>,
+    started_at: Option<DateTime<FixedOffset>>,
     status: Option<SubscriptionStatus>,
-    trial_end: Option<String>,
+    trial_end: Option<DateTime<FixedOffset>>,
 }
 
 impl BillingSubscriptionBuilder {
@@ -47,13 +64,13 @@ impl BillingSubscriptionBuilder {
         self
     }
 
-    pub fn current_period_end(mut self, value: impl Into<String>) -> Self {
-        self.current_period_end = Some(value.into());
+    pub fn current_period_end(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.current_period_end = Some(value);
         self
     }
 
-    pub fn ends_at(mut self, value: impl Into<String>) -> Self {
-        self.ends_at = Some(value.into());
+    pub fn ends_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.ends_at = Some(value);
         self
     }
 
@@ -67,8 +84,8 @@ impl BillingSubscriptionBuilder {
         self
     }
 
-    pub fn started_at(mut self, value: impl Into<String>) -> Self {
-        self.started_at = Some(value.into());
+    pub fn started_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.started_at = Some(value);
         self
     }
 
@@ -77,8 +94,8 @@ impl BillingSubscriptionBuilder {
         self
     }
 
-    pub fn trial_end(mut self, value: impl Into<String>) -> Self {
-        self.trial_end = Some(value.into());
+    pub fn trial_end(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.trial_end = Some(value);
         self
     }
 

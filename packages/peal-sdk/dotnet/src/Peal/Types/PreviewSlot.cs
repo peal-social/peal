@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A coming slot of a queue, and the post that holds it, if one does.
+/// </summary>
 [Serializable]
 public record PreviewSlot : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record PreviewSlot : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// When the slot comes, in UTC (ISO 8601).
+    /// </summary>
     [JsonPropertyName("at")]
-    public required string At { get; set; }
+    public required DateTime At { get; set; }
 
+    /// <summary>
+    /// The id of the post that holds the slot. Null while it is free.
+    /// </summary>
     [JsonPropertyName("postId")]
     public string? PostId { get; set; }
 

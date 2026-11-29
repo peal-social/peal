@@ -61,8 +61,10 @@ class InvitationsClient:
         Parameters
         ----------
         email : str
+            The address to invite, 254 characters at most. Peal emails the invitation's link there.
 
         role : Role
+            The role the invitee gets on joining. Only owners invite owners.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -70,7 +72,7 @@ class InvitationsClient:
         Returns
         -------
         Invitation
-            Invitation
+            An invitation to join the workspace, still waiting for an answer.
 
         Examples
         --------
@@ -81,8 +83,8 @@ class InvitationsClient:
             token="YOUR_TOKEN",
         )
         client.workspace.invitations.create(
-            email="email",
-            role="owner",
+            email="sam@example.com",
+            role="editor",
         )
         """
         _response = self._raw_client.create(email=email, role=role, request_options=request_options)
@@ -95,6 +97,7 @@ class InvitationsClient:
         Parameters
         ----------
         invitation_id : str
+            The invitation's id, as `workspace.invitations.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -178,8 +181,10 @@ class AsyncInvitationsClient:
         Parameters
         ----------
         email : str
+            The address to invite, 254 characters at most. Peal emails the invitation's link there.
 
         role : Role
+            The role the invitee gets on joining. Only owners invite owners.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -187,7 +192,7 @@ class AsyncInvitationsClient:
         Returns
         -------
         Invitation
-            Invitation
+            An invitation to join the workspace, still waiting for an answer.
 
         Examples
         --------
@@ -203,8 +208,8 @@ class AsyncInvitationsClient:
 
         async def main() -> None:
             await client.workspace.invitations.create(
-                email="email",
-                role="owner",
+                email="sam@example.com",
+                role="editor",
             )
 
 
@@ -220,6 +225,7 @@ class AsyncInvitationsClient:
         Parameters
         ----------
         invitation_id : str
+            The invitation's id, as `workspace.invitations.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.

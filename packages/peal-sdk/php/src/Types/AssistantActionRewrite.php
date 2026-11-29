@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class AssistantActionRewrite extends JsonSerializableType
 {
     /**
-     * @var value-of<AssistantTone> $tone
+     * @var value-of<AssistantTone> $tone The tone to rewrite the post in.
      */
     #[JsonProperty('tone')]
     public string $tone;

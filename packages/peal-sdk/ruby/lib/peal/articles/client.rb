@@ -78,11 +78,34 @@ module Peal
       # @example
       #   client.articles.create(
       #     body: {
-      #       content: [],
+      #       content: [{
+      #         content: [{
+      #           text: "Our winter menu",
+      #           type: "text"
+      #         }],
+      #         type: "heading",
+      #         attrs: {
+      #           level: 2
+      #         }
+      #       }, {
+      #         content: [{
+      #           text: "Three new drinks arrive at Harbour Coffee this week.",
+      #           type: "text"
+      #         }],
+      #         type: "paragraph"
+      #       }],
       #       type: "doc"
       #     },
-      #     title: "title",
-      #     channel_id: "channelId"
+      #     categories: ["News"],
+      #     cover_media_id: "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+      #     excerpt: "Three new drinks for the cold months.",
+      #     tags: %w[winter menu],
+      #     title: "Our winter menu is here",
+      #     channel_id: "019a3c90-6f15-7b2d-9e48-c1a7d3f05b62",
+      #     schedule: {
+      #       at: "2026-11-12T08:00:00Z",
+      #       timeZone: "Europe/Paris"
+      #     }
       #   )
       #
       # @return [Peal::Types::Article]
@@ -212,10 +235,30 @@ module Peal
       #   client.articles.update(
       #     article_id: "articleId",
       #     body: {
-      #       content: [],
+      #       content: [{
+      #         content: [{
+      #           text: "Our winter menu",
+      #           type: "text"
+      #         }],
+      #         type: "heading",
+      #         attrs: {
+      #           level: 2
+      #         }
+      #       }, {
+      #         content: [{
+      #           text: "Three new drinks arrive at Harbour Coffee this week.",
+      #           type: "text"
+      #         }],
+      #         type: "paragraph"
+      #       }],
       #       type: "doc"
       #     },
-      #     title: "title"
+      #     categories: ["News"],
+      #     cover_media_id: "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+      #     excerpt: "Three new drinks for the cold months.",
+      #     site_status: "publish",
+      #     tags: %w[winter menu],
+      #     title: "Our winter menu is here"
       #   )
       #
       # @return [Peal::Types::Article]
@@ -269,7 +312,8 @@ module Peal
       # @example
       #   client.articles.schedule(
       #     article_id: "articleId",
-      #     time_zone: "timeZone"
+      #     at: "2026-11-12T08:00:00Z",
+      #     time_zone: "Europe/Paris"
       #   )
       #
       # @return [Peal::Types::Article]
@@ -454,10 +498,30 @@ module Peal
       #   client.articles.update_on_site(
       #     article_id: "articleId",
       #     body: {
-      #       content: [],
+      #       content: [{
+      #         content: [{
+      #           text: "Our winter menu",
+      #           type: "text"
+      #         }],
+      #         type: "heading",
+      #         attrs: {
+      #           level: 2
+      #         }
+      #       }, {
+      #         content: [{
+      #           text: "Three new drinks arrive at Harbour Coffee this week.",
+      #           type: "text"
+      #         }],
+      #         type: "paragraph"
+      #       }],
       #       type: "doc"
       #     },
-      #     title: "title"
+      #     categories: ["News"],
+      #     cover_media_id: "019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52",
+      #     excerpt: "Three new drinks for the cold months.",
+      #     site_status: "publish",
+      #     tags: %w[winter menu],
+      #     title: "Our winter menu is here"
       #   )
       #
       # @return [Peal::Types::Article]

@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace has no API key with this id.
     class APIKeyNotFoundEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

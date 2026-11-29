@@ -1,7 +1,9 @@
 pub use crate::prelude::*;
 
+/// What the workspace uses for each use, chosen or not.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AiCapabilityModels {
+    /// Every use, chosen or not, in the order `AiCapability` lists them.
     #[serde(default)]
     pub models: Vec<AiCapabilityModel>,
 }

@@ -7,12 +7,13 @@ import * as Peal from "../../../../../../index.js";
  *     {
  *         tagId: "tagId",
  *         body: {
- *             colour: "gray",
- *             name: "name"
+ *             colour: "teal",
+ *             name: "Product launch"
  *         }
  *     }
  */
 export interface UpdateTagsRequest {
+    /** The id of the tag. */
     tagId: string;
     body: Peal.TagDetails;
 }

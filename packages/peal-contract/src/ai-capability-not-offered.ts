@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** The provider named does not offer that use. */
 export class AiCapabilityNotOffered extends Schema.TaggedError<AiCapabilityNotOffered>()(
   "AiCapabilityNotOffered",
   { ...errorEnvelope },

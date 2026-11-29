@@ -2,15 +2,28 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A day (UTC) of a workspace's usage: what it held when the daily snapshot ran, shortly after the day ended (00:11 UTC, or up to 12 hours later), and what happened that day. What the snapshot counts is null for a day the server took no snapshot of.
+ */
 export interface UsageDay {
+    /** The images the writing assistant made with the server's model that day, counted on a server that bills (0 elsewhere). A workspace's own image provider is not counted. */
     assistantImages: number;
+    /** The requests sent to the writing assistant that day, as the daily snapshot copied them. Null for a day without a snapshot, today's included. */
     assistantRequests: number | null;
+    /** For the workspace that bills its billing account, on a server that bills per account: the accounts the day bills, the most connected at once that day across the account's workspaces (0 on the 31st, which is free). Null for any other workspace, and for a day not counted. */
     billableAccounts: number | null;
+    /** The day's posts, by platform. */
     byPlatform: Peal.PlatformPosts[];
+    /** The channels the workspace itself had connected when the day's snapshot ran. Null for a day without a snapshot. */
     channels: number | null;
+    /** The day, in UTC. */
     day: Peal.CalendarDay;
+    /** The bytes of media stored when the day's snapshot ran. Null for a day without a snapshot. */
     mediaStorage: number | null;
+    /** The workspace's members when the day's snapshot ran. Null for a day without a snapshot. */
     members: number | null;
+    /** The inbox messages the workspace sent that day, comment replies included, counted on a server that bills (0 elsewhere). A message that never went out is not counted. */
     outboundMessages: number;
+    /** The posts that went out that day, one per channel. A thread is one. */
     publishedPosts: number;
 }

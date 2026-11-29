@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A new API key, with its secret, which is shown this once.
+ */
 export interface CreatedApiKey {
+    /** The key, as listed. */
     apiKey: Peal.ApiKey;
+    /** The secret, shown this once: send it as `Authorization: Bearer <key>`. */
     key: string;
 }

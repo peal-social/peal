@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A page of the workspace's channels, oldest first.
     class ChannelPage < Internal::Types::Model
       field :counts, -> { Peal::Types::ChannelPageCounts }, optional: false, nullable: false
 

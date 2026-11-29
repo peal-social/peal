@@ -2,21 +2,40 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
+ */
 export interface Post {
+    /** The id of the user who created it. Null when an API key did. */
     authorId: string | null;
+    /** What it says. */
     content: Peal.PostContent;
+    /** How it was created. Null on a post from before Peal kept this. */
     createdVia: Peal.PostOrigin | null;
+    /** The post's id. */
     id: string;
+    /** Its place among the posts of the recycling rule that made it, the source post being the first. Null unless a recycling rule made it. */
     occurrence: number | null;
+    /** How it ended. Null until its status is `finished`. */
     outcome: Peal.PostOutcome | null;
+    /** The id of the queue that gave it its time. Null for a time chosen by hand, and once that queue is deleted. A post moved by hand keeps it, and holds the queue's slot only while it is on that slot's instant. */
     queueId: string | null;
+    /** The id of the recycling rule that made it. Null for any other post. */
     recyclingId: string | null;
+    /** When it goes out. Null on a draft. A cancelled post keeps the time it had. */
     schedule: Peal.PostSchedule | null;
+    /** The id of the user who last scheduled or moved it. Null on a draft, when an API key did, or on a post from before Peal kept this. */
     scheduledBy: string | null;
+    /** How it was last scheduled or moved. Null on a draft, or on a post from before Peal kept this. */
     scheduledVia: Peal.PostOrigin | null;
+    /** Whether its links go out shortened, where the server has short links: as its request said, or else the workspace's default when it was made. */
     shortenLinks: boolean;
+    /** Where the post is in its life. */
     status: Peal.PostStatus;
+    /** The ids of the workspace's tags it is filed under, as `posts.tags.list` answers them. */
     tagIds: string[];
+    /** One per channel it goes to, oldest first. */
     targets: Peal.PostTarget[];
+    /** What the request that made it should know of, on that request's answer only, such as channels of a set it named that are no longer connected, which the post was made without. Left out when there is nothing to say. */
     warnings?: Peal.PostWarning[] | undefined;
 }

@@ -25,6 +25,7 @@ use Peal\Types\AdSpending;
 use Peal\Ads\Requests\AdSpendingDecision;
 use Peal\Ads\Requests\ListCampaignsAdsRequest;
 use Peal\Types\AdCampaignReport;
+use Peal\Core\Json\JsonSerializer;
 use Peal\Ads\Requests\ListAdsAdsRequest;
 use Peal\Types\AdReport;
 use Peal\Ads\Requests\ListInsightsAdsRequest;
@@ -190,7 +191,7 @@ class AdsClient
      * );
      * ```
      *
-     * @param value-of<AdNetwork> $network
+     * @param value-of<AdNetwork> $network The ad network to sign in to.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -244,12 +245,13 @@ class AdsClient
      * $client->ads->completeConnect(
      *     AdNetwork::Meta->value,
      *     new AdSignInCallback([
-     *         'state' => 'state',
+     *         'code' => 'synthetic-authorization-code',
+     *         'state' => 'synthetic-state',
      *     ]),
      * );
      * ```
      *
-     * @param value-of<AdNetwork> $network
+     * @param value-of<AdNetwork> $network The ad network to sign in to.
      * @param AdSignInCallback $request
      * @param ?array{
      *   baseUrl?: string,
@@ -307,7 +309,7 @@ class AdsClient
      * );
      * ```
      *
-     * @param string $connectionId
+     * @param string $connectionId The sign-in's id, as `listConnections` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -361,13 +363,13 @@ class AdsClient
      *     'connectionId',
      *     new AdAccountsToConnect([
      *         'externalIds' => [
-     *             'externalIds',
+     *             'act_4815162342',
      *         ],
      *     ]),
      * );
      * ```
      *
-     * @param string $connectionId
+     * @param string $connectionId The sign-in's id, as `listConnections` answers it.
      * @param AdAccountsToConnect $request
      * @param ?array{
      *   baseUrl?: string,
@@ -425,7 +427,7 @@ class AdsClient
      * );
      * ```
      *
-     * @param string $connectionId
+     * @param string $connectionId The sign-in's id, as `listConnections` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -525,7 +527,7 @@ class AdsClient
      * );
      * ```
      *
-     * @param string $accountId
+     * @param string $accountId The ad account's id in Peal, as `listAccounts` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -580,7 +582,7 @@ class AdsClient
      * );
      * ```
      *
-     * @param string $accountId
+     * @param string $accountId The ad account's id in Peal, as `listAccounts` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -627,11 +629,15 @@ class AdsClient
      *     'accountId',
      *     new AdSpendingDecision([
      *         'enabled' => true,
+     *         'monthlyCeiling' => new AdMoney([
+     *             'amount' => 50000,
+     *             'currency' => 'EUR',
+     *         ]),
      *     ]),
      * );
      * ```
      *
-     * @param string $accountId
+     * @param string $accountId The ad account's id in Peal, as `listAccounts` answers it.
      * @param AdSpendingDecision $request
      * @param ?array{
      *   baseUrl?: string,
@@ -685,11 +691,14 @@ class AdsClient
      * ```php
      * $client->ads->listCampaigns(
      *     'accountId',
-     *     new ListCampaignsAdsRequest([]),
+     *     new ListCampaignsAdsRequest([
+     *         'from' => new DateTime('2026-11-29'),
+     *         'to' => new DateTime('2026-11-29'),
+     *     ]),
      * );
      * ```
      *
-     * @param string $accountId
+     * @param string $accountId The ad account's id in Peal, as `listAccounts` answers it.
      * @param ListCampaignsAdsRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -708,10 +717,10 @@ class AdsClient
         $options = array_merge($this->options, $options ?? []);
         $query = [];
         if ($request->from != null) {
-            $query['from'] = $request->from;
+            $query['from'] = JsonSerializer::serializeDate($request->from);
         }
         if ($request->to != null) {
-            $query['to'] = $request->to;
+            $query['to'] = JsonSerializer::serializeDate($request->to);
         }
         try {
             $response = $this->client->sendRequest(
@@ -750,11 +759,14 @@ class AdsClient
      * ```php
      * $client->ads->listAds(
      *     'accountId',
-     *     new ListAdsAdsRequest([]),
+     *     new ListAdsAdsRequest([
+     *         'from' => new DateTime('2026-11-29'),
+     *         'to' => new DateTime('2026-11-29'),
+     *     ]),
      * );
      * ```
      *
-     * @param string $accountId
+     * @param string $accountId The ad account's id in Peal, as `listAccounts` answers it.
      * @param ListAdsAdsRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -773,10 +785,10 @@ class AdsClient
         $options = array_merge($this->options, $options ?? []);
         $query = [];
         if ($request->from != null) {
-            $query['from'] = $request->from;
+            $query['from'] = JsonSerializer::serializeDate($request->from);
         }
         if ($request->to != null) {
-            $query['to'] = $request->to;
+            $query['to'] = JsonSerializer::serializeDate($request->to);
         }
         if ($request->campaignId != null) {
             $query['campaignId'] = $request->campaignId;
@@ -818,11 +830,14 @@ class AdsClient
      * ```php
      * $client->ads->listInsights(
      *     'accountId',
-     *     new ListInsightsAdsRequest([]),
+     *     new ListInsightsAdsRequest([
+     *         'from' => new DateTime('2026-11-29'),
+     *         'to' => new DateTime('2026-11-29'),
+     *     ]),
      * );
      * ```
      *
-     * @param string $accountId
+     * @param string $accountId The ad account's id in Peal, as `listAccounts` answers it.
      * @param ListInsightsAdsRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -841,10 +856,10 @@ class AdsClient
         $options = array_merge($this->options, $options ?? []);
         $query = [];
         if ($request->from != null) {
-            $query['from'] = $request->from;
+            $query['from'] = JsonSerializer::serializeDate($request->from);
         }
         if ($request->to != null) {
-            $query['to'] = $request->to;
+            $query['to'] = JsonSerializer::serializeDate($request->to);
         }
         try {
             $response = $this->client->sendRequest(
@@ -886,7 +901,7 @@ class AdsClient
      * );
      * ```
      *
-     * @param string $postId
+     * @param string $postId The published post's id.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -938,23 +953,27 @@ class AdsClient
      * ```php
      * $client->ads->quoteBoost(
      *     new NewBoost([
-     *         'accountId' => 'accountId',
+     *         'accountId' => '019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c',
      *         'audience' => new BoostAudience([
-     *             'ageMax' => 1,
-     *             'ageMin' => 1,
+     *             'ageMax' => 45,
+     *             'ageMin' => 25,
      *             'countries' => [
-     *                 'countries',
+     *                 'FR',
+     *                 'BE',
      *             ],
      *         ]),
+     *         'beneficiary' => 'Harbour Coffee',
      *         'budget' => new BoostBudget([
-     *             'amount' => 1000000,
+     *             'amount' => 5000,
      *             'kind' => BoostBudgetKind::Total->value,
      *         ]),
-     *         'channelId' => 'channelId',
-     *         'currency' => 'currency',
-     *         'endsAt' => 'endsAt',
-     *         'postId' => 'postId',
+     *         'channelId' => '019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d',
+     *         'currency' => 'EUR',
+     *         'endsAt' => new DateTime('2026-12-06T09:00:00Z'),
+     *         'payer' => 'Harbour Coffee',
+     *         'postId' => '019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9',
      *         'specialAdCategory' => SpecialAdCategory::None->value,
+     *         'startsAt' => new DateTime('2026-11-30T09:00:00Z'),
      *     ]),
      * );
      * ```
@@ -1078,23 +1097,27 @@ class AdsClient
      *     new CreateBoostAdsRequest([
      *         'idempotencyKey' => 'idempotency-key',
      *         'body' => new NewBoost([
-     *             'accountId' => 'accountId',
+     *             'accountId' => '019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c',
      *             'audience' => new BoostAudience([
-     *                 'ageMax' => 1,
-     *                 'ageMin' => 1,
+     *                 'ageMax' => 45,
+     *                 'ageMin' => 25,
      *                 'countries' => [
-     *                     'countries',
+     *                     'FR',
+     *                     'BE',
      *                 ],
      *             ]),
+     *             'beneficiary' => 'Harbour Coffee',
      *             'budget' => new BoostBudget([
-     *                 'amount' => 1000000,
+     *                 'amount' => 5000,
      *                 'kind' => BoostBudgetKind::Total->value,
      *             ]),
-     *             'channelId' => 'channelId',
-     *             'currency' => 'currency',
-     *             'endsAt' => 'endsAt',
-     *             'postId' => 'postId',
+     *             'channelId' => '019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d',
+     *             'currency' => 'EUR',
+     *             'endsAt' => new DateTime('2026-12-06T09:00:00Z'),
+     *             'payer' => 'Harbour Coffee',
+     *             'postId' => '019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9',
      *             'specialAdCategory' => SpecialAdCategory::None->value,
+     *             'startsAt' => new DateTime('2026-11-30T09:00:00Z'),
      *         ]),
      *     ]),
      * );
@@ -1160,7 +1183,7 @@ class AdsClient
      * );
      * ```
      *
-     * @param string $boostId
+     * @param string $boostId The boost's id, as `listBoosts` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -1215,7 +1238,7 @@ class AdsClient
      * );
      * ```
      *
-     * @param string $boostId
+     * @param string $boostId The boost's id, as `listBoosts` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -1271,7 +1294,7 @@ class AdsClient
      * );
      * ```
      *
-     * @param string $boostId
+     * @param string $boostId The boost's id, as `listBoosts` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -1327,7 +1350,7 @@ class AdsClient
      * );
      * ```
      *
-     * @param string $boostId
+     * @param string $boostId The boost's id, as `listBoosts` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

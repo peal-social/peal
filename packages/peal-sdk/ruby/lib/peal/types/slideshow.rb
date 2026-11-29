@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A slide video the workspace asked for, a job the composition service runs, and where it stands.
     class Slideshow < Internal::Types::Model
       field :aspect, -> { Peal::Types::ImageAspect }, optional: false, nullable: false
 

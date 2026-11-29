@@ -8,6 +8,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// What became of one post of a bulk request: `created`, with the post, or `refused`, with why.
+/// </summary>
 [JsonConverter(typeof(BulkPostResult.JsonConverter))]
 [Serializable]
 public record BulkPostResult

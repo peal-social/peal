@@ -6,6 +6,9 @@ namespace Peal.Inbox;
 [Serializable]
 public record GetThreadReviewsRequest
 {
+    /// <summary>
+    /// The id of the location's thread, as `inbox.reviews.listThreads` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string ThreadId { get; set; }
 

@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A page of the locations that have reviews.
     class InboxReviewThreadPage < Internal::Types::Model
       field :items, -> { Internal::Types::Array[Peal::Types::InboxReviewThread] }, optional: false, nullable: false
 

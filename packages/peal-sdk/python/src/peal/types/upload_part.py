@@ -10,9 +10,35 @@ from .signed_request import SignedRequest
 
 
 class UploadPart(UniversalBaseModel):
-    byte_size: typing_extensions.Annotated[int, FieldMetadata(alias="byteSize"), pydantic.Field(alias="byteSize")]
-    part_number: typing_extensions.Annotated[int, FieldMetadata(alias="partNumber"), pydantic.Field(alias="partNumber")]
-    request: SignedRequest
+    """
+    One part of a file uploaded in parts, with its exact size.
+    """
+
+    byte_size: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="byteSize"),
+        pydantic.Field(alias="byteSize", description="The part's exact size, in bytes."),
+    ]
+    """
+    The part's exact size, in bytes.
+    """
+
+    part_number: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="partNumber"),
+        pydantic.Field(
+            alias="partNumber",
+            description="The part's number, from 1. Part n holds the file's bytes from `(n - 1) × partSize`.",
+        ),
+    ]
+    """
+    The part's number, from 1. Part n holds the file's bytes from `(n - 1) × partSize`.
+    """
+
+    request: SignedRequest = pydantic.Field()
+    """
+    The request that sends this part.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

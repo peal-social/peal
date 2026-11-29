@@ -2,6 +2,9 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * Whether the creator can post now: `ready` with their settings, or `blocked` with the reason.
+ */
 export type TikTokAccountPosting = 
     | Peal.TikTokAccountPosting.Ready
     | Peal.TikTokAccountPosting.Blocked;

@@ -9,10 +9,25 @@ from .permission import Permission
 
 
 class CredentialBindingBound(UniversalBaseModel):
-    id: str
-    name: str
-    permissions: typing.List[Permission]
-    refused: typing.Optional[OverviewRefusal] = None
+    id: str = pydantic.Field()
+    """
+    The id of the workspace the token is bound to.
+    """
+
+    name: str = pydantic.Field()
+    """
+    The workspace's name.
+    """
+
+    permissions: typing.List[Permission] = pydantic.Field()
+    """
+    What the token may do there: the member's role, less what the scopes leave out.
+    """
+
+    refused: typing.Optional[OverviewRefusal] = pydantic.Field(default=None)
+    """
+    Why the workspace refuses the person, who may then do nothing there. Null when it does not.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

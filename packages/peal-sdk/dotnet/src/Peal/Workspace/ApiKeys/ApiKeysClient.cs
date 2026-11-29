@@ -468,8 +468,14 @@ public partial class ApiKeysClient : IApiKeysClient
     /// await client.Workspace.ApiKeys.CreateAsync(
     ///     new NewApiKey
     ///     {
-    ///         Name = "name",
-    ///         Permissions = new List<permission>() { Permission.ActivityRead },
+    ///         ExpiresInDays = 90,
+    ///         Name = "Order desk sync",
+    ///         Permissions = new List<permission>()
+    ///         {
+    ///             Permission.PostRead,
+    ///             Permission.PostCreate,
+    ///             Permission.PostSchedule,
+    ///         },
     ///     }
     /// );
     /// </permission>

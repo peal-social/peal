@@ -19,25 +19,82 @@ from .text_capabilities import TextCapabilities
 
 
 class PlatformCapabilities(UniversalBaseModel):
-    analytics: PlatformCapabilitiesAnalytics
+    """
+    What a post on a platform may hold, as far as Peal checks it before the post goes out. The platform may refuse more.
+    """
+
+    analytics: PlatformCapabilitiesAnalytics = pydantic.Field()
+    """
+    What Peal reads of the posts and the account there.
+    """
+
     follow_ups: typing_extensions.Annotated[
-        typing.Optional[FollowUpCapabilities], FieldMetadata(alias="followUps"), pydantic.Field(alias="followUps")
+        typing.Optional[FollowUpCapabilities],
+        FieldMetadata(alias="followUps"),
+        pydantic.Field(
+            alias="followUps",
+            description="The parts a post may have there after its first. Null when the platform, or this server, takes a post alone: a post with more parts is refused there when it is scheduled (`tooManyParts`).",
+        ),
     ] = None
+    """
+    The parts a post may have there after its first. Null when the platform, or this server, takes a post alone: a post with more parts is refused there when it is scheduled (`tooManyParts`).
+    """
+
     live_post: typing_extensions.Annotated[
-        LivePostCapabilities, FieldMetadata(alias="livePost"), pydantic.Field(alias="livePost")
+        LivePostCapabilities,
+        FieldMetadata(alias="livePost"),
+        pydantic.Field(alias="livePost", description="What Peal can do to a post once it is live there."),
     ]
-    lookups: typing.List[LookupDescription]
-    media: MediaCapabilities
-    options: PlatformCapabilitiesOptions
-    platform: Platform
-    poll: typing.Optional[PollCapabilities] = None
+    """
+    What Peal can do to a post once it is live there.
+    """
+
+    lookups: typing.List[LookupDescription] = pydantic.Field()
+    """
+    What the platform tells about an account, for the options that refer to it. Run one with `channels.lookups.run`.
+    """
+
+    media: MediaCapabilities = pydantic.Field()
+    """
+    What a feed post takes of images and videos there.
+    """
+
+    options: PlatformCapabilitiesOptions = pydantic.Field()
+    """
+    The fields of a draft's `options` on a channel of this platform, and the rules between them. Both empty where the platform takes no options.
+    """
+
+    platform: Platform = pydantic.Field()
+    """
+    The platform described.
+    """
+
+    poll: typing.Optional[PollCapabilities] = pydantic.Field(default=None)
+    """
+    The poll a post may ask there with its first part. Left out where Peal sends no poll: a post asking one is refused there (`pollNotSupported`).
+    """
+
     post_formats: typing_extensions.Annotated[
         typing.Optional[typing.List[PostFormatCapabilities]],
         FieldMetadata(alias="postFormats"),
-        pydantic.Field(alias="postFormats"),
+        pydantic.Field(
+            alias="postFormats",
+            description="The kinds of post whose rules differ from a feed post's there (an Instagram story, a Facebook story or reel), each chosen by the options' `format`. Left out where the platform has none.",
+        ),
     ] = None
-    text: TextCapabilities
-    version: int
+    """
+    The kinds of post whose rules differ from a feed post's there (an Instagram story, a Facebook story or reel), each chosen by the options' `format`. Left out where the platform has none.
+    """
+
+    text: TextCapabilities = pydantic.Field()
+    """
+    What the platform takes of a post's text.
+    """
+
+    version: int = pydantic.Field()
+    """
+    The version of this description, 1 today. It goes up when a field changes meaning or leaves; fields, platforms, lookups and restrictions are added under the same version, so skip what you do not know.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

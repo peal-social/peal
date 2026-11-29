@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -28,7 +29,7 @@ public final class PostTarget {
 
     private final Optional<Boolean> dropped;
 
-    private final Optional<String> editedAt;
+    private final Optional<OffsetDateTime> editedAt;
 
     private final Optional<FailureReason> failureReason;
 
@@ -40,13 +41,13 @@ public final class PostTarget {
 
     private final TargetParts parts;
 
+    private final Optional<Boolean> partsLeftOut;
+
     private final Optional<String> permalink;
 
-    private final Optional<String> publishedAt;
+    private final Optional<OffsetDateTime> publishedAt;
 
-    private final Optional<String> removedAt;
-
-    private final Optional<Boolean> partsLeftOut;
+    private final Optional<OffsetDateTime> removedAt;
 
     private final int round;
 
@@ -61,16 +62,16 @@ public final class PostTarget {
     private PostTarget(
             String channelId,
             Optional<Boolean> dropped,
-            Optional<String> editedAt,
+            Optional<OffsetDateTime> editedAt,
             Optional<FailureReason> failureReason,
             String id,
             Optional<Boolean> keptPrivate,
             Optional<TargetOptions> options,
             TargetParts parts,
-            Optional<String> permalink,
-            Optional<String> publishedAt,
-            Optional<String> removedAt,
             Optional<Boolean> partsLeftOut,
+            Optional<String> permalink,
+            Optional<OffsetDateTime> publishedAt,
+            Optional<OffsetDateTime> removedAt,
             int round,
             PostTargetStatus status,
             Optional<Boolean> thumbnailNotSet,
@@ -84,10 +85,10 @@ public final class PostTarget {
         this.keptPrivate = keptPrivate;
         this.options = options;
         this.parts = parts;
+        this.partsLeftOut = partsLeftOut;
         this.permalink = permalink;
         this.publishedAt = publishedAt;
         this.removedAt = removedAt;
-        this.partsLeftOut = partsLeftOut;
         this.round = round;
         this.status = status;
         this.thumbnailNotSet = thumbnailNotSet;
@@ -95,24 +96,36 @@ public final class PostTarget {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The channel's id, as <code>channels.list</code> answers it.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return True when someone took the channel off the post before it went out (<code>posts.removeTarget</code>): the target is <code>cancelled</code>, and the post goes out on its other channels. Left out otherwise.
+     */
     @JsonProperty("dropped")
     public Optional<Boolean> getDropped() {
         return dropped;
     }
 
+    /**
+     * @return When Peal last replaced the text of one of its parts on the platform, at someone's request (<code>posts.editTarget</code>), in UTC (ISO 8601). Null until then.
+     */
     @JsonIgnore
-    public Optional<String> getEditedAt() {
+    public Optional<OffsetDateTime> getEditedAt() {
         if (editedAt == null) {
             return Optional.empty();
         }
         return editedAt;
     }
 
+    /**
+     * @return Why it failed. Null unless its status is <code>failed</code>.
+     */
     @JsonIgnore
     public Optional<FailureReason> getFailureReason() {
         if (failureReason == null) {
@@ -121,16 +134,25 @@ public final class PostTarget {
         return failureReason;
     }
 
+    /**
+     * @return The target's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return True when it went live private on the platform, although asked to show it to more people (YouTube). Left out otherwise.
+     */
     @JsonProperty("keptPrivate")
     public Optional<Boolean> getKeptPrivate() {
         return keptPrivate;
     }
 
+    /**
+     * @return What the post says that only the channel's platform knows, such as a YouTube title. Null on platforms that take none, or while a draft has none yet.
+     */
     @JsonIgnore
     public Optional<TargetOptions> getOptions() {
         if (options == null) {
@@ -139,11 +161,25 @@ public final class PostTarget {
         return options;
     }
 
+    /**
+     * @return Its parts on the channel, and those that are live.
+     */
     @JsonProperty("parts")
     public TargetParts getParts() {
         return parts;
     }
 
+    /**
+     * @return True when a member published it without the parts that did not go out after its first, such as a first comment (<code>posts.leaveOutRest</code>): it is the parts in <code>parts.live</code>. Left out otherwise.
+     */
+    @JsonProperty("partsLeftOut")
+    public Optional<Boolean> getPartsLeftOut() {
+        return partsLeftOut;
+    }
+
+    /**
+     * @return Its address on the platform, its first part's, once the target is published. Null when neither the platform nor the member who confirmed it gave one.
+     */
     @JsonIgnore
     public Optional<String> getPermalink() {
         if (permalink == null) {
@@ -152,42 +188,55 @@ public final class PostTarget {
         return permalink;
     }
 
+    /**
+     * @return When it went live, in UTC (ISO 8601). Null until it has.
+     */
     @JsonIgnore
-    public Optional<String> getPublishedAt() {
+    public Optional<OffsetDateTime> getPublishedAt() {
         if (publishedAt == null) {
             return Optional.empty();
         }
         return publishedAt;
     }
 
+    /**
+     * @return When Peal deleted every part of it from the platform, at someone's request (<code>posts.unpublishTarget</code>), in UTC (ISO 8601). The target stays <code>published</code>, as it did go out, and keeps its permalink as a record. Null while it is there.
+     */
     @JsonIgnore
-    public Optional<String> getRemovedAt() {
+    public Optional<OffsetDateTime> getRemovedAt() {
         if (removedAt == null) {
             return Optional.empty();
         }
         return removedAt;
     }
 
-    @JsonProperty("partsLeftOut")
-    public Optional<Boolean> getPartsLeftOut() {
-        return partsLeftOut;
-    }
-
+    /**
+     * @return How many times it was sent: 1, and one more for each repost.
+     */
     @JsonProperty("round")
     public int getRound() {
         return round;
     }
 
+    /**
+     * @return Where the post is on this channel.
+     */
     @JsonProperty("status")
     public PostTargetStatus getStatus() {
         return status;
     }
 
+    /**
+     * @return True when it went live without the thumbnail its options named, because the channel may not set custom thumbnails or the platform refused the image (YouTube). Left out otherwise.
+     */
     @JsonProperty("thumbnailNotSet")
     public Optional<Boolean> getThumbnailNotSet() {
         return thumbnailNotSet;
     }
 
+    /**
+     * @return Why Peal cannot tell whether it went out. Null unless its status is <code>unconfirmed</code>.
+     */
     @JsonIgnore
     public Optional<UnconfirmedReason> getUnconfirmedReason() {
         if (unconfirmedReason == null) {
@@ -198,7 +247,7 @@ public final class PostTarget {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("editedAt")
-    private Optional<String> _getEditedAt() {
+    private Optional<OffsetDateTime> _getEditedAt() {
         return editedAt;
     }
 
@@ -222,13 +271,13 @@ public final class PostTarget {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("publishedAt")
-    private Optional<String> _getPublishedAt() {
+    private Optional<OffsetDateTime> _getPublishedAt() {
         return publishedAt;
     }
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("removedAt")
-    private Optional<String> _getRemovedAt() {
+    private Optional<OffsetDateTime> _getRemovedAt() {
         return removedAt;
     }
 
@@ -258,10 +307,10 @@ public final class PostTarget {
                 && keptPrivate.equals(other.keptPrivate)
                 && options.equals(other.options)
                 && parts.equals(other.parts)
+                && partsLeftOut.equals(other.partsLeftOut)
                 && permalink.equals(other.permalink)
                 && publishedAt.equals(other.publishedAt)
                 && removedAt.equals(other.removedAt)
-                && partsLeftOut.equals(other.partsLeftOut)
                 && round == other.round
                 && status.equals(other.status)
                 && thumbnailNotSet.equals(other.thumbnailNotSet)
@@ -279,10 +328,10 @@ public final class PostTarget {
                 this.keptPrivate,
                 this.options,
                 this.parts,
+                this.partsLeftOut,
                 this.permalink,
                 this.publishedAt,
                 this.removedAt,
-                this.partsLeftOut,
                 this.round,
                 this.status,
                 this.thumbnailNotSet,
@@ -299,24 +348,39 @@ public final class PostTarget {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         */
         IdStage channelId(@NotNull String channelId);
 
         Builder from(PostTarget other);
     }
 
     public interface IdStage {
+        /**
+         * <p>The target's id.</p>
+         */
         PartsStage id(@NotNull String id);
     }
 
     public interface PartsStage {
+        /**
+         * <p>Its parts on the channel, and those that are live.</p>
+         */
         RoundStage parts(@NotNull TargetParts parts);
     }
 
     public interface RoundStage {
+        /**
+         * <p>How many times it was sent: 1, and one more for each repost.</p>
+         */
         StatusStage round(int round);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Where the post is on this channel.</p>
+         */
         _FinalStage status(@NotNull PostTargetStatus status);
     }
 
@@ -327,58 +391,91 @@ public final class PostTarget {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>True when someone took the channel off the post before it went out (<code>posts.removeTarget</code>): the target is <code>cancelled</code>, and the post goes out on its other channels. Left out otherwise.</p>
+         */
         _FinalStage dropped(Optional<Boolean> dropped);
 
         _FinalStage dropped(Boolean dropped);
 
-        _FinalStage editedAt(Optional<String> editedAt);
+        /**
+         * <p>When Peal last replaced the text of one of its parts on the platform, at someone's request (<code>posts.editTarget</code>), in UTC (ISO 8601). Null until then.</p>
+         */
+        _FinalStage editedAt(Optional<OffsetDateTime> editedAt);
 
-        _FinalStage editedAt(String editedAt);
+        _FinalStage editedAt(OffsetDateTime editedAt);
 
-        _FinalStage editedAt(Nullable<String> editedAt);
+        _FinalStage editedAt(Nullable<OffsetDateTime> editedAt);
 
+        /**
+         * <p>Why it failed. Null unless its status is <code>failed</code>.</p>
+         */
         _FinalStage failureReason(Optional<FailureReason> failureReason);
 
         _FinalStage failureReason(FailureReason failureReason);
 
         _FinalStage failureReason(Nullable<FailureReason> failureReason);
 
+        /**
+         * <p>True when it went live private on the platform, although asked to show it to more people (YouTube). Left out otherwise.</p>
+         */
         _FinalStage keptPrivate(Optional<Boolean> keptPrivate);
 
         _FinalStage keptPrivate(Boolean keptPrivate);
 
+        /**
+         * <p>What the post says that only the channel's platform knows, such as a YouTube title. Null on platforms that take none, or while a draft has none yet.</p>
+         */
         _FinalStage options(Optional<TargetOptions> options);
 
         _FinalStage options(TargetOptions options);
 
         _FinalStage options(Nullable<TargetOptions> options);
 
+        /**
+         * <p>True when a member published it without the parts that did not go out after its first, such as a first comment (<code>posts.leaveOutRest</code>): it is the parts in <code>parts.live</code>. Left out otherwise.</p>
+         */
+        _FinalStage partsLeftOut(Optional<Boolean> partsLeftOut);
+
+        _FinalStage partsLeftOut(Boolean partsLeftOut);
+
+        /**
+         * <p>Its address on the platform, its first part's, once the target is published. Null when neither the platform nor the member who confirmed it gave one.</p>
+         */
         _FinalStage permalink(Optional<String> permalink);
 
         _FinalStage permalink(String permalink);
 
         _FinalStage permalink(Nullable<String> permalink);
 
-        _FinalStage publishedAt(Optional<String> publishedAt);
+        /**
+         * <p>When it went live, in UTC (ISO 8601). Null until it has.</p>
+         */
+        _FinalStage publishedAt(Optional<OffsetDateTime> publishedAt);
 
-        _FinalStage publishedAt(String publishedAt);
+        _FinalStage publishedAt(OffsetDateTime publishedAt);
 
-        _FinalStage publishedAt(Nullable<String> publishedAt);
+        _FinalStage publishedAt(Nullable<OffsetDateTime> publishedAt);
 
-        _FinalStage removedAt(Optional<String> removedAt);
+        /**
+         * <p>When Peal deleted every part of it from the platform, at someone's request (<code>posts.unpublishTarget</code>), in UTC (ISO 8601). The target stays <code>published</code>, as it did go out, and keeps its permalink as a record. Null while it is there.</p>
+         */
+        _FinalStage removedAt(Optional<OffsetDateTime> removedAt);
 
-        _FinalStage removedAt(String removedAt);
+        _FinalStage removedAt(OffsetDateTime removedAt);
 
-        _FinalStage removedAt(Nullable<String> removedAt);
+        _FinalStage removedAt(Nullable<OffsetDateTime> removedAt);
 
-        _FinalStage partsLeftOut(Optional<Boolean> partsLeftOut);
-
-        _FinalStage partsLeftOut(Boolean partsLeftOut);
-
+        /**
+         * <p>True when it went live without the thumbnail its options named, because the channel may not set custom thumbnails or the platform refused the image (YouTube). Left out otherwise.</p>
+         */
         _FinalStage thumbnailNotSet(Optional<Boolean> thumbnailNotSet);
 
         _FinalStage thumbnailNotSet(Boolean thumbnailNotSet);
 
+        /**
+         * <p>Why Peal cannot tell whether it went out. Null unless its status is <code>unconfirmed</code>.</p>
+         */
         _FinalStage unconfirmedReason(Optional<UnconfirmedReason> unconfirmedReason);
 
         _FinalStage unconfirmedReason(UnconfirmedReason unconfirmedReason);
@@ -403,13 +500,13 @@ public final class PostTarget {
 
         private Optional<Boolean> thumbnailNotSet = Optional.empty();
 
-        private Optional<Boolean> partsLeftOut = Optional.empty();
+        private Optional<OffsetDateTime> removedAt = Optional.empty();
 
-        private Optional<String> removedAt = Optional.empty();
-
-        private Optional<String> publishedAt = Optional.empty();
+        private Optional<OffsetDateTime> publishedAt = Optional.empty();
 
         private Optional<String> permalink = Optional.empty();
+
+        private Optional<Boolean> partsLeftOut = Optional.empty();
 
         private Optional<TargetOptions> options = Optional.empty();
 
@@ -417,7 +514,7 @@ public final class PostTarget {
 
         private Optional<FailureReason> failureReason = Optional.empty();
 
-        private Optional<String> editedAt = Optional.empty();
+        private Optional<OffsetDateTime> editedAt = Optional.empty();
 
         private Optional<Boolean> dropped = Optional.empty();
 
@@ -435,10 +532,10 @@ public final class PostTarget {
             keptPrivate(other.getKeptPrivate());
             options(other.getOptions());
             parts(other.getParts());
+            partsLeftOut(other.getPartsLeftOut());
             permalink(other.getPermalink());
             publishedAt(other.getPublishedAt());
             removedAt(other.getRemovedAt());
-            partsLeftOut(other.getPartsLeftOut());
             round(other.getRound());
             status(other.getStatus());
             thumbnailNotSet(other.getThumbnailNotSet());
@@ -446,6 +543,10 @@ public final class PostTarget {
             return this;
         }
 
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public IdStage channelId(@NotNull String channelId) {
@@ -453,6 +554,10 @@ public final class PostTarget {
             return this;
         }
 
+        /**
+         * <p>The target's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public PartsStage id(@NotNull String id) {
@@ -460,6 +565,10 @@ public final class PostTarget {
             return this;
         }
 
+        /**
+         * <p>Its parts on the channel, and those that are live.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("parts")
         public RoundStage parts(@NotNull TargetParts parts) {
@@ -467,6 +576,10 @@ public final class PostTarget {
             return this;
         }
 
+        /**
+         * <p>How many times it was sent: 1, and one more for each repost.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("round")
         public StatusStage round(int round) {
@@ -474,6 +587,10 @@ public final class PostTarget {
             return this;
         }
 
+        /**
+         * <p>Where the post is on this channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public _FinalStage status(@NotNull PostTargetStatus status) {
@@ -481,6 +598,10 @@ public final class PostTarget {
             return this;
         }
 
+        /**
+         * <p>Why Peal cannot tell whether it went out. Null unless its status is <code>unconfirmed</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage unconfirmedReason(Nullable<UnconfirmedReason> unconfirmedReason) {
             if (unconfirmedReason.isNull()) {
@@ -493,12 +614,19 @@ public final class PostTarget {
             return this;
         }
 
+        /**
+         * <p>Why Peal cannot tell whether it went out. Null unless its status is <code>unconfirmed</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage unconfirmedReason(UnconfirmedReason unconfirmedReason) {
             this.unconfirmedReason = Optional.ofNullable(unconfirmedReason);
             return this;
         }
 
+        /**
+         * <p>Why Peal cannot tell whether it went out. Null unless its status is <code>unconfirmed</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "unconfirmedReason", nulls = Nulls.SKIP)
         public _FinalStage unconfirmedReason(Optional<UnconfirmedReason> unconfirmedReason) {
@@ -506,12 +634,19 @@ public final class PostTarget {
             return this;
         }
 
+        /**
+         * <p>True when it went live without the thumbnail its options named, because the channel may not set custom thumbnails or the platform refused the image (YouTube). Left out otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage thumbnailNotSet(Boolean thumbnailNotSet) {
             this.thumbnailNotSet = Optional.ofNullable(thumbnailNotSet);
             return this;
         }
 
+        /**
+         * <p>True when it went live without the thumbnail its options named, because the channel may not set custom thumbnails or the platform refused the image (YouTube). Left out otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "thumbnailNotSet", nulls = Nulls.SKIP)
         public _FinalStage thumbnailNotSet(Optional<Boolean> thumbnailNotSet) {
@@ -519,21 +654,12 @@ public final class PostTarget {
             return this;
         }
 
+        /**
+         * <p>When Peal deleted every part of it from the platform, at someone's request (<code>posts.unpublishTarget</code>), in UTC (ISO 8601). The target stays <code>published</code>, as it did go out, and keeps its permalink as a record. Null while it is there.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage partsLeftOut(Boolean partsLeftOut) {
-            this.partsLeftOut = Optional.ofNullable(partsLeftOut);
-            return this;
-        }
-
-        @java.lang.Override
-        @JsonSetter(value = "partsLeftOut", nulls = Nulls.SKIP)
-        public _FinalStage partsLeftOut(Optional<Boolean> partsLeftOut) {
-            this.partsLeftOut = partsLeftOut;
-            return this;
-        }
-
-        @java.lang.Override
-        public _FinalStage removedAt(Nullable<String> removedAt) {
+        public _FinalStage removedAt(Nullable<OffsetDateTime> removedAt) {
             if (removedAt.isNull()) {
                 this.removedAt = null;
             } else if (removedAt.isEmpty()) {
@@ -544,21 +670,32 @@ public final class PostTarget {
             return this;
         }
 
+        /**
+         * <p>When Peal deleted every part of it from the platform, at someone's request (<code>posts.unpublishTarget</code>), in UTC (ISO 8601). The target stays <code>published</code>, as it did go out, and keeps its permalink as a record. Null while it is there.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage removedAt(String removedAt) {
+        public _FinalStage removedAt(OffsetDateTime removedAt) {
             this.removedAt = Optional.ofNullable(removedAt);
             return this;
         }
 
+        /**
+         * <p>When Peal deleted every part of it from the platform, at someone's request (<code>posts.unpublishTarget</code>), in UTC (ISO 8601). The target stays <code>published</code>, as it did go out, and keeps its permalink as a record. Null while it is there.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "removedAt", nulls = Nulls.SKIP)
-        public _FinalStage removedAt(Optional<String> removedAt) {
+        public _FinalStage removedAt(Optional<OffsetDateTime> removedAt) {
             this.removedAt = removedAt;
             return this;
         }
 
+        /**
+         * <p>When it went live, in UTC (ISO 8601). Null until it has.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage publishedAt(Nullable<String> publishedAt) {
+        public _FinalStage publishedAt(Nullable<OffsetDateTime> publishedAt) {
             if (publishedAt.isNull()) {
                 this.publishedAt = null;
             } else if (publishedAt.isEmpty()) {
@@ -569,19 +706,30 @@ public final class PostTarget {
             return this;
         }
 
+        /**
+         * <p>When it went live, in UTC (ISO 8601). Null until it has.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage publishedAt(String publishedAt) {
+        public _FinalStage publishedAt(OffsetDateTime publishedAt) {
             this.publishedAt = Optional.ofNullable(publishedAt);
             return this;
         }
 
+        /**
+         * <p>When it went live, in UTC (ISO 8601). Null until it has.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "publishedAt", nulls = Nulls.SKIP)
-        public _FinalStage publishedAt(Optional<String> publishedAt) {
+        public _FinalStage publishedAt(Optional<OffsetDateTime> publishedAt) {
             this.publishedAt = publishedAt;
             return this;
         }
 
+        /**
+         * <p>Its address on the platform, its first part's, once the target is published. Null when neither the platform nor the member who confirmed it gave one.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage permalink(Nullable<String> permalink) {
             if (permalink.isNull()) {
@@ -594,12 +742,19 @@ public final class PostTarget {
             return this;
         }
 
+        /**
+         * <p>Its address on the platform, its first part's, once the target is published. Null when neither the platform nor the member who confirmed it gave one.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage permalink(String permalink) {
             this.permalink = Optional.ofNullable(permalink);
             return this;
         }
 
+        /**
+         * <p>Its address on the platform, its first part's, once the target is published. Null when neither the platform nor the member who confirmed it gave one.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "permalink", nulls = Nulls.SKIP)
         public _FinalStage permalink(Optional<String> permalink) {
@@ -607,6 +762,30 @@ public final class PostTarget {
             return this;
         }
 
+        /**
+         * <p>True when a member published it without the parts that did not go out after its first, such as a first comment (<code>posts.leaveOutRest</code>): it is the parts in <code>parts.live</code>. Left out otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
+        @java.lang.Override
+        public _FinalStage partsLeftOut(Boolean partsLeftOut) {
+            this.partsLeftOut = Optional.ofNullable(partsLeftOut);
+            return this;
+        }
+
+        /**
+         * <p>True when a member published it without the parts that did not go out after its first, such as a first comment (<code>posts.leaveOutRest</code>): it is the parts in <code>parts.live</code>. Left out otherwise.</p>
+         */
+        @java.lang.Override
+        @JsonSetter(value = "partsLeftOut", nulls = Nulls.SKIP)
+        public _FinalStage partsLeftOut(Optional<Boolean> partsLeftOut) {
+            this.partsLeftOut = partsLeftOut;
+            return this;
+        }
+
+        /**
+         * <p>What the post says that only the channel's platform knows, such as a YouTube title. Null on platforms that take none, or while a draft has none yet.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage options(Nullable<TargetOptions> options) {
             if (options.isNull()) {
@@ -619,12 +798,19 @@ public final class PostTarget {
             return this;
         }
 
+        /**
+         * <p>What the post says that only the channel's platform knows, such as a YouTube title. Null on platforms that take none, or while a draft has none yet.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage options(TargetOptions options) {
             this.options = Optional.ofNullable(options);
             return this;
         }
 
+        /**
+         * <p>What the post says that only the channel's platform knows, such as a YouTube title. Null on platforms that take none, or while a draft has none yet.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "options", nulls = Nulls.SKIP)
         public _FinalStage options(Optional<TargetOptions> options) {
@@ -632,12 +818,19 @@ public final class PostTarget {
             return this;
         }
 
+        /**
+         * <p>True when it went live private on the platform, although asked to show it to more people (YouTube). Left out otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage keptPrivate(Boolean keptPrivate) {
             this.keptPrivate = Optional.ofNullable(keptPrivate);
             return this;
         }
 
+        /**
+         * <p>True when it went live private on the platform, although asked to show it to more people (YouTube). Left out otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "keptPrivate", nulls = Nulls.SKIP)
         public _FinalStage keptPrivate(Optional<Boolean> keptPrivate) {
@@ -645,6 +838,10 @@ public final class PostTarget {
             return this;
         }
 
+        /**
+         * <p>Why it failed. Null unless its status is <code>failed</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage failureReason(Nullable<FailureReason> failureReason) {
             if (failureReason.isNull()) {
@@ -657,12 +854,19 @@ public final class PostTarget {
             return this;
         }
 
+        /**
+         * <p>Why it failed. Null unless its status is <code>failed</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage failureReason(FailureReason failureReason) {
             this.failureReason = Optional.ofNullable(failureReason);
             return this;
         }
 
+        /**
+         * <p>Why it failed. Null unless its status is <code>failed</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "failureReason", nulls = Nulls.SKIP)
         public _FinalStage failureReason(Optional<FailureReason> failureReason) {
@@ -670,8 +874,12 @@ public final class PostTarget {
             return this;
         }
 
+        /**
+         * <p>When Peal last replaced the text of one of its parts on the platform, at someone's request (<code>posts.editTarget</code>), in UTC (ISO 8601). Null until then.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage editedAt(Nullable<String> editedAt) {
+        public _FinalStage editedAt(Nullable<OffsetDateTime> editedAt) {
             if (editedAt.isNull()) {
                 this.editedAt = null;
             } else if (editedAt.isEmpty()) {
@@ -682,25 +890,39 @@ public final class PostTarget {
             return this;
         }
 
+        /**
+         * <p>When Peal last replaced the text of one of its parts on the platform, at someone's request (<code>posts.editTarget</code>), in UTC (ISO 8601). Null until then.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage editedAt(String editedAt) {
+        public _FinalStage editedAt(OffsetDateTime editedAt) {
             this.editedAt = Optional.ofNullable(editedAt);
             return this;
         }
 
+        /**
+         * <p>When Peal last replaced the text of one of its parts on the platform, at someone's request (<code>posts.editTarget</code>), in UTC (ISO 8601). Null until then.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "editedAt", nulls = Nulls.SKIP)
-        public _FinalStage editedAt(Optional<String> editedAt) {
+        public _FinalStage editedAt(Optional<OffsetDateTime> editedAt) {
             this.editedAt = editedAt;
             return this;
         }
 
+        /**
+         * <p>True when someone took the channel off the post before it went out (<code>posts.removeTarget</code>): the target is <code>cancelled</code>, and the post goes out on its other channels. Left out otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage dropped(Boolean dropped) {
             this.dropped = Optional.ofNullable(dropped);
             return this;
         }
 
+        /**
+         * <p>True when someone took the channel off the post before it went out (<code>posts.removeTarget</code>): the target is <code>cancelled</code>, and the post goes out on its other channels. Left out otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "dropped", nulls = Nulls.SKIP)
         public _FinalStage dropped(Optional<Boolean> dropped) {
@@ -719,10 +941,10 @@ public final class PostTarget {
                     keptPrivate,
                     options,
                     parts,
+                    partsLeftOut,
                     permalink,
                     publishedAt,
                     removedAt,
-                    partsLeftOut,
                     round,
                     status,
                     thumbnailNotSet,
@@ -740,10 +962,10 @@ public final class PostTarget {
                     || key.equalsIgnoreCase("keptPrivate")
                     || key.equalsIgnoreCase("options")
                     || key.equalsIgnoreCase("parts")
+                    || key.equalsIgnoreCase("partsLeftOut")
                     || key.equalsIgnoreCase("permalink")
                     || key.equalsIgnoreCase("publishedAt")
                     || key.equalsIgnoreCase("removedAt")
-                    || key.equalsIgnoreCase("partsLeftOut")
                     || key.equalsIgnoreCase("round")
                     || key.equalsIgnoreCase("status")
                     || key.equalsIgnoreCase("thumbnailNotSet")

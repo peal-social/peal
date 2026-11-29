@@ -27,6 +27,9 @@ public final class SetChannelMessagesRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return <code>true</code> turns the channel's direct messages on; <code>false</code> turns them off and deletes the conversations Peal kept of the channel.
+     */
     @JsonProperty("enabled")
     public boolean getEnabled() {
         return enabled;
@@ -62,6 +65,9 @@ public final class SetChannelMessagesRequest {
     }
 
     public interface EnabledStage {
+        /**
+         * <p><code>true</code> turns the channel's direct messages on; <code>false</code> turns them off and deletes the conversations Peal kept of the channel.</p>
+         */
         _FinalStage enabled(boolean enabled);
 
         Builder from(SetChannelMessagesRequest other);
@@ -89,6 +95,10 @@ public final class SetChannelMessagesRequest {
             return this;
         }
 
+        /**
+         * <p><code>true</code> turns the channel's direct messages on; <code>false</code> turns them off and deletes the conversations Peal kept of the channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("enabled")
         public _FinalStage enabled(boolean enabled) {

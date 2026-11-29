@@ -7,5 +7,6 @@
  *     }
  */
 export interface GetTiktokCreatorRequest {
+    /** The id of the TikTok channel. */
     channelId: string;
 }

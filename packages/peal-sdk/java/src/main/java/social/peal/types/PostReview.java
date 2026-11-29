@@ -49,26 +49,41 @@ public final class PostReview {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The approvals asked for the post and what was decided, newest first.
+     */
     @JsonProperty("approvals")
     public List<ApprovalRequest> getApprovals() {
         return approvals;
     }
 
+    /**
+     * @return The post as each of its channels will receive it now.
+     */
     @JsonProperty("channels")
     public List<ReviewedChannel> getChannels() {
         return channels;
     }
 
+    /**
+     * @return The post's comments, oldest first.
+     */
     @JsonProperty("comments")
     public List<ReviewComment> getComments() {
         return comments;
     }
 
+    /**
+     * @return The files the post shows, in order.
+     */
     @JsonProperty("media")
     public List<ReviewedMedia> getMedia() {
         return media;
     }
 
+    /**
+     * @return The poll the post asks with its first part. An approval covers it. Left out on a post without one.
+     */
     @JsonProperty("poll")
     public Optional<Poll> getPoll() {
         return poll;
@@ -132,6 +147,9 @@ public final class PostReview {
             return this;
         }
 
+        /**
+         * <p>The approvals asked for the post and what was decided, newest first.</p>
+         */
         @JsonSetter(value = "approvals", nulls = Nulls.SKIP)
         public Builder approvals(List<ApprovalRequest> approvals) {
             this.approvals.clear();
@@ -153,6 +171,9 @@ public final class PostReview {
             return this;
         }
 
+        /**
+         * <p>The post as each of its channels will receive it now.</p>
+         */
         @JsonSetter(value = "channels", nulls = Nulls.SKIP)
         public Builder channels(List<ReviewedChannel> channels) {
             this.channels.clear();
@@ -174,6 +195,9 @@ public final class PostReview {
             return this;
         }
 
+        /**
+         * <p>The post's comments, oldest first.</p>
+         */
         @JsonSetter(value = "comments", nulls = Nulls.SKIP)
         public Builder comments(List<ReviewComment> comments) {
             this.comments.clear();
@@ -195,6 +219,9 @@ public final class PostReview {
             return this;
         }
 
+        /**
+         * <p>The files the post shows, in order.</p>
+         */
         @JsonSetter(value = "media", nulls = Nulls.SKIP)
         public Builder media(List<ReviewedMedia> media) {
             this.media.clear();
@@ -216,6 +243,9 @@ public final class PostReview {
             return this;
         }
 
+        /**
+         * <p>The poll the post asks with its first part. An approval covers it. Left out on a post without one.</p>
+         */
         @JsonSetter(value = "poll", nulls = Nulls.SKIP)
         public Builder poll(Optional<Poll> poll) {
             this.poll = poll;

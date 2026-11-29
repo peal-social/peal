@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a hosted connect page connected nothing: one of the reasons of `ConnectFailureReason`, as when a member connects an account themselves, or one of a link's own. `linkExpired`, `linkCompleted`, `linkRevoked`: the link is over. `tooManyAttempts`: its sign-in was started as many times as a link allows. `planLimit`: the workspace's plan has no room for one more channel. `channelGone`: the channel it was to reconnect was disconnected. `platformUnreachable`: the platform did not answer for now. `platformNotOffered`: the link does not connect this platform, or connected it already.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum HostedConnectFailure {

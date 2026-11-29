@@ -61,8 +61,8 @@ func (c *Client) List(
 // Example:
 //
 //	request := &workspace.NewInvitation{
-//	    Email: "email",
-//	    Role: peal.RoleOwner,
+//	    Email: "sam@example.com",
+//	    Role: peal.RoleEditor,
 //	}
 //	_, err := client.Workspace.Invitations.Create(
 //	    context.TODO(),

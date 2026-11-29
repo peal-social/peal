@@ -17,6 +17,7 @@ impl TranscriptionsClient {
     ///
     /// # Arguments
     ///
+    /// * `media_id` - The id of the audio or video file to transcribe, as `media.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -41,6 +42,7 @@ impl TranscriptionsClient {
     ///         .create(
     ///             &"mediaId".to_string(),
     ///             &TranscriptionRequest {
+    ///                 save_as_description: Some(true),
     ///                 ..Default::default()
     ///             },
     ///             None,

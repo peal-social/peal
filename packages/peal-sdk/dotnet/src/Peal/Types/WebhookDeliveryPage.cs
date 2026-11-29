@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A page of webhook deliveries, newest first.
+/// </summary>
 [Serializable]
 public record WebhookDeliveryPage : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record WebhookDeliveryPage : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The page's deliveries, newest first.
+    /// </summary>
     [JsonPropertyName("items")]
     public IEnumerable<WebhookDelivery> Items { get; set; } = new List<WebhookDelivery>();
 
+    /// <summary>
+    /// Pass it as `cursor` for the next page. Null on the last page.
+    /// </summary>
     [JsonPropertyName("nextCursor")]
     public string? NextCursor { get; set; }
 

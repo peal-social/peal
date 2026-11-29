@@ -11,10 +11,31 @@ from .platform import Platform
 
 
 class ChannelFollowUps(UniversalBaseModel):
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
-    comment: FollowUpAbility
-    platform: Platform
-    repost: FollowUpAbility
+    """
+    What a channel can carry of a follow-up rule, kind by kind.
+    """
+
+    channel_id: typing_extensions.Annotated[
+        str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId", description="The channel's id.")
+    ]
+    """
+    The channel's id.
+    """
+
+    comment: FollowUpAbility = pydantic.Field()
+    """
+    Whether the rule's comment can go out on the channel, or why not.
+    """
+
+    platform: Platform = pydantic.Field()
+    """
+    The channel's platform.
+    """
+
+    repost: FollowUpAbility = pydantic.Field()
+    """
+    Whether the rule's repost can go out on the channel, or why not.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

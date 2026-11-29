@@ -50,7 +50,7 @@ public class PlatformsTest : BaseMockServerTest
         const string mockResponse = """
             [
               {
-                "platform": "x",
+                "platform": "instagram",
                 "privateReply": "available",
                 "reply": "available"
               }

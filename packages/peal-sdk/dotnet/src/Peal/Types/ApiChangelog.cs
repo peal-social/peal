@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// ApiChangelog
+/// </summary>
 [Serializable]
 public record ApiChangelog : IJsonOnDeserialized
 {
@@ -11,6 +14,9 @@ public record ApiChangelog : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The API's releases, newest first.
+    /// </summary>
     [JsonPropertyName("entries")]
     public IEnumerable<ApiChangelogEntry> Entries { get; set; } = new List<ApiChangelogEntry>();
 

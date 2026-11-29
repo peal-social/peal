@@ -27,6 +27,9 @@ public final class SetConversationReadMessagesRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return <code>true</code> marks the conversation read; <code>false</code> marks it unread again.
+     */
     @JsonProperty("read")
     public boolean getRead() {
         return read;
@@ -63,6 +66,9 @@ public final class SetConversationReadMessagesRequest {
     }
 
     public interface ReadStage {
+        /**
+         * <p><code>true</code> marks the conversation read; <code>false</code> marks it unread again.</p>
+         */
         _FinalStage read(boolean read);
 
         Builder from(SetConversationReadMessagesRequest other);
@@ -90,6 +96,10 @@ public final class SetConversationReadMessagesRequest {
             return this;
         }
 
+        /**
+         * <p><code>true</code> marks the conversation read; <code>false</code> marks it unread again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("read")
         public _FinalStage read(boolean read) {

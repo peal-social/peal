@@ -5,5 +5,6 @@
  *     {}
  */
 export interface AuditTrailAdsRequest {
+    /** The `nextCursor` of the page before, for the next page. */
     cursor?: string;
 }

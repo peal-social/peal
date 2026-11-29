@@ -2,9 +2,16 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * An ad account's campaigns over a range of days of its calendar, with what each did.
+ */
 export interface AdCampaignReport {
+    /** The ad account the report is about. */
     account: Peal.AdAccount;
+    /** The first day the report covers, on the account's calendar (its time zone). */
     from: Peal.CalendarDay;
+    /** The account's campaigns, a thousand at most, each with what it did over the days. */
     rows: Peal.AdCampaign[];
+    /** The last day the report covers, included, on the account's calendar. */
     to: Peal.CalendarDay;
 }

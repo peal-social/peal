@@ -7,11 +7,34 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class ApiKeysAtStakeRoles(UniversalBaseModel):
-    admin: int
-    contributor: int
-    editor: int
-    owner: int
-    viewer: int
+    """
+    By role, how many would stop working if the member's role became that one: a key whose permissions the new role does not hold is revoked.
+    """
+
+    admin: int = pydantic.Field()
+    """
+    How many would stop working if the member became an admin.
+    """
+
+    contributor: int = pydantic.Field()
+    """
+    How many would stop working if the member became a contributor.
+    """
+
+    editor: int = pydantic.Field()
+    """
+    How many would stop working if the member became an editor.
+    """
+
+    owner: int = pydantic.Field()
+    """
+    How many would stop working if the member became an owner.
+    """
+
+    viewer: int = pydantic.Field()
+    """
+    How many would stop working if the member became a viewer.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -28,6 +28,9 @@ public final class AdSignIn {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The network's page to send the member's browser to.
+     */
     @JsonProperty("authorizationUrl")
     public String getAuthorizationUrl() {
         return authorizationUrl;
@@ -63,6 +66,9 @@ public final class AdSignIn {
     }
 
     public interface AuthorizationUrlStage {
+        /**
+         * <p>The network's page to send the member's browser to.</p>
+         */
         _FinalStage authorizationUrl(@NotNull String authorizationUrl);
 
         Builder from(AdSignIn other);
@@ -90,6 +96,10 @@ public final class AdSignIn {
             return this;
         }
 
+        /**
+         * <p>The network's page to send the member's browser to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("authorizationUrl")
         public _FinalStage authorizationUrl(@NotNull String authorizationUrl) {

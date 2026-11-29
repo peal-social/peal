@@ -2819,6 +2819,8 @@ const annotated = <Groups extends HttpApiGroup.Constraint>(
     // (`Peal-Version`): the day of its latest release.
     .annotateMerge(
       OpenApi.annotations({
+        description:
+          "Schedule posts across social platforms, follow how they did, and manage a Peal workspace's channels, media and members.",
         license: { identifier: "Apache-2.0", name: "Apache-2.0" },
         title: "Peal API",
         version: apiVersion,

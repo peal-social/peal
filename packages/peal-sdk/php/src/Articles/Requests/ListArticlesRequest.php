@@ -8,17 +8,17 @@ use Peal\Types\ArticleStateName;
 class ListArticlesRequest extends JsonSerializableType
 {
     /**
-     * @var ?string $cursor
+     * @var ?string $cursor The `nextCursor` of the previous page, for the next one. Left out, the first page.
      */
     public ?string $cursor;
 
     /**
-     * @var ?string $limit
+     * @var ?string $limit How many articles to answer, from 1 to 100. 50 when left out.
      */
     public ?string $limit;
 
     /**
-     * @var ?value-of<ArticleStateName> $status
+     * @var ?value-of<ArticleStateName> $status Only the articles in this state. Left out, all of them.
      */
     public ?string $status;
 

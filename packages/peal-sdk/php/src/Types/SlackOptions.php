@@ -11,7 +11,7 @@ use Peal\Core\Json\JsonProperty;
 class SlackOptions extends JsonSerializableType
 {
     /**
-     * @var ?bool $unfurlLinks
+     * @var ?bool $unfurlLinks True shows previews of the pages and the media the text links to. Left out, the message shows none.
      */
     #[JsonProperty('unfurlLinks')]
     public ?bool $unfurlLinks;

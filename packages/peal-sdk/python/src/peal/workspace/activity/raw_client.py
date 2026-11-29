@@ -38,12 +38,16 @@ class RawActivityClient:
         Parameters
         ----------
         actor : typing.Optional[str]
+            Only what one member (their user id) or one API key (its id) asked for.
 
         cursor : typing.Optional[str]
+            The `nextCursor` of the page before, for the next page. The first page when left out.
 
         limit : typing.Optional[str]
+            How many events to answer, from 1 to 100. 30 when left out.
 
         operation : typing.Optional[str]
+            Only the events of this operation, as `operation` names it (`posts.schedule`).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -51,7 +55,7 @@ class RawActivityClient:
         Returns
         -------
         HttpResponse[ActivityPage]
-            ActivityPage
+            A page of the workspace's activity log, newest first.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/workspace/activity",
@@ -158,12 +162,16 @@ class AsyncRawActivityClient:
         Parameters
         ----------
         actor : typing.Optional[str]
+            Only what one member (their user id) or one API key (its id) asked for.
 
         cursor : typing.Optional[str]
+            The `nextCursor` of the page before, for the next page. The first page when left out.
 
         limit : typing.Optional[str]
+            How many events to answer, from 1 to 100. 30 when left out.
 
         operation : typing.Optional[str]
+            Only the events of this operation, as `operation` names it (`posts.schedule`).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -171,7 +179,7 @@ class AsyncRawActivityClient:
         Returns
         -------
         AsyncHttpResponse[ActivityPage]
-            ActivityPage
+            A page of the workspace's activity log, newest first.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/workspace/activity",

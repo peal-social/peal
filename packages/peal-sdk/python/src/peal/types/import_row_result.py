@@ -15,6 +15,10 @@ from .post_refusal import PostRefusal
 
 
 class ImportRowResult_Created(UniversalBaseModel):
+    """
+    What became of one row of a CSV import. `created`: its post was made. `valid`: it was checked and not made (a dry run, or another row kept the file from being imported). `refused`: with what `posts.create` would have answered for it. `unreadable`: with the cells that could not be read.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["created"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "created"
@@ -33,6 +37,10 @@ class ImportRowResult_Created(UniversalBaseModel):
 
 
 class ImportRowResult_Valid(UniversalBaseModel):
+    """
+    What became of one row of a CSV import. `created`: its post was made. `valid`: it was checked and not made (a dry run, or another row kept the file from being imported). `refused`: with what `posts.create` would have answered for it. `unreadable`: with the cells that could not be read.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["valid"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "valid"
@@ -49,6 +57,10 @@ class ImportRowResult_Valid(UniversalBaseModel):
 
 
 class ImportRowResult_Refused(UniversalBaseModel):
+    """
+    What became of one row of a CSV import. `created`: its post was made. `valid`: it was checked and not made (a dry run, or another row kept the file from being imported). `refused`: with what `posts.create` would have answered for it. `unreadable`: with the cells that could not be read.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["refused"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "refused"
@@ -66,6 +78,10 @@ class ImportRowResult_Refused(UniversalBaseModel):
 
 
 class ImportRowResult_Unreadable(UniversalBaseModel):
+    """
+    What became of one row of a CSV import. `created`: its post was made. `valid`: it was checked and not made (a dry run, or another row kept the file from being imported). `refused`: with what `posts.create` would have answered for it. `unreadable`: with the cells that could not be read.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["unreadable"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "unreadable"

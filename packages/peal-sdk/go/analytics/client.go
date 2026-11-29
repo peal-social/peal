@@ -40,9 +40,13 @@ func NewClient(options *core.RequestOptions) *Client {
 // Example:
 //
 //	request := &peal.SummaryAnalyticsRequest{
-//	    From: "from",
+//	    From: peal.MustParseDate(
+//	        "2026-11-29",
+//	    ),
 //	    TimeZone: "timeZone",
-//	    To: "to",
+//	    To: peal.MustParseDate(
+//	        "2026-11-29",
+//	    ),
 //	}
 //	_, err := client.Analytics.Summary(
 //	    context.TODO(),
@@ -69,7 +73,17 @@ func (c *Client) Summary(
 // Example:
 //
 //	request := &peal.DashboardAnalyticsRequest{
+//	    From: peal.Time(
+//	        peal.MustParseDate(
+//	            "2026-11-29",
+//	        ),
+//	    ),
 //	    TimeZone: "timeZone",
+//	    To: peal.Time(
+//	        peal.MustParseDate(
+//	            "2026-11-29",
+//	        ),
+//	    ),
 //	}
 //	_, err := client.Analytics.Dashboard(
 //	    context.TODO(),
@@ -97,7 +111,17 @@ func (c *Client) Dashboard(
 //
 //	request := &peal.ChannelAnalyticsRequest{
 //	    ChannelID: "channelId",
+//	    From: peal.Time(
+//	        peal.MustParseDate(
+//	            "2026-11-29",
+//	        ),
+//	    ),
 //	    TimeZone: "timeZone",
+//	    To: peal.Time(
+//	        peal.MustParseDate(
+//	            "2026-11-29",
+//	        ),
+//	    ),
 //	}
 //	_, err := client.Analytics.Channel(
 //	    context.TODO(),

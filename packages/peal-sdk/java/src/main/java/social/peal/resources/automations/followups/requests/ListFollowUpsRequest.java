@@ -44,21 +44,33 @@ public final class ListFollowUpsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Where the page starts: the <code>nextCursor</code> of the page before. The first page when left out.
+     */
     @JsonProperty("cursor")
     public Optional<String> getCursor() {
         return cursor;
     }
 
+    /**
+     * @return How many rules to answer, from 1 to 100. 50 when left out.
+     */
     @JsonProperty("limit")
     public Optional<String> getLimit() {
         return limit;
     }
 
+    /**
+     * @return Answers only the rules of this post.
+     */
     @JsonProperty("postId")
     public Optional<String> getPostId() {
         return postId;
     }
 
+    /**
+     * @return Where a follow-up rule is. <code>active</code>: it acts. <code>paused</code>: it sends nothing until it is set going again. <code>ended</code>: it acts no more, and <code>endedReason</code> says why.
+     */
     @JsonProperty("status")
     public Optional<FollowUpRuleStatus> getStatus() {
         return status;
@@ -118,6 +130,9 @@ public final class ListFollowUpsRequest {
             return this;
         }
 
+        /**
+         * <p>Where the page starts: the <code>nextCursor</code> of the page before. The first page when left out.</p>
+         */
         @JsonSetter(value = "cursor", nulls = Nulls.SKIP)
         public Builder cursor(Optional<String> cursor) {
             this.cursor = cursor;
@@ -129,6 +144,9 @@ public final class ListFollowUpsRequest {
             return this;
         }
 
+        /**
+         * <p>How many rules to answer, from 1 to 100. 50 when left out.</p>
+         */
         @JsonSetter(value = "limit", nulls = Nulls.SKIP)
         public Builder limit(Optional<String> limit) {
             this.limit = limit;
@@ -140,6 +158,9 @@ public final class ListFollowUpsRequest {
             return this;
         }
 
+        /**
+         * <p>Answers only the rules of this post.</p>
+         */
         @JsonSetter(value = "postId", nulls = Nulls.SKIP)
         public Builder postId(Optional<String> postId) {
             this.postId = postId;
@@ -151,6 +172,9 @@ public final class ListFollowUpsRequest {
             return this;
         }
 
+        /**
+         * <p>Where a follow-up rule is. <code>active</code>: it acts. <code>paused</code>: it sends nothing until it is set going again. <code>ended</code>: it acts no more, and <code>endedReason</code> says why.</p>
+         */
         @JsonSetter(value = "status", nulls = Nulls.SKIP)
         public Builder status(Optional<FollowUpRuleStatus> status) {
             this.status = status;

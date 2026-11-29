@@ -110,7 +110,15 @@ class ConnectLinksClient
      * Example:
      * ```php
      * $client->channels->connectLinks->create(
-     *     new NewConnectLink([]),
+     *     new NewConnectLink([
+     *         'expiresInHours' => 72,
+     *         'locale' => ConnectLinkLocale::En->value,
+     *         'platforms' => [
+     *             Platform::Instagram->value,
+     *             Platform::Facebook->value,
+     *         ],
+     *         'returnUrl' => 'https://app.example.com/settings/social',
+     *     ]),
      * );
      * ```
      *
@@ -171,7 +179,7 @@ class ConnectLinksClient
      * );
      * ```
      *
-     * @param string $linkId
+     * @param string $linkId The connect link's id, as `channels.connectLinks.create` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -226,7 +234,7 @@ class ConnectLinksClient
      * );
      * ```
      *
-     * @param string $linkId
+     * @param string $linkId The connect link's id, as `channels.connectLinks.create` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

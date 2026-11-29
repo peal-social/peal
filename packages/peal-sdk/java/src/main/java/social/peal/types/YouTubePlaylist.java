@@ -40,11 +40,17 @@ public final class YouTubePlaylist {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The playlist's id on YouTube.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return Who can see the playlist, as YouTube says: public, unlisted or private. Null when YouTube does not say.
+     */
     @JsonIgnore
     public Optional<String> getPrivacy() {
         if (privacy == null) {
@@ -53,6 +59,9 @@ public final class YouTubePlaylist {
         return privacy;
     }
 
+    /**
+     * @return The playlist's title.
+     */
     @JsonProperty("title")
     public String getTitle() {
         return title;
@@ -94,12 +103,18 @@ public final class YouTubePlaylist {
     }
 
     public interface IdStage {
+        /**
+         * <p>The playlist's id on YouTube.</p>
+         */
         TitleStage id(@NotNull String id);
 
         Builder from(YouTubePlaylist other);
     }
 
     public interface TitleStage {
+        /**
+         * <p>The playlist's title.</p>
+         */
         _FinalStage title(@NotNull String title);
     }
 
@@ -110,6 +125,9 @@ public final class YouTubePlaylist {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Who can see the playlist, as YouTube says: public, unlisted or private. Null when YouTube does not say.</p>
+         */
         _FinalStage privacy(Optional<String> privacy);
 
         _FinalStage privacy(String privacy);
@@ -137,6 +155,10 @@ public final class YouTubePlaylist {
             return this;
         }
 
+        /**
+         * <p>The playlist's id on YouTube.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public TitleStage id(@NotNull String id) {
@@ -144,6 +166,10 @@ public final class YouTubePlaylist {
             return this;
         }
 
+        /**
+         * <p>The playlist's title.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("title")
         public _FinalStage title(@NotNull String title) {
@@ -151,6 +177,10 @@ public final class YouTubePlaylist {
             return this;
         }
 
+        /**
+         * <p>Who can see the playlist, as YouTube says: public, unlisted or private. Null when YouTube does not say.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage privacy(Nullable<String> privacy) {
             if (privacy.isNull()) {
@@ -163,12 +193,19 @@ public final class YouTubePlaylist {
             return this;
         }
 
+        /**
+         * <p>Who can see the playlist, as YouTube says: public, unlisted or private. Null when YouTube does not say.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage privacy(String privacy) {
             this.privacy = Optional.ofNullable(privacy);
             return this;
         }
 
+        /**
+         * <p>Who can see the playlist, as YouTube says: public, unlisted or private. Null when YouTube does not say.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "privacy", nulls = Nulls.SKIP)
         public _FinalStage privacy(Optional<String> privacy) {

@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # One event on its way to an endpoint, as the endpoint's log keeps it.
     class WebhookDelivery < Internal::Types::Model
       field :attempts, -> { Integer }, optional: false, nullable: false
 

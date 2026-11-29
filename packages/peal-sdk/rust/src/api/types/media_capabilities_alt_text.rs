@@ -1,10 +1,13 @@
 pub use crate::prelude::*;
 
+/// What the platform takes of each file's alt text.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct MediaCapabilitiesAltText {
+    /// The longest alt text of one image or video, in code points.
     #[serde(rename = "maxLength")]
     #[serde(default)]
     pub max_length: i64,
+    /// Whether the platform shows the alt text. Null when Peal does not know.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shown: Option<bool>,
 }

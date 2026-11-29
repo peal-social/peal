@@ -11,20 +11,69 @@ from .billing_transfer import BillingTransfer
 
 
 class BillingAccount(UniversalBaseModel):
+    """
+    The billing account a workspace is on: who pays for it, a person or a partner, across every workspace of the account, which share one plan and count their channels together. The billing workspace holds the subscription.
+    """
+
     billing_workspace_id: typing_extensions.Annotated[
-        str, FieldMetadata(alias="billingWorkspaceId"), pydantic.Field(alias="billingWorkspaceId")
+        str,
+        FieldMetadata(alias="billingWorkspaceId"),
+        pydantic.Field(
+            alias="billingWorkspaceId",
+            description="The id of the workspace that bills the account, where its plan is ordered.",
+        ),
     ]
+    """
+    The id of the workspace that bills the account, where its plan is ordered.
+    """
+
     billing_workspace_name: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="billingWorkspaceName"), pydantic.Field(alias="billingWorkspaceName")
+        typing.Optional[str],
+        FieldMetadata(alias="billingWorkspaceName"),
+        pydantic.Field(
+            alias="billingWorkspaceName",
+            description="The billing workspace's name, for a member of it. Null for anyone else.",
+        ),
     ] = None
-    id: str
+    """
+    The billing workspace's name, for a member of it. Null for anyone else.
+    """
+
+    id: str = pydantic.Field()
+    """
+    The billing account's id.
+    """
+
     other_workspaces: typing_extensions.Annotated[
-        typing.List[AccountWorkspace], FieldMetadata(alias="otherWorkspaces"), pydantic.Field(alias="otherWorkspaces")
+        typing.List[AccountWorkspace],
+        FieldMetadata(alias="otherWorkspaces"),
+        pydantic.Field(
+            alias="otherWorkspaces", description="The account's other workspaces that the reader is a member of."
+        ),
     ]
-    partner: bool
-    payer: bool
-    transfer: typing.Optional[BillingTransfer] = None
-    workspaces: int
+    """
+    The account's other workspaces that the reader is a member of.
+    """
+
+    partner: bool = pydantic.Field()
+    """
+    Whether the account is a partner's: its home workspace and the workspaces it owns.
+    """
+
+    payer: bool = pydantic.Field()
+    """
+    Whether the reader pays for the account.
+    """
+
+    transfer: typing.Optional[BillingTransfer] = pydantic.Field(default=None)
+    """
+    The open offer to hand this workspace to another payer, shown to the payer and to the owner it is offered to. Null otherwise.
+    """
+
+    workspaces: int = pydantic.Field()
+    """
+    How many workspaces the account holds, this one included.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

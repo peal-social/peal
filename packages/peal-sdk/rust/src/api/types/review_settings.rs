@@ -1,7 +1,9 @@
 pub use crate::prelude::*;
 
+/// A workspace's review settings.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct ReviewSettings {
+    /// Which of the workspace's posts wait for an approval before they are scheduled.
     #[serde(rename = "approvalPolicy")]
     pub approval_policy: ApprovalPolicy,
 }

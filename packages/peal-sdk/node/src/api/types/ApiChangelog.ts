@@ -2,6 +2,10 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * ApiChangelog
+ */
 export interface ApiChangelog {
+    /** The API's releases, newest first. */
     entries: Peal.ApiChangelogEntry[];
 }

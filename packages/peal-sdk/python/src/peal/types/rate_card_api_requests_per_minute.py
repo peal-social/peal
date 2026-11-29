@@ -9,10 +9,29 @@ from ..core.serialization import FieldMetadata
 
 
 class RateCardApiRequestsPerMinute(UniversalBaseModel):
-    on_request: typing_extensions.Annotated[int, FieldMetadata(alias="onRequest"), pydantic.Field(alias="onRequest")]
-    without_payment_method: typing_extensions.Annotated[
-        int, FieldMetadata(alias="withoutPaymentMethod"), pydantic.Field(alias="withoutPaymentMethod")
+    """
+    API requests a minute, per key and per application. With a payment method, the server's setting decides.
+    """
+
+    on_request: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="onRequest"),
+        pydantic.Field(alias="onRequest", description="The rate limit staff may set for a workspace on request."),
     ]
+    """
+    The rate limit staff may set for a workspace on request.
+    """
+
+    without_payment_method: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="withoutPaymentMethod"),
+        pydantic.Field(
+            alias="withoutPaymentMethod", description="The rate limit of a billing account without a payment method."
+        ),
+    ]
+    """
+    The rate limit of a billing account without a payment method.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

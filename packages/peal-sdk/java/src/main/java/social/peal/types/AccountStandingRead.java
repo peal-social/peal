@@ -40,6 +40,9 @@ public final class AccountStandingRead {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Why the account cannot post now. Null when it can.
+     */
     @JsonIgnore
     public Optional<TikTokBlock> getBlocked() {
         if (blocked == null) {
@@ -48,6 +51,9 @@ public final class AccountStandingRead {
         return blocked;
     }
 
+    /**
+     * @return What the account narrows in its platform's rules.
+     */
     @JsonProperty("restrictions")
     public List<AccountRestriction> getRestrictions() {
         return restrictions;
@@ -104,6 +110,9 @@ public final class AccountStandingRead {
             return this;
         }
 
+        /**
+         * <p>Why the account cannot post now. Null when it can.</p>
+         */
         @JsonSetter(value = "blocked", nulls = Nulls.SKIP)
         public Builder blocked(Optional<TikTokBlock> blocked) {
             this.blocked = blocked;
@@ -126,6 +135,9 @@ public final class AccountStandingRead {
             return this;
         }
 
+        /**
+         * <p>What the account narrows in its platform's rules.</p>
+         */
         @JsonSetter(value = "restrictions", nulls = Nulls.SKIP)
         public Builder restrictions(List<AccountRestriction> restrictions) {
             this.restrictions.clear();

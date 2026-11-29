@@ -1,15 +1,19 @@
 pub use crate::prelude::*;
 
+/// X's API, which X bills per call and Peal passes through at X's rates.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct RateCardX {
+    /// What a billing account spends on X a month unless it changes it, in cents.
     #[serde(rename = "defaultCeiling")]
     #[serde(default)]
     pub default_ceiling: i64,
+    /// X's published pay-per-use rates, in thousandths of a dollar.
     #[serde(default)]
     pub rates: RateCardXRates,
+    /// The UTC day the rates were read on X's developer pricing page, which carries no date of its own, as `2026-11-20`.
     #[serde(rename = "ratesReadOn")]
     #[serde(default)]
-    pub rates_read_on: String,
+    pub rates_read_on: NaiveDate,
 }
 
 impl RateCardX {
@@ -23,7 +27,7 @@ impl RateCardX {
 pub struct RateCardXBuilder {
     default_ceiling: Option<i64>,
     rates: Option<RateCardXRates>,
-    rates_read_on: Option<String>,
+    rates_read_on: Option<NaiveDate>,
 }
 
 impl RateCardXBuilder {
@@ -37,8 +41,8 @@ impl RateCardXBuilder {
         self
     }
 
-    pub fn rates_read_on(mut self, value: impl Into<String>) -> Self {
-        self.rates_read_on = Some(value.into());
+    pub fn rates_read_on(mut self, value: NaiveDate) -> Self {
+        self.rates_read_on = Some(value);
         self
     }
 

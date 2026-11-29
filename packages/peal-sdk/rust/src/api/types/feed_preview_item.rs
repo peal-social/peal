@@ -1,18 +1,27 @@
 pub use crate::prelude::*;
 
+/// An item as a preview reads it, and what the template writes from it.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct FeedPreviewItem {
+    /// The item's link, an HTTP(S) address; null when it gives none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
+    /// The address of the item's picture, HTTP(S); null when it gives none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub picture: Option<String>,
+    /// The date the item gives, in UTC (ISO 8601); null when it gives none.
     #[serde(rename = "publishedAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub published_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub published_at: Option<DateTime<FixedOffset>>,
+    /// The item's summary, as plain text; null when it gives none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
+    /// What a post made from the item would say; null when the template would write nothing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// The item's title; null when it gives none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
 }
@@ -28,7 +37,7 @@ impl FeedPreviewItem {
 pub struct FeedPreviewItemBuilder {
     link: Option<String>,
     picture: Option<String>,
-    published_at: Option<String>,
+    published_at: Option<DateTime<FixedOffset>>,
     summary: Option<String>,
     text: Option<String>,
     title: Option<String>,
@@ -45,8 +54,8 @@ impl FeedPreviewItemBuilder {
         self
     }
 
-    pub fn published_at(mut self, value: impl Into<String>) -> Self {
-        self.published_at = Some(value.into());
+    pub fn published_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.published_at = Some(value);
         self
     }
 

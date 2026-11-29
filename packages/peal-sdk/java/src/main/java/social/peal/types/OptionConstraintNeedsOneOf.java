@@ -34,11 +34,17 @@ public final class OptionConstraintNeedsOneOf {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The yes-or-no option the rule is about.
+     */
     @JsonProperty("field")
     public String getField() {
         return field;
     }
 
+    /**
+     * @return The yes-or-no options one of which must be true while <code>field</code> is true.
+     */
     @JsonProperty("oneOf")
     public List<String> getOneOf() {
         return oneOf;
@@ -74,6 +80,9 @@ public final class OptionConstraintNeedsOneOf {
     }
 
     public interface FieldStage {
+        /**
+         * <p>The yes-or-no option the rule is about.</p>
+         */
         _FinalStage field(@NotNull String field);
 
         Builder from(OptionConstraintNeedsOneOf other);
@@ -86,6 +95,9 @@ public final class OptionConstraintNeedsOneOf {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The yes-or-no options one of which must be true while <code>field</code> is true.</p>
+         */
         _FinalStage oneOf(List<String> oneOf);
 
         _FinalStage addOneOf(String oneOf);
@@ -110,6 +122,10 @@ public final class OptionConstraintNeedsOneOf {
             return this;
         }
 
+        /**
+         * <p>The yes-or-no option the rule is about.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("field")
         public _FinalStage field(@NotNull String field) {
@@ -117,6 +133,10 @@ public final class OptionConstraintNeedsOneOf {
             return this;
         }
 
+        /**
+         * <p>The yes-or-no options one of which must be true while <code>field</code> is true.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllOneOf(List<String> oneOf) {
             if (oneOf != null) {
@@ -125,12 +145,19 @@ public final class OptionConstraintNeedsOneOf {
             return this;
         }
 
+        /**
+         * <p>The yes-or-no options one of which must be true while <code>field</code> is true.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addOneOf(String oneOf) {
             this.oneOf.add(oneOf);
             return this;
         }
 
+        /**
+         * <p>The yes-or-no options one of which must be true while <code>field</code> is true.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "oneOf", nulls = Nulls.SKIP)
         public _FinalStage oneOf(List<String> oneOf) {

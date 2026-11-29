@@ -11,9 +11,15 @@ public record PostWarningXNotBilled : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The ids of its channels on X that the billing account cannot pay for now.
+    /// </summary>
     [JsonPropertyName("channelIds")]
     public IEnumerable<string> ChannelIds { get; set; } = new List<string>();
 
+    /// <summary>
+    /// Why, as UsageAllowanceReached says it.
+    /// </summary>
     [JsonPropertyName("reason")]
     public required AllowanceReason Reason { get; set; }
 

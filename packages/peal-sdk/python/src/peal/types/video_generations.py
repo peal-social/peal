@@ -8,7 +8,14 @@ from .video_generation import VideoGeneration
 
 
 class VideoGenerations(UniversalBaseModel):
-    generations: typing.List[VideoGeneration]
+    """
+    The videos the workspace asked for, newest first.
+    """
+
+    generations: typing.List[VideoGeneration] = pydantic.Field()
+    """
+    The video jobs, newest first, 50 at most.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -30,7 +31,7 @@ public final class LivePart {
 
     private final Optional<String> platformPostId;
 
-    private final String publishedAt;
+    private final OffsetDateTime publishedAt;
 
     private final Map<String, Object> additionalProperties;
 
@@ -38,7 +39,7 @@ public final class LivePart {
             int index,
             Optional<String> permalink,
             Optional<String> platformPostId,
-            String publishedAt,
+            OffsetDateTime publishedAt,
             Map<String, Object> additionalProperties) {
         this.index = index;
         this.permalink = permalink;
@@ -47,11 +48,17 @@ public final class LivePart {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The part's place in the post, from 0 (the first part).
+     */
     @JsonProperty("index")
     public int getIndex() {
         return index;
     }
 
+    /**
+     * @return The part's address on the platform. Null when the platform gave none, or a member confirmed the part by hand without one.
+     */
     @JsonIgnore
     public Optional<String> getPermalink() {
         if (permalink == null) {
@@ -60,6 +67,9 @@ public final class LivePart {
         return permalink;
     }
 
+    /**
+     * @return The platform's id for the part. Null when Peal does not know it, as for a part a member confirmed by hand.
+     */
     @JsonIgnore
     public Optional<String> getPlatformPostId() {
         if (platformPostId == null) {
@@ -68,8 +78,11 @@ public final class LivePart {
         return platformPostId;
     }
 
+    /**
+     * @return When the part went out, in UTC (ISO 8601).
+     */
     @JsonProperty("publishedAt")
-    public String getPublishedAt() {
+    public OffsetDateTime getPublishedAt() {
         return publishedAt;
     }
 
@@ -118,13 +131,19 @@ public final class LivePart {
     }
 
     public interface IndexStage {
+        /**
+         * <p>The part's place in the post, from 0 (the first part).</p>
+         */
         PublishedAtStage index(int index);
 
         Builder from(LivePart other);
     }
 
     public interface PublishedAtStage {
-        _FinalStage publishedAt(@NotNull String publishedAt);
+        /**
+         * <p>When the part went out, in UTC (ISO 8601).</p>
+         */
+        _FinalStage publishedAt(@NotNull OffsetDateTime publishedAt);
     }
 
     public interface _FinalStage {
@@ -134,12 +153,18 @@ public final class LivePart {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The part's address on the platform. Null when the platform gave none, or a member confirmed the part by hand without one.</p>
+         */
         _FinalStage permalink(Optional<String> permalink);
 
         _FinalStage permalink(String permalink);
 
         _FinalStage permalink(Nullable<String> permalink);
 
+        /**
+         * <p>The platform's id for the part. Null when Peal does not know it, as for a part a member confirmed by hand.</p>
+         */
         _FinalStage platformPostId(Optional<String> platformPostId);
 
         _FinalStage platformPostId(String platformPostId);
@@ -151,7 +176,7 @@ public final class LivePart {
     public static final class Builder implements IndexStage, PublishedAtStage, _FinalStage {
         private int index;
 
-        private String publishedAt;
+        private OffsetDateTime publishedAt;
 
         private Optional<String> platformPostId = Optional.empty();
 
@@ -170,6 +195,10 @@ public final class LivePart {
             return this;
         }
 
+        /**
+         * <p>The part's place in the post, from 0 (the first part).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("index")
         public PublishedAtStage index(int index) {
@@ -177,13 +206,21 @@ public final class LivePart {
             return this;
         }
 
+        /**
+         * <p>When the part went out, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("publishedAt")
-        public _FinalStage publishedAt(@NotNull String publishedAt) {
+        public _FinalStage publishedAt(@NotNull OffsetDateTime publishedAt) {
             this.publishedAt = Objects.requireNonNull(publishedAt, "publishedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The platform's id for the part. Null when Peal does not know it, as for a part a member confirmed by hand.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage platformPostId(Nullable<String> platformPostId) {
             if (platformPostId.isNull()) {
@@ -196,12 +233,19 @@ public final class LivePart {
             return this;
         }
 
+        /**
+         * <p>The platform's id for the part. Null when Peal does not know it, as for a part a member confirmed by hand.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage platformPostId(String platformPostId) {
             this.platformPostId = Optional.ofNullable(platformPostId);
             return this;
         }
 
+        /**
+         * <p>The platform's id for the part. Null when Peal does not know it, as for a part a member confirmed by hand.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "platformPostId", nulls = Nulls.SKIP)
         public _FinalStage platformPostId(Optional<String> platformPostId) {
@@ -209,6 +253,10 @@ public final class LivePart {
             return this;
         }
 
+        /**
+         * <p>The part's address on the platform. Null when the platform gave none, or a member confirmed the part by hand without one.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage permalink(Nullable<String> permalink) {
             if (permalink.isNull()) {
@@ -221,12 +269,19 @@ public final class LivePart {
             return this;
         }
 
+        /**
+         * <p>The part's address on the platform. Null when the platform gave none, or a member confirmed the part by hand without one.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage permalink(String permalink) {
             this.permalink = Optional.ofNullable(permalink);
             return this;
         }
 
+        /**
+         * <p>The part's address on the platform. Null when the platform gave none, or a member confirmed the part by hand without one.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "permalink", nulls = Nulls.SKIP)
         public _FinalStage permalink(Optional<String> permalink) {

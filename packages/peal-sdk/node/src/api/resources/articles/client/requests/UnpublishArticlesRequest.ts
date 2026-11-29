@@ -7,5 +7,6 @@
  *     }
  */
 export interface UnpublishArticlesRequest {
+    /** The article's id, as `articles.list` answers it. */
     articleId: string;
 }

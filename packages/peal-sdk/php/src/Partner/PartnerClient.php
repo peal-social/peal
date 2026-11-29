@@ -263,7 +263,8 @@ class PartnerClient
      * ```php
      * $client->partner->createWorkspace(
      *     new NewCustomerWorkspace([
-     *         'name' => 'name',
+     *         'externalId' => 'cust_4821',
+     *         'name' => 'Harbour Coffee',
      *     ]),
      * );
      * ```
@@ -330,7 +331,7 @@ class PartnerClient
      * );
      * ```
      *
-     * @param string $workspaceId
+     * @param string $workspaceId The workspace's id, as `partner.listWorkspaces` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -385,7 +386,7 @@ class PartnerClient
      * );
      * ```
      *
-     * @param string $workspaceId
+     * @param string $workspaceId The workspace's id, as `partner.listWorkspaces` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -430,11 +431,13 @@ class PartnerClient
      * ```php
      * $client->partner->updateWorkspace(
      *     'workspaceId',
-     *     new CustomerWorkspaceChange([]),
+     *     new CustomerWorkspaceChange([
+     *         'name' => 'Harbour Coffee Roasters',
+     *     ]),
      * );
      * ```
      *
-     * @param string $workspaceId
+     * @param string $workspaceId The workspace's id, as `partner.listWorkspaces` answers it.
      * @param CustomerWorkspaceChange $request
      * @param ?array{
      *   baseUrl?: string,
@@ -491,13 +494,13 @@ class PartnerClient
      *     'workspaceId',
      *     'channelId',
      *     new ChannelMove([
-     *         'toWorkspaceId' => 'toWorkspaceId',
+     *         'toWorkspaceId' => '3d6f9b2e-4a7c-4e1d-8f3b-5c7e9a1d3f6b',
      *     ]),
      * );
      * ```
      *
-     * @param string $workspaceId
-     * @param string $channelId
+     * @param string $workspaceId The workspace's id, as `partner.listWorkspaces` answers it.
+     * @param string $channelId The id of the channel to move, in that workspace.
      * @param ChannelMove $request
      * @param ?array{
      *   baseUrl?: string,

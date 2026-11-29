@@ -7,12 +7,17 @@ import * as Peal from "../../../../../../index.js";
  *     {
  *         signatureId: "signatureId",
  *         body: {
- *             name: "name",
- *             text: "text"
+ *             isDefault: true,
+ *             name: "Shop footer",
+ *             scope: {
+ *                 _tag: "workspace"
+ *             },
+ *             text: "Harbour Coffee, 12 Quay Street. Open daily from 7am."
  *         }
  *     }
  */
 export interface UpdateSignaturesRequest {
+    /** The signature's id, as `posts.signatures.list` answers it. */
     signatureId: string;
     body: Peal.SignatureDetails;
 }

@@ -671,8 +671,20 @@ public partial class SetsClient : ISetsClient
     /// await client.Channels.Sets.CreateAsync(
     ///     new ChannelSetDetails
     ///     {
-    ///         ChannelIds = new List&lt;string&gt;() { "channelIds" },
-    ///         Name = "name",
+    ///         ChannelIds = new List&lt;string&gt;()
+    ///         {
+    ///             "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+    ///             "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+    ///         },
+    ///         Name = "Social",
+    ///         Options = new List&lt;ChannelOptions&gt;()
+    ///         {
+    ///             new ChannelOptions
+    ///             {
+    ///                 ChannelId = "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+    ///                 Options = new TargetOptions(new TargetOptions.Mastodon(new MastodonOptions())),
+    ///             },
+    ///         },
     ///     }
     /// );
     /// </code></example>
@@ -697,8 +709,20 @@ public partial class SetsClient : ISetsClient
     ///         ChannelSetId = "channelSetId",
     ///         Body = new ChannelSetDetails
     ///         {
-    ///             ChannelIds = new List&lt;string&gt;() { "channelIds" },
-    ///             Name = "name",
+    ///             ChannelIds = new List&lt;string&gt;()
+    ///             {
+    ///                 "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+    ///                 "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+    ///             },
+    ///             Name = "Social",
+    ///             Options = new List&lt;ChannelOptions&gt;()
+    ///             {
+    ///                 new ChannelOptions
+    ///                 {
+    ///                     ChannelId = "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+    ///                     Options = new TargetOptions(new TargetOptions.Mastodon(new MastodonOptions())),
+    ///                 },
+    ///             },
     ///         },
     ///     }
     /// );

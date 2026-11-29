@@ -10,6 +10,7 @@ import (
 	os "os"
 	testing "testing"
 
+	peal "github.com/peal-social/peal/packages/peal-sdk/go"
 	client "github.com/peal-social/peal/packages/peal-sdk/go/client"
 	option "github.com/peal-social/peal/packages/peal-sdk/go/option"
 	workspace "github.com/peal-social/peal/packages/peal-sdk/go/workspace"
@@ -88,7 +89,18 @@ func TestWorkspaceUsageGetWithWireMock(
 		option.WithBaseURL(WireMockBaseURL),
 		option.WithToken("test-token"),
 	)
-	request := &workspace.GetUsageRequest{}
+	request := &workspace.GetUsageRequest{
+		From: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
+		To: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
+	}
 	_, invocationErr := client.Workspace.Usage.Get(
 		context.TODO(),
 		request,
@@ -98,7 +110,7 @@ func TestWorkspaceUsageGetWithWireMock(
 	)
 
 	require.NoError(t, invocationErr, "Client method call should succeed")
-	VerifyRequestCount(t, "TestWorkspaceUsageGetWithWireMock", "GET", "/api/v1/workspace/usage", nil, 1)
+	VerifyRequestCount(t, "TestWorkspaceUsageGetWithWireMock", "GET", "/api/v1/workspace/usage", map[string]interface{}{"from": "2026-11-29", "to": "2026-11-29"}, 1)
 }
 
 func TestWorkspaceUsagePartnerWithWireMock(
@@ -112,7 +124,18 @@ func TestWorkspaceUsagePartnerWithWireMock(
 		option.WithBaseURL(WireMockBaseURL),
 		option.WithToken("test-token"),
 	)
-	request := &workspace.PartnerUsageRequest{}
+	request := &workspace.PartnerUsageRequest{
+		From: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
+		To: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
+	}
 	_, invocationErr := client.Workspace.Usage.Partner(
 		context.TODO(),
 		request,
@@ -122,5 +145,5 @@ func TestWorkspaceUsagePartnerWithWireMock(
 	)
 
 	require.NoError(t, invocationErr, "Client method call should succeed")
-	VerifyRequestCount(t, "TestWorkspaceUsagePartnerWithWireMock", "GET", "/api/v1/workspace/usage/partner", nil, 1)
+	VerifyRequestCount(t, "TestWorkspaceUsagePartnerWithWireMock", "GET", "/api/v1/workspace/usage/partner", map[string]interface{}{"from": "2026-11-29", "to": "2026-11-29"}, 1)
 }

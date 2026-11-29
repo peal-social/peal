@@ -7,5 +7,6 @@
  *     }
  */
 export interface GetThreadReviewsRequest {
+    /** The id of the location's thread, as `inbox.reviews.listThreads` answers it. */
     threadId: string;
 }

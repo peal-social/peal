@@ -1,19 +1,26 @@
 pub use crate::prelude::*;
 
+/// Posts or articles that are scheduled or publishing show the media, so it may not be deleted: `postIds` lists the posts, `articleIds` the articles. Take them back to draft, remove the media and schedule them again, or wait until they have gone out.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct MediaInUseEncoded {
+    /// The kind of object, always `MediaInUse`.
     #[serde(rename = "_tag")]
     pub tag: MediaInUseEncodedTag,
+    /// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
     #[serde(rename = "requestId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// The ids of the posts scheduled or publishing that show the media.
     #[serde(rename = "postIds")]
     #[serde(default)]
     pub post_ids: Vec<String>,
+    /// The ids of the articles scheduled or publishing that show the media.
     #[serde(rename = "articleIds")]
     #[serde(default)]
     pub article_ids: Vec<String>,

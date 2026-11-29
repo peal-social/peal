@@ -129,11 +129,46 @@ class ArticlesClient
      * $client->articles->create(
      *     new NewArticle([
      *         'body' => new ArticleBody([
-     *             'content' => [],
+     *             'content' => [
+     *                 [
+     *                     'content' => [
+     *                         [
+     *                             'text' => "Our winter menu",
+     *                             'type' => "text",
+     *                         ],
+     *                     ],
+     *                     'type' => "heading",
+     *                     'attrs' => [
+     *                         'level' => 2,
+     *                     ],
+     *                 ],
+     *                 [
+     *                     'content' => [
+     *                         [
+     *                             'text' => "Three new drinks arrive at Harbour Coffee this week.",
+     *                             'type' => "text",
+     *                         ],
+     *                     ],
+     *                     'type' => "paragraph",
+     *                 ],
+     *             ],
      *             'type' => ArticleBodyType::Doc->value,
      *         ]),
-     *         'title' => 'title',
-     *         'channelId' => 'channelId',
+     *         'categories' => [
+     *             'News',
+     *         ],
+     *         'coverMediaId' => '019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52',
+     *         'excerpt' => 'Three new drinks for the cold months.',
+     *         'tags' => [
+     *             'winter',
+     *             'menu',
+     *         ],
+     *         'title' => 'Our winter menu is here',
+     *         'channelId' => '019a3c90-6f15-7b2d-9e48-c1a7d3f05b62',
+     *         'schedule' => new ArticleTime([
+     *             'at' => new DateTime('2026-11-12T08:00:00Z'),
+     *             'timeZone' => 'Europe/Paris',
+     *         ]),
      *     ]),
      * );
      * ```
@@ -195,7 +230,7 @@ class ArticlesClient
      * );
      * ```
      *
-     * @param string $articleId
+     * @param string $articleId The article's id, as `articles.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -250,7 +285,7 @@ class ArticlesClient
      * );
      * ```
      *
-     * @param string $articleId
+     * @param string $articleId The article's id, as `articles.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -298,16 +333,48 @@ class ArticlesClient
      *     new UpdateArticlesRequest([
      *         'body' => new ArticleInput([
      *             'body' => new ArticleBody([
-     *                 'content' => [],
+     *                 'content' => [
+     *                     [
+     *                         'content' => [
+     *                             [
+     *                                 'text' => "Our winter menu",
+     *                                 'type' => "text",
+     *                             ],
+     *                         ],
+     *                         'type' => "heading",
+     *                         'attrs' => [
+     *                             'level' => 2,
+     *                         ],
+     *                     ],
+     *                     [
+     *                         'content' => [
+     *                             [
+     *                                 'text' => "Three new drinks arrive at Harbour Coffee this week.",
+     *                                 'type' => "text",
+     *                             ],
+     *                         ],
+     *                         'type' => "paragraph",
+     *                     ],
+     *                 ],
      *                 'type' => ArticleBodyType::Doc->value,
      *             ]),
-     *             'title' => 'title',
+     *             'categories' => [
+     *                 'News',
+     *             ],
+     *             'coverMediaId' => '019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52',
+     *             'excerpt' => 'Three new drinks for the cold months.',
+     *             'siteStatus' => ArticleSiteStatus::Publish->value,
+     *             'tags' => [
+     *                 'winter',
+     *                 'menu',
+     *             ],
+     *             'title' => 'Our winter menu is here',
      *         ]),
      *     ]),
      * );
      * ```
      *
-     * @param string $articleId
+     * @param string $articleId The article's id, as `articles.list` answers it.
      * @param UpdateArticlesRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -364,13 +431,14 @@ class ArticlesClient
      *     'articleId',
      *     new ScheduleArticlesRequest([
      *         'body' => new ArticleTime([
-     *             'timeZone' => 'timeZone',
+     *             'at' => new DateTime('2026-11-12T08:00:00Z'),
+     *             'timeZone' => 'Europe/Paris',
      *         ]),
      *     ]),
      * );
      * ```
      *
-     * @param string $articleId
+     * @param string $articleId The article's id, as `articles.list` answers it.
      * @param ScheduleArticlesRequest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -428,7 +496,7 @@ class ArticlesClient
      * );
      * ```
      *
-     * @param string $articleId
+     * @param string $articleId The article's id, as `articles.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -484,7 +552,7 @@ class ArticlesClient
      * );
      * ```
      *
-     * @param string $articleId
+     * @param string $articleId The article's id, as `articles.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -540,7 +608,7 @@ class ArticlesClient
      * );
      * ```
      *
-     * @param string $articleId
+     * @param string $articleId The article's id, as `articles.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -596,16 +664,48 @@ class ArticlesClient
      *     new UpdateOnSiteArticlesRequest([
      *         'body' => new ArticleInput([
      *             'body' => new ArticleBody([
-     *                 'content' => [],
+     *                 'content' => [
+     *                     [
+     *                         'content' => [
+     *                             [
+     *                                 'text' => "Our winter menu",
+     *                                 'type' => "text",
+     *                             ],
+     *                         ],
+     *                         'type' => "heading",
+     *                         'attrs' => [
+     *                             'level' => 2,
+     *                         ],
+     *                     ],
+     *                     [
+     *                         'content' => [
+     *                             [
+     *                                 'text' => "Three new drinks arrive at Harbour Coffee this week.",
+     *                                 'type' => "text",
+     *                             ],
+     *                         ],
+     *                         'type' => "paragraph",
+     *                     ],
+     *                 ],
      *                 'type' => ArticleBodyType::Doc->value,
      *             ]),
-     *             'title' => 'title',
+     *             'categories' => [
+     *                 'News',
+     *             ],
+     *             'coverMediaId' => '019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52',
+     *             'excerpt' => 'Three new drinks for the cold months.',
+     *             'siteStatus' => ArticleSiteStatus::Publish->value,
+     *             'tags' => [
+     *                 'winter',
+     *                 'menu',
+     *             ],
+     *             'title' => 'Our winter menu is here',
      *         ]),
      *     ]),
      * );
      * ```
      *
-     * @param string $articleId
+     * @param string $articleId The article's id, as `articles.list` answers it.
      * @param UpdateOnSiteArticlesRequest $request
      * @param ?array{
      *   baseUrl?: string,

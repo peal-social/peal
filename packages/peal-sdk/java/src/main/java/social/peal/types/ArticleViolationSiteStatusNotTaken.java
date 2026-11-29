@@ -29,6 +29,9 @@ public final class ArticleViolationSiteStatusNotTaken {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The <code>siteStatus</code> the site does not take.
+     */
     @JsonProperty("status")
     public ArticleViolationSiteStatusNotTakenStatus getStatus() {
         return status;
@@ -65,6 +68,9 @@ public final class ArticleViolationSiteStatusNotTaken {
     }
 
     public interface StatusStage {
+        /**
+         * <p>The <code>siteStatus</code> the site does not take.</p>
+         */
         _FinalStage status(@NotNull ArticleViolationSiteStatusNotTakenStatus status);
 
         Builder from(ArticleViolationSiteStatusNotTaken other);
@@ -92,6 +98,10 @@ public final class ArticleViolationSiteStatusNotTaken {
             return this;
         }
 
+        /**
+         * <p>The <code>siteStatus</code> the site does not take.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public _FinalStage status(@NotNull ArticleViolationSiteStatusNotTakenStatus status) {

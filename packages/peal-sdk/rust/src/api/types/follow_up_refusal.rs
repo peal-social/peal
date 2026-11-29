@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a follow-up rule was refused (`FollowUpNotPossible`). `noAction`: it asks for neither a comment nor a repost. `emptyComment`: its comment is empty. `postCancelled`: its post was cancelled. `noChannel`: its post goes to no channel. `alreadyFollowedUp`: another rule already follows up all it asks on the post. `windowPassed`: nothing of the post is left to publish, and no channel it went out on can still be followed up. `channels`: no channel can carry what it asks, or its comment is too long for each channel that could.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FollowUpRefusal {

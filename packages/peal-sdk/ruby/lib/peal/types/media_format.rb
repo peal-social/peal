@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What a platform takes of one file type. A limit that is null is one the platform does not have, or that Peal does
+    # not check.
     class MediaFormat < Internal::Types::Model
       field :content_type, -> { Peal::Types::MediaContentType }, optional: false, nullable: false, api_name: "contentType"
 

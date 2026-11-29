@@ -10,8 +10,23 @@ from .calendar_day import CalendarDay
 
 
 class ShortLinkPeriod(UniversalBaseModel):
-    from_: typing_extensions.Annotated[CalendarDay, FieldMetadata(alias="from"), pydantic.Field(alias="from")]
-    to: CalendarDay
+    """
+    The UTC days clicks were counted over, both included.
+    """
+
+    from_: typing_extensions.Annotated[
+        CalendarDay,
+        FieldMetadata(alias="from"),
+        pydantic.Field(alias="from", description="The first UTC day clicks were counted on."),
+    ]
+    """
+    The first UTC day clicks were counted on.
+    """
+
+    to: CalendarDay = pydantic.Field()
+    """
+    The last UTC day clicks were counted on, included.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

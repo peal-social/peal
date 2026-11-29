@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// An AI provider Peal knows by name, for the writing assistant, the agent, and the images, videos and audio it makes. Each speaks its own API, or the chat completions API. ElevenLabs and fal write no text, and Shotstack only composes videos. `openai-compatible` is any other endpoint that serves `/chat/completions` with a strict JSON schema. New providers join the end of the list.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AiProvider {

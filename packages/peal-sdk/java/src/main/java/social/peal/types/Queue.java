@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -30,7 +31,7 @@ public final class Queue {
 
     private final Optional<String> channelSetId;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final String id;
 
@@ -49,7 +50,7 @@ public final class Queue {
     private Queue(
             List<String> channelIds,
             Optional<String> channelSetId,
-            String createdAt,
+            OffsetDateTime createdAt,
             String id,
             boolean isDefault,
             String name,
@@ -69,11 +70,17 @@ public final class Queue {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ids of the channels a post added to it goes to when it names none, as saved.
+     */
     @JsonProperty("channelIds")
     public List<String> getChannelIds() {
         return channelIds;
     }
 
+    /**
+     * @return The id of the channel set such a post goes to as well. Null when none.
+     */
     @JsonIgnore
     public Optional<String> getChannelSetId() {
         if (channelSetId == null) {
@@ -82,36 +89,57 @@ public final class Queue {
         return channelSetId;
     }
 
+    /**
+     * @return When the queue was created, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return The queue's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return Whether it is the workspace's default queue, which a post added to no queue in particular takes.
+     */
     @JsonProperty("isDefault")
     public boolean getIsDefault() {
         return isDefault;
     }
 
+    /**
+     * @return The queue's name. No other queue of the workspace has it, whatever its case.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return Its week, by day and time.
+     */
     @JsonProperty("slots")
     public List<QueueSlot> getSlots() {
         return slots;
     }
 
+    /**
+     * @return The IANA time zone its slots are wall-clock times of, such as <code>Europe/Paris</code>.
+     */
     @JsonProperty("timeZone")
     public String getTimeZone() {
         return timeZone;
     }
 
+    /**
+     * @return Those of <code>channelIds</code> disconnected since: a post that takes the queue's channels skips them, and says so in its <code>warnings</code>.
+     */
     @JsonProperty("unavailableChannelIds")
     public List<String> getUnavailableChannelIds() {
         return unavailableChannelIds;
@@ -170,24 +198,39 @@ public final class Queue {
     }
 
     public interface CreatedAtStage {
-        IdStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the queue was created, in UTC (ISO 8601).</p>
+         */
+        IdStage createdAt(@NotNull OffsetDateTime createdAt);
 
         Builder from(Queue other);
     }
 
     public interface IdStage {
+        /**
+         * <p>The queue's id.</p>
+         */
         IsDefaultStage id(@NotNull String id);
     }
 
     public interface IsDefaultStage {
+        /**
+         * <p>Whether it is the workspace's default queue, which a post added to no queue in particular takes.</p>
+         */
         NameStage isDefault(boolean isDefault);
     }
 
     public interface NameStage {
+        /**
+         * <p>The queue's name. No other queue of the workspace has it, whatever its case.</p>
+         */
         TimeZoneStage name(@NotNull String name);
     }
 
     public interface TimeZoneStage {
+        /**
+         * <p>The IANA time zone its slots are wall-clock times of, such as <code>Europe/Paris</code>.</p>
+         */
         _FinalStage timeZone(@NotNull String timeZone);
     }
 
@@ -198,24 +241,36 @@ public final class Queue {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The ids of the channels a post added to it goes to when it names none, as saved.</p>
+         */
         _FinalStage channelIds(List<String> channelIds);
 
         _FinalStage addChannelIds(String channelIds);
 
         _FinalStage addAllChannelIds(List<String> channelIds);
 
+        /**
+         * <p>The id of the channel set such a post goes to as well. Null when none.</p>
+         */
         _FinalStage channelSetId(Optional<String> channelSetId);
 
         _FinalStage channelSetId(String channelSetId);
 
         _FinalStage channelSetId(Nullable<String> channelSetId);
 
+        /**
+         * <p>Its week, by day and time.</p>
+         */
         _FinalStage slots(List<QueueSlot> slots);
 
         _FinalStage addSlots(QueueSlot slots);
 
         _FinalStage addAllSlots(List<QueueSlot> slots);
 
+        /**
+         * <p>Those of <code>channelIds</code> disconnected since: a post that takes the queue's channels skips them, and says so in its <code>warnings</code>.</p>
+         */
         _FinalStage unavailableChannelIds(List<String> unavailableChannelIds);
 
         _FinalStage addUnavailableChannelIds(String unavailableChannelIds);
@@ -226,7 +281,7 @@ public final class Queue {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder
             implements CreatedAtStage, IdStage, IsDefaultStage, NameStage, TimeZoneStage, _FinalStage {
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String id;
 
@@ -262,13 +317,21 @@ public final class Queue {
             return this;
         }
 
+        /**
+         * <p>When the queue was created, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public IdStage createdAt(@NotNull String createdAt) {
+        public IdStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The queue's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public IsDefaultStage id(@NotNull String id) {
@@ -276,6 +339,10 @@ public final class Queue {
             return this;
         }
 
+        /**
+         * <p>Whether it is the workspace's default queue, which a post added to no queue in particular takes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("isDefault")
         public NameStage isDefault(boolean isDefault) {
@@ -283,6 +350,10 @@ public final class Queue {
             return this;
         }
 
+        /**
+         * <p>The queue's name. No other queue of the workspace has it, whatever its case.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public TimeZoneStage name(@NotNull String name) {
@@ -290,6 +361,10 @@ public final class Queue {
             return this;
         }
 
+        /**
+         * <p>The IANA time zone its slots are wall-clock times of, such as <code>Europe/Paris</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("timeZone")
         public _FinalStage timeZone(@NotNull String timeZone) {
@@ -297,6 +372,10 @@ public final class Queue {
             return this;
         }
 
+        /**
+         * <p>Those of <code>channelIds</code> disconnected since: a post that takes the queue's channels skips them, and says so in its <code>warnings</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllUnavailableChannelIds(List<String> unavailableChannelIds) {
             if (unavailableChannelIds != null) {
@@ -305,12 +384,19 @@ public final class Queue {
             return this;
         }
 
+        /**
+         * <p>Those of <code>channelIds</code> disconnected since: a post that takes the queue's channels skips them, and says so in its <code>warnings</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addUnavailableChannelIds(String unavailableChannelIds) {
             this.unavailableChannelIds.add(unavailableChannelIds);
             return this;
         }
 
+        /**
+         * <p>Those of <code>channelIds</code> disconnected since: a post that takes the queue's channels skips them, and says so in its <code>warnings</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "unavailableChannelIds", nulls = Nulls.SKIP)
         public _FinalStage unavailableChannelIds(List<String> unavailableChannelIds) {
@@ -321,6 +407,10 @@ public final class Queue {
             return this;
         }
 
+        /**
+         * <p>Its week, by day and time.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllSlots(List<QueueSlot> slots) {
             if (slots != null) {
@@ -329,12 +419,19 @@ public final class Queue {
             return this;
         }
 
+        /**
+         * <p>Its week, by day and time.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addSlots(QueueSlot slots) {
             this.slots.add(slots);
             return this;
         }
 
+        /**
+         * <p>Its week, by day and time.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "slots", nulls = Nulls.SKIP)
         public _FinalStage slots(List<QueueSlot> slots) {
@@ -345,6 +442,10 @@ public final class Queue {
             return this;
         }
 
+        /**
+         * <p>The id of the channel set such a post goes to as well. Null when none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelSetId(Nullable<String> channelSetId) {
             if (channelSetId.isNull()) {
@@ -357,12 +458,19 @@ public final class Queue {
             return this;
         }
 
+        /**
+         * <p>The id of the channel set such a post goes to as well. Null when none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelSetId(String channelSetId) {
             this.channelSetId = Optional.ofNullable(channelSetId);
             return this;
         }
 
+        /**
+         * <p>The id of the channel set such a post goes to as well. Null when none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelSetId", nulls = Nulls.SKIP)
         public _FinalStage channelSetId(Optional<String> channelSetId) {
@@ -370,6 +478,10 @@ public final class Queue {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels a post added to it goes to when it names none, as saved.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllChannelIds(List<String> channelIds) {
             if (channelIds != null) {
@@ -378,12 +490,19 @@ public final class Queue {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels a post added to it goes to when it names none, as saved.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addChannelIds(String channelIds) {
             this.channelIds.add(channelIds);
             return this;
         }
 
+        /**
+         * <p>The ids of the channels a post added to it goes to when it names none, as saved.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelIds", nulls = Nulls.SKIP)
         public _FinalStage channelIds(List<String> channelIds) {

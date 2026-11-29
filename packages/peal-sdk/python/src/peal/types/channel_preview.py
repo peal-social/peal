@@ -14,21 +14,82 @@ from .text_count import TextCount
 
 
 class ChannelPreview(UniversalBaseModel):
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
-    hashtags: LimitedCount
-    links: LimitedCount
-    media: LimitedCount
-    mentions: LimitedCount
-    parts: typing.List[PartPreview]
-    platform: Platform
-    text: str
-    text_counts: typing_extensions.Annotated[
-        typing.List[TextCount], FieldMetadata(alias="textCounts"), pydantic.Field(alias="textCounts")
+    """
+    What a post would be on one of its channels: its first part as the channel receives it, counted as the platform counts it, the parts after it, and what the platform or the account would refuse.
+    """
+
+    channel_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="channelId"),
+        pydantic.Field(alias="channelId", description="The channel's id, as `channels.list` answers it."),
     ]
+    """
+    The channel's id, as `channels.list` answers it.
+    """
+
+    hashtags: LimitedCount = pydantic.Field()
+    """
+    How many hashtags it holds.
+    """
+
+    links: LimitedCount = pydantic.Field()
+    """
+    How many different links it holds.
+    """
+
+    media: LimitedCount = pydantic.Field()
+    """
+    How many images and videos the channel receives with it.
+    """
+
+    mentions: LimitedCount = pydantic.Field()
+    """
+    How many mentions it holds.
+    """
+
+    parts: typing.List[PartPreview] = pydantic.Field()
+    """
+    The parts after the first, in order; none for a post alone. They are previewed whether or not the platform takes parts: where it takes none, `violations` holds `tooManyParts`.
+    """
+
+    platform: Platform = pydantic.Field()
+    """
+    The channel's platform.
+    """
+
+    text: str = pydantic.Field()
+    """
+    The text the channel receives for the first part: its override there, or the post's own, signatures included.
+    """
+
+    text_counts: typing_extensions.Annotated[
+        typing.List[TextCount],
+        FieldMetadata(alias="textCounts"),
+        pydantic.Field(
+            alias="textCounts",
+            description="Its length against each of the platform's limits, one per limit: Bluesky counts graphemes and bytes. None where the format the options choose sends no text.",
+        ),
+    ]
+    """
+    Its length against each of the platform's limits, one per limit: Bluesky counts graphemes and bytes. None where the format the options choose sends no text.
+    """
+
     text_not_sent: typing_extensions.Annotated[
-        typing.Optional[bool], FieldMetadata(alias="textNotSent"), pydantic.Field(alias="textNotSent")
+        typing.Optional[bool],
+        FieldMetadata(alias="textNotSent"),
+        pydantic.Field(
+            alias="textNotSent",
+            description="True when the post has text for the channel and its format (a story) goes out without it: a note, not a violation. Left out otherwise.",
+        ),
     ] = None
-    violations: typing.List[ContentViolation]
+    """
+    True when the post has text for the channel and its format (a story) goes out without it: a note, not a violation. Left out otherwise.
+    """
+
+    violations: typing.List[ContentViolation] = pydantic.Field()
+    """
+    Everything the platform, or the account, would refuse on this channel; a violation of a later part names it by `part`.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

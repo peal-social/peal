@@ -6,16 +6,19 @@ use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 use Peal\Core\Types\ArrayType;
 
+/**
+ * What this server offers of ads, and on which networks.
+ */
 class AdsStatus extends JsonSerializableType
 {
     /**
-     * @var value-of<AdsMode> $mode
+     * @var value-of<AdsMode> $mode What the server offers of ads.
      */
     #[JsonProperty('mode')]
     public string $mode;
 
     /**
-     * @var array<value-of<AdNetwork>> $networks
+     * @var array<value-of<AdNetwork>> $networks The ad networks the server reaches.
      */
     #[JsonProperty('networks'), ArrayType(['string'])]
     public array $networks;

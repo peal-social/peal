@@ -31,11 +31,17 @@ public final class TikTokAccount {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether the creator can post now: <code>ready</code> with their settings, or <code>blocked</code> with the reason.
+     */
     @JsonProperty("posting")
     public TikTokAccountPosting getPosting() {
         return posting;
     }
 
+    /**
+     * @return Whether this server can post photos to TikTok, which TikTok takes only from an address verified for the server's app.
+     */
     @JsonProperty("takesPhotos")
     public boolean getTakesPhotos() {
         return takesPhotos;
@@ -71,12 +77,18 @@ public final class TikTokAccount {
     }
 
     public interface PostingStage {
+        /**
+         * <p>Whether the creator can post now: <code>ready</code> with their settings, or <code>blocked</code> with the reason.</p>
+         */
         TakesPhotosStage posting(@NotNull TikTokAccountPosting posting);
 
         Builder from(TikTokAccount other);
     }
 
     public interface TakesPhotosStage {
+        /**
+         * <p>Whether this server can post photos to TikTok, which TikTok takes only from an address verified for the server's app.</p>
+         */
         _FinalStage takesPhotos(boolean takesPhotos);
     }
 
@@ -105,6 +117,10 @@ public final class TikTokAccount {
             return this;
         }
 
+        /**
+         * <p>Whether the creator can post now: <code>ready</code> with their settings, or <code>blocked</code> with the reason.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("posting")
         public TakesPhotosStage posting(@NotNull TikTokAccountPosting posting) {
@@ -112,6 +128,10 @@ public final class TikTokAccount {
             return this;
         }
 
+        /**
+         * <p>Whether this server can post photos to TikTok, which TikTok takes only from an address verified for the server's app.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("takesPhotos")
         public _FinalStage takesPhotos(boolean takesPhotos) {

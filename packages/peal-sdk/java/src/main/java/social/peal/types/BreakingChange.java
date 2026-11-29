@@ -31,11 +31,17 @@ public final class BreakingChange {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What changed.
+     */
     @JsonProperty("change")
     public String getChange() {
         return change;
     }
 
+    /**
+     * @return Why it changed, and what clients do about it.
+     */
     @JsonProperty("reason")
     public String getReason() {
         return reason;
@@ -71,12 +77,18 @@ public final class BreakingChange {
     }
 
     public interface ChangeStage {
+        /**
+         * <p>What changed.</p>
+         */
         ReasonStage change(@NotNull String change);
 
         Builder from(BreakingChange other);
     }
 
     public interface ReasonStage {
+        /**
+         * <p>Why it changed, and what clients do about it.</p>
+         */
         _FinalStage reason(@NotNull String reason);
     }
 
@@ -105,6 +117,10 @@ public final class BreakingChange {
             return this;
         }
 
+        /**
+         * <p>What changed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("change")
         public ReasonStage change(@NotNull String change) {
@@ -112,6 +128,10 @@ public final class BreakingChange {
             return this;
         }
 
+        /**
+         * <p>Why it changed, and what clients do about it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reason")
         public _FinalStage reason(@NotNull String reason) {

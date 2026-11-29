@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # When an article goes out: at `at`, or now when it is left out, with the time zone it is scheduled in.
     class ArticleTime < Internal::Types::Model
       field :at, -> { String }, optional: true, nullable: false
 

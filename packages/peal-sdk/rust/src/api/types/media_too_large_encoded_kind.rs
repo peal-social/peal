@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// The kind of file, as its content type gives it.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum MediaTooLargeEncodedKind {

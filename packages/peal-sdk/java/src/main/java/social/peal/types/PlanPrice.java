@@ -30,11 +30,17 @@ public final class PlanPrice {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The price of a month.
+     */
     @JsonProperty("month")
     public int getMonth() {
         return month;
     }
 
+    /**
+     * @return The price of a year.
+     */
     @JsonProperty("year")
     public int getYear() {
         return year;
@@ -70,12 +76,18 @@ public final class PlanPrice {
     }
 
     public interface MonthStage {
+        /**
+         * <p>The price of a month.</p>
+         */
         YearStage month(int month);
 
         Builder from(PlanPrice other);
     }
 
     public interface YearStage {
+        /**
+         * <p>The price of a year.</p>
+         */
         _FinalStage year(int year);
     }
 
@@ -104,6 +116,10 @@ public final class PlanPrice {
             return this;
         }
 
+        /**
+         * <p>The price of a month.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("month")
         public YearStage month(int month) {
@@ -111,6 +127,10 @@ public final class PlanPrice {
             return this;
         }
 
+        /**
+         * <p>The price of a year.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("year")
         public _FinalStage year(int year) {

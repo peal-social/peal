@@ -38,16 +38,25 @@ public final class LivePostEdit {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
+     */
     @JsonIgnore
     public Optional<String> getWait() {
         return wait;
     }
 
+    /**
+     * @return The place of the part to edit, from 0 (the post itself). Left out, 0.
+     */
     @JsonProperty("part")
     public Optional<Integer> getPart() {
         return part;
     }
 
+    /**
+     * @return The part's new text on that channel, never empty, 65536 characters at most. It is checked as the channel's text is when a post is scheduled.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -83,6 +92,9 @@ public final class LivePostEdit {
     }
 
     public interface TextStage {
+        /**
+         * <p>The part's new text on that channel, never empty, 65536 characters at most. It is checked as the channel's text is when a post is scheduled.</p>
+         */
         _FinalStage text(@NotNull String text);
 
         Builder from(LivePostEdit other);
@@ -95,10 +107,16 @@ public final class LivePostEdit {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.</p>
+         */
         _FinalStage wait(Optional<String> wait);
 
         _FinalStage wait(String wait);
 
+        /**
+         * <p>The place of the part to edit, from 0 (the post itself). Left out, 0.</p>
+         */
         _FinalStage part(Optional<Integer> part);
 
         _FinalStage part(Integer part);
@@ -124,6 +142,10 @@ public final class LivePostEdit {
             return this;
         }
 
+        /**
+         * <p>The part's new text on that channel, never empty, 65536 characters at most. It is checked as the channel's text is when a post is scheduled.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -131,12 +153,19 @@ public final class LivePostEdit {
             return this;
         }
 
+        /**
+         * <p>The place of the part to edit, from 0 (the post itself). Left out, 0.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage part(Integer part) {
             this.part = Optional.ofNullable(part);
             return this;
         }
 
+        /**
+         * <p>The place of the part to edit, from 0 (the post itself). Left out, 0.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "part", nulls = Nulls.SKIP)
         public _FinalStage part(Optional<Integer> part) {
@@ -144,12 +173,19 @@ public final class LivePostEdit {
             return this;
         }
 
+        /**
+         * <p>How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage wait(String wait) {
             this.wait = Optional.ofNullable(wait);
             return this;
         }
 
+        /**
+         * <p>How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "wait", nulls = Nulls.SKIP)
         public _FinalStage wait(Optional<String> wait) {

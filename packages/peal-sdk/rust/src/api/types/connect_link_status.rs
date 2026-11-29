@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where a connect link stands. `pending`: waiting to be used. `completed`: used. `revoked`: taken back. `expired`: past its time.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ConnectLinkStatus {

@@ -11,6 +11,9 @@ public record ActivityActorUser : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The member's user id. Null once the member closed their account.
+    /// </summary>
     [JsonPropertyName("userId")]
     public string? UserId { get; set; }
 

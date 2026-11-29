@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class ConfirmMessagesRequest extends JsonSerializableType
 {
     /**
-     * @var bool $sent
+     * @var bool $sent `true` when the message is on the platform; `false` when it never went out.
      */
     #[JsonProperty('sent')]
     public bool $sent;

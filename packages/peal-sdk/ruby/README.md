@@ -45,18 +45,31 @@ require "peal"
 client = Peal::Client.new(token: "<token>")
 
 client.posts.create(
-  channel_ids: ["channelIds"],
+  channel_ids: %w[019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34 019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45],
   content: {
+    followUps: [{
+      delaySeconds: 1,
+      media: [{
+        altText: "altText",
+        mediaId: "mediaId"
+      }],
+      overrides: [{
+        channelId: "channelId",
+        text: "text"
+      }],
+      text: "text"
+    }],
     media: [{
-      altText: "altText",
-      mediaId: "mediaId"
+      altText: "A cup of coffee on a wooden counter",
+      mediaId: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01"
     }],
     overrides: [{
       channelId: "channelId",
       text: "text"
     }],
-    text: "text"
-  }
+    text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
+  },
+  tag_ids: ["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"]
 )
 ```
 

@@ -12,14 +12,53 @@ from .plan_limit import PlanLimit
 
 
 class PlanShortfall(UniversalBaseModel):
-    allowed: int
-    billing_url: typing_extensions.Annotated[str, FieldMetadata(alias="billingUrl"), pydantic.Field(alias="billingUrl")]
-    limit: PlanLimit
-    plan: Plan
+    """
+    The limit of the workspace's plan a post would pass, as PlanLimitReached tells it.
+    """
+
+    allowed: int = pydantic.Field()
+    """
+    How many of `limit` the plan allows, across every workspace of its billing account.
+    """
+
+    billing_url: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="billingUrl"),
+        pydantic.Field(
+            alias="billingUrl",
+            description="The workspace's billing page in the web app, where an owner or an admin orders a plan.",
+        ),
+    ]
+    """
+    The workspace's billing page in the web app, where an owner or an admin orders a plan.
+    """
+
+    limit: PlanLimit = pydantic.Field()
+    """
+    The limit the post would pass.
+    """
+
+    plan: Plan = pydantic.Field()
+    """
+    The workspace's plan.
+    """
+
     plan_with_room: typing_extensions.Annotated[
-        typing.Optional[PaidPlan], FieldMetadata(alias="planWithRoom"), pydantic.Field(alias="planWithRoom")
+        typing.Optional[PaidPlan],
+        FieldMetadata(alias="planWithRoom"),
+        pydantic.Field(
+            alias="planWithRoom",
+            description="The plan with room for the post: `payAsYouGo` when a payment method gives room. Null when no plan holds that much.",
+        ),
     ] = None
-    used: int
+    """
+    The plan with room for the post: `payAsYouGo` when a payment method gives room. Null when no plan holds that much.
+    """
+
+    used: int = pydantic.Field()
+    """
+    How many the workspace holds now, counted as the limit counts them.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

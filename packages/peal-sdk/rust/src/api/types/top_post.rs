@@ -1,22 +1,31 @@
 pub use crate::prelude::*;
 
+/// One of a range's posts that people did the most with, on one channel.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct TopPost {
+    /// The channel's id, as `channels.list` answers it.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// Likes, reposts, replies and quotes together.
     #[serde(default)]
     pub engagement: i64,
+    /// The post's latest counts on the channel.
     #[serde(default)]
     pub metrics: PostMetrics,
+    /// The post's address on the platform; null when the platform gave none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permalink: Option<String>,
+    /// The post's id.
     #[serde(rename = "postId")]
     #[serde(default)]
     pub post_id: String,
+    /// When the post went live on the channel, in UTC (ISO 8601).
     #[serde(rename = "publishedAt")]
     #[serde(default)]
-    pub published_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub published_at: DateTime<FixedOffset>,
+    /// The id of the post's target on the channel, as the post lists it in `targets`.
     #[serde(rename = "targetId")]
     #[serde(default)]
     pub target_id: String,
@@ -36,7 +45,7 @@ pub struct TopPostBuilder {
     metrics: Option<PostMetrics>,
     permalink: Option<String>,
     post_id: Option<String>,
-    published_at: Option<String>,
+    published_at: Option<DateTime<FixedOffset>>,
     target_id: Option<String>,
 }
 
@@ -66,8 +75,8 @@ impl TopPostBuilder {
         self
     }
 
-    pub fn published_at(mut self, value: impl Into<String>) -> Self {
-        self.published_at = Some(value.into());
+    pub fn published_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.published_at = Some(value);
         self
     }
 

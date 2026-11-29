@@ -6,6 +6,9 @@ namespace Peal;
 [Serializable]
 public record DeleteWorkspacePartnerRequest
 {
+    /// <summary>
+    /// The workspace's id, as `partner.listWorkspaces` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string WorkspaceId { get; set; }
 

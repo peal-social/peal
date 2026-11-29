@@ -1,7 +1,9 @@
 pub use crate::prelude::*;
 
+/// The videos the workspace asked for, newest first.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct VideoGenerations {
+    /// The video jobs, newest first, 50 at most.
     #[serde(default)]
     pub generations: Vec<VideoGeneration>,
 }

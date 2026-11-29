@@ -17,6 +17,7 @@ impl TiktokCreatorClient {
     ///
     /// # Arguments
     ///
+    /// * `channel_id` - The id of the TikTok channel.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

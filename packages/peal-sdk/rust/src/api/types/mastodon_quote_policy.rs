@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Who may quote a Mastodon post: anyone, the account's followers, or nobody.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum MastodonQuotePolicy {

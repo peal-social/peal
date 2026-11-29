@@ -29,8 +29,8 @@ Lists the posts scheduled from `from` (included) to `to` (excluded), at most 62 
 ```php
 $client->posts->calendar(
     new CalendarPostsRequest([
-        'from' => 'from',
-        'to' => 'to',
+        'from' => new DateTime('2024-01-15T09:30:00Z'),
+        'to' => new DateTime('2024-01-15T09:30:00Z'),
     ]),
 );
 ```
@@ -47,7 +47,7 @@ $client->posts->calendar(
 <dl>
 <dd>
 
-**$from:** `string` 
+**$from:** `DateTime` — The start of the range, included, in UTC (ISO 8601). At most 62 days before `to`.
     
 </dd>
 </dl>
@@ -55,7 +55,7 @@ $client->posts->calendar(
 <dl>
 <dd>
 
-**$to:** `string` 
+**$to:** `DateTime` — The end of the range, excluded, in UTC (ISO 8601). After `from`, 62 days at most.
     
 </dd>
 </dl>
@@ -111,7 +111,7 @@ $client->posts->list(
 <dl>
 <dd>
 
-**$authorId:** `?string` 
+**$authorId:** `?string` — Only the posts this user created, by the user's id.
     
 </dd>
 </dl>
@@ -119,7 +119,7 @@ $client->posts->list(
 <dl>
 <dd>
 
-**$channelId:** `?string` 
+**$channelId:** `?string` — Only the posts with a target on this channel. The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -127,7 +127,7 @@ $client->posts->list(
 <dl>
 <dd>
 
-**$createdVia:** `?string` 
+**$createdVia:** `?string` — Only the posts created this way: `web`, `apiKey` or `application`.
     
 </dd>
 </dl>
@@ -135,7 +135,7 @@ $client->posts->list(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — Where the page starts: the `nextCursor` of the page before, sent with the same filters and sort. Left out, the first page.
     
 </dd>
 </dl>
@@ -143,7 +143,7 @@ $client->posts->list(
 <dl>
 <dd>
 
-**$from:** `?string` 
+**$from:** `?DateTime` — Only the posts scheduled at or after this instant, in UTC (ISO 8601). Leaves out posts without a time.
     
 </dd>
 </dl>
@@ -151,7 +151,7 @@ $client->posts->list(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many posts to answer, from 1 to 100. 20 when left out.
     
 </dd>
 </dl>
@@ -159,7 +159,7 @@ $client->posts->list(
 <dl>
 <dd>
 
-**$outcome:** `?string` 
+**$outcome:** `?string` — Only the finished posts that ended this way.
     
 </dd>
 </dl>
@@ -167,7 +167,7 @@ $client->posts->list(
 <dl>
 <dd>
 
-**$platform:** `?string` 
+**$platform:** `?string` — Only the posts with a target on a connected channel of this platform.
     
 </dd>
 </dl>
@@ -175,7 +175,7 @@ $client->posts->list(
 <dl>
 <dd>
 
-**$queueId:** `?string` 
+**$queueId:** `?string` — Only the posts this queue placed, by the queue's id.
     
 </dd>
 </dl>
@@ -183,7 +183,7 @@ $client->posts->list(
 <dl>
 <dd>
 
-**$recyclingId:** `?string` 
+**$recyclingId:** `?string` — Only the posts this recycling rule made, by the rule's id.
     
 </dd>
 </dl>
@@ -191,7 +191,7 @@ $client->posts->list(
 <dl>
 <dd>
 
-**$removed:** `?string` 
+**$removed:** `?string` — `true`: only the posts Peal deleted from at least one channel's platform. `false`: only the posts deleted from none.
     
 </dd>
 </dl>
@@ -199,7 +199,7 @@ $client->posts->list(
 <dl>
 <dd>
 
-**$sort:** `?string` 
+**$sort:** `?string` — How the posts are ordered. `createdDesc` when left out.
     
 </dd>
 </dl>
@@ -207,7 +207,7 @@ $client->posts->list(
 <dl>
 <dd>
 
-**$status:** `?string` 
+**$status:** `?string` — Only the posts in this status.
     
 </dd>
 </dl>
@@ -215,7 +215,7 @@ $client->posts->list(
 <dl>
 <dd>
 
-**$tagId:** `?string` 
+**$tagId:** `?string` — Only the posts filed under this tag, by the tag's id, as `posts.tags.list` answers it.
     
 </dd>
 </dl>
@@ -223,7 +223,7 @@ $client->posts->list(
 <dl>
 <dd>
 
-**$to:** `?string` 
+**$to:** `?DateTime` — Only the posts scheduled before this instant, excluded, in UTC (ISO 8601). Leaves out posts without a time.
     
 </dd>
 </dl>
@@ -265,13 +265,32 @@ Creates a post and sends it to some of the workspace's channels in one call: `wh
 $client->posts->create(
     new NewPost([
         'channelIds' => [
-            'channelIds',
+            '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+            '019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45',
         ],
         'content' => new PostContent([
+            'followUps' => [
+                new PostPart([
+                    'delaySeconds' => 1,
+                    'media' => [
+                        new MediaAttachment([
+                            'altText' => 'altText',
+                            'mediaId' => 'mediaId',
+                        ]),
+                    ],
+                    'overrides' => [
+                        new TextOverride([
+                            'channelId' => 'channelId',
+                            'text' => 'text',
+                        ]),
+                    ],
+                    'text' => 'text',
+                ]),
+            ],
             'media' => [
                 new MediaAttachment([
-                    'altText' => 'altText',
-                    'mediaId' => 'mediaId',
+                    'altText' => 'A cup of coffee on a wooden counter',
+                    'mediaId' => '019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01',
                 ]),
             ],
             'overrides' => [
@@ -280,9 +299,15 @@ $client->posts->create(
                     'text' => 'text',
                 ]),
             ],
-            'text' => 'text',
+            'text' => 'Our winter blend is back on Friday. Come early for a free tasting! #coffee',
         ]),
-        'when' => PostTiming::now(new PostTimingNow([])),
+        'tagIds' => [
+            '019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03',
+        ],
+        'when' => PostTiming::at(new PostTimingAt([
+            'at' => new DateTime('2024-01-15T09:30:00Z'),
+            'timeZone' => 'timeZone',
+        ])),
     ]),
 );
 ```
@@ -299,7 +324,7 @@ $client->posts->create(
 <dl>
 <dd>
 
-**$wait:** `?string` 
+**$wait:** `?string` — How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
     
 </dd>
 </dl>
@@ -307,7 +332,7 @@ $client->posts->create(
 <dl>
 <dd>
 
-**$idempotencyKey:** `?string` 
+**$idempotencyKey:** `?string` — Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.
     
 </dd>
 </dl>
@@ -315,7 +340,7 @@ $client->posts->create(
 <dl>
 <dd>
 
-**$allowDuplicate:** `?bool` 
+**$allowDuplicate:** `?bool` — True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).
     
 </dd>
 </dl>
@@ -323,7 +348,7 @@ $client->posts->create(
 <dl>
 <dd>
 
-**$channelIds:** `array` 
+**$channelIds:** `array` — The ids of the channels it goes to, as `channels.list` answers them. One at least, unless `channelSets` names some, or `when` adds it to a queue, whose channels it then goes to.
     
 </dd>
 </dl>
@@ -331,7 +356,7 @@ $client->posts->create(
 <dl>
 <dd>
 
-**$channelSets:** `?array` 
+**$channelSets:** `?array` — The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
     
 </dd>
 </dl>
@@ -339,7 +364,7 @@ $client->posts->create(
 <dl>
 <dd>
 
-**$content:** `PostContent` 
+**$content:** `PostContent` — What it says.
     
 </dd>
 </dl>
@@ -347,7 +372,7 @@ $client->posts->create(
 <dl>
 <dd>
 
-**$defaultSignatures:** `?bool` 
+**$defaultSignatures:** `?bool` — True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
     
 </dd>
 </dl>
@@ -355,7 +380,7 @@ $client->posts->create(
 <dl>
 <dd>
 
-**$options:** `?array` 
+**$options:** `?array` — The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.
     
 </dd>
 </dl>
@@ -363,7 +388,7 @@ $client->posts->create(
 <dl>
 <dd>
 
-**$shortenLinks:** `?bool` 
+**$shortenLinks:** `?bool` — True to send its links shortened, where the server has short links (`links.status`): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, the post takes the workspace's default (`byDefault`) when it is made, and keeps it.
     
 </dd>
 </dl>
@@ -371,7 +396,7 @@ $client->posts->create(
 <dl>
 <dd>
 
-**$signatureId:** `?string` 
+**$signatureId:** `?string` — The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
     
 </dd>
 </dl>
@@ -379,7 +404,7 @@ $client->posts->create(
 <dl>
 <dd>
 
-**$tagIds:** `?array` 
+**$tagIds:** `?array` — The ids of the workspace's tags to file it under, 10 at most, each once. Left out, none.
     
 </dd>
 </dl>
@@ -387,7 +412,7 @@ $client->posts->create(
 <dl>
 <dd>
 
-**$when:** `PostTiming` 
+**$when:** `PostTiming` — When it goes out.
     
 </dd>
 </dl>
@@ -431,13 +456,32 @@ $client->posts->bulk(
         'posts' => [
             new BulkPost([
                 'channelIds' => [
-                    'channelIds',
+                    '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+                    '019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45',
                 ],
                 'content' => new PostContent([
+                    'followUps' => [
+                        new PostPart([
+                            'delaySeconds' => 1,
+                            'media' => [
+                                new MediaAttachment([
+                                    'altText' => 'altText',
+                                    'mediaId' => 'mediaId',
+                                ]),
+                            ],
+                            'overrides' => [
+                                new TextOverride([
+                                    'channelId' => 'channelId',
+                                    'text' => 'text',
+                                ]),
+                            ],
+                            'text' => 'text',
+                        ]),
+                    ],
                     'media' => [
                         new MediaAttachment([
-                            'altText' => 'altText',
-                            'mediaId' => 'mediaId',
+                            'altText' => 'A cup of coffee on a wooden counter',
+                            'mediaId' => '019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01',
                         ]),
                     ],
                     'overrides' => [
@@ -446,9 +490,63 @@ $client->posts->bulk(
                             'text' => 'text',
                         ]),
                     ],
-                    'text' => 'text',
+                    'text' => 'Our winter blend is back on Friday. Come early for a free tasting! #coffee',
                 ]),
-                'when' => PostTiming::now(new PostTimingNow([])),
+                'tagIds' => [
+                    '019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03',
+                ],
+                'when' => PostTiming::at(new PostTimingAt([
+                    'at' => new DateTime('2024-01-15T09:30:00Z'),
+                    'timeZone' => 'timeZone',
+                ])),
+                'idempotencyKey' => 'winter-blend-friday',
+            ]),
+            new BulkPost([
+                'channelIds' => [
+                    '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+                    '019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45',
+                ],
+                'content' => new PostContent([
+                    'followUps' => [
+                        new PostPart([
+                            'delaySeconds' => 1,
+                            'media' => [
+                                new MediaAttachment([
+                                    'altText' => 'altText',
+                                    'mediaId' => 'mediaId',
+                                ]),
+                            ],
+                            'overrides' => [
+                                new TextOverride([
+                                    'channelId' => 'channelId',
+                                    'text' => 'text',
+                                ]),
+                            ],
+                            'text' => 'text',
+                        ]),
+                    ],
+                    'media' => [
+                        new MediaAttachment([
+                            'altText' => 'A cup of coffee on a wooden counter',
+                            'mediaId' => '019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01',
+                        ]),
+                    ],
+                    'overrides' => [
+                        new TextOverride([
+                            'channelId' => 'channelId',
+                            'text' => 'text',
+                        ]),
+                    ],
+                    'text' => 'Our winter blend is back on Friday. Come early for a free tasting! #coffee',
+                ]),
+                'tagIds' => [
+                    '019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03',
+                ],
+                'when' => PostTiming::at(new PostTimingAt([
+                    'at' => new DateTime('2024-01-15T09:30:00Z'),
+                    'timeZone' => 'timeZone',
+                ])),
+                'idempotencyKey' => 'winter-blend-saturday',
             ]),
         ],
     ]),
@@ -467,7 +565,7 @@ $client->posts->bulk(
 <dl>
 <dd>
 
-**$idempotencyKey:** `?string` 
+**$idempotencyKey:** `?string` — Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.
     
 </dd>
 </dl>
@@ -475,7 +573,7 @@ $client->posts->bulk(
 <dl>
 <dd>
 
-**$posts:** `array` 
+**$posts:** `array` — The posts to create, 1 to 50, taken in order.
     
 </dd>
 </dl>
@@ -516,7 +614,12 @@ Creates and sends the posts a CSV file lists, one per row, at most 100 rows unde
 ```php
 $client->posts->import(
     new PostImport([
-        'csv' => 'csv',
+        'csv' => <<<'EOT'
+text,channels,at,time_zone
+"Winter blend is back, come early!",019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34,2026-11-20 09:00,Europe/London
+
+EOT,
+        'dryRun' => true,
     ]),
 );
 ```
@@ -533,7 +636,7 @@ $client->posts->import(
 <dl>
 <dd>
 
-**$idempotencyKey:** `?string` 
+**$idempotencyKey:** `?string` — Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.
     
 </dd>
 </dl>
@@ -541,7 +644,7 @@ $client->posts->import(
 <dl>
 <dd>
 
-**$csv:** `string` 
+**$csv:** `string` — The CSV file, as text, 1000000 characters at most and 100 rows under its first line, which names the columns.
     
 </dd>
 </dl>
@@ -549,7 +652,7 @@ $client->posts->import(
 <dl>
 <dd>
 
-**$dryRun:** `?bool` 
+**$dryRun:** `?bool` — True to check the file and make nothing. Left out, false.
     
 </dd>
 </dl>
@@ -591,13 +694,32 @@ Checks a post without making it, and changes nothing: send what `create` takes, 
 $client->posts->validate(
     new PostToValidate([
         'channelIds' => [
-            'channelIds',
+            '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+            '019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45',
         ],
         'content' => new PostContent([
+            'followUps' => [
+                new PostPart([
+                    'delaySeconds' => 1,
+                    'media' => [
+                        new MediaAttachment([
+                            'altText' => 'altText',
+                            'mediaId' => 'mediaId',
+                        ]),
+                    ],
+                    'overrides' => [
+                        new TextOverride([
+                            'channelId' => 'channelId',
+                            'text' => 'text',
+                        ]),
+                    ],
+                    'text' => 'text',
+                ]),
+            ],
             'media' => [
                 new MediaAttachment([
-                    'altText' => 'altText',
-                    'mediaId' => 'mediaId',
+                    'altText' => 'A cup of coffee on a wooden counter',
+                    'mediaId' => '019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01',
                 ]),
             ],
             'overrides' => [
@@ -606,8 +728,12 @@ $client->posts->validate(
                     'text' => 'text',
                 ]),
             ],
-            'text' => 'text',
+            'text' => 'Our winter blend is back on Friday. Come early for a free tasting! #coffee',
         ]),
+        'when' => PostTiming::at(new PostTimingAt([
+            'at' => new DateTime('2024-01-15T09:30:00Z'),
+            'timeZone' => 'timeZone',
+        ])),
     ]),
 );
 ```
@@ -624,7 +750,7 @@ $client->posts->validate(
 <dl>
 <dd>
 
-**$allowDuplicate:** `?bool` 
+**$allowDuplicate:** `?bool` — True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).
     
 </dd>
 </dl>
@@ -632,7 +758,7 @@ $client->posts->validate(
 <dl>
 <dd>
 
-**$channelIds:** `array` 
+**$channelIds:** `array` — The ids of the channels it goes to, as `channels.list` answers them.
     
 </dd>
 </dl>
@@ -640,7 +766,7 @@ $client->posts->validate(
 <dl>
 <dd>
 
-**$channelSets:** `?array` 
+**$channelSets:** `?array` — The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
     
 </dd>
 </dl>
@@ -648,7 +774,7 @@ $client->posts->validate(
 <dl>
 <dd>
 
-**$content:** `PostContent` 
+**$content:** `PostContent` — What it says.
     
 </dd>
 </dl>
@@ -656,7 +782,7 @@ $client->posts->validate(
 <dl>
 <dd>
 
-**$defaultSignatures:** `?bool` 
+**$defaultSignatures:** `?bool` — True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
     
 </dd>
 </dl>
@@ -664,7 +790,7 @@ $client->posts->validate(
 <dl>
 <dd>
 
-**$options:** `?array` 
+**$options:** `?array` — The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.
     
 </dd>
 </dl>
@@ -672,7 +798,7 @@ $client->posts->validate(
 <dl>
 <dd>
 
-**$shortenLinks:** `?bool` 
+**$shortenLinks:** `?bool` — As `posts.create` takes it. The check counts the text as written, which a short address never makes longer.
     
 </dd>
 </dl>
@@ -680,7 +806,7 @@ $client->posts->validate(
 <dl>
 <dd>
 
-**$signatureId:** `?string` 
+**$signatureId:** `?string` — The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
     
 </dd>
 </dl>
@@ -688,7 +814,7 @@ $client->posts->validate(
 <dl>
 <dd>
 
-**$when:** `?PostTiming` 
+**$when:** `?PostTiming` — When it would go out. Left out, as for a draft, neither the time nor the plan's room is checked.
     
 </dd>
 </dl>
@@ -744,7 +870,7 @@ $client->posts->get(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -788,9 +914,27 @@ $client->posts->update(
     new UpdatePostsRequest([
         'body' => new PostDraft([
             'channelIds' => [
-                'channelIds',
+                '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
             ],
             'content' => new PostContent([
+                'followUps' => [
+                    new PostPart([
+                        'delaySeconds' => 1,
+                        'media' => [
+                            new MediaAttachment([
+                                'altText' => 'altText',
+                                'mediaId' => 'mediaId',
+                            ]),
+                        ],
+                        'overrides' => [
+                            new TextOverride([
+                                'channelId' => 'channelId',
+                                'text' => 'text',
+                            ]),
+                        ],
+                        'text' => 'text',
+                    ]),
+                ],
                 'media' => [
                     new MediaAttachment([
                         'altText' => 'altText',
@@ -803,7 +947,7 @@ $client->posts->update(
                         'text' => 'text',
                     ]),
                 ],
-                'text' => 'text',
+                'text' => 'Draft: our opening hours over the holidays.',
             ]),
         ]),
     ]),
@@ -822,7 +966,7 @@ $client->posts->update(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -887,7 +1031,7 @@ $client->posts->outcome(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -895,7 +1039,7 @@ $client->posts->outcome(
 <dl>
 <dd>
 
-**$wait:** `?string` 
+**$wait:** `?string` — How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
     
 </dd>
 </dl>
@@ -951,7 +1095,7 @@ $client->posts->attempts(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -994,7 +1138,7 @@ $client->posts->setTags(
     'postId',
     new PostTags([
         'tagIds' => [
-            'tagIds',
+            '019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03',
         ],
     ]),
 );
@@ -1012,7 +1156,7 @@ $client->posts->setTags(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1020,7 +1164,7 @@ $client->posts->setTags(
 <dl>
 <dd>
 
-**$tagIds:** `array` 
+**$tagIds:** `array` — The ids of the workspace's tags to file it under, 10 at most, each once. An empty list takes them all off.
     
 </dd>
 </dl>
@@ -1076,7 +1220,7 @@ $client->posts->duplicate(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1118,11 +1262,12 @@ Schedules a draft on some of the workspace's channels at an instant, kept with t
 $client->posts->schedule(
     'postId',
     new SchedulePost([
-        'at' => 'at',
+        'at' => new DateTime('2026-11-20T09:00:00Z'),
         'channelIds' => [
-            'channelIds',
+            '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+            '019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45',
         ],
-        'timeZone' => 'timeZone',
+        'timeZone' => 'Europe/London',
     ]),
 );
 ```
@@ -1139,7 +1284,7 @@ $client->posts->schedule(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1147,7 +1292,7 @@ $client->posts->schedule(
 <dl>
 <dd>
 
-**$at:** `string` 
+**$at:** `DateTime` — When the post goes out, in UTC (ISO 8601). A time less than a minute ago publishes now.
     
 </dd>
 </dl>
@@ -1155,7 +1300,7 @@ $client->posts->schedule(
 <dl>
 <dd>
 
-**$channelIds:** `array` 
+**$channelIds:** `array` — The ids of the channels it goes to, one at least, as `channels.list` answers them.
     
 </dd>
 </dl>
@@ -1163,7 +1308,7 @@ $client->posts->schedule(
 <dl>
 <dd>
 
-**$timeZone:** `string` 
+**$timeZone:** `string` — The IANA time zone the time was chosen in, such as `Europe/Paris`, which calendars show the post in. An offset such as `+01:00` is refused.
     
 </dd>
 </dl>
@@ -1206,8 +1351,8 @@ $client->posts->reschedule(
     'postId',
     new ReschedulePostsRequest([
         'body' => new PostSchedule([
-            'at' => 'at',
-            'timeZone' => 'timeZone',
+            'at' => new DateTime('2026-11-20T09:00:00Z'),
+            'timeZone' => 'Europe/London',
         ]),
     ]),
 );
@@ -1225,7 +1370,7 @@ $client->posts->reschedule(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1274,7 +1419,9 @@ Puts a post on the next free slot of a queue (`queueId`, or the workspace's defa
 ```php
 $client->posts->enqueue(
     'postId',
-    new QueuePost([]),
+    new QueuePost([
+        'queueId' => '019a5a12-3b4c-7d5e-8f60-7a8b9c0d1e2f',
+    ]),
 );
 ```
 </dd>
@@ -1290,7 +1437,7 @@ $client->posts->enqueue(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1298,7 +1445,7 @@ $client->posts->enqueue(
 <dl>
 <dd>
 
-**$channelIds:** `?array` 
+**$channelIds:** `?array` — The ids of the channels a draft goes to, one at least. Left out, the draft's own channels or, when it has none, the queue's and its channel set's. A scheduled post keeps its channels.
     
 </dd>
 </dl>
@@ -1306,7 +1453,7 @@ $client->posts->enqueue(
 <dl>
 <dd>
 
-**$queueId:** `?string` 
+**$queueId:** `?string` — The id of the queue, as `automations.queues.list` answers it. Left out, the workspace's default queue.
     
 </dd>
 </dl>
@@ -1362,7 +1509,7 @@ $client->posts->unschedule(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1419,7 +1566,7 @@ $client->posts->repost(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1427,7 +1574,7 @@ $client->posts->repost(
 <dl>
 <dd>
 
-**$targetId:** `string` 
+**$targetId:** `string` — The id of the post's target on one channel, from the post's `targets`.
     
 </dd>
 </dl>
@@ -1484,7 +1631,7 @@ $client->posts->removeTarget(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1492,7 +1639,7 @@ $client->posts->removeTarget(
 <dl>
 <dd>
 
-**$targetId:** `string` 
+**$targetId:** `string` — The id of the post's target on one channel, from the post's `targets`.
     
 </dd>
 </dl>
@@ -1554,7 +1701,7 @@ $client->posts->confirm(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1562,7 +1709,7 @@ $client->posts->confirm(
 <dl>
 <dd>
 
-**$targetId:** `string` 
+**$targetId:** `string` — The id of the post's target on one channel, from the post's `targets`.
     
 </dd>
 </dl>
@@ -1627,7 +1774,7 @@ $client->posts->leaveOutRest(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1635,7 +1782,7 @@ $client->posts->leaveOutRest(
 <dl>
 <dd>
 
-**$targetId:** `string` 
+**$targetId:** `string` — The id of the post's target on one channel, from the post's `targets`.
     
 </dd>
 </dl>
@@ -1693,7 +1840,7 @@ $client->posts->unpublishTarget(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1701,7 +1848,7 @@ $client->posts->unpublishTarget(
 <dl>
 <dd>
 
-**$targetId:** `string` 
+**$targetId:** `string` — The id of the post's target on one channel, from the post's `targets`.
     
 </dd>
 </dl>
@@ -1709,7 +1856,7 @@ $client->posts->unpublishTarget(
 <dl>
 <dd>
 
-**$wait:** `?string` 
+**$wait:** `?string` — How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
     
 </dd>
 </dl>
@@ -1752,7 +1899,8 @@ $client->posts->editTarget(
     'postId',
     'targetId',
     new LivePostEdit([
-        'text' => 'text',
+        'part' => 0,
+        'text' => 'Our winter blend is back on Friday. Free tasting from 8am! #coffee',
     ]),
 );
 ```
@@ -1769,7 +1917,7 @@ $client->posts->editTarget(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1777,7 +1925,7 @@ $client->posts->editTarget(
 <dl>
 <dd>
 
-**$targetId:** `string` 
+**$targetId:** `string` — The id of the post's target on one channel, from the post's `targets`.
     
 </dd>
 </dl>
@@ -1785,7 +1933,7 @@ $client->posts->editTarget(
 <dl>
 <dd>
 
-**$wait:** `?string` 
+**$wait:** `?string` — How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
     
 </dd>
 </dl>
@@ -1793,7 +1941,7 @@ $client->posts->editTarget(
 <dl>
 <dd>
 
-**$part:** `?int` 
+**$part:** `?int` — The place of the part to edit, from 0 (the post itself). Left out, 0.
     
 </dd>
 </dl>
@@ -1801,7 +1949,7 @@ $client->posts->editTarget(
 <dl>
 <dd>
 
-**$text:** `string` 
+**$text:** `string` — The part's new text on that channel, never empty, 65536 characters at most. It is checked as the channel's text is when a post is scheduled.
     
 </dd>
 </dl>
@@ -1857,7 +2005,7 @@ $client->posts->unpublish(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1913,7 +2061,7 @@ $client->posts->changes(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1969,7 +2117,7 @@ $client->posts->cancel(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -2050,7 +2198,7 @@ Chooses the workspace's approval policy. It applies to posts scheduled from then
 ```php
 $client->approvals->updateSettings(
     new ReviewSettings([
-        'approvalPolicy' => ApprovalPolicy::Never->value,
+        'approvalPolicy' => ApprovalPolicy::ContributorsAndApplications->value,
     ]),
 );
 ```
@@ -2162,7 +2310,7 @@ $client->approvals->get(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The id of the post.
     
 </dd>
 </dl>
@@ -2204,7 +2352,14 @@ Comments on a post, starts a thread about one of its channels or some words of i
 $client->approvals->comment(
     'postId',
     new NewComment([
-        'text' => 'text',
+        'anchor' => new NewCommentAnchor([
+            'channelId' => '019a4c20-3d1e-7a42-8b6f-2c9d4e7a1b05',
+            'selection' => new NewCommentAnchorSelection([
+                'quote' => 'winter blend',
+                'start' => 8,
+            ]),
+        ]),
+        'text' => 'Can we say which days it is on sale?',
     ]),
 );
 ```
@@ -2221,7 +2376,7 @@ $client->approvals->comment(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The id of the post.
     
 </dd>
 </dl>
@@ -2229,7 +2384,7 @@ $client->approvals->comment(
 <dl>
 <dd>
 
-**$anchor:** `?NewCommentAnchor` 
+**$anchor:** `?NewCommentAnchor` — What the new thread is about: the post on one channel, or some words of its text there. Leave it out for a comment on the whole post, and for an answer.
     
 </dd>
 </dl>
@@ -2237,7 +2392,7 @@ $client->approvals->comment(
 <dl>
 <dd>
 
-**$parentId:** `?string` 
+**$parentId:** `?string` — The id of the comment that started the thread this one answers. Leave it out to start a thread.
     
 </dd>
 </dl>
@@ -2245,7 +2400,7 @@ $client->approvals->comment(
 <dl>
 <dd>
 
-**$text:** `string` 
+**$text:** `string` — The comment, in plain text: 1 to 2000 characters, without NUL characters.
     
 </dd>
 </dl>
@@ -2305,7 +2460,7 @@ $client->approvals->resolve(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The id of the post.
     
 </dd>
 </dl>
@@ -2313,7 +2468,7 @@ $client->approvals->resolve(
 <dl>
 <dd>
 
-**$commentId:** `string` 
+**$commentId:** `string` — The id of the comment that started the thread.
     
 </dd>
 </dl>
@@ -2321,7 +2476,7 @@ $client->approvals->resolve(
 <dl>
 <dd>
 
-**$resolved:** `bool` 
+**$resolved:** `bool` — `true` resolves the thread, `false` reopens it.
     
 </dd>
 </dl>
@@ -2363,8 +2518,8 @@ Approves a post that waits for an approval, as the reviewer was shown it: send t
 $client->approvals->approve(
     'postId',
     new ApprovalDecision([
-        'approvalId' => 'approvalId',
-        'subjectHash' => 'subjectHash',
+        'approvalId' => '019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a',
+        'subjectHash' => '9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e',
     ]),
 );
 ```
@@ -2381,7 +2536,7 @@ $client->approvals->approve(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The id of the post.
     
 </dd>
 </dl>
@@ -2389,7 +2544,7 @@ $client->approvals->approve(
 <dl>
 <dd>
 
-**$approvalId:** `string` 
+**$approvalId:** `string` — The `id` of the pending approval, as the review you read gave it.
     
 </dd>
 </dl>
@@ -2397,7 +2552,7 @@ $client->approvals->approve(
 <dl>
 <dd>
 
-**$subjectHash:** `string` 
+**$subjectHash:** `string` — The `subjectHash` of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.
     
 </dd>
 </dl>
@@ -2439,9 +2594,9 @@ Sends a post that waits for an approval back to draft, with a comment that says 
 $client->approvals->requestChanges(
     'postId',
     new ChangesRequest([
-        'approvalId' => 'approvalId',
-        'subjectHash' => 'subjectHash',
-        'comment' => 'comment',
+        'approvalId' => '019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a',
+        'subjectHash' => '9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e',
+        'comment' => 'Please add the opening hours to the last line.',
     ]),
 );
 ```
@@ -2458,7 +2613,7 @@ $client->approvals->requestChanges(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The id of the post.
     
 </dd>
 </dl>
@@ -2466,7 +2621,7 @@ $client->approvals->requestChanges(
 <dl>
 <dd>
 
-**$approvalId:** `string` 
+**$approvalId:** `string` — The `id` of the pending approval, as the review you read gave it.
     
 </dd>
 </dl>
@@ -2474,7 +2629,7 @@ $client->approvals->requestChanges(
 <dl>
 <dd>
 
-**$subjectHash:** `string` 
+**$subjectHash:** `string` — The `subjectHash` of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.
     
 </dd>
 </dl>
@@ -2482,7 +2637,7 @@ $client->approvals->requestChanges(
 <dl>
 <dd>
 
-**$comment:** `string` 
+**$comment:** `string` — What to change, kept as a comment on the post: plain text, 1 to 2000 characters, without NUL characters.
     
 </dd>
 </dl>
@@ -2538,7 +2693,7 @@ $client->approvals->listLinks(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The id of the post.
     
 </dd>
 </dl>
@@ -2580,7 +2735,8 @@ Makes a link that shows a draft, a post that waits for an approval or a schedule
 $client->approvals->createLink(
     'postId',
     new NewReviewLink([
-        'access' => ReviewLinkAccess::View->value,
+        'access' => ReviewLinkAccess::Comment->value,
+        'expiresInHours' => 336,
     ]),
 );
 ```
@@ -2597,7 +2753,7 @@ $client->approvals->createLink(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The id of the post.
     
 </dd>
 </dl>
@@ -2605,7 +2761,7 @@ $client->approvals->createLink(
 <dl>
 <dd>
 
-**$access:** `string` 
+**$access:** `string` — What whoever opens the link may do. An API key or an OAuth client may not make a link that approves.
     
 </dd>
 </dl>
@@ -2613,7 +2769,7 @@ $client->approvals->createLink(
 <dl>
 <dd>
 
-**$expiresInHours:** `?int` 
+**$expiresInHours:** `?int` — How many hours the link works, from 1 to 2160 (90 days). 336 (14 days) when left out.
     
 </dd>
 </dl>
@@ -2669,7 +2825,7 @@ $client->approvals->revokeLink(
 <dl>
 <dd>
 
-**$linkId:** `string` 
+**$linkId:** `string` — The id of the review link.
     
 </dd>
 </dl>
@@ -2765,7 +2921,7 @@ $client->channels->find(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — The page to read, as the page before named it in `nextCursor`, with the same filters. Left out, the first page.
     
 </dd>
 </dl>
@@ -2773,7 +2929,7 @@ $client->channels->find(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many channels to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -2781,7 +2937,7 @@ $client->channels->find(
 <dl>
 <dd>
 
-**$platform:** `?string` 
+**$platform:** `?string` — Only the channels of this platform.
     
 </dd>
 </dl>
@@ -2789,7 +2945,7 @@ $client->channels->find(
 <dl>
 <dd>
 
-**$q:** `?string` 
+**$q:** `?string` — Only the channels whose handle, name on the platform or name in the workspace holds this text, whatever its case. 1 to 100 characters.
     
 </dd>
 </dl>
@@ -2797,7 +2953,7 @@ $client->channels->find(
 <dl>
 <dd>
 
-**$status:** `?string` 
+**$status:** `?string` — Only the channels in this status.
     
 </dd>
 </dl>
@@ -2877,10 +3033,10 @@ Connects a website, to publish articles to it: a WordPress site, by its address,
 ```php
 $client->channels->connectSite(
     new ConnectSite([
-        'address' => 'address',
-        'applicationPassword' => 'applicationPassword',
+        'address' => 'https://blog.example.com',
+        'applicationPassword' => 'synthetic-app-password',
         'platform' => SitePlatform::Wordpress->value,
-        'userName' => 'userName',
+        'userName' => 'editor',
     ]),
 );
 ```
@@ -2897,7 +3053,7 @@ $client->channels->connectSite(
 <dl>
 <dd>
 
-**$address:** `string` 
+**$address:** `string` — The site's address as a visitor types it: its home page, on HTTPS. 2048 characters at most.
     
 </dd>
 </dl>
@@ -2905,7 +3061,7 @@ $client->channels->connectSite(
 <dl>
 <dd>
 
-**$applicationPassword:** `string` 
+**$applicationPassword:** `string` — An application password made for Peal on the user's profile page, 200 characters at most. Peal keeps it encrypted and never shows it again.
     
 </dd>
 </dl>
@@ -2913,7 +3069,7 @@ $client->channels->connectSite(
 <dl>
 <dd>
 
-**$platform:** `string` 
+**$platform:** `string` — The kind of website: `wordpress`.
     
 </dd>
 </dl>
@@ -2921,7 +3077,7 @@ $client->channels->connectSite(
 <dl>
 <dd>
 
-**$userName:** `string` 
+**$userName:** `string` — The login name of the user Peal publishes as, 200 characters at most.
     
 </dd>
 </dl>
@@ -2962,8 +3118,9 @@ Connects an account on a publishing platform, to publish articles to it, with a 
 ```php
 $client->channels->connectSiteWithKey(
     new ConnectSiteWithKey([
-        'apiKey' => 'apiKey',
-        'platform' => KeySitePlatform::Devto->value,
+        'apiKey' => 'synthetic-hashnode-token',
+        'platform' => KeySitePlatform::Hashnode->value,
+        'publication' => 'blog.example.com',
     ]),
 );
 ```
@@ -2980,7 +3137,7 @@ $client->channels->connectSiteWithKey(
 <dl>
 <dd>
 
-**$apiKey:** `string` 
+**$apiKey:** `string` — The key the member made for Peal: a DEV API key, or a Hashnode personal access token. 200 characters at most. Peal keeps it encrypted and never shows it again.
     
 </dd>
 </dl>
@@ -2988,7 +3145,7 @@ $client->channels->connectSiteWithKey(
 <dl>
 <dd>
 
-**$platform:** `string` 
+**$platform:** `string` — The publishing platform: `devto` or `hashnode`.
     
 </dd>
 </dl>
@@ -2996,7 +3153,7 @@ $client->channels->connectSiteWithKey(
 <dl>
 <dd>
 
-**$publication:** `?string` 
+**$publication:** `?string` — Hashnode: the address of the publication to publish to, such as blog.example.com. Left out, the only publication the token's member has.
     
 </dd>
 </dl>
@@ -3111,7 +3268,7 @@ $client->channels->startSiteSignIn(
 <dl>
 <dd>
 
-**$platform:** `string` 
+**$platform:** `string` — The website's platform: `wordpressCom`.
     
 </dd>
 </dl>
@@ -3119,7 +3276,7 @@ $client->channels->startSiteSignIn(
 <dl>
 <dd>
 
-**$channelId:** `?string` 
+**$channelId:** `?string` — The id of the channel to reconnect, as `channels.list` answers it. The sign-in must reach that channel's site again. Left out, the sign-in connects a new site.
     
 </dd>
 </dl>
@@ -3161,7 +3318,8 @@ Completes a website sign-in with what the platform sent back: the site becomes a
 $client->channels->completeSiteSignIn(
     OAuthSitePlatform::WordpressCom->value,
     new SiteSignInCallback([
-        'state' => 'state',
+        'code' => 'code_synthetic_2d8f',
+        'state' => 'st_synthetic_6a1c',
     ]),
 );
 ```
@@ -3178,7 +3336,7 @@ $client->channels->completeSiteSignIn(
 <dl>
 <dd>
 
-**$platform:** `string` 
+**$platform:** `string` — The website's platform: `wordpressCom`.
     
 </dd>
 </dl>
@@ -3186,7 +3344,7 @@ $client->channels->completeSiteSignIn(
 <dl>
 <dd>
 
-**$code:** `?string` 
+**$code:** `?string` — The `code` query parameter the platform added, when the sign-in went through. 2048 characters at most.
     
 </dd>
 </dl>
@@ -3194,7 +3352,7 @@ $client->channels->completeSiteSignIn(
 <dl>
 <dd>
 
-**$error:** `?string` 
+**$error:** `?string` — The `error` query parameter the platform added, when the sign-in did not go through. 256 characters at most.
     
 </dd>
 </dl>
@@ -3202,7 +3360,7 @@ $client->channels->completeSiteSignIn(
 <dl>
 <dd>
 
-**$state:** `string` 
+**$state:** `string` — The `state` query parameter, which names the sign-in. 1 to 256 characters.
     
 </dd>
 </dl>
@@ -3243,7 +3401,9 @@ Starts connecting an account of the platform: answers with the platform's sign-i
 ```php
 $client->channels->connect(
     Platform::X->value,
-    new ConnectChannel([]),
+    new ConnectChannel([
+        'instance' => 'mastodon.example',
+    ]),
 );
 ```
 </dd>
@@ -3259,7 +3419,7 @@ $client->channels->connect(
 <dl>
 <dd>
 
-**$platform:** `string` 
+**$platform:** `string` — The platform of the account, one of `platforms` in `channels.platforms`.
     
 </dd>
 </dl>
@@ -3267,7 +3427,7 @@ $client->channels->connect(
 <dl>
 <dd>
 
-**$connection:** `?string` 
+**$connection:** `?string` — The way in, on the platforms that have several. On Instagram: Instagram Login, Facebook Login or Meta's Unified login. On LinkedIn: the member's profile or the pages they administer. Left out, the server's first way for the platform (`instagramConnections`, `linkedinConnections` in `channels.platforms`). Ignored on other platforms.
     
 </dd>
 </dl>
@@ -3275,7 +3435,7 @@ $client->channels->connect(
 <dl>
 <dd>
 
-**$handle:** `?string` 
+**$handle:** `?string` — Bluesky: the account's handle, such as "harbour.bsky.social", its DID, or its server's address, so the sign-in page knows it. 256 characters at most.
     
 </dd>
 </dl>
@@ -3283,7 +3443,7 @@ $client->channels->connect(
 <dl>
 <dd>
 
-**$instance:** `?string` 
+**$instance:** `?string` — Mastodon: the instance the account lives on, as "mastodon.example" or "https://mastodon.example". 256 characters at most.
     
 </dd>
 </dl>
@@ -3325,7 +3485,8 @@ Completes a connection with what the platform sent back: the account becomes a c
 $client->channels->completeConnect(
     Platform::X->value,
     new ConnectCallback([
-        'state' => 'state',
+        'code' => 'code_synthetic_7c1e',
+        'state' => 'st_synthetic_4f2a',
     ]),
 );
 ```
@@ -3342,7 +3503,7 @@ $client->channels->completeConnect(
 <dl>
 <dd>
 
-**$platform:** `string` 
+**$platform:** `string` — The platform of the account, one of `platforms` in `channels.platforms`.
     
 </dd>
 </dl>
@@ -3350,7 +3511,7 @@ $client->channels->completeConnect(
 <dl>
 <dd>
 
-**$code:** `?string` 
+**$code:** `?string` — The `code` query parameter the platform added, when the sign-in went through. 2048 characters at most.
     
 </dd>
 </dl>
@@ -3358,7 +3519,7 @@ $client->channels->completeConnect(
 <dl>
 <dd>
 
-**$error:** `?string` 
+**$error:** `?string` — The `error` query parameter the platform added, when the sign-in did not go through. 256 characters at most.
     
 </dd>
 </dl>
@@ -3366,7 +3527,7 @@ $client->channels->completeConnect(
 <dl>
 <dd>
 
-**$iss:** `?string` 
+**$iss:** `?string` — The `iss` query parameter, the issuer Bluesky adds. 2048 characters at most.
     
 </dd>
 </dl>
@@ -3374,7 +3535,7 @@ $client->channels->completeConnect(
 <dl>
 <dd>
 
-**$state:** `string` 
+**$state:** `string` — The `state` query parameter, which names the connection. 1 to 256 characters.
     
 </dd>
 </dl>
@@ -3417,9 +3578,9 @@ $client->channels->chooseAccounts(
     Platform::X->value,
     new ChooseAccounts([
         'accountIds' => [
-            'accountIds',
+            '100200300400500',
         ],
-        'selection' => 'selection',
+        'selection' => 'sel_synthetic_9b3d',
     ]),
 );
 ```
@@ -3436,7 +3597,7 @@ $client->channels->chooseAccounts(
 <dl>
 <dd>
 
-**$platform:** `string` 
+**$platform:** `string` — The platform of the account, one of `platforms` in `channels.platforms`.
     
 </dd>
 </dl>
@@ -3444,7 +3605,7 @@ $client->channels->chooseAccounts(
 <dl>
 <dd>
 
-**$accountIds:** `array` 
+**$accountIds:** `array` — The `accountId` of each account to connect, from 1 to 100 of those the sign-in listed.
     
 </dd>
 </dl>
@@ -3452,7 +3613,7 @@ $client->channels->chooseAccounts(
 <dl>
 <dd>
 
-**$selection:** `string` 
+**$selection:** `string` — The `selection` the completed sign-in answered.
     
 </dd>
 </dl>
@@ -3509,7 +3670,7 @@ $client->channels->reconnect(
 <dl>
 <dd>
 
-**$channelId:** `string` 
+**$channelId:** `string` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -3517,7 +3678,7 @@ $client->channels->reconnect(
 <dl>
 <dd>
 
-**$messages:** `?string` 
+**$messages:** `?string` — `true` also asks the account for its direct messages, where the platform asks for them apart. `false` when left out.
     
 </dd>
 </dl>
@@ -3525,7 +3686,7 @@ $client->channels->reconnect(
 <dl>
 <dd>
 
-**$reposts:** `?string` 
+**$reposts:** `?string` — `true` also asks to repost the account's own posts, where the platform asks for that apart (Bluesky). `false` when left out.
     
 </dd>
 </dl>
@@ -3581,7 +3742,7 @@ $client->channels->disconnect(
 <dl>
 <dd>
 
-**$channelId:** `string` 
+**$channelId:** `string` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -3640,7 +3801,7 @@ $client->channels->update(
 <dl>
 <dd>
 
-**$channelId:** `string` 
+**$channelId:** `string` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -3648,7 +3809,7 @@ $client->channels->update(
 <dl>
 <dd>
 
-**$label:** `?string` 
+**$label:** `?string` — The name the workspace calls the channel by: 60 characters at most, on one line, with no spaces at either end. Null takes the name away.
     
 </dd>
 </dl>
@@ -3704,7 +3865,7 @@ $client->channels->disable(
 <dl>
 <dd>
 
-**$channelId:** `string` 
+**$channelId:** `string` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -3760,7 +3921,7 @@ $client->channels->enable(
 <dl>
 <dd>
 
-**$channelId:** `string` 
+**$channelId:** `string` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -3817,7 +3978,7 @@ $client->media->list(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — The `nextCursor` of the previous page, for the next one. Left out, the first page.
     
 </dd>
 </dl>
@@ -3825,7 +3986,7 @@ $client->media->list(
 <dl>
 <dd>
 
-**$kind:** `?string` 
+**$kind:** `?string` — Only media of this kind. Left out, every kind.
     
 </dd>
 </dl>
@@ -3833,7 +3994,7 @@ $client->media->list(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many media to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -3841,7 +4002,7 @@ $client->media->list(
 <dl>
 <dd>
 
-**$q:** `?string` 
+**$q:** `?string` — Only media whose file name or description holds this text, whatever its case: 1 to 100 characters. A file added before Peal kept names is found by its description only.
     
 </dd>
 </dl>
@@ -3882,8 +4043,9 @@ Records pending media and signs the upload of its file: one PUT for an image or 
 ```php
 $client->media->create(
     new NewUpload([
-        'byteSize' => 1000000,
-        'contentType' => 'contentType',
+        'byteSize' => 24117248,
+        'contentType' => 'video/mp4',
+        'fileName' => 'opening-day.mp4',
     ]),
 );
 ```
@@ -3900,7 +4062,7 @@ $client->media->create(
 <dl>
 <dd>
 
-**$altText:** `?string` 
+**$altText:** `?string` — What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.
     
 </dd>
 </dl>
@@ -3908,7 +4070,7 @@ $client->media->create(
 <dl>
 <dd>
 
-**$byteSize:** `int` 
+**$byteSize:** `int` — The file's exact size, in bytes: the signed requests take this size only. Images up to 16 MiB, videos up to 1 GiB, documents and audio up to 100 MiB (MediaTooLarge).
     
 </dd>
 </dl>
@@ -3916,7 +4078,7 @@ $client->media->create(
 <dl>
 <dd>
 
-**$contentType:** `string` 
+**$contentType:** `string` — The file's content type, one of `MediaContentType`'s (UnsupportedMediaType otherwise). The signed requests take this type only.
     
 </dd>
 </dl>
@@ -3924,7 +4086,7 @@ $client->media->create(
 <dl>
 <dd>
 
-**$fileName:** `?string` 
+**$fileName:** `?string` — What the file is called on the device it comes from, so members find it in the library. Peal keeps its last segment, without any folder, on one line without control characters, and cuts it at 255 characters.
     
 </dd>
 </dl>
@@ -3965,7 +4127,8 @@ Fetches a file from a public address, stores it as media of the workspace and pr
 ```php
 $client->media->importFromUrl(
     new MediaImport([
-        'url' => 'url',
+        'altText' => 'The shop front of Harbour Coffee at dawn.',
+        'url' => 'https://files.example.com/photos/shop-front.jpg',
     ]),
 );
 ```
@@ -3982,7 +4145,7 @@ $client->media->importFromUrl(
 <dl>
 <dd>
 
-**$altText:** `?string` 
+**$altText:** `?string` — What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.
     
 </dd>
 </dl>
@@ -3990,7 +4153,7 @@ $client->media->importFromUrl(
 <dl>
 <dd>
 
-**$url:** `string` 
+**$url:** `string` — The file's address: an HTTPS URL anyone can fetch, without credentials, 2048 characters at most.
     
 </dd>
 </dl>
@@ -4046,7 +4209,7 @@ $client->media->get(
 <dl>
 <dd>
 
-**$mediaId:** `string` 
+**$mediaId:** `string` — The media's id, as `media.list` answers it.
     
 </dd>
 </dl>
@@ -4102,7 +4265,7 @@ $client->media->delete(
 <dl>
 <dd>
 
-**$mediaId:** `string` 
+**$mediaId:** `string` — The media's id, as `media.list` answers it.
     
 </dd>
 </dl>
@@ -4144,7 +4307,7 @@ Sets the media's description, which platforms show to people who cannot see it. 
 $client->media->describe(
     'mediaId',
     new MediaDescription([
-        'altText' => null,
+        'altText' => 'A barista pouring milk into a flat white on a wooden counter.',
     ]),
 );
 ```
@@ -4161,7 +4324,7 @@ $client->media->describe(
 <dl>
 <dd>
 
-**$mediaId:** `string` 
+**$mediaId:** `string` — The media's id, as `media.list` answers it.
     
 </dd>
 </dl>
@@ -4169,7 +4332,7 @@ $client->media->describe(
 <dl>
 <dd>
 
-**$altText:** `?string` 
+**$altText:** `?string` — What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). Null, or only spaces, removes it.
     
 </dd>
 </dl>
@@ -4225,7 +4388,7 @@ $client->media->complete(
 <dl>
 <dd>
 
-**$mediaId:** `string` 
+**$mediaId:** `string` — The media's id, as `media.list` answers it.
     
 </dd>
 </dl>
@@ -4249,7 +4412,7 @@ $client->media->complete(
 <dl>
 <dd>
 
-Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
 </dd>
 </dl>
 </dd>
@@ -4281,7 +4444,7 @@ $client->media->usage(
 <dl>
 <dd>
 
-**$mediaId:** `string` 
+**$mediaId:** `string` — The media's id, as `media.list` answers it.
     
 </dd>
 </dl>
@@ -4323,9 +4486,9 @@ Sums up the posts published from `from` to `to`, both included and at most 366 d
 ```php
 $client->analytics->summary(
     new SummaryAnalyticsRequest([
-        'from' => 'from',
+        'from' => new DateTime('2026-11-29'),
         'timeZone' => 'timeZone',
-        'to' => 'to',
+        'to' => new DateTime('2026-11-29'),
     ]),
 );
 ```
@@ -4342,7 +4505,7 @@ $client->analytics->summary(
 <dl>
 <dd>
 
-**$from:** `string` 
+**$from:** `DateTime` — The range's first day, YYYY-MM-DD: at most 366 days before `to`, both included.
     
 </dd>
 </dl>
@@ -4350,7 +4513,7 @@ $client->analytics->summary(
 <dl>
 <dd>
 
-**$timeZone:** `string` 
+**$timeZone:** `string` — The IANA time zone the days run in, such as Europe/Paris.
     
 </dd>
 </dl>
@@ -4358,7 +4521,7 @@ $client->analytics->summary(
 <dl>
 <dd>
 
-**$to:** `string` 
+**$to:** `DateTime` — The range's last day, YYYY-MM-DD, included.
     
 </dd>
 </dl>
@@ -4399,7 +4562,9 @@ Answers a workspace's analytics over a range in one call: the totals of the post
 ```php
 $client->analytics->dashboard(
     new DashboardAnalyticsRequest([
+        'from' => new DateTime('2026-11-29'),
         'timeZone' => 'timeZone',
+        'to' => new DateTime('2026-11-29'),
     ]),
 );
 ```
@@ -4416,7 +4581,7 @@ $client->analytics->dashboard(
 <dl>
 <dd>
 
-**$days:** `?string` 
+**$days:** `?string` — The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
     
 </dd>
 </dl>
@@ -4424,7 +4589,7 @@ $client->analytics->dashboard(
 <dl>
 <dd>
 
-**$from:** `?string` 
+**$from:** `?DateTime` — The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
     
 </dd>
 </dl>
@@ -4432,7 +4597,7 @@ $client->analytics->dashboard(
 <dl>
 <dd>
 
-**$timeZone:** `string` 
+**$timeZone:** `string` — The IANA time zone the days run in, such as Europe/Paris.
     
 </dd>
 </dl>
@@ -4440,7 +4605,7 @@ $client->analytics->dashboard(
 <dl>
 <dd>
 
-**$to:** `?string` 
+**$to:** `?DateTime` — The range's last day, YYYY-MM-DD, included.
     
 </dd>
 </dl>
@@ -4448,7 +4613,7 @@ $client->analytics->dashboard(
 <dl>
 <dd>
 
-**$topPosts:** `?string` 
+**$topPosts:** `?string` — How many posts to rank, from 0 to 25. 5 when left out.
     
 </dd>
 </dl>
@@ -4490,7 +4655,9 @@ Answers one channel's numbers day by day: its followers, the accounts it follows
 $client->analytics->channel(
     'channelId',
     new ChannelAnalyticsRequest([
+        'from' => new DateTime('2026-11-29'),
         'timeZone' => 'timeZone',
+        'to' => new DateTime('2026-11-29'),
     ]),
 );
 ```
@@ -4507,7 +4674,7 @@ $client->analytics->channel(
 <dl>
 <dd>
 
-**$channelId:** `string` 
+**$channelId:** `string` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -4515,7 +4682,7 @@ $client->analytics->channel(
 <dl>
 <dd>
 
-**$days:** `?string` 
+**$days:** `?string` — The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
     
 </dd>
 </dl>
@@ -4523,7 +4690,7 @@ $client->analytics->channel(
 <dl>
 <dd>
 
-**$from:** `?string` 
+**$from:** `?DateTime` — The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
     
 </dd>
 </dl>
@@ -4531,7 +4698,7 @@ $client->analytics->channel(
 <dl>
 <dd>
 
-**$timeZone:** `string` 
+**$timeZone:** `string` — The IANA time zone the days run in, such as Europe/Paris.
     
 </dd>
 </dl>
@@ -4539,7 +4706,7 @@ $client->analytics->channel(
 <dl>
 <dd>
 
-**$to:** `?string` 
+**$to:** `?DateTime` — The range's last day, YYYY-MM-DD, included.
     
 </dd>
 </dl>
@@ -4598,7 +4765,7 @@ $client->analytics->export(
 <dl>
 <dd>
 
-**$days:** `?string` 
+**$days:** `?string` — The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
     
 </dd>
 </dl>
@@ -4606,7 +4773,7 @@ $client->analytics->export(
 <dl>
 <dd>
 
-**$from:** `?string` 
+**$from:** `?DateTime` — The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
     
 </dd>
 </dl>
@@ -4614,7 +4781,7 @@ $client->analytics->export(
 <dl>
 <dd>
 
-**$timeZone:** `string` 
+**$timeZone:** `string` — The IANA time zone the days run in, such as Europe/Paris.
     
 </dd>
 </dl>
@@ -4622,7 +4789,7 @@ $client->analytics->export(
 <dl>
 <dd>
 
-**$to:** `?string` 
+**$to:** `?DateTime` — The range's last day, YYYY-MM-DD, included.
     
 </dd>
 </dl>
@@ -4630,7 +4797,7 @@ $client->analytics->export(
 <dl>
 <dd>
 
-**$format:** `?string` 
+**$format:** `?string` — How the file is written: `csv` (the default), RFC 4180 with a header line first, or `json`, one JSON object a line.
     
 </dd>
 </dl>
@@ -4638,7 +4805,7 @@ $client->analytics->export(
 <dl>
 <dd>
 
-**$kind:** `string` 
+**$kind:** `string` — What the file lists: `posts`, each post published in the range on each channel with its latest counts; `accounts`, each channel's account day by day.
     
 </dd>
 </dl>
@@ -4697,7 +4864,7 @@ $client->analytics->bestTimes(
 <dl>
 <dd>
 
-**$channelId:** `string` 
+**$channelId:** `string` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -4705,7 +4872,7 @@ $client->analytics->bestTimes(
 <dl>
 <dd>
 
-**$days:** `?string` 
+**$days:** `?string` — How many days ending today to read: 30, 90 or 180. 90 when left out.
     
 </dd>
 </dl>
@@ -4713,7 +4880,7 @@ $client->analytics->bestTimes(
 <dl>
 <dd>
 
-**$timeZone:** `string` 
+**$timeZone:** `string` — The IANA time zone the days run in, such as Europe/Paris.
     
 </dd>
 </dl>
@@ -4769,7 +4936,7 @@ $client->analytics->post(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The post's id.
     
 </dd>
 </dl>
@@ -4904,7 +5071,7 @@ $client->ads->connect(
 <dl>
 <dd>
 
-**$network:** `string` 
+**$network:** `string` — The ad network to sign in to.
     
 </dd>
 </dl>
@@ -4946,7 +5113,8 @@ Completes a sign-in with what the network's page sent back, and answers the ad a
 $client->ads->completeConnect(
     AdNetwork::Meta->value,
     new AdSignInCallback([
-        'state' => 'state',
+        'code' => 'synthetic-authorization-code',
+        'state' => 'synthetic-state',
     ]),
 );
 ```
@@ -4963,7 +5131,7 @@ $client->ads->completeConnect(
 <dl>
 <dd>
 
-**$network:** `string` 
+**$network:** `string` — The ad network to sign in to.
     
 </dd>
 </dl>
@@ -4971,7 +5139,7 @@ $client->ads->completeConnect(
 <dl>
 <dd>
 
-**$code:** `?string` 
+**$code:** `?string` — The `code` the network's page sent back, when the person allowed Peal.
     
 </dd>
 </dl>
@@ -4979,7 +5147,7 @@ $client->ads->completeConnect(
 <dl>
 <dd>
 
-**$error:** `?string` 
+**$error:** `?string` — The `error` the network's page sent back, when the person refused or the sign-in failed.
     
 </dd>
 </dl>
@@ -4987,7 +5155,7 @@ $client->ads->completeConnect(
 <dl>
 <dd>
 
-**$state:** `string` 
+**$state:** `string` — The `state` the network's page sent back.
     
 </dd>
 </dl>
@@ -5043,7 +5211,7 @@ $client->ads->reachableAccounts(
 <dl>
 <dd>
 
-**$connectionId:** `string` 
+**$connectionId:** `string` — The sign-in's id, as `listConnections` answers it.
     
 </dd>
 </dl>
@@ -5086,7 +5254,7 @@ $client->ads->connectAccounts(
     'connectionId',
     new AdAccountsToConnect([
         'externalIds' => [
-            'externalIds',
+            'act_4815162342',
         ],
     ]),
 );
@@ -5104,7 +5272,7 @@ $client->ads->connectAccounts(
 <dl>
 <dd>
 
-**$connectionId:** `string` 
+**$connectionId:** `string` — The sign-in's id, as `listConnections` answers it.
     
 </dd>
 </dl>
@@ -5112,7 +5280,7 @@ $client->ads->connectAccounts(
 <dl>
 <dd>
 
-**$externalIds:** `array` 
+**$externalIds:** `array` — The ids at the network of the accounts to connect, as `reachableAccounts` answers them (`externalId`): 1 to 25.
     
 </dd>
 </dl>
@@ -5168,7 +5336,7 @@ $client->ads->disconnect(
 <dl>
 <dd>
 
-**$connectionId:** `string` 
+**$connectionId:** `string` — The sign-in's id, as `listConnections` answers it.
     
 </dd>
 </dl>
@@ -5263,7 +5431,7 @@ $client->ads->getAccount(
 <dl>
 <dd>
 
-**$accountId:** `string` 
+**$accountId:** `string` — The ad account's id in Peal, as `listAccounts` answers it.
     
 </dd>
 </dl>
@@ -5319,7 +5487,7 @@ $client->ads->removeAccount(
 <dl>
 <dd>
 
-**$accountId:** `string` 
+**$accountId:** `string` — The ad account's id in Peal, as `listAccounts` answers it.
     
 </dd>
 </dl>
@@ -5362,6 +5530,10 @@ $client->ads->setSpending(
     'accountId',
     new AdSpendingDecision([
         'enabled' => true,
+        'monthlyCeiling' => new AdMoney([
+            'amount' => 50000,
+            'currency' => 'EUR',
+        ]),
     ]),
 );
 ```
@@ -5378,7 +5550,7 @@ $client->ads->setSpending(
 <dl>
 <dd>
 
-**$accountId:** `string` 
+**$accountId:** `string` — The ad account's id in Peal, as `listAccounts` answers it.
     
 </dd>
 </dl>
@@ -5386,7 +5558,7 @@ $client->ads->setSpending(
 <dl>
 <dd>
 
-**$enabled:** `bool` 
+**$enabled:** `bool` — Whether the account may spend through Peal.
     
 </dd>
 </dl>
@@ -5394,7 +5566,7 @@ $client->ads->setSpending(
 <dl>
 <dd>
 
-**$monthlyCeiling:** `?AdMoney` 
+**$monthlyCeiling:** `?AdMoney` — The most the account's boosts may commit in one calendar month of its time zone: `amount` in minor units, and `currency`, which must be the account's. Required to turn spending on.
     
 </dd>
 </dl>
@@ -5435,7 +5607,10 @@ Lists an ad account's campaigns as last read from its network (every hour on Met
 ```php
 $client->ads->listCampaigns(
     'accountId',
-    new ListCampaignsAdsRequest([]),
+    new ListCampaignsAdsRequest([
+        'from' => new DateTime('2026-11-29'),
+        'to' => new DateTime('2026-11-29'),
+    ]),
 );
 ```
 </dd>
@@ -5451,7 +5626,7 @@ $client->ads->listCampaigns(
 <dl>
 <dd>
 
-**$accountId:** `string` 
+**$accountId:** `string` — The ad account's id in Peal, as `listAccounts` answers it.
     
 </dd>
 </dl>
@@ -5459,7 +5634,7 @@ $client->ads->listCampaigns(
 <dl>
 <dd>
 
-**$from:** `?string` 
+**$from:** `?DateTime` — The first day, YYYY-MM-DD on the account's calendar. With `to`, at most 366 days, both included; the last 30 days when left out.
     
 </dd>
 </dl>
@@ -5467,7 +5642,7 @@ $client->ads->listCampaigns(
 <dl>
 <dd>
 
-**$to:** `?string` 
+**$to:** `?DateTime` — The last day, YYYY-MM-DD on the account's calendar, included.
     
 </dd>
 </dl>
@@ -5508,7 +5683,10 @@ Lists an ad account's ads as last read, those of one campaign with `campaignId` 
 ```php
 $client->ads->listAds(
     'accountId',
-    new ListAdsAdsRequest([]),
+    new ListAdsAdsRequest([
+        'from' => new DateTime('2026-11-29'),
+        'to' => new DateTime('2026-11-29'),
+    ]),
 );
 ```
 </dd>
@@ -5524,7 +5702,7 @@ $client->ads->listAds(
 <dl>
 <dd>
 
-**$accountId:** `string` 
+**$accountId:** `string` — The ad account's id in Peal, as `listAccounts` answers it.
     
 </dd>
 </dl>
@@ -5532,7 +5710,7 @@ $client->ads->listAds(
 <dl>
 <dd>
 
-**$from:** `?string` 
+**$from:** `?DateTime` — The first day, YYYY-MM-DD on the account's calendar. With `to`, at most 366 days, both included; the last 30 days when left out.
     
 </dd>
 </dl>
@@ -5540,7 +5718,7 @@ $client->ads->listAds(
 <dl>
 <dd>
 
-**$to:** `?string` 
+**$to:** `?DateTime` — The last day, YYYY-MM-DD on the account's calendar, included.
     
 </dd>
 </dl>
@@ -5548,7 +5726,7 @@ $client->ads->listAds(
 <dl>
 <dd>
 
-**$campaignId:** `?string` 
+**$campaignId:** `?string` — Only the ads of this campaign: its id at the network, as `listCampaigns` answers it (`externalId`).
     
 </dd>
 </dl>
@@ -5589,7 +5767,10 @@ Sums what an ad account's ads, or its campaigns on Google Ads, did each day: spe
 ```php
 $client->ads->listInsights(
     'accountId',
-    new ListInsightsAdsRequest([]),
+    new ListInsightsAdsRequest([
+        'from' => new DateTime('2026-11-29'),
+        'to' => new DateTime('2026-11-29'),
+    ]),
 );
 ```
 </dd>
@@ -5605,7 +5786,7 @@ $client->ads->listInsights(
 <dl>
 <dd>
 
-**$accountId:** `string` 
+**$accountId:** `string` — The ad account's id in Peal, as `listAccounts` answers it.
     
 </dd>
 </dl>
@@ -5613,7 +5794,7 @@ $client->ads->listInsights(
 <dl>
 <dd>
 
-**$from:** `?string` 
+**$from:** `?DateTime` — The first day, YYYY-MM-DD on the account's calendar. With `to`, at most 366 days, both included; the last 30 days when left out.
     
 </dd>
 </dl>
@@ -5621,7 +5802,7 @@ $client->ads->listInsights(
 <dl>
 <dd>
 
-**$to:** `?string` 
+**$to:** `?DateTime` — The last day, YYYY-MM-DD on the account's calendar, included.
     
 </dd>
 </dl>
@@ -5677,7 +5858,7 @@ $client->ads->postPerformance(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The published post's id.
     
 </dd>
 </dl>
@@ -5718,23 +5899,27 @@ Checks a boost as `createBoost` would, and says what it would commit and the roo
 ```php
 $client->ads->quoteBoost(
     new NewBoost([
-        'accountId' => 'accountId',
+        'accountId' => '019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c',
         'audience' => new BoostAudience([
-            'ageMax' => 1,
-            'ageMin' => 1,
+            'ageMax' => 45,
+            'ageMin' => 25,
             'countries' => [
-                'countries',
+                'FR',
+                'BE',
             ],
         ]),
+        'beneficiary' => 'Harbour Coffee',
         'budget' => new BoostBudget([
-            'amount' => 1000000,
+            'amount' => 5000,
             'kind' => BoostBudgetKind::Total->value,
         ]),
-        'channelId' => 'channelId',
-        'currency' => 'currency',
-        'endsAt' => 'endsAt',
-        'postId' => 'postId',
+        'channelId' => '019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d',
+        'currency' => 'EUR',
+        'endsAt' => new DateTime('2026-12-06T09:00:00Z'),
+        'payer' => 'Harbour Coffee',
+        'postId' => '019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9',
         'specialAdCategory' => SpecialAdCategory::None->value,
+        'startsAt' => new DateTime('2026-11-30T09:00:00Z'),
     ]),
 );
 ```
@@ -5807,7 +5992,7 @@ $client->ads->listBoosts(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — The `nextCursor` of the page before, for the next page.
     
 </dd>
 </dl>
@@ -5815,7 +6000,7 @@ $client->ads->listBoosts(
 <dl>
 <dd>
 
-**$postId:** `?string` 
+**$postId:** `?string` — Only the boosts of this post: its id.
     
 </dd>
 </dl>
@@ -5858,23 +6043,27 @@ $client->ads->createBoost(
     new CreateBoostAdsRequest([
         'idempotencyKey' => 'idempotency-key',
         'body' => new NewBoost([
-            'accountId' => 'accountId',
+            'accountId' => '019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c',
             'audience' => new BoostAudience([
-                'ageMax' => 1,
-                'ageMin' => 1,
+                'ageMax' => 45,
+                'ageMin' => 25,
                 'countries' => [
-                    'countries',
+                    'FR',
+                    'BE',
                 ],
             ]),
+            'beneficiary' => 'Harbour Coffee',
             'budget' => new BoostBudget([
-                'amount' => 1000000,
+                'amount' => 5000,
                 'kind' => BoostBudgetKind::Total->value,
             ]),
-            'channelId' => 'channelId',
-            'currency' => 'currency',
-            'endsAt' => 'endsAt',
-            'postId' => 'postId',
+            'channelId' => '019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d',
+            'currency' => 'EUR',
+            'endsAt' => new DateTime('2026-12-06T09:00:00Z'),
+            'payer' => 'Harbour Coffee',
+            'postId' => '019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9',
             'specialAdCategory' => SpecialAdCategory::None->value,
+            'startsAt' => new DateTime('2026-11-30T09:00:00Z'),
         ]),
     ]),
 );
@@ -5892,7 +6081,7 @@ $client->ads->createBoost(
 <dl>
 <dd>
 
-**$idempotencyKey:** `string` 
+**$idempotencyKey:** `string` — A key of 1 to 255 characters you choose for this boost. The same key with the same request answers the boost it made, and never makes another.
     
 </dd>
 </dl>
@@ -5956,7 +6145,7 @@ $client->ads->getBoost(
 <dl>
 <dd>
 
-**$boostId:** `string` 
+**$boostId:** `string` — The boost's id, as `listBoosts` answers it.
     
 </dd>
 </dl>
@@ -6012,7 +6201,7 @@ $client->ads->pauseBoost(
 <dl>
 <dd>
 
-**$boostId:** `string` 
+**$boostId:** `string` — The boost's id, as `listBoosts` answers it.
     
 </dd>
 </dl>
@@ -6068,7 +6257,7 @@ $client->ads->resumeBoost(
 <dl>
 <dd>
 
-**$boostId:** `string` 
+**$boostId:** `string` — The boost's id, as `listBoosts` answers it.
     
 </dd>
 </dl>
@@ -6124,7 +6313,7 @@ $client->ads->stopBoost(
 <dl>
 <dd>
 
-**$boostId:** `string` 
+**$boostId:** `string` — The boost's id, as `listBoosts` answers it.
     
 </dd>
 </dl>
@@ -6180,7 +6369,7 @@ $client->ads->auditTrail(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — The `nextCursor` of the page before, for the next page.
     
 </dd>
 </dl>
@@ -6237,7 +6426,7 @@ $client->articles->list(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — The `nextCursor` of the previous page, for the next one. Left out, the first page.
     
 </dd>
 </dl>
@@ -6245,7 +6434,7 @@ $client->articles->list(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many articles to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -6253,7 +6442,7 @@ $client->articles->list(
 <dl>
 <dd>
 
-**$status:** `?string` 
+**$status:** `?string` — Only the articles in this state. Left out, all of them.
     
 </dd>
 </dl>
@@ -6295,11 +6484,46 @@ Writes an article for one of the workspace's websites (a channel connected with 
 $client->articles->create(
     new NewArticle([
         'body' => new ArticleBody([
-            'content' => [],
+            'content' => [
+                [
+                    'content' => [
+                        [
+                            'text' => "Our winter menu",
+                            'type' => "text",
+                        ],
+                    ],
+                    'type' => "heading",
+                    'attrs' => [
+                        'level' => 2,
+                    ],
+                ],
+                [
+                    'content' => [
+                        [
+                            'text' => "Three new drinks arrive at Harbour Coffee this week.",
+                            'type' => "text",
+                        ],
+                    ],
+                    'type' => "paragraph",
+                ],
+            ],
             'type' => ArticleBodyType::Doc->value,
         ]),
-        'title' => 'title',
-        'channelId' => 'channelId',
+        'categories' => [
+            'News',
+        ],
+        'coverMediaId' => '019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52',
+        'excerpt' => 'Three new drinks for the cold months.',
+        'tags' => [
+            'winter',
+            'menu',
+        ],
+        'title' => 'Our winter menu is here',
+        'channelId' => '019a3c90-6f15-7b2d-9e48-c1a7d3f05b62',
+        'schedule' => new ArticleTime([
+            'at' => new DateTime('2026-11-12T08:00:00Z'),
+            'timeZone' => 'Europe/Paris',
+        ]),
     ]),
 );
 ```
@@ -6316,7 +6540,7 @@ $client->articles->create(
 <dl>
 <dd>
 
-**$body:** `ArticleBody` 
+**$body:** `ArticleBody` — The article's body.
     
 </dd>
 </dl>
@@ -6324,7 +6548,7 @@ $client->articles->create(
 <dl>
 <dd>
 
-**$categories:** `?array` 
+**$categories:** `?array` — The categories' names, as the site shows them: 20 at most, of 200 characters each. The site finds each whatever its case, or makes it (a category, when the account may manage them).
     
 </dd>
 </dl>
@@ -6332,7 +6556,7 @@ $client->articles->create(
 <dl>
 <dd>
 
-**$coverMediaId:** `?string` 
+**$coverMediaId:** `?string` — The id of an image of the workspace's library, the post's featured image on the site. Null or left out, none.
     
 </dd>
 </dl>
@@ -6340,7 +6564,7 @@ $client->articles->create(
 <dl>
 <dd>
 
-**$excerpt:** `?string` 
+**$excerpt:** `?string` — A short summary the site shows with the post, as plain text, 1000 characters at most. Null or left out, none.
     
 </dd>
 </dl>
@@ -6348,7 +6572,7 @@ $client->articles->create(
 <dl>
 <dd>
 
-**$siteStatus:** `?string` 
+**$siteStatus:** `?string` — What the site makes of the article when Peal sends it. `publish` when left out.
     
 </dd>
 </dl>
@@ -6356,7 +6580,7 @@ $client->articles->create(
 <dl>
 <dd>
 
-**$tags:** `?array` 
+**$tags:** `?array` — The tags' names, as the site shows them: 20 at most, of 200 characters each, within what the site takes. The site finds each whatever its case, or makes it.
     
 </dd>
 </dl>
@@ -6364,7 +6588,7 @@ $client->articles->create(
 <dl>
 <dd>
 
-**$title:** `string` 
+**$title:** `string` — The article's title, as plain text, 500 characters at most, or fewer when the site takes fewer. It may be blank while a draft.
     
 </dd>
 </dl>
@@ -6372,7 +6596,7 @@ $client->articles->create(
 <dl>
 <dd>
 
-**$channelId:** `string` 
+**$channelId:** `string` — The id of the website's channel, as `channels.list` answers it: a channel connected with `connectSite`.
     
 </dd>
 </dl>
@@ -6380,7 +6604,7 @@ $client->articles->create(
 <dl>
 <dd>
 
-**$schedule:** `?ArticleTime` 
+**$schedule:** `?ArticleTime` — When to send it: given, the article is scheduled at once; left out, it is a draft.
     
 </dd>
 </dl>
@@ -6436,7 +6660,7 @@ $client->articles->get(
 <dl>
 <dd>
 
-**$articleId:** `string` 
+**$articleId:** `string` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -6492,7 +6716,7 @@ $client->articles->delete(
 <dl>
 <dd>
 
-**$articleId:** `string` 
+**$articleId:** `string` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -6536,10 +6760,42 @@ $client->articles->update(
     new UpdateArticlesRequest([
         'body' => new ArticleInput([
             'body' => new ArticleBody([
-                'content' => [],
+                'content' => [
+                    [
+                        'content' => [
+                            [
+                                'text' => "Our winter menu",
+                                'type' => "text",
+                            ],
+                        ],
+                        'type' => "heading",
+                        'attrs' => [
+                            'level' => 2,
+                        ],
+                    ],
+                    [
+                        'content' => [
+                            [
+                                'text' => "Three new drinks arrive at Harbour Coffee this week.",
+                                'type' => "text",
+                            ],
+                        ],
+                        'type' => "paragraph",
+                    ],
+                ],
                 'type' => ArticleBodyType::Doc->value,
             ]),
-            'title' => 'title',
+            'categories' => [
+                'News',
+            ],
+            'coverMediaId' => '019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52',
+            'excerpt' => 'Three new drinks for the cold months.',
+            'siteStatus' => ArticleSiteStatus::Publish->value,
+            'tags' => [
+                'winter',
+                'menu',
+            ],
+            'title' => 'Our winter menu is here',
         ]),
     ]),
 );
@@ -6557,7 +6813,7 @@ $client->articles->update(
 <dl>
 <dd>
 
-**$articleId:** `string` 
+**$articleId:** `string` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -6608,7 +6864,8 @@ $client->articles->schedule(
     'articleId',
     new ScheduleArticlesRequest([
         'body' => new ArticleTime([
-            'timeZone' => 'timeZone',
+            'at' => new DateTime('2026-11-12T08:00:00Z'),
+            'timeZone' => 'Europe/Paris',
         ]),
     ]),
 );
@@ -6626,7 +6883,7 @@ $client->articles->schedule(
 <dl>
 <dd>
 
-**$articleId:** `string` 
+**$articleId:** `string` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -6690,7 +6947,7 @@ $client->articles->unschedule(
 <dl>
 <dd>
 
-**$articleId:** `string` 
+**$articleId:** `string` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -6746,7 +7003,7 @@ $client->articles->retry(
 <dl>
 <dd>
 
-**$articleId:** `string` 
+**$articleId:** `string` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -6802,7 +7059,7 @@ $client->articles->unpublish(
 <dl>
 <dd>
 
-**$articleId:** `string` 
+**$articleId:** `string` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -6846,10 +7103,42 @@ $client->articles->updateOnSite(
     new UpdateOnSiteArticlesRequest([
         'body' => new ArticleInput([
             'body' => new ArticleBody([
-                'content' => [],
+                'content' => [
+                    [
+                        'content' => [
+                            [
+                                'text' => "Our winter menu",
+                                'type' => "text",
+                            ],
+                        ],
+                        'type' => "heading",
+                        'attrs' => [
+                            'level' => 2,
+                        ],
+                    ],
+                    [
+                        'content' => [
+                            [
+                                'text' => "Three new drinks arrive at Harbour Coffee this week.",
+                                'type' => "text",
+                            ],
+                        ],
+                        'type' => "paragraph",
+                    ],
+                ],
                 'type' => ArticleBodyType::Doc->value,
             ]),
-            'title' => 'title',
+            'categories' => [
+                'News',
+            ],
+            'coverMediaId' => '019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52',
+            'excerpt' => 'Three new drinks for the cold months.',
+            'siteStatus' => ArticleSiteStatus::Publish->value,
+            'tags' => [
+                'winter',
+                'menu',
+            ],
+            'title' => 'Our winter menu is here',
         ]),
     ]),
 );
@@ -6867,7 +7156,7 @@ $client->articles->updateOnSite(
 <dl>
 <dd>
 
-**$articleId:** `string` 
+**$articleId:** `string` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -6973,7 +7262,7 @@ $client->links->setDefault(
 <dl>
 <dd>
 
-**$byDefault:** `bool` 
+**$byDefault:** `bool` — Whether new posts ask for short links unless they say not (`shortenLinks`).
     
 </dd>
 </dl>
@@ -7013,7 +7302,10 @@ Lists the workspace's short links, newest first, 50 a page unless `limit` (at mo
 
 ```php
 $client->links->list(
-    new ListLinksRequest([]),
+    new ListLinksRequest([
+        'from' => new DateTime('2026-11-29'),
+        'to' => new DateTime('2026-11-29'),
+    ]),
 );
 ```
 </dd>
@@ -7029,7 +7321,7 @@ $client->links->list(
 <dl>
 <dd>
 
-**$channelId:** `?string` 
+**$channelId:** `?string` — Only the short links of this channel: its id.
     
 </dd>
 </dl>
@@ -7037,7 +7329,7 @@ $client->links->list(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — The `nextCursor` of the page before, for the next page.
     
 </dd>
 </dl>
@@ -7045,7 +7337,7 @@ $client->links->list(
 <dl>
 <dd>
 
-**$from:** `?string` 
+**$from:** `?DateTime` — The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
     
 </dd>
 </dl>
@@ -7053,7 +7345,7 @@ $client->links->list(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many links to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -7061,7 +7353,7 @@ $client->links->list(
 <dl>
 <dd>
 
-**$postId:** `?string` 
+**$postId:** `?string` — Only the short links of this post: its id.
     
 </dd>
 </dl>
@@ -7069,7 +7361,7 @@ $client->links->list(
 <dl>
 <dd>
 
-**$to:** `?string` 
+**$to:** `?DateTime` — The last UTC day to count clicks on, YYYY-MM-DD, included.
     
 </dd>
 </dl>
@@ -7110,7 +7402,10 @@ Answers one short link with its clicks each day from `from` to `to` (UTC days, b
 ```php
 $client->links->get(
     'linkId',
-    new GetLinksRequest([]),
+    new GetLinksRequest([
+        'from' => new DateTime('2026-11-29'),
+        'to' => new DateTime('2026-11-29'),
+    ]),
 );
 ```
 </dd>
@@ -7126,7 +7421,7 @@ $client->links->get(
 <dl>
 <dd>
 
-**$linkId:** `string` 
+**$linkId:** `string` — The short link's id, as `links.list` answers it.
     
 </dd>
 </dl>
@@ -7134,7 +7429,7 @@ $client->links->get(
 <dl>
 <dd>
 
-**$from:** `?string` 
+**$from:** `?DateTime` — The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
     
 </dd>
 </dl>
@@ -7142,7 +7437,7 @@ $client->links->get(
 <dl>
 <dd>
 
-**$to:** `?string` 
+**$to:** `?DateTime` — The last UTC day to count clicks on, YYYY-MM-DD, included.
     
 </dd>
 </dl>
@@ -7223,10 +7518,18 @@ Adds a webhook endpoint to the workspace, and answers with its signing secret, w
 ```php
 $client->webhooks->create(
     new NewWebhookEndpoint([
+        'description' => 'Order desk',
         'eventTypes' => [
-            SubscribableWebhookEventType::PostScheduled->value,
+            SubscribableWebhookEventType::PostPublished->value,
+            SubscribableWebhookEventType::PostFailed->value,
         ],
-        'url' => 'url',
+        'headers' => [
+            new WebhookHeader([
+                'name' => 'X-Gateway-Token',
+                'value' => 'synthetic-gateway-token',
+            ]),
+        ],
+        'url' => 'https://hooks.example.com/peal',
     ]),
 );
 ```
@@ -7243,7 +7546,7 @@ $client->webhooks->create(
 <dl>
 <dd>
 
-**$channelIds:** `?array` 
+**$channelIds:** `?array` — The ids of the channels the endpoint hears about, 50 at most. Every channel when left out or empty. An event about no channel (a file, a boost) reaches it whatever it lists.
     
 </dd>
 </dl>
@@ -7251,7 +7554,7 @@ $client->webhooks->create(
 <dl>
 <dd>
 
-**$description:** `?string` 
+**$description:** `?string` — What the endpoint is for, 200 characters at most. Empty when left out.
     
 </dd>
 </dl>
@@ -7259,7 +7562,7 @@ $client->webhooks->create(
 <dl>
 <dd>
 
-**$enabled:** `?bool` 
+**$enabled:** `?bool` — Whether the endpoint is on. On when left out.
     
 </dd>
 </dl>
@@ -7267,7 +7570,7 @@ $client->webhooks->create(
 <dl>
 <dd>
 
-**$eventTypes:** `array` 
+**$eventTypes:** `array` — The events the endpoint subscribes to: one at least.
     
 </dd>
 </dl>
@@ -7275,7 +7578,7 @@ $client->webhooks->create(
 <dl>
 <dd>
 
-**$headers:** `?array` 
+**$headers:** `?array` — Headers every delivery carries beside Peal's own, 5 at most, each name once whatever its case. None when left out.
     
 </dd>
 </dl>
@@ -7283,7 +7586,7 @@ $client->webhooks->create(
 <dl>
 <dd>
 
-**$scope:** `?string` 
+**$scope:** `?string` — What the endpoint hears. `workspace` when left out; `partner` only in a partner account's home workspace.
     
 </dd>
 </dl>
@@ -7291,7 +7594,7 @@ $client->webhooks->create(
 <dl>
 <dd>
 
-**$url:** `string` 
+**$url:** `string` — The HTTPS address Peal sends the events to, 2048 characters at most: on the default port, on a public host, without credentials. Peal follows no redirect from it.
     
 </dd>
 </dl>
@@ -7299,7 +7602,7 @@ $client->webhooks->create(
 <dl>
 <dd>
 
-**$workspaceIds:** `?array` 
+**$workspaceIds:** `?array` — The ids of the workspaces a `partner` endpoint hears, 200 at most, its home workspace only if listed. Every one when left out or empty. Refused on any other scope.
     
 </dd>
 </dl>
@@ -7355,7 +7658,7 @@ $client->webhooks->searchDeliveries(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — The `nextCursor` of the page before, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -7363,7 +7666,7 @@ $client->webhooks->searchDeliveries(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many deliveries to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -7371,7 +7674,7 @@ $client->webhooks->searchDeliveries(
 <dl>
 <dd>
 
-**$eventType:** `?string` 
+**$eventType:** `?string` — Only the deliveries of this event type.
     
 </dd>
 </dl>
@@ -7379,7 +7682,7 @@ $client->webhooks->searchDeliveries(
 <dl>
 <dd>
 
-**$status:** `?string` 
+**$status:** `?string` — Only the deliveries in this status.
     
 </dd>
 </dl>
@@ -7387,7 +7690,7 @@ $client->webhooks->searchDeliveries(
 <dl>
 <dd>
 
-**$endpointId:** `?string` 
+**$endpointId:** `?string` — Only the deliveries to this endpoint.
     
 </dd>
 </dl>
@@ -7395,7 +7698,7 @@ $client->webhooks->searchDeliveries(
 <dl>
 <dd>
 
-**$since:** `?string` 
+**$since:** `?DateTime` — Only the deliveries made at or after this instant, in UTC (ISO 8601).
     
 </dd>
 </dl>
@@ -7403,7 +7706,7 @@ $client->webhooks->searchDeliveries(
 <dl>
 <dd>
 
-**$until:** `?string` 
+**$until:** `?DateTime` — Only the deliveries made before this instant, in UTC (ISO 8601).
     
 </dd>
 </dl>
@@ -7519,7 +7822,7 @@ $client->webhooks->get(
 <dl>
 <dd>
 
-**$endpointId:** `string` 
+**$endpointId:** `string` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -7575,7 +7878,7 @@ $client->webhooks->delete(
 <dl>
 <dd>
 
-**$endpointId:** `string` 
+**$endpointId:** `string` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -7616,7 +7919,16 @@ Changes an endpoint's address, description, events, filters or headers, or turns
 ```php
 $client->webhooks->update(
     'endpointId',
-    new WebhookEndpointChange([]),
+    new WebhookEndpointChange([
+        'channelIds' => [
+            '019a8f10-2c3d-7e4f-8a5b-6c7d8e9f0a1b',
+        ],
+        'eventTypes' => [
+            SubscribableWebhookEventType::PostPublished->value,
+            SubscribableWebhookEventType::PostFailed->value,
+            SubscribableWebhookEventType::PostUnconfirmed->value,
+        ],
+    ]),
 );
 ```
 </dd>
@@ -7632,7 +7944,7 @@ $client->webhooks->update(
 <dl>
 <dd>
 
-**$endpointId:** `string` 
+**$endpointId:** `string` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -7640,7 +7952,7 @@ $client->webhooks->update(
 <dl>
 <dd>
 
-**$channelIds:** `?array` 
+**$channelIds:** `?array` — The ids of the channels the endpoint hears about, 50 at most. Empty for every channel again.
     
 </dd>
 </dl>
@@ -7648,7 +7960,7 @@ $client->webhooks->update(
 <dl>
 <dd>
 
-**$description:** `?string` 
+**$description:** `?string` — What the endpoint is for, 200 characters at most.
     
 </dd>
 </dl>
@@ -7656,7 +7968,7 @@ $client->webhooks->update(
 <dl>
 <dd>
 
-**$enabled:** `?bool` 
+**$enabled:** `?bool` — Whether the endpoint is on. Turned off, it is sent nothing and its pending deliveries fail; turned back on, it forgets the failures that turned it off.
     
 </dd>
 </dl>
@@ -7664,7 +7976,7 @@ $client->webhooks->update(
 <dl>
 <dd>
 
-**$eventTypes:** `?array` 
+**$eventTypes:** `?array` — The events the endpoint subscribes to: one at least.
     
 </dd>
 </dl>
@@ -7672,7 +7984,7 @@ $client->webhooks->update(
 <dl>
 <dd>
 
-**$headers:** `?array` 
+**$headers:** `?array` — The whole list of headers, 5 at most, in place of those the endpoint had: `[]` removes them, and leaving it out keeps them.
     
 </dd>
 </dl>
@@ -7680,7 +7992,7 @@ $client->webhooks->update(
 <dl>
 <dd>
 
-**$url:** `?string` 
+**$url:** `?string` — The HTTPS address Peal sends the events to, 2048 characters at most: on the default port, on a public host, without credentials. Peal follows no redirect from it. On another origin, on an endpoint with headers, `headers` must come with it, each with its `value`, or `[]`.
     
 </dd>
 </dl>
@@ -7688,7 +8000,7 @@ $client->webhooks->update(
 <dl>
 <dd>
 
-**$workspaceIds:** `?array` 
+**$workspaceIds:** `?array` — The ids of the workspaces the endpoint hears, 200 at most. Empty for every one again. Only for an endpoint of the `partner` scope (422 `WebhookFilterRefused` on any other).
     
 </dd>
 </dl>
@@ -7744,7 +8056,7 @@ $client->webhooks->rotateSecret(
 <dl>
 <dd>
 
-**$endpointId:** `string` 
+**$endpointId:** `string` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -7801,7 +8113,7 @@ $client->webhooks->sendTest(
 <dl>
 <dd>
 
-**$endpointId:** `string` 
+**$endpointId:** `string` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -7809,7 +8121,7 @@ $client->webhooks->sendTest(
 <dl>
 <dd>
 
-**$eventType:** `?string` 
+**$eventType:** `?string` — Send a sample of this event type in place of `webhook.test`.
     
 </dd>
 </dl>
@@ -7866,7 +8178,7 @@ $client->webhooks->listDeliveries(
 <dl>
 <dd>
 
-**$endpointId:** `string` 
+**$endpointId:** `string` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -7874,7 +8186,7 @@ $client->webhooks->listDeliveries(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — The `nextCursor` of the page before, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -7882,7 +8194,7 @@ $client->webhooks->listDeliveries(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many deliveries to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -7890,7 +8202,7 @@ $client->webhooks->listDeliveries(
 <dl>
 <dd>
 
-**$eventType:** `?string` 
+**$eventType:** `?string` — Only the deliveries of this event type.
     
 </dd>
 </dl>
@@ -7898,7 +8210,7 @@ $client->webhooks->listDeliveries(
 <dl>
 <dd>
 
-**$status:** `?string` 
+**$status:** `?string` — Only the deliveries in this status.
     
 </dd>
 </dl>
@@ -7955,7 +8267,7 @@ $client->webhooks->redeliver(
 <dl>
 <dd>
 
-**$endpointId:** `string` 
+**$endpointId:** `string` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -7963,7 +8275,7 @@ $client->webhooks->redeliver(
 <dl>
 <dd>
 
-**$deliveryId:** `string` 
+**$deliveryId:** `string` — The delivery's id, as the endpoint's deliveries answer it.
     
 </dd>
 </dl>
@@ -8047,7 +8359,7 @@ $client->assistant->suggest(
         'action' => AssistantAction::rewrite(new AssistantActionRewrite([
             'tone' => AssistantTone::Professional->value,
         ])),
-        'text' => 'text',
+        'text' => 'Our winter menu is available from Monday in every shop.',
     ]),
 );
 ```
@@ -8064,7 +8376,7 @@ $client->assistant->suggest(
 <dl>
 <dd>
 
-**$action:** `AssistantAction` 
+**$action:** `AssistantAction` — What the assistant does with the text.
     
 </dd>
 </dl>
@@ -8072,7 +8384,7 @@ $client->assistant->suggest(
 <dl>
 <dd>
 
-**$text:** `string` 
+**$text:** `string` — The post's text, as plain text, or for `write` the post's subject. At most the status's `maxTextLength` characters (AssistantInputRejected otherwise).
     
 </dd>
 </dl>
@@ -8152,7 +8464,10 @@ Sets the image provider the workspace brings, a provider Peal knows by name (Ope
 ```php
 $client->assistant->setImageProvider(
     new ImageProviderChange([
-        'model' => 'model',
+        'apiKey' => 'sk-synthetic-image-key',
+        'baseUrl' => 'https://images.example.com/v1',
+        'model' => 'example-image-model',
+        'provider' => AiImageProvider::OpenaiCompatible->value,
     ]),
 );
 ```
@@ -8169,7 +8484,7 @@ $client->assistant->setImageProvider(
 <dl>
 <dd>
 
-**$apiKey:** `?string` 
+**$apiKey:** `?string` — The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
     
 </dd>
 </dl>
@@ -8177,7 +8492,7 @@ $client->assistant->setImageProvider(
 <dl>
 <dd>
 
-**$baseUrl:** `?string` 
+**$baseUrl:** `?string` — The API's base address, public HTTPS, 2048 characters at most: for `openai-compatible`, the one `/images/generations` follows, such as `https://images.example.com/v1`. Left out, the provider's own address; `openai-compatible` has none, and needs it.
     
 </dd>
 </dl>
@@ -8185,7 +8500,7 @@ $client->assistant->setImageProvider(
 <dl>
 <dd>
 
-**$model:** `string` 
+**$model:** `string` — The model the provider is asked for, on one line, 200 characters at most.
     
 </dd>
 </dl>
@@ -8193,7 +8508,7 @@ $client->assistant->setImageProvider(
 <dl>
 <dd>
 
-**$provider:** `?string` 
+**$provider:** `?string` — The provider by name, which sets the API it speaks and its default address. `openai-compatible` when left out.
     
 </dd>
 </dl>
@@ -8312,7 +8627,11 @@ Sets the text provider the workspace brings, Anthropic's Messages API or an endp
 ```php
 $client->assistant->setTextProvider(
     new TextProviderChange([
-        'model' => 'model',
+        'apiKey' => 'sk-synthetic-text-key',
+        'baseUrl' => 'https://text.example.com/v1',
+        'kind' => TextProviderKind::OpenaiCompatible->value,
+        'model' => 'example-text-model',
+        'provider' => AiProvider::OpenaiCompatible->value,
     ]),
 );
 ```
@@ -8329,7 +8648,7 @@ $client->assistant->setTextProvider(
 <dl>
 <dd>
 
-**$apiKey:** `?string` 
+**$apiKey:** `?string` — The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
     
 </dd>
 </dl>
@@ -8337,7 +8656,7 @@ $client->assistant->setTextProvider(
 <dl>
 <dd>
 
-**$baseUrl:** `?string` 
+**$baseUrl:** `?string` — The API's base address, public HTTPS, 2048 characters at most: `https://api.anthropic.com` for Anthropic, which `/v1/messages` follows; for an OpenAI-compatible endpoint, the one `/chat/completions` follows, such as `https://text.example.com/v1`. Left out, the provider's own address; `openai-compatible` has none, and needs it.
     
 </dd>
 </dl>
@@ -8345,7 +8664,7 @@ $client->assistant->setTextProvider(
 <dl>
 <dd>
 
-**$kind:** `?string` 
+**$kind:** `?string` — The API it speaks, read only when `provider` is left out: `anthropic` names Anthropic, `openai-compatible` (or nothing) another endpoint.
     
 </dd>
 </dl>
@@ -8353,7 +8672,7 @@ $client->assistant->setTextProvider(
 <dl>
 <dd>
 
-**$model:** `string` 
+**$model:** `string` — The model the provider is asked for, on one line, 200 characters at most.
     
 </dd>
 </dl>
@@ -8361,7 +8680,7 @@ $client->assistant->setTextProvider(
 <dl>
 <dd>
 
-**$provider:** `?string` 
+**$provider:** `?string` — The provider by name, which sets the API it speaks and its default address. Left out, `kind` says it.
     
 </dd>
 </dl>
@@ -8519,7 +8838,10 @@ Connects a provider of Peal's catalogue (`peal-contract/ai-providers`), or `open
 ```php
 $client->assistant->connectProvider(
     AiProvider::Anthropic->value,
-    new AiProviderConnectionChange([]),
+    new AiProviderConnectionChange([
+        'apiKey' => 'sk-synthetic-provider-key',
+        'baseUrl' => 'https://ai.example.com/v1',
+    ]),
 );
 ```
 </dd>
@@ -8535,7 +8857,7 @@ $client->assistant->connectProvider(
 <dl>
 <dd>
 
-**$provider:** `string` 
+**$provider:** `string` — The provider, by its name in Peal's catalogue.
     
 </dd>
 </dl>
@@ -8543,7 +8865,7 @@ $client->assistant->connectProvider(
 <dl>
 <dd>
 
-**$apiKey:** `?string` 
+**$apiKey:** `?string` — The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored for this provider that can be read and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
     
 </dd>
 </dl>
@@ -8551,7 +8873,7 @@ $client->assistant->connectProvider(
 <dl>
 <dd>
 
-**$baseUrl:** `?string` 
+**$baseUrl:** `?string` — Where the provider is reached, public HTTPS, 2048 characters at most. Left out, its own address; `openai-compatible` has none, and needs the one `/chat/completions` and `/images/generations` follow, such as `https://ai.example.com/v1`.
     
 </dd>
 </dl>
@@ -8607,7 +8929,7 @@ $client->assistant->disconnectProvider(
 <dl>
 <dd>
 
-**$provider:** `string` 
+**$provider:** `string` — The provider, by its name in Peal's catalogue.
     
 </dd>
 </dl>
@@ -8648,7 +8970,9 @@ Sends a connected provider one short request for text, a rewrite of a fixed sent
 ```php
 $client->assistant->testProvider(
     AiProvider::Anthropic->value,
-    new AiProviderTest([]),
+    new AiProviderTest([
+        'model' => 'example-text-model',
+    ]),
 );
 ```
 </dd>
@@ -8664,7 +8988,7 @@ $client->assistant->testProvider(
 <dl>
 <dd>
 
-**$provider:** `string` 
+**$provider:** `string` — The provider, by its name in Peal's catalogue.
     
 </dd>
 </dl>
@@ -8672,7 +8996,7 @@ $client->assistant->testProvider(
 <dl>
 <dd>
 
-**$model:** `?string` 
+**$model:** `?string` — The model to ask, on one line, 200 characters at most. Left out, the one the workspace's text is written with when this provider writes it, else the first Peal suggests.
     
 </dd>
 </dl>
@@ -8753,7 +9077,8 @@ Chooses the provider and the model for one use: the provider must be connected (
 $client->assistant->setModel(
     AiCapability::Text->value,
     new AiCapabilityModelChange([
-        'provider' => AiProvider::Anthropic->value,
+        'model' => 'example-text-model',
+        'provider' => AiProvider::OpenaiCompatible->value,
     ]),
 );
 ```
@@ -8770,7 +9095,7 @@ $client->assistant->setModel(
 <dl>
 <dd>
 
-**$capability:** `string` 
+**$capability:** `string` — The use to choose a provider and a model for.
     
 </dd>
 </dl>
@@ -8778,7 +9103,7 @@ $client->assistant->setModel(
 <dl>
 <dd>
 
-**$model:** `?string` 
+**$model:** `?string` — The model the provider is asked for, on one line, 200 characters at most. Every use needs one (AiModelRequired otherwise) but `composition`, which takes none: its model is always `edit`.
     
 </dd>
 </dl>
@@ -8786,7 +9111,7 @@ $client->assistant->setModel(
 <dl>
 <dd>
 
-**$provider:** `string` 
+**$provider:** `string` — A provider the workspace connected that offers this use.
     
 </dd>
 </dl>
@@ -8842,7 +9167,7 @@ $client->assistant->unsetModel(
 <dl>
 <dd>
 
-**$capability:** `string` 
+**$capability:** `string` — The use to choose a provider and a model for.
     
 </dd>
 </dl>
@@ -8938,7 +9263,7 @@ $client->partner->overview(
 <dl>
 <dd>
 
-**$before:** `?string` 
+**$before:** `?string` — The `next` of the page before, as it was answered, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -8946,7 +9271,7 @@ $client->partner->overview(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many workspaces to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -9002,7 +9327,7 @@ $client->partner->listWorkspaces(
 <dl>
 <dd>
 
-**$before:** `?string` 
+**$before:** `?string` — The `next` of the page before, as it was answered, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -9010,7 +9335,7 @@ $client->partner->listWorkspaces(
 <dl>
 <dd>
 
-**$externalId:** `?string` 
+**$externalId:** `?string` — Only the workspace with this external id, exactly.
     
 </dd>
 </dl>
@@ -9018,7 +9343,7 @@ $client->partner->listWorkspaces(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many workspaces to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -9026,7 +9351,7 @@ $client->partner->listWorkspaces(
 <dl>
 <dd>
 
-**$name:** `?string` 
+**$name:** `?string` — Only the workspaces whose name holds this text, whatever its case.
     
 </dd>
 </dl>
@@ -9067,7 +9392,8 @@ Creates a workspace for one of the partner's customers: it has no members, share
 ```php
 $client->partner->createWorkspace(
     new NewCustomerWorkspace([
-        'name' => 'name',
+        'externalId' => 'cust_4821',
+        'name' => 'Harbour Coffee',
     ]),
 );
 ```
@@ -9084,7 +9410,7 @@ $client->partner->createWorkspace(
 <dl>
 <dd>
 
-**$idempotencyKey:** `?string` 
+**$idempotencyKey:** `?string` — Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.
     
 </dd>
 </dl>
@@ -9092,7 +9418,7 @@ $client->partner->createWorkspace(
 <dl>
 <dd>
 
-**$externalId:** `?string` 
+**$externalId:** `?string` — The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. None when left out.
     
 </dd>
 </dl>
@@ -9100,7 +9426,7 @@ $client->partner->createWorkspace(
 <dl>
 <dd>
 
-**$name:** `string` 
+**$name:** `string` — The workspace's name, from 1 to 120 characters.
     
 </dd>
 </dl>
@@ -9156,7 +9482,7 @@ $client->partner->getWorkspace(
 <dl>
 <dd>
 
-**$workspaceId:** `string` 
+**$workspaceId:** `string` — The workspace's id, as `partner.listWorkspaces` answers it.
     
 </dd>
 </dl>
@@ -9212,7 +9538,7 @@ $client->partner->deleteWorkspace(
 <dl>
 <dd>
 
-**$workspaceId:** `string` 
+**$workspaceId:** `string` — The workspace's id, as `partner.listWorkspaces` answers it.
     
 </dd>
 </dl>
@@ -9253,7 +9579,9 @@ Changes a workspace's name or external id: what is left out stays as it is, and 
 ```php
 $client->partner->updateWorkspace(
     'workspaceId',
-    new CustomerWorkspaceChange([]),
+    new CustomerWorkspaceChange([
+        'name' => 'Harbour Coffee Roasters',
+    ]),
 );
 ```
 </dd>
@@ -9269,7 +9597,7 @@ $client->partner->updateWorkspace(
 <dl>
 <dd>
 
-**$workspaceId:** `string` 
+**$workspaceId:** `string` — The workspace's id, as `partner.listWorkspaces` answers it.
     
 </dd>
 </dl>
@@ -9277,7 +9605,7 @@ $client->partner->updateWorkspace(
 <dl>
 <dd>
 
-**$externalId:** `?string` 
+**$externalId:** `?string` — The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. Null removes it.
     
 </dd>
 </dl>
@@ -9285,7 +9613,7 @@ $client->partner->updateWorkspace(
 <dl>
 <dd>
 
-**$name:** `?string` 
+**$name:** `?string` — The workspace's name, from 1 to 120 characters.
     
 </dd>
 </dl>
@@ -9328,7 +9656,7 @@ $client->partner->moveChannel(
     'workspaceId',
     'channelId',
     new ChannelMove([
-        'toWorkspaceId' => 'toWorkspaceId',
+        'toWorkspaceId' => '3d6f9b2e-4a7c-4e1d-8f3b-5c7e9a1d3f6b',
     ]),
 );
 ```
@@ -9345,7 +9673,7 @@ $client->partner->moveChannel(
 <dl>
 <dd>
 
-**$workspaceId:** `string` 
+**$workspaceId:** `string` — The workspace's id, as `partner.listWorkspaces` answers it.
     
 </dd>
 </dl>
@@ -9353,7 +9681,7 @@ $client->partner->moveChannel(
 <dl>
 <dd>
 
-**$channelId:** `string` 
+**$channelId:** `string` — The id of the channel to move, in that workspace.
     
 </dd>
 </dl>
@@ -9361,7 +9689,7 @@ $client->partner->moveChannel(
 <dl>
 <dd>
 
-**$idempotencyKey:** `?string` 
+**$idempotencyKey:** `?string` — Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.
     
 </dd>
 </dl>
@@ -9369,7 +9697,7 @@ $client->partner->moveChannel(
 <dl>
 <dd>
 
-**$toWorkspaceId:** `string` 
+**$toWorkspaceId:** `string` — The id of the workspace the channel goes to, which the partner owns.
     
 </dd>
 </dl>
@@ -9584,7 +9912,7 @@ $client->automations->commentRules->list(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — The `nextCursor` of the previous page, for the next one. Left out, the first page.
     
 </dd>
 </dl>
@@ -9592,7 +9920,7 @@ $client->automations->commentRules->list(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many comment rules to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -9600,7 +9928,7 @@ $client->automations->commentRules->list(
 <dl>
 <dd>
 
-**$status:** `?string` 
+**$status:** `?string` — Lists only the rules in this status.
     
 </dd>
 </dl>
@@ -9642,9 +9970,12 @@ Starts a rule on the comments of a post that went out (`postId`) or of every pos
 $client->automations->commentRules->create(
     new NewCommentRule([
         'keywords' => [
-            'keywords',
+            'menu',
+            'price',
         ],
-        'reply' => 'reply',
+        'postId' => '019a4c21-5e8f-7b13-9a2c-6d1e3f8b4c07',
+        'privateReply' => 'Here is our full menu: https://example.com/menu',
+        'reply' => 'Thanks! We sent you the menu in a private message.',
     ]),
 );
 ```
@@ -9661,7 +9992,7 @@ $client->automations->commentRules->create(
 <dl>
 <dd>
 
-**$channelId:** `?string` 
+**$channelId:** `?string` — The id of the channel whose posts' comments the rule answers. Give exactly one of `channelId` and `postId`.
     
 </dd>
 </dl>
@@ -9669,7 +10000,7 @@ $client->automations->commentRules->create(
 <dl>
 <dd>
 
-**$keywords:** `array` 
+**$keywords:** `array` — The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.
     
 </dd>
 </dl>
@@ -9677,7 +10008,7 @@ $client->automations->commentRules->create(
 <dl>
 <dd>
 
-**$postId:** `?string` 
+**$postId:** `?string` — The id of a post that went out, whose comments the rule answers on the channels the post is for. Give exactly one of `channelId` and `postId`.
     
 </dd>
 </dl>
@@ -9685,7 +10016,7 @@ $client->automations->commentRules->create(
 <dl>
 <dd>
 
-**$privateReply:** `?string` 
+**$privateReply:** `?string` — The one private message sent to the author of each comment the rule answers, after its public reply is out: on Instagram and Facebook Pages, within 7 days of the comment, on the channels whose messages are on. Plain text, 5000 characters at most, not empty. Left out, the rule answers in public only.
     
 </dd>
 </dl>
@@ -9693,7 +10024,7 @@ $client->automations->commentRules->create(
 <dl>
 <dd>
 
-**$reply:** `string` 
+**$reply:** `string` — The public reply the rule sends. Plain text, 5000 characters at most, not empty, and no longer than each platform takes.
     
 </dd>
 </dl>
@@ -9788,7 +10119,7 @@ $client->automations->commentRules->get(
 <dl>
 <dd>
 
-**$ruleId:** `string` 
+**$ruleId:** `string` — The id of the comment rule.
     
 </dd>
 </dl>
@@ -9844,7 +10175,7 @@ $client->automations->commentRules->delete(
 <dl>
 <dd>
 
-**$ruleId:** `string` 
+**$ruleId:** `string` — The id of the comment rule.
     
 </dd>
 </dl>
@@ -9885,7 +10216,9 @@ Changes a rule's keywords, reply or private reply (`privateReply` null takes it 
 ```php
 $client->automations->commentRules->update(
     'ruleId',
-    new CommentRuleChange([]),
+    new CommentRuleChange([
+        'paused' => true,
+    ]),
 );
 ```
 </dd>
@@ -9901,7 +10234,7 @@ $client->automations->commentRules->update(
 <dl>
 <dd>
 
-**$ruleId:** `string` 
+**$ruleId:** `string` — The id of the comment rule.
     
 </dd>
 </dl>
@@ -9909,7 +10242,7 @@ $client->automations->commentRules->update(
 <dl>
 <dd>
 
-**$keywords:** `?array` 
+**$keywords:** `?array` — The rule's new keywords. The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.
     
 </dd>
 </dl>
@@ -9917,7 +10250,7 @@ $client->automations->commentRules->update(
 <dl>
 <dd>
 
-**$paused:** `?bool` 
+**$paused:** `?bool` — `true` pauses the rule; `false` sets it going again.
     
 </dd>
 </dl>
@@ -9925,7 +10258,7 @@ $client->automations->commentRules->update(
 <dl>
 <dd>
 
-**$privateReply:** `?string` 
+**$privateReply:** `?string` — The rule's new private reply, 5000 characters at most, not empty. Null takes it off.
     
 </dd>
 </dl>
@@ -9933,7 +10266,7 @@ $client->automations->commentRules->update(
 <dl>
 <dd>
 
-**$reply:** `?string` 
+**$reply:** `?string` — The rule's new public reply, 5000 characters at most, not empty.
     
 </dd>
 </dl>
@@ -10014,14 +10347,27 @@ Saves a queue. A slot is a weekday and a time of day (`HH:mm`) in the queue's IA
 ```php
 $client->automations->queues->create(
     new QueueDetails([
-        'name' => 'name',
+        'channelIds' => [
+            '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+            '019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45',
+        ],
+        'isDefault' => true,
+        'name' => 'Weekday mornings',
         'slots' => [
             new QueueSlot([
                 'day' => Weekday::Monday->value,
-                'time' => 'time',
+                'time' => '09:30',
+            ]),
+            new QueueSlot([
+                'day' => Weekday::Wednesday->value,
+                'time' => '09:30',
+            ]),
+            new QueueSlot([
+                'day' => Weekday::Friday->value,
+                'time' => '11:00',
             ]),
         ],
-        'timeZone' => 'timeZone',
+        'timeZone' => 'Europe/London',
     ]),
 );
 ```
@@ -10094,7 +10440,7 @@ $client->automations->queues->get(
 <dl>
 <dd>
 
-**$queueId:** `string` 
+**$queueId:** `string` — The queue's id, as `automations.queues.list` answers it.
     
 </dd>
 </dl>
@@ -10137,14 +10483,27 @@ $client->automations->queues->update(
     'queueId',
     new UpdateQueuesRequest([
         'body' => new QueueDetails([
-            'name' => 'name',
+            'channelIds' => [
+                '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+                '019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45',
+            ],
+            'isDefault' => true,
+            'name' => 'Weekday mornings',
             'slots' => [
                 new QueueSlot([
                     'day' => Weekday::Monday->value,
-                    'time' => 'time',
+                    'time' => '09:30',
+                ]),
+                new QueueSlot([
+                    'day' => Weekday::Wednesday->value,
+                    'time' => '09:30',
+                ]),
+                new QueueSlot([
+                    'day' => Weekday::Friday->value,
+                    'time' => '11:00',
                 ]),
             ],
-            'timeZone' => 'timeZone',
+            'timeZone' => 'Europe/London',
         ]),
     ]),
 );
@@ -10162,7 +10521,7 @@ $client->automations->queues->update(
 <dl>
 <dd>
 
-**$queueId:** `string` 
+**$queueId:** `string` — The queue's id, as `automations.queues.list` answers it.
     
 </dd>
 </dl>
@@ -10226,7 +10585,7 @@ $client->automations->queues->delete(
 <dl>
 <dd>
 
-**$queueId:** `string` 
+**$queueId:** `string` — The queue's id, as `automations.queues.list` answers it.
     
 </dd>
 </dl>
@@ -10283,7 +10642,7 @@ $client->automations->queues->slots(
 <dl>
 <dd>
 
-**$queueId:** `string` 
+**$queueId:** `string` — The queue's id, as `automations.queues.list` answers it.
     
 </dd>
 </dl>
@@ -10291,7 +10650,7 @@ $client->automations->queues->slots(
 <dl>
 <dd>
 
-**$count:** `?string` 
+**$count:** `?string` — How many slots to list, from 1 to 50. 10 when left out.
     
 </dd>
 </dl>
@@ -10347,7 +10706,7 @@ $client->automations->queues->reshuffle(
 <dl>
 <dd>
 
-**$queueId:** `string` 
+**$queueId:** `string` — The queue's id, as `automations.queues.list` answers it.
     
 </dd>
 </dl>
@@ -10404,7 +10763,7 @@ $client->automations->recycling->list(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — Where the page starts: the `nextCursor` of the page before. The first page when left out.
     
 </dd>
 </dl>
@@ -10412,7 +10771,7 @@ $client->automations->recycling->list(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many rules to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -10420,7 +10779,7 @@ $client->automations->recycling->list(
 <dl>
 <dd>
 
-**$status:** `?string` 
+**$status:** `?string` — Where a recycling rule is. `active`: it makes posts. `paused`: it makes none until it is set going again. `ended`: it makes no more, and `endedReason` says why.
     
 </dd>
 </dl>
@@ -10461,11 +10820,17 @@ Starts a rule that repeats a post that is scheduled, publishing or went out (del
 ```php
 $client->automations->recycling->create(
     new NewRecyclingRule([
+        'count' => 6,
         'every' => new RecyclingInterval([
-            'count' => 1,
-            'unit' => RecyclingUnit::Days->value,
+            'count' => 2,
+            'unit' => RecyclingUnit::Weeks->value,
         ]),
-        'postId' => 'postId',
+        'postId' => '019a6c55-0f1a-7d2b-e4f5-0a6b2c7d9e74',
+        'variants' => [
+            new RecyclingVariant([
+                'text' => 'Open all summer, as before.',
+            ]),
+        ],
     ]),
 );
 ```
@@ -10482,7 +10847,7 @@ $client->automations->recycling->create(
 <dl>
 <dd>
 
-**$count:** `?int` 
+**$count:** `?int` — How many posts it makes in all, the source counted: from 2 to 100. Left out, the rule ends on `until`, or after 100 posts.
     
 </dd>
 </dl>
@@ -10490,7 +10855,7 @@ $client->automations->recycling->create(
 <dl>
 <dd>
 
-**$every:** `RecyclingInterval` 
+**$every:** `RecyclingInterval` — How long it waits from one post to the next.
     
 </dd>
 </dl>
@@ -10498,7 +10863,7 @@ $client->automations->recycling->create(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The id of the post to repeat: scheduled, publishing or already out.
     
 </dd>
 </dl>
@@ -10506,7 +10871,7 @@ $client->automations->recycling->create(
 <dl>
 <dd>
 
-**$queueId:** `?string` 
+**$queueId:** `?string` — The id of the queue it places its posts on, at its first free slot from each due time. Left out, each post goes out at its due time.
     
 </dd>
 </dl>
@@ -10514,7 +10879,7 @@ $client->automations->recycling->create(
 <dl>
 <dd>
 
-**$until:** `?string` 
+**$until:** `?DateTime` — The last day it makes a post on, as YYYY-MM-DD in the source's time zone.
     
 </dd>
 </dl>
@@ -10522,7 +10887,7 @@ $client->automations->recycling->create(
 <dl>
 <dd>
 
-**$variants:** `?array` 
+**$variants:** `?array` — The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. None when left out.
     
 </dd>
 </dl>
@@ -10578,7 +10943,7 @@ $client->automations->recycling->get(
 <dl>
 <dd>
 
-**$ruleId:** `string` 
+**$ruleId:** `string` — The recycling rule's id, as `automations.recycling.list` answers it.
     
 </dd>
 </dl>
@@ -10634,7 +10999,7 @@ $client->automations->recycling->delete(
 <dl>
 <dd>
 
-**$ruleId:** `string` 
+**$ruleId:** `string` — The recycling rule's id, as `automations.recycling.list` answers it.
     
 </dd>
 </dl>
@@ -10675,7 +11040,9 @@ Changes a rule's variants, its `count` or `until` (null takes it away), or pause
 ```php
 $client->automations->recycling->update(
     'ruleId',
-    new RecyclingRuleChange([]),
+    new RecyclingRuleChange([
+        'until' => new DateTime('2027-03-31'),
+    ]),
 );
 ```
 </dd>
@@ -10691,7 +11058,7 @@ $client->automations->recycling->update(
 <dl>
 <dd>
 
-**$ruleId:** `string` 
+**$ruleId:** `string` — The recycling rule's id, as `automations.recycling.list` answers it.
     
 </dd>
 </dl>
@@ -10699,7 +11066,7 @@ $client->automations->recycling->update(
 <dl>
 <dd>
 
-**$count:** `?int` 
+**$count:** `?int` — How many posts it makes in all, the source counted: from 2 to 100. Null takes the count away.
     
 </dd>
 </dl>
@@ -10707,7 +11074,7 @@ $client->automations->recycling->update(
 <dl>
 <dd>
 
-**$paused:** `?bool` 
+**$paused:** `?bool` — True pauses the rule; false sets a paused rule going again.
     
 </dd>
 </dl>
@@ -10715,7 +11082,7 @@ $client->automations->recycling->update(
 <dl>
 <dd>
 
-**$until:** `?string` 
+**$until:** `?DateTime` — The last day it makes a post on, as YYYY-MM-DD in the source's time zone. Null takes it away.
     
 </dd>
 </dl>
@@ -10723,7 +11090,7 @@ $client->automations->recycling->update(
 <dl>
 <dd>
 
-**$variants:** `?array` 
+**$variants:** `?array` — The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. An empty array takes them away.
     
 </dd>
 </dl>
@@ -10764,7 +11131,13 @@ Sets a paused rule going again, or one that ended for a reason that can be put r
 ```php
 $client->automations->recycling->resume(
     'ruleId',
-    new RecyclingResume([]),
+    new RecyclingResume([
+        'variants' => [
+            new RecyclingVariant([
+                'text' => 'Back for the spring, at the same address.',
+            ]),
+        ],
+    ]),
 );
 ```
 </dd>
@@ -10780,7 +11153,7 @@ $client->automations->recycling->resume(
 <dl>
 <dd>
 
-**$ruleId:** `string` 
+**$ruleId:** `string` — The recycling rule's id, as `automations.recycling.list` answers it.
     
 </dd>
 </dl>
@@ -10788,7 +11161,7 @@ $client->automations->recycling->resume(
 <dl>
 <dd>
 
-**$variants:** `?array` 
+**$variants:** `?array` — The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. Left out, the rule keeps its own.
     
 </dd>
 </dl>
@@ -10845,7 +11218,7 @@ $client->automations->followUps->list(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — Where the page starts: the `nextCursor` of the page before. The first page when left out.
     
 </dd>
 </dl>
@@ -10853,7 +11226,7 @@ $client->automations->followUps->list(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many rules to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -10861,7 +11234,7 @@ $client->automations->followUps->list(
 <dl>
 <dd>
 
-**$postId:** `?string` 
+**$postId:** `?string` — Answers only the rules of this post.
     
 </dd>
 </dl>
@@ -10869,7 +11242,7 @@ $client->automations->followUps->list(
 <dl>
 <dd>
 
-**$status:** `?string` 
+**$status:** `?string` — Where a follow-up rule is. `active`: it acts. `paused`: it sends nothing until it is set going again. `ended`: it acts no more, and `endedReason` says why.
     
 </dd>
 </dl>
@@ -10910,7 +11283,10 @@ Starts a rule on a post (`postId`) or on every post a channel publishes from now
 ```php
 $client->automations->followUps->create(
     new NewFollowUpRule([
-        'likes' => 1,
+        'comment' => 'Thank you all for reading! The winter blend is in shops this week.',
+        'likes' => 50,
+        'postId' => '019a8e47-1b2c-7d53-a4e6-3c9d5b8f0e27',
+        'repost' => true,
     ]),
 );
 ```
@@ -10927,7 +11303,7 @@ $client->automations->followUps->create(
 <dl>
 <dd>
 
-**$channelId:** `?string` 
+**$channelId:** `?string` — The id of the channel whose posts, published from now on, it acts on. Give it or `postId`, not both.
     
 </dd>
 </dl>
@@ -10935,7 +11311,7 @@ $client->automations->followUps->create(
 <dl>
 <dd>
 
-**$comment:** `?string` 
+**$comment:** `?string` — The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. No comment when left out.
     
 </dd>
 </dl>
@@ -10943,7 +11319,7 @@ $client->automations->followUps->create(
 <dl>
 <dd>
 
-**$likes:** `int` 
+**$likes:** `int` — How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.
     
 </dd>
 </dl>
@@ -10951,7 +11327,7 @@ $client->automations->followUps->create(
 <dl>
 <dd>
 
-**$postId:** `?string` 
+**$postId:** `?string` — The id of the post it acts on, on each of its channels that can carry it. Give it or `channelId`, not both.
     
 </dd>
 </dl>
@@ -10959,7 +11335,7 @@ $client->automations->followUps->create(
 <dl>
 <dd>
 
-**$repost:** `?bool` 
+**$repost:** `?bool` — Whether it reposts the post. False when left out.
     
 </dd>
 </dl>
@@ -11054,7 +11430,7 @@ $client->automations->followUps->get(
 <dl>
 <dd>
 
-**$ruleId:** `string` 
+**$ruleId:** `string` — The follow-up rule's id, as `automations.followUps.list` answers it.
     
 </dd>
 </dl>
@@ -11110,7 +11486,7 @@ $client->automations->followUps->delete(
 <dl>
 <dd>
 
-**$ruleId:** `string` 
+**$ruleId:** `string` — The follow-up rule's id, as `automations.followUps.list` answers it.
     
 </dd>
 </dl>
@@ -11151,7 +11527,10 @@ Changes a rule's `likes`, its `comment` (null takes it away) or whether it repos
 ```php
 $client->automations->followUps->update(
     'ruleId',
-    new FollowUpRuleChange([]),
+    new FollowUpRuleChange([
+        'likes' => 100,
+        'paused' => false,
+    ]),
 );
 ```
 </dd>
@@ -11167,7 +11546,7 @@ $client->automations->followUps->update(
 <dl>
 <dd>
 
-**$ruleId:** `string` 
+**$ruleId:** `string` — The follow-up rule's id, as `automations.followUps.list` answers it.
     
 </dd>
 </dl>
@@ -11175,7 +11554,7 @@ $client->automations->followUps->update(
 <dl>
 <dd>
 
-**$comment:** `?string` 
+**$comment:** `?string` — The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. Null takes the comment away.
     
 </dd>
 </dl>
@@ -11183,7 +11562,7 @@ $client->automations->followUps->update(
 <dl>
 <dd>
 
-**$likes:** `?int` 
+**$likes:** `?int` — How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.
     
 </dd>
 </dl>
@@ -11191,7 +11570,7 @@ $client->automations->followUps->update(
 <dl>
 <dd>
 
-**$paused:** `?bool` 
+**$paused:** `?bool` — True pauses the rule; false sets a paused rule going again.
     
 </dd>
 </dl>
@@ -11199,7 +11578,7 @@ $client->automations->followUps->update(
 <dl>
 <dd>
 
-**$repost:** `?bool` 
+**$repost:** `?bool` — Whether it reposts the post.
     
 </dd>
 </dl>
@@ -11255,7 +11634,7 @@ $client->automations->followUps->approve(
 <dl>
 <dd>
 
-**$ruleId:** `string` 
+**$ruleId:** `string` — The follow-up rule's id, as `automations.followUps.list` answers it.
     
 </dd>
 </dl>
@@ -11312,7 +11691,7 @@ $client->automations->feeds->list(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — Where the page starts: the `nextCursor` of the page before. The first page when left out.
     
 </dd>
 </dl>
@@ -11320,7 +11699,7 @@ $client->automations->feeds->list(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many feeds to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -11361,7 +11740,17 @@ Follows a feed at `url`: it is read once, and refused when it is not a feed; eve
 ```php
 $client->automations->feeds->create(
     new NewFeed([
-        'url' => 'url',
+        'attachPicture' => true,
+        'channelIds' => [
+            '019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e01',
+            '019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e02',
+        ],
+        'template' => <<<'EOT'
+New on the blog: {title}
+
+{link}
+EOT,
+        'url' => 'https://blog.example.com/feed.xml',
     ]),
 );
 ```
@@ -11378,7 +11767,7 @@ $client->automations->feeds->create(
 <dl>
 <dd>
 
-**$attachPicture:** `?bool` 
+**$attachPicture:** `?bool` — Whether each item's picture is imported into the media library and attached to its post. False when left out. Whoever adds the feed needs media:upload.
     
 </dd>
 </dl>
@@ -11386,7 +11775,7 @@ $client->automations->feeds->create(
 <dl>
 <dd>
 
-**$channelIds:** `?array` 
+**$channelIds:** `?array` — The ids of the channels its posts are for, as `channels.list` answers them. None when left out.
     
 </dd>
 </dl>
@@ -11394,7 +11783,7 @@ $client->automations->feeds->create(
 <dl>
 <dd>
 
-**$channelSetId:** `?string` 
+**$channelSetId:** `?string` — The id of a channel set whose channels its posts are for too.
     
 </dd>
 </dl>
@@ -11402,7 +11791,7 @@ $client->automations->feeds->create(
 <dl>
 <dd>
 
-**$mode:** `?string` 
+**$mode:** `?string` — Whether its items become drafts or posts on a queue. `draft` when left out.
     
 </dd>
 </dl>
@@ -11410,7 +11799,7 @@ $client->automations->feeds->create(
 <dl>
 <dd>
 
-**$queueId:** `?string` 
+**$queueId:** `?string` — The id of the queue its posts go on, for `queue`. The workspace's default queue when left out.
     
 </dd>
 </dl>
@@ -11418,7 +11807,7 @@ $client->automations->feeds->create(
 <dl>
 <dd>
 
-**$template:** `?string` 
+**$template:** `?string` — What the feed's posts say: 1000 characters at most and not blank, where `{title}`, `{link}` and `{summary}` are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
     
 </dd>
 </dl>
@@ -11426,7 +11815,7 @@ $client->automations->feeds->create(
 <dl>
 <dd>
 
-**$url:** `string` 
+**$url:** `string` — The feed's address: a public HTTPS address, 2048 characters at most.
     
 </dd>
 </dl>
@@ -11467,7 +11856,12 @@ Reads an address and answers its title and its 3 newest items, each with what `t
 ```php
 $client->automations->feeds->preview(
     new FeedPreviewRequest([
-        'url' => 'url',
+        'template' => <<<'EOT'
+New on the blog: {title}
+
+{link}
+EOT,
+        'url' => 'https://blog.example.com/feed.xml',
     ]),
 );
 ```
@@ -11484,7 +11878,7 @@ $client->automations->feeds->preview(
 <dl>
 <dd>
 
-**$template:** `?string` 
+**$template:** `?string` — What the feed's posts say: 1000 characters at most and not blank, where `{title}`, `{link}` and `{summary}` are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
     
 </dd>
 </dl>
@@ -11492,7 +11886,7 @@ $client->automations->feeds->preview(
 <dl>
 <dd>
 
-**$url:** `string` 
+**$url:** `string` — The feed's address: a public HTTPS address, 2048 characters at most.
     
 </dd>
 </dl>
@@ -11548,7 +11942,7 @@ $client->automations->feeds->get(
 <dl>
 <dd>
 
-**$feedId:** `string` 
+**$feedId:** `string` — The feed's id, as `automations.feeds.list` answers it.
     
 </dd>
 </dl>
@@ -11604,7 +11998,7 @@ $client->automations->feeds->delete(
 <dl>
 <dd>
 
-**$feedId:** `string` 
+**$feedId:** `string` — The feed's id, as `automations.feeds.list` answers it.
     
 </dd>
 </dl>
@@ -11645,7 +12039,9 @@ Changes a feed; what the request leaves out stays. A new `url` is read at once, 
 ```php
 $client->automations->feeds->update(
     'feedId',
-    new FeedChange([]),
+    new FeedChange([
+        'status' => FeedChangeStatus::Paused->value,
+    ]),
 );
 ```
 </dd>
@@ -11661,7 +12057,7 @@ $client->automations->feeds->update(
 <dl>
 <dd>
 
-**$feedId:** `string` 
+**$feedId:** `string` — The feed's id, as `automations.feeds.list` answers it.
     
 </dd>
 </dl>
@@ -11669,7 +12065,7 @@ $client->automations->feeds->update(
 <dl>
 <dd>
 
-**$attachPicture:** `?bool` 
+**$attachPicture:** `?bool` — Whether each item's picture is imported into the media library and attached to its post.
     
 </dd>
 </dl>
@@ -11677,7 +12073,7 @@ $client->automations->feeds->update(
 <dl>
 <dd>
 
-**$channelIds:** `?array` 
+**$channelIds:** `?array` — The ids of the channels its posts are for, in place of those it had.
     
 </dd>
 </dl>
@@ -11685,7 +12081,7 @@ $client->automations->feeds->update(
 <dl>
 <dd>
 
-**$channelSetId:** `?string` 
+**$channelSetId:** `?string` — The id of a channel set whose channels its posts are for too, or null for none.
     
 </dd>
 </dl>
@@ -11693,7 +12089,7 @@ $client->automations->feeds->update(
 <dl>
 <dd>
 
-**$mode:** `?string` 
+**$mode:** `?string` — Whether its items become drafts or posts on a queue.
     
 </dd>
 </dl>
@@ -11701,7 +12097,7 @@ $client->automations->feeds->update(
 <dl>
 <dd>
 
-**$queueId:** `?string` 
+**$queueId:** `?string` — The id of the queue its posts go on, or null for the workspace's default queue.
     
 </dd>
 </dl>
@@ -11709,7 +12105,7 @@ $client->automations->feeds->update(
 <dl>
 <dd>
 
-**$status:** `?string` 
+**$status:** `?string` — `paused` pauses the feed. `active` sets a paused or stopped feed going again: Peal reads it at once, and the items it holds then never become posts.
     
 </dd>
 </dl>
@@ -11717,7 +12113,7 @@ $client->automations->feeds->update(
 <dl>
 <dd>
 
-**$template:** `?string` 
+**$template:** `?string` — What the feed's posts say: 1000 characters at most and not blank, where `{title}`, `{link}` and `{summary}` are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
     
 </dd>
 </dl>
@@ -11725,7 +12121,7 @@ $client->automations->feeds->update(
 <dl>
 <dd>
 
-**$url:** `?string` 
+**$url:** `?string` — The feed's address: a public HTTPS address, 2048 characters at most. Peal reads a new address at once, and the items it holds then never become posts.
     
 </dd>
 </dl>
@@ -11781,7 +12177,7 @@ $client->automations->feeds->items(
 <dl>
 <dd>
 
-**$feedId:** `string` 
+**$feedId:** `string` — The feed's id, as `automations.feeds.list` answers it.
     
 </dd>
 </dl>
@@ -11877,7 +12273,7 @@ $client->channels->capabilities->get(
 <dl>
 <dd>
 
-**$channelId:** `string` 
+**$channelId:** `string` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -11934,7 +12330,7 @@ $client->channels->defaultOptions->get(
 <dl>
 <dd>
 
-**$channelId:** `string` 
+**$channelId:** `string` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -11993,7 +12389,7 @@ $client->channels->defaultOptions->set(
 <dl>
 <dd>
 
-**$channelId:** `string` 
+**$channelId:** `string` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -12001,7 +12397,7 @@ $client->channels->defaultOptions->set(
 <dl>
 <dd>
 
-**$options:** `TargetOptions` 
+**$options:** `TargetOptions` — The options to keep, of the channel's own platform. They may be unfinished, as a draft's may be.
     
 </dd>
 </dl>
@@ -12057,7 +12453,7 @@ $client->channels->defaultOptions->clear(
 <dl>
 <dd>
 
-**$channelId:** `string` 
+**$channelId:** `string` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -12114,7 +12510,7 @@ $client->channels->lookups->list(
 <dl>
 <dd>
 
-**$channelId:** `string` 
+**$channelId:** `string` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -12156,7 +12552,10 @@ Runs one of the channel's lookups: asks the platform now, with the channel's tok
 $client->channels->lookups->run(
     'channelId',
     'name',
-    new LookupInput([]),
+    new LookupInput([
+        'language' => 'en',
+        'regionCode' => 'US',
+    ]),
 );
 ```
 </dd>
@@ -12172,7 +12571,7 @@ $client->channels->lookups->run(
 <dl>
 <dd>
 
-**$channelId:** `string` 
+**$channelId:** `string` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -12180,7 +12579,7 @@ $client->channels->lookups->run(
 <dl>
 <dd>
 
-**$name:** `string` 
+**$name:** `string` — The lookup's name, as `channels.lookups.list` answers it.
     
 </dd>
 </dl>
@@ -12188,7 +12587,7 @@ $client->channels->lookups->run(
 <dl>
 <dd>
 
-**$boardId:** `?string` 
+**$boardId:** `?string` — The id of the Pinterest board whose sections are listed, as `pinterestBoards` answers it: digits. `pinterestBoardSections` needs it.
     
 </dd>
 </dl>
@@ -12196,7 +12595,7 @@ $client->channels->lookups->run(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — The page to read, as the page before named it in `nextCursor`. 512 characters at most. Left out, the first page.
     
 </dd>
 </dl>
@@ -12204,7 +12603,7 @@ $client->channels->lookups->run(
 <dl>
 <dd>
 
-**$language:** `?string` 
+**$language:** `?string` — The language titles come in, as a BCP 47 tag such as "fr" or "pt-BR".
     
 </dd>
 </dl>
@@ -12212,7 +12611,7 @@ $client->channels->lookups->run(
 <dl>
 <dd>
 
-**$limit:** `?int` 
+**$limit:** `?int` — How many items a page holds, from 1 to 50. 25 when left out.
     
 </dd>
 </dl>
@@ -12220,7 +12619,7 @@ $client->channels->lookups->run(
 <dl>
 <dd>
 
-**$regionCode:** `?string` 
+**$regionCode:** `?string` — A country, as two capital letters (ISO 3166-1 alpha-2). "US" when left out.
     
 </dd>
 </dl>
@@ -12228,7 +12627,7 @@ $client->channels->lookups->run(
 <dl>
 <dd>
 
-**$vanityName:** `?string` 
+**$vanityName:** `?string` — The name in a LinkedIn page's address (linkedin.com/company/<name>): 1 to 100 characters, without spaces, /, ? or #.
     
 </dd>
 </dl>
@@ -12310,9 +12709,16 @@ Saves a selection of the workspace's channels under a name no other set of the w
 $client->channels->sets->create(
     new ChannelSetDetails([
         'channelIds' => [
-            'channelIds',
+            '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+            '019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45',
         ],
-        'name' => 'name',
+        'name' => 'Social',
+        'options' => [
+            new ChannelOptions([
+                'channelId' => '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+                'options' => TargetOptions::mastodon(new MastodonOptions([])),
+            ]),
+        ],
     ]),
 );
 ```
@@ -12373,9 +12779,16 @@ $client->channels->sets->update(
     new UpdateSetsRequest([
         'body' => new ChannelSetDetails([
             'channelIds' => [
-                'channelIds',
+                '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+                '019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45',
             ],
-            'name' => 'name',
+            'name' => 'Social',
+            'options' => [
+                new ChannelOptions([
+                    'channelId' => '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
+                    'options' => TargetOptions::mastodon(new MastodonOptions([])),
+                ]),
+            ],
         ]),
     ]),
 );
@@ -12393,7 +12806,7 @@ $client->channels->sets->update(
 <dl>
 <dd>
 
-**$channelSetId:** `string` 
+**$channelSetId:** `string` — The channel set's id, as `channels.sets.list` answers it.
     
 </dd>
 </dl>
@@ -12457,7 +12870,7 @@ $client->channels->sets->delete(
 <dl>
 <dd>
 
-**$channelSetId:** `string` 
+**$channelSetId:** `string` — The channel set's id, as `channels.sets.list` answers it.
     
 </dd>
 </dl>
@@ -12537,7 +12950,15 @@ Creates a link to hand to whoever owns an account of `platform`, or accounts of 
 
 ```php
 $client->channels->connectLinks->create(
-    new NewConnectLink([]),
+    new NewConnectLink([
+        'expiresInHours' => 72,
+        'locale' => ConnectLinkLocale::En->value,
+        'platforms' => [
+            Platform::Instagram->value,
+            Platform::Facebook->value,
+        ],
+        'returnUrl' => 'https://app.example.com/settings/social',
+    ]),
 );
 ```
 </dd>
@@ -12553,7 +12974,7 @@ $client->channels->connectLinks->create(
 <dl>
 <dd>
 
-**$channelId:** `?string` 
+**$channelId:** `?string` — The id of a channel to reconnect, as `channels.list` answers it, instead of connecting a new account: only a sign-in to the channel's own account goes through.
     
 </dd>
 </dl>
@@ -12561,7 +12982,7 @@ $client->channels->connectLinks->create(
 <dl>
 <dd>
 
-**$connection:** `?string` 
+**$connection:** `?string` — The way in, on the platforms that have several: for Instagram, Instagram Login or Facebook Login; for LinkedIn, the member's profile or the company pages they manage. Left out, the server's first. With several platforms, it applies to the one it belongs to.
     
 </dd>
 </dl>
@@ -12569,7 +12990,7 @@ $client->channels->connectLinks->create(
 <dl>
 <dd>
 
-**$expiresInHours:** `?int` 
+**$expiresInHours:** `?int` — How long the link works, in hours, from 1 to 720. 168 when left out.
     
 </dd>
 </dl>
@@ -12577,7 +12998,7 @@ $client->channels->connectLinks->create(
 <dl>
 <dd>
 
-**$locale:** `?string` 
+**$locale:** `?string` — The language the hosted page opens in. Left out, the visitor's own.
     
 </dd>
 </dl>
@@ -12585,7 +13006,7 @@ $client->channels->connectLinks->create(
 <dl>
 <dd>
 
-**$platform:** `?string` 
+**$platform:** `?string` — The platform the link connects. Give it or `platforms`, never both.
     
 </dd>
 </dl>
@@ -12593,7 +13014,7 @@ $client->channels->connectLinks->create(
 <dl>
 <dd>
 
-**$platforms:** `?array` 
+**$platforms:** `?array` — Several platforms the link connects, each once, in the order its page offers them. Give it or `platform`, never both; only one with `channelId`.
     
 </dd>
 </dl>
@@ -12601,7 +13022,7 @@ $client->channels->connectLinks->create(
 <dl>
 <dd>
 
-**$returnUrl:** `?string` 
+**$returnUrl:** `?string` — Where the hosted page sends people once done, 2048 characters at most. Its origin must be one the workspace's partner account registered.
     
 </dd>
 </dl>
@@ -12657,7 +13078,7 @@ $client->channels->connectLinks->get(
 <dl>
 <dd>
 
-**$linkId:** `string` 
+**$linkId:** `string` — The connect link's id, as `channels.connectLinks.create` answers it.
     
 </dd>
 </dl>
@@ -12713,7 +13134,7 @@ $client->channels->connectLinks->revoke(
 <dl>
 <dd>
 
-**$linkId:** `string` 
+**$linkId:** `string` — The connect link's id, as `channels.connectLinks.create` answers it.
     
 </dd>
 </dl>
@@ -12770,7 +13191,7 @@ $client->channels->tiktokCreator->get(
 <dl>
 <dd>
 
-**$channelId:** `string` 
+**$channelId:** `string` — The id of the TikTok channel.
     
 </dd>
 </dl>
@@ -12827,7 +13248,7 @@ $client->inbox->comments->listThreads(
 <dl>
 <dd>
 
-**$channelId:** `?string` 
+**$channelId:** `?string` — Lists only the threads of this channel.
     
 </dd>
 </dl>
@@ -12835,7 +13256,7 @@ $client->inbox->comments->listThreads(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — The `nextCursor` of the previous page, for the next one. Left out, the first page.
     
 </dd>
 </dl>
@@ -12843,7 +13264,7 @@ $client->inbox->comments->listThreads(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many threads to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -12851,7 +13272,7 @@ $client->inbox->comments->listThreads(
 <dl>
 <dd>
 
-**$postId:** `?string` 
+**$postId:** `?string` — Lists only the threads of this post.
     
 </dd>
 </dl>
@@ -12859,7 +13280,7 @@ $client->inbox->comments->listThreads(
 <dl>
 <dd>
 
-**$unanswered:** `?string` 
+**$unanswered:** `?string` — `true` lists only the threads with a comment waiting for an answer.
     
 </dd>
 </dl>
@@ -12915,7 +13336,7 @@ $client->inbox->comments->getThread(
 <dl>
 <dd>
 
-**$threadId:** `string` 
+**$threadId:** `string` — The id of the thread, as `inbox.comments.listThreads` answers it.
     
 </dd>
 </dl>
@@ -12971,7 +13392,7 @@ $client->inbox->comments->getAbilities(
 <dl>
 <dd>
 
-**$channelId:** `string` 
+**$channelId:** `string` — The id of the channel.
     
 </dd>
 </dl>
@@ -13013,7 +13434,7 @@ Answers a comment in public, as the channel's account: everyone who sees the pos
 $client->inbox->comments->reply(
     'commentId',
     new NewInboxReply([
-        'text' => 'text',
+        'text' => 'Yes, from Thursday morning.',
     ]),
 );
 ```
@@ -13030,7 +13451,7 @@ $client->inbox->comments->reply(
 <dl>
 <dd>
 
-**$commentId:** `string` 
+**$commentId:** `string` — The id of the comment, as a thread's `comments` lists it.
     
 </dd>
 </dl>
@@ -13038,7 +13459,7 @@ $client->inbox->comments->reply(
 <dl>
 <dd>
 
-**$idempotencyKey:** `?string` 
+**$idempotencyKey:** `?string` — Any text of your choosing, 1 to 255 characters, new for each reply. Sent again within 24 hours with the same comment and text, it answers what the first request made and makes nothing more.
     
 </dd>
 </dl>
@@ -13046,7 +13467,7 @@ $client->inbox->comments->reply(
 <dl>
 <dd>
 
-**$text:** `string` 
+**$text:** `string` — The reply, in plain text: 1 to 5000 characters, and no longer than the platform takes.
     
 </dd>
 </dl>
@@ -13105,7 +13526,7 @@ $client->inbox->comments->setAnswered(
 <dl>
 <dd>
 
-**$commentId:** `string` 
+**$commentId:** `string` — The id of the comment, as a thread's `comments` lists it.
     
 </dd>
 </dl>
@@ -13113,7 +13534,7 @@ $client->inbox->comments->setAnswered(
 <dl>
 <dd>
 
-**$answered:** `bool` 
+**$answered:** `bool` — `true` says the comment needs no answer; `false` says it waits for one again.
     
 </dd>
 </dl>
@@ -13172,7 +13593,7 @@ $client->inbox->comments->moderate(
 <dl>
 <dd>
 
-**$commentId:** `string` 
+**$commentId:** `string` — The id of the comment, as a thread's `comments` lists it.
     
 </dd>
 </dl>
@@ -13180,7 +13601,7 @@ $client->inbox->comments->moderate(
 <dl>
 <dd>
 
-**$action:** `string` 
+**$action:** `string` — What to ask of the channel's account.
     
 </dd>
 </dl>
@@ -13239,7 +13660,7 @@ $client->inbox->comments->confirmReply(
 <dl>
 <dd>
 
-**$replyId:** `string` 
+**$replyId:** `string` — The id of the reply, as a thread's `replies` lists it.
     
 </dd>
 </dl>
@@ -13247,7 +13668,7 @@ $client->inbox->comments->confirmReply(
 <dl>
 <dd>
 
-**$sent:** `bool` 
+**$sent:** `bool` — `true` when the reply is on the platform; `false` when it never went out.
     
 </dd>
 </dl>
@@ -13303,7 +13724,7 @@ $client->inbox->comments->withdrawReply(
 <dl>
 <dd>
 
-**$replyId:** `string` 
+**$replyId:** `string` — The id of the reply, as a thread's `replies` lists it.
     
 </dd>
 </dl>
@@ -13360,7 +13781,7 @@ $client->inbox->messages->listConversations(
 <dl>
 <dd>
 
-**$channelId:** `?string` 
+**$channelId:** `?string` — Lists only the conversations of this channel.
     
 </dd>
 </dl>
@@ -13368,7 +13789,7 @@ $client->inbox->messages->listConversations(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — The `nextCursor` of the previous page, for the next one. Left out, the first page.
     
 </dd>
 </dl>
@@ -13376,7 +13797,7 @@ $client->inbox->messages->listConversations(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many conversations to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -13384,7 +13805,7 @@ $client->inbox->messages->listConversations(
 <dl>
 <dd>
 
-**$unread:** `?string` 
+**$unread:** `?string` — `true` lists only the conversations someone wrote in since a member last read them.
     
 </dd>
 </dl>
@@ -13441,7 +13862,7 @@ $client->inbox->messages->getConversation(
 <dl>
 <dd>
 
-**$conversationId:** `string` 
+**$conversationId:** `string` — The id of the conversation, as `inbox.messages.listConversations` answers it.
     
 </dd>
 </dl>
@@ -13449,7 +13870,7 @@ $client->inbox->messages->getConversation(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — The `nextCursor` of the previous page, for older messages. Left out, the latest.
     
 </dd>
 </dl>
@@ -13457,7 +13878,7 @@ $client->inbox->messages->getConversation(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many messages to answer, from 1 to 100. 100 when left out.
     
 </dd>
 </dl>
@@ -13499,7 +13920,7 @@ Answers a conversation privately, as the channel's account: the message goes to 
 $client->inbox->messages->send(
     'conversationId',
     new NewInboxMessage([
-        'text' => 'text',
+        'text' => 'Hi Alex, the order ships tomorrow.',
     ]),
 );
 ```
@@ -13516,7 +13937,7 @@ $client->inbox->messages->send(
 <dl>
 <dd>
 
-**$conversationId:** `string` 
+**$conversationId:** `string` — The id of the conversation, as `inbox.messages.listConversations` answers it.
     
 </dd>
 </dl>
@@ -13524,7 +13945,7 @@ $client->inbox->messages->send(
 <dl>
 <dd>
 
-**$idempotencyKey:** `?string` 
+**$idempotencyKey:** `?string` — Any text of your choosing, 1 to 255 characters, new for each message. Sent again within 24 hours with the same conversation and text, it answers what the first request made and makes nothing more.
     
 </dd>
 </dl>
@@ -13532,7 +13953,7 @@ $client->inbox->messages->send(
 <dl>
 <dd>
 
-**$text:** `string` 
+**$text:** `string` — The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes.
     
 </dd>
 </dl>
@@ -13573,8 +13994,8 @@ Sends the author of a comment under the workspace's post one private message, as
 ```php
 $client->inbox->messages->sendPrivateReply(
     new NewInboxPrivateReply([
-        'commentId' => 'commentId',
-        'text' => 'text',
+        'commentId' => '019a4c30-4e5f-7a57-9b6c-0d5e7f2a8b4c',
+        'text' => 'Thanks for asking. Here is the link: https://example.com/tasting',
     ]),
 );
 ```
@@ -13591,7 +14012,7 @@ $client->inbox->messages->sendPrivateReply(
 <dl>
 <dd>
 
-**$idempotencyKey:** `?string` 
+**$idempotencyKey:** `?string` — Any text of your choosing, 1 to 255 characters, new for each private reply. Sent again within 24 hours with the same comment and text, it answers what the first request made and makes nothing more.
     
 </dd>
 </dl>
@@ -13599,7 +14020,7 @@ $client->inbox->messages->sendPrivateReply(
 <dl>
 <dd>
 
-**$commentId:** `string` 
+**$commentId:** `string` — The id of the comment whose author gets the message.
     
 </dd>
 </dl>
@@ -13607,7 +14028,7 @@ $client->inbox->messages->sendPrivateReply(
 <dl>
 <dd>
 
-**$text:** `string` 
+**$text:** `string` — The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes (1000 UTF-8 bytes on Instagram, 2000 characters on Messenger).
     
 </dd>
 </dl>
@@ -13663,7 +14084,7 @@ $client->inbox->messages->getPrivateReply(
 <dl>
 <dd>
 
-**$privateReplyId:** `string` 
+**$privateReplyId:** `string` — The id of the private reply.
     
 </dd>
 </dl>
@@ -13722,7 +14143,7 @@ $client->inbox->messages->confirmPrivateReply(
 <dl>
 <dd>
 
-**$privateReplyId:** `string` 
+**$privateReplyId:** `string` — The id of the private reply.
     
 </dd>
 </dl>
@@ -13730,7 +14151,7 @@ $client->inbox->messages->confirmPrivateReply(
 <dl>
 <dd>
 
-**$went:** `bool` 
+**$went:** `bool` — `true` when the private reply reached the person; `false` when it did not.
     
 </dd>
 </dl>
@@ -13789,7 +14210,7 @@ $client->inbox->messages->setConversationRead(
 <dl>
 <dd>
 
-**$conversationId:** `string` 
+**$conversationId:** `string` — The id of the conversation, as `inbox.messages.listConversations` answers it.
     
 </dd>
 </dl>
@@ -13797,7 +14218,7 @@ $client->inbox->messages->setConversationRead(
 <dl>
 <dd>
 
-**$read:** `bool` 
+**$read:** `bool` — `true` marks the conversation read; `false` marks it unread again.
     
 </dd>
 </dl>
@@ -13895,7 +14316,7 @@ $client->inbox->messages->setChannel(
 <dl>
 <dd>
 
-**$channelId:** `string` 
+**$channelId:** `string` — The id of the channel.
     
 </dd>
 </dl>
@@ -13903,7 +14324,7 @@ $client->inbox->messages->setChannel(
 <dl>
 <dd>
 
-**$enabled:** `bool` 
+**$enabled:** `bool` — `true` turns the channel's direct messages on; `false` turns them off and deletes the conversations Peal kept of the channel.
     
 </dd>
 </dl>
@@ -13945,7 +14366,7 @@ Lets an application connected through OAuth (by its client id) read and answer t
 $client->inbox->messages->setApplication(
     new SetApplicationMessagesRequest([
         'allowed' => true,
-        'clientId' => 'clientId',
+        'clientId' => 'example-assistant',
     ]),
 );
 ```
@@ -13962,7 +14383,7 @@ $client->inbox->messages->setApplication(
 <dl>
 <dd>
 
-**$allowed:** `bool` 
+**$allowed:** `bool` — `true` lets the application read and answer the direct messages; `false` takes that back.
     
 </dd>
 </dl>
@@ -13970,7 +14391,7 @@ $client->inbox->messages->setApplication(
 <dl>
 <dd>
 
-**$clientId:** `string` 
+**$clientId:** `string` — The application's OAuth client id, 1 to 255 characters.
     
 </dd>
 </dl>
@@ -14029,7 +14450,7 @@ $client->inbox->messages->confirm(
 <dl>
 <dd>
 
-**$messageId:** `string` 
+**$messageId:** `string` — The id of the message sent from Peal, as a conversation's `sent` lists it.
     
 </dd>
 </dl>
@@ -14037,7 +14458,7 @@ $client->inbox->messages->confirm(
 <dl>
 <dd>
 
-**$sent:** `bool` 
+**$sent:** `bool` — `true` when the message is on the platform; `false` when it never went out.
     
 </dd>
 </dl>
@@ -14094,7 +14515,7 @@ $client->inbox->reviews->listThreads(
 <dl>
 <dd>
 
-**$channelId:** `?string` 
+**$channelId:** `?string` — Lists only the location of this channel.
     
 </dd>
 </dl>
@@ -14102,7 +14523,7 @@ $client->inbox->reviews->listThreads(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — The `nextCursor` of the previous page, for the next one. Left out, the first page.
     
 </dd>
 </dl>
@@ -14110,7 +14531,7 @@ $client->inbox->reviews->listThreads(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many locations to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -14118,7 +14539,7 @@ $client->inbox->reviews->listThreads(
 <dl>
 <dd>
 
-**$unanswered:** `?string` 
+**$unanswered:** `?string` — `true` lists only the locations with a review waiting for an answer.
     
 </dd>
 </dl>
@@ -14174,7 +14595,7 @@ $client->inbox->reviews->getThread(
 <dl>
 <dd>
 
-**$threadId:** `string` 
+**$threadId:** `string` — The id of the location's thread, as `inbox.reviews.listThreads` answers it.
     
 </dd>
 </dl>
@@ -14216,7 +14637,7 @@ Answers a review in public, as the location: the reply replaces the one the revi
 $client->inbox->reviews->reply(
     'reviewId',
     new NewInboxReviewReply([
-        'text' => 'text',
+        'text' => 'Thank you, Jordan. See you soon!',
     ]),
 );
 ```
@@ -14233,7 +14654,7 @@ $client->inbox->reviews->reply(
 <dl>
 <dd>
 
-**$reviewId:** `string` 
+**$reviewId:** `string` — The id of the review, as a thread's `reviews` lists it.
     
 </dd>
 </dl>
@@ -14241,7 +14662,7 @@ $client->inbox->reviews->reply(
 <dl>
 <dd>
 
-**$idempotencyKey:** `?string` 
+**$idempotencyKey:** `?string` — Any text of your choosing, 1 to 255 characters, new for each reply. Sent again within 24 hours with the same review and text, it answers the reply the first request made and sends no other.
     
 </dd>
 </dl>
@@ -14249,7 +14670,7 @@ $client->inbox->reviews->reply(
 <dl>
 <dd>
 
-**$text:** `string` 
+**$text:** `string` — The reply, in plain text: 1 to 4096 characters without a NUL character, and 4096 UTF-8 bytes at most, as Google counts.
     
 </dd>
 </dl>
@@ -14305,7 +14726,7 @@ $client->inbox->reviews->withdrawReply(
 <dl>
 <dd>
 
-**$reviewId:** `string` 
+**$reviewId:** `string` — The id of the review, as a thread's `reviews` lists it.
     
 </dd>
 </dl>
@@ -14364,7 +14785,7 @@ $client->inbox->reviews->setAnswered(
 <dl>
 <dd>
 
-**$reviewId:** `string` 
+**$reviewId:** `string` — The id of the review, as a thread's `reviews` lists it.
     
 </dd>
 </dl>
@@ -14372,7 +14793,7 @@ $client->inbox->reviews->setAnswered(
 <dl>
 <dd>
 
-**$answered:** `bool` 
+**$answered:** `bool` — `true` says the review needs no answer; `false` says it waits for one again.
     
 </dd>
 </dl>
@@ -14415,7 +14836,7 @@ Asks for one image from the prompt, in the aspect asked for, and answers with it
 $client->media->images->create(
     new ImageRequest([
         'aspect' => ImageAspect::Square->value,
-        'prompt' => 'prompt',
+        'prompt' => 'A cup of coffee on a wooden counter, morning light.',
     ]),
 );
 ```
@@ -14432,7 +14853,7 @@ $client->media->images->create(
 <dl>
 <dd>
 
-**$aspect:** `string` 
+**$aspect:** `string` — The image's shape.
     
 </dd>
 </dl>
@@ -14440,7 +14861,7 @@ $client->media->images->create(
 <dl>
 <dd>
 
-**$prompt:** `string` 
+**$prompt:** `string` — What the image should show, as plain text, sent to the image provider as it is: 1 to 1000 characters, the status's `images.maxPromptLength` (AssistantInputRejected otherwise).
     
 </dd>
 </dl>
@@ -14482,7 +14903,8 @@ Asks the provider the workspace chose for voice-overs (`PUT .../assistant/models
 ```php
 $client->media->voiceovers->create(
     new VoiceoverRequest([
-        'text' => 'text',
+        'text' => 'Our winter menu is here: three new drinks, all week long.',
+        'voice' => 'example-voice',
     ]),
 );
 ```
@@ -14499,7 +14921,7 @@ $client->media->voiceovers->create(
 <dl>
 <dd>
 
-**$text:** `string` 
+**$text:** `string` — What is said, as plain text, sent to the provider as it is: 1 to 4000 characters (AssistantInputRejected otherwise).
     
 </dd>
 </dl>
@@ -14507,7 +14929,7 @@ $client->media->voiceovers->create(
 <dl>
 <dd>
 
-**$voice:** `?string` 
+**$voice:** `?string` — The voice that speaks, as the provider names it: one its `speech` offer suggests, or another it knows. One line, 200 characters at most. Left out, the provider's default voice.
     
 </dd>
 </dl>
@@ -14549,7 +14971,9 @@ Sends a ready audio or video file of the media library, of at most 25000000 byte
 ```php
 $client->media->transcriptions->create(
     'mediaId',
-    new TranscriptionRequest([]),
+    new TranscriptionRequest([
+        'saveAsDescription' => true,
+    ]),
 );
 ```
 </dd>
@@ -14565,7 +14989,7 @@ $client->media->transcriptions->create(
 <dl>
 <dd>
 
-**$mediaId:** `string` 
+**$mediaId:** `string` — The id of the audio or video file to transcribe, as `media.list` answers it.
     
 </dd>
 </dl>
@@ -14573,7 +14997,7 @@ $client->media->transcriptions->create(
 <dl>
 <dd>
 
-**$saveAsDescription:** `?bool` 
+**$saveAsDescription:** `?bool` — Whether to save the transcript as the file's description, when it fits one (`descriptionSaved` says whether it did).
     
 </dd>
 </dl>
@@ -14630,7 +15054,7 @@ $client->media->videos->list(
 <dl>
 <dd>
 
-**$status:** `?string` 
+**$status:** `?string` — Only the videos in this status. Left out, all of them.
     
 </dd>
 </dl>
@@ -14671,8 +15095,10 @@ Asks the provider the workspace chose for videos (`PUT .../assistant/models/vide
 ```php
 $client->media->videos->create(
     new VideoGenerationRequest([
-        'aspect' => ImageAspect::Square->value,
-        'prompt' => 'prompt',
+        'aspect' => ImageAspect::Portrait->value,
+        'durationSeconds' => 8,
+        'imageMediaId' => '019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52',
+        'prompt' => 'Steam rising slowly from a cup of coffee on a wooden counter.',
     ]),
 );
 ```
@@ -14689,7 +15115,7 @@ $client->media->videos->create(
 <dl>
 <dd>
 
-**$aspect:** `string` 
+**$aspect:** `string` — The video's shape, among those the chosen provider makes (the `aspects` of its `video` offer).
     
 </dd>
 </dl>
@@ -14697,7 +15123,7 @@ $client->media->videos->create(
 <dl>
 <dd>
 
-**$durationSeconds:** `?int` 
+**$durationSeconds:** `?int` — How long the video lasts, in whole seconds, from 1 to 60 and within what the chosen provider takes (the `durations` of its `video` offer). Left out, the provider picks.
     
 </dd>
 </dl>
@@ -14705,7 +15131,7 @@ $client->media->videos->create(
 <dl>
 <dd>
 
-**$imageMediaId:** `?string` 
+**$imageMediaId:** `?string` — The id of a ready image of the media library to start the video from, for a provider that takes one (`imageInput` in its `video` offer).
     
 </dd>
 </dl>
@@ -14713,7 +15139,7 @@ $client->media->videos->create(
 <dl>
 <dd>
 
-**$prompt:** `string` 
+**$prompt:** `string` — What the video should show, as plain text, sent to the provider as it is: 1 to 1000 characters (AssistantInputRejected otherwise).
     
 </dd>
 </dl>
@@ -14769,7 +15195,7 @@ $client->media->videos->get(
 <dl>
 <dd>
 
-**$generationId:** `string` 
+**$generationId:** `string` — The video job's id, as creating it or `media.videos.list` answers it.
     
 </dd>
 </dl>
@@ -14826,7 +15252,7 @@ $client->media->slideshows->list(
 <dl>
 <dd>
 
-**$status:** `?string` 
+**$status:** `?string` — Only the jobs in this status.
     
 </dd>
 </dl>
@@ -14867,12 +15293,22 @@ Asks the service the workspace chose for slide videos (`PUT .../assistant/models
 ```php
 $client->media->slideshows->create(
     new SlideshowRequest([
-        'aspect' => ImageAspect::Square->value,
+        'aspect' => ImageAspect::Portrait->value,
+        'secondsPerSlide' => 4,
         'slides' => [
             new Slide([
-                'mediaId' => 'mediaId',
+                'caption' => 'Winter blend',
+                'mediaId' => '019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01',
+                'motion' => SlideMotion::ZoomIn->value,
+            ]),
+            new Slide([
+                'caption' => 'Back on Friday',
+                'mediaId' => '019a6c91-2b3c-7d4e-9f50-6b7c8d9e0f12',
+                'motion' => SlideMotion::Slide->value,
             ]),
         ],
+        'transition' => SlideTransition::Fade->value,
+        'voiceoverMediaId' => '019a6c92-3c4d-7e5f-a061-7c8d9e0f1a23',
     ]),
 );
 ```
@@ -14889,7 +15325,7 @@ $client->media->slideshows->create(
 <dl>
 <dd>
 
-**$aspect:** `string` 
+**$aspect:** `string` — The video's aspect.
     
 </dd>
 </dl>
@@ -14897,7 +15333,7 @@ $client->media->slideshows->create(
 <dl>
 <dd>
 
-**$secondsPerSlide:** `?int` 
+**$secondsPerSlide:** `?int` — How long each slide shows, in whole seconds, from 2 to 10. Left out, the voice-over's length shared between the slides when there is one, else 4.
     
 </dd>
 </dl>
@@ -14905,7 +15341,7 @@ $client->media->slideshows->create(
 <dl>
 <dd>
 
-**$slides:** `array` 
+**$slides:** `array` — The slides, in the order they show, 2 to 10.
     
 </dd>
 </dl>
@@ -14913,7 +15349,7 @@ $client->media->slideshows->create(
 <dl>
 <dd>
 
-**$transition:** `?string` 
+**$transition:** `?string` — How each slide gives way to the next. Left out, `fade`.
     
 </dd>
 </dl>
@@ -14921,7 +15357,7 @@ $client->media->slideshows->create(
 <dl>
 <dd>
 
-**$voiceoverMediaId:** `?string` 
+**$voiceoverMediaId:** `?string` — The id of a ready audio file of the workspace's library that plays from the first slide, cut at the last one's end. Left out, none.
     
 </dd>
 </dl>
@@ -14963,7 +15399,26 @@ Asks the service the workspace chose for slide videos (`PUT .../assistant/models
 $client->media->slideshows->createFromEdit(
     new EditRenderRequest([
         'edit' => [
-            'key' => "value",
+            'output' => [
+                'format' => "mp4",
+                'resolution' => "hd",
+            ],
+            'timeline' => [
+                'tracks' => [
+                    [
+                        'clips' => [
+                            [
+                                'asset' => [
+                                    'src' => "peal:media/019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+                                    'type' => "image",
+                                ],
+                                'length' => 5,
+                                'start' => 0,
+                            ],
+                        ],
+                    ],
+                ],
+            ],
         ],
     ]),
 );
@@ -14981,7 +15436,7 @@ $client->media->slideshows->createFromEdit(
 <dl>
 <dd>
 
-**$edit:** `array` 
+**$edit:** `array` — The edit, a JSON object in the composition service's Edit format (https://shotstack.io/docs/api/#tocs_edit). The server checks it against that service's schema and Peal's rules.
     
 </dd>
 </dl>
@@ -15037,7 +15492,7 @@ $client->media->slideshows->get(
 <dl>
 <dd>
 
-**$slideshowId:** `string` 
+**$slideshowId:** `string` — The job's id, as `media.slideshows.list` answers it.
     
 </dd>
 </dl>
@@ -15118,7 +15573,7 @@ Opens a partner account for the workspace, which becomes its home workspace, und
 ```php
 $client->partner->account->open(
     new OpenPartner([
-        'name' => 'name',
+        'name' => 'Brightloop',
     ]),
 );
 ```
@@ -15135,7 +15590,7 @@ $client->partner->account->open(
 <dl>
 <dd>
 
-**$name:** `string` 
+**$name:** `string` — The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
     
 </dd>
 </dl>
@@ -15214,7 +15669,12 @@ Changes the partner account's name, its logo (an HTTPS URL, shown from that addr
 
 ```php
 $client->partner->account->update(
-    new PartnerChange([]),
+    new PartnerChange([
+        'accentColor' => '#1D4ED8',
+        'returnOrigins' => [
+            'https://app.example.com',
+        ],
+    ]),
 );
 ```
 </dd>
@@ -15230,7 +15690,7 @@ $client->partner->account->update(
 <dl>
 <dd>
 
-**$accentColor:** `?string` 
+**$accentColor:** `?string` — The accent colour, as `#RRGGBB`, with at least 3:1 contrast against white and against `#FAFAF9`. Null removes it.
     
 </dd>
 </dl>
@@ -15238,7 +15698,7 @@ $client->partner->account->update(
 <dl>
 <dd>
 
-**$logoUrl:** `?string` 
+**$logoUrl:** `?string` — The logo's HTTPS address, 2048 characters at most, shown from there on the hosted pages. Null removes it.
     
 </dd>
 </dl>
@@ -15246,7 +15706,7 @@ $client->partner->account->update(
 <dl>
 <dd>
 
-**$name:** `?string` 
+**$name:** `?string` — The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
     
 </dd>
 </dl>
@@ -15254,7 +15714,7 @@ $client->partner->account->update(
 <dl>
 <dd>
 
-**$returnOrigins:** `?array` 
+**$returnOrigins:** `?array` — The origins a hosted page may send a customer back to, 20 at most, in place of the whole list. Each is an origin as browsers write it (`https://app.example.com`).
     
 </dd>
 </dl>
@@ -15334,12 +15794,16 @@ Creates a partner key, and answers with the key itself, which is not shown again
 ```php
 $client->partner->account->createKey(
     new NewPartnerKey([
-        'name' => 'name',
+        'expiresInDays' => 365,
+        'name' => 'Production backend',
         'permissions' => [
-            Permission::ActivityRead->value,
+            Permission::ChannelRead->value,
+            Permission::PostCreate->value,
+            Permission::PostSchedule->value,
         ],
         'scopes' => [
             PartnerScope::WorkspacesRead->value,
+            PartnerScope::WorkspacesWrite->value,
         ],
     ]),
 );
@@ -15357,7 +15821,7 @@ $client->partner->account->createKey(
 <dl>
 <dd>
 
-**$expiresInDays:** `?int` 
+**$expiresInDays:** `?int` — How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
     
 </dd>
 </dl>
@@ -15365,7 +15829,7 @@ $client->partner->account->createKey(
 <dl>
 <dd>
 
-**$name:** `string` 
+**$name:** `string` — The key's name, from 1 to 80 characters.
     
 </dd>
 </dl>
@@ -15373,7 +15837,7 @@ $client->partner->account->createKey(
 <dl>
 <dd>
 
-**$permissions:** `array` 
+**$permissions:** `array` — What the key may do in each workspace the partner owns. Members, invitations, API keys and billing changes are refused (422).
     
 </dd>
 </dl>
@@ -15381,7 +15845,7 @@ $client->partner->account->createKey(
 <dl>
 <dd>
 
-**$scopes:** `array` 
+**$scopes:** `array` — What the key may do with those workspaces themselves.
     
 </dd>
 </dl>
@@ -15437,7 +15901,7 @@ $client->partner->account->revokeKey(
 <dl>
 <dd>
 
-**$partnerKeyId:** `string` 
+**$partnerKeyId:** `string` — The key's id, as `partner.account.listKeys` answers it.
     
 </dd>
 </dl>
@@ -15493,7 +15957,7 @@ $client->partner->account->overview(
 <dl>
 <dd>
 
-**$before:** `?string` 
+**$before:** `?string` — The `next` of the page before, as it was answered, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -15501,7 +15965,7 @@ $client->partner->account->overview(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many workspaces to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -15557,7 +16021,7 @@ $client->partner->account->listWorkspaces(
 <dl>
 <dd>
 
-**$before:** `?string` 
+**$before:** `?string` — The `next` of the page before, as it was answered, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -15565,7 +16029,7 @@ $client->partner->account->listWorkspaces(
 <dl>
 <dd>
 
-**$externalId:** `?string` 
+**$externalId:** `?string` — Only the workspace with this external id, exactly.
     
 </dd>
 </dl>
@@ -15573,7 +16037,7 @@ $client->partner->account->listWorkspaces(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many workspaces to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -15581,7 +16045,7 @@ $client->partner->account->listWorkspaces(
 <dl>
 <dd>
 
-**$name:** `?string` 
+**$name:** `?string` — Only the workspaces whose name holds this text, whatever its case.
     
 </dd>
 </dl>
@@ -15622,7 +16086,10 @@ Answers what the partner account uses across the workspaces it holds, from `from
 
 ```php
 $client->partner->customerUsage->get(
-    new GetCustomerUsageRequest([]),
+    new GetCustomerUsageRequest([
+        'from' => new DateTime('2026-11-29'),
+        'to' => new DateTime('2026-11-29'),
+    ]),
 );
 ```
 </dd>
@@ -15638,7 +16105,7 @@ $client->partner->customerUsage->get(
 <dl>
 <dd>
 
-**$before:** `?string` 
+**$before:** `?string` — The `next` of the page before, as it was answered, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -15646,7 +16113,7 @@ $client->partner->customerUsage->get(
 <dl>
 <dd>
 
-**$from:** `?string` 
+**$from:** `?DateTime` — The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
     
 </dd>
 </dl>
@@ -15654,7 +16121,7 @@ $client->partner->customerUsage->get(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many workspaces to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -15662,7 +16129,7 @@ $client->partner->customerUsage->get(
 <dl>
 <dd>
 
-**$to:** `?string` 
+**$to:** `?DateTime` — The last day of the period, in UTC. The period holds 92 days at most, both ends included.
     
 </dd>
 </dl>
@@ -15719,7 +16186,7 @@ $client->posts->drafts->list(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — Where the page starts: the `nextCursor` of the page before. Left out, the first page.
     
 </dd>
 </dl>
@@ -15727,7 +16194,7 @@ $client->posts->drafts->list(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many drafts to answer, from 1 to 50. 20 when left out.
     
 </dd>
 </dl>
@@ -15769,9 +16236,27 @@ Creates a draft for some of the workspace's channels, possibly none yet, with op
 $client->posts->drafts->create(
     new PostDraft([
         'channelIds' => [
-            'channelIds',
+            '019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34',
         ],
         'content' => new PostContent([
+            'followUps' => [
+                new PostPart([
+                    'delaySeconds' => 1,
+                    'media' => [
+                        new MediaAttachment([
+                            'altText' => 'altText',
+                            'mediaId' => 'mediaId',
+                        ]),
+                    ],
+                    'overrides' => [
+                        new TextOverride([
+                            'channelId' => 'channelId',
+                            'text' => 'text',
+                        ]),
+                    ],
+                    'text' => 'text',
+                ]),
+            ],
             'media' => [
                 new MediaAttachment([
                     'altText' => 'altText',
@@ -15784,7 +16269,7 @@ $client->posts->drafts->create(
                     'text' => 'text',
                 ]),
             ],
-            'text' => 'text',
+            'text' => 'Draft: our opening hours over the holidays.',
         ]),
     ]),
 );
@@ -15858,7 +16343,7 @@ $client->posts->drafts->delete(
 <dl>
 <dd>
 
-**$postId:** `string` 
+**$postId:** `string` — The draft's id, as `posts.drafts.list` answers it.
     
 </dd>
 </dl>
@@ -15939,8 +16424,8 @@ Adds a tag to the workspace: a name of 40 characters at most, on one line, which
 ```php
 $client->posts->tags->create(
     new TagDetails([
-        'colour' => TagColour::Gray->value,
-        'name' => 'name',
+        'colour' => TagColour::Teal->value,
+        'name' => 'Product launch',
     ]),
 );
 ```
@@ -16013,7 +16498,7 @@ $client->posts->tags->delete(
 <dl>
 <dd>
 
-**$tagId:** `string` 
+**$tagId:** `string` — The id of the tag.
     
 </dd>
 </dl>
@@ -16056,8 +16541,8 @@ $client->posts->tags->update(
     'tagId',
     new UpdateTagsRequest([
         'body' => new TagDetails([
-            'colour' => TagColour::Gray->value,
-            'name' => 'name',
+            'colour' => TagColour::Teal->value,
+            'name' => 'Product launch',
         ]),
     ]),
 );
@@ -16075,7 +16560,7 @@ $client->posts->tags->update(
 <dl>
 <dd>
 
-**$tagId:** `string` 
+**$tagId:** `string` — The id of the tag.
     
 </dd>
 </dl>
@@ -16164,8 +16649,10 @@ Adds a signature to the workspace: a name no other signature of the workspace ha
 ```php
 $client->posts->signatures->create(
     new SignatureDetails([
-        'name' => 'name',
-        'text' => 'text',
+        'isDefault' => true,
+        'name' => 'Shop footer',
+        'scope' => SignatureScope::workspace(new SignatureScopeWorkspace([])),
+        'text' => 'Harbour Coffee, 12 Quay Street. Open daily from 7am.',
     ]),
 );
 ```
@@ -16225,8 +16712,10 @@ $client->posts->signatures->update(
     'signatureId',
     new UpdateSignaturesRequest([
         'body' => new SignatureDetails([
-            'name' => 'name',
-            'text' => 'text',
+            'isDefault' => true,
+            'name' => 'Shop footer',
+            'scope' => SignatureScope::workspace(new SignatureScopeWorkspace([])),
+            'text' => 'Harbour Coffee, 12 Quay Street. Open daily from 7am.',
         ]),
     ]),
 );
@@ -16244,7 +16733,7 @@ $client->posts->signatures->update(
 <dl>
 <dd>
 
-**$signatureId:** `string` 
+**$signatureId:** `string` — The signature's id, as `posts.signatures.list` answers it.
     
 </dd>
 </dl>
@@ -16308,7 +16797,7 @@ $client->posts->signatures->delete(
 <dl>
 <dd>
 
-**$signatureId:** `string` 
+**$signatureId:** `string` — The signature's id, as `posts.signatures.list` answers it.
     
 </dd>
 </dl>
@@ -16405,7 +16894,7 @@ $client->workspace->activity->list(
 <dl>
 <dd>
 
-**$actor:** `?string` 
+**$actor:** `?string` — Only what one member (their user id) or one API key (its id) asked for.
     
 </dd>
 </dl>
@@ -16413,7 +16902,7 @@ $client->workspace->activity->list(
 <dl>
 <dd>
 
-**$cursor:** `?string` 
+**$cursor:** `?string` — The `nextCursor` of the page before, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -16421,7 +16910,7 @@ $client->workspace->activity->list(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many events to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -16429,7 +16918,7 @@ $client->workspace->activity->list(
 <dl>
 <dd>
 
-**$operation:** `?string` 
+**$operation:** `?string` — Only the events of this operation, as `operation` names it (`posts.schedule`).
     
 </dd>
 </dl>
@@ -16510,9 +16999,12 @@ Creates an API key for the workspace with some of the caller's permissions, and 
 ```php
 $client->workspace->apiKeys->create(
     new NewApiKey([
-        'name' => 'name',
+        'expiresInDays' => 90,
+        'name' => 'Order desk sync',
         'permissions' => [
-            Permission::ActivityRead->value,
+            Permission::PostRead->value,
+            Permission::PostCreate->value,
+            Permission::PostSchedule->value,
         ],
     ]),
 );
@@ -16530,7 +17022,7 @@ $client->workspace->apiKeys->create(
 <dl>
 <dd>
 
-**$expiresInDays:** `?int` 
+**$expiresInDays:** `?int` — How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
     
 </dd>
 </dl>
@@ -16538,7 +17030,7 @@ $client->workspace->apiKeys->create(
 <dl>
 <dd>
 
-**$name:** `string` 
+**$name:** `string` — The key's name, from 1 to 32 characters.
     
 </dd>
 </dl>
@@ -16546,7 +17038,7 @@ $client->workspace->apiKeys->create(
 <dl>
 <dd>
 
-**$permissions:** `array` 
+**$permissions:** `array` — What the key may do: one permission at least, and at most what the member creating it may do.
     
 </dd>
 </dl>
@@ -16602,7 +17094,7 @@ $client->workspace->apiKeys->revoke(
 <dl>
 <dd>
 
-**$apiKeyId:** `string` 
+**$apiKeyId:** `string` — The key's id, as `workspace.apiKeys.list` answers it.
     
 </dd>
 </dl>
@@ -16723,8 +17215,8 @@ Invites someone to the workspace with a role: Peal emails them a link that works
 ```php
 $client->workspace->invitations->create(
     new NewInvitation([
-        'email' => 'email',
-        'role' => Role::Owner->value,
+        'email' => 'sam@example.com',
+        'role' => Role::Editor->value,
     ]),
 );
 ```
@@ -16741,7 +17233,7 @@ $client->workspace->invitations->create(
 <dl>
 <dd>
 
-**$email:** `string` 
+**$email:** `string` — The address to invite, 254 characters at most. Peal emails the invitation's link there.
     
 </dd>
 </dl>
@@ -16749,7 +17241,7 @@ $client->workspace->invitations->create(
 <dl>
 <dd>
 
-**$role:** `string` 
+**$role:** `string` — The role the invitee gets on joining. Only owners invite owners.
     
 </dd>
 </dl>
@@ -16805,7 +17297,7 @@ $client->workspace->invitations->revoke(
 <dl>
 <dd>
 
-**$invitationId:** `string` 
+**$invitationId:** `string` — The invitation's id, as `workspace.invitations.list` answers it.
     
 </dd>
 </dl>
@@ -16925,7 +17417,10 @@ Answers what the workspace uses of its plan now, and day by day from `from` to `
 
 ```php
 $client->workspace->usage->get(
-    new GetUsageRequest([]),
+    new GetUsageRequest([
+        'from' => new DateTime('2026-11-29'),
+        'to' => new DateTime('2026-11-29'),
+    ]),
 );
 ```
 </dd>
@@ -16941,7 +17436,7 @@ $client->workspace->usage->get(
 <dl>
 <dd>
 
-**$from:** `?string` 
+**$from:** `?DateTime` — The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
     
 </dd>
 </dl>
@@ -16949,7 +17444,7 @@ $client->workspace->usage->get(
 <dl>
 <dd>
 
-**$to:** `?string` 
+**$to:** `?DateTime` — The last day of the period, in UTC. The period holds 92 days at most, both ends included.
     
 </dd>
 </dl>
@@ -16989,7 +17484,10 @@ Answers what the partner account uses across the workspaces it holds, from `from
 
 ```php
 $client->workspace->usage->partner(
-    new PartnerUsageRequest([]),
+    new PartnerUsageRequest([
+        'from' => new DateTime('2026-11-29'),
+        'to' => new DateTime('2026-11-29'),
+    ]),
 );
 ```
 </dd>
@@ -17005,7 +17503,7 @@ $client->workspace->usage->partner(
 <dl>
 <dd>
 
-**$before:** `?string` 
+**$before:** `?string` — The `next` of the page before, as it was answered, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -17013,7 +17511,7 @@ $client->workspace->usage->partner(
 <dl>
 <dd>
 
-**$from:** `?string` 
+**$from:** `?DateTime` — The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
     
 </dd>
 </dl>
@@ -17021,7 +17519,7 @@ $client->workspace->usage->partner(
 <dl>
 <dd>
 
-**$limit:** `?string` 
+**$limit:** `?string` — How many workspaces to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -17029,7 +17527,7 @@ $client->workspace->usage->partner(
 <dl>
 <dd>
 
-**$to:** `?string` 
+**$to:** `?DateTime` — The last day of the period, in UTC. The period holds 92 days at most, both ends included.
     
 </dd>
 </dl>

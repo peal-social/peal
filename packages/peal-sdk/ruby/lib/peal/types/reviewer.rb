@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # Who commented on a post, or decided on its approval.
     class Reviewer < Internal::Types::Model
       field :kind, -> { Peal::Types::ReviewerKind }, optional: false, nullable: false
 

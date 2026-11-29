@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import typing
 
 import pydantic
@@ -16,6 +17,10 @@ from .permission import Permission
 
 
 class Credential_User(UniversalBaseModel):
+    """
+    Who a credential is and what it may do, by its kind: `user`, a person in a session or through an OAuth client (a session names no workspace); `apiKey`, a workspace's API key; `partnerKey`, a partner's key, which names none of the partner's workspaces (`partner.listWorkspaces` lists them). Never the key or the token itself, nor anything a workspace holds beyond its name.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["user"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "user"
@@ -36,11 +41,15 @@ class Credential_User(UniversalBaseModel):
 
 
 class Credential_ApiKey(UniversalBaseModel):
+    """
+    Who a credential is and what it may do, by its kind: `user`, a person in a session or through an OAuth client (a session names no workspace); `apiKey`, a workspace's API key; `partnerKey`, a partner's key, which names none of the partner's workspaces (`partner.listWorkspaces` lists them). Never the key or the token itself, nor anything a workspace holds beyond its name.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["apiKey"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "apiKey"
     expires_at: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="expiresAt"), pydantic.Field(alias="expiresAt")
+        typing.Optional[dt.datetime], FieldMetadata(alias="expiresAt"), pydantic.Field(alias="expiresAt")
     ] = None
     id: str
     name: str
@@ -59,11 +68,15 @@ class Credential_ApiKey(UniversalBaseModel):
 
 
 class Credential_PartnerKey(UniversalBaseModel):
+    """
+    Who a credential is and what it may do, by its kind: `user`, a person in a session or through an OAuth client (a session names no workspace); `apiKey`, a workspace's API key; `partnerKey`, a partner's key, which names none of the partner's workspaces (`partner.listWorkspaces` lists them). Never the key or the token itself, nor anything a workspace holds beyond its name.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["partnerKey"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "partnerKey"
     expires_at: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="expiresAt"), pydantic.Field(alias="expiresAt")
+        typing.Optional[dt.datetime], FieldMetadata(alias="expiresAt"), pydantic.Field(alias="expiresAt")
     ] = None
     id: str
     name: str

@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What a preview read at an address: the feed's title and its newest items. Peal keeps none of it.
+ */
 export interface FeedPreview {
+    /** The feed's 3 newest items. */
     items: Peal.FeedPreviewItem[];
+    /** What the feed calls itself; null when it gives no title. */
     title: string | null;
 }

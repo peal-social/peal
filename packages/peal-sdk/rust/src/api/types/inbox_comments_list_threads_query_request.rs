@@ -3,16 +3,21 @@ pub use crate::prelude::*;
 /// Query parameters for listThreads
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct InboxCommentsListThreadsQueryRequest {
+    /// Lists only the threads of this channel.
     #[serde(rename = "channelId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,
+    /// The `nextCursor` of the previous page, for the next one. Left out, the first page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
+    /// How many threads to answer, from 1 to 100. 30 when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<String>,
+    /// Lists only the threads of this post.
     #[serde(rename = "postId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub post_id: Option<String>,
+    /// `true` lists only the threads with a comment waiting for an answer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unanswered: Option<ListThreadsCommentsRequestUnanswered>,
 }

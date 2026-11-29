@@ -112,8 +112,14 @@ func TestPostsSignaturesCreateWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &peal.SignatureDetails{
-		Name: "name",
-		Text: "text",
+		IsDefault: peal.Bool(
+			true,
+		),
+		Name: "Shop footer",
+		Scope: &peal.SignatureScope{
+			Workspace: &peal.SignatureScopeWorkspace{},
+		},
+		Text: "Harbour Coffee, 12 Quay Street. Open daily from 7am.",
 	}
 	_, invocationErr := client.Posts.Signatures.Create(
 		context.TODO(),
@@ -141,8 +147,14 @@ func TestPostsSignaturesUpdateWithWireMock(
 	request := &posts.UpdateSignaturesRequest{
 		SignatureID: "signatureId",
 		Body: &peal.SignatureDetails{
-			Name: "name",
-			Text: "text",
+			IsDefault: peal.Bool(
+				true,
+			),
+			Name: "Shop footer",
+			Scope: &peal.SignatureScope{
+				Workspace: &peal.SignatureScopeWorkspace{},
+			},
+			Text: "Harbour Coffee, 12 Quay Street. Open daily from 7am.",
 		},
 	}
 	_, invocationErr := client.Posts.Signatures.Update(

@@ -5,95 +5,100 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 use Peal\Core\Types\ArrayType;
+use DateTime;
+use Peal\Core\Types\Date;
 
+/**
+ * Where a workspace is told what happens in it. It never shows its signing secret, which is shown once, when it is created or rotated.
+ */
 class WebhookEndpoint extends JsonSerializableType
 {
     /**
-     * @var array<string> $channelIds
+     * @var array<string> $channelIds The ids of the channels it hears about, as saved. Empty for every channel. An event about no channel (a file, a boost) reaches it whatever it lists.
      */
     #[JsonProperty('channelIds'), ArrayType(['string'])]
     public array $channelIds;
 
     /**
-     * @var string $createdAt
+     * @var DateTime $createdAt When the endpoint was created, in UTC (ISO 8601).
      */
-    #[JsonProperty('createdAt')]
-    public string $createdAt;
+    #[JsonProperty('createdAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $createdAt;
 
     /**
-     * @var string $description
+     * @var string $description What the endpoint is for. Empty when none was given.
      */
     #[JsonProperty('description')]
     public string $description;
 
     /**
-     * @var ?string $disabledAt
+     * @var ?DateTime $disabledAt When the endpoint was turned off, in UTC (ISO 8601). Null while it is on.
      */
-    #[JsonProperty('disabledAt')]
-    public ?string $disabledAt;
+    #[JsonProperty('disabledAt'), Date(Date::TYPE_DATETIME)]
+    public ?DateTime $disabledAt;
 
     /**
-     * @var ?value-of<WebhookDisabledReason> $disabledReason
+     * @var ?value-of<WebhookDisabledReason> $disabledReason Why the endpoint was turned off. Null while it is on.
      */
     #[JsonProperty('disabledReason')]
     public ?string $disabledReason;
 
     /**
-     * @var bool $enabled
+     * @var bool $enabled Whether the endpoint is on. Off, it is sent nothing, and events that happen meanwhile are not kept for it.
      */
     #[JsonProperty('enabled')]
     public bool $enabled;
 
     /**
-     * @var array<value-of<SubscribableWebhookEventType>> $eventTypes
+     * @var array<value-of<SubscribableWebhookEventType>> $eventTypes The events the endpoint subscribes to.
      */
     #[JsonProperty('eventTypes'), ArrayType(['string'])]
     public array $eventTypes;
 
     /**
-     * @var ?string $failingSince
+     * @var ?DateTime $failingSince Since when every attempt has failed, in UTC (ISO 8601). Null once one succeeded.
      */
-    #[JsonProperty('failingSince')]
-    public ?string $failingSince;
+    #[JsonProperty('failingSince'), Date(Date::TYPE_DATETIME)]
+    public ?DateTime $failingSince;
 
     /**
-     * @var array<string> $headerNames
+     * @var array<string> $headerNames The names of the headers its deliveries carry beside Peal's own. Their values are never shown: send them again to change them.
      */
     #[JsonProperty('headerNames'), ArrayType(['string'])]
     public array $headerNames;
 
     /**
-     * @var string $id
+     * @var string $id The endpoint's id.
      */
     #[JsonProperty('id')]
     public string $id;
 
     /**
-     * @var ?string $previousSecretExpiresAt
+     * @var ?DateTime $previousSecretExpiresAt Until when the secret before the last rotation still signs deliveries beside the current one, in UTC (ISO 8601). Null when only the current one does.
      */
-    #[JsonProperty('previousSecretExpiresAt')]
-    public ?string $previousSecretExpiresAt;
+    #[JsonProperty('previousSecretExpiresAt'), Date(Date::TYPE_DATETIME)]
+    public ?DateTime $previousSecretExpiresAt;
 
     /**
-     * @var value-of<WebhookEndpointScope> $scope
+     * @var value-of<WebhookEndpointScope> $scope What the endpoint hears.
      */
     #[JsonProperty('scope')]
     public string $scope;
 
     /**
-     * @var string $updatedAt
+     * @var DateTime $updatedAt When the endpoint was last changed, in UTC (ISO 8601).
      */
-    #[JsonProperty('updatedAt')]
-    public string $updatedAt;
+    #[JsonProperty('updatedAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $updatedAt;
 
     /**
-     * @var string $url
+     * @var string $url The HTTPS address Peal sends the events to.
      */
     #[JsonProperty('url')]
     public string $url;
 
     /**
-     * @var array<string> $workspaceIds
+     * @var array<string> $workspaceIds The ids of the workspaces a `partner` endpoint hears, as saved. Empty for every one it hears, and always empty on an endpoint of the `workspace` scope.
      */
     #[JsonProperty('workspaceIds'), ArrayType(['string'])]
     public array $workspaceIds;
@@ -101,20 +106,20 @@ class WebhookEndpoint extends JsonSerializableType
     /**
      * @param array{
      *   channelIds: array<string>,
-     *   createdAt: string,
+     *   createdAt: DateTime,
      *   description: string,
      *   enabled: bool,
      *   eventTypes: array<value-of<SubscribableWebhookEventType>>,
      *   headerNames: array<string>,
      *   id: string,
      *   scope: value-of<WebhookEndpointScope>,
-     *   updatedAt: string,
+     *   updatedAt: DateTime,
      *   url: string,
      *   workspaceIds: array<string>,
-     *   disabledAt?: ?string,
+     *   disabledAt?: ?DateTime,
      *   disabledReason?: ?value-of<WebhookDisabledReason>,
-     *   failingSince?: ?string,
-     *   previousSecretExpiresAt?: ?string,
+     *   failingSince?: ?DateTime,
+     *   previousSecretExpiresAt?: ?DateTime,
      * } $values
      */
     public function __construct(

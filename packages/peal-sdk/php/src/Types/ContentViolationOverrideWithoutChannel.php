@@ -8,7 +8,7 @@ use Peal\Core\Json\JsonProperty;
 class ContentViolationOverrideWithoutChannel extends JsonSerializableType
 {
     /**
-     * @var string $channelId
+     * @var string $channelId The id of the channel, which the post is not for.
      */
     #[JsonProperty('channelId')]
     public string $channelId;

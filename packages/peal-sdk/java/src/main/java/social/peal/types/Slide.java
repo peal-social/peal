@@ -40,16 +40,25 @@ public final class Slide {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return A line shown over the bottom of the slide, white on a dark band, as plain text, 120 characters at most. Left out or blank, none.
+     */
     @JsonProperty("caption")
     public Optional<String> getCaption() {
         return caption;
     }
 
+    /**
+     * @return The id of a ready JPEG or PNG image of the workspace's library, as <code>media.list</code> answers it.
+     */
     @JsonProperty("mediaId")
     public String getMediaId() {
         return mediaId;
     }
 
+    /**
+     * @return How the slide moves. Left out, <code>none</code>.
+     */
     @JsonProperty("motion")
     public Optional<SlideMotion> getMotion() {
         return motion;
@@ -85,6 +94,9 @@ public final class Slide {
     }
 
     public interface MediaIdStage {
+        /**
+         * <p>The id of a ready JPEG or PNG image of the workspace's library, as <code>media.list</code> answers it.</p>
+         */
         _FinalStage mediaId(@NotNull String mediaId);
 
         Builder from(Slide other);
@@ -97,10 +109,16 @@ public final class Slide {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>A line shown over the bottom of the slide, white on a dark band, as plain text, 120 characters at most. Left out or blank, none.</p>
+         */
         _FinalStage caption(Optional<String> caption);
 
         _FinalStage caption(String caption);
 
+        /**
+         * <p>How the slide moves. Left out, <code>none</code>.</p>
+         */
         _FinalStage motion(Optional<SlideMotion> motion);
 
         _FinalStage motion(SlideMotion motion);
@@ -126,6 +144,10 @@ public final class Slide {
             return this;
         }
 
+        /**
+         * <p>The id of a ready JPEG or PNG image of the workspace's library, as <code>media.list</code> answers it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("mediaId")
         public _FinalStage mediaId(@NotNull String mediaId) {
@@ -133,12 +155,19 @@ public final class Slide {
             return this;
         }
 
+        /**
+         * <p>How the slide moves. Left out, <code>none</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage motion(SlideMotion motion) {
             this.motion = Optional.ofNullable(motion);
             return this;
         }
 
+        /**
+         * <p>How the slide moves. Left out, <code>none</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "motion", nulls = Nulls.SKIP)
         public _FinalStage motion(Optional<SlideMotion> motion) {
@@ -146,12 +175,19 @@ public final class Slide {
             return this;
         }
 
+        /**
+         * <p>A line shown over the bottom of the slide, white on a dark band, as plain text, 120 characters at most. Left out or blank, none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage caption(String caption) {
             this.caption = Optional.ofNullable(caption);
             return this;
         }
 
+        /**
+         * <p>A line shown over the bottom of the slide, white on a dark band, as plain text, 120 characters at most. Left out or blank, none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "caption", nulls = Nulls.SKIP)
         public _FinalStage caption(Optional<String> caption) {

@@ -9,9 +9,14 @@ import * as Peal from "../../../../index.js";
  *     }
  */
 export interface ListDeliveriesWebhooksRequest {
+    /** The endpoint's id, as `webhooks.list` answers it. */
     endpointId: string;
+    /** The `nextCursor` of the page before, for the next page. The first page when left out. */
     cursor?: string;
+    /** How many deliveries to answer, from 1 to 100. 30 when left out. */
     limit?: string;
+    /** Only the deliveries of this event type. */
     eventType?: Peal.WebhookEventType;
+    /** Only the deliveries in this status. */
     status?: Peal.WebhookDeliveryStatus;
 }

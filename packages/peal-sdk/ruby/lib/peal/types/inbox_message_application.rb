@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # An application (an OAuth client) the workspace's owner let read and answer its direct messages.
     class InboxMessageApplication < Internal::Types::Model
       field :client_id, -> { String }, optional: false, nullable: false, api_name: "clientId"
 

@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A page of webhook deliveries, newest first.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct WebhookDeliveryPage {
+    /// The page's deliveries, newest first.
     #[serde(default)]
     pub items: Vec<WebhookDelivery>,
+    /// Pass it as `cursor` for the next page. Null on the last page.
     #[serde(rename = "nextCursor")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,

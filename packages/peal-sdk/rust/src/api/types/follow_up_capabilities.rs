@@ -1,14 +1,19 @@
 pub use crate::prelude::*;
 
+/// The parts a post may have on a platform after its first (`content.followUps`): replies in a thread, or comments under the post.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct FollowUpCapabilities {
+    /// Who on the account may comment, where the platform restricts it: `pageAdministrator`, on a LinkedIn page, the page's administrator. Left out elsewhere.
     #[serde(rename = "commentNeeds")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comment_needs: Option<FollowUpCapabilitiesCommentNeeds>,
+    /// The limits on a comment's text, for `kind` `comment`.
     #[serde(rename = "commentTextLimits")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comment_text_limits: Option<Vec<TextLimit>>,
+    /// `thread`: replies, each to the part before it, which follow the rules of a post there, text and media. `comment`: comments the account posts under its post once it is live, text alone.
     pub kind: FollowUpCapabilitiesKind,
+    /// The most parts a post may have after its first.
     #[serde(rename = "maxCount")]
     #[serde(default)]
     pub max_count: i64,

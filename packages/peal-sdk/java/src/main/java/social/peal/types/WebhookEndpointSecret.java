@@ -31,11 +31,17 @@ public final class WebhookEndpointSecret {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The endpoint.
+     */
     @JsonProperty("endpoint")
     public WebhookEndpoint getEndpoint() {
         return endpoint;
     }
 
+    /**
+     * @return The signing secret (<code>whsec_…</code>), shown this once: verify each delivery's <code>webhook-signature</code> with it.
+     */
     @JsonProperty("secret")
     public String getSecret() {
         return secret;
@@ -71,12 +77,18 @@ public final class WebhookEndpointSecret {
     }
 
     public interface EndpointStage {
+        /**
+         * <p>The endpoint.</p>
+         */
         SecretStage endpoint(@NotNull WebhookEndpoint endpoint);
 
         Builder from(WebhookEndpointSecret other);
     }
 
     public interface SecretStage {
+        /**
+         * <p>The signing secret (<code>whsec_…</code>), shown this once: verify each delivery's <code>webhook-signature</code> with it.</p>
+         */
         _FinalStage secret(@NotNull String secret);
     }
 
@@ -105,6 +117,10 @@ public final class WebhookEndpointSecret {
             return this;
         }
 
+        /**
+         * <p>The endpoint.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("endpoint")
         public SecretStage endpoint(@NotNull WebhookEndpoint endpoint) {
@@ -112,6 +128,10 @@ public final class WebhookEndpointSecret {
             return this;
         }
 
+        /**
+         * <p>The signing secret (<code>whsec_…</code>), shown this once: verify each delivery's <code>webhook-signature</code> with it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("secret")
         public _FinalStage secret(@NotNull String secret) {

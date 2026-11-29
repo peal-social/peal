@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import typing
 
 from ..core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
@@ -56,16 +57,18 @@ class PostsClient:
         return self._raw_client
 
     def calendar(
-        self, *, from_: str, to: str, request_options: typing.Optional[RequestOptions] = None
+        self, *, from_: dt.datetime, to: dt.datetime, request_options: typing.Optional[RequestOptions] = None
     ) -> typing.List[Post]:
         """
         Lists the posts scheduled from `from` (included) to `to` (excluded), at most 62 days apart, by scheduled instant, with their channels and how each went. Drafts have no time and are not listed; cancelled posts are, with the time they had. Needs post:read.
 
         Parameters
         ----------
-        from_ : str
+        from_ : dt.datetime
+            The start of the range, included, in UTC (ISO 8601). At most 62 days before `to`.
 
-        to : str
+        to : dt.datetime
+            The end of the range, excluded, in UTC (ISO 8601). After `from`, 62 days at most.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -77,6 +80,8 @@ class PostsClient:
 
         Examples
         --------
+        import datetime
+
         from peal import Peal
 
         client = Peal(
@@ -84,8 +89,12 @@ class PostsClient:
             token="YOUR_TOKEN",
         )
         client.posts.calendar(
-            from_="from",
-            to="to",
+            from_=datetime.datetime.fromisoformat(
+                "2024-01-15 09:30:00+00:00",
+            ),
+            to=datetime.datetime.fromisoformat(
+                "2024-01-15 09:30:00+00:00",
+            ),
         )
         """
         _response = self._raw_client.calendar(from_=from_, to=to, request_options=request_options)
@@ -98,7 +107,7 @@ class PostsClient:
         channel_id: typing.Optional[str] = None,
         created_via: typing.Optional[PostOriginVia] = None,
         cursor: typing.Optional[str] = None,
-        from_: typing.Optional[str] = None,
+        from_: typing.Optional[dt.datetime] = None,
         limit: typing.Optional[str] = None,
         outcome: typing.Optional[PostOutcome] = None,
         platform: typing.Optional[Platform] = None,
@@ -108,7 +117,7 @@ class PostsClient:
         sort: typing.Optional[PostSort] = None,
         status: typing.Optional[PostStatus] = None,
         tag_id: typing.Optional[str] = None,
-        to: typing.Optional[str] = None,
+        to: typing.Optional[dt.datetime] = None,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> PostPage:
         """
@@ -117,34 +126,49 @@ class PostsClient:
         Parameters
         ----------
         author_id : typing.Optional[str]
+            Only the posts this user created, by the user's id.
 
         channel_id : typing.Optional[str]
+            Only the posts with a target on this channel. The channel's id, as `channels.list` answers it.
 
         created_via : typing.Optional[PostOriginVia]
+            Only the posts created this way: `web`, `apiKey` or `application`.
 
         cursor : typing.Optional[str]
+            Where the page starts: the `nextCursor` of the page before, sent with the same filters and sort. Left out, the first page.
 
-        from_ : typing.Optional[str]
+        from_ : typing.Optional[dt.datetime]
+            Only the posts scheduled at or after this instant, in UTC (ISO 8601). Leaves out posts without a time.
 
         limit : typing.Optional[str]
+            How many posts to answer, from 1 to 100. 20 when left out.
 
         outcome : typing.Optional[PostOutcome]
+            Only the finished posts that ended this way.
 
         platform : typing.Optional[Platform]
+            Only the posts with a target on a connected channel of this platform.
 
         queue_id : typing.Optional[str]
+            Only the posts this queue placed, by the queue's id.
 
         recycling_id : typing.Optional[str]
+            Only the posts this recycling rule made, by the rule's id.
 
         removed : typing.Optional[ListPostsRequestRemoved]
+            `true`: only the posts Peal deleted from at least one channel's platform. `false`: only the posts deleted from none.
 
         sort : typing.Optional[PostSort]
+            How the posts are ordered. `createdDesc` when left out.
 
         status : typing.Optional[PostStatus]
+            Only the posts in this status.
 
         tag_id : typing.Optional[str]
+            Only the posts filed under this tag, by the tag's id, as `posts.tags.list` answers it.
 
-        to : typing.Optional[str]
+        to : typing.Optional[dt.datetime]
+            Only the posts scheduled before this instant, excluded, in UTC (ISO 8601). Leaves out posts without a time.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -152,7 +176,7 @@ class PostsClient:
         Returns
         -------
         PostPage
-            PostPage
+            A page of posts, in the order asked.
 
         Examples
         --------
@@ -207,28 +231,40 @@ class PostsClient:
         Parameters
         ----------
         channel_ids : typing.Sequence[str]
+            The ids of the channels it goes to, as `channels.list` answers them. One at least, unless `channelSets` names some, or `when` adds it to a queue, whose channels it then goes to.
 
         content : PostContent
+            What it says.
 
         when : PostTiming
+            When it goes out.
 
         wait : typing.Optional[str]
+            How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.
 
         allow_duplicate : typing.Optional[bool]
+            True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).
 
         channel_sets : typing.Optional[typing.Sequence[str]]
+            The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
 
         default_signatures : typing.Optional[bool]
+            True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
 
         options : typing.Optional[typing.Sequence[ChannelOptions]]
+            The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.
 
         shorten_links : typing.Optional[bool]
+            True to send its links shortened, where the server has short links (`links.status`): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, the post takes the workspace's default (`byDefault`) when it is made, and keeps it.
 
         signature_id : typing.Optional[str]
+            The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
 
         tag_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the workspace's tags to file it under, 10 at most, each once. Left out, none.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -236,15 +272,18 @@ class PostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
+        import datetime
+
         from peal import (
             MediaAttachment,
             Peal,
             PostContent,
-            PostTiming_Now,
+            PostPart,
+            PostTiming_At,
             TextOverride,
         )
 
@@ -253,12 +292,33 @@ class PostsClient:
             token="YOUR_TOKEN",
         )
         client.posts.create(
-            channel_ids=["channelIds"],
+            channel_ids=[
+                "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+            ],
             content=PostContent(
+                follow_ups=[
+                    PostPart(
+                        delay_seconds=1,
+                        media=[
+                            MediaAttachment(
+                                alt_text="altText",
+                                media_id="mediaId",
+                            )
+                        ],
+                        overrides=[
+                            TextOverride(
+                                channel_id="channelId",
+                                text="text",
+                            )
+                        ],
+                        text="text",
+                    )
+                ],
                 media=[
                     MediaAttachment(
-                        alt_text="altText",
-                        media_id="mediaId",
+                        alt_text="A cup of coffee on a wooden counter",
+                        media_id="019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
                     )
                 ],
                 overrides=[
@@ -267,9 +327,15 @@ class PostsClient:
                         text="text",
                     )
                 ],
-                text="text",
+                text="Our winter blend is back on Friday. Come early for a free tasting! #coffee",
             ),
-            when=PostTiming_Now(),
+            tag_ids=["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"],
+            when=PostTiming_At(
+                at=datetime.datetime.fromisoformat(
+                    "2024-01-15 09:30:00+00:00",
+                ),
+                time_zone="timeZone",
+            ),
         )
         """
         _response = self._raw_client.create(
@@ -302,8 +368,10 @@ class PostsClient:
         Parameters
         ----------
         posts : typing.Sequence[BulkPost]
+            The posts to create, 1 to 50, taken in order.
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -311,16 +379,19 @@ class PostsClient:
         Returns
         -------
         BulkResult
-            BulkResult
+            What a bulk request came to.
 
         Examples
         --------
+        import datetime
+
         from peal import (
             BulkPost,
             MediaAttachment,
             Peal,
             PostContent,
-            PostTiming_Now,
+            PostPart,
+            PostTiming_At,
             TextOverride,
         )
 
@@ -331,12 +402,33 @@ class PostsClient:
         client.posts.bulk(
             posts=[
                 BulkPost(
-                    channel_ids=["channelIds"],
+                    channel_ids=[
+                        "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                        "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+                    ],
                     content=PostContent(
+                        follow_ups=[
+                            PostPart(
+                                delay_seconds=1,
+                                media=[
+                                    MediaAttachment(
+                                        alt_text="altText",
+                                        media_id="mediaId",
+                                    )
+                                ],
+                                overrides=[
+                                    TextOverride(
+                                        channel_id="channelId",
+                                        text="text",
+                                    )
+                                ],
+                                text="text",
+                            )
+                        ],
                         media=[
                             MediaAttachment(
-                                alt_text="altText",
-                                media_id="mediaId",
+                                alt_text="A cup of coffee on a wooden counter",
+                                media_id="019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
                             )
                         ],
                         overrides=[
@@ -345,10 +437,64 @@ class PostsClient:
                                 text="text",
                             )
                         ],
-                        text="text",
+                        text="Our winter blend is back on Friday. Come early for a free tasting! #coffee",
                     ),
-                    when=PostTiming_Now(),
-                )
+                    tag_ids=["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"],
+                    when=PostTiming_At(
+                        at=datetime.datetime.fromisoformat(
+                            "2024-01-15 09:30:00+00:00",
+                        ),
+                        time_zone="timeZone",
+                    ),
+                    idempotency_key="winter-blend-friday",
+                ),
+                BulkPost(
+                    channel_ids=[
+                        "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                        "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+                    ],
+                    content=PostContent(
+                        follow_ups=[
+                            PostPart(
+                                delay_seconds=1,
+                                media=[
+                                    MediaAttachment(
+                                        alt_text="altText",
+                                        media_id="mediaId",
+                                    )
+                                ],
+                                overrides=[
+                                    TextOverride(
+                                        channel_id="channelId",
+                                        text="text",
+                                    )
+                                ],
+                                text="text",
+                            )
+                        ],
+                        media=[
+                            MediaAttachment(
+                                alt_text="A cup of coffee on a wooden counter",
+                                media_id="019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+                            )
+                        ],
+                        overrides=[
+                            TextOverride(
+                                channel_id="channelId",
+                                text="text",
+                            )
+                        ],
+                        text="Our winter blend is back on Friday. Come early for a free tasting! #coffee",
+                    ),
+                    tag_ids=["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"],
+                    when=PostTiming_At(
+                        at=datetime.datetime.fromisoformat(
+                            "2024-01-15 09:30:00+00:00",
+                        ),
+                        time_zone="timeZone",
+                    ),
+                    idempotency_key="winter-blend-saturday",
+                ),
             ],
         )
         """
@@ -369,10 +515,13 @@ class PostsClient:
         Parameters
         ----------
         csv : str
+            The CSV file, as text, 1000000 characters at most and 100 rows under its first line, which names the columns.
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.
 
         dry_run : typing.Optional[bool]
+            True to check the file and make nothing. Left out, false.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -380,7 +529,7 @@ class PostsClient:
         Returns
         -------
         ImportResult
-            ImportResult
+            What a CSV import came to.
 
         Examples
         --------
@@ -391,7 +540,8 @@ class PostsClient:
             token="YOUR_TOKEN",
         )
         client.posts.import_(
-            csv="csv",
+            csv='text,channels,at,time_zone\n"Winter blend is back, come early!",019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34,2026-11-20 09:00,Europe/London\n',
+            dry_run=True,
         )
         """
         _response = self._raw_client.import_(
@@ -419,22 +569,31 @@ class PostsClient:
         Parameters
         ----------
         channel_ids : typing.Sequence[str]
+            The ids of the channels it goes to, as `channels.list` answers them.
 
         content : PostContent
+            What it says.
 
         allow_duplicate : typing.Optional[bool]
+            True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).
 
         channel_sets : typing.Optional[typing.Sequence[str]]
+            The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
 
         default_signatures : typing.Optional[bool]
+            True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
 
         options : typing.Optional[typing.Sequence[ChannelOptions]]
+            The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.
 
         shorten_links : typing.Optional[bool]
+            As `posts.create` takes it. The check counts the text as written, which a short address never makes longer.
 
         signature_id : typing.Optional[str]
+            The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
 
         when : typing.Optional[PostTiming]
+            When it would go out. Left out, as for a draft, neither the time nor the plan's room is checked.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -442,23 +601,53 @@ class PostsClient:
         Returns
         -------
         PostValidation
-            PostValidation
+            What sending a post would come to, with nothing made: `valid`, and everything that would refuse it, all at once.
 
         Examples
         --------
-        from peal import MediaAttachment, Peal, PostContent, TextOverride
+        import datetime
+
+        from peal import (
+            MediaAttachment,
+            Peal,
+            PostContent,
+            PostPart,
+            PostTiming_At,
+            TextOverride,
+        )
 
         client = Peal(
             workspace="YOUR_WORKSPACE",
             token="YOUR_TOKEN",
         )
         client.posts.validate(
-            channel_ids=["channelIds"],
+            channel_ids=[
+                "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+            ],
             content=PostContent(
+                follow_ups=[
+                    PostPart(
+                        delay_seconds=1,
+                        media=[
+                            MediaAttachment(
+                                alt_text="altText",
+                                media_id="mediaId",
+                            )
+                        ],
+                        overrides=[
+                            TextOverride(
+                                channel_id="channelId",
+                                text="text",
+                            )
+                        ],
+                        text="text",
+                    )
+                ],
                 media=[
                     MediaAttachment(
-                        alt_text="altText",
-                        media_id="mediaId",
+                        alt_text="A cup of coffee on a wooden counter",
+                        media_id="019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
                     )
                 ],
                 overrides=[
@@ -467,7 +656,13 @@ class PostsClient:
                         text="text",
                     )
                 ],
-                text="text",
+                text="Our winter blend is back on Friday. Come early for a free tasting! #coffee",
+            ),
+            when=PostTiming_At(
+                at=datetime.datetime.fromisoformat(
+                    "2024-01-15 09:30:00+00:00",
+                ),
+                time_zone="timeZone",
             ),
         )
         """
@@ -492,6 +687,7 @@ class PostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -499,7 +695,7 @@ class PostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -536,22 +732,31 @@ class PostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         channel_ids : typing.Sequence[str]
+            The ids of the channels it is for so far, as `channels.list` answers them. May be empty.
 
         content : PostContent
+            What it says.
 
         channel_sets : typing.Optional[typing.Sequence[str]]
+            The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
 
         default_signatures : typing.Optional[bool]
+            True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
 
         options : typing.Optional[typing.Sequence[ChannelOptions]]
+            The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options. Left out, none: an update replaces them all.
 
         shorten_links : typing.Optional[bool]
+            True to send its links shortened, where the server has short links (`links.status`): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, a new draft takes the workspace's default (`byDefault`) when it is made, and keeps it; an update keeps the draft's own.
 
         signature_id : typing.Optional[str]
+            The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
 
         tag_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the workspace's tags to file it under, 10 at most, each once. Left out, a new draft has none and an update keeps those the draft has.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -559,11 +764,11 @@ class PostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
-        from peal import MediaAttachment, Peal, PostContent, TextOverride
+        from peal import MediaAttachment, Peal, PostContent, PostPart, TextOverride
 
         client = Peal(
             workspace="YOUR_WORKSPACE",
@@ -571,8 +776,26 @@ class PostsClient:
         )
         client.posts.update(
             post_id="postId",
-            channel_ids=["channelIds"],
+            channel_ids=["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34"],
             content=PostContent(
+                follow_ups=[
+                    PostPart(
+                        delay_seconds=1,
+                        media=[
+                            MediaAttachment(
+                                alt_text="altText",
+                                media_id="mediaId",
+                            )
+                        ],
+                        overrides=[
+                            TextOverride(
+                                channel_id="channelId",
+                                text="text",
+                            )
+                        ],
+                        text="text",
+                    )
+                ],
                 media=[
                     MediaAttachment(
                         alt_text="altText",
@@ -585,7 +808,7 @@ class PostsClient:
                         text="text",
                     )
                 ],
-                text="text",
+                text="Draft: our opening hours over the holidays.",
             ),
         )
         """
@@ -616,8 +839,10 @@ class PostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         wait : typing.Optional[str]
+            How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -625,7 +850,7 @@ class PostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -651,6 +876,7 @@ class PostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -684,8 +910,10 @@ class PostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         tag_ids : typing.Sequence[str]
+            The ids of the workspace's tags to file it under, 10 at most, each once. An empty list takes them all off.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -693,7 +921,7 @@ class PostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -705,7 +933,7 @@ class PostsClient:
         )
         client.posts.set_tags(
             post_id="postId",
-            tag_ids=["tagIds"],
+            tag_ids=["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"],
         )
         """
         _response = self._raw_client.set_tags(post_id, tag_ids=tag_ids, request_options=request_options)
@@ -718,6 +946,7 @@ class PostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -725,7 +954,7 @@ class PostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -746,7 +975,7 @@ class PostsClient:
         self,
         post_id: str,
         *,
-        at: str,
+        at: dt.datetime,
         channel_ids: typing.Sequence[str],
         time_zone: str,
         request_options: typing.Optional[RequestOptions] = None,
@@ -757,12 +986,16 @@ class PostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
-        at : str
+        at : dt.datetime
+            When the post goes out, in UTC (ISO 8601). A time less than a minute ago publishes now.
 
         channel_ids : typing.Sequence[str]
+            The ids of the channels it goes to, one at least, as `channels.list` answers them.
 
         time_zone : str
+            The IANA time zone the time was chosen in, such as `Europe/Paris`, which calendars show the post in. An offset such as `+01:00` is refused.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -770,10 +1003,12 @@ class PostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
+        import datetime
+
         from peal import Peal
 
         client = Peal(
@@ -782,9 +1017,14 @@ class PostsClient:
         )
         client.posts.schedule(
             post_id="postId",
-            at="at",
-            channel_ids=["channelIds"],
-            time_zone="timeZone",
+            at=datetime.datetime.fromisoformat(
+                "2026-11-20 09:00:00+00:00",
+            ),
+            channel_ids=[
+                "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+            ],
+            time_zone="Europe/London",
         )
         """
         _response = self._raw_client.schedule(
@@ -793,7 +1033,7 @@ class PostsClient:
         return _response.data
 
     def reschedule(
-        self, post_id: str, *, at: str, time_zone: str, request_options: typing.Optional[RequestOptions] = None
+        self, post_id: str, *, at: dt.datetime, time_zone: str, request_options: typing.Optional[RequestOptions] = None
     ) -> Post:
         """
         Moves a scheduled post, or one awaiting approval, to another instant, or schedules a draft on the channels it has. A post that needs an approval it does not have waits for it (`awaitingApproval`). Moved to another month, or scheduled, it must fit that month's posts in the workspace's plan (PlanLimitReached). Needs post:schedule, and channel:read for a draft.
@@ -801,10 +1041,13 @@ class PostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
-        at : str
+        at : dt.datetime
+            When the post goes out, in UTC (ISO 8601). Sent to move a post, a time less than a minute ago publishes now.
 
         time_zone : str
+            The IANA time zone the time was chosen in, such as `Europe/Paris`, which calendars show the post in. An offset such as `+01:00` is refused.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -812,10 +1055,12 @@ class PostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
+        import datetime
+
         from peal import Peal
 
         client = Peal(
@@ -824,8 +1069,10 @@ class PostsClient:
         )
         client.posts.reschedule(
             post_id="postId",
-            at="at",
-            time_zone="timeZone",
+            at=datetime.datetime.fromisoformat(
+                "2026-11-20 09:00:00+00:00",
+            ),
+            time_zone="Europe/London",
         )
         """
         _response = self._raw_client.reschedule(post_id, at=at, time_zone=time_zone, request_options=request_options)
@@ -845,10 +1092,13 @@ class PostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         channel_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the channels a draft goes to, one at least. Left out, the draft's own channels or, when it has none, the queue's and its channel set's. A scheduled post keeps its channels.
 
         queue_id : typing.Optional[str]
+            The id of the queue, as `automations.queues.list` answers it. Left out, the workspace's default queue.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -856,7 +1106,7 @@ class PostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -868,6 +1118,7 @@ class PostsClient:
         )
         client.posts.enqueue(
             post_id="postId",
+            queue_id="019a5a12-3b4c-7d5e-8f60-7a8b9c0d1e2f",
         )
         """
         _response = self._raw_client.enqueue(
@@ -882,6 +1133,7 @@ class PostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -889,7 +1141,7 @@ class PostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -913,8 +1165,10 @@ class PostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         target_id : str
+            The id of the post's target on one channel, from the post's `targets`.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -922,7 +1176,7 @@ class PostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -949,8 +1203,10 @@ class PostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         target_id : str
+            The id of the post's target on one channel, from the post's `targets`.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -958,7 +1214,7 @@ class PostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -990,8 +1246,10 @@ class PostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         target_id : str
+            The id of the post's target on one channel, from the post's `targets`.
 
         request : TargetConfirmation
 
@@ -1001,7 +1259,7 @@ class PostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -1029,8 +1287,10 @@ class PostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         target_id : str
+            The id of the post's target on one channel, from the post's `targets`.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1038,7 +1298,7 @@ class PostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -1070,10 +1330,13 @@ class PostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         target_id : str
+            The id of the post's target on one channel, from the post's `targets`.
 
         wait : typing.Optional[str]
+            How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1081,7 +1344,7 @@ class PostsClient:
         Returns
         -------
         LivePostChange
-            LivePostChange
+            A change asked of a post that is live on one channel: `unpublish` deletes every part of it from the platform, the last part of a thread first; `edit` replaces the text of one part. It never holds an edit's text.
 
         Examples
         --------
@@ -1115,14 +1378,19 @@ class PostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         target_id : str
+            The id of the post's target on one channel, from the post's `targets`.
 
         text : str
+            The part's new text on that channel, never empty, 65536 characters at most. It is checked as the channel's text is when a post is scheduled.
 
         wait : typing.Optional[str]
+            How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
 
         part : typing.Optional[int]
+            The place of the part to edit, from 0 (the post itself). Left out, 0.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1130,7 +1398,7 @@ class PostsClient:
         Returns
         -------
         LivePostChange
-            LivePostChange
+            A change asked of a post that is live on one channel: `unpublish` deletes every part of it from the platform, the last part of a thread first; `edit` replaces the text of one part. It never holds an edit's text.
 
         Examples
         --------
@@ -1143,7 +1411,8 @@ class PostsClient:
         client.posts.edit_target(
             post_id="postId",
             target_id="targetId",
-            text="text",
+            part=0,
+            text="Our winter blend is back on Friday. Free tasting from 8am! #coffee",
         )
         """
         _response = self._raw_client.edit_target(
@@ -1158,6 +1427,7 @@ class PostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1165,7 +1435,7 @@ class PostsClient:
         Returns
         -------
         PostUnpublish
-            PostUnpublish
+            What asking to unpublish a whole post made: a change on each channel where it can be, and why not on the others.
 
         Examples
         --------
@@ -1189,6 +1459,7 @@ class PostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1196,7 +1467,7 @@ class PostsClient:
         Returns
         -------
         LivePostChanges
-            LivePostChanges
+            The changes asked of a post once it was live, newest first.
 
         Examples
         --------
@@ -1220,6 +1491,7 @@ class PostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1227,7 +1499,7 @@ class PostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -1289,16 +1561,18 @@ class AsyncPostsClient:
         return self._raw_client
 
     async def calendar(
-        self, *, from_: str, to: str, request_options: typing.Optional[RequestOptions] = None
+        self, *, from_: dt.datetime, to: dt.datetime, request_options: typing.Optional[RequestOptions] = None
     ) -> typing.List[Post]:
         """
         Lists the posts scheduled from `from` (included) to `to` (excluded), at most 62 days apart, by scheduled instant, with their channels and how each went. Drafts have no time and are not listed; cancelled posts are, with the time they had. Needs post:read.
 
         Parameters
         ----------
-        from_ : str
+        from_ : dt.datetime
+            The start of the range, included, in UTC (ISO 8601). At most 62 days before `to`.
 
-        to : str
+        to : dt.datetime
+            The end of the range, excluded, in UTC (ISO 8601). After `from`, 62 days at most.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1311,6 +1585,7 @@ class AsyncPostsClient:
         Examples
         --------
         import asyncio
+        import datetime
 
         from peal import AsyncPeal
 
@@ -1322,8 +1597,12 @@ class AsyncPostsClient:
 
         async def main() -> None:
             await client.posts.calendar(
-                from_="from",
-                to="to",
+                from_=datetime.datetime.fromisoformat(
+                    "2024-01-15 09:30:00+00:00",
+                ),
+                to=datetime.datetime.fromisoformat(
+                    "2024-01-15 09:30:00+00:00",
+                ),
             )
 
 
@@ -1339,7 +1618,7 @@ class AsyncPostsClient:
         channel_id: typing.Optional[str] = None,
         created_via: typing.Optional[PostOriginVia] = None,
         cursor: typing.Optional[str] = None,
-        from_: typing.Optional[str] = None,
+        from_: typing.Optional[dt.datetime] = None,
         limit: typing.Optional[str] = None,
         outcome: typing.Optional[PostOutcome] = None,
         platform: typing.Optional[Platform] = None,
@@ -1349,7 +1628,7 @@ class AsyncPostsClient:
         sort: typing.Optional[PostSort] = None,
         status: typing.Optional[PostStatus] = None,
         tag_id: typing.Optional[str] = None,
-        to: typing.Optional[str] = None,
+        to: typing.Optional[dt.datetime] = None,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> PostPage:
         """
@@ -1358,34 +1637,49 @@ class AsyncPostsClient:
         Parameters
         ----------
         author_id : typing.Optional[str]
+            Only the posts this user created, by the user's id.
 
         channel_id : typing.Optional[str]
+            Only the posts with a target on this channel. The channel's id, as `channels.list` answers it.
 
         created_via : typing.Optional[PostOriginVia]
+            Only the posts created this way: `web`, `apiKey` or `application`.
 
         cursor : typing.Optional[str]
+            Where the page starts: the `nextCursor` of the page before, sent with the same filters and sort. Left out, the first page.
 
-        from_ : typing.Optional[str]
+        from_ : typing.Optional[dt.datetime]
+            Only the posts scheduled at or after this instant, in UTC (ISO 8601). Leaves out posts without a time.
 
         limit : typing.Optional[str]
+            How many posts to answer, from 1 to 100. 20 when left out.
 
         outcome : typing.Optional[PostOutcome]
+            Only the finished posts that ended this way.
 
         platform : typing.Optional[Platform]
+            Only the posts with a target on a connected channel of this platform.
 
         queue_id : typing.Optional[str]
+            Only the posts this queue placed, by the queue's id.
 
         recycling_id : typing.Optional[str]
+            Only the posts this recycling rule made, by the rule's id.
 
         removed : typing.Optional[ListPostsRequestRemoved]
+            `true`: only the posts Peal deleted from at least one channel's platform. `false`: only the posts deleted from none.
 
         sort : typing.Optional[PostSort]
+            How the posts are ordered. `createdDesc` when left out.
 
         status : typing.Optional[PostStatus]
+            Only the posts in this status.
 
         tag_id : typing.Optional[str]
+            Only the posts filed under this tag, by the tag's id, as `posts.tags.list` answers it.
 
-        to : typing.Optional[str]
+        to : typing.Optional[dt.datetime]
+            Only the posts scheduled before this instant, excluded, in UTC (ISO 8601). Leaves out posts without a time.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1393,7 +1687,7 @@ class AsyncPostsClient:
         Returns
         -------
         PostPage
-            PostPage
+            A page of posts, in the order asked.
 
         Examples
         --------
@@ -1456,28 +1750,40 @@ class AsyncPostsClient:
         Parameters
         ----------
         channel_ids : typing.Sequence[str]
+            The ids of the channels it goes to, as `channels.list` answers them. One at least, unless `channelSets` names some, or `when` adds it to a queue, whose channels it then goes to.
 
         content : PostContent
+            What it says.
 
         when : PostTiming
+            When it goes out.
 
         wait : typing.Optional[str]
+            How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.
 
         allow_duplicate : typing.Optional[bool]
+            True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).
 
         channel_sets : typing.Optional[typing.Sequence[str]]
+            The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
 
         default_signatures : typing.Optional[bool]
+            True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
 
         options : typing.Optional[typing.Sequence[ChannelOptions]]
+            The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.
 
         shorten_links : typing.Optional[bool]
+            True to send its links shortened, where the server has short links (`links.status`): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, the post takes the workspace's default (`byDefault`) when it is made, and keeps it.
 
         signature_id : typing.Optional[str]
+            The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
 
         tag_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the workspace's tags to file it under, 10 at most, each once. Left out, none.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1485,17 +1791,19 @@ class AsyncPostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
         import asyncio
+        import datetime
 
         from peal import (
             AsyncPeal,
             MediaAttachment,
             PostContent,
-            PostTiming_Now,
+            PostPart,
+            PostTiming_At,
             TextOverride,
         )
 
@@ -1507,12 +1815,33 @@ class AsyncPostsClient:
 
         async def main() -> None:
             await client.posts.create(
-                channel_ids=["channelIds"],
+                channel_ids=[
+                    "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                    "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+                ],
                 content=PostContent(
+                    follow_ups=[
+                        PostPart(
+                            delay_seconds=1,
+                            media=[
+                                MediaAttachment(
+                                    alt_text="altText",
+                                    media_id="mediaId",
+                                )
+                            ],
+                            overrides=[
+                                TextOverride(
+                                    channel_id="channelId",
+                                    text="text",
+                                )
+                            ],
+                            text="text",
+                        )
+                    ],
                     media=[
                         MediaAttachment(
-                            alt_text="altText",
-                            media_id="mediaId",
+                            alt_text="A cup of coffee on a wooden counter",
+                            media_id="019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
                         )
                     ],
                     overrides=[
@@ -1521,9 +1850,15 @@ class AsyncPostsClient:
                             text="text",
                         )
                     ],
-                    text="text",
+                    text="Our winter blend is back on Friday. Come early for a free tasting! #coffee",
                 ),
-                when=PostTiming_Now(),
+                tag_ids=["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"],
+                when=PostTiming_At(
+                    at=datetime.datetime.fromisoformat(
+                        "2024-01-15 09:30:00+00:00",
+                    ),
+                    time_zone="timeZone",
+                ),
             )
 
 
@@ -1559,8 +1894,10 @@ class AsyncPostsClient:
         Parameters
         ----------
         posts : typing.Sequence[BulkPost]
+            The posts to create, 1 to 50, taken in order.
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1568,18 +1905,20 @@ class AsyncPostsClient:
         Returns
         -------
         BulkResult
-            BulkResult
+            What a bulk request came to.
 
         Examples
         --------
         import asyncio
+        import datetime
 
         from peal import (
             AsyncPeal,
             BulkPost,
             MediaAttachment,
             PostContent,
-            PostTiming_Now,
+            PostPart,
+            PostTiming_At,
             TextOverride,
         )
 
@@ -1593,12 +1932,33 @@ class AsyncPostsClient:
             await client.posts.bulk(
                 posts=[
                     BulkPost(
-                        channel_ids=["channelIds"],
+                        channel_ids=[
+                            "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                            "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+                        ],
                         content=PostContent(
+                            follow_ups=[
+                                PostPart(
+                                    delay_seconds=1,
+                                    media=[
+                                        MediaAttachment(
+                                            alt_text="altText",
+                                            media_id="mediaId",
+                                        )
+                                    ],
+                                    overrides=[
+                                        TextOverride(
+                                            channel_id="channelId",
+                                            text="text",
+                                        )
+                                    ],
+                                    text="text",
+                                )
+                            ],
                             media=[
                                 MediaAttachment(
-                                    alt_text="altText",
-                                    media_id="mediaId",
+                                    alt_text="A cup of coffee on a wooden counter",
+                                    media_id="019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
                                 )
                             ],
                             overrides=[
@@ -1607,10 +1967,64 @@ class AsyncPostsClient:
                                     text="text",
                                 )
                             ],
-                            text="text",
+                            text="Our winter blend is back on Friday. Come early for a free tasting! #coffee",
                         ),
-                        when=PostTiming_Now(),
-                    )
+                        tag_ids=["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"],
+                        when=PostTiming_At(
+                            at=datetime.datetime.fromisoformat(
+                                "2024-01-15 09:30:00+00:00",
+                            ),
+                            time_zone="timeZone",
+                        ),
+                        idempotency_key="winter-blend-friday",
+                    ),
+                    BulkPost(
+                        channel_ids=[
+                            "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                            "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+                        ],
+                        content=PostContent(
+                            follow_ups=[
+                                PostPart(
+                                    delay_seconds=1,
+                                    media=[
+                                        MediaAttachment(
+                                            alt_text="altText",
+                                            media_id="mediaId",
+                                        )
+                                    ],
+                                    overrides=[
+                                        TextOverride(
+                                            channel_id="channelId",
+                                            text="text",
+                                        )
+                                    ],
+                                    text="text",
+                                )
+                            ],
+                            media=[
+                                MediaAttachment(
+                                    alt_text="A cup of coffee on a wooden counter",
+                                    media_id="019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+                                )
+                            ],
+                            overrides=[
+                                TextOverride(
+                                    channel_id="channelId",
+                                    text="text",
+                                )
+                            ],
+                            text="Our winter blend is back on Friday. Come early for a free tasting! #coffee",
+                        ),
+                        tag_ids=["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"],
+                        when=PostTiming_At(
+                            at=datetime.datetime.fromisoformat(
+                                "2024-01-15 09:30:00+00:00",
+                            ),
+                            time_zone="timeZone",
+                        ),
+                        idempotency_key="winter-blend-saturday",
+                    ),
                 ],
             )
 
@@ -1636,10 +2050,13 @@ class AsyncPostsClient:
         Parameters
         ----------
         csv : str
+            The CSV file, as text, 1000000 characters at most and 100 rows under its first line, which names the columns.
 
         idempotency_key : typing.Optional[str]
+            Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.
 
         dry_run : typing.Optional[bool]
+            True to check the file and make nothing. Left out, false.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1647,7 +2064,7 @@ class AsyncPostsClient:
         Returns
         -------
         ImportResult
-            ImportResult
+            What a CSV import came to.
 
         Examples
         --------
@@ -1663,7 +2080,8 @@ class AsyncPostsClient:
 
         async def main() -> None:
             await client.posts.import_(
-                csv="csv",
+                csv='text,channels,at,time_zone\n"Winter blend is back, come early!",019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34,2026-11-20 09:00,Europe/London\n',
+                dry_run=True,
             )
 
 
@@ -1694,22 +2112,31 @@ class AsyncPostsClient:
         Parameters
         ----------
         channel_ids : typing.Sequence[str]
+            The ids of the channels it goes to, as `channels.list` answers them.
 
         content : PostContent
+            What it says.
 
         allow_duplicate : typing.Optional[bool]
+            True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).
 
         channel_sets : typing.Optional[typing.Sequence[str]]
+            The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
 
         default_signatures : typing.Optional[bool]
+            True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
 
         options : typing.Optional[typing.Sequence[ChannelOptions]]
+            The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.
 
         shorten_links : typing.Optional[bool]
+            As `posts.create` takes it. The check counts the text as written, which a short address never makes longer.
 
         signature_id : typing.Optional[str]
+            The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
 
         when : typing.Optional[PostTiming]
+            When it would go out. Left out, as for a draft, neither the time nor the plan's room is checked.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1717,13 +2144,21 @@ class AsyncPostsClient:
         Returns
         -------
         PostValidation
-            PostValidation
+            What sending a post would come to, with nothing made: `valid`, and everything that would refuse it, all at once.
 
         Examples
         --------
         import asyncio
+        import datetime
 
-        from peal import AsyncPeal, MediaAttachment, PostContent, TextOverride
+        from peal import (
+            AsyncPeal,
+            MediaAttachment,
+            PostContent,
+            PostPart,
+            PostTiming_At,
+            TextOverride,
+        )
 
         client = AsyncPeal(
             workspace="YOUR_WORKSPACE",
@@ -1733,12 +2168,33 @@ class AsyncPostsClient:
 
         async def main() -> None:
             await client.posts.validate(
-                channel_ids=["channelIds"],
+                channel_ids=[
+                    "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                    "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+                ],
                 content=PostContent(
+                    follow_ups=[
+                        PostPart(
+                            delay_seconds=1,
+                            media=[
+                                MediaAttachment(
+                                    alt_text="altText",
+                                    media_id="mediaId",
+                                )
+                            ],
+                            overrides=[
+                                TextOverride(
+                                    channel_id="channelId",
+                                    text="text",
+                                )
+                            ],
+                            text="text",
+                        )
+                    ],
                     media=[
                         MediaAttachment(
-                            alt_text="altText",
-                            media_id="mediaId",
+                            alt_text="A cup of coffee on a wooden counter",
+                            media_id="019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
                         )
                     ],
                     overrides=[
@@ -1747,7 +2203,13 @@ class AsyncPostsClient:
                             text="text",
                         )
                     ],
-                    text="text",
+                    text="Our winter blend is back on Friday. Come early for a free tasting! #coffee",
+                ),
+                when=PostTiming_At(
+                    at=datetime.datetime.fromisoformat(
+                        "2024-01-15 09:30:00+00:00",
+                    ),
+                    time_zone="timeZone",
                 ),
             )
 
@@ -1775,6 +2237,7 @@ class AsyncPostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1782,7 +2245,7 @@ class AsyncPostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -1827,22 +2290,31 @@ class AsyncPostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         channel_ids : typing.Sequence[str]
+            The ids of the channels it is for so far, as `channels.list` answers them. May be empty.
 
         content : PostContent
+            What it says.
 
         channel_sets : typing.Optional[typing.Sequence[str]]
+            The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
 
         default_signatures : typing.Optional[bool]
+            True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
 
         options : typing.Optional[typing.Sequence[ChannelOptions]]
+            The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options. Left out, none: an update replaces them all.
 
         shorten_links : typing.Optional[bool]
+            True to send its links shortened, where the server has short links (`links.status`): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, a new draft takes the workspace's default (`byDefault`) when it is made, and keeps it; an update keeps the draft's own.
 
         signature_id : typing.Optional[str]
+            The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
 
         tag_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the workspace's tags to file it under, 10 at most, each once. Left out, a new draft has none and an update keeps those the draft has.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1850,13 +2322,13 @@ class AsyncPostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
         import asyncio
 
-        from peal import AsyncPeal, MediaAttachment, PostContent, TextOverride
+        from peal import AsyncPeal, MediaAttachment, PostContent, PostPart, TextOverride
 
         client = AsyncPeal(
             workspace="YOUR_WORKSPACE",
@@ -1867,8 +2339,26 @@ class AsyncPostsClient:
         async def main() -> None:
             await client.posts.update(
                 post_id="postId",
-                channel_ids=["channelIds"],
+                channel_ids=["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34"],
                 content=PostContent(
+                    follow_ups=[
+                        PostPart(
+                            delay_seconds=1,
+                            media=[
+                                MediaAttachment(
+                                    alt_text="altText",
+                                    media_id="mediaId",
+                                )
+                            ],
+                            overrides=[
+                                TextOverride(
+                                    channel_id="channelId",
+                                    text="text",
+                                )
+                            ],
+                            text="text",
+                        )
+                    ],
                     media=[
                         MediaAttachment(
                             alt_text="altText",
@@ -1881,7 +2371,7 @@ class AsyncPostsClient:
                             text="text",
                         )
                     ],
-                    text="text",
+                    text="Draft: our opening hours over the holidays.",
                 ),
             )
 
@@ -1915,8 +2405,10 @@ class AsyncPostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         wait : typing.Optional[str]
+            How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1924,7 +2416,7 @@ class AsyncPostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -1958,6 +2450,7 @@ class AsyncPostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1999,8 +2492,10 @@ class AsyncPostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         tag_ids : typing.Sequence[str]
+            The ids of the workspace's tags to file it under, 10 at most, each once. An empty list takes them all off.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2008,7 +2503,7 @@ class AsyncPostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -2025,7 +2520,7 @@ class AsyncPostsClient:
         async def main() -> None:
             await client.posts.set_tags(
                 post_id="postId",
-                tag_ids=["tagIds"],
+                tag_ids=["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03"],
             )
 
 
@@ -2041,6 +2536,7 @@ class AsyncPostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2048,7 +2544,7 @@ class AsyncPostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -2077,7 +2573,7 @@ class AsyncPostsClient:
         self,
         post_id: str,
         *,
-        at: str,
+        at: dt.datetime,
         channel_ids: typing.Sequence[str],
         time_zone: str,
         request_options: typing.Optional[RequestOptions] = None,
@@ -2088,12 +2584,16 @@ class AsyncPostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
-        at : str
+        at : dt.datetime
+            When the post goes out, in UTC (ISO 8601). A time less than a minute ago publishes now.
 
         channel_ids : typing.Sequence[str]
+            The ids of the channels it goes to, one at least, as `channels.list` answers them.
 
         time_zone : str
+            The IANA time zone the time was chosen in, such as `Europe/Paris`, which calendars show the post in. An offset such as `+01:00` is refused.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2101,11 +2601,12 @@ class AsyncPostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
         import asyncio
+        import datetime
 
         from peal import AsyncPeal
 
@@ -2118,9 +2619,14 @@ class AsyncPostsClient:
         async def main() -> None:
             await client.posts.schedule(
                 post_id="postId",
-                at="at",
-                channel_ids=["channelIds"],
-                time_zone="timeZone",
+                at=datetime.datetime.fromisoformat(
+                    "2026-11-20 09:00:00+00:00",
+                ),
+                channel_ids=[
+                    "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+                    "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45",
+                ],
+                time_zone="Europe/London",
             )
 
 
@@ -2132,7 +2638,7 @@ class AsyncPostsClient:
         return _response.data
 
     async def reschedule(
-        self, post_id: str, *, at: str, time_zone: str, request_options: typing.Optional[RequestOptions] = None
+        self, post_id: str, *, at: dt.datetime, time_zone: str, request_options: typing.Optional[RequestOptions] = None
     ) -> Post:
         """
         Moves a scheduled post, or one awaiting approval, to another instant, or schedules a draft on the channels it has. A post that needs an approval it does not have waits for it (`awaitingApproval`). Moved to another month, or scheduled, it must fit that month's posts in the workspace's plan (PlanLimitReached). Needs post:schedule, and channel:read for a draft.
@@ -2140,10 +2646,13 @@ class AsyncPostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
-        at : str
+        at : dt.datetime
+            When the post goes out, in UTC (ISO 8601). Sent to move a post, a time less than a minute ago publishes now.
 
         time_zone : str
+            The IANA time zone the time was chosen in, such as `Europe/Paris`, which calendars show the post in. An offset such as `+01:00` is refused.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2151,11 +2660,12 @@ class AsyncPostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
         import asyncio
+        import datetime
 
         from peal import AsyncPeal
 
@@ -2168,8 +2678,10 @@ class AsyncPostsClient:
         async def main() -> None:
             await client.posts.reschedule(
                 post_id="postId",
-                at="at",
-                time_zone="timeZone",
+                at=datetime.datetime.fromisoformat(
+                    "2026-11-20 09:00:00+00:00",
+                ),
+                time_zone="Europe/London",
             )
 
 
@@ -2194,10 +2706,13 @@ class AsyncPostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         channel_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the channels a draft goes to, one at least. Left out, the draft's own channels or, when it has none, the queue's and its channel set's. A scheduled post keeps its channels.
 
         queue_id : typing.Optional[str]
+            The id of the queue, as `automations.queues.list` answers it. Left out, the workspace's default queue.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2205,7 +2720,7 @@ class AsyncPostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -2222,6 +2737,7 @@ class AsyncPostsClient:
         async def main() -> None:
             await client.posts.enqueue(
                 post_id="postId",
+                queue_id="019a5a12-3b4c-7d5e-8f60-7a8b9c0d1e2f",
             )
 
 
@@ -2239,6 +2755,7 @@ class AsyncPostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2246,7 +2763,7 @@ class AsyncPostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -2280,8 +2797,10 @@ class AsyncPostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         target_id : str
+            The id of the post's target on one channel, from the post's `targets`.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2289,7 +2808,7 @@ class AsyncPostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -2324,8 +2843,10 @@ class AsyncPostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         target_id : str
+            The id of the post's target on one channel, from the post's `targets`.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2333,7 +2854,7 @@ class AsyncPostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -2373,8 +2894,10 @@ class AsyncPostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         target_id : str
+            The id of the post's target on one channel, from the post's `targets`.
 
         request : TargetConfirmation
 
@@ -2384,7 +2907,7 @@ class AsyncPostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -2420,8 +2943,10 @@ class AsyncPostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         target_id : str
+            The id of the post's target on one channel, from the post's `targets`.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2429,7 +2954,7 @@ class AsyncPostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------
@@ -2469,10 +2994,13 @@ class AsyncPostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         target_id : str
+            The id of the post's target on one channel, from the post's `targets`.
 
         wait : typing.Optional[str]
+            How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2480,7 +3008,7 @@ class AsyncPostsClient:
         Returns
         -------
         LivePostChange
-            LivePostChange
+            A change asked of a post that is live on one channel: `unpublish` deletes every part of it from the platform, the last part of a thread first; `edit` replaces the text of one part. It never holds an edit's text.
 
         Examples
         --------
@@ -2524,14 +3052,19 @@ class AsyncPostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         target_id : str
+            The id of the post's target on one channel, from the post's `targets`.
 
         text : str
+            The part's new text on that channel, never empty, 65536 characters at most. It is checked as the channel's text is when a post is scheduled.
 
         wait : typing.Optional[str]
+            How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
 
         part : typing.Optional[int]
+            The place of the part to edit, from 0 (the post itself). Left out, 0.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2539,7 +3072,7 @@ class AsyncPostsClient:
         Returns
         -------
         LivePostChange
-            LivePostChange
+            A change asked of a post that is live on one channel: `unpublish` deletes every part of it from the platform, the last part of a thread first; `edit` replaces the text of one part. It never holds an edit's text.
 
         Examples
         --------
@@ -2557,7 +3090,8 @@ class AsyncPostsClient:
             await client.posts.edit_target(
                 post_id="postId",
                 target_id="targetId",
-                text="text",
+                part=0,
+                text="Our winter blend is back on Friday. Free tasting from 8am! #coffee",
             )
 
 
@@ -2577,6 +3111,7 @@ class AsyncPostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2584,7 +3119,7 @@ class AsyncPostsClient:
         Returns
         -------
         PostUnpublish
-            PostUnpublish
+            What asking to unpublish a whole post made: a change on each channel where it can be, and why not on the others.
 
         Examples
         --------
@@ -2618,6 +3153,7 @@ class AsyncPostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2625,7 +3161,7 @@ class AsyncPostsClient:
         Returns
         -------
         LivePostChanges
-            LivePostChanges
+            The changes asked of a post once it was live, newest first.
 
         Examples
         --------
@@ -2657,6 +3193,7 @@ class AsyncPostsClient:
         Parameters
         ----------
         post_id : str
+            The post's id, as `posts.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -2664,7 +3201,7 @@ class AsyncPostsClient:
         Returns
         -------
         Post
-            Post
+            A post of the workspace: what it says, when it goes out, and where it stands on each of its channels.
 
         Examples
         --------

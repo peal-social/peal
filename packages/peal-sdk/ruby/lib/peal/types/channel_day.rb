@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # One day of a channel: its account as Peal read it that UTC day (followers, the accounts it follows, its posts),
+    # the views and reach its platform counted for the day, and what the channel's posts published in the range gained.
     class ChannelDay < Internal::Types::Model
       field :date, -> { String }, optional: false, nullable: false
 

@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace has no recycling rule with this id.
     class RecyclingRuleNotFoundEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

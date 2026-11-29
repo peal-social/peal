@@ -9,8 +9,15 @@ from .tik_tok_block import TikTokBlock
 
 
 class AccountStandingRead(UniversalBaseModel):
-    blocked: typing.Optional[TikTokBlock] = None
-    restrictions: typing.List[AccountRestriction]
+    blocked: typing.Optional[TikTokBlock] = pydantic.Field(default=None)
+    """
+    Why the account cannot post now. Null when it can.
+    """
+
+    restrictions: typing.List[AccountRestriction] = pydantic.Field()
+    """
+    What the account narrows in its platform's rules.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

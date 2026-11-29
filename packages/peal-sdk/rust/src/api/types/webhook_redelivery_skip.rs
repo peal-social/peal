@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Why a delivery asked for was not sent again. `alreadySent`: its event was sent again already, and that delivery is pending or went through, so calling again sends nothing twice; `endpointDisabled`: its endpoint is off; `notFound`: it is not one of the workspace's.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum WebhookRedeliverySkip {

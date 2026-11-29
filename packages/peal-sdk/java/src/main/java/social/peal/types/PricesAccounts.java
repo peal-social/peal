@@ -30,6 +30,9 @@ public final class PricesAccounts {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ladder's bands, from the first account.
+     */
     @JsonProperty("bands")
     public List<AccountBand> getBands() {
         return bands;
@@ -77,6 +80,9 @@ public final class PricesAccounts {
             return this;
         }
 
+        /**
+         * <p>The ladder's bands, from the first account.</p>
+         */
         @JsonSetter(value = "bands", nulls = Nulls.SKIP)
         public Builder bands(List<AccountBand> bands) {
             this.bands.clear();

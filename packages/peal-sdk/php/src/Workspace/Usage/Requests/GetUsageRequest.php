@@ -3,23 +3,24 @@
 namespace Peal\Workspace\Usage\Requests;
 
 use Peal\Core\Json\JsonSerializableType;
+use DateTime;
 
 class GetUsageRequest extends JsonSerializableType
 {
     /**
-     * @var ?string $from
+     * @var ?DateTime $from The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
      */
-    public ?string $from;
+    public ?DateTime $from;
 
     /**
-     * @var ?string $to
+     * @var ?DateTime $to The last day of the period, in UTC. The period holds 92 days at most, both ends included.
      */
-    public ?string $to;
+    public ?DateTime $to;
 
     /**
      * @param array{
-     *   from?: ?string,
-     *   to?: ?string,
+     *   from?: ?DateTime,
+     *   to?: ?DateTime,
      * } $values
      */
     public function __construct(

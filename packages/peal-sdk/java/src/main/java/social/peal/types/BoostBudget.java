@@ -32,13 +32,16 @@ public final class BoostBudget {
     }
 
     /**
-     * @return An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.
+     * @return The budget, in the ad account's currency's minor units: more than 0.
      */
     @JsonProperty("amount")
     public long getAmount() {
         return amount;
     }
 
+    /**
+     * @return <code>total</code> for the whole run, <code>daily</code> for each day of it.
+     */
     @JsonProperty("kind")
     public BoostBudgetKind getKind() {
         return kind;
@@ -75,7 +78,7 @@ public final class BoostBudget {
 
     public interface AmountStage {
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The budget, in the ad account's currency's minor units: more than 0.</p>
          */
         KindStage amount(long amount);
 
@@ -83,6 +86,9 @@ public final class BoostBudget {
     }
 
     public interface KindStage {
+        /**
+         * <p><code>total</code> for the whole run, <code>daily</code> for each day of it.</p>
+         */
         _FinalStage kind(@NotNull BoostBudgetKind kind);
     }
 
@@ -112,7 +118,7 @@ public final class BoostBudget {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The budget, in the ad account's currency's minor units: more than 0.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -122,6 +128,10 @@ public final class BoostBudget {
             return this;
         }
 
+        /**
+         * <p><code>total</code> for the whole run, <code>daily</code> for each day of it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("kind")
         public _FinalStage kind(@NotNull BoostBudgetKind kind) {

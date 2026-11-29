@@ -1,24 +1,36 @@
 pub use crate::prelude::*;
 
+/// A partner key as listed. Never the key itself, which is shown once.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PartnerKey {
+    /// When the key was created, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// The member of the home workspace who made the key. Null once they closed their account or are no longer a member: a partner key stops working once its maker leaves the home workspace or may no longer manage the partner account.
     #[serde(rename = "createdBy")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_by: Option<ApiKeyMaker>,
+    /// When the key stops working, in UTC (ISO 8601). Null for a key that works until it is revoked.
     #[serde(rename = "expiresAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub expires_at: Option<DateTime<FixedOffset>>,
+    /// The key's id.
     #[serde(default)]
     pub id: String,
+    /// The key's name.
     #[serde(default)]
     pub name: String,
+    /// What the key may do in each workspace the partner owns.
     #[serde(default)]
     pub permissions: Vec<Permission>,
+    /// What the key may do with those workspaces themselves.
     #[serde(default)]
     pub scopes: Vec<PartnerScope>,
+    /// The key's first characters, prefix included, to tell keys apart.
     #[serde(default)]
     pub start: String,
 }
@@ -32,9 +44,9 @@ impl PartnerKey {
 #[derive(Clone, PartialEq, Default, Debug)]
 #[non_exhaustive]
 pub struct PartnerKeyBuilder {
-    created_at: Option<String>,
+    created_at: Option<DateTime<FixedOffset>>,
     created_by: Option<ApiKeyMaker>,
-    expires_at: Option<String>,
+    expires_at: Option<DateTime<FixedOffset>>,
     id: Option<String>,
     name: Option<String>,
     permissions: Option<Vec<Permission>>,
@@ -43,8 +55,8 @@ pub struct PartnerKeyBuilder {
 }
 
 impl PartnerKeyBuilder {
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 
@@ -53,8 +65,8 @@ impl PartnerKeyBuilder {
         self
     }
 
-    pub fn expires_at(mut self, value: impl Into<String>) -> Self {
-        self.expires_at = Some(value.into());
+    pub fn expires_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.expires_at = Some(value);
         self
     }
 

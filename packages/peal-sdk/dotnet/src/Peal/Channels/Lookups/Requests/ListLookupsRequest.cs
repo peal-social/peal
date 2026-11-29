@@ -6,6 +6,9 @@ namespace Peal.Channels;
 [Serializable]
 public record ListLookupsRequest
 {
+    /// <summary>
+    /// The channel's id, as `channels.list` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string ChannelId { get; set; }
 

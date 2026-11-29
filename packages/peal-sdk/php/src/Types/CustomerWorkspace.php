@@ -4,35 +4,40 @@ namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
+use DateTime;
+use Peal\Core\Types\Date;
 
+/**
+ * A workspace a partner owns: one of its customers.
+ */
 class CustomerWorkspace extends JsonSerializableType
 {
     /**
-     * @var int $channels
+     * @var int $channels How many channels are connected in the workspace.
      */
     #[JsonProperty('channels')]
     public int $channels;
 
     /**
-     * @var string $createdAt
+     * @var DateTime $createdAt When the workspace was created, in UTC (ISO 8601).
      */
-    #[JsonProperty('createdAt')]
-    public string $createdAt;
+    #[JsonProperty('createdAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $createdAt;
 
     /**
-     * @var ?string $externalId
+     * @var ?string $externalId The partner's own id for its customer. Null when it gave none.
      */
     #[JsonProperty('externalId')]
     public ?string $externalId;
 
     /**
-     * @var string $id
+     * @var string $id The workspace's id.
      */
     #[JsonProperty('id')]
     public string $id;
 
     /**
-     * @var string $name
+     * @var string $name The workspace's name.
      */
     #[JsonProperty('name')]
     public string $name;
@@ -40,7 +45,7 @@ class CustomerWorkspace extends JsonSerializableType
     /**
      * @param array{
      *   channels: int,
-     *   createdAt: string,
+     *   createdAt: DateTime,
      *   id: string,
      *   name: string,
      *   externalId?: ?string,

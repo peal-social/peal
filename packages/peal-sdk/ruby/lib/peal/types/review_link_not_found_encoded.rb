@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # No review link has this token.
     class ReviewLinkNotFoundEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

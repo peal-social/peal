@@ -63,46 +63,73 @@ public final class GoogleBusinessOptions {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The button under a standard post or an event. An offer shows Google's own.
+     */
     @JsonProperty("callToAction")
     public Optional<GoogleBusinessCallToAction> getCallToAction() {
         return callToAction;
     }
 
+    /**
+     * @return The http or https address the button opens. Needed with every button except <code>call</code>, which takes none.
+     */
     @JsonProperty("callToActionUrl")
     public Optional<String> getCallToActionUrl() {
         return callToActionUrl;
     }
 
+    /**
+     * @return An offer's code, usable in store or online.
+     */
     @JsonProperty("couponCode")
     public Optional<String> getCouponCode() {
         return couponCode;
     }
 
+    /**
+     * @return When an event or an offer ends, after <code>startsAt</code>, on the location's own clock, to the minute, as <code>2026-11-27T18:00</code>.
+     */
     @JsonProperty("endsAt")
     public Optional<String> getEndsAt() {
         return endsAt;
     }
 
+    /**
+     * @return What kind of post goes out. <code>standard</code> when left out.
+     */
     @JsonProperty("postType")
     public Optional<GoogleBusinessPostType> getPostType() {
         return postType;
     }
 
+    /**
+     * @return The http or https address an offer is redeemed at.
+     */
     @JsonProperty("redeemUrl")
     public Optional<String> getRedeemUrl() {
         return redeemUrl;
     }
 
+    /**
+     * @return When an event or an offer starts, on the location's own clock, to the minute, as <code>2026-11-27T09:00</code>.
+     */
     @JsonProperty("startsAt")
     public Optional<String> getStartsAt() {
         return startsAt;
     }
 
+    /**
+     * @return An offer's terms and conditions.
+     */
     @JsonProperty("terms")
     public Optional<String> getTerms() {
         return terms;
     }
 
+    /**
+     * @return An event's or an offer's name, 58 characters at most.
+     */
     @JsonProperty("title")
     public Optional<String> getTitle() {
         return title;
@@ -191,6 +218,9 @@ public final class GoogleBusinessOptions {
             return this;
         }
 
+        /**
+         * <p>The button under a standard post or an event. An offer shows Google's own.</p>
+         */
         @JsonSetter(value = "callToAction", nulls = Nulls.SKIP)
         public Builder callToAction(Optional<GoogleBusinessCallToAction> callToAction) {
             this.callToAction = callToAction;
@@ -202,6 +232,9 @@ public final class GoogleBusinessOptions {
             return this;
         }
 
+        /**
+         * <p>The http or https address the button opens. Needed with every button except <code>call</code>, which takes none.</p>
+         */
         @JsonSetter(value = "callToActionUrl", nulls = Nulls.SKIP)
         public Builder callToActionUrl(Optional<String> callToActionUrl) {
             this.callToActionUrl = callToActionUrl;
@@ -213,6 +246,9 @@ public final class GoogleBusinessOptions {
             return this;
         }
 
+        /**
+         * <p>An offer's code, usable in store or online.</p>
+         */
         @JsonSetter(value = "couponCode", nulls = Nulls.SKIP)
         public Builder couponCode(Optional<String> couponCode) {
             this.couponCode = couponCode;
@@ -224,6 +260,9 @@ public final class GoogleBusinessOptions {
             return this;
         }
 
+        /**
+         * <p>When an event or an offer ends, after <code>startsAt</code>, on the location's own clock, to the minute, as <code>2026-11-27T18:00</code>.</p>
+         */
         @JsonSetter(value = "endsAt", nulls = Nulls.SKIP)
         public Builder endsAt(Optional<String> endsAt) {
             this.endsAt = endsAt;
@@ -235,6 +274,9 @@ public final class GoogleBusinessOptions {
             return this;
         }
 
+        /**
+         * <p>What kind of post goes out. <code>standard</code> when left out.</p>
+         */
         @JsonSetter(value = "postType", nulls = Nulls.SKIP)
         public Builder postType(Optional<GoogleBusinessPostType> postType) {
             this.postType = postType;
@@ -246,6 +288,9 @@ public final class GoogleBusinessOptions {
             return this;
         }
 
+        /**
+         * <p>The http or https address an offer is redeemed at.</p>
+         */
         @JsonSetter(value = "redeemUrl", nulls = Nulls.SKIP)
         public Builder redeemUrl(Optional<String> redeemUrl) {
             this.redeemUrl = redeemUrl;
@@ -257,6 +302,9 @@ public final class GoogleBusinessOptions {
             return this;
         }
 
+        /**
+         * <p>When an event or an offer starts, on the location's own clock, to the minute, as <code>2026-11-27T09:00</code>.</p>
+         */
         @JsonSetter(value = "startsAt", nulls = Nulls.SKIP)
         public Builder startsAt(Optional<String> startsAt) {
             this.startsAt = startsAt;
@@ -268,6 +316,9 @@ public final class GoogleBusinessOptions {
             return this;
         }
 
+        /**
+         * <p>An offer's terms and conditions.</p>
+         */
         @JsonSetter(value = "terms", nulls = Nulls.SKIP)
         public Builder terms(Optional<String> terms) {
             this.terms = terms;
@@ -279,6 +330,9 @@ public final class GoogleBusinessOptions {
             return this;
         }
 
+        /**
+         * <p>An event's or an offer's name, 58 characters at most.</p>
+         */
         @JsonSetter(value = "title", nulls = Nulls.SKIP)
         public Builder title(Optional<String> title) {
             this.title = title;

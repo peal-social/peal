@@ -37,16 +37,25 @@ public final class ImportResult {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many posts it made, or answered again from an earlier request.
+     */
     @JsonProperty("created")
     public int getCreated() {
         return created;
     }
 
+    /**
+     * @return Whether it only checked the file.
+     */
     @JsonProperty("dryRun")
     public boolean getDryRun() {
         return dryRun;
     }
 
+    /**
+     * @return One result per row, in the file's order.
+     */
     @JsonProperty("rows")
     public List<ImportRowResult> getRows() {
         return rows;
@@ -82,12 +91,18 @@ public final class ImportResult {
     }
 
     public interface CreatedStage {
+        /**
+         * <p>How many posts it made, or answered again from an earlier request.</p>
+         */
         DryRunStage created(int created);
 
         Builder from(ImportResult other);
     }
 
     public interface DryRunStage {
+        /**
+         * <p>Whether it only checked the file.</p>
+         */
         _FinalStage dryRun(boolean dryRun);
     }
 
@@ -98,6 +113,9 @@ public final class ImportResult {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>One result per row, in the file's order.</p>
+         */
         _FinalStage rows(List<ImportRowResult> rows);
 
         _FinalStage addRows(ImportRowResult rows);
@@ -125,6 +143,10 @@ public final class ImportResult {
             return this;
         }
 
+        /**
+         * <p>How many posts it made, or answered again from an earlier request.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("created")
         public DryRunStage created(int created) {
@@ -132,6 +154,10 @@ public final class ImportResult {
             return this;
         }
 
+        /**
+         * <p>Whether it only checked the file.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("dryRun")
         public _FinalStage dryRun(boolean dryRun) {
@@ -139,6 +165,10 @@ public final class ImportResult {
             return this;
         }
 
+        /**
+         * <p>One result per row, in the file's order.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllRows(List<ImportRowResult> rows) {
             if (rows != null) {
@@ -147,12 +177,19 @@ public final class ImportResult {
             return this;
         }
 
+        /**
+         * <p>One result per row, in the file's order.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addRows(ImportRowResult rows) {
             this.rows.add(rows);
             return this;
         }
 
+        /**
+         * <p>One result per row, in the file's order.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "rows", nulls = Nulls.SKIP)
         public _FinalStage rows(List<ImportRowResult> rows) {

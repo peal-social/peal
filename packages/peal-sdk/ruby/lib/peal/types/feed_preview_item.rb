@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # An item as a preview reads it, and what the template writes from it.
     class FeedPreviewItem < Internal::Types::Model
       field :link, -> { String }, optional: false, nullable: true
 

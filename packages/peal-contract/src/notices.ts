@@ -14,6 +14,7 @@ import {
 } from "./billing-plans.ts";
 import { ExcessSchema } from "./billing.ts";
 import { Forbidden } from "./forbidden.ts";
+import { InstantSchema } from "./instant.ts";
 import { ChannelPlatformSchema } from "./platform.ts";
 import { FailureReasonSchema } from "./posts.ts";
 import { MeterSchema } from "./rate-card.ts";
@@ -147,7 +148,7 @@ export const NoticeEventSchema = Schema.Union([
   // approval.
   Schema.TaggedStruct("PostApprovalRequested", {
     postId: Schema.String,
-    scheduledAt: Schema.DateTimeUtc,
+    scheduledAt: InstantSchema,
   }),
   // The post was approved: it is scheduled, or, when `late` (approved after
   // its time), back to draft for a new time.
@@ -194,7 +195,7 @@ export const NoticeEventSchema = Schema.Union([
   // The channel's authorization cannot be renewed and ends at `expiresAt`.
   Schema.TaggedStruct("ChannelReconnectSoon", {
     channel: NoticeChannelSchema,
-    expiresAt: Schema.DateTimeUtc,
+    expiresAt: InstantSchema,
   }),
   // A subscription started at `startedAt`, paid each `interval` at `price`,
   // what Stripe charged, VAT included; or in its trial until `trialEnd`
@@ -203,15 +204,15 @@ export const NoticeEventSchema = Schema.Union([
     interval: BillingIntervalSchema,
     plan: PaidPlanSchema,
     price: MoneySchema,
-    startedAt: Schema.DateTimeUtc,
-    trialEnd: Schema.NullOr(Schema.DateTimeUtc),
+    startedAt: InstantSchema,
+    trialEnd: Schema.NullOr(InstantSchema),
   }),
   // The workspace's trial ends at `endsAt`: it then moves to the free plan
   // unless someone orders a plan. `over` lists what it held beyond the
   // free plan when it was told (empty when nothing): from that day it
   // schedules and publishes nothing until it is back within the plan.
   Schema.TaggedStruct("TrialEnding", {
-    endsAt: Schema.DateTimeUtc,
+    endsAt: InstantSchema,
     over: Schema.Array(ExcessSchema),
     plan: PaidPlanSchema,
   }),
@@ -223,7 +224,7 @@ export const NoticeEventSchema = Schema.Union([
   Schema.TaggedStruct("PaymentMethodNeeded", {
     accounts: Schema.Int,
     allowed: Schema.Int,
-    graceUntil: Schema.DateTimeUtc,
+    graceUntil: InstantSchema,
   }),
   // Plans priced by tiers of channels are retired: the workspace's legacy
   // `plan` ends at `endsAt`, 30 days at least after this notice, and
@@ -233,7 +234,7 @@ export const NoticeEventSchema = Schema.Union([
   // page, which ends the plan at once and refunds its unused time;
   // otherwise it is on the free tier from that day.
   Schema.TaggedStruct("PlansRetiring", {
-    endsAt: Schema.DateTimeUtc,
+    endsAt: InstantSchema,
     plan: PaidPlanSchema,
   }),
   // The billing account, without a payment method, used the `allowed`
@@ -244,7 +245,7 @@ export const NoticeEventSchema = Schema.Union([
   Schema.TaggedStruct("AllowanceReached", {
     allowed: Schema.Int,
     meter: MeterSchema,
-    resetsAt: Schema.DateTimeUtc,
+    resetsAt: InstantSchema,
   }),
   // The billing account spent `percent` (80, then 100) of its monthly
   // ceiling for X, `ceiling` US dollar cents excluding tax, at X's rates:
@@ -253,19 +254,19 @@ export const NoticeEventSchema = Schema.Union([
   Schema.TaggedStruct("XSpendCeiling", {
     ceiling: Schema.Int,
     percent: Schema.Int,
-    resetsAt: Schema.DateTimeUtc,
+    resetsAt: InstantSchema,
   }),
   // A yearly plan renews at `renewsAt`, for `price`, what Stripe will
   // charge, VAT included, unless it is cancelled before.
   Schema.TaggedStruct("SubscriptionRenewing", {
     plan: PaidPlanSchema,
     price: MoneySchema,
-    renewsAt: Schema.DateTimeUtc,
+    renewsAt: InstantSchema,
   }),
   // The subscription was cancelled: it ends at `endsAt`, and nothing more
   // is charged.
   Schema.TaggedStruct("SubscriptionCancelled", {
-    endsAt: Schema.DateTimeUtc,
+    endsAt: InstantSchema,
     plan: PaidPlanSchema,
   }),
   // A consumer withdrew from the contract at `withdrawnAt`: it ended then,
@@ -273,7 +274,7 @@ export const NoticeEventSchema = Schema.Union([
   Schema.TaggedStruct("SubscriptionWithdrawn", {
     plan: PaidPlanSchema,
     refunded: MoneySchema,
-    withdrawnAt: Schema.DateTimeUtc,
+    withdrawnAt: InstantSchema,
   }),
   // Peal turned a webhook endpoint off: nothing is sent to it until
   // someone turns it back on. `host` is where its deliveries went.
@@ -305,7 +306,7 @@ export const NoticeEventSchema = Schema.Union([
       "budgetReached",
       "unconfirmed",
     ]),
-    endsAt: Schema.DateTimeUtc,
+    endsAt: InstantSchema,
     postId: Schema.String,
     reason: Schema.NullOr(Schema.String),
   }),
@@ -373,11 +374,11 @@ export type NoticeEvent = typeof NoticeEventSchema.Type;
 
 /** Something that happened in one of the user's workspaces. */
 export const NoticeSchema = Schema.Struct({
-  createdAt: Schema.DateTimeUtc,
+  createdAt: InstantSchema,
   event: NoticeEventSchema,
   id: Schema.String,
   // When the user marked it read; null while it is unread.
-  readAt: Schema.NullOr(Schema.DateTimeUtc),
+  readAt: Schema.NullOr(InstantSchema),
   workspaceId: Schema.String,
 }).annotate({ identifier: "Notice" });
 

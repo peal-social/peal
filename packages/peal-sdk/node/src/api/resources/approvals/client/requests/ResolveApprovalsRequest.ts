@@ -9,7 +9,10 @@
  *     }
  */
 export interface ResolveApprovalsRequest {
+    /** The id of the post. */
     postId: string;
+    /** The id of the comment that started the thread. */
     commentId: string;
+    /** `true` resolves the thread, `false` reopens it. */
     resolved: boolean;
 }

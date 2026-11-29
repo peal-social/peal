@@ -3,12 +3,16 @@ pub use crate::prelude::*;
 /// What Peal reads and does on an ad account, as its network allows: a client hides what is false (the ads list, boosting and spending, reach, results).
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AdAccountCapabilities {
+    /// Whether the account's ads are listed. False where the network's numbers are read by campaign (Google Ads): `listAds` answers none.
     #[serde(default)]
     pub ads: bool,
+    /// Whether posts may be boosted on the account and its spending turned on. False on a network Peal only reads (Google Ads), whatever the server offers.
     #[serde(default)]
     pub boosts: bool,
+    /// Whether the account's numbers carry reach. Where they do not, `reach` reads 0.
     #[serde(default)]
     pub reach: bool,
+    /// Whether the account's numbers carry results. Where they do not, `results` is null.
     #[serde(default)]
     pub results: bool,
 }

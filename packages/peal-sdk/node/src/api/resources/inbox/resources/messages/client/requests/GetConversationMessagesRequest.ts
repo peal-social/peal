@@ -7,7 +7,10 @@
  *     }
  */
 export interface GetConversationMessagesRequest {
+    /** The id of the conversation, as `inbox.messages.listConversations` answers it. */
     conversationId: string;
+    /** The `nextCursor` of the previous page, for older messages. Left out, the latest. */
     cursor?: string;
+    /** How many messages to answer, from 1 to 100. 100 when left out. */
     limit?: string;
 }

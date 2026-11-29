@@ -120,12 +120,22 @@ class SlideshowsClient
      * ```php
      * $client->media->slideshows->create(
      *     new SlideshowRequest([
-     *         'aspect' => ImageAspect::Square->value,
+     *         'aspect' => ImageAspect::Portrait->value,
+     *         'secondsPerSlide' => 4,
      *         'slides' => [
      *             new Slide([
-     *                 'mediaId' => 'mediaId',
+     *                 'caption' => 'Winter blend',
+     *                 'mediaId' => '019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01',
+     *                 'motion' => SlideMotion::ZoomIn->value,
+     *             ]),
+     *             new Slide([
+     *                 'caption' => 'Back on Friday',
+     *                 'mediaId' => '019a6c91-2b3c-7d4e-9f50-6b7c8d9e0f12',
+     *                 'motion' => SlideMotion::Slide->value,
      *             ]),
      *         ],
+     *         'transition' => SlideTransition::Fade->value,
+     *         'voiceoverMediaId' => '019a6c92-3c4d-7e5f-a061-7c8d9e0f1a23',
      *     ]),
      * );
      * ```
@@ -185,7 +195,26 @@ class SlideshowsClient
      * $client->media->slideshows->createFromEdit(
      *     new EditRenderRequest([
      *         'edit' => [
-     *             'key' => "value",
+     *             'output' => [
+     *                 'format' => "mp4",
+     *                 'resolution' => "hd",
+     *             ],
+     *             'timeline' => [
+     *                 'tracks' => [
+     *                     [
+     *                         'clips' => [
+     *                             [
+     *                                 'asset' => [
+     *                                     'src' => "peal:media/019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01",
+     *                                     'type' => "image",
+     *                                 ],
+     *                                 'length' => 5,
+     *                                 'start' => 0,
+     *                             ],
+     *                         ],
+     *                     ],
+     *                 ],
+     *             ],
      *         ],
      *     ]),
      * );
@@ -248,7 +277,7 @@ class SlideshowsClient
      * );
      * ```
      *
-     * @param string $slideshowId
+     * @param string $slideshowId The job's id, as `media.slideshows.list` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

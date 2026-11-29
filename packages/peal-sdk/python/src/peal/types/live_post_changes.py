@@ -8,7 +8,14 @@ from .live_post_change import LivePostChange
 
 
 class LivePostChanges(UniversalBaseModel):
-    items: typing.List[LivePostChange]
+    """
+    The changes asked of a post once it was live, newest first.
+    """
+
+    items: typing.List[LivePostChange] = pydantic.Field()
+    """
+    The changes, newest first.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

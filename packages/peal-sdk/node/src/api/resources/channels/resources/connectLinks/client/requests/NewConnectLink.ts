@@ -4,14 +4,26 @@ import * as Peal from "../../../../../../index.js";
 
 /**
  * @example
- *     {}
+ *     {
+ *         expiresInHours: 72,
+ *         locale: "en",
+ *         platforms: ["instagram", "facebook"],
+ *         returnUrl: "https://app.example.com/settings/social"
+ *     }
  */
 export interface NewConnectLink {
+    /** The id of a channel to reconnect, as `channels.list` answers it, instead of connecting a new account: only a sign-in to the channel's own account goes through. */
     channelId?: string;
+    /** The way in, on the platforms that have several: for Instagram, Instagram Login or Facebook Login; for LinkedIn, the member's profile or the company pages they manage. Left out, the server's first. With several platforms, it applies to the one it belongs to. */
     connection?: Peal.ChannelConnection;
+    /** How long the link works, in hours, from 1 to 720. 168 when left out. */
     expiresInHours?: number;
+    /** The language the hosted page opens in. Left out, the visitor's own. */
     locale?: Peal.ConnectLinkLocale;
+    /** The platform the link connects. Give it or `platforms`, never both. */
     platform?: Peal.Platform;
+    /** Several platforms the link connects, each once, in the order its page offers them. Give it or `platform`, never both; only one with `channelId`. */
     platforms?: Peal.Platform[];
+    /** Where the hosted page sends people once done, 2048 characters at most. Its origin must be one the workspace's partner account registered. */
     returnUrl?: string;
 }

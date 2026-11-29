@@ -7,8 +7,19 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class PartnerHoldings(UniversalBaseModel):
-    channels: int
-    workspaces: int
+    """
+    What a partner holds now.
+    """
+
+    channels: int = pydantic.Field()
+    """
+    The channels connected across its home workspace and every workspace it owns, which its plan's channel limit counts.
+    """
+
+    workspaces: int = pydantic.Field()
+    """
+    The workspaces it owns, its home workspace left out.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -1,9 +1,13 @@
 pub use crate::prelude::*;
 
+/// When a post goes out: the instant, and the IANA time zone it was chosen in.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PostSchedule {
+    /// When the post goes out, in UTC (ISO 8601). Sent to move a post, a time less than a minute ago publishes now.
     #[serde(default)]
-    pub at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub at: DateTime<FixedOffset>,
+    /// The IANA time zone the time was chosen in, such as `Europe/Paris`, which calendars show the post in. An offset such as `+01:00` is refused.
     #[serde(rename = "timeZone")]
     #[serde(default)]
     pub time_zone: String,
@@ -18,13 +22,13 @@ impl PostSchedule {
 #[derive(Clone, PartialEq, Default, Debug)]
 #[non_exhaustive]
 pub struct PostScheduleBuilder {
-    at: Option<String>,
+    at: Option<DateTime<FixedOffset>>,
     time_zone: Option<String>,
 }
 
 impl PostScheduleBuilder {
-    pub fn at(mut self, value: impl Into<String>) -> Self {
-        self.at = Some(value.into());
+    pub fn at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.at = Some(value);
         self
     }
 

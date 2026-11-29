@@ -3,10 +3,13 @@
 /**
  * @example
  *     {
- *         url: "url"
+ *         altText: "The shop front of Harbour Coffee at dawn.",
+ *         url: "https://files.example.com/photos/shop-front.jpg"
  *     }
  */
 export interface MediaImport {
+    /** What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later. */
     altText?: string | null;
+    /** The file's address: an HTTPS URL anyone can fetch, without credentials, 2048 characters at most. */
     url: string;
 }

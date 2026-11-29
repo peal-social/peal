@@ -14,8 +14,10 @@ var (
 )
 
 type TranscriptionRequest struct {
-	MediaID           string `json:"-" url:"-"`
-	SaveAsDescription *bool  `json:"saveAsDescription,omitempty" url:"-"`
+	// The id of the audio or video file to transcribe, as `media.list` answers it.
+	MediaID string `json:"-" url:"-"`
+	// Whether to save the transcript as the file's description, when it fits one (`descriptionSaved` says whether it did).
+	SaveAsDescription *bool `json:"saveAsDescription,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`

@@ -7,5 +7,6 @@ import * as Peal from "../../../../../../index.js";
  *     {}
  */
 export interface ListVideosRequest {
+    /** Only the videos in this status. Left out, all of them. */
     status?: Peal.VideoGenerationStatus;
 }

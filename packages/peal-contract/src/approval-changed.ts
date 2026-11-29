@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** The post waits for an approval, but not the one this decision names: it was asked again, or says something else since. Read it again, then decide. */
 export class ApprovalChanged extends Schema.TaggedError<ApprovalChanged>()(
   "ApprovalChanged",
   { ...errorEnvelope },

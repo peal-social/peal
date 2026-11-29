@@ -8,18 +8,18 @@ use Peal\Core\Json\JsonProperty;
 class NewCustomerWorkspace extends JsonSerializableType
 {
     /**
-     * @var ?string $idempotencyKey
+     * @var ?string $idempotencyKey Any text of your choosing, from 1 to 255 characters (a UUID), that makes the request safe to send again for 24 hours.
      */
     public ?string $idempotencyKey;
 
     /**
-     * @var ?string $externalId
+     * @var ?string $externalId The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. None when left out.
      */
     #[JsonProperty('externalId')]
     public ?string $externalId;
 
     /**
-     * @var string $name
+     * @var string $name The workspace's name, from 1 to 120 characters.
      */
     #[JsonProperty('name')]
     public string $name;

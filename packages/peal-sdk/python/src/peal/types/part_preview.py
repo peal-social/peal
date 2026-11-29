@@ -11,15 +11,51 @@ from .text_count import TextCount
 
 
 class PartPreview(UniversalBaseModel):
-    hashtags: LimitedCount
-    links: LimitedCount
-    media: LimitedCount
-    mentions: LimitedCount
-    part: int
-    text: str
+    """
+    What a part of a post after its first would be on a channel, counted as the platform counts it.
+    """
+
+    hashtags: LimitedCount = pydantic.Field()
+    """
+    How many hashtags it holds.
+    """
+
+    links: LimitedCount = pydantic.Field()
+    """
+    How many different links it holds.
+    """
+
+    media: LimitedCount = pydantic.Field()
+    """
+    How many images and videos the channel receives with it.
+    """
+
+    mentions: LimitedCount = pydantic.Field()
+    """
+    How many mentions it holds.
+    """
+
+    part: int = pydantic.Field()
+    """
+    The part's place, from 1: the place a violation of this part names.
+    """
+
+    text: str = pydantic.Field()
+    """
+    The text the channel receives for the part.
+    """
+
     text_counts: typing_extensions.Annotated[
-        typing.List[TextCount], FieldMetadata(alias="textCounts"), pydantic.Field(alias="textCounts")
+        typing.List[TextCount],
+        FieldMetadata(alias="textCounts"),
+        pydantic.Field(
+            alias="textCounts",
+            description="Its length against each of the platform's limits, one per limit: Bluesky counts graphemes and bytes. None where the format the options choose sends no text.",
+        ),
     ]
+    """
+    Its length against each of the platform's limits, one per limit: Bluesky counts graphemes and bytes. None where the format the options choose sends no text.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -7,8 +7,19 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class UnitPrice(UniversalBaseModel):
-    cents: int
-    per: int
+    """
+    A unit price: `cents` for every `per` units.
+    """
+
+    cents: int = pydantic.Field()
+    """
+    The price, in cents excluding tax.
+    """
+
+    per: int = pydantic.Field()
+    """
+    How many units the price is for.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

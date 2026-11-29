@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A TikTok channel's creator, as the composer shows them.
     class TikTokAccount < Internal::Types::Model
       field :posting, -> { Peal::Types::TikTokAccountPosting }, optional: false, nullable: false
 

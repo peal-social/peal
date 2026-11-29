@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A page of the workspace's boosts.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct BoostPage {
+    /// The page's boosts, newest first, 50 at most.
     #[serde(default)]
     pub boosts: Vec<Boost>,
+    /// Pass it as `cursor` for the next page; null on the last one.
     #[serde(rename = "nextCursor")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,

@@ -48,8 +48,10 @@ class RawFeedsClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            Where the page starts: the `nextCursor` of the page before. The first page when left out.
 
         limit : typing.Optional[str]
+            How many feeds to answer, from 1 to 100. 50 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -57,7 +59,7 @@ class RawFeedsClient:
         Returns
         -------
         HttpResponse[FeedPage]
-            FeedPage
+            A page of the workspace's feeds, oldest first.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/automations/feeds",
@@ -160,18 +162,25 @@ class RawFeedsClient:
         Parameters
         ----------
         url : str
+            The feed's address: a public HTTPS address, 2048 characters at most.
 
         attach_picture : typing.Optional[bool]
+            Whether each item's picture is imported into the media library and attached to its post. False when left out. Whoever adds the feed needs media:upload.
 
         channel_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the channels its posts are for, as `channels.list` answers them. None when left out.
 
         channel_set_id : typing.Optional[str]
+            The id of a channel set whose channels its posts are for too.
 
         mode : typing.Optional[FeedMode]
+            Whether its items become drafts or posts on a queue. `draft` when left out.
 
         queue_id : typing.Optional[str]
+            The id of the queue its posts go on, for `queue`. The workspace's default queue when left out.
 
         template : typing.Optional[str]
+            What the feed's posts say: 1000 characters at most and not blank, where `{title}`, `{link}` and `{summary}` are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -179,7 +188,7 @@ class RawFeedsClient:
         Returns
         -------
         HttpResponse[CreatedFeed]
-            CreatedFeed
+            A feed just added, and how many items it already held.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -311,8 +320,10 @@ class RawFeedsClient:
         Parameters
         ----------
         url : str
+            The feed's address: a public HTTPS address, 2048 characters at most.
 
         template : typing.Optional[str]
+            What the feed's posts say: 1000 characters at most and not blank, where `{title}`, `{link}` and `{summary}` are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -320,7 +331,7 @@ class RawFeedsClient:
         Returns
         -------
         HttpResponse[FeedPreview]
-            FeedPreview
+            What a preview read at an address: the feed's title and its newest items. Peal keeps none of it.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -430,6 +441,7 @@ class RawFeedsClient:
         Parameters
         ----------
         feed_id : str
+            The feed's id, as `automations.feeds.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -437,7 +449,7 @@ class RawFeedsClient:
         Returns
         -------
         HttpResponse[Feed]
-            Feed
+            A web feed (RSS 2.0, Atom 1.0 or JSON Feed 1.1) the workspace follows. Each item that appears in it after it was added becomes a draft or a post on a queue.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/automations/feeds/{encode_path_param(feed_id)}",
@@ -525,6 +537,7 @@ class RawFeedsClient:
         Parameters
         ----------
         feed_id : str
+            The feed's id, as `automations.feeds.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -625,22 +638,31 @@ class RawFeedsClient:
         Parameters
         ----------
         feed_id : str
+            The feed's id, as `automations.feeds.list` answers it.
 
         attach_picture : typing.Optional[bool]
+            Whether each item's picture is imported into the media library and attached to its post.
 
         channel_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the channels its posts are for, in place of those it had.
 
         channel_set_id : typing.Optional[str]
+            The id of a channel set whose channels its posts are for too, or null for none.
 
         mode : typing.Optional[FeedMode]
+            Whether its items become drafts or posts on a queue.
 
         queue_id : typing.Optional[str]
+            The id of the queue its posts go on, or null for the workspace's default queue.
 
         status : typing.Optional[FeedChangeStatus]
+            `paused` pauses the feed. `active` sets a paused or stopped feed going again: Peal reads it at once, and the items it holds then never become posts.
 
         template : typing.Optional[str]
+            What the feed's posts say: 1000 characters at most and not blank, where `{title}`, `{link}` and `{summary}` are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
 
         url : typing.Optional[str]
+            The feed's address: a public HTTPS address, 2048 characters at most. Peal reads a new address at once, and the items it holds then never become posts.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -648,7 +670,7 @@ class RawFeedsClient:
         Returns
         -------
         HttpResponse[Feed]
-            Feed
+            A web feed (RSS 2.0, Atom 1.0 or JSON Feed 1.1) the workspace follows. Each item that appears in it after it was added becomes a draft or a post on a queue.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -766,6 +788,7 @@ class RawFeedsClient:
         Parameters
         ----------
         feed_id : str
+            The feed's id, as `automations.feeds.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -773,7 +796,7 @@ class RawFeedsClient:
         Returns
         -------
         HttpResponse[FeedItems]
-            FeedItems
+            A feed's newest items, newest first.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/automations/feeds/{encode_path_param(feed_id)}/items",
@@ -872,8 +895,10 @@ class AsyncRawFeedsClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            Where the page starts: the `nextCursor` of the page before. The first page when left out.
 
         limit : typing.Optional[str]
+            How many feeds to answer, from 1 to 100. 50 when left out.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -881,7 +906,7 @@ class AsyncRawFeedsClient:
         Returns
         -------
         AsyncHttpResponse[FeedPage]
-            FeedPage
+            A page of the workspace's feeds, oldest first.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/automations/feeds",
@@ -984,18 +1009,25 @@ class AsyncRawFeedsClient:
         Parameters
         ----------
         url : str
+            The feed's address: a public HTTPS address, 2048 characters at most.
 
         attach_picture : typing.Optional[bool]
+            Whether each item's picture is imported into the media library and attached to its post. False when left out. Whoever adds the feed needs media:upload.
 
         channel_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the channels its posts are for, as `channels.list` answers them. None when left out.
 
         channel_set_id : typing.Optional[str]
+            The id of a channel set whose channels its posts are for too.
 
         mode : typing.Optional[FeedMode]
+            Whether its items become drafts or posts on a queue. `draft` when left out.
 
         queue_id : typing.Optional[str]
+            The id of the queue its posts go on, for `queue`. The workspace's default queue when left out.
 
         template : typing.Optional[str]
+            What the feed's posts say: 1000 characters at most and not blank, where `{title}`, `{link}` and `{summary}` are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1003,7 +1035,7 @@ class AsyncRawFeedsClient:
         Returns
         -------
         AsyncHttpResponse[CreatedFeed]
-            CreatedFeed
+            A feed just added, and how many items it already held.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1135,8 +1167,10 @@ class AsyncRawFeedsClient:
         Parameters
         ----------
         url : str
+            The feed's address: a public HTTPS address, 2048 characters at most.
 
         template : typing.Optional[str]
+            What the feed's posts say: 1000 characters at most and not blank, where `{title}`, `{link}` and `{summary}` are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1144,7 +1178,7 @@ class AsyncRawFeedsClient:
         Returns
         -------
         AsyncHttpResponse[FeedPreview]
-            FeedPreview
+            What a preview read at an address: the feed's title and its newest items. Peal keeps none of it.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1256,6 +1290,7 @@ class AsyncRawFeedsClient:
         Parameters
         ----------
         feed_id : str
+            The feed's id, as `automations.feeds.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1263,7 +1298,7 @@ class AsyncRawFeedsClient:
         Returns
         -------
         AsyncHttpResponse[Feed]
-            Feed
+            A web feed (RSS 2.0, Atom 1.0 or JSON Feed 1.1) the workspace follows. Each item that appears in it after it was added becomes a draft or a post on a queue.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/automations/feeds/{encode_path_param(feed_id)}",
@@ -1353,6 +1388,7 @@ class AsyncRawFeedsClient:
         Parameters
         ----------
         feed_id : str
+            The feed's id, as `automations.feeds.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1453,22 +1489,31 @@ class AsyncRawFeedsClient:
         Parameters
         ----------
         feed_id : str
+            The feed's id, as `automations.feeds.list` answers it.
 
         attach_picture : typing.Optional[bool]
+            Whether each item's picture is imported into the media library and attached to its post.
 
         channel_ids : typing.Optional[typing.Sequence[str]]
+            The ids of the channels its posts are for, in place of those it had.
 
         channel_set_id : typing.Optional[str]
+            The id of a channel set whose channels its posts are for too, or null for none.
 
         mode : typing.Optional[FeedMode]
+            Whether its items become drafts or posts on a queue.
 
         queue_id : typing.Optional[str]
+            The id of the queue its posts go on, or null for the workspace's default queue.
 
         status : typing.Optional[FeedChangeStatus]
+            `paused` pauses the feed. `active` sets a paused or stopped feed going again: Peal reads it at once, and the items it holds then never become posts.
 
         template : typing.Optional[str]
+            What the feed's posts say: 1000 characters at most and not blank, where `{title}`, `{link}` and `{summary}` are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
 
         url : typing.Optional[str]
+            The feed's address: a public HTTPS address, 2048 characters at most. Peal reads a new address at once, and the items it holds then never become posts.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1476,7 +1521,7 @@ class AsyncRawFeedsClient:
         Returns
         -------
         AsyncHttpResponse[Feed]
-            Feed
+            A web feed (RSS 2.0, Atom 1.0 or JSON Feed 1.1) the workspace follows. Each item that appears in it after it was added becomes a draft or a post on a queue.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -1594,6 +1639,7 @@ class AsyncRawFeedsClient:
         Parameters
         ----------
         feed_id : str
+            The feed's id, as `automations.feeds.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -1601,7 +1647,7 @@ class AsyncRawFeedsClient:
         Returns
         -------
         AsyncHttpResponse[FeedItems]
-            FeedItems
+            A feed's newest items, newest first.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/automations/feeds/{encode_path_param(feed_id)}/items",

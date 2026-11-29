@@ -106,8 +106,10 @@ export class CommentRulesClient {
      *
      * @example
      *     await client.automations.commentRules.create({
-     *         keywords: ["keywords"],
-     *         reply: "reply"
+     *         keywords: ["menu", "price"],
+     *         postId: "019a4c21-5e8f-7b13-9a2c-6d1e3f8b4c07",
+     *         privateReply: "Here is our full menu: https://example.com/menu",
+     *         reply: "Thanks! We sent you the menu in a private message."
      *     })
      */
     public create(request: Peal.automations.NewCommentRule, requestOptions?: CommentRulesClient.RequestOptions): core.HttpResponsePromise<Peal.CommentRule> {
@@ -349,7 +351,8 @@ export class CommentRulesClient {
      *
      * @example
      *     await client.automations.commentRules.update({
-     *         ruleId: "ruleId"
+     *         ruleId: "ruleId",
+     *         paused: true
      *     })
      */
     public update(request: Peal.automations.CommentRuleChange, requestOptions?: CommentRulesClient.RequestOptions): core.HttpResponsePromise<Peal.CommentRule> {

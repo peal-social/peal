@@ -10,10 +10,23 @@ from .inbox_thread import InboxThread
 
 
 class InboxThreadPage(UniversalBaseModel):
-    items: typing.List[InboxThread]
+    """
+    A page of the inbox's threads.
+    """
+
+    items: typing.List[InboxThread] = pydantic.Field()
+    """
+    The threads on this page.
+    """
+
     next_cursor: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="nextCursor"), pydantic.Field(alias="nextCursor")
+        typing.Optional[str],
+        FieldMetadata(alias="nextCursor"),
+        pydantic.Field(alias="nextCursor", description="Pass it as `cursor` for the next page. Null on the last one."),
     ] = None
+    """
+    Pass it as `cursor` for the next page. Null on the last one.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

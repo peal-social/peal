@@ -31,11 +31,17 @@ public final class PartnerOverview {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The partner account.
+     */
     @JsonProperty("partner")
     public Partner getPartner() {
         return partner;
     }
 
+    /**
+     * @return What the partner account holds.
+     */
     @JsonProperty("usage")
     public PartnerUsage getUsage() {
         return usage;
@@ -71,12 +77,18 @@ public final class PartnerOverview {
     }
 
     public interface PartnerStage {
+        /**
+         * <p>The partner account.</p>
+         */
         UsageStage partner(@NotNull Partner partner);
 
         Builder from(PartnerOverview other);
     }
 
     public interface UsageStage {
+        /**
+         * <p>What the partner account holds.</p>
+         */
         _FinalStage usage(@NotNull PartnerUsage usage);
     }
 
@@ -105,6 +117,10 @@ public final class PartnerOverview {
             return this;
         }
 
+        /**
+         * <p>The partner account.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("partner")
         public UsageStage partner(@NotNull Partner partner) {
@@ -112,6 +128,10 @@ public final class PartnerOverview {
             return this;
         }
 
+        /**
+         * <p>What the partner account holds.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("usage")
         public _FinalStage usage(@NotNull PartnerUsage usage) {

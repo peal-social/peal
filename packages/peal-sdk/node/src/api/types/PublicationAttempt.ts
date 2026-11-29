@@ -2,14 +2,26 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * One attempt at publishing a post on one of its channels.
+ */
 export interface PublicationAttempt {
+    /** The attempt's number in its round, from 1. */
     attempt: number;
+    /** When the attempt ended, in UTC (ISO 8601). */
     finishedAt: string;
+    /** The place of the part it sent, from 0 (the first part). */
     part: number;
+    /** The code behind a refusal, for support and for programs that tell refusals apart more finely than `result`: the platform's own error code as it gave it (`duplicate`, `190`, `quotaExceeded`), or Peal's when Peal refused before calling the platform. Null when the attempt was not refused, or the refusal has no code. Codes are the platforms', and change with them. */
     refusalCode: string | null;
+    /** How it ended. */
     result: Peal.AttemptResult;
+    /** When Peal tried again, in UTC (ISO 8601). Null when it did not. */
     retryAt: string | null;
+    /** The round it belongs to: 1, and one more for each repost. */
     round: number;
+    /** When the attempt started, in UTC (ISO 8601). */
     startedAt: string;
+    /** The id of the target, the post on one channel, it was for. */
     targetId: string;
 }

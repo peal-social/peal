@@ -1,11 +1,15 @@
 pub use crate::prelude::*;
 
+/// How many channels match the `platform` and `q` asked for, by status, whatever `status` asked for.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ChannelPageCounts {
+    /// How many matching channels are `active`.
     #[serde(default)]
     pub active: i64,
+    /// How many matching channels are `disabled`.
     #[serde(default)]
     pub disabled: i64,
+    /// How many matching channels are `refreshNeeded`.
     #[serde(rename = "refreshNeeded")]
     #[serde(default)]
     pub refresh_needed: i64,

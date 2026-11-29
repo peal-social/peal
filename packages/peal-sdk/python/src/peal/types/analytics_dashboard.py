@@ -17,10 +17,26 @@ from .top_post import TopPost
 
 
 class AnalyticsDashboard(UniversalBaseModel):
-    followers: FollowerChange
+    """
+    A workspace's analytics over a range of days, in one answer: the range and the one before it, the totals and followers of each with what changed, the same by channel and by platform, each day, and the posts people did the most with.
+    """
+
+    followers: FollowerChange = pydantic.Field()
+    """
+    Followers at the end of the range, and their change over it.
+    """
+
     previous_followers: typing_extensions.Annotated[
-        FollowerChange, FieldMetadata(alias="previousFollowers"), pydantic.Field(alias="previousFollowers")
+        FollowerChange,
+        FieldMetadata(alias="previousFollowers"),
+        pydantic.Field(
+            alias="previousFollowers", description="Followers at the end of the range before, and their change over it."
+        ),
     ]
+    """
+    Followers at the end of the range before, and their change over it.
+    """
+
     previous_kept: typing_extensions.Annotated[
         bool,
         FieldMetadata(alias="previousKept"),
@@ -34,19 +50,74 @@ class AnalyticsDashboard(UniversalBaseModel):
     """
 
     previous_totals: typing_extensions.Annotated[
-        DashboardTotals, FieldMetadata(alias="previousTotals"), pydantic.Field(alias="previousTotals")
+        DashboardTotals,
+        FieldMetadata(alias="previousTotals"),
+        pydantic.Field(
+            alias="previousTotals",
+            description="The totals of the posts published over the range before, of the same length.",
+        ),
     ]
-    totals: DashboardTotals
-    channels: typing.List[ChannelDashboard]
-    days: typing.List[DashboardDay]
-    from_: typing_extensions.Annotated[CalendarDay, FieldMetadata(alias="from"), pydantic.Field(alias="from")]
-    platforms: typing.List[PlatformDashboard]
-    previous: AnalyticsDashboardPrevious
-    time_zone: typing_extensions.Annotated[str, FieldMetadata(alias="timeZone"), pydantic.Field(alias="timeZone")]
-    to: CalendarDay
+    """
+    The totals of the posts published over the range before, of the same length.
+    """
+
+    totals: DashboardTotals = pydantic.Field()
+    """
+    The totals of the posts published over the range.
+    """
+
+    channels: typing.List[ChannelDashboard] = pydantic.Field()
+    """
+    The same numbers, by channel.
+    """
+
+    days: typing.List[DashboardDay] = pydantic.Field()
+    """
+    Every day of the range, in order.
+    """
+
+    from_: typing_extensions.Annotated[
+        CalendarDay, FieldMetadata(alias="from"), pydantic.Field(alias="from", description="The range's first day.")
+    ]
+    """
+    The range's first day.
+    """
+
+    platforms: typing.List[PlatformDashboard] = pydantic.Field()
+    """
+    The same numbers, by platform.
+    """
+
+    previous: AnalyticsDashboardPrevious = pydantic.Field()
+    """
+    The range before, of the same length, which the trend compares with.
+    """
+
+    time_zone: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="timeZone"),
+        pydantic.Field(alias="timeZone", description="The IANA time zone the days run in, such as Europe/Paris."),
+    ]
+    """
+    The IANA time zone the days run in, such as Europe/Paris.
+    """
+
+    to: CalendarDay = pydantic.Field()
+    """
+    The range's last day, included.
+    """
+
     top_posts: typing_extensions.Annotated[
-        typing.List[TopPost], FieldMetadata(alias="topPosts"), pydantic.Field(alias="topPosts")
+        typing.List[TopPost],
+        FieldMetadata(alias="topPosts"),
+        pydantic.Field(
+            alias="topPosts",
+            description="The posts with the most engagement, as many as `topPosts` asked: 5 unless said, 25 at most.",
+        ),
     ]
+    """
+    The posts with the most engagement, as many as `topPosts` asked: 5 unless said, 25 at most.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

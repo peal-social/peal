@@ -7,6 +7,7 @@ import (
 	assert "github.com/stretchr/testify/assert"
 	require "github.com/stretchr/testify/require"
 	testing "testing"
+	time "time"
 )
 
 func TestSettersAiProviderConnectionChange(t *testing.T) {
@@ -866,7 +867,7 @@ func TestSettersAiCapabilityModel(t *testing.T) {
 
 	t.Run("SetUpdatedAt", func(t *testing.T) {
 		obj := &AiCapabilityModel{}
-		var fernTestValueUpdatedAt *string
+		var fernTestValueUpdatedAt *time.Time
 		obj.SetUpdatedAt(fernTestValueUpdatedAt)
 		assert.Equal(t, fernTestValueUpdatedAt, obj.UpdatedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -991,7 +992,7 @@ func TestGettersAiCapabilityModel(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AiCapabilityModel{}
-		var expected *string
+		var expected *time.Time
 		obj.UpdatedAt = expected
 
 		// Act & Assert
@@ -1151,7 +1152,7 @@ func TestSettersMarkExplicitAiCapabilityModel(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AiCapabilityModel{}
-		var fernTestValueUpdatedAt *string
+		var fernTestValueUpdatedAt *time.Time
 
 		// Act
 		obj.SetUpdatedAt(fernTestValueUpdatedAt)
@@ -1296,7 +1297,7 @@ func TestSettersAiProviderConnection(t *testing.T) {
 
 	t.Run("SetUpdatedAt", func(t *testing.T) {
 		obj := &AiProviderConnection{}
-		var fernTestValueUpdatedAt string
+		var fernTestValueUpdatedAt time.Time
 		obj.SetUpdatedAt(fernTestValueUpdatedAt)
 		assert.Equal(t, fernTestValueUpdatedAt, obj.UpdatedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -1401,7 +1402,7 @@ func TestGettersAiProviderConnection(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AiProviderConnection{}
-		var expected string
+		var expected time.Time
 		obj.UpdatedAt = expected
 
 		// Act & Assert
@@ -1551,7 +1552,7 @@ func TestSettersMarkExplicitAiProviderConnection(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AiProviderConnection{}
-		var fernTestValueUpdatedAt string
+		var fernTestValueUpdatedAt time.Time
 
 		// Act
 		obj.SetUpdatedAt(fernTestValueUpdatedAt)
@@ -2467,14 +2468,6 @@ func TestSettersAssistantImagesStatus(t *testing.T) {
 		assert.NotNil(t, obj.explicitFields)
 	})
 
-	t.Run("SetRequestCost", func(t *testing.T) {
-		obj := &AssistantImagesStatus{}
-		var fernTestValueRequestCost int
-		obj.SetRequestCost(fernTestValueRequestCost)
-		assert.Equal(t, fernTestValueRequestCost, obj.RequestCost)
-		assert.NotNil(t, obj.explicitFields)
-	})
-
 	t.Run("SetMonth", func(t *testing.T) {
 		obj := &AssistantImagesStatus{}
 		var fernTestValueMonth *AssistantMonth
@@ -2488,6 +2481,14 @@ func TestSettersAssistantImagesStatus(t *testing.T) {
 		var fernTestValueReason *AssistantOffReason
 		obj.SetReason(fernTestValueReason)
 		assert.Equal(t, fernTestValueReason, obj.Reason)
+		assert.NotNil(t, obj.explicitFields)
+	})
+
+	t.Run("SetRequestCost", func(t *testing.T) {
+		obj := &AssistantImagesStatus{}
+		var fernTestValueRequestCost int
+		obj.SetRequestCost(fernTestValueRequestCost)
+		assert.Equal(t, fernTestValueRequestCost, obj.RequestCost)
 		assert.NotNil(t, obj.explicitFields)
 	})
 
@@ -2604,29 +2605,6 @@ func TestGettersAssistantImagesStatus(t *testing.T) {
 		_ = obj.GetMaxPromptLength() // Should return zero value
 	})
 
-	t.Run("GetRequestCost", func(t *testing.T) {
-		t.Parallel()
-		// Arrange
-		obj := &AssistantImagesStatus{}
-		var expected int
-		obj.RequestCost = expected
-
-		// Act & Assert
-		assert.Equal(t, expected, obj.GetRequestCost(), "getter should return the property value")
-	})
-
-	t.Run("GetRequestCost_NilReceiver", func(t *testing.T) {
-		t.Parallel()
-		var obj *AssistantImagesStatus
-		// Should not panic - getters should handle nil receiver gracefully
-		defer func() {
-			if r := recover(); r != nil {
-				t.Errorf("Getter panicked on nil receiver: %v", r)
-			}
-		}()
-		_ = obj.GetRequestCost() // Should return zero value
-	})
-
 	t.Run("GetMonth", func(t *testing.T) {
 		t.Parallel()
 		// Arrange
@@ -2691,6 +2669,29 @@ func TestGettersAssistantImagesStatus(t *testing.T) {
 			}
 		}()
 		_ = obj.GetReason() // Should return zero value
+	})
+
+	t.Run("GetRequestCost", func(t *testing.T) {
+		t.Parallel()
+		// Arrange
+		obj := &AssistantImagesStatus{}
+		var expected int
+		obj.RequestCost = expected
+
+		// Act & Assert
+		assert.Equal(t, expected, obj.GetRequestCost(), "getter should return the property value")
+	})
+
+	t.Run("GetRequestCost_NilReceiver", func(t *testing.T) {
+		t.Parallel()
+		var obj *AssistantImagesStatus
+		// Should not panic - getters should handle nil receiver gracefully
+		defer func() {
+			if r := recover(); r != nil {
+				t.Errorf("Getter panicked on nil receiver: %v", r)
+			}
+		}()
+		_ = obj.GetRequestCost() // Should return zero value
 	})
 
 	t.Run("GetSource", func(t *testing.T) {
@@ -2853,37 +2854,6 @@ func TestSettersMarkExplicitAssistantImagesStatus(t *testing.T) {
 		// It verifies that setting a field via setter allows successful JSON round-trip
 	})
 
-	t.Run("SetRequestCost_MarksExplicit", func(t *testing.T) {
-		t.Parallel()
-		// Arrange
-		obj := &AssistantImagesStatus{}
-		var fernTestValueRequestCost int
-
-		// Act
-		obj.SetRequestCost(fernTestValueRequestCost)
-
-		// Assert - object with explicitly set field can be marshaled/unmarshaled
-		bytes, err := json.Marshal(obj)
-		require.NoError(t, err, "marshaling should succeed for test setup")
-
-		// This test ensures JSON marshaling and unmarshaling succeed when the field has a zero/nil value
-		// Detect if marshaled JSON is an object or primitive to use correct unmarshal target
-		if len(bytes) > 0 && bytes[0] == '{' {
-			// JSON object - unmarshal into map
-			var unmarshaled map[string]interface{}
-			err = json.Unmarshal(bytes, &unmarshaled)
-			require.NoError(t, err, "unmarshaling should succeed for test verification")
-		} else {
-			// JSON primitive (string, number, boolean, null) - unmarshal into interface{}
-			var unmarshaled interface{}
-			err = json.Unmarshal(bytes, &unmarshaled)
-			require.NoError(t, err, "unmarshaling should succeed for test verification")
-		}
-
-		// Note: This does not explicitly assert the presence of a specific JSON field
-		// It verifies that setting a field via setter allows successful JSON round-trip
-	})
-
 	t.Run("SetMonth_MarksExplicit", func(t *testing.T) {
 		t.Parallel()
 		// Arrange
@@ -2923,6 +2893,37 @@ func TestSettersMarkExplicitAssistantImagesStatus(t *testing.T) {
 
 		// Act
 		obj.SetReason(fernTestValueReason)
+
+		// Assert - object with explicitly set field can be marshaled/unmarshaled
+		bytes, err := json.Marshal(obj)
+		require.NoError(t, err, "marshaling should succeed for test setup")
+
+		// This test ensures JSON marshaling and unmarshaling succeed when the field has a zero/nil value
+		// Detect if marshaled JSON is an object or primitive to use correct unmarshal target
+		if len(bytes) > 0 && bytes[0] == '{' {
+			// JSON object - unmarshal into map
+			var unmarshaled map[string]interface{}
+			err = json.Unmarshal(bytes, &unmarshaled)
+			require.NoError(t, err, "unmarshaling should succeed for test verification")
+		} else {
+			// JSON primitive (string, number, boolean, null) - unmarshal into interface{}
+			var unmarshaled interface{}
+			err = json.Unmarshal(bytes, &unmarshaled)
+			require.NoError(t, err, "unmarshaling should succeed for test verification")
+		}
+
+		// Note: This does not explicitly assert the presence of a specific JSON field
+		// It verifies that setting a field via setter allows successful JSON round-trip
+	})
+
+	t.Run("SetRequestCost_MarksExplicit", func(t *testing.T) {
+		t.Parallel()
+		// Arrange
+		obj := &AssistantImagesStatus{}
+		var fernTestValueRequestCost int
+
+		// Act
+		obj.SetRequestCost(fernTestValueRequestCost)
 
 		// Assert - object with explicitly set field can be marshaled/unmarshaled
 		bytes, err := json.Marshal(obj)
@@ -3022,7 +3023,7 @@ func TestSettersAssistantMonth(t *testing.T) {
 
 	t.Run("SetResetsAt", func(t *testing.T) {
 		obj := &AssistantMonth{}
-		var fernTestValueResetsAt string
+		var fernTestValueResetsAt time.Time
 		obj.SetResetsAt(fernTestValueResetsAt)
 		assert.Equal(t, fernTestValueResetsAt, obj.ResetsAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -3178,7 +3179,7 @@ func TestGettersAssistantMonth(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AssistantMonth{}
-		var expected string
+		var expected time.Time
 		obj.ResetsAt = expected
 
 		// Act & Assert
@@ -3382,7 +3383,7 @@ func TestSettersMarkExplicitAssistantMonth(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AssistantMonth{}
-		var fernTestValueResetsAt string
+		var fernTestValueResetsAt time.Time
 
 		// Act
 		obj.SetResetsAt(fernTestValueResetsAt)
@@ -3892,7 +3893,7 @@ func TestSettersAssistantStatus(t *testing.T) {
 
 	t.Run("SetResetsAt", func(t *testing.T) {
 		obj := &AssistantStatus{}
-		var fernTestValueResetsAt string
+		var fernTestValueResetsAt time.Time
 		obj.SetResetsAt(fernTestValueResetsAt)
 		assert.Equal(t, fernTestValueResetsAt, obj.ResetsAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -4136,7 +4137,7 @@ func TestGettersAssistantStatus(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AssistantStatus{}
-		var expected string
+		var expected time.Time
 		obj.ResetsAt = expected
 
 		// Act & Assert
@@ -4544,7 +4545,7 @@ func TestSettersMarkExplicitAssistantStatus(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &AssistantStatus{}
-		var fernTestValueResetsAt string
+		var fernTestValueResetsAt time.Time
 
 		// Act
 		obj.SetResetsAt(fernTestValueResetsAt)
@@ -5758,7 +5759,7 @@ func TestSettersImageProvider(t *testing.T) {
 
 	t.Run("SetUpdatedAt", func(t *testing.T) {
 		obj := &ImageProvider{}
-		var fernTestValueUpdatedAt string
+		var fernTestValueUpdatedAt time.Time
 		obj.SetUpdatedAt(fernTestValueUpdatedAt)
 		assert.Equal(t, fernTestValueUpdatedAt, obj.UpdatedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -5886,7 +5887,7 @@ func TestGettersImageProvider(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ImageProvider{}
-		var expected string
+		var expected time.Time
 		obj.UpdatedAt = expected
 
 		// Act & Assert
@@ -6067,7 +6068,7 @@ func TestSettersMarkExplicitImageProvider(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ImageProvider{}
-		var fernTestValueUpdatedAt string
+		var fernTestValueUpdatedAt time.Time
 
 		// Act
 		obj.SetUpdatedAt(fernTestValueUpdatedAt)
@@ -6472,7 +6473,7 @@ func TestSettersTextProvider(t *testing.T) {
 
 	t.Run("SetUpdatedAt", func(t *testing.T) {
 		obj := &TextProvider{}
-		var fernTestValueUpdatedAt string
+		var fernTestValueUpdatedAt time.Time
 		obj.SetUpdatedAt(fernTestValueUpdatedAt)
 		assert.Equal(t, fernTestValueUpdatedAt, obj.UpdatedAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -6623,7 +6624,7 @@ func TestGettersTextProvider(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &TextProvider{}
-		var expected string
+		var expected time.Time
 		obj.UpdatedAt = expected
 
 		// Act & Assert
@@ -6835,7 +6836,7 @@ func TestSettersMarkExplicitTextProvider(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &TextProvider{}
-		var fernTestValueUpdatedAt string
+		var fernTestValueUpdatedAt time.Time
 
 		// Act
 		obj.SetUpdatedAt(fernTestValueUpdatedAt)

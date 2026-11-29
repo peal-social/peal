@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace's posts published over a range of days, in a time zone: their latest counts, in all and by channel,
+    # what they gained each day, and the five people did the most with.
     class AnalyticsSummary < Internal::Types::Model
       field :channels, -> { Internal::Types::Array[Peal::Types::ChannelMetrics] }, optional: false, nullable: false
 

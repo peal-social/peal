@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # One post of a bulk request: what `posts.create` takes, and an idempotency key of its own, if it has one.
     class BulkPost < Internal::Types::Model
       field :allow_duplicate, -> { Internal::Types::Boolean }, optional: true, nullable: false, api_name: "allowDuplicate"
 

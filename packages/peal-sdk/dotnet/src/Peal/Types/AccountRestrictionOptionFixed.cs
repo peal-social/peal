@@ -11,9 +11,15 @@ public record AccountRestrictionOptionFixed : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The yes-or-no option fixed.
+    /// </summary>
     [JsonPropertyName("field")]
     public required string Field { get; set; }
 
+    /// <summary>
+    /// The one value the option takes on this channel.
+    /// </summary>
     [JsonPropertyName("value")]
     public required bool Value { get; set; }
 

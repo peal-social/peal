@@ -45,21 +45,33 @@ public final class ListDeliveriesWebhooksRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The <code>nextCursor</code> of the page before, for the next page. The first page when left out.
+     */
     @JsonProperty("cursor")
     public Optional<String> getCursor() {
         return cursor;
     }
 
+    /**
+     * @return How many deliveries to answer, from 1 to 100. 30 when left out.
+     */
     @JsonProperty("limit")
     public Optional<String> getLimit() {
         return limit;
     }
 
+    /**
+     * @return Only the deliveries of this event type.
+     */
     @JsonProperty("eventType")
     public Optional<WebhookEventType> getEventType() {
         return eventType;
     }
 
+    /**
+     * @return Only the deliveries in this status.
+     */
     @JsonProperty("status")
     public Optional<WebhookDeliveryStatus> getStatus() {
         return status;
@@ -119,6 +131,9 @@ public final class ListDeliveriesWebhooksRequest {
             return this;
         }
 
+        /**
+         * <p>The <code>nextCursor</code> of the page before, for the next page. The first page when left out.</p>
+         */
         @JsonSetter(value = "cursor", nulls = Nulls.SKIP)
         public Builder cursor(Optional<String> cursor) {
             this.cursor = cursor;
@@ -130,6 +145,9 @@ public final class ListDeliveriesWebhooksRequest {
             return this;
         }
 
+        /**
+         * <p>How many deliveries to answer, from 1 to 100. 30 when left out.</p>
+         */
         @JsonSetter(value = "limit", nulls = Nulls.SKIP)
         public Builder limit(Optional<String> limit) {
             this.limit = limit;
@@ -141,6 +159,9 @@ public final class ListDeliveriesWebhooksRequest {
             return this;
         }
 
+        /**
+         * <p>Only the deliveries of this event type.</p>
+         */
         @JsonSetter(value = "eventType", nulls = Nulls.SKIP)
         public Builder eventType(Optional<WebhookEventType> eventType) {
             this.eventType = eventType;
@@ -152,6 +173,9 @@ public final class ListDeliveriesWebhooksRequest {
             return this;
         }
 
+        /**
+         * <p>Only the deliveries in this status.</p>
+         */
         @JsonSetter(value = "status", nulls = Nulls.SKIP)
         public Builder status(Optional<WebhookDeliveryStatus> status) {
             this.status = status;

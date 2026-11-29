@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A partner account, with what it holds.
+ */
 export interface PartnerOverview {
+    /** The partner account. */
     partner: Peal.Partner;
+    /** What the partner account holds. */
     usage: Peal.PartnerUsage;
 }

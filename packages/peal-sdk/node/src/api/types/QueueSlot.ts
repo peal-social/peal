@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A time of the queue's week: a weekday and a wall-clock time.
+ */
 export interface QueueSlot {
+    /** The slot's day. */
     day: Peal.Weekday;
+    /** The slot's time of day, on the clock of the queue's time zone. A time daylight saving skips moves to the moment the clocks jump, and a time it repeats happens once. */
     time: Peal.SlotTime;
 }

@@ -43,16 +43,25 @@ public final class NewApiKey {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
+     */
     @JsonProperty("expiresInDays")
     public Optional<Integer> getExpiresInDays() {
         return expiresInDays;
     }
 
+    /**
+     * @return The key's name, from 1 to 32 characters.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return What the key may do: one permission at least, and at most what the member creating it may do.
+     */
     @JsonProperty("permissions")
     public List<Permission> getPermissions() {
         return permissions;
@@ -90,6 +99,9 @@ public final class NewApiKey {
     }
 
     public interface NameStage {
+        /**
+         * <p>The key's name, from 1 to 32 characters.</p>
+         */
         _FinalStage name(@NotNull String name);
 
         Builder from(NewApiKey other);
@@ -102,10 +114,16 @@ public final class NewApiKey {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.</p>
+         */
         _FinalStage expiresInDays(Optional<Integer> expiresInDays);
 
         _FinalStage expiresInDays(Integer expiresInDays);
 
+        /**
+         * <p>What the key may do: one permission at least, and at most what the member creating it may do.</p>
+         */
         _FinalStage permissions(List<Permission> permissions);
 
         _FinalStage addPermissions(Permission permissions);
@@ -133,6 +151,10 @@ public final class NewApiKey {
             return this;
         }
 
+        /**
+         * <p>The key's name, from 1 to 32 characters.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public _FinalStage name(@NotNull String name) {
@@ -140,6 +162,10 @@ public final class NewApiKey {
             return this;
         }
 
+        /**
+         * <p>What the key may do: one permission at least, and at most what the member creating it may do.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllPermissions(List<Permission> permissions) {
             if (permissions != null) {
@@ -148,12 +174,19 @@ public final class NewApiKey {
             return this;
         }
 
+        /**
+         * <p>What the key may do: one permission at least, and at most what the member creating it may do.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addPermissions(Permission permissions) {
             this.permissions.add(permissions);
             return this;
         }
 
+        /**
+         * <p>What the key may do: one permission at least, and at most what the member creating it may do.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "permissions", nulls = Nulls.SKIP)
         public _FinalStage permissions(List<Permission> permissions) {
@@ -164,12 +197,19 @@ public final class NewApiKey {
             return this;
         }
 
+        /**
+         * <p>How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage expiresInDays(Integer expiresInDays) {
             this.expiresInDays = Optional.ofNullable(expiresInDays);
             return this;
         }
 
+        /**
+         * <p>How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "expiresInDays", nulls = Nulls.SKIP)
         public _FinalStage expiresInDays(Optional<Integer> expiresInDays) {

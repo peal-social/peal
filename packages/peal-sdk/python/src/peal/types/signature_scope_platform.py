@@ -8,7 +8,10 @@ from .platform import Platform
 
 
 class SignatureScopePlatform(UniversalBaseModel):
-    platform: Platform
+    platform: Platform = pydantic.Field()
+    """
+    The platform whose channels it is meant for.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

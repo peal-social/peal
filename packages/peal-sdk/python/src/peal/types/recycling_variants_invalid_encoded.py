@@ -10,12 +10,36 @@ from .recycling_variants_invalid_encoded_variants_item import RecyclingVariantsI
 
 
 class RecyclingVariantsInvalidEncoded(UniversalBaseModel):
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    What the source post would say with some of the text variants breaks the rules of its channels' platforms: `variants` names each by its place, from 1, with every violation, as scheduling the post would answer them. Nothing was saved.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    variants: typing.List[RecyclingVariantsInvalidEncodedVariantsItem]
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    variants: typing.List[RecyclingVariantsInvalidEncodedVariantsItem] = pydantic.Field()
+    """
+    Each text variant that breaks the rules, with its violations.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

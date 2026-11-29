@@ -10,13 +10,44 @@ from .ai_provider import AiProvider
 
 
 class AssistantVoiceoversStatus(UniversalBaseModel):
-    available: bool
-    daily_limit: typing_extensions.Annotated[int, FieldMetadata(alias="dailyLimit"), pydantic.Field(alias="dailyLimit")]
-    max_text_length: typing_extensions.Annotated[
-        int, FieldMetadata(alias="maxTextLength"), pydantic.Field(alias="maxTextLength")
+    """
+    Whether the workspace makes voice-overs, with the provider it chose and its own key (the server's operator offers none), and how many it may still ask for today.
+    """
+
+    available: bool = pydantic.Field()
+    """
+    Whether the workspace makes voice-overs: a provider and a model are chosen for `speech`, and its key can be read. Clients hide them otherwise.
+    """
+
+    daily_limit: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="dailyLimit"),
+        pydantic.Field(alias="dailyLimit", description="How many the workspace may ask for each UTC day."),
     ]
-    provider: typing.Optional[AiProvider] = None
-    remaining: int
+    """
+    How many the workspace may ask for each UTC day.
+    """
+
+    max_text_length: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="maxTextLength"),
+        pydantic.Field(
+            alias="maxTextLength", description="The longest text a voice-over is made from, in UTF-16 code units."
+        ),
+    ]
+    """
+    The longest text a voice-over is made from, in UTF-16 code units.
+    """
+
+    provider: typing.Optional[AiProvider] = pydantic.Field(default=None)
+    """
+    The provider chosen for voice-overs, whose `speech` offer says the voices it suggests, or null when none is.
+    """
+
+    remaining: int = pydantic.Field()
+    """
+    How many the workspace may still ask for today. Midnight UTC starts the count again.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

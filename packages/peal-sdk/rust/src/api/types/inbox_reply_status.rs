@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Where a reply stands. `sending`: journalled and on its way. `sent`. `failed`: nothing went out. `unconfirmed`: it may be on the platform, and is never sent again; someone checks, then confirms it. `withdrawn`: sent, then deleted from the platform.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum InboxReplyStatus {

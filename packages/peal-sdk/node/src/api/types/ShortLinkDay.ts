@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A day's clicks of one short link.
+ */
 export interface ShortLinkDay {
+    /** The clicks counted that day. */
     clicks: number;
+    /** The UTC day. */
     day: Peal.CalendarDay;
 }

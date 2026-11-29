@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Who can watch a YouTube video. `public`: anyone. `unlisted`: anyone with its link. `private`: only the channel and the people it shares the video with.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum YouTubePrivacy {

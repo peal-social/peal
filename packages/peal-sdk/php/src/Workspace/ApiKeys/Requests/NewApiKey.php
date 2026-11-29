@@ -10,19 +10,19 @@ use Peal\Core\Types\ArrayType;
 class NewApiKey extends JsonSerializableType
 {
     /**
-     * @var ?int $expiresInDays
+     * @var ?int $expiresInDays How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
      */
     #[JsonProperty('expiresInDays')]
     public ?int $expiresInDays;
 
     /**
-     * @var string $name
+     * @var string $name The key's name, from 1 to 32 characters.
      */
     #[JsonProperty('name')]
     public string $name;
 
     /**
-     * @var array<value-of<Permission>> $permissions
+     * @var array<value-of<Permission>> $permissions What the key may do: one permission at least, and at most what the member creating it may do.
      */
     #[JsonProperty('permissions'), ArrayType(['string'])]
     public array $permissions;

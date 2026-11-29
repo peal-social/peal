@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A weekly timetable of slots in a time zone, for some channels and one channel set at most. A post added to it
+    # takes its next free slot.
     class Queue < Internal::Types::Model
       field :channel_ids, -> { Internal::Types::Array[String] }, optional: false, nullable: false, api_name: "channelIds"
 

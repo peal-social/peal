@@ -1,17 +1,23 @@
 pub use crate::prelude::*;
 
+/// The connected accounts of a workspace's billing account this calendar month (UTC), which per-account pricing bills: each day counts the most accounts connected at once across the account's workspaces, for days 1 to 30 (the 31st is free), and the month's account-days go through the rate card's ladder.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct BillingAccountsUsage {
+    /// The month's account-days so far, today's included. Null on a server that does not bill, which counts none.
     #[serde(rename = "accountDays")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub account_days: Option<i64>,
+    /// The accounts this workspace connected itself.
     #[serde(default)]
     pub connected: i64,
+    /// What the month's account-days cost so far, by the rate card's ladder, in US dollar cents excluding tax. Null on a server that does not bill.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub estimate: Option<Money>,
+    /// What one more account would cost a month, at the band it falls in, in US dollar cents excluding tax. Null on a server that does not bill.
     #[serde(rename = "nextAccount")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_account: Option<Money>,
+    /// The accounts connected across the billing account's workspaces.
     #[serde(default)]
     pub pooled: i64,
 }

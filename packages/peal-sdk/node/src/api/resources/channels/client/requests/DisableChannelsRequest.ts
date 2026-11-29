@@ -7,5 +7,6 @@
  *     }
  */
 export interface DisableChannelsRequest {
+    /** The channel's id, as `channels.list` answers it. */
     channelId: string;
 }

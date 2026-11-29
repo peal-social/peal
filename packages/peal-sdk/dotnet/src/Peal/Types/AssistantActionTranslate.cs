@@ -11,6 +11,9 @@ public record AssistantActionTranslate : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The language to translate the post into.
+    /// </summary>
     [JsonPropertyName("language")]
     public required TranslationLanguage Language { get; set; }
 

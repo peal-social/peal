@@ -3,18 +3,23 @@
 namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
+use DateTime;
 use Peal\Core\Json\JsonProperty;
+use Peal\Core\Types\Date;
 
+/**
+ * When an article goes out: at `at`, or now when it is left out, with the time zone it is scheduled in.
+ */
 class ArticleTime extends JsonSerializableType
 {
     /**
-     * @var ?string $at
+     * @var ?DateTime $at When Peal sends the article, in UTC (ISO 8601); it must not have passed. Left out, now.
      */
-    #[JsonProperty('at')]
-    public ?string $at;
+    #[JsonProperty('at'), Date(Date::TYPE_DATETIME)]
+    public ?DateTime $at;
 
     /**
-     * @var string $timeZone
+     * @var string $timeZone The IANA time zone the article is scheduled in, such as `Europe/Paris` (InvalidTimeZone otherwise).
      */
     #[JsonProperty('timeZone')]
     public string $timeZone;
@@ -22,7 +27,7 @@ class ArticleTime extends JsonSerializableType
     /**
      * @param array{
      *   timeZone: string,
-     *   at?: ?string,
+     *   at?: ?DateTime,
      * } $values
      */
     public function __construct(

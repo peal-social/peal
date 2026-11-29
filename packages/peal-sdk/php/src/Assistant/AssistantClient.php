@@ -128,7 +128,7 @@ class AssistantClient
      *         'action' => AssistantAction::rewrite(new AssistantActionRewrite([
      *             'tone' => AssistantTone::Professional->value,
      *         ])),
-     *         'text' => 'text',
+     *         'text' => 'Our winter menu is available from Monday in every shop.',
      *     ]),
      * );
      * ```
@@ -239,7 +239,10 @@ class AssistantClient
      * ```php
      * $client->assistant->setImageProvider(
      *     new ImageProviderChange([
-     *         'model' => 'model',
+     *         'apiKey' => 'sk-synthetic-image-key',
+     *         'baseUrl' => 'https://images.example.com/v1',
+     *         'model' => 'example-image-model',
+     *         'provider' => AiImageProvider::OpenaiCompatible->value,
      *     ]),
      * );
      * ```
@@ -394,7 +397,11 @@ class AssistantClient
      * ```php
      * $client->assistant->setTextProvider(
      *     new TextProviderChange([
-     *         'model' => 'model',
+     *         'apiKey' => 'sk-synthetic-text-key',
+     *         'baseUrl' => 'https://text.example.com/v1',
+     *         'kind' => TextProviderKind::OpenaiCompatible->value,
+     *         'model' => 'example-text-model',
+     *         'provider' => AiProvider::OpenaiCompatible->value,
      *     ]),
      * );
      * ```
@@ -595,11 +602,14 @@ class AssistantClient
      * ```php
      * $client->assistant->connectProvider(
      *     AiProvider::Anthropic->value,
-     *     new AiProviderConnectionChange([]),
+     *     new AiProviderConnectionChange([
+     *         'apiKey' => 'sk-synthetic-provider-key',
+     *         'baseUrl' => 'https://ai.example.com/v1',
+     *     ]),
      * );
      * ```
      *
-     * @param value-of<AiProvider> $provider
+     * @param value-of<AiProvider> $provider The provider, by its name in Peal's catalogue.
      * @param AiProviderConnectionChange $request
      * @param ?array{
      *   baseUrl?: string,
@@ -656,7 +666,7 @@ class AssistantClient
      * );
      * ```
      *
-     * @param value-of<AiProvider> $provider
+     * @param value-of<AiProvider> $provider The provider, by its name in Peal's catalogue.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -701,11 +711,13 @@ class AssistantClient
      * ```php
      * $client->assistant->testProvider(
      *     AiProvider::Anthropic->value,
-     *     new AiProviderTest([]),
+     *     new AiProviderTest([
+     *         'model' => 'example-text-model',
+     *     ]),
      * );
      * ```
      *
-     * @param value-of<AiProvider> $provider
+     * @param value-of<AiProvider> $provider The provider, by its name in Peal's catalogue.
      * @param AiProviderTest $request
      * @param ?array{
      *   baseUrl?: string,
@@ -806,12 +818,13 @@ class AssistantClient
      * $client->assistant->setModel(
      *     AiCapability::Text->value,
      *     new AiCapabilityModelChange([
-     *         'provider' => AiProvider::Anthropic->value,
+     *         'model' => 'example-text-model',
+     *         'provider' => AiProvider::OpenaiCompatible->value,
      *     ]),
      * );
      * ```
      *
-     * @param value-of<AiCapability> $capability
+     * @param value-of<AiCapability> $capability The use to choose a provider and a model for.
      * @param AiCapabilityModelChange $request
      * @param ?array{
      *   baseUrl?: string,
@@ -868,7 +881,7 @@ class AssistantClient
      * );
      * ```
      *
-     * @param value-of<AiCapability> $capability
+     * @param value-of<AiCapability> $capability The use to choose a provider and a model for.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,

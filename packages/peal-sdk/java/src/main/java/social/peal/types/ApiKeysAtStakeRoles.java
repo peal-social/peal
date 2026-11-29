@@ -40,26 +40,41 @@ public final class ApiKeysAtStakeRoles {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many would stop working if the member became an admin.
+     */
     @JsonProperty("admin")
     public int getAdmin() {
         return admin;
     }
 
+    /**
+     * @return How many would stop working if the member became a contributor.
+     */
     @JsonProperty("contributor")
     public int getContributor() {
         return contributor;
     }
 
+    /**
+     * @return How many would stop working if the member became an editor.
+     */
     @JsonProperty("editor")
     public int getEditor() {
         return editor;
     }
 
+    /**
+     * @return How many would stop working if the member became an owner.
+     */
     @JsonProperty("owner")
     public int getOwner() {
         return owner;
     }
 
+    /**
+     * @return How many would stop working if the member became a viewer.
+     */
     @JsonProperty("viewer")
     public int getViewer() {
         return viewer;
@@ -99,24 +114,39 @@ public final class ApiKeysAtStakeRoles {
     }
 
     public interface AdminStage {
+        /**
+         * <p>How many would stop working if the member became an admin.</p>
+         */
         ContributorStage admin(int admin);
 
         Builder from(ApiKeysAtStakeRoles other);
     }
 
     public interface ContributorStage {
+        /**
+         * <p>How many would stop working if the member became a contributor.</p>
+         */
         EditorStage contributor(int contributor);
     }
 
     public interface EditorStage {
+        /**
+         * <p>How many would stop working if the member became an editor.</p>
+         */
         OwnerStage editor(int editor);
     }
 
     public interface OwnerStage {
+        /**
+         * <p>How many would stop working if the member became an owner.</p>
+         */
         ViewerStage owner(int owner);
     }
 
     public interface ViewerStage {
+        /**
+         * <p>How many would stop working if the member became a viewer.</p>
+         */
         _FinalStage viewer(int viewer);
     }
 
@@ -155,6 +185,10 @@ public final class ApiKeysAtStakeRoles {
             return this;
         }
 
+        /**
+         * <p>How many would stop working if the member became an admin.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("admin")
         public ContributorStage admin(int admin) {
@@ -162,6 +196,10 @@ public final class ApiKeysAtStakeRoles {
             return this;
         }
 
+        /**
+         * <p>How many would stop working if the member became a contributor.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("contributor")
         public EditorStage contributor(int contributor) {
@@ -169,6 +207,10 @@ public final class ApiKeysAtStakeRoles {
             return this;
         }
 
+        /**
+         * <p>How many would stop working if the member became an editor.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("editor")
         public OwnerStage editor(int editor) {
@@ -176,6 +218,10 @@ public final class ApiKeysAtStakeRoles {
             return this;
         }
 
+        /**
+         * <p>How many would stop working if the member became an owner.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("owner")
         public ViewerStage owner(int owner) {
@@ -183,6 +229,10 @@ public final class ApiKeysAtStakeRoles {
             return this;
         }
 
+        /**
+         * <p>How many would stop working if the member became a viewer.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("viewer")
         public _FinalStage viewer(int viewer) {

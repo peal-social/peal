@@ -29,6 +29,9 @@ public final class StartSiteSignIn {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel to reconnect, as <code>channels.list</code> answers it. The sign-in must reach that channel's site again. Left out, the sign-in connects a new site.
+     */
     @JsonProperty("channelId")
     public Optional<String> getChannelId() {
         return channelId;
@@ -76,6 +79,9 @@ public final class StartSiteSignIn {
             return this;
         }
 
+        /**
+         * <p>The id of the channel to reconnect, as <code>channels.list</code> answers it. The sign-in must reach that channel's site again. Left out, the sign-in connects a new site.</p>
+         */
         @JsonSetter(value = "channelId", nulls = Nulls.SKIP)
         public Builder channelId(Optional<String> channelId) {
             this.channelId = channelId;

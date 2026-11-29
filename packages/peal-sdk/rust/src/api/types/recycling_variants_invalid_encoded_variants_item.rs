@@ -2,8 +2,10 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct RecyclingVariantsInvalidEncodedVariantsItem {
+    /// The variant's place in the list, from 1.
     #[serde(default)]
     pub variant: i64,
+    /// Every rule the post breaks with this variant, as scheduling it would answer them.
     #[serde(default)]
     pub violations: Vec<ContentViolation>,
 }

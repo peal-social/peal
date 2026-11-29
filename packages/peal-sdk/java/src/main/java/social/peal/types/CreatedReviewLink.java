@@ -34,16 +34,25 @@ public final class CreatedReviewLink {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The new link.
+     */
     @JsonProperty("link")
     public ReviewLink getLink() {
         return link;
     }
 
+    /**
+     * @return The link's secret, which its address ends with. Peal keeps only its hash, so it is never shown again.
+     */
     @JsonProperty("token")
     public String getToken() {
         return token;
     }
 
+    /**
+     * @return The page in the web app that shows the post. Give it to whoever reviews the post.
+     */
     @JsonProperty("url")
     public String getUrl() {
         return url;
@@ -79,16 +88,25 @@ public final class CreatedReviewLink {
     }
 
     public interface LinkStage {
+        /**
+         * <p>The new link.</p>
+         */
         TokenStage link(@NotNull ReviewLink link);
 
         Builder from(CreatedReviewLink other);
     }
 
     public interface TokenStage {
+        /**
+         * <p>The link's secret, which its address ends with. Peal keeps only its hash, so it is never shown again.</p>
+         */
         UrlStage token(@NotNull String token);
     }
 
     public interface UrlStage {
+        /**
+         * <p>The page in the web app that shows the post. Give it to whoever reviews the post.</p>
+         */
         _FinalStage url(@NotNull String url);
     }
 
@@ -120,6 +138,10 @@ public final class CreatedReviewLink {
             return this;
         }
 
+        /**
+         * <p>The new link.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("link")
         public TokenStage link(@NotNull ReviewLink link) {
@@ -127,6 +149,10 @@ public final class CreatedReviewLink {
             return this;
         }
 
+        /**
+         * <p>The link's secret, which its address ends with. Peal keeps only its hash, so it is never shown again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("token")
         public UrlStage token(@NotNull String token) {
@@ -134,6 +160,10 @@ public final class CreatedReviewLink {
             return this;
         }
 
+        /**
+         * <p>The page in the web app that shows the post. Give it to whoever reviews the post.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("url")
         public _FinalStage url(@NotNull String url) {

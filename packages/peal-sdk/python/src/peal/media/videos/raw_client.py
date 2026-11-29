@@ -45,6 +45,7 @@ class RawVideosClient:
         Parameters
         ----------
         status : typing.Optional[VideoGenerationStatus]
+            Only the videos in this status. Left out, all of them.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -52,7 +53,7 @@ class RawVideosClient:
         Returns
         -------
         HttpResponse[VideoGenerations]
-            VideoGenerations
+            The videos the workspace asked for, newest first.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/media/videos/generations",
@@ -151,12 +152,16 @@ class RawVideosClient:
         Parameters
         ----------
         aspect : ImageAspect
+            The video's shape, among those the chosen provider makes (the `aspects` of its `video` offer).
 
         prompt : str
+            What the video should show, as plain text, sent to the provider as it is: 1 to 1000 characters (AssistantInputRejected otherwise).
 
         duration_seconds : typing.Optional[int]
+            How long the video lasts, in whole seconds, from 1 to 60 and within what the chosen provider takes (the `durations` of its `video` offer). Left out, the provider picks.
 
         image_media_id : typing.Optional[str]
+            The id of a ready image of the media library to start the video from, for a provider that takes one (`imageInput` in its `video` offer).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -164,7 +169,7 @@ class RawVideosClient:
         Returns
         -------
         HttpResponse[VideoGeneration]
-            VideoGeneration
+            A video the workspace asked its video provider for, and where it stands: a durable job, which ends with a file of the media library or a reason.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -300,6 +305,7 @@ class RawVideosClient:
         Parameters
         ----------
         generation_id : str
+            The video job's id, as creating it or `media.videos.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -307,7 +313,7 @@ class RawVideosClient:
         Returns
         -------
         HttpResponse[VideoGeneration]
-            VideoGeneration
+            A video the workspace asked its video provider for, and where it stands: a durable job, which ends with a file of the media library or a reason.
         """
         _response = self._client_wrapper.httpx_client.request(
             f"api/v1/media/videos/generations/{encode_path_param(generation_id)}",
@@ -405,6 +411,7 @@ class AsyncRawVideosClient:
         Parameters
         ----------
         status : typing.Optional[VideoGenerationStatus]
+            Only the videos in this status. Left out, all of them.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -412,7 +419,7 @@ class AsyncRawVideosClient:
         Returns
         -------
         AsyncHttpResponse[VideoGenerations]
-            VideoGenerations
+            The videos the workspace asked for, newest first.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/media/videos/generations",
@@ -511,12 +518,16 @@ class AsyncRawVideosClient:
         Parameters
         ----------
         aspect : ImageAspect
+            The video's shape, among those the chosen provider makes (the `aspects` of its `video` offer).
 
         prompt : str
+            What the video should show, as plain text, sent to the provider as it is: 1 to 1000 characters (AssistantInputRejected otherwise).
 
         duration_seconds : typing.Optional[int]
+            How long the video lasts, in whole seconds, from 1 to 60 and within what the chosen provider takes (the `durations` of its `video` offer). Left out, the provider picks.
 
         image_media_id : typing.Optional[str]
+            The id of a ready image of the media library to start the video from, for a provider that takes one (`imageInput` in its `video` offer).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -524,7 +535,7 @@ class AsyncRawVideosClient:
         Returns
         -------
         AsyncHttpResponse[VideoGeneration]
-            VideoGeneration
+            A video the workspace asked its video provider for, and where it stands: a durable job, which ends with a file of the media library or a reason.
         """
         _request_options_with_retries_disabled: typing.Optional[RequestOptions] = (
             {**request_options, "max_retries": 0} if request_options is not None else {"max_retries": 0}
@@ -660,6 +671,7 @@ class AsyncRawVideosClient:
         Parameters
         ----------
         generation_id : str
+            The video job's id, as creating it or `media.videos.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -667,7 +679,7 @@ class AsyncRawVideosClient:
         Returns
         -------
         AsyncHttpResponse[VideoGeneration]
-            VideoGeneration
+            A video the workspace asked its video provider for, and where it stands: a durable job, which ends with a file of the media library or a reason.
         """
         _response = await self._client_wrapper.httpx_client.request(
             f"api/v1/media/videos/generations/{encode_path_param(generation_id)}",

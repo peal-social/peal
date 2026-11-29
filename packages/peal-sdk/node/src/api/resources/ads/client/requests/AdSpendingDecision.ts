@@ -6,11 +6,18 @@ import * as Peal from "../../../../index.js";
  * @example
  *     {
  *         accountId: "accountId",
- *         enabled: true
+ *         enabled: true,
+ *         monthlyCeiling: {
+ *             amount: 50000,
+ *             currency: "EUR"
+ *         }
  *     }
  */
 export interface AdSpendingDecision {
+    /** The ad account's id in Peal, as `listAccounts` answers it. */
     accountId: string;
+    /** Whether the account may spend through Peal. */
     enabled: boolean;
+    /** The most the account's boosts may commit in one calendar month of its time zone: `amount` in minor units, and `currency`, which must be the account's. Required to turn spending on. */
     monthlyCeiling?: Peal.AdMoney;
 }

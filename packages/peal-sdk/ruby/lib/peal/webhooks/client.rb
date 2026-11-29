@@ -77,8 +77,13 @@ module Peal
       #
       # @example
       #   client.webhooks.create(
-      #     event_types: ["post.scheduled"],
-      #     url: "url"
+      #     description: "Order desk",
+      #     event_types: %w[post.published post.failed],
+      #     headers: [{
+      #       name: "X-Gateway-Token",
+      #       value: "synthetic-gateway-token"
+      #     }],
+      #     url: "https://hooks.example.com/peal"
       #   )
       #
       # @return [Peal::Types::WebhookEndpointSecret]
@@ -322,7 +327,11 @@ module Peal
       # @option params [String] :endpoint_id
       #
       # @example
-      #   client.webhooks.update(endpoint_id: "endpointId")
+      #   client.webhooks.update(
+      #     endpoint_id: "endpointId",
+      #     channel_ids: ["019a8f10-2c3d-7e4f-8a5b-6c7d8e9f0a1b"],
+      #     event_types: %w[post.published post.failed post.unconfirmed]
+      #   )
       #
       # @return [Peal::Types::WebhookEndpoint]
       def update(request_options: {}, **params)

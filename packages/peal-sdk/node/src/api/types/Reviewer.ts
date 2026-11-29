@@ -2,9 +2,16 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * Who commented on a post, or decided on its approval.
+ */
 export interface Reviewer {
+    /** What kind of reviewer this is. */
     kind: Peal.ReviewerKind;
+    /** The id of the review link a visitor came through. Null for other reviewers, and to whoever reads through a review link. */
     linkId: string | null;
+    /** A member's name, or the name a visitor gave. Null for an API key, for a member who is gone, and for a visitor's name once Peal no longer keeps it (24 months). */
     name: string | null;
+    /** The member's user id. Null for other reviewers, for a member who is gone, and to whoever reads through a review link. */
     userId: string | null;
 }

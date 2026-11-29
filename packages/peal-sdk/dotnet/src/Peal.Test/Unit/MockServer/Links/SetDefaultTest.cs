@@ -61,9 +61,9 @@ public class SetDefaultTest : BaseMockServerTest
         const string mockResponse = """
             {
               "available": true,
-              "base": "base",
+              "base": "https://example.com/l/",
               "byDefault": true,
-              "shortLength": 1
+              "shortLength": 27
             }
             """;
 

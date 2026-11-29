@@ -7,6 +7,9 @@ namespace Peal.Media_;
 [Serializable]
 public record ListVideosRequest
 {
+    /// <summary>
+    /// Only the videos in this status. Left out, all of them.
+    /// </summary>
     [JsonIgnore]
     public VideoGenerationStatus? Status { get; set; }
 

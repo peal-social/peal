@@ -19,14 +19,14 @@ public class ListWorkspacesTest : BaseMockServerTest
               "workspaces": [
                 {
                   "channels": 1,
-                  "createdAt": "createdAt",
+                  "createdAt": "2024-01-15T09:30:00.000Z",
                   "externalId": "externalId",
                   "id": "id",
                   "name": "name"
                 },
                 {
                   "channels": 1,
-                  "createdAt": "createdAt",
+                  "createdAt": "2024-01-15T09:30:00.000Z",
                   "externalId": "externalId",
                   "id": "id",
                   "name": "name"
@@ -60,15 +60,14 @@ public class ListWorkspacesTest : BaseMockServerTest
     {
         const string mockResponse = """
             {
-              "next": "next",
-              "total": 1,
+              "total": 6,
               "workspaces": [
                 {
-                  "channels": 1,
-                  "createdAt": "createdAt",
-                  "externalId": "externalId",
-                  "id": "id",
-                  "name": "name"
+                  "channels": 3,
+                  "createdAt": "2026-11-10T13:00:00.000Z",
+                  "externalId": "cust_4821",
+                  "id": "8a3c5e7f-9b1d-4f2a-a4c6-e8f0a2b4c6d8",
+                  "name": "Harbour Coffee"
                 }
               ]
             }

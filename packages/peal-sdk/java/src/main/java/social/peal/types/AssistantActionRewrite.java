@@ -28,6 +28,9 @@ public final class AssistantActionRewrite {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The tone to rewrite the post in.
+     */
     @JsonProperty("tone")
     public AssistantTone getTone() {
         return tone;
@@ -63,6 +66,9 @@ public final class AssistantActionRewrite {
     }
 
     public interface ToneStage {
+        /**
+         * <p>The tone to rewrite the post in.</p>
+         */
         _FinalStage tone(@NotNull AssistantTone tone);
 
         Builder from(AssistantActionRewrite other);
@@ -90,6 +96,10 @@ public final class AssistantActionRewrite {
             return this;
         }
 
+        /**
+         * <p>The tone to rewrite the post in.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("tone")
         public _FinalStage tone(@NotNull AssistantTone tone) {

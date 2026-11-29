@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// The videos the workspace asked for, newest first.
+/// </summary>
 [Serializable]
 public record VideoGenerations : IJsonOnDeserialized
 {
@@ -11,6 +14,9 @@ public record VideoGenerations : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The video jobs, newest first, 50 at most.
+    /// </summary>
     [JsonPropertyName("generations")]
     public IEnumerable<VideoGeneration> Generations { get; set; } = new List<VideoGeneration>();
 

@@ -108,7 +108,7 @@ export class AssistantClient {
      *             _tag: "rewrite",
      *             tone: "professional"
      *         },
-     *         text: "text"
+     *         text: "Our winter menu is available from Monday in every shop."
      *     })
      */
     public suggest(request: Peal.SuggestionRequest, requestOptions?: AssistantClient.RequestOptions): core.HttpResponsePromise<Peal.Suggestion> {
@@ -236,7 +236,10 @@ export class AssistantClient {
      *
      * @example
      *     await client.assistant.setImageProvider({
-     *         model: "model"
+     *         apiKey: "sk-synthetic-image-key",
+     *         baseUrl: "https://images.example.com/v1",
+     *         model: "example-image-model",
+     *         provider: "openai-compatible"
      *     })
      */
     public setImageProvider(request: Peal.ImageProviderChange, requestOptions?: AssistantClient.RequestOptions): core.HttpResponsePromise<Peal.ImageProvider> {
@@ -420,7 +423,11 @@ export class AssistantClient {
      *
      * @example
      *     await client.assistant.setTextProvider({
-     *         model: "model"
+     *         apiKey: "sk-synthetic-text-key",
+     *         baseUrl: "https://text.example.com/v1",
+     *         kind: "openai-compatible",
+     *         model: "example-text-model",
+     *         provider: "openai-compatible"
      *     })
      */
     public setTextProvider(request: Peal.TextProviderChange, requestOptions?: AssistantClient.RequestOptions): core.HttpResponsePromise<Peal.TextProvider> {
@@ -660,7 +667,9 @@ export class AssistantClient {
      *
      * @example
      *     await client.assistant.connectProvider({
-     *         provider: "anthropic"
+     *         provider: "anthropic",
+     *         apiKey: "sk-synthetic-provider-key",
+     *         baseUrl: "https://ai.example.com/v1"
      *     })
      */
     public connectProvider(request: Peal.AiProviderConnectionChange, requestOptions?: AssistantClient.RequestOptions): core.HttpResponsePromise<Peal.AiProviderConnection> {
@@ -787,7 +796,8 @@ export class AssistantClient {
      *
      * @example
      *     await client.assistant.testProvider({
-     *         provider: "anthropic"
+     *         provider: "anthropic",
+     *         model: "example-text-model"
      *     })
      */
     public testProvider(request: Peal.AiProviderTest, requestOptions?: AssistantClient.RequestOptions): core.HttpResponsePromise<void> {
@@ -910,7 +920,8 @@ export class AssistantClient {
      * @example
      *     await client.assistant.setModel({
      *         capability: "text",
-     *         provider: "anthropic"
+     *         model: "example-text-model",
+     *         provider: "openai-compatible"
      *     })
      */
     public setModel(request: Peal.AiCapabilityModelChange, requestOptions?: AssistantClient.RequestOptions): core.HttpResponsePromise<Peal.AiCapabilityModel> {

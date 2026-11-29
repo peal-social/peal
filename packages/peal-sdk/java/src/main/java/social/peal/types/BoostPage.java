@@ -37,11 +37,17 @@ public final class BoostPage {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The page's boosts, newest first, 50 at most.
+     */
     @JsonProperty("boosts")
     public List<Boost> getBoosts() {
         return boosts;
     }
 
+    /**
+     * @return Pass it as <code>cursor</code> for the next page; null on the last one.
+     */
     @JsonIgnore
     public Optional<String> getNextCursor() {
         if (nextCursor == null) {
@@ -101,6 +107,9 @@ public final class BoostPage {
             return this;
         }
 
+        /**
+         * <p>The page's boosts, newest first, 50 at most.</p>
+         */
         @JsonSetter(value = "boosts", nulls = Nulls.SKIP)
         public Builder boosts(List<Boost> boosts) {
             this.boosts.clear();
@@ -122,6 +131,9 @@ public final class BoostPage {
             return this;
         }
 
+        /**
+         * <p>Pass it as <code>cursor</code> for the next page; null on the last one.</p>
+         */
         @JsonSetter(value = "nextCursor", nulls = Nulls.SKIP)
         public Builder nextCursor(Optional<String> nextCursor) {
             this.nextCursor = nextCursor;

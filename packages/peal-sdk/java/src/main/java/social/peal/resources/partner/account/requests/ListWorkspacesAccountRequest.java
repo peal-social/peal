@@ -43,21 +43,33 @@ public final class ListWorkspacesAccountRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The <code>next</code> of the page before, as it was answered, for the next page. The first page when left out.
+     */
     @JsonProperty("before")
     public Optional<String> getBefore() {
         return before;
     }
 
+    /**
+     * @return Only the workspace with this external id, exactly.
+     */
     @JsonProperty("externalId")
     public Optional<String> getExternalId() {
         return externalId;
     }
 
+    /**
+     * @return How many workspaces to answer, from 1 to 100. 50 when left out.
+     */
     @JsonProperty("limit")
     public Optional<String> getLimit() {
         return limit;
     }
 
+    /**
+     * @return Only the workspaces whose name holds this text, whatever its case.
+     */
     @JsonProperty("name")
     public Optional<String> getName() {
         return name;
@@ -117,6 +129,9 @@ public final class ListWorkspacesAccountRequest {
             return this;
         }
 
+        /**
+         * <p>The <code>next</code> of the page before, as it was answered, for the next page. The first page when left out.</p>
+         */
         @JsonSetter(value = "before", nulls = Nulls.SKIP)
         public Builder before(Optional<String> before) {
             this.before = before;
@@ -128,6 +143,9 @@ public final class ListWorkspacesAccountRequest {
             return this;
         }
 
+        /**
+         * <p>Only the workspace with this external id, exactly.</p>
+         */
         @JsonSetter(value = "externalId", nulls = Nulls.SKIP)
         public Builder externalId(Optional<String> externalId) {
             this.externalId = externalId;
@@ -139,6 +157,9 @@ public final class ListWorkspacesAccountRequest {
             return this;
         }
 
+        /**
+         * <p>How many workspaces to answer, from 1 to 100. 50 when left out.</p>
+         */
         @JsonSetter(value = "limit", nulls = Nulls.SKIP)
         public Builder limit(Optional<String> limit) {
             this.limit = limit;
@@ -150,6 +171,9 @@ public final class ListWorkspacesAccountRequest {
             return this;
         }
 
+        /**
+         * <p>Only the workspaces whose name holds this text, whatever its case.</p>
+         */
         @JsonSetter(value = "name", nulls = Nulls.SKIP)
         public Builder name(Optional<String> name) {
             this.name = name;

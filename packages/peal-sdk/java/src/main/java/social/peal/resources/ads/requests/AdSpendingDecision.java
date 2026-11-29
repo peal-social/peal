@@ -34,11 +34,17 @@ public final class AdSpendingDecision {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether the account may spend through Peal.
+     */
     @JsonProperty("enabled")
     public boolean getEnabled() {
         return enabled;
     }
 
+    /**
+     * @return The most the account's boosts may commit in one calendar month of its time zone: <code>amount</code> in minor units, and <code>currency</code>, which must be the account's. Required to turn spending on.
+     */
     @JsonProperty("monthlyCeiling")
     public Optional<AdMoney> getMonthlyCeiling() {
         return monthlyCeiling;
@@ -74,6 +80,9 @@ public final class AdSpendingDecision {
     }
 
     public interface EnabledStage {
+        /**
+         * <p>Whether the account may spend through Peal.</p>
+         */
         _FinalStage enabled(boolean enabled);
 
         Builder from(AdSpendingDecision other);
@@ -86,6 +95,9 @@ public final class AdSpendingDecision {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The most the account's boosts may commit in one calendar month of its time zone: <code>amount</code> in minor units, and <code>currency</code>, which must be the account's. Required to turn spending on.</p>
+         */
         _FinalStage monthlyCeiling(Optional<AdMoney> monthlyCeiling);
 
         _FinalStage monthlyCeiling(AdMoney monthlyCeiling);
@@ -108,6 +120,10 @@ public final class AdSpendingDecision {
             return this;
         }
 
+        /**
+         * <p>Whether the account may spend through Peal.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("enabled")
         public _FinalStage enabled(boolean enabled) {
@@ -115,12 +131,19 @@ public final class AdSpendingDecision {
             return this;
         }
 
+        /**
+         * <p>The most the account's boosts may commit in one calendar month of its time zone: <code>amount</code> in minor units, and <code>currency</code>, which must be the account's. Required to turn spending on.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage monthlyCeiling(AdMoney monthlyCeiling) {
             this.monthlyCeiling = Optional.ofNullable(monthlyCeiling);
             return this;
         }
 
+        /**
+         * <p>The most the account's boosts may commit in one calendar month of its time zone: <code>amount</code> in minor units, and <code>currency</code>, which must be the account's. Required to turn spending on.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "monthlyCeiling", nulls = Nulls.SKIP)
         public _FinalStage monthlyCeiling(Optional<AdMoney> monthlyCeiling) {

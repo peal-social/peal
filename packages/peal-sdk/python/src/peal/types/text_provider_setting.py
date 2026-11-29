@@ -8,7 +8,14 @@ from .text_provider import TextProvider
 
 
 class TextProviderSetting(UniversalBaseModel):
-    provider: typing.Optional[TextProvider] = None
+    """
+    The workspace's text provider, or null when it brought none.
+    """
+
+    provider: typing.Optional[TextProvider] = pydantic.Field(default=None)
+    """
+    The workspace's text provider, or null when it brought none.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -60,11 +60,17 @@ public final class MediaCapabilities {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What the platform takes of each file's alt text.
+     */
     @JsonProperty("altText")
     public MediaCapabilitiesAltText getAltText() {
         return altText;
     }
 
+    /**
+     * @return The file types the platform takes, each with its limits; a type left out is refused. Null when Peal knows none of the platform's media rules yet.
+     */
     @JsonIgnore
     public Optional<List<MediaFormat>> getFormats() {
         if (formats == null) {
@@ -73,16 +79,25 @@ public final class MediaCapabilities {
         return formats;
     }
 
+    /**
+     * @return The most images and videos a post may show, together.
+     */
     @JsonProperty("maxCount")
     public int getMaxCount() {
         return maxCount;
     }
 
+    /**
+     * @return The most bytes all of a part's files may weigh together. Left out where the platform has no such limit.
+     */
     @JsonProperty("maxTotalByteSize")
     public Optional<Long> getMaxTotalByteSize() {
         return maxTotalByteSize;
     }
 
+    /**
+     * @return The most videos a post may show. Null when Peal checks no such limit apart from <code>maxCount</code>.
+     */
     @JsonIgnore
     public Optional<Integer> getMaxVideos() {
         if (maxVideos == null) {
@@ -91,6 +106,9 @@ public final class MediaCapabilities {
         return maxVideos;
     }
 
+    /**
+     * @return Whether one post may show images and videos together. Null when Peal does not know.
+     */
     @JsonIgnore
     public Optional<Boolean> getMixesKinds() {
         if (mixesKinds == null) {
@@ -99,6 +117,9 @@ public final class MediaCapabilities {
         return mixesKinds;
     }
 
+    /**
+     * @return Whether the platform publishes nothing without an image or a video.
+     */
     @JsonProperty("required")
     public boolean getRequired() {
         return required;
@@ -165,16 +186,25 @@ public final class MediaCapabilities {
     }
 
     public interface AltTextStage {
+        /**
+         * <p>What the platform takes of each file's alt text.</p>
+         */
         MaxCountStage altText(@NotNull MediaCapabilitiesAltText altText);
 
         Builder from(MediaCapabilities other);
     }
 
     public interface MaxCountStage {
+        /**
+         * <p>The most images and videos a post may show, together.</p>
+         */
         RequiredStage maxCount(int maxCount);
     }
 
     public interface RequiredStage {
+        /**
+         * <p>Whether the platform publishes nothing without an image or a video.</p>
+         */
         _FinalStage required(boolean required);
     }
 
@@ -185,22 +215,34 @@ public final class MediaCapabilities {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The file types the platform takes, each with its limits; a type left out is refused. Null when Peal knows none of the platform's media rules yet.</p>
+         */
         _FinalStage formats(Optional<List<MediaFormat>> formats);
 
         _FinalStage formats(List<MediaFormat> formats);
 
         _FinalStage formats(Nullable<List<MediaFormat>> formats);
 
+        /**
+         * <p>The most bytes all of a part's files may weigh together. Left out where the platform has no such limit.</p>
+         */
         _FinalStage maxTotalByteSize(Optional<Long> maxTotalByteSize);
 
         _FinalStage maxTotalByteSize(Long maxTotalByteSize);
 
+        /**
+         * <p>The most videos a post may show. Null when Peal checks no such limit apart from <code>maxCount</code>.</p>
+         */
         _FinalStage maxVideos(Optional<Integer> maxVideos);
 
         _FinalStage maxVideos(Integer maxVideos);
 
         _FinalStage maxVideos(Nullable<Integer> maxVideos);
 
+        /**
+         * <p>Whether one post may show images and videos together. Null when Peal does not know.</p>
+         */
         _FinalStage mixesKinds(Optional<Boolean> mixesKinds);
 
         _FinalStage mixesKinds(Boolean mixesKinds);
@@ -240,6 +282,10 @@ public final class MediaCapabilities {
             return this;
         }
 
+        /**
+         * <p>What the platform takes of each file's alt text.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("altText")
         public MaxCountStage altText(@NotNull MediaCapabilitiesAltText altText) {
@@ -247,6 +293,10 @@ public final class MediaCapabilities {
             return this;
         }
 
+        /**
+         * <p>The most images and videos a post may show, together.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maxCount")
         public RequiredStage maxCount(int maxCount) {
@@ -254,6 +304,10 @@ public final class MediaCapabilities {
             return this;
         }
 
+        /**
+         * <p>Whether the platform publishes nothing without an image or a video.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("required")
         public _FinalStage required(boolean required) {
@@ -261,6 +315,10 @@ public final class MediaCapabilities {
             return this;
         }
 
+        /**
+         * <p>Whether one post may show images and videos together. Null when Peal does not know.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage mixesKinds(Nullable<Boolean> mixesKinds) {
             if (mixesKinds.isNull()) {
@@ -273,12 +331,19 @@ public final class MediaCapabilities {
             return this;
         }
 
+        /**
+         * <p>Whether one post may show images and videos together. Null when Peal does not know.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage mixesKinds(Boolean mixesKinds) {
             this.mixesKinds = Optional.ofNullable(mixesKinds);
             return this;
         }
 
+        /**
+         * <p>Whether one post may show images and videos together. Null when Peal does not know.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "mixesKinds", nulls = Nulls.SKIP)
         public _FinalStage mixesKinds(Optional<Boolean> mixesKinds) {
@@ -286,6 +351,10 @@ public final class MediaCapabilities {
             return this;
         }
 
+        /**
+         * <p>The most videos a post may show. Null when Peal checks no such limit apart from <code>maxCount</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxVideos(Nullable<Integer> maxVideos) {
             if (maxVideos.isNull()) {
@@ -298,12 +367,19 @@ public final class MediaCapabilities {
             return this;
         }
 
+        /**
+         * <p>The most videos a post may show. Null when Peal checks no such limit apart from <code>maxCount</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxVideos(Integer maxVideos) {
             this.maxVideos = Optional.ofNullable(maxVideos);
             return this;
         }
 
+        /**
+         * <p>The most videos a post may show. Null when Peal checks no such limit apart from <code>maxCount</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "maxVideos", nulls = Nulls.SKIP)
         public _FinalStage maxVideos(Optional<Integer> maxVideos) {
@@ -311,12 +387,19 @@ public final class MediaCapabilities {
             return this;
         }
 
+        /**
+         * <p>The most bytes all of a part's files may weigh together. Left out where the platform has no such limit.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxTotalByteSize(Long maxTotalByteSize) {
             this.maxTotalByteSize = Optional.ofNullable(maxTotalByteSize);
             return this;
         }
 
+        /**
+         * <p>The most bytes all of a part's files may weigh together. Left out where the platform has no such limit.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "maxTotalByteSize", nulls = Nulls.SKIP)
         public _FinalStage maxTotalByteSize(Optional<Long> maxTotalByteSize) {
@@ -324,6 +407,10 @@ public final class MediaCapabilities {
             return this;
         }
 
+        /**
+         * <p>The file types the platform takes, each with its limits; a type left out is refused. Null when Peal knows none of the platform's media rules yet.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage formats(Nullable<List<MediaFormat>> formats) {
             if (formats.isNull()) {
@@ -336,12 +423,19 @@ public final class MediaCapabilities {
             return this;
         }
 
+        /**
+         * <p>The file types the platform takes, each with its limits; a type left out is refused. Null when Peal knows none of the platform's media rules yet.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage formats(List<MediaFormat> formats) {
             this.formats = Optional.ofNullable(formats);
             return this;
         }
 
+        /**
+         * <p>The file types the platform takes, each with its limits; a type left out is refused. Null when Peal knows none of the platform's media rules yet.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "formats", nulls = Nulls.SKIP)
         public _FinalStage formats(Optional<List<MediaFormat>> formats) {

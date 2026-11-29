@@ -10,8 +10,16 @@ from ..core.serialization import FieldMetadata
 
 class PostTimingQueue(UniversalBaseModel):
     queue_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="queueId"), pydantic.Field(alias="queueId")
+        typing.Optional[str],
+        FieldMetadata(alias="queueId"),
+        pydantic.Field(
+            alias="queueId",
+            description="The id of the queue, as `automations.queues.list` answers it. Left out, the workspace's default queue.",
+        ),
     ] = None
+    """
+    The id of the queue, as `automations.queues.list` answers it. Left out, the workspace's default queue.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

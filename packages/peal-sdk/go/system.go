@@ -7,13 +7,16 @@ import (
 	fmt "fmt"
 	internal "github.com/peal-social/peal/packages/peal-sdk/go/internal"
 	big "math/big"
+	time "time"
 )
 
 var (
 	aPIChangelogFieldEntries = big.NewInt(1 << 0)
 )
 
+// ApiChangelog
 type APIChangelog struct {
+	// The API's releases, newest first.
 	Entries []*APIChangelogEntry `json:"entries" url:"entries"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -104,13 +107,20 @@ var (
 	aPIChangelogEntryFieldTitle        = big.NewInt(1 << 5)
 )
 
+// One release of the API: what it changed from the one before.
 type APIChangelogEntry struct {
-	Additions    int               `json:"additions" url:"additions"`
-	Breaking     []*BreakingChange `json:"breaking" url:"breaking"`
-	Date         string            `json:"date" url:"date"`
-	Deprecations []string          `json:"deprecations" url:"deprecations"`
-	Operations   []string          `json:"operations" url:"operations"`
-	Title        string            `json:"title" url:"title"`
+	// How many additions the release made in all: operations, fields, values and errors.
+	Additions int `json:"additions" url:"additions"`
+	// The changes that could break a client. Empty in almost every release: the API only grows.
+	Breaking []*BreakingChange `json:"breaking" url:"breaking"`
+	// The day of the release, in UTC (ISO 8601, as `2026-11-09`), which is the API's version.
+	Date time.Time `json:"date" url:"date" format:"date"`
+	// The operations the release deprecated, by operation id (`posts.list`).
+	Deprecations []string `json:"deprecations" url:"deprecations"`
+	// The operations the release added, by operation id.
+	Operations []string `json:"operations" url:"operations"`
+	// The release's title.
+	Title string `json:"title" url:"title"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -133,9 +143,9 @@ func (a *APIChangelogEntry) GetBreaking() []*BreakingChange {
 	return a.Breaking
 }
 
-func (a *APIChangelogEntry) GetDate() string {
+func (a *APIChangelogEntry) GetDate() time.Time {
 	if a == nil {
-		return ""
+		return time.Time{}
 	}
 	return a.Date
 }
@@ -193,7 +203,7 @@ func (a *APIChangelogEntry) SetBreaking(breaking []*BreakingChange) {
 
 // SetDate sets the Date field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *APIChangelogEntry) SetDate(date string) {
+func (a *APIChangelogEntry) SetDate(date time.Time) {
 	a.Date = date
 	a.require(aPIChangelogEntryFieldDate)
 }
@@ -220,12 +230,18 @@ func (a *APIChangelogEntry) SetTitle(title string) {
 }
 
 func (a *APIChangelogEntry) UnmarshalJSON(data []byte) error {
-	type unmarshaler APIChangelogEntry
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed APIChangelogEntry
+	var unmarshaler = struct {
+		embed
+		Date *internal.Date `json:"date"`
+	}{
+		embed: embed(*a),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*a = APIChangelogEntry(value)
+	*a = APIChangelogEntry(unmarshaler.embed)
+	a.Date = unmarshaler.Date.Time()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -239,8 +255,10 @@ func (a *APIChangelogEntry) MarshalJSON() ([]byte, error) {
 	type embed APIChangelogEntry
 	var marshaler = struct {
 		embed
+		Date *internal.Date `json:"date"`
 	}{
 		embed: embed(*a),
+		Date:  internal.NewDate(a.Date),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -266,8 +284,11 @@ var (
 	breakingChangeFieldReason = big.NewInt(1 << 1)
 )
 
+// A change that could break a client, which the versioning policy allows only when decided on.
 type BreakingChange struct {
+	// What changed.
 	Change string `json:"change" url:"change"`
+	// Why it changed, and what clients do about it.
 	Reason string `json:"reason" url:"reason"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

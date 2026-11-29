@@ -45,21 +45,33 @@ public final class FollowUpCapabilities {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Who on the account may comment, where the platform restricts it: <code>pageAdministrator</code>, on a LinkedIn page, the page's administrator. Left out elsewhere.
+     */
     @JsonProperty("commentNeeds")
     public Optional<FollowUpCapabilitiesCommentNeeds> getCommentNeeds() {
         return commentNeeds;
     }
 
+    /**
+     * @return The limits on a comment's text, for <code>kind</code> <code>comment</code>.
+     */
     @JsonProperty("commentTextLimits")
     public Optional<List<TextLimit>> getCommentTextLimits() {
         return commentTextLimits;
     }
 
+    /**
+     * @return <code>thread</code>: replies, each to the part before it, which follow the rules of a post there, text and media. <code>comment</code>: comments the account posts under its post once it is live, text alone.
+     */
     @JsonProperty("kind")
     public FollowUpCapabilitiesKind getKind() {
         return kind;
     }
 
+    /**
+     * @return The most parts a post may have after its first.
+     */
     @JsonProperty("maxCount")
     public int getMaxCount() {
         return maxCount;
@@ -98,12 +110,18 @@ public final class FollowUpCapabilities {
     }
 
     public interface KindStage {
+        /**
+         * <p><code>thread</code>: replies, each to the part before it, which follow the rules of a post there, text and media. <code>comment</code>: comments the account posts under its post once it is live, text alone.</p>
+         */
         MaxCountStage kind(@NotNull FollowUpCapabilitiesKind kind);
 
         Builder from(FollowUpCapabilities other);
     }
 
     public interface MaxCountStage {
+        /**
+         * <p>The most parts a post may have after its first.</p>
+         */
         _FinalStage maxCount(int maxCount);
     }
 
@@ -114,10 +132,16 @@ public final class FollowUpCapabilities {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Who on the account may comment, where the platform restricts it: <code>pageAdministrator</code>, on a LinkedIn page, the page's administrator. Left out elsewhere.</p>
+         */
         _FinalStage commentNeeds(Optional<FollowUpCapabilitiesCommentNeeds> commentNeeds);
 
         _FinalStage commentNeeds(FollowUpCapabilitiesCommentNeeds commentNeeds);
 
+        /**
+         * <p>The limits on a comment's text, for <code>kind</code> <code>comment</code>.</p>
+         */
         _FinalStage commentTextLimits(Optional<List<TextLimit>> commentTextLimits);
 
         _FinalStage commentTextLimits(List<TextLimit> commentTextLimits);
@@ -146,6 +170,10 @@ public final class FollowUpCapabilities {
             return this;
         }
 
+        /**
+         * <p><code>thread</code>: replies, each to the part before it, which follow the rules of a post there, text and media. <code>comment</code>: comments the account posts under its post once it is live, text alone.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("kind")
         public MaxCountStage kind(@NotNull FollowUpCapabilitiesKind kind) {
@@ -153,6 +181,10 @@ public final class FollowUpCapabilities {
             return this;
         }
 
+        /**
+         * <p>The most parts a post may have after its first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maxCount")
         public _FinalStage maxCount(int maxCount) {
@@ -160,12 +192,19 @@ public final class FollowUpCapabilities {
             return this;
         }
 
+        /**
+         * <p>The limits on a comment's text, for <code>kind</code> <code>comment</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage commentTextLimits(List<TextLimit> commentTextLimits) {
             this.commentTextLimits = Optional.ofNullable(commentTextLimits);
             return this;
         }
 
+        /**
+         * <p>The limits on a comment's text, for <code>kind</code> <code>comment</code>.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "commentTextLimits", nulls = Nulls.SKIP)
         public _FinalStage commentTextLimits(Optional<List<TextLimit>> commentTextLimits) {
@@ -173,12 +212,19 @@ public final class FollowUpCapabilities {
             return this;
         }
 
+        /**
+         * <p>Who on the account may comment, where the platform restricts it: <code>pageAdministrator</code>, on a LinkedIn page, the page's administrator. Left out elsewhere.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage commentNeeds(FollowUpCapabilitiesCommentNeeds commentNeeds) {
             this.commentNeeds = Optional.ofNullable(commentNeeds);
             return this;
         }
 
+        /**
+         * <p>Who on the account may comment, where the platform restricts it: <code>pageAdministrator</code>, on a LinkedIn page, the page's administrator. Left out elsewhere.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "commentNeeds", nulls = Nulls.SKIP)
         public _FinalStage commentNeeds(Optional<FollowUpCapabilitiesCommentNeeds> commentNeeds) {

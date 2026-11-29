@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -30,7 +31,7 @@ public final class CommentRule {
 
     private final List<ChannelCommentRule> channels;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final Optional<CommentRuleEndReason> endedReason;
 
@@ -57,7 +58,7 @@ public final class CommentRule {
     private CommentRule(
             Optional<String> channelId,
             List<ChannelCommentRule> channels,
-            String createdAt,
+            OffsetDateTime createdAt,
             Optional<CommentRuleEndReason> endedReason,
             boolean holdsPrivateReply,
             String id,
@@ -85,6 +86,9 @@ public final class CommentRule {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel whose posts' comments the rule answers. Null for a post's rule.
+     */
     @JsonIgnore
     public Optional<String> getChannelId() {
         if (channelId == null) {
@@ -93,16 +97,25 @@ public final class CommentRule {
         return channelId;
     }
 
+    /**
+     * @return What each channel the rule answers on can carry.
+     */
     @JsonProperty("channels")
     public List<ChannelCommentRule> getChannels() {
         return channels;
     }
 
+    /**
+     * @return When the rule was started, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return Why the rule ended. Null while it is active or paused.
+     */
     @JsonIgnore
     public Optional<CommentRuleEndReason> getEndedReason() {
         if (endedReason == null) {
@@ -111,26 +124,41 @@ public final class CommentRule {
         return endedReason;
     }
 
+    /**
+     * @return Whether the rule holds a private reply, whoever reads it. Changing its keywords or reply, or setting it going again, then needs engagement:message.
+     */
     @JsonProperty("holdsPrivateReply")
     public boolean getHoldsPrivateReply() {
         return holdsPrivateReply;
     }
 
+    /**
+     * @return The comment rule's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The words the rule listens for, as it matches them: lower case, without accents.
+     */
     @JsonProperty("keywords")
     public List<String> getKeywords() {
         return keywords;
     }
 
+    /**
+     * @return The latest comments the rule matched, newest first, 20 at most, with what came of each.
+     */
     @JsonProperty("matches")
     public List<CommentRuleMatch> getMatches() {
         return matches;
     }
 
+    /**
+     * @return The id of the post whose comments the rule answers. Null for a channel's rule.
+     */
     @JsonIgnore
     public Optional<String> getPostId() {
         if (postId == null) {
@@ -139,6 +167,9 @@ public final class CommentRule {
         return postId;
     }
 
+    /**
+     * @return The private message sent to the author of each comment the rule answered in public, once that reply is out, where a channel can carry it. Null when the rule has none, and to a reader who may not read private replies.
+     */
     @JsonIgnore
     public Optional<String> getPrivateReply() {
         if (privateReply == null) {
@@ -147,11 +178,17 @@ public final class CommentRule {
         return privateReply;
     }
 
+    /**
+     * @return The public reply the rule sends.
+     */
     @JsonProperty("reply")
     public String getReply() {
         return reply;
     }
 
+    /**
+     * @return The user id of the member who started the rule. Null for an API key, and once they left Peal.
+     */
     @JsonIgnore
     public Optional<String> getStartedBy() {
         if (startedBy == null) {
@@ -160,6 +197,9 @@ public final class CommentRule {
         return startedBy;
     }
 
+    /**
+     * @return Where the rule stands.
+     */
     @JsonProperty("status")
     public CommentRuleStatus getStatus() {
         return status;
@@ -250,24 +290,39 @@ public final class CommentRule {
     }
 
     public interface CreatedAtStage {
-        HoldsPrivateReplyStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the rule was started, in UTC (ISO 8601).</p>
+         */
+        HoldsPrivateReplyStage createdAt(@NotNull OffsetDateTime createdAt);
 
         Builder from(CommentRule other);
     }
 
     public interface HoldsPrivateReplyStage {
+        /**
+         * <p>Whether the rule holds a private reply, whoever reads it. Changing its keywords or reply, or setting it going again, then needs engagement:message.</p>
+         */
         IdStage holdsPrivateReply(boolean holdsPrivateReply);
     }
 
     public interface IdStage {
+        /**
+         * <p>The comment rule's id.</p>
+         */
         ReplyStage id(@NotNull String id);
     }
 
     public interface ReplyStage {
+        /**
+         * <p>The public reply the rule sends.</p>
+         */
         StatusStage reply(@NotNull String reply);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Where the rule stands.</p>
+         */
         _FinalStage status(@NotNull CommentRuleStatus status);
     }
 
@@ -278,48 +333,72 @@ public final class CommentRule {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The id of the channel whose posts' comments the rule answers. Null for a post's rule.</p>
+         */
         _FinalStage channelId(Optional<String> channelId);
 
         _FinalStage channelId(String channelId);
 
         _FinalStage channelId(Nullable<String> channelId);
 
+        /**
+         * <p>What each channel the rule answers on can carry.</p>
+         */
         _FinalStage channels(List<ChannelCommentRule> channels);
 
         _FinalStage addChannels(ChannelCommentRule channels);
 
         _FinalStage addAllChannels(List<ChannelCommentRule> channels);
 
+        /**
+         * <p>Why the rule ended. Null while it is active or paused.</p>
+         */
         _FinalStage endedReason(Optional<CommentRuleEndReason> endedReason);
 
         _FinalStage endedReason(CommentRuleEndReason endedReason);
 
         _FinalStage endedReason(Nullable<CommentRuleEndReason> endedReason);
 
+        /**
+         * <p>The words the rule listens for, as it matches them: lower case, without accents.</p>
+         */
         _FinalStage keywords(List<String> keywords);
 
         _FinalStage addKeywords(String keywords);
 
         _FinalStage addAllKeywords(List<String> keywords);
 
+        /**
+         * <p>The latest comments the rule matched, newest first, 20 at most, with what came of each.</p>
+         */
         _FinalStage matches(List<CommentRuleMatch> matches);
 
         _FinalStage addMatches(CommentRuleMatch matches);
 
         _FinalStage addAllMatches(List<CommentRuleMatch> matches);
 
+        /**
+         * <p>The id of the post whose comments the rule answers. Null for a channel's rule.</p>
+         */
         _FinalStage postId(Optional<String> postId);
 
         _FinalStage postId(String postId);
 
         _FinalStage postId(Nullable<String> postId);
 
+        /**
+         * <p>The private message sent to the author of each comment the rule answered in public, once that reply is out, where a channel can carry it. Null when the rule has none, and to a reader who may not read private replies.</p>
+         */
         _FinalStage privateReply(Optional<String> privateReply);
 
         _FinalStage privateReply(String privateReply);
 
         _FinalStage privateReply(Nullable<String> privateReply);
 
+        /**
+         * <p>The user id of the member who started the rule. Null for an API key, and once they left Peal.</p>
+         */
         _FinalStage startedBy(Optional<String> startedBy);
 
         _FinalStage startedBy(String startedBy);
@@ -330,7 +409,7 @@ public final class CommentRule {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder
             implements CreatedAtStage, HoldsPrivateReplyStage, IdStage, ReplyStage, StatusStage, _FinalStage {
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private boolean holdsPrivateReply;
 
@@ -378,13 +457,21 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>When the rule was started, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public HoldsPrivateReplyStage createdAt(@NotNull String createdAt) {
+        public HoldsPrivateReplyStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>Whether the rule holds a private reply, whoever reads it. Changing its keywords or reply, or setting it going again, then needs engagement:message.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("holdsPrivateReply")
         public IdStage holdsPrivateReply(boolean holdsPrivateReply) {
@@ -392,6 +479,10 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>The comment rule's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public ReplyStage id(@NotNull String id) {
@@ -399,6 +490,10 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>The public reply the rule sends.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reply")
         public StatusStage reply(@NotNull String reply) {
@@ -406,6 +501,10 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>Where the rule stands.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public _FinalStage status(@NotNull CommentRuleStatus status) {
@@ -413,6 +512,10 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>The user id of the member who started the rule. Null for an API key, and once they left Peal.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage startedBy(Nullable<String> startedBy) {
             if (startedBy.isNull()) {
@@ -425,12 +528,19 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>The user id of the member who started the rule. Null for an API key, and once they left Peal.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage startedBy(String startedBy) {
             this.startedBy = Optional.ofNullable(startedBy);
             return this;
         }
 
+        /**
+         * <p>The user id of the member who started the rule. Null for an API key, and once they left Peal.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "startedBy", nulls = Nulls.SKIP)
         public _FinalStage startedBy(Optional<String> startedBy) {
@@ -438,6 +548,10 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>The private message sent to the author of each comment the rule answered in public, once that reply is out, where a channel can carry it. Null when the rule has none, and to a reader who may not read private replies.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage privateReply(Nullable<String> privateReply) {
             if (privateReply.isNull()) {
@@ -450,12 +564,19 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>The private message sent to the author of each comment the rule answered in public, once that reply is out, where a channel can carry it. Null when the rule has none, and to a reader who may not read private replies.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage privateReply(String privateReply) {
             this.privateReply = Optional.ofNullable(privateReply);
             return this;
         }
 
+        /**
+         * <p>The private message sent to the author of each comment the rule answered in public, once that reply is out, where a channel can carry it. Null when the rule has none, and to a reader who may not read private replies.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "privateReply", nulls = Nulls.SKIP)
         public _FinalStage privateReply(Optional<String> privateReply) {
@@ -463,6 +584,10 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>The id of the post whose comments the rule answers. Null for a channel's rule.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage postId(Nullable<String> postId) {
             if (postId.isNull()) {
@@ -475,12 +600,19 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>The id of the post whose comments the rule answers. Null for a channel's rule.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage postId(String postId) {
             this.postId = Optional.ofNullable(postId);
             return this;
         }
 
+        /**
+         * <p>The id of the post whose comments the rule answers. Null for a channel's rule.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "postId", nulls = Nulls.SKIP)
         public _FinalStage postId(Optional<String> postId) {
@@ -488,6 +620,10 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>The latest comments the rule matched, newest first, 20 at most, with what came of each.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllMatches(List<CommentRuleMatch> matches) {
             if (matches != null) {
@@ -496,12 +632,19 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>The latest comments the rule matched, newest first, 20 at most, with what came of each.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addMatches(CommentRuleMatch matches) {
             this.matches.add(matches);
             return this;
         }
 
+        /**
+         * <p>The latest comments the rule matched, newest first, 20 at most, with what came of each.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "matches", nulls = Nulls.SKIP)
         public _FinalStage matches(List<CommentRuleMatch> matches) {
@@ -512,6 +655,10 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>The words the rule listens for, as it matches them: lower case, without accents.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllKeywords(List<String> keywords) {
             if (keywords != null) {
@@ -520,12 +667,19 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>The words the rule listens for, as it matches them: lower case, without accents.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addKeywords(String keywords) {
             this.keywords.add(keywords);
             return this;
         }
 
+        /**
+         * <p>The words the rule listens for, as it matches them: lower case, without accents.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "keywords", nulls = Nulls.SKIP)
         public _FinalStage keywords(List<String> keywords) {
@@ -536,6 +690,10 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>Why the rule ended. Null while it is active or paused.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage endedReason(Nullable<CommentRuleEndReason> endedReason) {
             if (endedReason.isNull()) {
@@ -548,12 +706,19 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>Why the rule ended. Null while it is active or paused.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage endedReason(CommentRuleEndReason endedReason) {
             this.endedReason = Optional.ofNullable(endedReason);
             return this;
         }
 
+        /**
+         * <p>Why the rule ended. Null while it is active or paused.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "endedReason", nulls = Nulls.SKIP)
         public _FinalStage endedReason(Optional<CommentRuleEndReason> endedReason) {
@@ -561,6 +726,10 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>What each channel the rule answers on can carry.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllChannels(List<ChannelCommentRule> channels) {
             if (channels != null) {
@@ -569,12 +738,19 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>What each channel the rule answers on can carry.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addChannels(ChannelCommentRule channels) {
             this.channels.add(channels);
             return this;
         }
 
+        /**
+         * <p>What each channel the rule answers on can carry.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channels", nulls = Nulls.SKIP)
         public _FinalStage channels(List<ChannelCommentRule> channels) {
@@ -585,6 +761,10 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>The id of the channel whose posts' comments the rule answers. Null for a post's rule.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelId(Nullable<String> channelId) {
             if (channelId.isNull()) {
@@ -597,12 +777,19 @@ public final class CommentRule {
             return this;
         }
 
+        /**
+         * <p>The id of the channel whose posts' comments the rule answers. Null for a post's rule.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelId(String channelId) {
             this.channelId = Optional.ofNullable(channelId);
             return this;
         }
 
+        /**
+         * <p>The id of the channel whose posts' comments the rule answers. Null for a post's rule.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelId", nulls = Nulls.SKIP)
         public _FinalStage channelId(Optional<String> channelId) {

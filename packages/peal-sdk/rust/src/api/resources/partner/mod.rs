@@ -63,6 +63,8 @@ impl PartnerClient {
     ///
     /// # Arguments
     ///
+    /// * `before` - The `next` of the page before, as it was answered, for the next page. The first page when left out.
+    /// * `limit` - How many workspaces to answer, from 1 to 100. 50 when left out.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -122,6 +124,10 @@ impl PartnerClient {
     ///
     /// # Arguments
     ///
+    /// * `before` - The `next` of the page before, as it was answered, for the next page. The first page when left out.
+    /// * `external_id` - Only the workspace with this external id, exactly.
+    /// * `limit` - How many workspaces to answer, from 1 to 100. 50 when left out.
+    /// * `name` - Only the workspaces whose name holds this text, whatever its case.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -205,8 +211,8 @@ impl PartnerClient {
     ///         .partner
     ///         .create_workspace(
     ///             &NewCustomerWorkspace {
-    ///                 name: "name".to_string(),
-    ///                 external_id: None,
+    ///                 external_id: Some("cust_4821".to_string()),
+    ///                 name: "Harbour Coffee".to_string(),
     ///             },
     ///             None,
     ///         )
@@ -241,6 +247,7 @@ impl PartnerClient {
     ///
     /// # Arguments
     ///
+    /// * `workspace_id` - The workspace's id, as `partner.listWorkspaces` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -292,6 +299,7 @@ impl PartnerClient {
     ///
     /// # Arguments
     ///
+    /// * `workspace_id` - The workspace's id, as `partner.listWorkspaces` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -343,6 +351,7 @@ impl PartnerClient {
     ///
     /// # Arguments
     ///
+    /// * `workspace_id` - The workspace's id, as `partner.listWorkspaces` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -366,6 +375,7 @@ impl PartnerClient {
     ///         .update_workspace(
     ///             &"workspaceId".to_string(),
     ///             &CustomerWorkspaceChange {
+    ///                 name: Some("Harbour Coffee Roasters".to_string()),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -402,6 +412,8 @@ impl PartnerClient {
     ///
     /// # Arguments
     ///
+    /// * `workspace_id` - The workspace's id, as `partner.listWorkspaces` answers it.
+    /// * `channel_id` - The id of the channel to move, in that workspace.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -426,7 +438,7 @@ impl PartnerClient {
     ///             &"workspaceId".to_string(),
     ///             &"channelId".to_string(),
     ///             &ChannelMove {
-    ///                 to_workspace_id: "toWorkspaceId".to_string(),
+    ///                 to_workspace_id: "3d6f9b2e-4a7c-4e1d-8f3b-5c7e9a1d3f6b".to_string(),
     ///             },
     ///             None,
     ///         )

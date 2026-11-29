@@ -1,62 +1,82 @@
 pub use crate::prelude::*;
 
+/// An ad account connected to the workspace, with what Peal last read of it and whether it may spend through Peal. Its amounts are in its currency's minor units.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AdAccount {
+    /// Whether Peal's reads of the account work through its sign-in.
     pub access: AdAccess,
-    /// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+    /// What the account spent against its own spending cap, in its currency's minor units, as last read; null where the network gives none (Google Ads).
     #[serde(rename = "amountSpent")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub amount_spent: Option<i64>,
+    /// What Peal reads and does on the account, as its network allows. Older servers leave it out: they knew only Meta, which allows all of it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub capabilities: Option<AdAccountCapabilities>,
+    /// When the account was connected to the workspace, in UTC (ISO 8601).
     #[serde(rename = "connectedAt")]
     #[serde(default)]
-    pub connected_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub connected_at: DateTime<FixedOffset>,
+    /// The id of the sign-in the account is read through, as `listConnections` answers it.
     #[serde(rename = "connectionId")]
     #[serde(default)]
     pub connection_id: String,
-    /// An ISO 4217 currency code, in capitals: `EUR`, `USD`.
+    /// The account's currency, an ISO 4217 code in capitals. Every amount of the account is in it.
     #[serde(default)]
     pub currency: String,
+    /// The account's id at its network.
     #[serde(rename = "externalId")]
     #[serde(default)]
     pub external_id: String,
+    /// The ad account's id in Peal.
     #[serde(default)]
     pub id: String,
+    /// How many decimal digits the account's currency has below its unit, as its network counts them: 2 for most currencies, 0 for those without a minor unit. Divide an amount by 10 to this power to show it.
     #[serde(rename = "minorUnitDigits")]
     #[serde(default)]
     #[serde(with = "crate::core::number_serializers")]
     pub minor_unit_digits: f64,
-    /// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+    /// The most the account's boosts made through Peal may commit in one calendar month of its time zone, in its currency's minor units; null while spending is off.
     #[serde(rename = "monthlyCeiling")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub monthly_ceiling: Option<i64>,
+    /// The account's name at its network.
     #[serde(default)]
     pub name: String,
+    /// The account's ad network.
     pub network: AdNetwork,
+    /// On a server that bills, once the billing account used the managed ads its month allows: until when the account's new ads are not tracked, the first of next month in UTC (ISO 8601). Their numbers are not read; ads already counted, and those of boosts made through Peal, keep updating. Null while new ads are tracked. Older servers leave it out.
     #[serde(rename = "newAdsUntrackedUntil")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub new_ads_untracked_until: Option<String>,
+    pub new_ads_untracked_until: Option<DateTime<FixedOffset>>,
+    /// On Google Ads, the id of the manager account the account is read through, in digits; null when it is reached directly, and on Meta. Older servers leave it out.
     #[serde(rename = "reachedThrough")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reached_through: Option<String>,
-    /// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+    /// The account's own spending cap at its network, in its currency's minor units; null when it has none.
     #[serde(rename = "spendCap")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spend_cap: Option<i64>,
+    /// Whether an owner allowed the account to spend through Peal (`setSpending`).
     #[serde(rename = "spendingEnabled")]
     #[serde(default)]
     pub spending_enabled: bool,
+    /// Where the account stands at its network.
     pub status: AdAccountStatus,
+    /// When the account's campaigns and numbers were last read whole, in UTC (ISO 8601): every hour on Meta, every six hours on Google Ads. Null until the first whole read.
     #[serde(rename = "syncedAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub synced_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub synced_at: Option<DateTime<FixedOffset>>,
+    /// The account's time zone, an IANA name such as Europe/Paris. Its calendar days, weeks and months run in it.
     #[serde(rename = "timeZone")]
     #[serde(default)]
     pub time_zone: String,
+    /// Since when no way reaches the account at its network, in UTC (ISO 8601): the manager it was read through no longer holds it, and the sign-in reaches it no other way. Its reads are put off, and what was read of it is kept. Null while it is read. Older servers leave it out.
     #[serde(rename = "unreachableSince")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub unreachable_since: Option<String>,
+    pub unreachable_since: Option<DateTime<FixedOffset>>,
 }
 
 impl AdAccount {
@@ -71,7 +91,7 @@ pub struct AdAccountBuilder {
     access: Option<AdAccess>,
     amount_spent: Option<i64>,
     capabilities: Option<AdAccountCapabilities>,
-    connected_at: Option<String>,
+    connected_at: Option<DateTime<FixedOffset>>,
     connection_id: Option<String>,
     currency: Option<String>,
     external_id: Option<String>,
@@ -80,14 +100,14 @@ pub struct AdAccountBuilder {
     monthly_ceiling: Option<i64>,
     name: Option<String>,
     network: Option<AdNetwork>,
-    new_ads_untracked_until: Option<String>,
+    new_ads_untracked_until: Option<DateTime<FixedOffset>>,
     reached_through: Option<String>,
     spend_cap: Option<i64>,
     spending_enabled: Option<bool>,
     status: Option<AdAccountStatus>,
-    synced_at: Option<String>,
+    synced_at: Option<DateTime<FixedOffset>>,
     time_zone: Option<String>,
-    unreachable_since: Option<String>,
+    unreachable_since: Option<DateTime<FixedOffset>>,
 }
 
 impl AdAccountBuilder {
@@ -106,8 +126,8 @@ impl AdAccountBuilder {
         self
     }
 
-    pub fn connected_at(mut self, value: impl Into<String>) -> Self {
-        self.connected_at = Some(value.into());
+    pub fn connected_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.connected_at = Some(value);
         self
     }
 
@@ -151,8 +171,8 @@ impl AdAccountBuilder {
         self
     }
 
-    pub fn new_ads_untracked_until(mut self, value: impl Into<String>) -> Self {
-        self.new_ads_untracked_until = Some(value.into());
+    pub fn new_ads_untracked_until(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.new_ads_untracked_until = Some(value);
         self
     }
 
@@ -176,8 +196,8 @@ impl AdAccountBuilder {
         self
     }
 
-    pub fn synced_at(mut self, value: impl Into<String>) -> Self {
-        self.synced_at = Some(value.into());
+    pub fn synced_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.synced_at = Some(value);
         self
     }
 
@@ -186,8 +206,8 @@ impl AdAccountBuilder {
         self
     }
 
-    pub fn unreachable_since(mut self, value: impl Into<String>) -> Self {
-        self.unreachable_since = Some(value.into());
+    pub fn unreachable_since(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.unreachable_since = Some(value);
         self
     }
 

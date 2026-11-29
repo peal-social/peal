@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -29,7 +30,7 @@ public final class AssistantMonth {
 
     private final boolean priceConfirmed;
 
-    private final String resetsAt;
+    private final OffsetDateTime resetsAt;
 
     private final int used;
 
@@ -41,7 +42,7 @@ public final class AssistantMonth {
             int most,
             UnitPrice price,
             boolean priceConfirmed,
-            String resetsAt,
+            OffsetDateTime resetsAt,
             int used,
             Map<String, Object> additionalProperties) {
         this.allowance = allowance;
@@ -54,36 +55,57 @@ public final class AssistantMonth {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many units the billing account's month includes.
+     */
     @JsonProperty("allowance")
     public int getAllowance() {
         return allowance;
     }
 
+    /**
+     * @return The most the account may spend past the allowance a month.
+     */
     @JsonProperty("ceiling")
     public Money getCeiling() {
         return ceiling;
     }
 
+    /**
+     * @return The most units it may use this month: the allowance, and what the ceiling pays for past it.
+     */
     @JsonProperty("most")
     public int getMost() {
         return most;
     }
 
+    /**
+     * @return What units past the allowance cost: <code>cents</code> for every <code>per</code>, in US dollar cents excluding tax.
+     */
     @JsonProperty("price")
     public UnitPrice getPrice() {
         return price;
     }
 
+    /**
+     * @return Whether the allowance and the price are decided. While false, clients show them as coming.
+     */
     @JsonProperty("priceConfirmed")
     public boolean getPriceConfirmed() {
         return priceConfirmed;
     }
 
+    /**
+     * @return The first of next month, when the month's count starts again, in UTC (ISO 8601).
+     */
     @JsonProperty("resetsAt")
-    public String getResetsAt() {
+    public OffsetDateTime getResetsAt() {
         return resetsAt;
     }
 
+    /**
+     * @return How many units the account's workspaces used this month.
+     */
     @JsonProperty("used")
     public int getUsed() {
         return used;
@@ -126,32 +148,53 @@ public final class AssistantMonth {
     }
 
     public interface AllowanceStage {
+        /**
+         * <p>How many units the billing account's month includes.</p>
+         */
         CeilingStage allowance(int allowance);
 
         Builder from(AssistantMonth other);
     }
 
     public interface CeilingStage {
+        /**
+         * <p>The most the account may spend past the allowance a month.</p>
+         */
         MostStage ceiling(@NotNull Money ceiling);
     }
 
     public interface MostStage {
+        /**
+         * <p>The most units it may use this month: the allowance, and what the ceiling pays for past it.</p>
+         */
         PriceStage most(int most);
     }
 
     public interface PriceStage {
+        /**
+         * <p>What units past the allowance cost: <code>cents</code> for every <code>per</code>, in US dollar cents excluding tax.</p>
+         */
         PriceConfirmedStage price(@NotNull UnitPrice price);
     }
 
     public interface PriceConfirmedStage {
+        /**
+         * <p>Whether the allowance and the price are decided. While false, clients show them as coming.</p>
+         */
         ResetsAtStage priceConfirmed(boolean priceConfirmed);
     }
 
     public interface ResetsAtStage {
-        UsedStage resetsAt(@NotNull String resetsAt);
+        /**
+         * <p>The first of next month, when the month's count starts again, in UTC (ISO 8601).</p>
+         */
+        UsedStage resetsAt(@NotNull OffsetDateTime resetsAt);
     }
 
     public interface UsedStage {
+        /**
+         * <p>How many units the account's workspaces used this month.</p>
+         */
         _FinalStage used(int used);
     }
 
@@ -183,7 +226,7 @@ public final class AssistantMonth {
 
         private boolean priceConfirmed;
 
-        private String resetsAt;
+        private OffsetDateTime resetsAt;
 
         private int used;
 
@@ -203,6 +246,10 @@ public final class AssistantMonth {
             return this;
         }
 
+        /**
+         * <p>How many units the billing account's month includes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("allowance")
         public CeilingStage allowance(int allowance) {
@@ -210,6 +257,10 @@ public final class AssistantMonth {
             return this;
         }
 
+        /**
+         * <p>The most the account may spend past the allowance a month.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("ceiling")
         public MostStage ceiling(@NotNull Money ceiling) {
@@ -217,6 +268,10 @@ public final class AssistantMonth {
             return this;
         }
 
+        /**
+         * <p>The most units it may use this month: the allowance, and what the ceiling pays for past it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("most")
         public PriceStage most(int most) {
@@ -224,6 +279,10 @@ public final class AssistantMonth {
             return this;
         }
 
+        /**
+         * <p>What units past the allowance cost: <code>cents</code> for every <code>per</code>, in US dollar cents excluding tax.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("price")
         public PriceConfirmedStage price(@NotNull UnitPrice price) {
@@ -231,6 +290,10 @@ public final class AssistantMonth {
             return this;
         }
 
+        /**
+         * <p>Whether the allowance and the price are decided. While false, clients show them as coming.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("priceConfirmed")
         public ResetsAtStage priceConfirmed(boolean priceConfirmed) {
@@ -238,13 +301,21 @@ public final class AssistantMonth {
             return this;
         }
 
+        /**
+         * <p>The first of next month, when the month's count starts again, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("resetsAt")
-        public UsedStage resetsAt(@NotNull String resetsAt) {
+        public UsedStage resetsAt(@NotNull OffsetDateTime resetsAt) {
             this.resetsAt = Objects.requireNonNull(resetsAt, "resetsAt must not be null");
             return this;
         }
 
+        /**
+         * <p>How many units the account's workspaces used this month.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("used")
         public _FinalStage used(int used) {

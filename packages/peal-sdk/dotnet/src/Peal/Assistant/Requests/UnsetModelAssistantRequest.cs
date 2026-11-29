@@ -6,6 +6,9 @@ namespace Peal;
 [Serializable]
 public record UnsetModelAssistantRequest
 {
+    /// <summary>
+    /// The use to choose a provider and a model for.
+    /// </summary>
     [JsonIgnore]
     public required AiCapability Capability { get; set; }
 

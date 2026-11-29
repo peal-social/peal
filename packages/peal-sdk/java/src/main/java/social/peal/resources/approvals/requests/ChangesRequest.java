@@ -35,16 +35,25 @@ public final class ChangesRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The <code>id</code> of the pending approval, as the review you read gave it.
+     */
     @JsonProperty("approvalId")
     public String getApprovalId() {
         return approvalId;
     }
 
+    /**
+     * @return The <code>subjectHash</code> of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.
+     */
     @JsonProperty("subjectHash")
     public String getSubjectHash() {
         return subjectHash;
     }
 
+    /**
+     * @return What to change, kept as a comment on the post: plain text, 1 to 2000 characters, without NUL characters.
+     */
     @JsonProperty("comment")
     public String getComment() {
         return comment;
@@ -82,16 +91,25 @@ public final class ChangesRequest {
     }
 
     public interface ApprovalIdStage {
+        /**
+         * <p>The <code>id</code> of the pending approval, as the review you read gave it.</p>
+         */
         SubjectHashStage approvalId(@NotNull String approvalId);
 
         Builder from(ChangesRequest other);
     }
 
     public interface SubjectHashStage {
+        /**
+         * <p>The <code>subjectHash</code> of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.</p>
+         */
         CommentStage subjectHash(@NotNull String subjectHash);
     }
 
     public interface CommentStage {
+        /**
+         * <p>What to change, kept as a comment on the post: plain text, 1 to 2000 characters, without NUL characters.</p>
+         */
         _FinalStage comment(@NotNull String comment);
     }
 
@@ -123,6 +141,10 @@ public final class ChangesRequest {
             return this;
         }
 
+        /**
+         * <p>The <code>id</code> of the pending approval, as the review you read gave it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("approvalId")
         public SubjectHashStage approvalId(@NotNull String approvalId) {
@@ -130,6 +152,10 @@ public final class ChangesRequest {
             return this;
         }
 
+        /**
+         * <p>The <code>subjectHash</code> of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("subjectHash")
         public CommentStage subjectHash(@NotNull String subjectHash) {
@@ -137,6 +163,10 @@ public final class ChangesRequest {
             return this;
         }
 
+        /**
+         * <p>What to change, kept as a comment on the post: plain text, 1 to 2000 characters, without NUL characters.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("comment")
         public _FinalStage comment(@NotNull String comment) {

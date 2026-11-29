@@ -2,12 +2,16 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct ConnectSite {
+    /// The site's address as a visitor types it: its home page, on HTTPS. 2048 characters at most.
     #[serde(default)]
     pub address: String,
+    /// An application password made for Peal on the user's profile page, 200 characters at most. Peal keeps it encrypted and never shows it again.
     #[serde(rename = "applicationPassword")]
     #[serde(default)]
     pub application_password: String,
+    /// The kind of website: `wordpress`.
     pub platform: SitePlatform,
+    /// The login name of the user Peal publishes as, 200 characters at most.
     #[serde(rename = "userName")]
     #[serde(default)]
     pub user_name: String,

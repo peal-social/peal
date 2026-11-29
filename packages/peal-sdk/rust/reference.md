@@ -40,8 +40,8 @@ async fn main() {
         .posts
         .calendar(
             &CalendarQueryRequest {
-                from: "from".to_string(),
-                to: "to".to_string(),
+                from: DateTime::parse_from_rfc3339("2024-01-15T09:30:00Z").unwrap(),
+                to: DateTime::parse_from_rfc3339("2024-01-15T09:30:00Z").unwrap(),
             },
             None,
         )
@@ -61,7 +61,7 @@ async fn main() {
 <dl>
 <dd>
 
-**from:** `String` 
+**from:** `String` — The start of the range, included, in UTC (ISO 8601). At most 62 days before `to`.
     
 </dd>
 </dl>
@@ -69,7 +69,7 @@ async fn main() {
 <dl>
 <dd>
 
-**to:** `String` 
+**to:** `String` — The end of the range, excluded, in UTC (ISO 8601). After `from`, 62 days at most.
     
 </dd>
 </dl>
@@ -141,7 +141,7 @@ async fn main() {
 <dl>
 <dd>
 
-**author_id:** `Option<String>` 
+**author_id:** `Option<String>` — Only the posts this user created, by the user's id.
     
 </dd>
 </dl>
@@ -149,7 +149,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `Option<String>` 
+**channel_id:** `Option<String>` — Only the posts with a target on this channel. The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -157,7 +157,7 @@ async fn main() {
 <dl>
 <dd>
 
-**created_via:** `Option<PostOriginVia>` 
+**created_via:** `Option<PostOriginVia>` — Only the posts created this way: `web`, `apiKey` or `application`.
     
 </dd>
 </dl>
@@ -165,7 +165,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — Where the page starts: the `nextCursor` of the page before, sent with the same filters and sort. Left out, the first page.
     
 </dd>
 </dl>
@@ -173,7 +173,7 @@ async fn main() {
 <dl>
 <dd>
 
-**from:** `Option<String>` 
+**from:** `Option<String>` — Only the posts scheduled at or after this instant, in UTC (ISO 8601). Leaves out posts without a time.
     
 </dd>
 </dl>
@@ -181,7 +181,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many posts to answer, from 1 to 100. 20 when left out.
     
 </dd>
 </dl>
@@ -189,7 +189,7 @@ async fn main() {
 <dl>
 <dd>
 
-**outcome:** `Option<PostOutcome>` 
+**outcome:** `Option<PostOutcome>` — Only the finished posts that ended this way.
     
 </dd>
 </dl>
@@ -197,7 +197,7 @@ async fn main() {
 <dl>
 <dd>
 
-**platform:** `Option<Platform>` 
+**platform:** `Option<Platform>` — Only the posts with a target on a connected channel of this platform.
     
 </dd>
 </dl>
@@ -205,7 +205,7 @@ async fn main() {
 <dl>
 <dd>
 
-**queue_id:** `Option<String>` 
+**queue_id:** `Option<String>` — Only the posts this queue placed, by the queue's id.
     
 </dd>
 </dl>
@@ -213,7 +213,7 @@ async fn main() {
 <dl>
 <dd>
 
-**recycling_id:** `Option<String>` 
+**recycling_id:** `Option<String>` — Only the posts this recycling rule made, by the rule's id.
     
 </dd>
 </dl>
@@ -221,7 +221,7 @@ async fn main() {
 <dl>
 <dd>
 
-**removed:** `Option<ListPostsRequestRemoved>` 
+**removed:** `Option<ListPostsRequestRemoved>` — `true`: only the posts Peal deleted from at least one channel's platform. `false`: only the posts deleted from none.
     
 </dd>
 </dl>
@@ -229,7 +229,7 @@ async fn main() {
 <dl>
 <dd>
 
-**sort:** `Option<PostSort>` 
+**sort:** `Option<PostSort>` — How the posts are ordered. `createdDesc` when left out.
     
 </dd>
 </dl>
@@ -237,7 +237,7 @@ async fn main() {
 <dl>
 <dd>
 
-**status:** `Option<PostStatus>` 
+**status:** `Option<PostStatus>` — Only the posts in this status.
     
 </dd>
 </dl>
@@ -245,7 +245,7 @@ async fn main() {
 <dl>
 <dd>
 
-**tag_id:** `Option<String>` 
+**tag_id:** `Option<String>` — Only the posts filed under this tag, by the tag's id, as `posts.tags.list` answers it.
     
 </dd>
 </dl>
@@ -253,7 +253,7 @@ async fn main() {
 <dl>
 <dd>
 
-**to:** `Option<String>` 
+**to:** `Option<String>` — Only the posts scheduled before this instant, excluded, in UTC (ISO 8601). Leaves out posts without a time.
     
 </dd>
 </dl>
@@ -305,11 +305,29 @@ async fn main() {
         .posts
         .create(
             &NewPost {
-                channel_ids: vec!["channelIds".to_string()],
+                channel_ids: vec![
+                    "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(),
+                    "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45".to_string(),
+                ],
                 content: PostContent {
+                    follow_ups: Some(vec![PostPart {
+                        delay_seconds: 1,
+                        media: vec![MediaAttachment {
+                            alt_text: "altText".to_string(),
+                            media_id: "mediaId".to_string(),
+                            ..Default::default()
+                        }],
+                        overrides: vec![TextOverride {
+                            channel_id: "channelId".to_string(),
+                            text: "text".to_string(),
+                            ..Default::default()
+                        }],
+                        text: "text".to_string(),
+                        ..Default::default()
+                    }]),
                     media: vec![MediaAttachment {
-                        alt_text: "altText".to_string(),
-                        media_id: "mediaId".to_string(),
+                        alt_text: "A cup of coffee on a wooden counter".to_string(),
+                        media_id: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01".to_string(),
                         ..Default::default()
                     }],
                     overrides: vec![TextOverride {
@@ -317,11 +335,16 @@ async fn main() {
                         text: "text".to_string(),
                         ..Default::default()
                     }],
-                    text: "text".to_string(),
+                    text:
+                        "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
+                            .to_string(),
                     ..Default::default()
                 },
-                when: PostTiming::Now {
-                    data: PostTimingNow {
+                tag_ids: Some(vec!["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03".to_string()]),
+                when: PostTiming::At {
+                    data: PostTimingAt {
+                        at: DateTime::parse_from_rfc3339("2024-01-15T09:30:00Z").unwrap(),
+                        time_zone: "timeZone".to_string(),
                         ..Default::default()
                     },
                 },
@@ -332,7 +355,6 @@ async fn main() {
                 options: None,
                 shorten_links: None,
                 signature_id: None,
-                tag_ids: None,
             },
             None,
         )
@@ -352,7 +374,7 @@ async fn main() {
 <dl>
 <dd>
 
-**allow_duplicate:** `Option<bool>` 
+**allow_duplicate:** `Option<bool>` — True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).
     
 </dd>
 </dl>
@@ -360,7 +382,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_ids:** `Vec<String>` 
+**channel_ids:** `Vec<String>` — The ids of the channels it goes to, as `channels.list` answers them. One at least, unless `channelSets` names some, or `when` adds it to a queue, whose channels it then goes to.
     
 </dd>
 </dl>
@@ -368,7 +390,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_sets:** `Option<Vec<String>>` 
+**channel_sets:** `Option<Vec<String>>` — The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
     
 </dd>
 </dl>
@@ -376,7 +398,7 @@ async fn main() {
 <dl>
 <dd>
 
-**content:** `PostContent` 
+**content:** `PostContent` — What it says.
     
 </dd>
 </dl>
@@ -384,7 +406,7 @@ async fn main() {
 <dl>
 <dd>
 
-**default_signatures:** `Option<bool>` 
+**default_signatures:** `Option<bool>` — True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
     
 </dd>
 </dl>
@@ -392,7 +414,7 @@ async fn main() {
 <dl>
 <dd>
 
-**options:** `Option<Vec<ChannelOptions>>` 
+**options:** `Option<Vec<ChannelOptions>>` — The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.
     
 </dd>
 </dl>
@@ -400,7 +422,7 @@ async fn main() {
 <dl>
 <dd>
 
-**shorten_links:** `Option<bool>` 
+**shorten_links:** `Option<bool>` — True to send its links shortened, where the server has short links (`links.status`): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, the post takes the workspace's default (`byDefault`) when it is made, and keeps it.
     
 </dd>
 </dl>
@@ -408,7 +430,7 @@ async fn main() {
 <dl>
 <dd>
 
-**signature_id:** `Option<String>` 
+**signature_id:** `Option<String>` — The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
     
 </dd>
 </dl>
@@ -416,7 +438,7 @@ async fn main() {
 <dl>
 <dd>
 
-**tag_ids:** `Option<Vec<String>>` 
+**tag_ids:** `Option<Vec<String>>` — The ids of the workspace's tags to file it under, 10 at most, each once. Left out, none.
     
 </dd>
 </dl>
@@ -424,7 +446,7 @@ async fn main() {
 <dl>
 <dd>
 
-**when:** `PostTiming` 
+**when:** `PostTiming` — When it goes out.
     
 </dd>
 </dl>
@@ -432,7 +454,7 @@ async fn main() {
 <dl>
 <dd>
 
-**wait:** `Option<String>` 
+**wait:** `Option<String>` — How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
     
 </dd>
 </dl>
@@ -480,44 +502,101 @@ async fn main() {
         ..Default::default()
     };
     let client = PealClient::new(config).expect("Failed to build client");
-    client
-        .posts
-        .bulk(
-            &BulkPosts {
-                posts: vec![BulkPost {
-                    allow_duplicate: None,
-                    channel_ids: vec!["channelIds".to_string()],
-                    channel_sets: None,
-                    content: PostContent {
-                        media: vec![MediaAttachment {
-                            alt_text: "altText".to_string(),
-                            media_id: "mediaId".to_string(),
-                            ..Default::default()
-                        }],
-                        overrides: vec![TextOverride {
-                            channel_id: "channelId".to_string(),
-                            text: "text".to_string(),
-                            ..Default::default()
-                        }],
+    client.posts.bulk(&BulkPosts {
+        posts: vec![BulkPost {
+            allow_duplicate: None,
+            channel_ids: vec!["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(), "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45".to_string()],
+            channel_sets: None,
+            content: PostContent {
+                follow_ups: Some(vec![PostPart {
+                    delay_seconds: 1,
+                    media: vec![MediaAttachment {
+                        alt_text: "altText".to_string(),
+                        media_id: "mediaId".to_string(),
+                        ..Default::default()
+                    }],
+                    overrides: vec![TextOverride {
+                        channel_id: "channelId".to_string(),
                         text: "text".to_string(),
                         ..Default::default()
-                    },
-                    default_signatures: None,
-                    options: None,
-                    shorten_links: None,
-                    signature_id: None,
-                    tag_ids: None,
-                    when: PostTiming::Now {
-                        data: PostTimingNow {
-                            ..Default::default()
-                        },
-                    },
-                    idempotency_key: None,
+                    }],
+                    text: "text".to_string(),
+                    ..Default::default()
+                }]),
+                media: vec![MediaAttachment {
+                    alt_text: "A cup of coffee on a wooden counter".to_string(),
+                    media_id: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01".to_string(),
+                    ..Default::default()
                 }],
+                overrides: vec![TextOverride {
+                    channel_id: "channelId".to_string(),
+                    text: "text".to_string(),
+                    ..Default::default()
+                }],
+                text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee".to_string(),
+                ..Default::default()
             },
-            None,
-        )
-        .await;
+            default_signatures: None,
+            options: None,
+            shorten_links: None,
+            signature_id: None,
+            tag_ids: Some(vec!["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03".to_string()]),
+            when: PostTiming::At {
+                data: PostTimingAt {
+                    at: DateTime::parse_from_rfc3339("2024-01-15T09:30:00Z").unwrap(),
+                    time_zone: "timeZone".to_string(),
+                    ..Default::default()
+                }
+            },
+            idempotency_key: Some("winter-blend-friday".to_string())
+        }, BulkPost {
+            allow_duplicate: None,
+            channel_ids: vec!["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(), "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45".to_string()],
+            channel_sets: None,
+            content: PostContent {
+                follow_ups: Some(vec![PostPart {
+                    delay_seconds: 1,
+                    media: vec![MediaAttachment {
+                        alt_text: "altText".to_string(),
+                        media_id: "mediaId".to_string(),
+                        ..Default::default()
+                    }],
+                    overrides: vec![TextOverride {
+                        channel_id: "channelId".to_string(),
+                        text: "text".to_string(),
+                        ..Default::default()
+                    }],
+                    text: "text".to_string(),
+                    ..Default::default()
+                }]),
+                media: vec![MediaAttachment {
+                    alt_text: "A cup of coffee on a wooden counter".to_string(),
+                    media_id: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01".to_string(),
+                    ..Default::default()
+                }],
+                overrides: vec![TextOverride {
+                    channel_id: "channelId".to_string(),
+                    text: "text".to_string(),
+                    ..Default::default()
+                }],
+                text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee".to_string(),
+                ..Default::default()
+            },
+            default_signatures: None,
+            options: None,
+            shorten_links: None,
+            signature_id: None,
+            tag_ids: Some(vec!["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03".to_string()]),
+            when: PostTiming::At {
+                data: PostTimingAt {
+                    at: DateTime::parse_from_rfc3339("2024-01-15T09:30:00Z").unwrap(),
+                    time_zone: "timeZone".to_string(),
+                    ..Default::default()
+                }
+            },
+            idempotency_key: Some("winter-blend-saturday".to_string())
+        }]
+    }, None).await;
 }
 ```
 </dd>
@@ -533,7 +612,7 @@ async fn main() {
 <dl>
 <dd>
 
-**posts:** `Vec<BulkPost>` 
+**posts:** `Vec<BulkPost>` — The posts to create, 1 to 50, taken in order.
     
 </dd>
 </dl>
@@ -581,16 +660,10 @@ async fn main() {
         ..Default::default()
     };
     let client = PealClient::new(config).expect("Failed to build client");
-    client
-        .posts
-        .import(
-            &PostImport {
-                csv: "csv".to_string(),
-                dry_run: None,
-            },
-            None,
-        )
-        .await;
+    client.posts.import(&PostImport {
+        csv: "text,channels,at,time_zone\n\"Winter blend is back, come early!\",019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34,2026-11-20 09:00,Europe/London\n".to_string(),
+        dry_run: Some(true)
+    }, None).await;
 }
 ```
 </dd>
@@ -606,7 +679,7 @@ async fn main() {
 <dl>
 <dd>
 
-**csv:** `String` 
+**csv:** `String` — The CSV file, as text, 1000000 characters at most and 100 rows under its first line, which names the columns.
     
 </dd>
 </dl>
@@ -614,7 +687,7 @@ async fn main() {
 <dl>
 <dd>
 
-**dry_run:** `Option<bool>` 
+**dry_run:** `Option<bool>` — True to check the file and make nothing. Left out, false.
     
 </dd>
 </dl>
@@ -666,11 +739,29 @@ async fn main() {
         .posts
         .validate(
             &PostToValidate {
-                channel_ids: vec!["channelIds".to_string()],
+                channel_ids: vec![
+                    "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(),
+                    "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45".to_string(),
+                ],
                 content: PostContent {
+                    follow_ups: Some(vec![PostPart {
+                        delay_seconds: 1,
+                        media: vec![MediaAttachment {
+                            alt_text: "altText".to_string(),
+                            media_id: "mediaId".to_string(),
+                            ..Default::default()
+                        }],
+                        overrides: vec![TextOverride {
+                            channel_id: "channelId".to_string(),
+                            text: "text".to_string(),
+                            ..Default::default()
+                        }],
+                        text: "text".to_string(),
+                        ..Default::default()
+                    }]),
                     media: vec![MediaAttachment {
-                        alt_text: "altText".to_string(),
-                        media_id: "mediaId".to_string(),
+                        alt_text: "A cup of coffee on a wooden counter".to_string(),
+                        media_id: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01".to_string(),
                         ..Default::default()
                     }],
                     overrides: vec![TextOverride {
@@ -678,16 +769,24 @@ async fn main() {
                         text: "text".to_string(),
                         ..Default::default()
                     }],
-                    text: "text".to_string(),
+                    text:
+                        "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
+                            .to_string(),
                     ..Default::default()
                 },
+                when: Some(PostTiming::At {
+                    data: PostTimingAt {
+                        at: DateTime::parse_from_rfc3339("2024-01-15T09:30:00Z").unwrap(),
+                        time_zone: "timeZone".to_string(),
+                        ..Default::default()
+                    },
+                }),
                 allow_duplicate: None,
                 channel_sets: None,
                 default_signatures: None,
                 options: None,
                 shorten_links: None,
                 signature_id: None,
-                when: None,
             },
             None,
         )
@@ -707,7 +806,7 @@ async fn main() {
 <dl>
 <dd>
 
-**allow_duplicate:** `Option<bool>` 
+**allow_duplicate:** `Option<bool>` — True to let the same content go to a channel that already has it from another post less than 23 hours from its time. Left out or false, that is refused (DuplicatePost).
     
 </dd>
 </dl>
@@ -715,7 +814,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_ids:** `Vec<String>` 
+**channel_ids:** `Vec<String>` — The ids of the channels it goes to, as `channels.list` answers them.
     
 </dd>
 </dl>
@@ -723,7 +822,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_sets:** `Option<Vec<String>>` 
+**channel_sets:** `Option<Vec<String>>` — The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
     
 </dd>
 </dl>
@@ -731,7 +830,7 @@ async fn main() {
 <dl>
 <dd>
 
-**content:** `PostContent` 
+**content:** `PostContent` — What it says.
     
 </dd>
 </dl>
@@ -739,7 +838,7 @@ async fn main() {
 <dl>
 <dd>
 
-**default_signatures:** `Option<bool>` 
+**default_signatures:** `Option<bool>` — True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
     
 </dd>
 </dl>
@@ -747,7 +846,7 @@ async fn main() {
 <dl>
 <dd>
 
-**options:** `Option<Vec<ChannelOptions>>` 
+**options:** `Option<Vec<ChannelOptions>>` — The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options.
     
 </dd>
 </dl>
@@ -755,7 +854,7 @@ async fn main() {
 <dl>
 <dd>
 
-**shorten_links:** `Option<bool>` 
+**shorten_links:** `Option<bool>` — As `posts.create` takes it. The check counts the text as written, which a short address never makes longer.
     
 </dd>
 </dl>
@@ -763,7 +862,7 @@ async fn main() {
 <dl>
 <dd>
 
-**signature_id:** `Option<String>` 
+**signature_id:** `Option<String>` — The id of a signature of the workspace to put under its text on every channel, as `posts.signatures.list` answers it.
     
 </dd>
 </dl>
@@ -771,7 +870,7 @@ async fn main() {
 <dl>
 <dd>
 
-**when:** `Option<PostTiming>` 
+**when:** `Option<PostTiming>` — When it would go out. Left out, as for a draft, neither the time nor the plan's room is checked.
     
 </dd>
 </dl>
@@ -835,7 +934,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -888,8 +987,23 @@ async fn main() {
         .update(
             &"postId".to_string(),
             &PostDraft {
-                channel_ids: vec!["channelIds".to_string()],
+                channel_ids: vec!["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string()],
                 content: PostContent {
+                    follow_ups: Some(vec![PostPart {
+                        delay_seconds: 1,
+                        media: vec![MediaAttachment {
+                            alt_text: "altText".to_string(),
+                            media_id: "mediaId".to_string(),
+                            ..Default::default()
+                        }],
+                        overrides: vec![TextOverride {
+                            channel_id: "channelId".to_string(),
+                            text: "text".to_string(),
+                            ..Default::default()
+                        }],
+                        text: "text".to_string(),
+                        ..Default::default()
+                    }]),
                     media: vec![MediaAttachment {
                         alt_text: "altText".to_string(),
                         media_id: "mediaId".to_string(),
@@ -900,7 +1014,7 @@ async fn main() {
                         text: "text".to_string(),
                         ..Default::default()
                     }],
-                    text: "text".to_string(),
+                    text: "Draft: our opening hours over the holidays.".to_string(),
                     ..Default::default()
                 },
                 ..Default::default()
@@ -923,7 +1037,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -996,7 +1110,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1004,7 +1118,7 @@ async fn main() {
 <dl>
 <dd>
 
-**wait:** `Option<String>` 
+**wait:** `Option<String>` — How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
     
 </dd>
 </dl>
@@ -1068,7 +1182,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1121,7 +1235,7 @@ async fn main() {
         .set_tags(
             &"postId".to_string(),
             &PostTags {
-                tag_ids: vec!["tagIds".to_string()],
+                tag_ids: vec!["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03".to_string()],
             },
             None,
         )
@@ -1141,7 +1255,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1149,7 +1263,7 @@ async fn main() {
 <dl>
 <dd>
 
-**tag_ids:** `Vec<String>` 
+**tag_ids:** `Vec<String>` — The ids of the workspace's tags to file it under, 10 at most, each once. An empty list takes them all off.
     
 </dd>
 </dl>
@@ -1213,7 +1327,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1266,9 +1380,12 @@ async fn main() {
         .schedule(
             &"postId".to_string(),
             &SchedulePost {
-                at: "at".to_string(),
-                channel_ids: vec!["channelIds".to_string()],
-                time_zone: "timeZone".to_string(),
+                at: DateTime::parse_from_rfc3339("2026-11-20T09:00:00Z").unwrap(),
+                channel_ids: vec![
+                    "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(),
+                    "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45".to_string(),
+                ],
+                time_zone: "Europe/London".to_string(),
             },
             None,
         )
@@ -1288,7 +1405,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1296,7 +1413,7 @@ async fn main() {
 <dl>
 <dd>
 
-**at:** `String` 
+**at:** `String` — When the post goes out, in UTC (ISO 8601). A time less than a minute ago publishes now.
     
 </dd>
 </dl>
@@ -1304,7 +1421,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_ids:** `Vec<String>` 
+**channel_ids:** `Vec<String>` — The ids of the channels it goes to, one at least, as `channels.list` answers them.
     
 </dd>
 </dl>
@@ -1312,7 +1429,7 @@ async fn main() {
 <dl>
 <dd>
 
-**time_zone:** `String` 
+**time_zone:** `String` — The IANA time zone the time was chosen in, such as `Europe/Paris`, which calendars show the post in. An offset such as `+01:00` is refused.
     
 </dd>
 </dl>
@@ -1365,8 +1482,8 @@ async fn main() {
         .reschedule(
             &"postId".to_string(),
             &PostSchedule {
-                at: "at".to_string(),
-                time_zone: "timeZone".to_string(),
+                at: DateTime::parse_from_rfc3339("2026-11-20T09:00:00Z").unwrap(),
+                time_zone: "Europe/London".to_string(),
                 ..Default::default()
             },
             None,
@@ -1387,7 +1504,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1440,6 +1557,7 @@ async fn main() {
         .enqueue(
             &"postId".to_string(),
             &QueuePost {
+                queue_id: Some("019a5a12-3b4c-7d5e-8f60-7a8b9c0d1e2f".to_string()),
                 ..Default::default()
             },
             None,
@@ -1460,7 +1578,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1468,7 +1586,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_ids:** `Option<Vec<String>>` 
+**channel_ids:** `Option<Vec<String>>` — The ids of the channels a draft goes to, one at least. Left out, the draft's own channels or, when it has none, the queue's and its channel set's. A scheduled post keeps its channels.
     
 </dd>
 </dl>
@@ -1476,7 +1594,7 @@ async fn main() {
 <dl>
 <dd>
 
-**queue_id:** `Option<String>` 
+**queue_id:** `Option<String>` — The id of the queue, as `automations.queues.list` answers it. Left out, the workspace's default queue.
     
 </dd>
 </dl>
@@ -1540,7 +1658,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1607,7 +1725,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1615,7 +1733,7 @@ async fn main() {
 <dl>
 <dd>
 
-**target_id:** `String` 
+**target_id:** `String` — The id of the post's target on one channel, from the post's `targets`.
     
 </dd>
 </dl>
@@ -1682,7 +1800,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1690,7 +1808,7 @@ async fn main() {
 <dl>
 <dd>
 
-**target_id:** `String` 
+**target_id:** `String` — The id of the post's target on one channel, from the post's `targets`.
     
 </dd>
 </dl>
@@ -1767,7 +1885,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1775,7 +1893,7 @@ async fn main() {
 <dl>
 <dd>
 
-**target_id:** `String` 
+**target_id:** `String` — The id of the post's target on one channel, from the post's `targets`.
     
 </dd>
 </dl>
@@ -1842,7 +1960,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1850,7 +1968,7 @@ async fn main() {
 <dl>
 <dd>
 
-**target_id:** `String` 
+**target_id:** `String` — The id of the post's target on one channel, from the post's `targets`.
     
 </dd>
 </dl>
@@ -1924,7 +2042,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -1932,7 +2050,7 @@ async fn main() {
 <dl>
 <dd>
 
-**target_id:** `String` 
+**target_id:** `String` — The id of the post's target on one channel, from the post's `targets`.
     
 </dd>
 </dl>
@@ -1940,7 +2058,7 @@ async fn main() {
 <dl>
 <dd>
 
-**wait:** `Option<String>` 
+**wait:** `Option<String>` — How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
     
 </dd>
 </dl>
@@ -1994,9 +2112,10 @@ async fn main() {
             &"postId".to_string(),
             &"targetId".to_string(),
             &LivePostEdit {
-                text: "text".to_string(),
+                part: Some(0),
+                text: "Our winter blend is back on Friday. Free tasting from 8am! #coffee"
+                    .to_string(),
                 wait: None,
-                part: None,
             },
             None,
         )
@@ -2016,7 +2135,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -2024,7 +2143,7 @@ async fn main() {
 <dl>
 <dd>
 
-**target_id:** `String` 
+**target_id:** `String` — The id of the post's target on one channel, from the post's `targets`.
     
 </dd>
 </dl>
@@ -2032,7 +2151,7 @@ async fn main() {
 <dl>
 <dd>
 
-**part:** `Option<i64>` 
+**part:** `Option<i64>` — The place of the part to edit, from 0 (the post itself). Left out, 0.
     
 </dd>
 </dl>
@@ -2040,7 +2159,7 @@ async fn main() {
 <dl>
 <dd>
 
-**text:** `String` 
+**text:** `String` — The part's new text on that channel, never empty, 65536 characters at most. It is checked as the channel's text is when a post is scheduled.
     
 </dd>
 </dl>
@@ -2048,7 +2167,7 @@ async fn main() {
 <dl>
 <dd>
 
-**wait:** `Option<String>` 
+**wait:** `Option<String>` — How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
     
 </dd>
 </dl>
@@ -2112,7 +2231,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -2176,7 +2295,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -2240,7 +2359,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id, as `posts.list` answers it.
     
 </dd>
 </dl>
@@ -2342,7 +2461,7 @@ async fn main() {
         .approvals
         .update_settings(
             &ReviewSettings {
-                approval_policy: ApprovalPolicy::Never,
+                approval_policy: ApprovalPolicy::ContributorsAndApplications,
             },
             None,
         )
@@ -2460,7 +2579,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The id of the post.
     
 </dd>
 </dl>
@@ -2513,8 +2632,16 @@ async fn main() {
         .comment(
             &"postId".to_string(),
             &NewComment {
-                text: "text".to_string(),
-                anchor: None,
+                anchor: Some(NewCommentAnchor {
+                    channel_id: "019a4c20-3d1e-7a42-8b6f-2c9d4e7a1b05".to_string(),
+                    selection: Some(NewCommentAnchorSelection {
+                        quote: "winter blend".to_string(),
+                        start: 8,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+                text: "Can we say which days it is on sale?".to_string(),
                 parent_id: None,
             },
             None,
@@ -2535,7 +2662,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The id of the post.
     
 </dd>
 </dl>
@@ -2543,7 +2670,7 @@ async fn main() {
 <dl>
 <dd>
 
-**anchor:** `Option<NewCommentAnchor>` 
+**anchor:** `Option<NewCommentAnchor>` — What the new thread is about: the post on one channel, or some words of its text there. Leave it out for a comment on the whole post, and for an answer.
     
 </dd>
 </dl>
@@ -2551,7 +2678,7 @@ async fn main() {
 <dl>
 <dd>
 
-**parent_id:** `Option<String>` 
+**parent_id:** `Option<String>` — The id of the comment that started the thread this one answers. Leave it out to start a thread.
     
 </dd>
 </dl>
@@ -2559,7 +2686,7 @@ async fn main() {
 <dl>
 <dd>
 
-**text:** `String` 
+**text:** `String` — The comment, in plain text: 1 to 2000 characters, without NUL characters.
     
 </dd>
 </dl>
@@ -2631,7 +2758,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The id of the post.
     
 </dd>
 </dl>
@@ -2639,7 +2766,7 @@ async fn main() {
 <dl>
 <dd>
 
-**comment_id:** `String` 
+**comment_id:** `String` — The id of the comment that started the thread.
     
 </dd>
 </dl>
@@ -2647,7 +2774,7 @@ async fn main() {
 <dl>
 <dd>
 
-**resolved:** `bool` 
+**resolved:** `bool` — `true` resolves the thread, `false` reopens it.
     
 </dd>
 </dl>
@@ -2700,8 +2827,9 @@ async fn main() {
         .approve(
             &"postId".to_string(),
             &ApprovalDecision {
-                approval_id: "approvalId".to_string(),
-                subject_hash: "subjectHash".to_string(),
+                approval_id: "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a".to_string(),
+                subject_hash: "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e"
+                    .to_string(),
             },
             None,
         )
@@ -2721,7 +2849,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The id of the post.
     
 </dd>
 </dl>
@@ -2729,7 +2857,7 @@ async fn main() {
 <dl>
 <dd>
 
-**approval_id:** `String` 
+**approval_id:** `String` — The `id` of the pending approval, as the review you read gave it.
     
 </dd>
 </dl>
@@ -2737,7 +2865,7 @@ async fn main() {
 <dl>
 <dd>
 
-**subject_hash:** `String` 
+**subject_hash:** `String` — The `subjectHash` of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.
     
 </dd>
 </dl>
@@ -2790,9 +2918,10 @@ async fn main() {
         .request_changes(
             &"postId".to_string(),
             &ChangesRequest {
-                approval_id: "approvalId".to_string(),
-                subject_hash: "subjectHash".to_string(),
-                comment: "comment".to_string(),
+                approval_id: "019a4c60-6b7c-7e9b-9f0a-4b9c1d6e2f8a".to_string(),
+                subject_hash: "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3b5d7f9e0a2c4b6d8f1e"
+                    .to_string(),
+                comment: "Please add the opening hours to the last line.".to_string(),
             },
             None,
         )
@@ -2812,7 +2941,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The id of the post.
     
 </dd>
 </dl>
@@ -2820,7 +2949,7 @@ async fn main() {
 <dl>
 <dd>
 
-**approval_id:** `String` 
+**approval_id:** `String` — The `id` of the pending approval, as the review you read gave it.
     
 </dd>
 </dl>
@@ -2828,7 +2957,7 @@ async fn main() {
 <dl>
 <dd>
 
-**subject_hash:** `String` 
+**subject_hash:** `String` — The `subjectHash` of the pending approval, as the review you read gave it, 128 characters at most. When the post was asked for again or changed since, nothing is decided (ApprovalChanged): read it again.
     
 </dd>
 </dl>
@@ -2836,7 +2965,7 @@ async fn main() {
 <dl>
 <dd>
 
-**comment:** `String` 
+**comment:** `String` — What to change, kept as a comment on the post: plain text, 1 to 2000 characters, without NUL characters.
     
 </dd>
 </dl>
@@ -2903,7 +3032,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The id of the post.
     
 </dd>
 </dl>
@@ -2956,8 +3085,8 @@ async fn main() {
         .create_link(
             &"postId".to_string(),
             &NewReviewLink {
-                access: ReviewLinkAccess::View,
-                expires_in_hours: None,
+                access: ReviewLinkAccess::Comment,
+                expires_in_hours: Some(336),
             },
             None,
         )
@@ -2977,7 +3106,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The id of the post.
     
 </dd>
 </dl>
@@ -2985,7 +3114,7 @@ async fn main() {
 <dl>
 <dd>
 
-**access:** `ReviewLinkAccess` 
+**access:** `ReviewLinkAccess` — What whoever opens the link may do. An API key or an OAuth client may not make a link that approves.
     
 </dd>
 </dl>
@@ -2993,7 +3122,7 @@ async fn main() {
 <dl>
 <dd>
 
-**expires_in_hours:** `Option<i64>` 
+**expires_in_hours:** `Option<i64>` — How many hours the link works, from 1 to 2160 (90 days). 336 (14 days) when left out.
     
 </dd>
 </dl>
@@ -3060,7 +3189,7 @@ async fn main() {
 <dl>
 <dd>
 
-**link_id:** `String` 
+**link_id:** `String` — The id of the review link.
     
 </dd>
 </dl>
@@ -3182,7 +3311,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — The page to read, as the page before named it in `nextCursor`, with the same filters. Left out, the first page.
     
 </dd>
 </dl>
@@ -3190,7 +3319,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many channels to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -3198,7 +3327,7 @@ async fn main() {
 <dl>
 <dd>
 
-**platform:** `Option<Platform>` 
+**platform:** `Option<Platform>` — Only the channels of this platform.
     
 </dd>
 </dl>
@@ -3206,7 +3335,7 @@ async fn main() {
 <dl>
 <dd>
 
-**q:** `Option<String>` 
+**q:** `Option<String>` — Only the channels whose handle, name on the platform or name in the workspace holds this text, whatever its case. 1 to 100 characters.
     
 </dd>
 </dl>
@@ -3214,7 +3343,7 @@ async fn main() {
 <dl>
 <dd>
 
-**status:** `Option<ChannelStatusName>` 
+**status:** `Option<ChannelStatusName>` — Only the channels in this status.
     
 </dd>
 </dl>
@@ -3315,10 +3444,10 @@ async fn main() {
         .channels
         .connect_site(
             &ConnectSite {
-                address: "address".to_string(),
-                application_password: "applicationPassword".to_string(),
+                address: "https://blog.example.com".to_string(),
+                application_password: "synthetic-app-password".to_string(),
                 platform: SitePlatform::Wordpress,
-                user_name: "userName".to_string(),
+                user_name: "editor".to_string(),
             },
             None,
         )
@@ -3338,7 +3467,7 @@ async fn main() {
 <dl>
 <dd>
 
-**address:** `String` 
+**address:** `String` — The site's address as a visitor types it: its home page, on HTTPS. 2048 characters at most.
     
 </dd>
 </dl>
@@ -3346,7 +3475,7 @@ async fn main() {
 <dl>
 <dd>
 
-**application_password:** `String` 
+**application_password:** `String` — An application password made for Peal on the user's profile page, 200 characters at most. Peal keeps it encrypted and never shows it again.
     
 </dd>
 </dl>
@@ -3354,7 +3483,7 @@ async fn main() {
 <dl>
 <dd>
 
-**platform:** `SitePlatform` 
+**platform:** `SitePlatform` — The kind of website: `wordpress`.
     
 </dd>
 </dl>
@@ -3362,7 +3491,7 @@ async fn main() {
 <dl>
 <dd>
 
-**user_name:** `String` 
+**user_name:** `String` — The login name of the user Peal publishes as, 200 characters at most.
     
 </dd>
 </dl>
@@ -3414,9 +3543,9 @@ async fn main() {
         .channels
         .connect_site_with_key(
             &ConnectSiteWithKey {
-                api_key: "apiKey".to_string(),
-                platform: KeySitePlatform::Devto,
-                publication: None,
+                api_key: "synthetic-hashnode-token".to_string(),
+                platform: KeySitePlatform::Hashnode,
+                publication: Some("blog.example.com".to_string()),
             },
             None,
         )
@@ -3436,7 +3565,7 @@ async fn main() {
 <dl>
 <dd>
 
-**api_key:** `String` 
+**api_key:** `String` — The key the member made for Peal: a DEV API key, or a Hashnode personal access token. 200 characters at most. Peal keeps it encrypted and never shows it again.
     
 </dd>
 </dl>
@@ -3444,7 +3573,7 @@ async fn main() {
 <dl>
 <dd>
 
-**platform:** `KeySitePlatform` 
+**platform:** `KeySitePlatform` — The publishing platform: `devto` or `hashnode`.
     
 </dd>
 </dl>
@@ -3452,7 +3581,7 @@ async fn main() {
 <dl>
 <dd>
 
-**publication:** `Option<String>` 
+**publication:** `Option<String>` — Hashnode: the address of the publication to publish to, such as blog.example.com. Left out, the only publication the token's member has.
     
 </dd>
 </dl>
@@ -3585,7 +3714,7 @@ async fn main() {
 <dl>
 <dd>
 
-**platform:** `OAuthSitePlatform` 
+**platform:** `OAuthSitePlatform` — The website's platform: `wordpressCom`.
     
 </dd>
 </dl>
@@ -3593,7 +3722,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `Option<String>` 
+**channel_id:** `Option<String>` — The id of the channel to reconnect, as `channels.list` answers it. The sign-in must reach that channel's site again. Left out, the sign-in connects a new site.
     
 </dd>
 </dl>
@@ -3646,8 +3775,8 @@ async fn main() {
         .complete_site_sign_in(
             &OAuthSitePlatform::WordpressCom,
             &SiteSignInCallback {
-                state: "state".to_string(),
-                code: None,
+                code: Some("code_synthetic_2d8f".to_string()),
+                state: "st_synthetic_6a1c".to_string(),
                 error: None,
             },
             None,
@@ -3668,7 +3797,7 @@ async fn main() {
 <dl>
 <dd>
 
-**platform:** `OAuthSitePlatform` 
+**platform:** `OAuthSitePlatform` — The website's platform: `wordpressCom`.
     
 </dd>
 </dl>
@@ -3676,7 +3805,7 @@ async fn main() {
 <dl>
 <dd>
 
-**code:** `Option<String>` 
+**code:** `Option<String>` — The `code` query parameter the platform added, when the sign-in went through. 2048 characters at most.
     
 </dd>
 </dl>
@@ -3684,7 +3813,7 @@ async fn main() {
 <dl>
 <dd>
 
-**error:** `Option<String>` 
+**error:** `Option<String>` — The `error` query parameter the platform added, when the sign-in did not go through. 256 characters at most.
     
 </dd>
 </dl>
@@ -3692,7 +3821,7 @@ async fn main() {
 <dl>
 <dd>
 
-**state:** `String` 
+**state:** `String` — The `state` query parameter, which names the sign-in. 1 to 256 characters.
     
 </dd>
 </dl>
@@ -3745,6 +3874,7 @@ async fn main() {
         .connect(
             &Platform::X,
             &ConnectChannel {
+                instance: Some("mastodon.example".to_string()),
                 ..Default::default()
             },
             None,
@@ -3765,7 +3895,7 @@ async fn main() {
 <dl>
 <dd>
 
-**platform:** `Platform` 
+**platform:** `Platform` — The platform of the account, one of `platforms` in `channels.platforms`.
     
 </dd>
 </dl>
@@ -3773,7 +3903,7 @@ async fn main() {
 <dl>
 <dd>
 
-**connection:** `Option<ChannelConnection>` 
+**connection:** `Option<ChannelConnection>` — The way in, on the platforms that have several. On Instagram: Instagram Login, Facebook Login or Meta's Unified login. On LinkedIn: the member's profile or the pages they administer. Left out, the server's first way for the platform (`instagramConnections`, `linkedinConnections` in `channels.platforms`). Ignored on other platforms.
     
 </dd>
 </dl>
@@ -3781,7 +3911,7 @@ async fn main() {
 <dl>
 <dd>
 
-**handle:** `Option<String>` 
+**handle:** `Option<String>` — Bluesky: the account's handle, such as "harbour.bsky.social", its DID, or its server's address, so the sign-in page knows it. 256 characters at most.
     
 </dd>
 </dl>
@@ -3789,7 +3919,7 @@ async fn main() {
 <dl>
 <dd>
 
-**instance:** `Option<String>` 
+**instance:** `Option<String>` — Mastodon: the instance the account lives on, as "mastodon.example" or "https://mastodon.example". 256 characters at most.
     
 </dd>
 </dl>
@@ -3842,8 +3972,8 @@ async fn main() {
         .complete_connect(
             &Platform::X,
             &ConnectCallback {
-                state: "state".to_string(),
-                code: None,
+                code: Some("code_synthetic_7c1e".to_string()),
+                state: "st_synthetic_4f2a".to_string(),
                 error: None,
                 iss: None,
             },
@@ -3865,7 +3995,7 @@ async fn main() {
 <dl>
 <dd>
 
-**platform:** `Platform` 
+**platform:** `Platform` — The platform of the account, one of `platforms` in `channels.platforms`.
     
 </dd>
 </dl>
@@ -3873,7 +4003,7 @@ async fn main() {
 <dl>
 <dd>
 
-**code:** `Option<String>` 
+**code:** `Option<String>` — The `code` query parameter the platform added, when the sign-in went through. 2048 characters at most.
     
 </dd>
 </dl>
@@ -3881,7 +4011,7 @@ async fn main() {
 <dl>
 <dd>
 
-**error:** `Option<String>` 
+**error:** `Option<String>` — The `error` query parameter the platform added, when the sign-in did not go through. 256 characters at most.
     
 </dd>
 </dl>
@@ -3889,7 +4019,7 @@ async fn main() {
 <dl>
 <dd>
 
-**iss:** `Option<String>` 
+**iss:** `Option<String>` — The `iss` query parameter, the issuer Bluesky adds. 2048 characters at most.
     
 </dd>
 </dl>
@@ -3897,7 +4027,7 @@ async fn main() {
 <dl>
 <dd>
 
-**state:** `String` 
+**state:** `String` — The `state` query parameter, which names the connection. 1 to 256 characters.
     
 </dd>
 </dl>
@@ -3950,8 +4080,8 @@ async fn main() {
         .choose_accounts(
             &Platform::X,
             &ChooseAccounts {
-                account_ids: vec!["accountIds".to_string()],
-                selection: "selection".to_string(),
+                account_ids: vec!["100200300400500".to_string()],
+                selection: "sel_synthetic_9b3d".to_string(),
             },
             None,
         )
@@ -3971,7 +4101,7 @@ async fn main() {
 <dl>
 <dd>
 
-**platform:** `Platform` 
+**platform:** `Platform` — The platform of the account, one of `platforms` in `channels.platforms`.
     
 </dd>
 </dl>
@@ -3979,7 +4109,7 @@ async fn main() {
 <dl>
 <dd>
 
-**account_ids:** `Vec<String>` 
+**account_ids:** `Vec<String>` — The `accountId` of each account to connect, from 1 to 100 of those the sign-in listed.
     
 </dd>
 </dl>
@@ -3987,7 +4117,7 @@ async fn main() {
 <dl>
 <dd>
 
-**selection:** `String` 
+**selection:** `String` — The `selection` the completed sign-in answered.
     
 </dd>
 </dl>
@@ -4060,7 +4190,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `String` 
+**channel_id:** `String` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -4068,7 +4198,7 @@ async fn main() {
 <dl>
 <dd>
 
-**messages:** `Option<ReconnectChannelsRequestMessages>` 
+**messages:** `Option<ReconnectChannelsRequestMessages>` — `true` also asks the account for its direct messages, where the platform asks for them apart. `false` when left out.
     
 </dd>
 </dl>
@@ -4076,7 +4206,7 @@ async fn main() {
 <dl>
 <dd>
 
-**reposts:** `Option<ReconnectChannelsRequestReposts>` 
+**reposts:** `Option<ReconnectChannelsRequestReposts>` — `true` also asks to repost the account's own posts, where the platform asks for that apart (Bluesky). `false` when left out.
     
 </dd>
 </dl>
@@ -4143,7 +4273,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `String` 
+**channel_id:** `String` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -4216,7 +4346,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `String` 
+**channel_id:** `String` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -4224,7 +4354,7 @@ async fn main() {
 <dl>
 <dd>
 
-**label:** `Option<String>` 
+**label:** `Option<String>` — The name the workspace calls the channel by: 60 characters at most, on one line, with no spaces at either end. Null takes the name away.
     
 </dd>
 </dl>
@@ -4291,7 +4421,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `String` 
+**channel_id:** `String` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -4355,7 +4485,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `String` 
+**channel_id:** `String` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -4428,7 +4558,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — The `nextCursor` of the previous page, for the next one. Left out, the first page.
     
 </dd>
 </dl>
@@ -4436,7 +4566,7 @@ async fn main() {
 <dl>
 <dd>
 
-**kind:** `Option<MediaKind>` 
+**kind:** `Option<MediaKind>` — Only media of this kind. Left out, every kind.
     
 </dd>
 </dl>
@@ -4444,7 +4574,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many media to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -4452,7 +4582,7 @@ async fn main() {
 <dl>
 <dd>
 
-**q:** `Option<MediaQuery>` 
+**q:** `Option<MediaQuery>` — Only media whose file name or description holds this text, whatever its case: 1 to 100 characters. A file added before Peal kept names is found by its description only.
     
 </dd>
 </dl>
@@ -4504,10 +4634,10 @@ async fn main() {
         .media
         .create(
             &NewUpload {
-                byte_size: 1000000,
-                content_type: "contentType".to_string(),
+                byte_size: 24117248,
+                content_type: "video/mp4".to_string(),
+                file_name: Some("opening-day.mp4".to_string()),
                 alt_text: None,
-                file_name: None,
             },
             None,
         )
@@ -4527,7 +4657,7 @@ async fn main() {
 <dl>
 <dd>
 
-**alt_text:** `Option<Option<String>>` 
+**alt_text:** `Option<Option<String>>` — What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.
     
 </dd>
 </dl>
@@ -4535,7 +4665,7 @@ async fn main() {
 <dl>
 <dd>
 
-**byte_size:** `String` 
+**byte_size:** `String` — The file's exact size, in bytes: the signed requests take this size only. Images up to 16 MiB, videos up to 1 GiB, documents and audio up to 100 MiB (MediaTooLarge).
     
 </dd>
 </dl>
@@ -4543,7 +4673,7 @@ async fn main() {
 <dl>
 <dd>
 
-**content_type:** `String` 
+**content_type:** `String` — The file's content type, one of `MediaContentType`'s (UnsupportedMediaType otherwise). The signed requests take this type only.
     
 </dd>
 </dl>
@@ -4551,7 +4681,7 @@ async fn main() {
 <dl>
 <dd>
 
-**file_name:** `Option<Option<String>>` 
+**file_name:** `Option<Option<String>>` — What the file is called on the device it comes from, so members find it in the library. Peal keeps its last segment, without any folder, on one line without control characters, and cuts it at 255 characters.
     
 </dd>
 </dl>
@@ -4603,8 +4733,8 @@ async fn main() {
         .media
         .import_from_url(
             &MediaImport {
-                url: "url".to_string(),
-                alt_text: None,
+                alt_text: Some("The shop front of Harbour Coffee at dawn.".to_string()),
+                url: "https://files.example.com/photos/shop-front.jpg".to_string(),
             },
             None,
         )
@@ -4624,7 +4754,7 @@ async fn main() {
 <dl>
 <dd>
 
-**alt_text:** `Option<Option<String>>` 
+**alt_text:** `Option<Option<String>>` — What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.
     
 </dd>
 </dl>
@@ -4632,7 +4762,7 @@ async fn main() {
 <dl>
 <dd>
 
-**url:** `String` 
+**url:** `String` — The file's address: an HTTPS URL anyone can fetch, without credentials, 2048 characters at most.
     
 </dd>
 </dl>
@@ -4696,7 +4826,7 @@ async fn main() {
 <dl>
 <dd>
 
-**media_id:** `String` 
+**media_id:** `String` — The media's id, as `media.list` answers it.
     
 </dd>
 </dl>
@@ -4760,7 +4890,7 @@ async fn main() {
 <dl>
 <dd>
 
-**media_id:** `String` 
+**media_id:** `String` — The media's id, as `media.list` answers it.
     
 </dd>
 </dl>
@@ -4813,6 +4943,9 @@ async fn main() {
         .describe(
             &"mediaId".to_string(),
             &MediaDescription {
+                alt_text: Some(
+                    "A barista pouring milk into a flat white on a wooden counter.".to_string(),
+                ),
                 ..Default::default()
             },
             None,
@@ -4833,7 +4966,7 @@ async fn main() {
 <dl>
 <dd>
 
-**media_id:** `String` 
+**media_id:** `String` — The media's id, as `media.list` answers it.
     
 </dd>
 </dl>
@@ -4841,7 +4974,7 @@ async fn main() {
 <dl>
 <dd>
 
-**alt_text:** `Option<String>` 
+**alt_text:** `Option<String>` — What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). Null, or only spaces, removes it.
     
 </dd>
 </dl>
@@ -4905,7 +5038,7 @@ async fn main() {
 <dl>
 <dd>
 
-**media_id:** `String` 
+**media_id:** `String` — The media's id, as `media.list` answers it.
     
 </dd>
 </dl>
@@ -4929,7 +5062,7 @@ async fn main() {
 <dl>
 <dd>
 
-Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
 </dd>
 </dl>
 </dd>
@@ -4969,7 +5102,7 @@ async fn main() {
 <dl>
 <dd>
 
-**media_id:** `String` 
+**media_id:** `String` — The media's id, as `media.list` answers it.
     
 </dd>
 </dl>
@@ -5022,9 +5155,9 @@ async fn main() {
         .analytics
         .summary(
             &SummaryQueryRequest {
-                from: CalendarDay("from".to_string()),
+                from: CalendarDay(NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap()),
                 time_zone: "timeZone".to_string(),
-                to: CalendarDay("to".to_string()),
+                to: CalendarDay(NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap()),
             },
             None,
         )
@@ -5044,7 +5177,7 @@ async fn main() {
 <dl>
 <dd>
 
-**from:** `CalendarDay` 
+**from:** `CalendarDay` — The range's first day, YYYY-MM-DD: at most 366 days before `to`, both included.
     
 </dd>
 </dl>
@@ -5052,7 +5185,7 @@ async fn main() {
 <dl>
 <dd>
 
-**time_zone:** `String` 
+**time_zone:** `String` — The IANA time zone the days run in, such as Europe/Paris.
     
 </dd>
 </dl>
@@ -5060,7 +5193,7 @@ async fn main() {
 <dl>
 <dd>
 
-**to:** `CalendarDay` 
+**to:** `CalendarDay` — The range's last day, YYYY-MM-DD, included.
     
 </dd>
 </dl>
@@ -5112,10 +5245,14 @@ async fn main() {
         .analytics
         .dashboard(
             &DashboardQueryRequest {
+                from: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
                 time_zone: "timeZone".to_string(),
+                to: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
                 days: None,
-                from: None,
-                to: None,
                 top_posts: None,
             },
             None,
@@ -5136,7 +5273,7 @@ async fn main() {
 <dl>
 <dd>
 
-**days:** `Option<String>` 
+**days:** `Option<String>` — The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
     
 </dd>
 </dl>
@@ -5144,7 +5281,7 @@ async fn main() {
 <dl>
 <dd>
 
-**from:** `Option<CalendarDay>` 
+**from:** `Option<CalendarDay>` — The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
     
 </dd>
 </dl>
@@ -5152,7 +5289,7 @@ async fn main() {
 <dl>
 <dd>
 
-**time_zone:** `String` 
+**time_zone:** `String` — The IANA time zone the days run in, such as Europe/Paris.
     
 </dd>
 </dl>
@@ -5160,7 +5297,7 @@ async fn main() {
 <dl>
 <dd>
 
-**to:** `Option<CalendarDay>` 
+**to:** `Option<CalendarDay>` — The range's last day, YYYY-MM-DD, included.
     
 </dd>
 </dl>
@@ -5168,7 +5305,7 @@ async fn main() {
 <dl>
 <dd>
 
-**top_posts:** `Option<String>` 
+**top_posts:** `Option<String>` — How many posts to rank, from 0 to 25. 5 when left out.
     
 </dd>
 </dl>
@@ -5221,10 +5358,14 @@ async fn main() {
         .channel(
             &"channelId".to_string(),
             &ChannelQueryRequest {
+                from: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
                 time_zone: "timeZone".to_string(),
+                to: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
                 days: None,
-                from: None,
-                to: None,
             },
             None,
         )
@@ -5244,7 +5385,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `String` 
+**channel_id:** `String` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -5252,7 +5393,7 @@ async fn main() {
 <dl>
 <dd>
 
-**days:** `Option<String>` 
+**days:** `Option<String>` — The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
     
 </dd>
 </dl>
@@ -5260,7 +5401,7 @@ async fn main() {
 <dl>
 <dd>
 
-**from:** `Option<CalendarDay>` 
+**from:** `Option<CalendarDay>` — The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
     
 </dd>
 </dl>
@@ -5268,7 +5409,7 @@ async fn main() {
 <dl>
 <dd>
 
-**time_zone:** `String` 
+**time_zone:** `String` — The IANA time zone the days run in, such as Europe/Paris.
     
 </dd>
 </dl>
@@ -5276,7 +5417,7 @@ async fn main() {
 <dl>
 <dd>
 
-**to:** `Option<CalendarDay>` 
+**to:** `Option<CalendarDay>` — The range's last day, YYYY-MM-DD, included.
     
 </dd>
 </dl>
@@ -5353,7 +5494,7 @@ async fn main() {
 <dl>
 <dd>
 
-**days:** `Option<String>` 
+**days:** `Option<String>` — The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
     
 </dd>
 </dl>
@@ -5361,7 +5502,7 @@ async fn main() {
 <dl>
 <dd>
 
-**from:** `Option<CalendarDay>` 
+**from:** `Option<CalendarDay>` — The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
     
 </dd>
 </dl>
@@ -5369,7 +5510,7 @@ async fn main() {
 <dl>
 <dd>
 
-**time_zone:** `String` 
+**time_zone:** `String` — The IANA time zone the days run in, such as Europe/Paris.
     
 </dd>
 </dl>
@@ -5377,7 +5518,7 @@ async fn main() {
 <dl>
 <dd>
 
-**to:** `Option<CalendarDay>` 
+**to:** `Option<CalendarDay>` — The range's last day, YYYY-MM-DD, included.
     
 </dd>
 </dl>
@@ -5385,7 +5526,7 @@ async fn main() {
 <dl>
 <dd>
 
-**format:** `Option<AnalyticsExportFormat>` 
+**format:** `Option<AnalyticsExportFormat>` — How the file is written: `csv` (the default), RFC 4180 with a header line first, or `json`, one JSON object a line.
     
 </dd>
 </dl>
@@ -5393,7 +5534,7 @@ async fn main() {
 <dl>
 <dd>
 
-**kind:** `AnalyticsExportKind` 
+**kind:** `AnalyticsExportKind` — What the file lists: `posts`, each post published in the range on each channel with its latest counts; `accounts`, each channel's account day by day.
     
 </dd>
 </dl>
@@ -5467,7 +5608,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `String` 
+**channel_id:** `String` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -5475,7 +5616,7 @@ async fn main() {
 <dl>
 <dd>
 
-**days:** `Option<String>` 
+**days:** `Option<String>` — How many days ending today to read: 30, 90 or 180. 90 when left out.
     
 </dd>
 </dl>
@@ -5483,7 +5624,7 @@ async fn main() {
 <dl>
 <dd>
 
-**time_zone:** `String` 
+**time_zone:** `String` — The IANA time zone the days run in, such as Europe/Paris.
     
 </dd>
 </dl>
@@ -5547,7 +5688,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The post's id.
     
 </dd>
 </dl>
@@ -5710,7 +5851,7 @@ async fn main() {
 <dl>
 <dd>
 
-**network:** `AdNetwork` 
+**network:** `AdNetwork` — The ad network to sign in to.
     
 </dd>
 </dl>
@@ -5763,8 +5904,8 @@ async fn main() {
         .complete_connect(
             &AdNetwork::Meta,
             &AdSignInCallback {
-                state: "state".to_string(),
-                code: None,
+                code: Some("synthetic-authorization-code".to_string()),
+                state: "synthetic-state".to_string(),
                 error: None,
             },
             None,
@@ -5785,7 +5926,7 @@ async fn main() {
 <dl>
 <dd>
 
-**network:** `AdNetwork` 
+**network:** `AdNetwork` — The ad network to sign in to.
     
 </dd>
 </dl>
@@ -5793,7 +5934,7 @@ async fn main() {
 <dl>
 <dd>
 
-**code:** `Option<String>` 
+**code:** `Option<String>` — The `code` the network's page sent back, when the person allowed Peal.
     
 </dd>
 </dl>
@@ -5801,7 +5942,7 @@ async fn main() {
 <dl>
 <dd>
 
-**error:** `Option<String>` 
+**error:** `Option<String>` — The `error` the network's page sent back, when the person refused or the sign-in failed.
     
 </dd>
 </dl>
@@ -5809,7 +5950,7 @@ async fn main() {
 <dl>
 <dd>
 
-**state:** `String` 
+**state:** `String` — The `state` the network's page sent back.
     
 </dd>
 </dl>
@@ -5876,7 +6017,7 @@ async fn main() {
 <dl>
 <dd>
 
-**connection_id:** `String` 
+**connection_id:** `String` — The sign-in's id, as `listConnections` answers it.
     
 </dd>
 </dl>
@@ -5929,7 +6070,7 @@ async fn main() {
         .connect_accounts(
             &"connectionId".to_string(),
             &AdAccountsToConnect {
-                external_ids: vec!["externalIds".to_string()],
+                external_ids: vec!["act_4815162342".to_string()],
             },
             None,
         )
@@ -5949,7 +6090,7 @@ async fn main() {
 <dl>
 <dd>
 
-**connection_id:** `String` 
+**connection_id:** `String` — The sign-in's id, as `listConnections` answers it.
     
 </dd>
 </dl>
@@ -5957,7 +6098,7 @@ async fn main() {
 <dl>
 <dd>
 
-**external_ids:** `Vec<String>` 
+**external_ids:** `Vec<String>` — The ids at the network of the accounts to connect, as `reachableAccounts` answers them (`externalId`): 1 to 25.
     
 </dd>
 </dl>
@@ -6024,7 +6165,7 @@ async fn main() {
 <dl>
 <dd>
 
-**connection_id:** `String` 
+**connection_id:** `String` — The sign-in's id, as `listConnections` answers it.
     
 </dd>
 </dl>
@@ -6137,7 +6278,7 @@ async fn main() {
 <dl>
 <dd>
 
-**account_id:** `String` 
+**account_id:** `String` — The ad account's id in Peal, as `listAccounts` answers it.
     
 </dd>
 </dl>
@@ -6204,7 +6345,7 @@ async fn main() {
 <dl>
 <dd>
 
-**account_id:** `String` 
+**account_id:** `String` — The ad account's id in Peal, as `listAccounts` answers it.
     
 </dd>
 </dl>
@@ -6258,7 +6399,11 @@ async fn main() {
             &"accountId".to_string(),
             &AdSpendingDecision {
                 enabled: true,
-                monthly_ceiling: None,
+                monthly_ceiling: Some(AdMoney {
+                    amount: 50000,
+                    currency: "EUR".to_string(),
+                    ..Default::default()
+                }),
             },
             None,
         )
@@ -6278,7 +6423,7 @@ async fn main() {
 <dl>
 <dd>
 
-**account_id:** `String` 
+**account_id:** `String` — The ad account's id in Peal, as `listAccounts` answers it.
     
 </dd>
 </dl>
@@ -6286,7 +6431,7 @@ async fn main() {
 <dl>
 <dd>
 
-**enabled:** `bool` 
+**enabled:** `bool` — Whether the account may spend through Peal.
     
 </dd>
 </dl>
@@ -6294,7 +6439,7 @@ async fn main() {
 <dl>
 <dd>
 
-**monthly_ceiling:** `Option<AdMoney>` 
+**monthly_ceiling:** `Option<AdMoney>` — The most the account's boosts may commit in one calendar month of its time zone: `amount` in minor units, and `currency`, which must be the account's. Required to turn spending on.
     
 </dd>
 </dl>
@@ -6347,6 +6492,12 @@ async fn main() {
         .list_campaigns(
             &"accountId".to_string(),
             &ListCampaignsQueryRequest {
+                from: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
+                to: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
                 ..Default::default()
             },
             None,
@@ -6367,7 +6518,7 @@ async fn main() {
 <dl>
 <dd>
 
-**account_id:** `String` 
+**account_id:** `String` — The ad account's id in Peal, as `listAccounts` answers it.
     
 </dd>
 </dl>
@@ -6375,7 +6526,7 @@ async fn main() {
 <dl>
 <dd>
 
-**from:** `Option<CalendarDay>` 
+**from:** `Option<CalendarDay>` — The first day, YYYY-MM-DD on the account's calendar. With `to`, at most 366 days, both included; the last 30 days when left out.
     
 </dd>
 </dl>
@@ -6383,7 +6534,7 @@ async fn main() {
 <dl>
 <dd>
 
-**to:** `Option<CalendarDay>` 
+**to:** `Option<CalendarDay>` — The last day, YYYY-MM-DD on the account's calendar, included.
     
 </dd>
 </dl>
@@ -6436,6 +6587,12 @@ async fn main() {
         .list_ads(
             &"accountId".to_string(),
             &ListAdsQueryRequest {
+                from: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
+                to: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
                 ..Default::default()
             },
             None,
@@ -6456,7 +6613,7 @@ async fn main() {
 <dl>
 <dd>
 
-**account_id:** `String` 
+**account_id:** `String` — The ad account's id in Peal, as `listAccounts` answers it.
     
 </dd>
 </dl>
@@ -6464,7 +6621,7 @@ async fn main() {
 <dl>
 <dd>
 
-**from:** `Option<CalendarDay>` 
+**from:** `Option<CalendarDay>` — The first day, YYYY-MM-DD on the account's calendar. With `to`, at most 366 days, both included; the last 30 days when left out.
     
 </dd>
 </dl>
@@ -6472,7 +6629,7 @@ async fn main() {
 <dl>
 <dd>
 
-**to:** `Option<CalendarDay>` 
+**to:** `Option<CalendarDay>` — The last day, YYYY-MM-DD on the account's calendar, included.
     
 </dd>
 </dl>
@@ -6480,7 +6637,7 @@ async fn main() {
 <dl>
 <dd>
 
-**campaign_id:** `Option<String>` 
+**campaign_id:** `Option<String>` — Only the ads of this campaign: its id at the network, as `listCampaigns` answers it (`externalId`).
     
 </dd>
 </dl>
@@ -6533,6 +6690,12 @@ async fn main() {
         .list_insights(
             &"accountId".to_string(),
             &ListInsightsQueryRequest {
+                from: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
+                to: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
                 ..Default::default()
             },
             None,
@@ -6553,7 +6716,7 @@ async fn main() {
 <dl>
 <dd>
 
-**account_id:** `String` 
+**account_id:** `String` — The ad account's id in Peal, as `listAccounts` answers it.
     
 </dd>
 </dl>
@@ -6561,7 +6724,7 @@ async fn main() {
 <dl>
 <dd>
 
-**from:** `Option<CalendarDay>` 
+**from:** `Option<CalendarDay>` — The first day, YYYY-MM-DD on the account's calendar. With `to`, at most 366 days, both included; the last 30 days when left out.
     
 </dd>
 </dl>
@@ -6569,7 +6732,7 @@ async fn main() {
 <dl>
 <dd>
 
-**to:** `Option<CalendarDay>` 
+**to:** `Option<CalendarDay>` — The last day, YYYY-MM-DD on the account's calendar, included.
     
 </dd>
 </dl>
@@ -6636,7 +6799,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The published post's id.
     
 </dd>
 </dl>
@@ -6688,25 +6851,25 @@ async fn main() {
         .ads
         .quote_boost(
             &NewBoost {
-                account_id: "accountId".to_string(),
+                account_id: "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c".to_string(),
                 audience: BoostAudience {
-                    age_max: 1,
-                    age_min: 1,
-                    countries: vec!["countries".to_string()],
+                    age_max: 45,
+                    age_min: 25,
+                    countries: vec!["FR".to_string(), "BE".to_string()],
                     ..Default::default()
                 },
-                beneficiary: None,
+                beneficiary: Some("Harbour Coffee".to_string()),
                 budget: BoostBudget {
-                    amount: 1000000,
+                    amount: 5000,
                     kind: BoostBudgetKind::Total,
                 },
-                channel_id: "channelId".to_string(),
-                currency: "currency".to_string(),
-                ends_at: "endsAt".to_string(),
-                payer: None,
-                post_id: "postId".to_string(),
+                channel_id: "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d".to_string(),
+                currency: "EUR".to_string(),
+                ends_at: DateTime::parse_from_rfc3339("2026-12-06T09:00:00Z").unwrap(),
+                payer: Some("Harbour Coffee".to_string()),
+                post_id: "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9".to_string(),
                 special_ad_category: SpecialAdCategory::None,
-                starts_at: None,
+                starts_at: Some(DateTime::parse_from_rfc3339("2026-11-30T09:00:00Z").unwrap()),
             },
             None,
         )
@@ -6783,7 +6946,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — The `nextCursor` of the page before, for the next page.
     
 </dd>
 </dl>
@@ -6791,7 +6954,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `Option<String>` 
+**post_id:** `Option<String>` — Only the boosts of this post: its id.
     
 </dd>
 </dl>
@@ -6843,25 +7006,25 @@ async fn main() {
         .ads
         .create_boost(
             &NewBoost {
-                account_id: "accountId".to_string(),
+                account_id: "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c".to_string(),
                 audience: BoostAudience {
-                    age_max: 1,
-                    age_min: 1,
-                    countries: vec!["countries".to_string()],
+                    age_max: 45,
+                    age_min: 25,
+                    countries: vec!["FR".to_string(), "BE".to_string()],
                     ..Default::default()
                 },
-                beneficiary: None,
+                beneficiary: Some("Harbour Coffee".to_string()),
                 budget: BoostBudget {
-                    amount: 1000000,
+                    amount: 5000,
                     kind: BoostBudgetKind::Total,
                 },
-                channel_id: "channelId".to_string(),
-                currency: "currency".to_string(),
-                ends_at: "endsAt".to_string(),
-                payer: None,
-                post_id: "postId".to_string(),
+                channel_id: "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d".to_string(),
+                currency: "EUR".to_string(),
+                ends_at: DateTime::parse_from_rfc3339("2026-12-06T09:00:00Z").unwrap(),
+                payer: Some("Harbour Coffee".to_string()),
+                post_id: "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9".to_string(),
                 special_ad_category: SpecialAdCategory::None,
-                starts_at: None,
+                starts_at: Some(DateTime::parse_from_rfc3339("2026-11-30T09:00:00Z").unwrap()),
             },
             Some(RequestOptions::new().additional_header("idempotency-key", "idempotency-key")),
         )
@@ -6930,7 +7093,7 @@ async fn main() {
 <dl>
 <dd>
 
-**boost_id:** `String` 
+**boost_id:** `String` — The boost's id, as `listBoosts` answers it.
     
 </dd>
 </dl>
@@ -6994,7 +7157,7 @@ async fn main() {
 <dl>
 <dd>
 
-**boost_id:** `String` 
+**boost_id:** `String` — The boost's id, as `listBoosts` answers it.
     
 </dd>
 </dl>
@@ -7058,7 +7221,7 @@ async fn main() {
 <dl>
 <dd>
 
-**boost_id:** `String` 
+**boost_id:** `String` — The boost's id, as `listBoosts` answers it.
     
 </dd>
 </dl>
@@ -7122,7 +7285,7 @@ async fn main() {
 <dl>
 <dd>
 
-**boost_id:** `String` 
+**boost_id:** `String` — The boost's id, as `listBoosts` answers it.
     
 </dd>
 </dl>
@@ -7194,7 +7357,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — The `nextCursor` of the page before, for the next page.
     
 </dd>
 </dl>
@@ -7267,7 +7430,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — The `nextCursor` of the previous page, for the next one. Left out, the first page.
     
 </dd>
 </dl>
@@ -7275,7 +7438,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many articles to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -7283,7 +7446,7 @@ async fn main() {
 <dl>
 <dd>
 
-**status:** `Option<ArticleStateName>` 
+**status:** `Option<ArticleStateName>` — Only the articles in this state. Left out, all of them.
     
 </dd>
 </dl>
@@ -7331,26 +7494,24 @@ async fn main() {
         ..Default::default()
     };
     let client = PealClient::new(config).expect("Failed to build client");
-    client
-        .articles
-        .create(
-            &NewArticle {
-                body: ArticleBody {
-                    content: vec![],
-                    r#type: ArticleBodyType::Doc,
-                },
-                title: "title".to_string(),
-                channel_id: "channelId".to_string(),
-                categories: None,
-                cover_media_id: None,
-                excerpt: None,
-                site_status: None,
-                tags: None,
-                schedule: None,
-            },
-            None,
-        )
-        .await;
+    client.articles.create(&NewArticle {
+        body: ArticleBody {
+            content: vec![serde_json::json!({"content":[{"text":"Our winter menu","type":"text"}],"type":"heading","attrs":{"level":2}}), serde_json::json!({"content":[{"text":"Three new drinks arrive at Harbour Coffee this week.","type":"text"}],"type":"paragraph"})],
+            r#type: ArticleBodyType::Doc
+        },
+        categories: Some(vec!["News".to_string()]),
+        cover_media_id: Some("019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52".to_string()),
+        excerpt: Some("Three new drinks for the cold months.".to_string()),
+        tags: Some(vec!["winter".to_string(), "menu".to_string()]),
+        title: "Our winter menu is here".to_string(),
+        channel_id: "019a3c90-6f15-7b2d-9e48-c1a7d3f05b62".to_string(),
+        schedule: Some(ArticleTime {
+            at: Some(DateTime::parse_from_rfc3339("2026-11-12T08:00:00Z").unwrap()),
+            time_zone: "Europe/Paris".to_string(),
+            ..Default::default()
+        }),
+        site_status: None
+    }, None).await;
 }
 ```
 </dd>
@@ -7366,7 +7527,7 @@ async fn main() {
 <dl>
 <dd>
 
-**body:** `ArticleBody` 
+**body:** `ArticleBody` — The article's body.
     
 </dd>
 </dl>
@@ -7374,7 +7535,7 @@ async fn main() {
 <dl>
 <dd>
 
-**categories:** `Option<Vec<String>>` 
+**categories:** `Option<Vec<String>>` — The categories' names, as the site shows them: 20 at most, of 200 characters each. The site finds each whatever its case, or makes it (a category, when the account may manage them).
     
 </dd>
 </dl>
@@ -7382,7 +7543,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cover_media_id:** `Option<Option<String>>` 
+**cover_media_id:** `Option<Option<String>>` — The id of an image of the workspace's library, the post's featured image on the site. Null or left out, none.
     
 </dd>
 </dl>
@@ -7390,7 +7551,7 @@ async fn main() {
 <dl>
 <dd>
 
-**excerpt:** `Option<Option<String>>` 
+**excerpt:** `Option<Option<String>>` — A short summary the site shows with the post, as plain text, 1000 characters at most. Null or left out, none.
     
 </dd>
 </dl>
@@ -7398,7 +7559,7 @@ async fn main() {
 <dl>
 <dd>
 
-**site_status:** `Option<ArticleSiteStatus>` 
+**site_status:** `Option<ArticleSiteStatus>` — What the site makes of the article when Peal sends it. `publish` when left out.
     
 </dd>
 </dl>
@@ -7406,7 +7567,7 @@ async fn main() {
 <dl>
 <dd>
 
-**tags:** `Option<Vec<String>>` 
+**tags:** `Option<Vec<String>>` — The tags' names, as the site shows them: 20 at most, of 200 characters each, within what the site takes. The site finds each whatever its case, or makes it.
     
 </dd>
 </dl>
@@ -7414,7 +7575,7 @@ async fn main() {
 <dl>
 <dd>
 
-**title:** `String` 
+**title:** `String` — The article's title, as plain text, 500 characters at most, or fewer when the site takes fewer. It may be blank while a draft.
     
 </dd>
 </dl>
@@ -7422,7 +7583,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `String` 
+**channel_id:** `String` — The id of the website's channel, as `channels.list` answers it: a channel connected with `connectSite`.
     
 </dd>
 </dl>
@@ -7430,7 +7591,7 @@ async fn main() {
 <dl>
 <dd>
 
-**schedule:** `Option<ArticleTime>` 
+**schedule:** `Option<ArticleTime>` — When to send it: given, the article is scheduled at once; left out, it is a draft.
     
 </dd>
 </dl>
@@ -7494,7 +7655,7 @@ async fn main() {
 <dl>
 <dd>
 
-**article_id:** `String` 
+**article_id:** `String` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -7558,7 +7719,7 @@ async fn main() {
 <dl>
 <dd>
 
-**article_id:** `String` 
+**article_id:** `String` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -7606,25 +7767,18 @@ async fn main() {
         ..Default::default()
     };
     let client = PealClient::new(config).expect("Failed to build client");
-    client
-        .articles
-        .update(
-            &"articleId".to_string(),
-            &ArticleInput {
-                body: ArticleBody {
-                    content: vec![],
-                    r#type: ArticleBodyType::Doc,
-                },
-                categories: None,
-                cover_media_id: None,
-                excerpt: None,
-                site_status: None,
-                tags: None,
-                title: "title".to_string(),
-            },
-            None,
-        )
-        .await;
+    client.articles.update(&"articleId".to_string(), &ArticleInput {
+        body: ArticleBody {
+            content: vec![serde_json::json!({"content":[{"text":"Our winter menu","type":"text"}],"type":"heading","attrs":{"level":2}}), serde_json::json!({"content":[{"text":"Three new drinks arrive at Harbour Coffee this week.","type":"text"}],"type":"paragraph"})],
+            r#type: ArticleBodyType::Doc
+        },
+        categories: Some(vec!["News".to_string()]),
+        cover_media_id: Some("019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52".to_string()),
+        excerpt: Some("Three new drinks for the cold months.".to_string()),
+        site_status: Some(ArticleSiteStatus::Publish),
+        tags: Some(vec!["winter".to_string(), "menu".to_string()]),
+        title: "Our winter menu is here".to_string()
+    }, None).await;
 }
 ```
 </dd>
@@ -7640,7 +7794,7 @@ async fn main() {
 <dl>
 <dd>
 
-**article_id:** `String` 
+**article_id:** `String` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -7693,7 +7847,8 @@ async fn main() {
         .schedule(
             &"articleId".to_string(),
             &ArticleTime {
-                time_zone: "timeZone".to_string(),
+                at: Some(DateTime::parse_from_rfc3339("2026-11-12T08:00:00Z").unwrap()),
+                time_zone: "Europe/Paris".to_string(),
                 ..Default::default()
             },
             None,
@@ -7714,7 +7869,7 @@ async fn main() {
 <dl>
 <dd>
 
-**article_id:** `String` 
+**article_id:** `String` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -7781,7 +7936,7 @@ async fn main() {
 <dl>
 <dd>
 
-**article_id:** `String` 
+**article_id:** `String` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -7845,7 +8000,7 @@ async fn main() {
 <dl>
 <dd>
 
-**article_id:** `String` 
+**article_id:** `String` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -7912,7 +8067,7 @@ async fn main() {
 <dl>
 <dd>
 
-**article_id:** `String` 
+**article_id:** `String` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -7960,25 +8115,18 @@ async fn main() {
         ..Default::default()
     };
     let client = PealClient::new(config).expect("Failed to build client");
-    client
-        .articles
-        .update_on_site(
-            &"articleId".to_string(),
-            &ArticleInput {
-                body: ArticleBody {
-                    content: vec![],
-                    r#type: ArticleBodyType::Doc,
-                },
-                categories: None,
-                cover_media_id: None,
-                excerpt: None,
-                site_status: None,
-                tags: None,
-                title: "title".to_string(),
-            },
-            None,
-        )
-        .await;
+    client.articles.update_on_site(&"articleId".to_string(), &ArticleInput {
+        body: ArticleBody {
+            content: vec![serde_json::json!({"content":[{"text":"Our winter menu","type":"text"}],"type":"heading","attrs":{"level":2}}), serde_json::json!({"content":[{"text":"Three new drinks arrive at Harbour Coffee this week.","type":"text"}],"type":"paragraph"})],
+            r#type: ArticleBodyType::Doc
+        },
+        categories: Some(vec!["News".to_string()]),
+        cover_media_id: Some("019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52".to_string()),
+        excerpt: Some("Three new drinks for the cold months.".to_string()),
+        site_status: Some(ArticleSiteStatus::Publish),
+        tags: Some(vec!["winter".to_string(), "menu".to_string()]),
+        title: "Our winter menu is here".to_string()
+    }, None).await;
 }
 ```
 </dd>
@@ -7994,7 +8142,7 @@ async fn main() {
 <dl>
 <dd>
 
-**article_id:** `String` 
+**article_id:** `String` — The article's id, as `articles.list` answers it.
     
 </dd>
 </dl>
@@ -8111,7 +8259,7 @@ async fn main() {
 <dl>
 <dd>
 
-**by_default:** `bool` 
+**by_default:** `bool` — Whether new posts ask for short links unless they say not (`shortenLinks`).
     
 </dd>
 </dl>
@@ -8163,6 +8311,12 @@ async fn main() {
         .links
         .list(
             &LinksListQueryRequest {
+                from: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
+                to: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
                 ..Default::default()
             },
             None,
@@ -8183,7 +8337,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `Option<String>` 
+**channel_id:** `Option<String>` — Only the short links of this channel: its id.
     
 </dd>
 </dl>
@@ -8191,7 +8345,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — The `nextCursor` of the page before, for the next page.
     
 </dd>
 </dl>
@@ -8199,7 +8353,7 @@ async fn main() {
 <dl>
 <dd>
 
-**from:** `Option<CalendarDay>` 
+**from:** `Option<CalendarDay>` — The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
     
 </dd>
 </dl>
@@ -8207,7 +8361,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many links to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -8215,7 +8369,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `Option<String>` 
+**post_id:** `Option<String>` — Only the short links of this post: its id.
     
 </dd>
 </dl>
@@ -8223,7 +8377,7 @@ async fn main() {
 <dl>
 <dd>
 
-**to:** `Option<CalendarDay>` 
+**to:** `Option<CalendarDay>` — The last UTC day to count clicks on, YYYY-MM-DD, included.
     
 </dd>
 </dl>
@@ -8276,6 +8430,12 @@ async fn main() {
         .get(
             &"linkId".to_string(),
             &LinksGetQueryRequest {
+                from: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
+                to: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
                 ..Default::default()
             },
             None,
@@ -8296,7 +8456,7 @@ async fn main() {
 <dl>
 <dd>
 
-**link_id:** `String` 
+**link_id:** `String` — The short link's id, as `links.list` answers it.
     
 </dd>
 </dl>
@@ -8304,7 +8464,7 @@ async fn main() {
 <dl>
 <dd>
 
-**from:** `Option<CalendarDay>` 
+**from:** `Option<CalendarDay>` — The first UTC day to count clicks on, YYYY-MM-DD. The period is at most 92 days, both ends included; the 30 days that end today when left out.
     
 </dd>
 </dl>
@@ -8312,7 +8472,7 @@ async fn main() {
 <dl>
 <dd>
 
-**to:** `Option<CalendarDay>` 
+**to:** `Option<CalendarDay>` — The last UTC day to count clicks on, YYYY-MM-DD, included.
     
 </dd>
 </dl>
@@ -8414,12 +8574,19 @@ async fn main() {
         .webhooks
         .create(
             &NewWebhookEndpoint {
-                event_types: vec![SubscribableWebhookEventType::PostScheduled],
-                url: "url".to_string(),
+                description: Some("Order desk".to_string()),
+                event_types: vec![
+                    SubscribableWebhookEventType::PostPublished,
+                    SubscribableWebhookEventType::PostFailed,
+                ],
+                headers: Some(vec![WebhookHeader {
+                    name: "X-Gateway-Token".to_string(),
+                    value: "synthetic-gateway-token".to_string(),
+                    ..Default::default()
+                }]),
+                url: "https://hooks.example.com/peal".to_string(),
                 channel_ids: None,
-                description: None,
                 enabled: None,
-                headers: None,
                 scope: None,
                 workspace_ids: None,
             },
@@ -8441,7 +8608,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_ids:** `Option<Vec<String>>` 
+**channel_ids:** `Option<Vec<String>>` — The ids of the channels the endpoint hears about, 50 at most. Every channel when left out or empty. An event about no channel (a file, a boost) reaches it whatever it lists.
     
 </dd>
 </dl>
@@ -8449,7 +8616,7 @@ async fn main() {
 <dl>
 <dd>
 
-**description:** `Option<String>` 
+**description:** `Option<String>` — What the endpoint is for, 200 characters at most. Empty when left out.
     
 </dd>
 </dl>
@@ -8457,7 +8624,7 @@ async fn main() {
 <dl>
 <dd>
 
-**enabled:** `Option<bool>` 
+**enabled:** `Option<bool>` — Whether the endpoint is on. On when left out.
     
 </dd>
 </dl>
@@ -8465,7 +8632,7 @@ async fn main() {
 <dl>
 <dd>
 
-**event_types:** `Vec<SubscribableWebhookEventType>` 
+**event_types:** `Vec<SubscribableWebhookEventType>` — The events the endpoint subscribes to: one at least.
     
 </dd>
 </dl>
@@ -8473,7 +8640,7 @@ async fn main() {
 <dl>
 <dd>
 
-**headers:** `Option<Vec<WebhookHeader>>` 
+**headers:** `Option<Vec<WebhookHeader>>` — Headers every delivery carries beside Peal's own, 5 at most, each name once whatever its case. None when left out.
     
 </dd>
 </dl>
@@ -8481,7 +8648,7 @@ async fn main() {
 <dl>
 <dd>
 
-**scope:** `Option<WebhookEndpointScope>` 
+**scope:** `Option<WebhookEndpointScope>` — What the endpoint hears. `workspace` when left out; `partner` only in a partner account's home workspace.
     
 </dd>
 </dl>
@@ -8489,7 +8656,7 @@ async fn main() {
 <dl>
 <dd>
 
-**url:** `String` 
+**url:** `String` — The HTTPS address Peal sends the events to, 2048 characters at most: on the default port, on a public host, without credentials. Peal follows no redirect from it.
     
 </dd>
 </dl>
@@ -8497,7 +8664,7 @@ async fn main() {
 <dl>
 <dd>
 
-**workspace_ids:** `Option<Vec<String>>` 
+**workspace_ids:** `Option<Vec<String>>` — The ids of the workspaces a `partner` endpoint hears, 200 at most, its home workspace only if listed. Every one when left out or empty. Refused on any other scope.
     
 </dd>
 </dl>
@@ -8569,7 +8736,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — The `nextCursor` of the page before, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -8577,7 +8744,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many deliveries to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -8585,7 +8752,7 @@ async fn main() {
 <dl>
 <dd>
 
-**event_type:** `Option<WebhookEventType>` 
+**event_type:** `Option<WebhookEventType>` — Only the deliveries of this event type.
     
 </dd>
 </dl>
@@ -8593,7 +8760,7 @@ async fn main() {
 <dl>
 <dd>
 
-**status:** `Option<WebhookDeliveryStatus>` 
+**status:** `Option<WebhookDeliveryStatus>` — Only the deliveries in this status.
     
 </dd>
 </dl>
@@ -8601,7 +8768,7 @@ async fn main() {
 <dl>
 <dd>
 
-**endpoint_id:** `Option<String>` 
+**endpoint_id:** `Option<String>` — Only the deliveries to this endpoint.
     
 </dd>
 </dl>
@@ -8609,7 +8776,7 @@ async fn main() {
 <dl>
 <dd>
 
-**since:** `Option<String>` 
+**since:** `Option<String>` — Only the deliveries made at or after this instant, in UTC (ISO 8601).
     
 </dd>
 </dl>
@@ -8617,7 +8784,7 @@ async fn main() {
 <dl>
 <dd>
 
-**until:** `Option<String>` 
+**until:** `Option<String>` — Only the deliveries made before this instant, in UTC (ISO 8601).
     
 </dd>
 </dl>
@@ -8739,7 +8906,7 @@ async fn main() {
 <dl>
 <dd>
 
-**endpoint_id:** `String` 
+**endpoint_id:** `String` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -8806,7 +8973,7 @@ async fn main() {
 <dl>
 <dd>
 
-**endpoint_id:** `String` 
+**endpoint_id:** `String` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -8859,6 +9026,12 @@ async fn main() {
         .update(
             &"endpointId".to_string(),
             &WebhookEndpointChange {
+                channel_ids: Some(vec!["019a8f10-2c3d-7e4f-8a5b-6c7d8e9f0a1b".to_string()]),
+                event_types: Some(vec![
+                    SubscribableWebhookEventType::PostPublished,
+                    SubscribableWebhookEventType::PostFailed,
+                    SubscribableWebhookEventType::PostUnconfirmed,
+                ]),
                 ..Default::default()
             },
             None,
@@ -8879,7 +9052,7 @@ async fn main() {
 <dl>
 <dd>
 
-**endpoint_id:** `String` 
+**endpoint_id:** `String` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -8887,7 +9060,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_ids:** `Option<Vec<String>>` 
+**channel_ids:** `Option<Vec<String>>` — The ids of the channels the endpoint hears about, 50 at most. Empty for every channel again.
     
 </dd>
 </dl>
@@ -8895,7 +9068,7 @@ async fn main() {
 <dl>
 <dd>
 
-**description:** `Option<String>` 
+**description:** `Option<String>` — What the endpoint is for, 200 characters at most.
     
 </dd>
 </dl>
@@ -8903,7 +9076,7 @@ async fn main() {
 <dl>
 <dd>
 
-**enabled:** `Option<bool>` 
+**enabled:** `Option<bool>` — Whether the endpoint is on. Turned off, it is sent nothing and its pending deliveries fail; turned back on, it forgets the failures that turned it off.
     
 </dd>
 </dl>
@@ -8911,7 +9084,7 @@ async fn main() {
 <dl>
 <dd>
 
-**event_types:** `Option<Vec<SubscribableWebhookEventType>>` 
+**event_types:** `Option<Vec<SubscribableWebhookEventType>>` — The events the endpoint subscribes to: one at least.
     
 </dd>
 </dl>
@@ -8919,7 +9092,7 @@ async fn main() {
 <dl>
 <dd>
 
-**headers:** `Option<Vec<WebhookHeaderChange>>` 
+**headers:** `Option<Vec<WebhookHeaderChange>>` — The whole list of headers, 5 at most, in place of those the endpoint had: `[]` removes them, and leaving it out keeps them.
     
 </dd>
 </dl>
@@ -8927,7 +9100,7 @@ async fn main() {
 <dl>
 <dd>
 
-**url:** `Option<String>` 
+**url:** `Option<String>` — The HTTPS address Peal sends the events to, 2048 characters at most: on the default port, on a public host, without credentials. Peal follows no redirect from it. On another origin, on an endpoint with headers, `headers` must come with it, each with its `value`, or `[]`.
     
 </dd>
 </dl>
@@ -8935,7 +9108,7 @@ async fn main() {
 <dl>
 <dd>
 
-**workspace_ids:** `Option<Vec<String>>` 
+**workspace_ids:** `Option<Vec<String>>` — The ids of the workspaces the endpoint hears, 200 at most. Empty for every one again. Only for an endpoint of the `partner` scope (422 `WebhookFilterRefused` on any other).
     
 </dd>
 </dl>
@@ -9002,7 +9175,7 @@ async fn main() {
 <dl>
 <dd>
 
-**endpoint_id:** `String` 
+**endpoint_id:** `String` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -9075,7 +9248,7 @@ async fn main() {
 <dl>
 <dd>
 
-**endpoint_id:** `String` 
+**endpoint_id:** `String` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -9083,7 +9256,7 @@ async fn main() {
 <dl>
 <dd>
 
-**event_type:** `Option<SubscribableWebhookEventType>` 
+**event_type:** `Option<SubscribableWebhookEventType>` — Send a sample of this event type in place of `webhook.test`.
     
 </dd>
 </dl>
@@ -9156,7 +9329,7 @@ async fn main() {
 <dl>
 <dd>
 
-**endpoint_id:** `String` 
+**endpoint_id:** `String` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -9164,7 +9337,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — The `nextCursor` of the page before, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -9172,7 +9345,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many deliveries to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -9180,7 +9353,7 @@ async fn main() {
 <dl>
 <dd>
 
-**event_type:** `Option<WebhookEventType>` 
+**event_type:** `Option<WebhookEventType>` — Only the deliveries of this event type.
     
 </dd>
 </dl>
@@ -9188,7 +9361,7 @@ async fn main() {
 <dl>
 <dd>
 
-**status:** `Option<WebhookDeliveryStatus>` 
+**status:** `Option<WebhookDeliveryStatus>` — Only the deliveries in this status.
     
 </dd>
 </dl>
@@ -9255,7 +9428,7 @@ async fn main() {
 <dl>
 <dd>
 
-**endpoint_id:** `String` 
+**endpoint_id:** `String` — The endpoint's id, as `webhooks.list` answers it.
     
 </dd>
 </dl>
@@ -9263,7 +9436,7 @@ async fn main() {
 <dl>
 <dd>
 
-**delivery_id:** `String` 
+**delivery_id:** `String` — The delivery's id, as the endpoint's deliveries answer it.
     
 </dd>
 </dl>
@@ -9370,7 +9543,7 @@ async fn main() {
                         tone: AssistantTone::Professional,
                     },
                 },
-                text: "text".to_string(),
+                text: "Our winter menu is available from Monday in every shop.".to_string(),
             },
             None,
         )
@@ -9390,7 +9563,7 @@ async fn main() {
 <dl>
 <dd>
 
-**action:** `AssistantAction` 
+**action:** `AssistantAction` — What the assistant does with the text.
     
 </dd>
 </dl>
@@ -9398,7 +9571,7 @@ async fn main() {
 <dl>
 <dd>
 
-**text:** `String` 
+**text:** `String` — The post's text, as plain text, or for `write` the post's subject. At most the status's `maxTextLength` characters (AssistantInputRejected otherwise).
     
 </dd>
 </dl>
@@ -9499,10 +9672,10 @@ async fn main() {
         .assistant
         .set_image_provider(
             &ImageProviderChange {
-                model: "model".to_string(),
-                api_key: None,
-                base_url: None,
-                provider: None,
+                api_key: Some("sk-synthetic-image-key".to_string()),
+                base_url: Some("https://images.example.com/v1".to_string()),
+                model: "example-image-model".to_string(),
+                provider: Some(AiImageProvider::OpenaiCompatible),
             },
             None,
         )
@@ -9522,7 +9695,7 @@ async fn main() {
 <dl>
 <dd>
 
-**api_key:** `Option<String>` 
+**api_key:** `Option<String>` — The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
     
 </dd>
 </dl>
@@ -9530,7 +9703,7 @@ async fn main() {
 <dl>
 <dd>
 
-**base_url:** `Option<String>` 
+**base_url:** `Option<String>` — The API's base address, public HTTPS, 2048 characters at most: for `openai-compatible`, the one `/images/generations` follows, such as `https://images.example.com/v1`. Left out, the provider's own address; `openai-compatible` has none, and needs it.
     
 </dd>
 </dl>
@@ -9538,7 +9711,7 @@ async fn main() {
 <dl>
 <dd>
 
-**model:** `String` 
+**model:** `String` — The model the provider is asked for, on one line, 200 characters at most.
     
 </dd>
 </dl>
@@ -9546,7 +9719,7 @@ async fn main() {
 <dl>
 <dd>
 
-**provider:** `Option<AiImageProvider>` 
+**provider:** `Option<AiImageProvider>` — The provider by name, which sets the API it speaks and its default address. `openai-compatible` when left out.
     
 </dd>
 </dl>
@@ -9696,11 +9869,11 @@ async fn main() {
         .assistant
         .set_text_provider(
             &TextProviderChange {
-                model: "model".to_string(),
-                api_key: None,
-                base_url: None,
-                kind: None,
-                provider: None,
+                api_key: Some("sk-synthetic-text-key".to_string()),
+                base_url: Some("https://text.example.com/v1".to_string()),
+                kind: Some(TextProviderKind::OpenaiCompatible),
+                model: "example-text-model".to_string(),
+                provider: Some(AiProvider::OpenaiCompatible),
             },
             None,
         )
@@ -9720,7 +9893,7 @@ async fn main() {
 <dl>
 <dd>
 
-**api_key:** `Option<String>` 
+**api_key:** `Option<String>` — The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
     
 </dd>
 </dl>
@@ -9728,7 +9901,7 @@ async fn main() {
 <dl>
 <dd>
 
-**base_url:** `Option<String>` 
+**base_url:** `Option<String>` — The API's base address, public HTTPS, 2048 characters at most: `https://api.anthropic.com` for Anthropic, which `/v1/messages` follows; for an OpenAI-compatible endpoint, the one `/chat/completions` follows, such as `https://text.example.com/v1`. Left out, the provider's own address; `openai-compatible` has none, and needs it.
     
 </dd>
 </dl>
@@ -9736,7 +9909,7 @@ async fn main() {
 <dl>
 <dd>
 
-**kind:** `Option<TextProviderKind>` 
+**kind:** `Option<TextProviderKind>` — The API it speaks, read only when `provider` is left out: `anthropic` names Anthropic, `openai-compatible` (or nothing) another endpoint.
     
 </dd>
 </dl>
@@ -9744,7 +9917,7 @@ async fn main() {
 <dl>
 <dd>
 
-**model:** `String` 
+**model:** `String` — The model the provider is asked for, on one line, 200 characters at most.
     
 </dd>
 </dl>
@@ -9752,7 +9925,7 @@ async fn main() {
 <dl>
 <dd>
 
-**provider:** `Option<AiProvider>` 
+**provider:** `Option<AiProvider>` — The provider by name, which sets the API it speaks and its default address. Left out, `kind` says it.
     
 </dd>
 </dl>
@@ -9952,6 +10125,8 @@ async fn main() {
         .connect_provider(
             &AiProvider::Anthropic,
             &AiProviderConnectionChange {
+                api_key: Some("sk-synthetic-provider-key".to_string()),
+                base_url: Some("https://ai.example.com/v1".to_string()),
                 ..Default::default()
             },
             None,
@@ -9972,7 +10147,7 @@ async fn main() {
 <dl>
 <dd>
 
-**provider:** `AiProvider` 
+**provider:** `AiProvider` — The provider, by its name in Peal's catalogue.
     
 </dd>
 </dl>
@@ -9980,7 +10155,7 @@ async fn main() {
 <dl>
 <dd>
 
-**api_key:** `Option<String>` 
+**api_key:** `Option<String>` — The provider's key: visible ASCII without spaces, 500 characters at most. Required unless the workspace has one stored for this provider that can be read and `baseUrl` stays exactly the same, when the stored one is kept. Peal keeps it encrypted and never shows it again.
     
 </dd>
 </dl>
@@ -9988,7 +10163,7 @@ async fn main() {
 <dl>
 <dd>
 
-**base_url:** `Option<String>` 
+**base_url:** `Option<String>` — Where the provider is reached, public HTTPS, 2048 characters at most. Left out, its own address; `openai-compatible` has none, and needs the one `/chat/completions` and `/images/generations` follow, such as `https://ai.example.com/v1`.
     
 </dd>
 </dl>
@@ -10055,7 +10230,7 @@ async fn main() {
 <dl>
 <dd>
 
-**provider:** `AiProvider` 
+**provider:** `AiProvider` — The provider, by its name in Peal's catalogue.
     
 </dd>
 </dl>
@@ -10108,6 +10283,7 @@ async fn main() {
         .test_provider(
             &AiProvider::Anthropic,
             &AiProviderTest {
+                model: Some("example-text-model".to_string()),
                 ..Default::default()
             },
             None,
@@ -10128,7 +10304,7 @@ async fn main() {
 <dl>
 <dd>
 
-**provider:** `AiProvider` 
+**provider:** `AiProvider` — The provider, by its name in Peal's catalogue.
     
 </dd>
 </dl>
@@ -10136,7 +10312,7 @@ async fn main() {
 <dl>
 <dd>
 
-**model:** `Option<String>` 
+**model:** `Option<String>` — The model to ask, on one line, 200 characters at most. Left out, the one the workspace's text is written with when this provider writes it, else the first Peal suggests.
     
 </dd>
 </dl>
@@ -10238,8 +10414,8 @@ async fn main() {
         .set_model(
             &AiCapability::Text,
             &AiCapabilityModelChange {
-                provider: AiProvider::Anthropic,
-                model: None,
+                model: Some("example-text-model".to_string()),
+                provider: AiProvider::OpenaiCompatible,
             },
             None,
         )
@@ -10259,7 +10435,7 @@ async fn main() {
 <dl>
 <dd>
 
-**capability:** `AiCapability` 
+**capability:** `AiCapability` — The use to choose a provider and a model for.
     
 </dd>
 </dl>
@@ -10267,7 +10443,7 @@ async fn main() {
 <dl>
 <dd>
 
-**model:** `Option<String>` 
+**model:** `Option<String>` — The model the provider is asked for, on one line, 200 characters at most. Every use needs one (AiModelRequired otherwise) but `composition`, which takes none: its model is always `edit`.
     
 </dd>
 </dl>
@@ -10275,7 +10451,7 @@ async fn main() {
 <dl>
 <dd>
 
-**provider:** `AiProvider` 
+**provider:** `AiProvider` — A provider the workspace connected that offers this use.
     
 </dd>
 </dl>
@@ -10342,7 +10518,7 @@ async fn main() {
 <dl>
 <dd>
 
-**capability:** `AiCapability` 
+**capability:** `AiCapability` — The use to choose a provider and a model for.
     
 </dd>
 </dl>
@@ -10464,7 +10640,7 @@ async fn main() {
 <dl>
 <dd>
 
-**before:** `Option<String>` 
+**before:** `Option<String>` — The `next` of the page before, as it was answered, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -10472,7 +10648,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many workspaces to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -10544,7 +10720,7 @@ async fn main() {
 <dl>
 <dd>
 
-**before:** `Option<String>` 
+**before:** `Option<String>` — The `next` of the page before, as it was answered, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -10552,7 +10728,7 @@ async fn main() {
 <dl>
 <dd>
 
-**external_id:** `Option<String>` 
+**external_id:** `Option<String>` — Only the workspace with this external id, exactly.
     
 </dd>
 </dl>
@@ -10560,7 +10736,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many workspaces to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -10568,7 +10744,7 @@ async fn main() {
 <dl>
 <dd>
 
-**name:** `Option<String>` 
+**name:** `Option<String>` — Only the workspaces whose name holds this text, whatever its case.
     
 </dd>
 </dl>
@@ -10620,8 +10796,8 @@ async fn main() {
         .partner
         .create_workspace(
             &NewCustomerWorkspace {
-                name: "name".to_string(),
-                external_id: None,
+                external_id: Some("cust_4821".to_string()),
+                name: "Harbour Coffee".to_string(),
             },
             None,
         )
@@ -10641,7 +10817,7 @@ async fn main() {
 <dl>
 <dd>
 
-**external_id:** `Option<String>` 
+**external_id:** `Option<String>` — The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. None when left out.
     
 </dd>
 </dl>
@@ -10649,7 +10825,7 @@ async fn main() {
 <dl>
 <dd>
 
-**name:** `String` 
+**name:** `String` — The workspace's name, from 1 to 120 characters.
     
 </dd>
 </dl>
@@ -10716,7 +10892,7 @@ async fn main() {
 <dl>
 <dd>
 
-**workspace_id:** `String` 
+**workspace_id:** `String` — The workspace's id, as `partner.listWorkspaces` answers it.
     
 </dd>
 </dl>
@@ -10783,7 +10959,7 @@ async fn main() {
 <dl>
 <dd>
 
-**workspace_id:** `String` 
+**workspace_id:** `String` — The workspace's id, as `partner.listWorkspaces` answers it.
     
 </dd>
 </dl>
@@ -10836,6 +11012,7 @@ async fn main() {
         .update_workspace(
             &"workspaceId".to_string(),
             &CustomerWorkspaceChange {
+                name: Some("Harbour Coffee Roasters".to_string()),
                 ..Default::default()
             },
             None,
@@ -10856,7 +11033,7 @@ async fn main() {
 <dl>
 <dd>
 
-**workspace_id:** `String` 
+**workspace_id:** `String` — The workspace's id, as `partner.listWorkspaces` answers it.
     
 </dd>
 </dl>
@@ -10864,7 +11041,7 @@ async fn main() {
 <dl>
 <dd>
 
-**external_id:** `Option<Option<String>>` 
+**external_id:** `Option<Option<String>>` — The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. Null removes it.
     
 </dd>
 </dl>
@@ -10872,7 +11049,7 @@ async fn main() {
 <dl>
 <dd>
 
-**name:** `Option<String>` 
+**name:** `Option<String>` — The workspace's name, from 1 to 120 characters.
     
 </dd>
 </dl>
@@ -10926,7 +11103,7 @@ async fn main() {
             &"workspaceId".to_string(),
             &"channelId".to_string(),
             &ChannelMove {
-                to_workspace_id: "toWorkspaceId".to_string(),
+                to_workspace_id: "3d6f9b2e-4a7c-4e1d-8f3b-5c7e9a1d3f6b".to_string(),
             },
             None,
         )
@@ -10946,7 +11123,7 @@ async fn main() {
 <dl>
 <dd>
 
-**workspace_id:** `String` 
+**workspace_id:** `String` — The workspace's id, as `partner.listWorkspaces` answers it.
     
 </dd>
 </dl>
@@ -10954,7 +11131,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `String` 
+**channel_id:** `String` — The id of the channel to move, in that workspace.
     
 </dd>
 </dl>
@@ -10962,7 +11139,7 @@ async fn main() {
 <dl>
 <dd>
 
-**to_workspace_id:** `String` 
+**to_workspace_id:** `String` — The id of the workspace the channel goes to, which the partner owns.
     
 </dd>
 </dl>
@@ -11234,7 +11411,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — The `nextCursor` of the previous page, for the next one. Left out, the first page.
     
 </dd>
 </dl>
@@ -11242,7 +11419,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many comment rules to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -11250,7 +11427,7 @@ async fn main() {
 <dl>
 <dd>
 
-**status:** `Option<CommentRuleStatus>` 
+**status:** `Option<CommentRuleStatus>` — Lists only the rules in this status.
     
 </dd>
 </dl>
@@ -11303,11 +11480,11 @@ async fn main() {
         .comment_rules
         .create(
             &NewCommentRule {
-                keywords: vec!["keywords".to_string()],
-                reply: "reply".to_string(),
+                keywords: vec!["menu".to_string(), "price".to_string()],
+                post_id: Some("019a4c21-5e8f-7b13-9a2c-6d1e3f8b4c07".to_string()),
+                private_reply: Some("Here is our full menu: https://example.com/menu".to_string()),
+                reply: "Thanks! We sent you the menu in a private message.".to_string(),
                 channel_id: None,
-                post_id: None,
-                private_reply: None,
             },
             None,
         )
@@ -11327,7 +11504,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `Option<String>` 
+**channel_id:** `Option<String>` — The id of the channel whose posts' comments the rule answers. Give exactly one of `channelId` and `postId`.
     
 </dd>
 </dl>
@@ -11335,7 +11512,7 @@ async fn main() {
 <dl>
 <dd>
 
-**keywords:** `Vec<String>` 
+**keywords:** `Vec<String>` — The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.
     
 </dd>
 </dl>
@@ -11343,7 +11520,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `Option<String>` 
+**post_id:** `Option<String>` — The id of a post that went out, whose comments the rule answers on the channels the post is for. Give exactly one of `channelId` and `postId`.
     
 </dd>
 </dl>
@@ -11351,7 +11528,7 @@ async fn main() {
 <dl>
 <dd>
 
-**private_reply:** `Option<String>` 
+**private_reply:** `Option<String>` — The one private message sent to the author of each comment the rule answers, after its public reply is out: on Instagram and Facebook Pages, within 7 days of the comment, on the channels whose messages are on. Plain text, 5000 characters at most, not empty. Left out, the rule answers in public only.
     
 </dd>
 </dl>
@@ -11359,7 +11536,7 @@ async fn main() {
 <dl>
 <dd>
 
-**reply:** `String` 
+**reply:** `String` — The public reply the rule sends. Plain text, 5000 characters at most, not empty, and no longer than each platform takes.
     
 </dd>
 </dl>
@@ -11476,7 +11653,7 @@ async fn main() {
 <dl>
 <dd>
 
-**rule_id:** `String` 
+**rule_id:** `String` — The id of the comment rule.
     
 </dd>
 </dl>
@@ -11544,7 +11721,7 @@ async fn main() {
 <dl>
 <dd>
 
-**rule_id:** `String` 
+**rule_id:** `String` — The id of the comment rule.
     
 </dd>
 </dl>
@@ -11598,6 +11775,7 @@ async fn main() {
         .update(
             &"ruleId".to_string(),
             &CommentRuleChange {
+                paused: Some(true),
                 ..Default::default()
             },
             None,
@@ -11618,7 +11796,7 @@ async fn main() {
 <dl>
 <dd>
 
-**rule_id:** `String` 
+**rule_id:** `String` — The id of the comment rule.
     
 </dd>
 </dl>
@@ -11626,7 +11804,7 @@ async fn main() {
 <dl>
 <dd>
 
-**keywords:** `Option<Vec<String>>` 
+**keywords:** `Option<Vec<String>>` — The rule's new keywords. The words the rule listens for: 1 to 10, each 60 characters at most. A comment matches when it holds one as a whole word, whatever its case and accents.
     
 </dd>
 </dl>
@@ -11634,7 +11812,7 @@ async fn main() {
 <dl>
 <dd>
 
-**paused:** `Option<bool>` 
+**paused:** `Option<bool>` — `true` pauses the rule; `false` sets it going again.
     
 </dd>
 </dl>
@@ -11642,7 +11820,7 @@ async fn main() {
 <dl>
 <dd>
 
-**private_reply:** `Option<Option<String>>` 
+**private_reply:** `Option<Option<String>>` — The rule's new private reply, 5000 characters at most, not empty. Null takes it off.
     
 </dd>
 </dl>
@@ -11650,7 +11828,7 @@ async fn main() {
 <dl>
 <dd>
 
-**reply:** `Option<String>` 
+**reply:** `Option<String>` — The rule's new public reply, 5000 characters at most, not empty.
     
 </dd>
 </dl>
@@ -11753,12 +11931,27 @@ async fn main() {
         .queues
         .create(
             &QueueDetails {
-                name: "name".to_string(),
-                slots: vec![QueueSlot {
-                    day: Weekday::Monday,
-                    time: SlotTime("time".to_string()),
-                }],
-                time_zone: "timeZone".to_string(),
+                channel_ids: Some(vec![
+                    "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(),
+                    "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45".to_string(),
+                ]),
+                is_default: Some(true),
+                name: "Weekday mornings".to_string(),
+                slots: vec![
+                    QueueSlot {
+                        day: Weekday::Monday,
+                        time: SlotTime("09:30".to_string()),
+                    },
+                    QueueSlot {
+                        day: Weekday::Wednesday,
+                        time: SlotTime("09:30".to_string()),
+                    },
+                    QueueSlot {
+                        day: Weekday::Friday,
+                        time: SlotTime("11:00".to_string()),
+                    },
+                ],
+                time_zone: "Europe/London".to_string(),
                 ..Default::default()
             },
             None,
@@ -11832,7 +12025,7 @@ async fn main() {
 <dl>
 <dd>
 
-**queue_id:** `String` 
+**queue_id:** `String` — The queue's id, as `automations.queues.list` answers it.
     
 </dd>
 </dl>
@@ -11886,12 +12079,27 @@ async fn main() {
         .update(
             &"queueId".to_string(),
             &QueueDetails {
-                name: "name".to_string(),
-                slots: vec![QueueSlot {
-                    day: Weekday::Monday,
-                    time: SlotTime("time".to_string()),
-                }],
-                time_zone: "timeZone".to_string(),
+                channel_ids: Some(vec![
+                    "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(),
+                    "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45".to_string(),
+                ]),
+                is_default: Some(true),
+                name: "Weekday mornings".to_string(),
+                slots: vec![
+                    QueueSlot {
+                        day: Weekday::Monday,
+                        time: SlotTime("09:30".to_string()),
+                    },
+                    QueueSlot {
+                        day: Weekday::Wednesday,
+                        time: SlotTime("09:30".to_string()),
+                    },
+                    QueueSlot {
+                        day: Weekday::Friday,
+                        time: SlotTime("11:00".to_string()),
+                    },
+                ],
+                time_zone: "Europe/London".to_string(),
                 ..Default::default()
             },
             None,
@@ -11912,7 +12120,7 @@ async fn main() {
 <dl>
 <dd>
 
-**queue_id:** `String` 
+**queue_id:** `String` — The queue's id, as `automations.queues.list` answers it.
     
 </dd>
 </dl>
@@ -11980,7 +12188,7 @@ async fn main() {
 <dl>
 <dd>
 
-**queue_id:** `String` 
+**queue_id:** `String` — The queue's id, as `automations.queues.list` answers it.
     
 </dd>
 </dl>
@@ -12054,7 +12262,7 @@ async fn main() {
 <dl>
 <dd>
 
-**queue_id:** `String` 
+**queue_id:** `String` — The queue's id, as `automations.queues.list` answers it.
     
 </dd>
 </dl>
@@ -12062,7 +12270,7 @@ async fn main() {
 <dl>
 <dd>
 
-**count:** `Option<String>` 
+**count:** `Option<String>` — How many slots to list, from 1 to 50. 10 when left out.
     
 </dd>
 </dl>
@@ -12130,7 +12338,7 @@ async fn main() {
 <dl>
 <dd>
 
-**queue_id:** `String` 
+**queue_id:** `String` — The queue's id, as `automations.queues.list` answers it.
     
 </dd>
 </dl>
@@ -12204,7 +12412,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — Where the page starts: the `nextCursor` of the page before. The first page when left out.
     
 </dd>
 </dl>
@@ -12212,7 +12420,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many rules to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -12220,7 +12428,7 @@ async fn main() {
 <dl>
 <dd>
 
-**status:** `Option<RecyclingStatus>` 
+**status:** `Option<RecyclingStatus>` — Where a recycling rule is. `active`: it makes posts. `paused`: it makes none until it is set going again. `ended`: it makes no more, and `endedReason` says why.
     
 </dd>
 </dl>
@@ -12273,15 +12481,18 @@ async fn main() {
         .recycling
         .create(
             &NewRecyclingRule {
+                count: Some(6),
                 every: RecyclingInterval {
-                    count: 1,
-                    unit: RecyclingUnit::Days,
+                    count: 2,
+                    unit: RecyclingUnit::Weeks,
                 },
-                post_id: "postId".to_string(),
-                count: None,
+                post_id: "019a6c55-0f1a-7d2b-e4f5-0a6b2c7d9e74".to_string(),
+                variants: Some(vec![RecyclingVariant {
+                    text: "Open all summer, as before.".to_string(),
+                    ..Default::default()
+                }]),
                 queue_id: None,
                 until: None,
-                variants: None,
             },
             None,
         )
@@ -12301,7 +12512,7 @@ async fn main() {
 <dl>
 <dd>
 
-**count:** `Option<i64>` 
+**count:** `Option<i64>` — How many posts it makes in all, the source counted: from 2 to 100. Left out, the rule ends on `until`, or after 100 posts.
     
 </dd>
 </dl>
@@ -12309,7 +12520,7 @@ async fn main() {
 <dl>
 <dd>
 
-**every:** `RecyclingInterval` 
+**every:** `RecyclingInterval` — How long it waits from one post to the next.
     
 </dd>
 </dl>
@@ -12317,7 +12528,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The id of the post to repeat: scheduled, publishing or already out.
     
 </dd>
 </dl>
@@ -12325,7 +12536,7 @@ async fn main() {
 <dl>
 <dd>
 
-**queue_id:** `Option<String>` 
+**queue_id:** `Option<String>` — The id of the queue it places its posts on, at its first free slot from each due time. Left out, each post goes out at its due time.
     
 </dd>
 </dl>
@@ -12333,7 +12544,7 @@ async fn main() {
 <dl>
 <dd>
 
-**until:** `Option<CalendarDay>` 
+**until:** `Option<CalendarDay>` — The last day it makes a post on, as YYYY-MM-DD in the source's time zone.
     
 </dd>
 </dl>
@@ -12341,7 +12552,7 @@ async fn main() {
 <dl>
 <dd>
 
-**variants:** `Option<Vec<RecyclingVariant>>` 
+**variants:** `Option<Vec<RecyclingVariant>>` — The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. None when left out.
     
 </dd>
 </dl>
@@ -12409,7 +12620,7 @@ async fn main() {
 <dl>
 <dd>
 
-**rule_id:** `String` 
+**rule_id:** `String` — The recycling rule's id, as `automations.recycling.list` answers it.
     
 </dd>
 </dl>
@@ -12477,7 +12688,7 @@ async fn main() {
 <dl>
 <dd>
 
-**rule_id:** `String` 
+**rule_id:** `String` — The recycling rule's id, as `automations.recycling.list` answers it.
     
 </dd>
 </dl>
@@ -12531,6 +12742,9 @@ async fn main() {
         .update(
             &"ruleId".to_string(),
             &RecyclingRuleChange {
+                until: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2027-03-31", "%Y-%m-%d").unwrap(),
+                )),
                 ..Default::default()
             },
             None,
@@ -12551,7 +12765,7 @@ async fn main() {
 <dl>
 <dd>
 
-**rule_id:** `String` 
+**rule_id:** `String` — The recycling rule's id, as `automations.recycling.list` answers it.
     
 </dd>
 </dl>
@@ -12559,7 +12773,7 @@ async fn main() {
 <dl>
 <dd>
 
-**count:** `Option<Option<i64>>` 
+**count:** `Option<Option<i64>>` — How many posts it makes in all, the source counted: from 2 to 100. Null takes the count away.
     
 </dd>
 </dl>
@@ -12567,7 +12781,7 @@ async fn main() {
 <dl>
 <dd>
 
-**paused:** `Option<bool>` 
+**paused:** `Option<bool>` — True pauses the rule; false sets a paused rule going again.
     
 </dd>
 </dl>
@@ -12575,7 +12789,7 @@ async fn main() {
 <dl>
 <dd>
 
-**until:** `Option<Option<CalendarDay>>` 
+**until:** `Option<Option<CalendarDay>>` — The last day it makes a post on, as YYYY-MM-DD in the source's time zone. Null takes it away.
     
 </dd>
 </dl>
@@ -12583,7 +12797,7 @@ async fn main() {
 <dl>
 <dd>
 
-**variants:** `Option<Vec<RecyclingVariant>>` 
+**variants:** `Option<Vec<RecyclingVariant>>` — The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. An empty array takes them away.
     
 </dd>
 </dl>
@@ -12637,6 +12851,10 @@ async fn main() {
         .resume(
             &"ruleId".to_string(),
             &RecyclingResume {
+                variants: Some(vec![RecyclingVariant {
+                    text: "Back for the spring, at the same address.".to_string(),
+                    ..Default::default()
+                }]),
                 ..Default::default()
             },
             None,
@@ -12657,7 +12875,7 @@ async fn main() {
 <dl>
 <dd>
 
-**rule_id:** `String` 
+**rule_id:** `String` — The recycling rule's id, as `automations.recycling.list` answers it.
     
 </dd>
 </dl>
@@ -12665,7 +12883,7 @@ async fn main() {
 <dl>
 <dd>
 
-**variants:** `Option<Vec<RecyclingVariant>>` 
+**variants:** `Option<Vec<RecyclingVariant>>` — The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. Left out, the rule keeps its own.
     
 </dd>
 </dl>
@@ -12739,7 +12957,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — Where the page starts: the `nextCursor` of the page before. The first page when left out.
     
 </dd>
 </dl>
@@ -12747,7 +12965,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many rules to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -12755,7 +12973,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `Option<String>` 
+**post_id:** `Option<String>` — Answers only the rules of this post.
     
 </dd>
 </dl>
@@ -12763,7 +12981,7 @@ async fn main() {
 <dl>
 <dd>
 
-**status:** `Option<FollowUpRuleStatus>` 
+**status:** `Option<FollowUpRuleStatus>` — Where a follow-up rule is. `active`: it acts. `paused`: it sends nothing until it is set going again. `ended`: it acts no more, and `endedReason` says why.
     
 </dd>
 </dl>
@@ -12816,11 +13034,14 @@ async fn main() {
         .follow_ups
         .create(
             &NewFollowUpRule {
-                likes: 1,
+                comment: Some(
+                    "Thank you all for reading! The winter blend is in shops this week."
+                        .to_string(),
+                ),
+                likes: 50,
+                post_id: Some("019a8e47-1b2c-7d53-a4e6-3c9d5b8f0e27".to_string()),
+                repost: Some(true),
                 channel_id: None,
-                comment: None,
-                post_id: None,
-                repost: None,
             },
             None,
         )
@@ -12840,7 +13061,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `Option<String>` 
+**channel_id:** `Option<String>` — The id of the channel whose posts, published from now on, it acts on. Give it or `postId`, not both.
     
 </dd>
 </dl>
@@ -12848,7 +13069,7 @@ async fn main() {
 <dl>
 <dd>
 
-**comment:** `Option<String>` 
+**comment:** `Option<String>` — The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. No comment when left out.
     
 </dd>
 </dl>
@@ -12856,7 +13077,7 @@ async fn main() {
 <dl>
 <dd>
 
-**likes:** `i64` 
+**likes:** `i64` — How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.
     
 </dd>
 </dl>
@@ -12864,7 +13085,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `Option<String>` 
+**post_id:** `Option<String>` — The id of the post it acts on, on each of its channels that can carry it. Give it or `channelId`, not both.
     
 </dd>
 </dl>
@@ -12872,7 +13093,7 @@ async fn main() {
 <dl>
 <dd>
 
-**repost:** `Option<bool>` 
+**repost:** `Option<bool>` — Whether it reposts the post. False when left out.
     
 </dd>
 </dl>
@@ -12989,7 +13210,7 @@ async fn main() {
 <dl>
 <dd>
 
-**rule_id:** `String` 
+**rule_id:** `String` — The follow-up rule's id, as `automations.followUps.list` answers it.
     
 </dd>
 </dl>
@@ -13057,7 +13278,7 @@ async fn main() {
 <dl>
 <dd>
 
-**rule_id:** `String` 
+**rule_id:** `String` — The follow-up rule's id, as `automations.followUps.list` answers it.
     
 </dd>
 </dl>
@@ -13111,6 +13332,8 @@ async fn main() {
         .update(
             &"ruleId".to_string(),
             &FollowUpRuleChange {
+                likes: Some(100),
+                paused: Some(false),
                 ..Default::default()
             },
             None,
@@ -13131,7 +13354,7 @@ async fn main() {
 <dl>
 <dd>
 
-**rule_id:** `String` 
+**rule_id:** `String` — The follow-up rule's id, as `automations.followUps.list` answers it.
     
 </dd>
 </dl>
@@ -13139,7 +13362,7 @@ async fn main() {
 <dl>
 <dd>
 
-**comment:** `Option<Option<String>>` 
+**comment:** `Option<Option<String>>` — The comment it publishes under the post, as the account's own reply: 10000 characters at most, and no longer than each channel's platform takes. Null takes the comment away.
     
 </dd>
 </dl>
@@ -13147,7 +13370,7 @@ async fn main() {
 <dl>
 <dd>
 
-**likes:** `Option<i64>` 
+**likes:** `Option<i64>` — How many likes a post must have, as analytics last counted them, before the rule acts on it: from 1 to 1,000,000.
     
 </dd>
 </dl>
@@ -13155,7 +13378,7 @@ async fn main() {
 <dl>
 <dd>
 
-**paused:** `Option<bool>` 
+**paused:** `Option<bool>` — True pauses the rule; false sets a paused rule going again.
     
 </dd>
 </dl>
@@ -13163,7 +13386,7 @@ async fn main() {
 <dl>
 <dd>
 
-**repost:** `Option<bool>` 
+**repost:** `Option<bool>` — Whether it reposts the post.
     
 </dd>
 </dl>
@@ -13231,7 +13454,7 @@ async fn main() {
 <dl>
 <dd>
 
-**rule_id:** `String` 
+**rule_id:** `String` — The follow-up rule's id, as `automations.followUps.list` answers it.
     
 </dd>
 </dl>
@@ -13305,7 +13528,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — Where the page starts: the `nextCursor` of the page before. The first page when left out.
     
 </dd>
 </dl>
@@ -13313,7 +13536,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many feeds to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -13366,13 +13589,16 @@ async fn main() {
         .feeds
         .create(
             &NewFeed {
-                url: "url".to_string(),
-                attach_picture: None,
-                channel_ids: None,
+                attach_picture: Some(true),
+                channel_ids: Some(vec![
+                    "019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e01".to_string(),
+                    "019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e02".to_string(),
+                ]),
+                template: Some("New on the blog: {title}\n\n{link}".to_string()),
+                url: "https://blog.example.com/feed.xml".to_string(),
                 channel_set_id: None,
                 mode: None,
                 queue_id: None,
-                template: None,
             },
             None,
         )
@@ -13392,7 +13618,7 @@ async fn main() {
 <dl>
 <dd>
 
-**attach_picture:** `Option<bool>` 
+**attach_picture:** `Option<bool>` — Whether each item's picture is imported into the media library and attached to its post. False when left out. Whoever adds the feed needs media:upload.
     
 </dd>
 </dl>
@@ -13400,7 +13626,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_ids:** `Option<Vec<String>>` 
+**channel_ids:** `Option<Vec<String>>` — The ids of the channels its posts are for, as `channels.list` answers them. None when left out.
     
 </dd>
 </dl>
@@ -13408,7 +13634,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_set_id:** `Option<String>` 
+**channel_set_id:** `Option<String>` — The id of a channel set whose channels its posts are for too.
     
 </dd>
 </dl>
@@ -13416,7 +13642,7 @@ async fn main() {
 <dl>
 <dd>
 
-**mode:** `Option<FeedMode>` 
+**mode:** `Option<FeedMode>` — Whether its items become drafts or posts on a queue. `draft` when left out.
     
 </dd>
 </dl>
@@ -13424,7 +13650,7 @@ async fn main() {
 <dl>
 <dd>
 
-**queue_id:** `Option<String>` 
+**queue_id:** `Option<String>` — The id of the queue its posts go on, for `queue`. The workspace's default queue when left out.
     
 </dd>
 </dl>
@@ -13432,7 +13658,7 @@ async fn main() {
 <dl>
 <dd>
 
-**template:** `Option<String>` 
+**template:** `Option<String>` — What the feed's posts say: 1000 characters at most and not blank, where `{title}`, `{link}` and `{summary}` are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
     
 </dd>
 </dl>
@@ -13440,7 +13666,7 @@ async fn main() {
 <dl>
 <dd>
 
-**url:** `String` 
+**url:** `String` — The feed's address: a public HTTPS address, 2048 characters at most.
     
 </dd>
 </dl>
@@ -13493,8 +13719,8 @@ async fn main() {
         .feeds
         .preview(
             &FeedPreviewRequest {
-                url: "url".to_string(),
-                template: None,
+                template: Some("New on the blog: {title}\n\n{link}".to_string()),
+                url: "https://blog.example.com/feed.xml".to_string(),
             },
             None,
         )
@@ -13514,7 +13740,7 @@ async fn main() {
 <dl>
 <dd>
 
-**template:** `Option<String>` 
+**template:** `Option<String>` — What the feed's posts say: 1000 characters at most and not blank, where `{title}`, `{link}` and `{summary}` are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
     
 </dd>
 </dl>
@@ -13522,7 +13748,7 @@ async fn main() {
 <dl>
 <dd>
 
-**url:** `String` 
+**url:** `String` — The feed's address: a public HTTPS address, 2048 characters at most.
     
 </dd>
 </dl>
@@ -13590,7 +13816,7 @@ async fn main() {
 <dl>
 <dd>
 
-**feed_id:** `String` 
+**feed_id:** `String` — The feed's id, as `automations.feeds.list` answers it.
     
 </dd>
 </dl>
@@ -13658,7 +13884,7 @@ async fn main() {
 <dl>
 <dd>
 
-**feed_id:** `String` 
+**feed_id:** `String` — The feed's id, as `automations.feeds.list` answers it.
     
 </dd>
 </dl>
@@ -13712,6 +13938,7 @@ async fn main() {
         .update(
             &"feedId".to_string(),
             &FeedChange {
+                status: Some(FeedChangeStatus::Paused),
                 ..Default::default()
             },
             None,
@@ -13732,7 +13959,7 @@ async fn main() {
 <dl>
 <dd>
 
-**feed_id:** `String` 
+**feed_id:** `String` — The feed's id, as `automations.feeds.list` answers it.
     
 </dd>
 </dl>
@@ -13740,7 +13967,7 @@ async fn main() {
 <dl>
 <dd>
 
-**attach_picture:** `Option<bool>` 
+**attach_picture:** `Option<bool>` — Whether each item's picture is imported into the media library and attached to its post.
     
 </dd>
 </dl>
@@ -13748,7 +13975,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_ids:** `Option<Vec<String>>` 
+**channel_ids:** `Option<Vec<String>>` — The ids of the channels its posts are for, in place of those it had.
     
 </dd>
 </dl>
@@ -13756,7 +13983,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_set_id:** `Option<Option<String>>` 
+**channel_set_id:** `Option<Option<String>>` — The id of a channel set whose channels its posts are for too, or null for none.
     
 </dd>
 </dl>
@@ -13764,7 +13991,7 @@ async fn main() {
 <dl>
 <dd>
 
-**mode:** `Option<FeedMode>` 
+**mode:** `Option<FeedMode>` — Whether its items become drafts or posts on a queue.
     
 </dd>
 </dl>
@@ -13772,7 +13999,7 @@ async fn main() {
 <dl>
 <dd>
 
-**queue_id:** `Option<Option<String>>` 
+**queue_id:** `Option<Option<String>>` — The id of the queue its posts go on, or null for the workspace's default queue.
     
 </dd>
 </dl>
@@ -13780,7 +14007,7 @@ async fn main() {
 <dl>
 <dd>
 
-**status:** `Option<FeedChangeStatus>` 
+**status:** `Option<FeedChangeStatus>` — `paused` pauses the feed. `active` sets a paused or stopped feed going again: Peal reads it at once, and the items it holds then never become posts.
     
 </dd>
 </dl>
@@ -13788,7 +14015,7 @@ async fn main() {
 <dl>
 <dd>
 
-**template:** `Option<String>` 
+**template:** `Option<String>` — What the feed's posts say: 1000 characters at most and not blank, where `{title}`, `{link}` and `{summary}` are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
     
 </dd>
 </dl>
@@ -13796,7 +14023,7 @@ async fn main() {
 <dl>
 <dd>
 
-**url:** `Option<String>` 
+**url:** `Option<String>` — The feed's address: a public HTTPS address, 2048 characters at most. Peal reads a new address at once, and the items it holds then never become posts.
     
 </dd>
 </dl>
@@ -13864,7 +14091,7 @@ async fn main() {
 <dl>
 <dd>
 
-**feed_id:** `String` 
+**feed_id:** `String` — The feed's id, as `automations.feeds.list` answers it.
     
 </dd>
 </dl>
@@ -13982,7 +14209,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `String` 
+**channel_id:** `String` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -14051,7 +14278,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `String` 
+**channel_id:** `String` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -14129,7 +14356,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `String` 
+**channel_id:** `String` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -14137,7 +14364,7 @@ async fn main() {
 <dl>
 <dd>
 
-**options:** `TargetOptions` 
+**options:** `TargetOptions` — The options to keep, of the channel's own platform. They may be unfinished, as a draft's may be.
     
 </dd>
 </dl>
@@ -14205,7 +14432,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `String` 
+**channel_id:** `String` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -14274,7 +14501,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `String` 
+**channel_id:** `String` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -14329,6 +14556,8 @@ async fn main() {
             &"channelId".to_string(),
             &"name".to_string(),
             &LookupInput {
+                language: Some("en".to_string()),
+                region_code: Some("US".to_string()),
                 ..Default::default()
             },
             None,
@@ -14349,7 +14578,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `String` 
+**channel_id:** `String` — The channel's id, as `channels.list` answers it.
     
 </dd>
 </dl>
@@ -14357,7 +14586,7 @@ async fn main() {
 <dl>
 <dd>
 
-**name:** `String` 
+**name:** `String` — The lookup's name, as `channels.lookups.list` answers it.
     
 </dd>
 </dl>
@@ -14365,7 +14594,7 @@ async fn main() {
 <dl>
 <dd>
 
-**board_id:** `Option<String>` 
+**board_id:** `Option<String>` — The id of the Pinterest board whose sections are listed, as `pinterestBoards` answers it: digits. `pinterestBoardSections` needs it.
     
 </dd>
 </dl>
@@ -14373,7 +14602,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — The page to read, as the page before named it in `nextCursor`. 512 characters at most. Left out, the first page.
     
 </dd>
 </dl>
@@ -14381,7 +14610,7 @@ async fn main() {
 <dl>
 <dd>
 
-**language:** `Option<String>` 
+**language:** `Option<String>` — The language titles come in, as a BCP 47 tag such as "fr" or "pt-BR".
     
 </dd>
 </dl>
@@ -14389,7 +14618,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<i64>` 
+**limit:** `Option<i64>` — How many items a page holds, from 1 to 50. 25 when left out.
     
 </dd>
 </dl>
@@ -14397,7 +14626,7 @@ async fn main() {
 <dl>
 <dd>
 
-**region_code:** `Option<String>` 
+**region_code:** `Option<String>` — A country, as two capital letters (ISO 3166-1 alpha-2). "US" when left out.
     
 </dd>
 </dl>
@@ -14405,7 +14634,7 @@ async fn main() {
 <dl>
 <dd>
 
-**vanity_name:** `Option<String>` 
+**vanity_name:** `Option<String>` — The name in a LinkedIn page's address (linkedin.com/company/<name>): 1 to 100 characters, without spaces, /, ? or #.
     
 </dd>
 </dl>
@@ -14508,8 +14737,19 @@ async fn main() {
         .sets
         .create(
             &ChannelSetDetails {
-                channel_ids: vec!["channelIds".to_string()],
-                name: "name".to_string(),
+                channel_ids: vec![
+                    "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(),
+                    "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45".to_string(),
+                ],
+                name: "Social".to_string(),
+                options: Some(vec![ChannelOptions {
+                    channel_id: "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(),
+                    options: TargetOptions::Mastodon {
+                        data: MastodonOptions {
+                            ..Default::default()
+                        },
+                    },
+                }]),
                 ..Default::default()
             },
             None,
@@ -14569,8 +14809,19 @@ async fn main() {
         .update(
             &"channelSetId".to_string(),
             &ChannelSetDetails {
-                channel_ids: vec!["channelIds".to_string()],
-                name: "name".to_string(),
+                channel_ids: vec![
+                    "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(),
+                    "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45".to_string(),
+                ],
+                name: "Social".to_string(),
+                options: Some(vec![ChannelOptions {
+                    channel_id: "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(),
+                    options: TargetOptions::Mastodon {
+                        data: MastodonOptions {
+                            ..Default::default()
+                        },
+                    },
+                }]),
                 ..Default::default()
             },
             None,
@@ -14591,7 +14842,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_set_id:** `String` 
+**channel_set_id:** `String` — The channel set's id, as `channels.sets.list` answers it.
     
 </dd>
 </dl>
@@ -14659,7 +14910,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_set_id:** `String` 
+**channel_set_id:** `String` — The channel set's id, as `channels.sets.list` answers it.
     
 </dd>
 </dl>
@@ -14762,6 +15013,10 @@ async fn main() {
         .connect_links
         .create(
             &NewConnectLink {
+                expires_in_hours: Some(72),
+                locale: Some(ConnectLinkLocale::En),
+                platforms: Some(vec![Platform::Instagram, Platform::Facebook]),
+                return_url: Some("https://app.example.com/settings/social".to_string()),
                 ..Default::default()
             },
             None,
@@ -14782,7 +15037,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `Option<String>` 
+**channel_id:** `Option<String>` — The id of a channel to reconnect, as `channels.list` answers it, instead of connecting a new account: only a sign-in to the channel's own account goes through.
     
 </dd>
 </dl>
@@ -14790,7 +15045,7 @@ async fn main() {
 <dl>
 <dd>
 
-**connection:** `Option<ChannelConnection>` 
+**connection:** `Option<ChannelConnection>` — The way in, on the platforms that have several: for Instagram, Instagram Login or Facebook Login; for LinkedIn, the member's profile or the company pages they manage. Left out, the server's first. With several platforms, it applies to the one it belongs to.
     
 </dd>
 </dl>
@@ -14798,7 +15053,7 @@ async fn main() {
 <dl>
 <dd>
 
-**expires_in_hours:** `Option<i64>` 
+**expires_in_hours:** `Option<i64>` — How long the link works, in hours, from 1 to 720. 168 when left out.
     
 </dd>
 </dl>
@@ -14806,7 +15061,7 @@ async fn main() {
 <dl>
 <dd>
 
-**locale:** `Option<ConnectLinkLocale>` 
+**locale:** `Option<ConnectLinkLocale>` — The language the hosted page opens in. Left out, the visitor's own.
     
 </dd>
 </dl>
@@ -14814,7 +15069,7 @@ async fn main() {
 <dl>
 <dd>
 
-**platform:** `Option<Platform>` 
+**platform:** `Option<Platform>` — The platform the link connects. Give it or `platforms`, never both.
     
 </dd>
 </dl>
@@ -14822,7 +15077,7 @@ async fn main() {
 <dl>
 <dd>
 
-**platforms:** `Option<Vec<Platform>>` 
+**platforms:** `Option<Vec<Platform>>` — Several platforms the link connects, each once, in the order its page offers them. Give it or `platform`, never both; only one with `channelId`.
     
 </dd>
 </dl>
@@ -14830,7 +15085,7 @@ async fn main() {
 <dl>
 <dd>
 
-**return_url:** `Option<String>` 
+**return_url:** `Option<String>` — Where the hosted page sends people once done, 2048 characters at most. Its origin must be one the workspace's partner account registered.
     
 </dd>
 </dl>
@@ -14898,7 +15153,7 @@ async fn main() {
 <dl>
 <dd>
 
-**link_id:** `String` 
+**link_id:** `String` — The connect link's id, as `channels.connectLinks.create` answers it.
     
 </dd>
 </dl>
@@ -14966,7 +15221,7 @@ async fn main() {
 <dl>
 <dd>
 
-**link_id:** `String` 
+**link_id:** `String` — The connect link's id, as `channels.connectLinks.create` answers it.
     
 </dd>
 </dl>
@@ -15035,7 +15290,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `String` 
+**channel_id:** `String` — The id of the TikTok channel.
     
 </dd>
 </dl>
@@ -15109,7 +15364,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `Option<String>` 
+**channel_id:** `Option<String>` — Lists only the threads of this channel.
     
 </dd>
 </dl>
@@ -15117,7 +15372,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — The `nextCursor` of the previous page, for the next one. Left out, the first page.
     
 </dd>
 </dl>
@@ -15125,7 +15380,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many threads to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -15133,7 +15388,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `Option<String>` 
+**post_id:** `Option<String>` — Lists only the threads of this post.
     
 </dd>
 </dl>
@@ -15141,7 +15396,7 @@ async fn main() {
 <dl>
 <dd>
 
-**unanswered:** `Option<ListThreadsCommentsRequestUnanswered>` 
+**unanswered:** `Option<ListThreadsCommentsRequestUnanswered>` — `true` lists only the threads with a comment waiting for an answer.
     
 </dd>
 </dl>
@@ -15209,7 +15464,7 @@ async fn main() {
 <dl>
 <dd>
 
-**thread_id:** `String` 
+**thread_id:** `String` — The id of the thread, as `inbox.comments.listThreads` answers it.
     
 </dd>
 </dl>
@@ -15277,7 +15532,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `String` 
+**channel_id:** `String` — The id of the channel.
     
 </dd>
 </dl>
@@ -15331,7 +15586,7 @@ async fn main() {
         .reply(
             &"commentId".to_string(),
             &NewInboxReply {
-                text: "text".to_string(),
+                text: "Yes, from Thursday morning.".to_string(),
             },
             None,
         )
@@ -15351,7 +15606,7 @@ async fn main() {
 <dl>
 <dd>
 
-**comment_id:** `String` 
+**comment_id:** `String` — The id of the comment, as a thread's `comments` lists it.
     
 </dd>
 </dl>
@@ -15359,7 +15614,7 @@ async fn main() {
 <dl>
 <dd>
 
-**text:** `String` 
+**text:** `String` — The reply, in plain text: 1 to 5000 characters, and no longer than the platform takes.
     
 </dd>
 </dl>
@@ -15431,7 +15686,7 @@ async fn main() {
 <dl>
 <dd>
 
-**comment_id:** `String` 
+**comment_id:** `String` — The id of the comment, as a thread's `comments` lists it.
     
 </dd>
 </dl>
@@ -15439,7 +15694,7 @@ async fn main() {
 <dl>
 <dd>
 
-**answered:** `bool` 
+**answered:** `bool` — `true` says the comment needs no answer; `false` says it waits for one again.
     
 </dd>
 </dl>
@@ -15513,7 +15768,7 @@ async fn main() {
 <dl>
 <dd>
 
-**comment_id:** `String` 
+**comment_id:** `String` — The id of the comment, as a thread's `comments` lists it.
     
 </dd>
 </dl>
@@ -15521,7 +15776,7 @@ async fn main() {
 <dl>
 <dd>
 
-**action:** `InboxModerationAction` 
+**action:** `InboxModerationAction` — What to ask of the channel's account.
     
 </dd>
 </dl>
@@ -15593,7 +15848,7 @@ async fn main() {
 <dl>
 <dd>
 
-**reply_id:** `String` 
+**reply_id:** `String` — The id of the reply, as a thread's `replies` lists it.
     
 </dd>
 </dl>
@@ -15601,7 +15856,7 @@ async fn main() {
 <dl>
 <dd>
 
-**sent:** `bool` 
+**sent:** `bool` — `true` when the reply is on the platform; `false` when it never went out.
     
 </dd>
 </dl>
@@ -15669,7 +15924,7 @@ async fn main() {
 <dl>
 <dd>
 
-**reply_id:** `String` 
+**reply_id:** `String` — The id of the reply, as a thread's `replies` lists it.
     
 </dd>
 </dl>
@@ -15743,7 +15998,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `Option<String>` 
+**channel_id:** `Option<String>` — Lists only the conversations of this channel.
     
 </dd>
 </dl>
@@ -15751,7 +16006,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — The `nextCursor` of the previous page, for the next one. Left out, the first page.
     
 </dd>
 </dl>
@@ -15759,7 +16014,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many conversations to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -15767,7 +16022,7 @@ async fn main() {
 <dl>
 <dd>
 
-**unread:** `Option<ListConversationsMessagesRequestUnread>` 
+**unread:** `Option<ListConversationsMessagesRequestUnread>` — `true` lists only the conversations someone wrote in since a member last read them.
     
 </dd>
 </dl>
@@ -15841,7 +16096,7 @@ async fn main() {
 <dl>
 <dd>
 
-**conversation_id:** `String` 
+**conversation_id:** `String` — The id of the conversation, as `inbox.messages.listConversations` answers it.
     
 </dd>
 </dl>
@@ -15849,7 +16104,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — The `nextCursor` of the previous page, for older messages. Left out, the latest.
     
 </dd>
 </dl>
@@ -15857,7 +16112,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many messages to answer, from 1 to 100. 100 when left out.
     
 </dd>
 </dl>
@@ -15911,7 +16166,7 @@ async fn main() {
         .send(
             &"conversationId".to_string(),
             &NewInboxMessage {
-                text: "text".to_string(),
+                text: "Hi Alex, the order ships tomorrow.".to_string(),
             },
             None,
         )
@@ -15931,7 +16186,7 @@ async fn main() {
 <dl>
 <dd>
 
-**conversation_id:** `String` 
+**conversation_id:** `String` — The id of the conversation, as `inbox.messages.listConversations` answers it.
     
 </dd>
 </dl>
@@ -15939,7 +16194,7 @@ async fn main() {
 <dl>
 <dd>
 
-**text:** `String` 
+**text:** `String` — The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes.
     
 </dd>
 </dl>
@@ -15992,8 +16247,9 @@ async fn main() {
         .messages
         .send_private_reply(
             &NewInboxPrivateReply {
-                comment_id: "commentId".to_string(),
-                text: "text".to_string(),
+                comment_id: "019a4c30-4e5f-7a57-9b6c-0d5e7f2a8b4c".to_string(),
+                text: "Thanks for asking. Here is the link: https://example.com/tasting"
+                    .to_string(),
             },
             None,
         )
@@ -16013,7 +16269,7 @@ async fn main() {
 <dl>
 <dd>
 
-**comment_id:** `String` 
+**comment_id:** `String` — The id of the comment whose author gets the message.
     
 </dd>
 </dl>
@@ -16021,7 +16277,7 @@ async fn main() {
 <dl>
 <dd>
 
-**text:** `String` 
+**text:** `String` — The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes (1000 UTF-8 bytes on Instagram, 2000 characters on Messenger).
     
 </dd>
 </dl>
@@ -16089,7 +16345,7 @@ async fn main() {
 <dl>
 <dd>
 
-**private_reply_id:** `String` 
+**private_reply_id:** `String` — The id of the private reply.
     
 </dd>
 </dl>
@@ -16161,7 +16417,7 @@ async fn main() {
 <dl>
 <dd>
 
-**private_reply_id:** `String` 
+**private_reply_id:** `String` — The id of the private reply.
     
 </dd>
 </dl>
@@ -16169,7 +16425,7 @@ async fn main() {
 <dl>
 <dd>
 
-**went:** `bool` 
+**went:** `bool` — `true` when the private reply reached the person; `false` when it did not.
     
 </dd>
 </dl>
@@ -16241,7 +16497,7 @@ async fn main() {
 <dl>
 <dd>
 
-**conversation_id:** `String` 
+**conversation_id:** `String` — The id of the conversation, as `inbox.messages.listConversations` answers it.
     
 </dd>
 </dl>
@@ -16249,7 +16505,7 @@ async fn main() {
 <dl>
 <dd>
 
-**read:** `bool` 
+**read:** `bool` — `true` marks the conversation read; `false` marks it unread again.
     
 </dd>
 </dl>
@@ -16370,7 +16626,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `String` 
+**channel_id:** `String` — The id of the channel.
     
 </dd>
 </dl>
@@ -16378,7 +16634,7 @@ async fn main() {
 <dl>
 <dd>
 
-**enabled:** `bool` 
+**enabled:** `bool` — `true` turns the channel's direct messages on; `false` turns them off and deletes the conversations Peal kept of the channel.
     
 </dd>
 </dl>
@@ -16432,7 +16688,7 @@ async fn main() {
         .set_application(
             &SetApplicationMessagesRequest {
                 allowed: true,
-                client_id: "clientId".to_string(),
+                client_id: "example-assistant".to_string(),
             },
             None,
         )
@@ -16452,7 +16708,7 @@ async fn main() {
 <dl>
 <dd>
 
-**allowed:** `bool` 
+**allowed:** `bool` — `true` lets the application read and answer the direct messages; `false` takes that back.
     
 </dd>
 </dl>
@@ -16460,7 +16716,7 @@ async fn main() {
 <dl>
 <dd>
 
-**client_id:** `String` 
+**client_id:** `String` — The application's OAuth client id, 1 to 255 characters.
     
 </dd>
 </dl>
@@ -16532,7 +16788,7 @@ async fn main() {
 <dl>
 <dd>
 
-**message_id:** `String` 
+**message_id:** `String` — The id of the message sent from Peal, as a conversation's `sent` lists it.
     
 </dd>
 </dl>
@@ -16540,7 +16796,7 @@ async fn main() {
 <dl>
 <dd>
 
-**sent:** `bool` 
+**sent:** `bool` — `true` when the message is on the platform; `false` when it never went out.
     
 </dd>
 </dl>
@@ -16614,7 +16870,7 @@ async fn main() {
 <dl>
 <dd>
 
-**channel_id:** `Option<String>` 
+**channel_id:** `Option<String>` — Lists only the location of this channel.
     
 </dd>
 </dl>
@@ -16622,7 +16878,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — The `nextCursor` of the previous page, for the next one. Left out, the first page.
     
 </dd>
 </dl>
@@ -16630,7 +16886,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many locations to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -16638,7 +16894,7 @@ async fn main() {
 <dl>
 <dd>
 
-**unanswered:** `Option<ListThreadsReviewsRequestUnanswered>` 
+**unanswered:** `Option<ListThreadsReviewsRequestUnanswered>` — `true` lists only the locations with a review waiting for an answer.
     
 </dd>
 </dl>
@@ -16706,7 +16962,7 @@ async fn main() {
 <dl>
 <dd>
 
-**thread_id:** `String` 
+**thread_id:** `String` — The id of the location's thread, as `inbox.reviews.listThreads` answers it.
     
 </dd>
 </dl>
@@ -16760,7 +17016,7 @@ async fn main() {
         .reply(
             &"reviewId".to_string(),
             &NewInboxReviewReply {
-                text: "text".to_string(),
+                text: "Thank you, Jordan. See you soon!".to_string(),
             },
             None,
         )
@@ -16780,7 +17036,7 @@ async fn main() {
 <dl>
 <dd>
 
-**review_id:** `String` 
+**review_id:** `String` — The id of the review, as a thread's `reviews` lists it.
     
 </dd>
 </dl>
@@ -16788,7 +17044,7 @@ async fn main() {
 <dl>
 <dd>
 
-**text:** `String` 
+**text:** `String` — The reply, in plain text: 1 to 4096 characters without a NUL character, and 4096 UTF-8 bytes at most, as Google counts.
     
 </dd>
 </dl>
@@ -16856,7 +17112,7 @@ async fn main() {
 <dl>
 <dd>
 
-**review_id:** `String` 
+**review_id:** `String` — The id of the review, as a thread's `reviews` lists it.
     
 </dd>
 </dl>
@@ -16928,7 +17184,7 @@ async fn main() {
 <dl>
 <dd>
 
-**review_id:** `String` 
+**review_id:** `String` — The id of the review, as a thread's `reviews` lists it.
     
 </dd>
 </dl>
@@ -16936,7 +17192,7 @@ async fn main() {
 <dl>
 <dd>
 
-**answered:** `bool` 
+**answered:** `bool` — `true` says the review needs no answer; `false` says it waits for one again.
     
 </dd>
 </dl>
@@ -16991,7 +17247,7 @@ async fn main() {
         .create(
             &ImageRequest {
                 aspect: ImageAspect::Square,
-                prompt: "prompt".to_string(),
+                prompt: "A cup of coffee on a wooden counter, morning light.".to_string(),
             },
             None,
         )
@@ -17011,7 +17267,7 @@ async fn main() {
 <dl>
 <dd>
 
-**aspect:** `ImageAspect` 
+**aspect:** `ImageAspect` — The image's shape.
     
 </dd>
 </dl>
@@ -17019,7 +17275,7 @@ async fn main() {
 <dl>
 <dd>
 
-**prompt:** `String` 
+**prompt:** `String` — What the image should show, as plain text, sent to the image provider as it is: 1 to 1000 characters, the status's `images.maxPromptLength` (AssistantInputRejected otherwise).
     
 </dd>
 </dl>
@@ -17073,8 +17329,8 @@ async fn main() {
         .voiceovers
         .create(
             &VoiceoverRequest {
-                text: "text".to_string(),
-                voice: None,
+                text: "Our winter menu is here: three new drinks, all week long.".to_string(),
+                voice: Some("example-voice".to_string()),
             },
             None,
         )
@@ -17094,7 +17350,7 @@ async fn main() {
 <dl>
 <dd>
 
-**text:** `String` 
+**text:** `String` — What is said, as plain text, sent to the provider as it is: 1 to 4000 characters (AssistantInputRejected otherwise).
     
 </dd>
 </dl>
@@ -17102,7 +17358,7 @@ async fn main() {
 <dl>
 <dd>
 
-**voice:** `Option<String>` 
+**voice:** `Option<String>` — The voice that speaks, as the provider names it: one its `speech` offer suggests, or another it knows. One line, 200 characters at most. Left out, the provider's default voice.
     
 </dd>
 </dl>
@@ -17157,6 +17413,7 @@ async fn main() {
         .create(
             &"mediaId".to_string(),
             &TranscriptionRequest {
+                save_as_description: Some(true),
                 ..Default::default()
             },
             None,
@@ -17177,7 +17434,7 @@ async fn main() {
 <dl>
 <dd>
 
-**media_id:** `String` 
+**media_id:** `String` — The id of the audio or video file to transcribe, as `media.list` answers it.
     
 </dd>
 </dl>
@@ -17185,7 +17442,7 @@ async fn main() {
 <dl>
 <dd>
 
-**save_as_description:** `Option<bool>` 
+**save_as_description:** `Option<bool>` — Whether to save the transcript as the file's description, when it fits one (`descriptionSaved` says whether it did).
     
 </dd>
 </dl>
@@ -17259,7 +17516,7 @@ async fn main() {
 <dl>
 <dd>
 
-**status:** `Option<VideoGenerationStatus>` 
+**status:** `Option<VideoGenerationStatus>` — Only the videos in this status. Left out, all of them.
     
 </dd>
 </dl>
@@ -17312,10 +17569,10 @@ async fn main() {
         .videos
         .create(
             &VideoGenerationRequest {
-                aspect: ImageAspect::Square,
-                prompt: "prompt".to_string(),
-                duration_seconds: None,
-                image_media_id: None,
+                aspect: ImageAspect::Portrait,
+                duration_seconds: Some(8),
+                image_media_id: Some("019a4d02-3c61-7a18-8f2e-6b1d9c4e7a52".to_string()),
+                prompt: "Steam rising slowly from a cup of coffee on a wooden counter.".to_string(),
             },
             None,
         )
@@ -17335,7 +17592,7 @@ async fn main() {
 <dl>
 <dd>
 
-**aspect:** `ImageAspect` 
+**aspect:** `ImageAspect` — The video's shape, among those the chosen provider makes (the `aspects` of its `video` offer).
     
 </dd>
 </dl>
@@ -17343,7 +17600,7 @@ async fn main() {
 <dl>
 <dd>
 
-**duration_seconds:** `Option<i64>` 
+**duration_seconds:** `Option<i64>` — How long the video lasts, in whole seconds, from 1 to 60 and within what the chosen provider takes (the `durations` of its `video` offer). Left out, the provider picks.
     
 </dd>
 </dl>
@@ -17351,7 +17608,7 @@ async fn main() {
 <dl>
 <dd>
 
-**image_media_id:** `Option<String>` 
+**image_media_id:** `Option<String>` — The id of a ready image of the media library to start the video from, for a provider that takes one (`imageInput` in its `video` offer).
     
 </dd>
 </dl>
@@ -17359,7 +17616,7 @@ async fn main() {
 <dl>
 <dd>
 
-**prompt:** `String` 
+**prompt:** `String` — What the video should show, as plain text, sent to the provider as it is: 1 to 1000 characters (AssistantInputRejected otherwise).
     
 </dd>
 </dl>
@@ -17427,7 +17684,7 @@ async fn main() {
 <dl>
 <dd>
 
-**generation_id:** `String` 
+**generation_id:** `String` — The video job's id, as creating it or `media.videos.list` answers it.
     
 </dd>
 </dl>
@@ -17501,7 +17758,7 @@ async fn main() {
 <dl>
 <dd>
 
-**status:** `Option<SlideshowStatus>` 
+**status:** `Option<SlideshowStatus>` — Only the jobs in this status.
     
 </dd>
 </dl>
@@ -17554,14 +17811,24 @@ async fn main() {
         .slideshows
         .create(
             &SlideshowRequest {
-                aspect: ImageAspect::Square,
-                slides: vec![Slide {
-                    media_id: "mediaId".to_string(),
-                    ..Default::default()
-                }],
-                seconds_per_slide: None,
-                transition: None,
-                voiceover_media_id: None,
+                aspect: ImageAspect::Portrait,
+                seconds_per_slide: Some(4),
+                slides: vec![
+                    Slide {
+                        caption: Some("Winter blend".to_string()),
+                        media_id: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01".to_string(),
+                        motion: Some(SlideMotion::ZoomIn),
+                        ..Default::default()
+                    },
+                    Slide {
+                        caption: Some("Back on Friday".to_string()),
+                        media_id: "019a6c91-2b3c-7d4e-9f50-6b7c8d9e0f12".to_string(),
+                        motion: Some(SlideMotion::Slide),
+                        ..Default::default()
+                    },
+                ],
+                transition: Some(SlideTransition::Fade),
+                voiceover_media_id: Some("019a6c92-3c4d-7e5f-a061-7c8d9e0f1a23".to_string()),
             },
             None,
         )
@@ -17581,7 +17848,7 @@ async fn main() {
 <dl>
 <dd>
 
-**aspect:** `ImageAspect` 
+**aspect:** `ImageAspect` — The video's aspect.
     
 </dd>
 </dl>
@@ -17589,7 +17856,7 @@ async fn main() {
 <dl>
 <dd>
 
-**seconds_per_slide:** `Option<i64>` 
+**seconds_per_slide:** `Option<i64>` — How long each slide shows, in whole seconds, from 2 to 10. Left out, the voice-over's length shared between the slides when there is one, else 4.
     
 </dd>
 </dl>
@@ -17597,7 +17864,7 @@ async fn main() {
 <dl>
 <dd>
 
-**slides:** `Vec<Slide>` 
+**slides:** `Vec<Slide>` — The slides, in the order they show, 2 to 10.
     
 </dd>
 </dl>
@@ -17605,7 +17872,7 @@ async fn main() {
 <dl>
 <dd>
 
-**transition:** `Option<SlideTransition>` 
+**transition:** `Option<SlideTransition>` — How each slide gives way to the next. Left out, `fade`.
     
 </dd>
 </dl>
@@ -17613,7 +17880,7 @@ async fn main() {
 <dl>
 <dd>
 
-**voiceover_media_id:** `Option<String>` 
+**voiceover_media_id:** `Option<String>` — The id of a ready audio file of the workspace's library that plays from the first slide, cut at the last one's end. Left out, none.
     
 </dd>
 </dl>
@@ -17661,16 +17928,9 @@ async fn main() {
         ..Default::default()
     };
     let client = PealClient::new(config).expect("Failed to build client");
-    client
-        .media
-        .slideshows
-        .create_from_edit(
-            &EditRenderRequest {
-                edit: HashMap::from([("key".to_string(), serde_json::json!("value"))]),
-            },
-            None,
-        )
-        .await;
+    client.media.slideshows.create_from_edit(&EditRenderRequest {
+        edit: HashMap::from([("output".to_string(), serde_json::json!({"format":"mp4","resolution":"hd"})), ("timeline".to_string(), serde_json::json!({"tracks":[{"clips":[{"asset":{"src":"peal:media/019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01","type":"image"},"length":5,"start":0}]}]}))])
+    }, None).await;
 }
 ```
 </dd>
@@ -17686,7 +17946,7 @@ async fn main() {
 <dl>
 <dd>
 
-**edit:** `std::collections::HashMap<String, serde_json::Value>` 
+**edit:** `std::collections::HashMap<String, serde_json::Value>` — The edit, a JSON object in the composition service's Edit format (https://shotstack.io/docs/api/#tocs_edit). The server checks it against that service's schema and Peal's rules.
     
 </dd>
 </dl>
@@ -17754,7 +18014,7 @@ async fn main() {
 <dl>
 <dd>
 
-**slideshow_id:** `String` 
+**slideshow_id:** `String` — The job's id, as `media.slideshows.list` answers it.
     
 </dd>
 </dl>
@@ -17857,7 +18117,7 @@ async fn main() {
         .account
         .open(
             &OpenPartner {
-                name: "name".to_string(),
+                name: "Brightloop".to_string(),
             },
             None,
         )
@@ -17877,7 +18137,7 @@ async fn main() {
 <dl>
 <dd>
 
-**name:** `String` 
+**name:** `String` — The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
     
 </dd>
 </dl>
@@ -17979,6 +18239,8 @@ async fn main() {
         .account
         .update(
             &PartnerChange {
+                accent_color: Some("#1D4ED8".to_string()),
+                return_origins: Some(vec!["https://app.example.com".to_string()]),
                 ..Default::default()
             },
             None,
@@ -17999,7 +18261,7 @@ async fn main() {
 <dl>
 <dd>
 
-**accent_color:** `Option<Option<String>>` 
+**accent_color:** `Option<Option<String>>` — The accent colour, as `#RRGGBB`, with at least 3:1 contrast against white and against `#FAFAF9`. Null removes it.
     
 </dd>
 </dl>
@@ -18007,7 +18269,7 @@ async fn main() {
 <dl>
 <dd>
 
-**logo_url:** `Option<Option<String>>` 
+**logo_url:** `Option<Option<String>>` — The logo's HTTPS address, 2048 characters at most, shown from there on the hosted pages. Null removes it.
     
 </dd>
 </dl>
@@ -18015,7 +18277,7 @@ async fn main() {
 <dl>
 <dd>
 
-**name:** `Option<String>` 
+**name:** `Option<String>` — The partner's name, which its customers read on the hosted pages: from 1 to 80 characters.
     
 </dd>
 </dl>
@@ -18023,7 +18285,7 @@ async fn main() {
 <dl>
 <dd>
 
-**return_origins:** `Option<Vec<String>>` 
+**return_origins:** `Option<Vec<String>>` — The origins a hosted page may send a customer back to, 20 at most, in place of the whole list. Each is an origin as browsers write it (`https://app.example.com`).
     
 </dd>
 </dl>
@@ -18125,10 +18387,14 @@ async fn main() {
         .account
         .create_key(
             &NewPartnerKey {
-                name: "name".to_string(),
-                permissions: vec![Permission::ActivityRead],
-                scopes: vec![PartnerScope::WorkspacesRead],
-                expires_in_days: None,
+                expires_in_days: Some(365),
+                name: "Production backend".to_string(),
+                permissions: vec![
+                    Permission::ChannelRead,
+                    Permission::PostCreate,
+                    Permission::PostSchedule,
+                ],
+                scopes: vec![PartnerScope::WorkspacesRead, PartnerScope::WorkspacesWrite],
             },
             None,
         )
@@ -18148,7 +18414,7 @@ async fn main() {
 <dl>
 <dd>
 
-**expires_in_days:** `Option<i64>` 
+**expires_in_days:** `Option<i64>` — How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
     
 </dd>
 </dl>
@@ -18156,7 +18422,7 @@ async fn main() {
 <dl>
 <dd>
 
-**name:** `String` 
+**name:** `String` — The key's name, from 1 to 80 characters.
     
 </dd>
 </dl>
@@ -18164,7 +18430,7 @@ async fn main() {
 <dl>
 <dd>
 
-**permissions:** `Vec<Permission>` 
+**permissions:** `Vec<Permission>` — What the key may do in each workspace the partner owns. Members, invitations, API keys and billing changes are refused (422).
     
 </dd>
 </dl>
@@ -18172,7 +18438,7 @@ async fn main() {
 <dl>
 <dd>
 
-**scopes:** `Vec<PartnerScope>` 
+**scopes:** `Vec<PartnerScope>` — What the key may do with those workspaces themselves.
     
 </dd>
 </dl>
@@ -18240,7 +18506,7 @@ async fn main() {
 <dl>
 <dd>
 
-**partner_key_id:** `String` 
+**partner_key_id:** `String` — The key's id, as `partner.account.listKeys` answers it.
     
 </dd>
 </dl>
@@ -18313,7 +18579,7 @@ async fn main() {
 <dl>
 <dd>
 
-**before:** `Option<String>` 
+**before:** `Option<String>` — The `next` of the page before, as it was answered, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -18321,7 +18587,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many workspaces to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -18394,7 +18660,7 @@ async fn main() {
 <dl>
 <dd>
 
-**before:** `Option<String>` 
+**before:** `Option<String>` — The `next` of the page before, as it was answered, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -18402,7 +18668,7 @@ async fn main() {
 <dl>
 <dd>
 
-**external_id:** `Option<String>` 
+**external_id:** `Option<String>` — Only the workspace with this external id, exactly.
     
 </dd>
 </dl>
@@ -18410,7 +18676,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many workspaces to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -18418,7 +18684,7 @@ async fn main() {
 <dl>
 <dd>
 
-**name:** `Option<String>` 
+**name:** `Option<String>` — Only the workspaces whose name holds this text, whatever its case.
     
 </dd>
 </dl>
@@ -18472,6 +18738,12 @@ async fn main() {
         .customer_usage
         .get(
             &PartnerCustomerUsageGetQueryRequest {
+                from: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
+                to: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
                 ..Default::default()
             },
             None,
@@ -18492,7 +18764,7 @@ async fn main() {
 <dl>
 <dd>
 
-**before:** `Option<String>` 
+**before:** `Option<String>` — The `next` of the page before, as it was answered, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -18500,7 +18772,7 @@ async fn main() {
 <dl>
 <dd>
 
-**from:** `Option<CalendarDay>` 
+**from:** `Option<CalendarDay>` — The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
     
 </dd>
 </dl>
@@ -18508,7 +18780,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many workspaces to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -18516,7 +18788,7 @@ async fn main() {
 <dl>
 <dd>
 
-**to:** `Option<CalendarDay>` 
+**to:** `Option<CalendarDay>` — The last day of the period, in UTC. The period holds 92 days at most, both ends included.
     
 </dd>
 </dl>
@@ -18590,7 +18862,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — Where the page starts: the `nextCursor` of the page before. Left out, the first page.
     
 </dd>
 </dl>
@@ -18598,7 +18870,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many drafts to answer, from 1 to 50. 20 when left out.
     
 </dd>
 </dl>
@@ -18651,8 +18923,23 @@ async fn main() {
         .drafts
         .create(
             &PostDraft {
-                channel_ids: vec!["channelIds".to_string()],
+                channel_ids: vec!["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string()],
                 content: PostContent {
+                    follow_ups: Some(vec![PostPart {
+                        delay_seconds: 1,
+                        media: vec![MediaAttachment {
+                            alt_text: "altText".to_string(),
+                            media_id: "mediaId".to_string(),
+                            ..Default::default()
+                        }],
+                        overrides: vec![TextOverride {
+                            channel_id: "channelId".to_string(),
+                            text: "text".to_string(),
+                            ..Default::default()
+                        }],
+                        text: "text".to_string(),
+                        ..Default::default()
+                    }]),
                     media: vec![MediaAttachment {
                         alt_text: "altText".to_string(),
                         media_id: "mediaId".to_string(),
@@ -18663,7 +18950,7 @@ async fn main() {
                         text: "text".to_string(),
                         ..Default::default()
                     }],
-                    text: "text".to_string(),
+                    text: "Draft: our opening hours over the holidays.".to_string(),
                     ..Default::default()
                 },
                 ..Default::default()
@@ -18739,7 +19026,7 @@ async fn main() {
 <dl>
 <dd>
 
-**post_id:** `String` 
+**post_id:** `String` — The draft's id, as `posts.drafts.list` answers it.
     
 </dd>
 </dl>
@@ -18842,8 +19129,8 @@ async fn main() {
         .tags
         .create(
             &TagDetails {
-                colour: TagColour::Gray,
-                name: "name".to_string(),
+                colour: TagColour::Teal,
+                name: "Product launch".to_string(),
             },
             None,
         )
@@ -18912,7 +19199,7 @@ async fn main() {
 <dl>
 <dd>
 
-**tag_id:** `String` 
+**tag_id:** `String` — The id of the tag.
     
 </dd>
 </dl>
@@ -18966,8 +19253,8 @@ async fn main() {
         .update(
             &"tagId".to_string(),
             &TagDetails {
-                colour: TagColour::Gray,
-                name: "name".to_string(),
+                colour: TagColour::Teal,
+                name: "Product launch".to_string(),
             },
             None,
         )
@@ -18987,7 +19274,7 @@ async fn main() {
 <dl>
 <dd>
 
-**tag_id:** `String` 
+**tag_id:** `String` — The id of the tag.
     
 </dd>
 </dl>
@@ -19090,8 +19377,10 @@ async fn main() {
         .signatures
         .create(
             &SignatureDetails {
-                name: "name".to_string(),
-                text: "text".to_string(),
+                is_default: Some(true),
+                name: "Shop footer".to_string(),
+                scope: Some(SignatureScope::workspace()),
+                text: "Harbour Coffee, 12 Quay Street. Open daily from 7am.".to_string(),
                 ..Default::default()
             },
             None,
@@ -19151,8 +19440,10 @@ async fn main() {
         .update(
             &"signatureId".to_string(),
             &SignatureDetails {
-                name: "name".to_string(),
-                text: "text".to_string(),
+                is_default: Some(true),
+                name: "Shop footer".to_string(),
+                scope: Some(SignatureScope::workspace()),
+                text: "Harbour Coffee, 12 Quay Street. Open daily from 7am.".to_string(),
                 ..Default::default()
             },
             None,
@@ -19173,7 +19464,7 @@ async fn main() {
 <dl>
 <dd>
 
-**signature_id:** `String` 
+**signature_id:** `String` — The signature's id, as `posts.signatures.list` answers it.
     
 </dd>
 </dl>
@@ -19241,7 +19532,7 @@ async fn main() {
 <dl>
 <dd>
 
-**signature_id:** `String` 
+**signature_id:** `String` — The signature's id, as `posts.signatures.list` answers it.
     
 </dd>
 </dl>
@@ -19365,7 +19656,7 @@ async fn main() {
 <dl>
 <dd>
 
-**actor:** `Option<String>` 
+**actor:** `Option<String>` — Only what one member (their user id) or one API key (its id) asked for.
     
 </dd>
 </dl>
@@ -19373,7 +19664,7 @@ async fn main() {
 <dl>
 <dd>
 
-**cursor:** `Option<String>` 
+**cursor:** `Option<String>` — The `nextCursor` of the page before, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -19381,7 +19672,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many events to answer, from 1 to 100. 30 when left out.
     
 </dd>
 </dl>
@@ -19389,7 +19680,7 @@ async fn main() {
 <dl>
 <dd>
 
-**operation:** `Option<String>` 
+**operation:** `Option<String>` — Only the events of this operation, as `operation` names it (`posts.schedule`).
     
 </dd>
 </dl>
@@ -19492,9 +19783,13 @@ async fn main() {
         .api_keys
         .create(
             &NewApiKey {
-                name: "name".to_string(),
-                permissions: vec![Permission::ActivityRead],
-                expires_in_days: None,
+                expires_in_days: Some(90),
+                name: "Order desk sync".to_string(),
+                permissions: vec![
+                    Permission::PostRead,
+                    Permission::PostCreate,
+                    Permission::PostSchedule,
+                ],
             },
             None,
         )
@@ -19514,7 +19809,7 @@ async fn main() {
 <dl>
 <dd>
 
-**expires_in_days:** `Option<i64>` 
+**expires_in_days:** `Option<i64>` — How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
     
 </dd>
 </dl>
@@ -19522,7 +19817,7 @@ async fn main() {
 <dl>
 <dd>
 
-**name:** `String` 
+**name:** `String` — The key's name, from 1 to 32 characters.
     
 </dd>
 </dl>
@@ -19530,7 +19825,7 @@ async fn main() {
 <dl>
 <dd>
 
-**permissions:** `Vec<Permission>` 
+**permissions:** `Vec<Permission>` — What the key may do: one permission at least, and at most what the member creating it may do.
     
 </dd>
 </dl>
@@ -19598,7 +19893,7 @@ async fn main() {
 <dl>
 <dd>
 
-**api_key_id:** `String` 
+**api_key_id:** `String` — The key's id, as `workspace.apiKeys.list` answers it.
     
 </dd>
 </dl>
@@ -19751,8 +20046,8 @@ async fn main() {
         .invitations
         .create(
             &NewInvitation {
-                email: "email".to_string(),
-                role: Role::Owner,
+                email: "sam@example.com".to_string(),
+                role: Role::Editor,
             },
             None,
         )
@@ -19772,7 +20067,7 @@ async fn main() {
 <dl>
 <dd>
 
-**email:** `String` 
+**email:** `String` — The address to invite, 254 characters at most. Peal emails the invitation's link there.
     
 </dd>
 </dl>
@@ -19780,7 +20075,7 @@ async fn main() {
 <dl>
 <dd>
 
-**role:** `Role` 
+**role:** `Role` — The role the invitee gets on joining. Only owners invite owners.
     
 </dd>
 </dl>
@@ -19848,7 +20143,7 @@ async fn main() {
 <dl>
 <dd>
 
-**invitation_id:** `String` 
+**invitation_id:** `String` — The invitation's id, as `workspace.invitations.list` answers it.
     
 </dd>
 </dl>
@@ -20001,6 +20296,12 @@ async fn main() {
         .usage
         .get(
             &WorkspaceUsageGetQueryRequest {
+                from: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
+                to: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
                 ..Default::default()
             },
             None,
@@ -20021,7 +20322,7 @@ async fn main() {
 <dl>
 <dd>
 
-**from:** `Option<CalendarDay>` 
+**from:** `Option<CalendarDay>` — The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
     
 </dd>
 </dl>
@@ -20029,7 +20330,7 @@ async fn main() {
 <dl>
 <dd>
 
-**to:** `Option<CalendarDay>` 
+**to:** `Option<CalendarDay>` — The last day of the period, in UTC. The period holds 92 days at most, both ends included.
     
 </dd>
 </dl>
@@ -20082,6 +20383,12 @@ async fn main() {
         .usage
         .partner(
             &PartnerQueryRequest {
+                from: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
+                to: Some(CalendarDay(
+                    NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+                )),
                 ..Default::default()
             },
             None,
@@ -20102,7 +20409,7 @@ async fn main() {
 <dl>
 <dd>
 
-**before:** `Option<String>` 
+**before:** `Option<String>` — The `next` of the page before, as it was answered, for the next page. The first page when left out.
     
 </dd>
 </dl>
@@ -20110,7 +20417,7 @@ async fn main() {
 <dl>
 <dd>
 
-**from:** `Option<CalendarDay>` 
+**from:** `Option<CalendarDay>` — The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
     
 </dd>
 </dl>
@@ -20118,7 +20425,7 @@ async fn main() {
 <dl>
 <dd>
 
-**limit:** `Option<String>` 
+**limit:** `Option<String>` — How many workspaces to answer, from 1 to 100. 50 when left out.
     
 </dd>
 </dl>
@@ -20126,7 +20433,7 @@ async fn main() {
 <dl>
 <dd>
 
-**to:** `Option<CalendarDay>` 
+**to:** `Option<CalendarDay>` — The last day of the period, in UTC. The period holds 92 days at most, both ends included.
     
 </dd>
 </dl>

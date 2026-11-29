@@ -2,15 +2,24 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The follow-up rule ended (`reason`) and changes no more: start another one. Nothing was changed.
+ */
 export interface FollowUpRuleEndedEncoded {
+    /** The kind of object, always `FollowUpRuleEnded`. */
     _tag: FollowUpRuleEndedEncoded.Tag;
+    /** The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract. */
     code?: string | undefined;
+    /** One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it. */
     message?: string | undefined;
+    /** The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help. */
     requestId?: string | undefined;
+    /** Why the follow-up rule ended. */
     reason: Peal.FollowUpEndReason;
 }
 
 export namespace FollowUpRuleEndedEncoded {
+    /** The kind of object, always `FollowUpRuleEnded`. */
     export const Tag = {
             FollowUpRuleEnded: "FollowUpRuleEnded"
         } as const;

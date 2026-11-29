@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// Whether the workspace transcribes its audio and videos, with the provider it chose and its own key, and how many it may still ask for today.
+/// </summary>
 [Serializable]
 public record AssistantTranscriptionsStatus : IJsonOnDeserialized
 {
@@ -11,18 +14,33 @@ public record AssistantTranscriptionsStatus : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// Whether the workspace makes transcripts: a provider and a model are chosen for `transcription`, and its key can be read. Clients hide them otherwise.
+    /// </summary>
     [JsonPropertyName("available")]
     public required bool Available { get; set; }
 
+    /// <summary>
+    /// How many the workspace may ask for each UTC day.
+    /// </summary>
     [JsonPropertyName("dailyLimit")]
     public required int DailyLimit { get; set; }
 
+    /// <summary>
+    /// The largest file a transcript is made of, in bytes.
+    /// </summary>
     [JsonPropertyName("maxBytes")]
     public required int MaxBytes { get; set; }
 
+    /// <summary>
+    /// The provider chosen for transcripts, or null when none is.
+    /// </summary>
     [JsonPropertyName("provider")]
     public AiProvider? Provider { get; set; }
 
+    /// <summary>
+    /// How many the workspace may still ask for today. Midnight UTC starts the count again.
+    /// </summary>
     [JsonPropertyName("remaining")]
     public required int Remaining { get; set; }
 

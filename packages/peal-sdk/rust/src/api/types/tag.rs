@@ -1,13 +1,19 @@
 pub use crate::prelude::*;
 
+/// A label a workspace files its posts under. Tags stay inside Peal: nothing of a tag goes out with a post.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct Tag {
+    /// The tag's colour.
     pub colour: TagColour,
+    /// When the tag was created, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// The tag's id.
     #[serde(default)]
     pub id: String,
+    /// The tag's name. No other tag of the workspace has it, whatever its case.
     #[serde(default)]
     pub name: String,
 }
@@ -22,7 +28,7 @@ impl Tag {
 #[non_exhaustive]
 pub struct TagBuilder {
     colour: Option<TagColour>,
-    created_at: Option<String>,
+    created_at: Option<DateTime<FixedOffset>>,
     id: Option<String>,
     name: Option<String>,
 }
@@ -33,8 +39,8 @@ impl TagBuilder {
         self
     }
 
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 

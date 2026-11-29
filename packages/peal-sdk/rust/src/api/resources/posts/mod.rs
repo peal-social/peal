@@ -29,6 +29,8 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `from` - The start of the range, included, in UTC (ISO 8601). At most 62 days before `to`.
+    /// * `to` - The end of the range, excluded, in UTC (ISO 8601). After `from`, 62 days at most.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -51,8 +53,8 @@ impl PostsClient {
     ///         .posts
     ///         .calendar(
     ///             &CalendarQueryRequest {
-    ///                 from: "from".to_string(),
-    ///                 to: "to".to_string(),
+    ///                 from: DateTime::parse_from_rfc3339("2024-01-15T09:30:00Z").unwrap(),
+    ///                 to: DateTime::parse_from_rfc3339("2024-01-15T09:30:00Z").unwrap(),
     ///             },
     ///             None,
     ///         )
@@ -77,8 +79,8 @@ impl PostsClient {
                 "api/v1/posts/calendar",
                 None,
                 QueryBuilder::new()
-                    .string("from", request.from.clone())
-                    .string("to", request.to.clone())
+                    .datetime("from", request.from.clone())
+                    .datetime("to", request.to.clone())
                     .build(),
                 options,
             )
@@ -89,6 +91,21 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `author_id` - Only the posts this user created, by the user's id.
+    /// * `channel_id` - Only the posts with a target on this channel. The channel's id, as `channels.list` answers it.
+    /// * `created_via` - Only the posts created this way: `web`, `apiKey` or `application`.
+    /// * `cursor` - Where the page starts: the `nextCursor` of the page before, sent with the same filters and sort. Left out, the first page.
+    /// * `from` - Only the posts scheduled at or after this instant, in UTC (ISO 8601). Leaves out posts without a time.
+    /// * `limit` - How many posts to answer, from 1 to 100. 20 when left out.
+    /// * `outcome` - Only the finished posts that ended this way.
+    /// * `platform` - Only the posts with a target on a connected channel of this platform.
+    /// * `queue_id` - Only the posts this queue placed, by the queue's id.
+    /// * `recycling_id` - Only the posts this recycling rule made, by the rule's id.
+    /// * `removed` - `true`: only the posts Peal deleted from at least one channel's platform. `false`: only the posts deleted from none.
+    /// * `sort` - How the posts are ordered. `createdDesc` when left out.
+    /// * `status` - Only the posts in this status.
+    /// * `tag_id` - Only the posts filed under this tag, by the tag's id, as `posts.tags.list` answers it.
+    /// * `to` - Only the posts scheduled before this instant, excluded, in UTC (ISO 8601). Leaves out posts without a time.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -140,7 +157,7 @@ impl PostsClient {
                     .string("channelId", request.channel_id.clone())
                     .serialize("createdVia", request.created_via.clone())
                     .string("cursor", request.cursor.clone())
-                    .string("from", request.from.clone())
+                    .datetime("from", request.from.clone())
                     .string("limit", request.limit.clone())
                     .serialize("outcome", request.outcome.clone())
                     .serialize("platform", request.platform.clone())
@@ -150,7 +167,7 @@ impl PostsClient {
                     .serialize("sort", request.sort.clone())
                     .serialize("status", request.status.clone())
                     .string("tagId", request.tag_id.clone())
-                    .string("to", request.to.clone())
+                    .datetime("to", request.to.clone())
                     .build(),
                 options,
             )
@@ -161,6 +178,7 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `wait` - How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -183,11 +201,29 @@ impl PostsClient {
     ///         .posts
     ///         .create(
     ///             &NewPost {
-    ///                 channel_ids: vec!["channelIds".to_string()],
+    ///                 channel_ids: vec![
+    ///                     "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(),
+    ///                     "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45".to_string(),
+    ///                 ],
     ///                 content: PostContent {
+    ///                     follow_ups: Some(vec![PostPart {
+    ///                         delay_seconds: 1,
+    ///                         media: vec![MediaAttachment {
+    ///                             alt_text: "altText".to_string(),
+    ///                             media_id: "mediaId".to_string(),
+    ///                             ..Default::default()
+    ///                         }],
+    ///                         overrides: vec![TextOverride {
+    ///                             channel_id: "channelId".to_string(),
+    ///                             text: "text".to_string(),
+    ///                             ..Default::default()
+    ///                         }],
+    ///                         text: "text".to_string(),
+    ///                         ..Default::default()
+    ///                     }]),
     ///                     media: vec![MediaAttachment {
-    ///                         alt_text: "altText".to_string(),
-    ///                         media_id: "mediaId".to_string(),
+    ///                         alt_text: "A cup of coffee on a wooden counter".to_string(),
+    ///                         media_id: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01".to_string(),
     ///                         ..Default::default()
     ///                     }],
     ///                     overrides: vec![TextOverride {
@@ -195,11 +231,16 @@ impl PostsClient {
     ///                         text: "text".to_string(),
     ///                         ..Default::default()
     ///                     }],
-    ///                     text: "text".to_string(),
+    ///                     text:
+    ///                         "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
+    ///                             .to_string(),
     ///                     ..Default::default()
     ///                 },
-    ///                 when: PostTiming::Now {
-    ///                     data: PostTimingNow {
+    ///                 tag_ids: Some(vec!["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03".to_string()]),
+    ///                 when: PostTiming::At {
+    ///                     data: PostTimingAt {
+    ///                         at: DateTime::parse_from_rfc3339("2024-01-15T09:30:00Z").unwrap(),
+    ///                         time_zone: "timeZone".to_string(),
     ///                         ..Default::default()
     ///                     },
     ///                 },
@@ -210,7 +251,6 @@ impl PostsClient {
     ///                 options: None,
     ///                 shorten_links: None,
     ///                 signature_id: None,
-    ///                 tag_ids: None,
     ///             },
     ///             None,
     ///         )
@@ -265,44 +305,101 @@ impl PostsClient {
     ///         ..Default::default()
     ///     };
     ///     let client = PealClient::new(config).expect("Failed to build client");
-    ///     client
-    ///         .posts
-    ///         .bulk(
-    ///             &BulkPosts {
-    ///                 posts: vec![BulkPost {
-    ///                     allow_duplicate: None,
-    ///                     channel_ids: vec!["channelIds".to_string()],
-    ///                     channel_sets: None,
-    ///                     content: PostContent {
-    ///                         media: vec![MediaAttachment {
-    ///                             alt_text: "altText".to_string(),
-    ///                             media_id: "mediaId".to_string(),
-    ///                             ..Default::default()
-    ///                         }],
-    ///                         overrides: vec![TextOverride {
-    ///                             channel_id: "channelId".to_string(),
-    ///                             text: "text".to_string(),
-    ///                             ..Default::default()
-    ///                         }],
+    ///     client.posts.bulk(&BulkPosts {
+    ///         posts: vec![BulkPost {
+    ///             allow_duplicate: None,
+    ///             channel_ids: vec!["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(), "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45".to_string()],
+    ///             channel_sets: None,
+    ///             content: PostContent {
+    ///                 follow_ups: Some(vec![PostPart {
+    ///                     delay_seconds: 1,
+    ///                     media: vec![MediaAttachment {
+    ///                         alt_text: "altText".to_string(),
+    ///                         media_id: "mediaId".to_string(),
+    ///                         ..Default::default()
+    ///                     }],
+    ///                     overrides: vec![TextOverride {
+    ///                         channel_id: "channelId".to_string(),
     ///                         text: "text".to_string(),
     ///                         ..Default::default()
-    ///                     },
-    ///                     default_signatures: None,
-    ///                     options: None,
-    ///                     shorten_links: None,
-    ///                     signature_id: None,
-    ///                     tag_ids: None,
-    ///                     when: PostTiming::Now {
-    ///                         data: PostTimingNow {
-    ///                             ..Default::default()
-    ///                         },
-    ///                     },
-    ///                     idempotency_key: None,
+    ///                     }],
+    ///                     text: "text".to_string(),
+    ///                     ..Default::default()
+    ///                 }]),
+    ///                 media: vec![MediaAttachment {
+    ///                     alt_text: "A cup of coffee on a wooden counter".to_string(),
+    ///                     media_id: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01".to_string(),
+    ///                     ..Default::default()
     ///                 }],
+    ///                 overrides: vec![TextOverride {
+    ///                     channel_id: "channelId".to_string(),
+    ///                     text: "text".to_string(),
+    ///                     ..Default::default()
+    ///                 }],
+    ///                 text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee".to_string(),
+    ///                 ..Default::default()
     ///             },
-    ///             None,
-    ///         )
-    ///         .await;
+    ///             default_signatures: None,
+    ///             options: None,
+    ///             shorten_links: None,
+    ///             signature_id: None,
+    ///             tag_ids: Some(vec!["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03".to_string()]),
+    ///             when: PostTiming::At {
+    ///                 data: PostTimingAt {
+    ///                     at: DateTime::parse_from_rfc3339("2024-01-15T09:30:00Z").unwrap(),
+    ///                     time_zone: "timeZone".to_string(),
+    ///                     ..Default::default()
+    ///                 }
+    ///             },
+    ///             idempotency_key: Some("winter-blend-friday".to_string())
+    ///         }, BulkPost {
+    ///             allow_duplicate: None,
+    ///             channel_ids: vec!["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(), "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45".to_string()],
+    ///             channel_sets: None,
+    ///             content: PostContent {
+    ///                 follow_ups: Some(vec![PostPart {
+    ///                     delay_seconds: 1,
+    ///                     media: vec![MediaAttachment {
+    ///                         alt_text: "altText".to_string(),
+    ///                         media_id: "mediaId".to_string(),
+    ///                         ..Default::default()
+    ///                     }],
+    ///                     overrides: vec![TextOverride {
+    ///                         channel_id: "channelId".to_string(),
+    ///                         text: "text".to_string(),
+    ///                         ..Default::default()
+    ///                     }],
+    ///                     text: "text".to_string(),
+    ///                     ..Default::default()
+    ///                 }]),
+    ///                 media: vec![MediaAttachment {
+    ///                     alt_text: "A cup of coffee on a wooden counter".to_string(),
+    ///                     media_id: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01".to_string(),
+    ///                     ..Default::default()
+    ///                 }],
+    ///                 overrides: vec![TextOverride {
+    ///                     channel_id: "channelId".to_string(),
+    ///                     text: "text".to_string(),
+    ///                     ..Default::default()
+    ///                 }],
+    ///                 text: "Our winter blend is back on Friday. Come early for a free tasting! #coffee".to_string(),
+    ///                 ..Default::default()
+    ///             },
+    ///             default_signatures: None,
+    ///             options: None,
+    ///             shorten_links: None,
+    ///             signature_id: None,
+    ///             tag_ids: Some(vec!["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03".to_string()]),
+    ///             when: PostTiming::At {
+    ///                 data: PostTimingAt {
+    ///                     at: DateTime::parse_from_rfc3339("2024-01-15T09:30:00Z").unwrap(),
+    ///                     time_zone: "timeZone".to_string(),
+    ///                     ..Default::default()
+    ///                 }
+    ///             },
+    ///             idempotency_key: Some("winter-blend-saturday".to_string())
+    ///         }]
+    ///     }, None).await;
     /// }
     /// ```
     pub async fn bulk(
@@ -351,16 +448,10 @@ impl PostsClient {
     ///         ..Default::default()
     ///     };
     ///     let client = PealClient::new(config).expect("Failed to build client");
-    ///     client
-    ///         .posts
-    ///         .import(
-    ///             &PostImport {
-    ///                 csv: "csv".to_string(),
-    ///                 dry_run: None,
-    ///             },
-    ///             None,
-    ///         )
-    ///         .await;
+    ///     client.posts.import(&PostImport {
+    ///         csv: "text,channels,at,time_zone\n\"Winter blend is back, come early!\",019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34,2026-11-20 09:00,Europe/London\n".to_string(),
+    ///         dry_run: Some(true)
+    ///     }, None).await;
     /// }
     /// ```
     pub async fn import(
@@ -413,11 +504,29 @@ impl PostsClient {
     ///         .posts
     ///         .validate(
     ///             &PostToValidate {
-    ///                 channel_ids: vec!["channelIds".to_string()],
+    ///                 channel_ids: vec![
+    ///                     "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(),
+    ///                     "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45".to_string(),
+    ///                 ],
     ///                 content: PostContent {
+    ///                     follow_ups: Some(vec![PostPart {
+    ///                         delay_seconds: 1,
+    ///                         media: vec![MediaAttachment {
+    ///                             alt_text: "altText".to_string(),
+    ///                             media_id: "mediaId".to_string(),
+    ///                             ..Default::default()
+    ///                         }],
+    ///                         overrides: vec![TextOverride {
+    ///                             channel_id: "channelId".to_string(),
+    ///                             text: "text".to_string(),
+    ///                             ..Default::default()
+    ///                         }],
+    ///                         text: "text".to_string(),
+    ///                         ..Default::default()
+    ///                     }]),
     ///                     media: vec![MediaAttachment {
-    ///                         alt_text: "altText".to_string(),
-    ///                         media_id: "mediaId".to_string(),
+    ///                         alt_text: "A cup of coffee on a wooden counter".to_string(),
+    ///                         media_id: "019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01".to_string(),
     ///                         ..Default::default()
     ///                     }],
     ///                     overrides: vec![TextOverride {
@@ -425,16 +534,24 @@ impl PostsClient {
     ///                         text: "text".to_string(),
     ///                         ..Default::default()
     ///                     }],
-    ///                     text: "text".to_string(),
+    ///                     text:
+    ///                         "Our winter blend is back on Friday. Come early for a free tasting! #coffee"
+    ///                             .to_string(),
     ///                     ..Default::default()
     ///                 },
+    ///                 when: Some(PostTiming::At {
+    ///                     data: PostTimingAt {
+    ///                         at: DateTime::parse_from_rfc3339("2024-01-15T09:30:00Z").unwrap(),
+    ///                         time_zone: "timeZone".to_string(),
+    ///                         ..Default::default()
+    ///                     },
+    ///                 }),
     ///                 allow_duplicate: None,
     ///                 channel_sets: None,
     ///                 default_signatures: None,
     ///                 options: None,
     ///                 shorten_links: None,
     ///                 signature_id: None,
-    ///                 when: None,
     ///             },
     ///             None,
     ///         )
@@ -469,6 +586,7 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id, as `posts.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -517,6 +635,7 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id, as `posts.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -540,8 +659,23 @@ impl PostsClient {
     ///         .update(
     ///             &"postId".to_string(),
     ///             &PostDraft {
-    ///                 channel_ids: vec!["channelIds".to_string()],
+    ///                 channel_ids: vec!["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string()],
     ///                 content: PostContent {
+    ///                     follow_ups: Some(vec![PostPart {
+    ///                         delay_seconds: 1,
+    ///                         media: vec![MediaAttachment {
+    ///                             alt_text: "altText".to_string(),
+    ///                             media_id: "mediaId".to_string(),
+    ///                             ..Default::default()
+    ///                         }],
+    ///                         overrides: vec![TextOverride {
+    ///                             channel_id: "channelId".to_string(),
+    ///                             text: "text".to_string(),
+    ///                             ..Default::default()
+    ///                         }],
+    ///                         text: "text".to_string(),
+    ///                         ..Default::default()
+    ///                     }]),
     ///                     media: vec![MediaAttachment {
     ///                         alt_text: "altText".to_string(),
     ///                         media_id: "mediaId".to_string(),
@@ -552,7 +686,7 @@ impl PostsClient {
     ///                         text: "text".to_string(),
     ///                         ..Default::default()
     ///                     }],
-    ///                     text: "text".to_string(),
+    ///                     text: "Draft: our opening hours over the holidays.".to_string(),
     ///                     ..Default::default()
     ///                 },
     ///                 ..Default::default()
@@ -590,6 +724,8 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id, as `posts.list` answers it.
+    /// * `wait` - How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -650,6 +786,7 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id, as `posts.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -698,6 +835,7 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id, as `posts.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -721,7 +859,7 @@ impl PostsClient {
     ///         .set_tags(
     ///             &"postId".to_string(),
     ///             &PostTags {
-    ///                 tag_ids: vec!["tagIds".to_string()],
+    ///                 tag_ids: vec!["019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03".to_string()],
     ///             },
     ///             None,
     ///         )
@@ -756,6 +894,7 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id, as `posts.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -805,6 +944,7 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id, as `posts.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -828,9 +968,12 @@ impl PostsClient {
     ///         .schedule(
     ///             &"postId".to_string(),
     ///             &SchedulePost {
-    ///                 at: "at".to_string(),
-    ///                 channel_ids: vec!["channelIds".to_string()],
-    ///                 time_zone: "timeZone".to_string(),
+    ///                 at: DateTime::parse_from_rfc3339("2026-11-20T09:00:00Z").unwrap(),
+    ///                 channel_ids: vec![
+    ///                     "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34".to_string(),
+    ///                     "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45".to_string(),
+    ///                 ],
+    ///                 time_zone: "Europe/London".to_string(),
     ///             },
     ///             None,
     ///         )
@@ -866,6 +1009,7 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id, as `posts.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -889,8 +1033,8 @@ impl PostsClient {
     ///         .reschedule(
     ///             &"postId".to_string(),
     ///             &PostSchedule {
-    ///                 at: "at".to_string(),
-    ///                 time_zone: "timeZone".to_string(),
+    ///                 at: DateTime::parse_from_rfc3339("2026-11-20T09:00:00Z").unwrap(),
+    ///                 time_zone: "Europe/London".to_string(),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -927,6 +1071,7 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id, as `posts.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -950,6 +1095,7 @@ impl PostsClient {
     ///         .enqueue(
     ///             &"postId".to_string(),
     ///             &QueuePost {
+    ///                 queue_id: Some("019a5a12-3b4c-7d5e-8f60-7a8b9c0d1e2f".to_string()),
     ///                 ..Default::default()
     ///             },
     ///             None,
@@ -986,6 +1132,7 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id, as `posts.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -1035,6 +1182,8 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id, as `posts.list` answers it.
+    /// * `target_id` - The id of the post's target on one channel, from the post's `targets`.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -1088,6 +1237,8 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id, as `posts.list` answers it.
+    /// * `target_id` - The id of the post's target on one channel, from the post's `targets`.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -1140,6 +1291,8 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id, as `posts.list` answers it.
+    /// * `target_id` - The id of the post's target on one channel, from the post's `targets`.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -1204,6 +1357,8 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id, as `posts.list` answers it.
+    /// * `target_id` - The id of the post's target on one channel, from the post's `targets`.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -1260,6 +1415,9 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id, as `posts.list` answers it.
+    /// * `target_id` - The id of the post's target on one channel, from the post's `targets`.
+    /// * `wait` - How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -1323,6 +1481,9 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id, as `posts.list` answers it.
+    /// * `target_id` - The id of the post's target on one channel, from the post's `targets`.
+    /// * `wait` - How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -1347,9 +1508,10 @@ impl PostsClient {
     ///             &"postId".to_string(),
     ///             &"targetId".to_string(),
     ///             &LivePostEdit {
-    ///                 text: "text".to_string(),
+    ///                 part: Some(0),
+    ///                 text: "Our winter blend is back on Friday. Free tasting from 8am! #coffee"
+    ///                     .to_string(),
     ///                 wait: None,
-    ///                 part: None,
     ///             },
     ///             None,
     ///         )
@@ -1388,6 +1550,7 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id, as `posts.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -1437,6 +1600,7 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id, as `posts.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -1485,6 +1649,7 @@ impl PostsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id, as `posts.list` answers it.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

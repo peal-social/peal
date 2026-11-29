@@ -10,8 +10,16 @@ from ..core.serialization import FieldMetadata
 
 class PostTimingNow(UniversalBaseModel):
     time_zone: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="timeZone"), pydantic.Field(alias="timeZone")
+        typing.Optional[str],
+        FieldMetadata(alias="timeZone"),
+        pydantic.Field(
+            alias="timeZone",
+            description="The IANA time zone the time was chosen in, such as `Europe/Paris`, which calendars show the post in. An offset such as `+01:00` is refused. Left out, UTC.",
+        ),
     ] = None
+    """
+    The IANA time zone the time was chosen in, such as `Europe/Paris`, which calendars show the post in. An offset such as `+01:00` is refused. Left out, UTC.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # One slide of a slide video: an image, with an optional caption and motion.
     class Slide < Internal::Types::Model
       field :caption, -> { String }, optional: true, nullable: false
 

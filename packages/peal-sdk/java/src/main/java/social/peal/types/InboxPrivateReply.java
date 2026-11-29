@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -28,7 +29,7 @@ public final class InboxPrivateReply {
 
     private final String commentId;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final String id;
 
@@ -36,7 +37,7 @@ public final class InboxPrivateReply {
 
     private final Optional<String> ruleId;
 
-    private final Optional<String> settledAt;
+    private final Optional<OffsetDateTime> settledAt;
 
     private final InboxPrivateReplyStatus status;
 
@@ -47,11 +48,11 @@ public final class InboxPrivateReply {
     private InboxPrivateReply(
             Optional<String> authorId,
             String commentId,
-            String createdAt,
+            OffsetDateTime createdAt,
             String id,
             Optional<InboxPrivateReplyReason> reason,
             Optional<String> ruleId,
-            Optional<String> settledAt,
+            Optional<OffsetDateTime> settledAt,
             InboxPrivateReplyStatus status,
             String text,
             Map<String, Object> additionalProperties) {
@@ -67,6 +68,9 @@ public final class InboxPrivateReply {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The user id of the member who wrote it. Null for an API key, and once their account is closed.
+     */
     @JsonIgnore
     public Optional<String> getAuthorId() {
         if (authorId == null) {
@@ -75,21 +79,33 @@ public final class InboxPrivateReply {
         return authorId;
     }
 
+    /**
+     * @return The id of the comment whose author it went to.
+     */
     @JsonProperty("commentId")
     public String getCommentId() {
         return commentId;
     }
 
+    /**
+     * @return When the private reply was written, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return The private reply's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return Why it failed or is unconfirmed. Null otherwise.
+     */
     @JsonIgnore
     public Optional<InboxPrivateReplyReason> getReason() {
         if (reason == null) {
@@ -98,6 +114,9 @@ public final class InboxPrivateReply {
         return reason;
     }
 
+    /**
+     * @return The id of the comment rule that sent it. Null for a member's own.
+     */
     @JsonIgnore
     public Optional<String> getRuleId() {
         if (ruleId == null) {
@@ -106,19 +125,28 @@ public final class InboxPrivateReply {
         return ruleId;
     }
 
+    /**
+     * @return When it was sent, failed or left unconfirmed, in UTC (ISO 8601). Null while it is on its way.
+     */
     @JsonIgnore
-    public Optional<String> getSettledAt() {
+    public Optional<OffsetDateTime> getSettledAt() {
         if (settledAt == null) {
             return Optional.empty();
         }
         return settledAt;
     }
 
+    /**
+     * @return Where the private reply stands.
+     */
     @JsonProperty("status")
     public InboxPrivateReplyStatus getStatus() {
         return status;
     }
 
+    /**
+     * @return The message, in plain text.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -144,7 +172,7 @@ public final class InboxPrivateReply {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("settledAt")
-    private Optional<String> _getSettledAt() {
+    private Optional<OffsetDateTime> _getSettledAt() {
         return settledAt;
     }
 
@@ -195,24 +223,39 @@ public final class InboxPrivateReply {
     }
 
     public interface CommentIdStage {
+        /**
+         * <p>The id of the comment whose author it went to.</p>
+         */
         CreatedAtStage commentId(@NotNull String commentId);
 
         Builder from(InboxPrivateReply other);
     }
 
     public interface CreatedAtStage {
-        IdStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the private reply was written, in UTC (ISO 8601).</p>
+         */
+        IdStage createdAt(@NotNull OffsetDateTime createdAt);
     }
 
     public interface IdStage {
+        /**
+         * <p>The private reply's id.</p>
+         */
         StatusStage id(@NotNull String id);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Where the private reply stands.</p>
+         */
         TextStage status(@NotNull InboxPrivateReplyStatus status);
     }
 
     public interface TextStage {
+        /**
+         * <p>The message, in plain text.</p>
+         */
         _FinalStage text(@NotNull String text);
     }
 
@@ -223,29 +266,41 @@ public final class InboxPrivateReply {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The user id of the member who wrote it. Null for an API key, and once their account is closed.</p>
+         */
         _FinalStage authorId(Optional<String> authorId);
 
         _FinalStage authorId(String authorId);
 
         _FinalStage authorId(Nullable<String> authorId);
 
+        /**
+         * <p>Why it failed or is unconfirmed. Null otherwise.</p>
+         */
         _FinalStage reason(Optional<InboxPrivateReplyReason> reason);
 
         _FinalStage reason(InboxPrivateReplyReason reason);
 
         _FinalStage reason(Nullable<InboxPrivateReplyReason> reason);
 
+        /**
+         * <p>The id of the comment rule that sent it. Null for a member's own.</p>
+         */
         _FinalStage ruleId(Optional<String> ruleId);
 
         _FinalStage ruleId(String ruleId);
 
         _FinalStage ruleId(Nullable<String> ruleId);
 
-        _FinalStage settledAt(Optional<String> settledAt);
+        /**
+         * <p>When it was sent, failed or left unconfirmed, in UTC (ISO 8601). Null while it is on its way.</p>
+         */
+        _FinalStage settledAt(Optional<OffsetDateTime> settledAt);
 
-        _FinalStage settledAt(String settledAt);
+        _FinalStage settledAt(OffsetDateTime settledAt);
 
-        _FinalStage settledAt(Nullable<String> settledAt);
+        _FinalStage settledAt(Nullable<OffsetDateTime> settledAt);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -253,7 +308,7 @@ public final class InboxPrivateReply {
             implements CommentIdStage, CreatedAtStage, IdStage, StatusStage, TextStage, _FinalStage {
         private String commentId;
 
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String id;
 
@@ -261,7 +316,7 @@ public final class InboxPrivateReply {
 
         private String text;
 
-        private Optional<String> settledAt = Optional.empty();
+        private Optional<OffsetDateTime> settledAt = Optional.empty();
 
         private Optional<String> ruleId = Optional.empty();
 
@@ -287,6 +342,10 @@ public final class InboxPrivateReply {
             return this;
         }
 
+        /**
+         * <p>The id of the comment whose author it went to.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("commentId")
         public CreatedAtStage commentId(@NotNull String commentId) {
@@ -294,13 +353,21 @@ public final class InboxPrivateReply {
             return this;
         }
 
+        /**
+         * <p>When the private reply was written, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public IdStage createdAt(@NotNull String createdAt) {
+        public IdStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The private reply's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public StatusStage id(@NotNull String id) {
@@ -308,6 +375,10 @@ public final class InboxPrivateReply {
             return this;
         }
 
+        /**
+         * <p>Where the private reply stands.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public TextStage status(@NotNull InboxPrivateReplyStatus status) {
@@ -315,6 +386,10 @@ public final class InboxPrivateReply {
             return this;
         }
 
+        /**
+         * <p>The message, in plain text.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {
@@ -322,8 +397,12 @@ public final class InboxPrivateReply {
             return this;
         }
 
+        /**
+         * <p>When it was sent, failed or left unconfirmed, in UTC (ISO 8601). Null while it is on its way.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage settledAt(Nullable<String> settledAt) {
+        public _FinalStage settledAt(Nullable<OffsetDateTime> settledAt) {
             if (settledAt.isNull()) {
                 this.settledAt = null;
             } else if (settledAt.isEmpty()) {
@@ -334,19 +413,30 @@ public final class InboxPrivateReply {
             return this;
         }
 
+        /**
+         * <p>When it was sent, failed or left unconfirmed, in UTC (ISO 8601). Null while it is on its way.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage settledAt(String settledAt) {
+        public _FinalStage settledAt(OffsetDateTime settledAt) {
             this.settledAt = Optional.ofNullable(settledAt);
             return this;
         }
 
+        /**
+         * <p>When it was sent, failed or left unconfirmed, in UTC (ISO 8601). Null while it is on its way.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "settledAt", nulls = Nulls.SKIP)
-        public _FinalStage settledAt(Optional<String> settledAt) {
+        public _FinalStage settledAt(Optional<OffsetDateTime> settledAt) {
             this.settledAt = settledAt;
             return this;
         }
 
+        /**
+         * <p>The id of the comment rule that sent it. Null for a member's own.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage ruleId(Nullable<String> ruleId) {
             if (ruleId.isNull()) {
@@ -359,12 +449,19 @@ public final class InboxPrivateReply {
             return this;
         }
 
+        /**
+         * <p>The id of the comment rule that sent it. Null for a member's own.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage ruleId(String ruleId) {
             this.ruleId = Optional.ofNullable(ruleId);
             return this;
         }
 
+        /**
+         * <p>The id of the comment rule that sent it. Null for a member's own.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "ruleId", nulls = Nulls.SKIP)
         public _FinalStage ruleId(Optional<String> ruleId) {
@@ -372,6 +469,10 @@ public final class InboxPrivateReply {
             return this;
         }
 
+        /**
+         * <p>Why it failed or is unconfirmed. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reason(Nullable<InboxPrivateReplyReason> reason) {
             if (reason.isNull()) {
@@ -384,12 +485,19 @@ public final class InboxPrivateReply {
             return this;
         }
 
+        /**
+         * <p>Why it failed or is unconfirmed. Null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reason(InboxPrivateReplyReason reason) {
             this.reason = Optional.ofNullable(reason);
             return this;
         }
 
+        /**
+         * <p>Why it failed or is unconfirmed. Null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "reason", nulls = Nulls.SKIP)
         public _FinalStage reason(Optional<InboxPrivateReplyReason> reason) {
@@ -397,6 +505,10 @@ public final class InboxPrivateReply {
             return this;
         }
 
+        /**
+         * <p>The user id of the member who wrote it. Null for an API key, and once their account is closed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage authorId(Nullable<String> authorId) {
             if (authorId.isNull()) {
@@ -409,12 +521,19 @@ public final class InboxPrivateReply {
             return this;
         }
 
+        /**
+         * <p>The user id of the member who wrote it. Null for an API key, and once their account is closed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage authorId(String authorId) {
             this.authorId = Optional.ofNullable(authorId);
             return this;
         }
 
+        /**
+         * <p>The user id of the member who wrote it. Null for an API key, and once their account is closed.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "authorId", nulls = Nulls.SKIP)
         public _FinalStage authorId(Optional<String> authorId) {

@@ -4,6 +4,9 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace makes no voice-over (`capability` `speech`) or no transcript (`transcription`): no provider and
+    # model are chosen for it (`notSet`: `PUT .../assistant/models/{capability}`), or the chosen provider's key can no
+    # longer be read (`keyUnreadable`: connect the provider again with its key). Nothing was asked or counted.
     class AudioUnavailableEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::AudioUnavailableEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

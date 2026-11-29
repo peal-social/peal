@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// The post's content breaks the rules of its channels' platforms: `violations` says how, channel by channel, for its images and videos, media by media, and for its options on a channel, option by option (`field`).
+/// </summary>
 [Serializable]
 public record PostContentInvalidEncoded : IJsonOnDeserialized
 {
@@ -11,18 +14,33 @@ public record PostContentInvalidEncoded : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The kind of object, always `PostContentInvalid`.
+    /// </summary>
     [JsonPropertyName("_tag")]
     public required PostContentInvalidEncodedTag Tag { get; set; }
 
+    /// <summary>
+    /// The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    /// </summary>
     [JsonPropertyName("code")]
     public string? Code { get; set; }
 
+    /// <summary>
+    /// One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    /// </summary>
     [JsonPropertyName("message")]
     public string? Message { get; set; }
 
+    /// <summary>
+    /// The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    /// </summary>
     [JsonPropertyName("requestId")]
     public string? RequestId { get; set; }
 
+    /// <summary>
+    /// Every violation found, all at once.
+    /// </summary>
     [JsonPropertyName("violations")]
     public IEnumerable<ContentViolation> Violations { get; set; } = new List<ContentViolation>();
 

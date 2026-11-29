@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A company page a LinkedIn post names. LinkedIn links it where the post's text holds `@` followed by its name.
+/// </summary>
 [Serializable]
 public record LinkedInMention : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record LinkedInMention : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The page's full name, exactly as the `linkedinOrganizations` lookup answers it, 200 UTF-16 code units at most.
+    /// </summary>
     [JsonPropertyName("name")]
     public required string Name { get; set; }
 
+    /// <summary>
+    /// The page's URN, `urn:li:organization:&lt;id&gt;`, 64 characters at most.
+    /// </summary>
     [JsonPropertyName("urn")]
     public required string Urn { get; set; }
 

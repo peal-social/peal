@@ -3,5 +3,6 @@
 import * as Peal from "../index.js";
 
 export interface AccountStandingUnread {
+    /** Why the platform could not be asked. */
     reason: Peal.AccountUnreadReason;
 }

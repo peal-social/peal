@@ -6,6 +6,9 @@ namespace Peal.Posts;
 [Serializable]
 public record DeleteTagsRequest
 {
+    /// <summary>
+    /// The id of the tag.
+    /// </summary>
     [JsonIgnore]
     public required string TagId { get; set; }
 

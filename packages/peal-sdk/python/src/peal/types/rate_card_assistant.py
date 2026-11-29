@@ -7,7 +7,14 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class RateCardAssistant(UniversalBaseModel):
-    margin: int
+    """
+    How the writing assistant's prices are made: its cost, plus a margin.
+    """
+
+    margin: int = pydantic.Field()
+    """
+    The margin added to the assistant's cost, in percent.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

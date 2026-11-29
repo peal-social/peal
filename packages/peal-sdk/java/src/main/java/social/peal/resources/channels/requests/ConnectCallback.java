@@ -44,21 +44,33 @@ public final class ConnectCallback {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The <code>code</code> query parameter the platform added, when the sign-in went through. 2048 characters at most.
+     */
     @JsonProperty("code")
     public Optional<String> getCode() {
         return code;
     }
 
+    /**
+     * @return The <code>error</code> query parameter the platform added, when the sign-in did not go through. 256 characters at most.
+     */
     @JsonProperty("error")
     public Optional<String> getError() {
         return error;
     }
 
+    /**
+     * @return The <code>iss</code> query parameter, the issuer Bluesky adds. 2048 characters at most.
+     */
     @JsonProperty("iss")
     public Optional<String> getIss() {
         return iss;
     }
 
+    /**
+     * @return The <code>state</code> query parameter, which names the connection. 1 to 256 characters.
+     */
     @JsonProperty("state")
     public String getState() {
         return state;
@@ -97,6 +109,9 @@ public final class ConnectCallback {
     }
 
     public interface StateStage {
+        /**
+         * <p>The <code>state</code> query parameter, which names the connection. 1 to 256 characters.</p>
+         */
         _FinalStage state(@NotNull String state);
 
         Builder from(ConnectCallback other);
@@ -109,14 +124,23 @@ public final class ConnectCallback {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The <code>code</code> query parameter the platform added, when the sign-in went through. 2048 characters at most.</p>
+         */
         _FinalStage code(Optional<String> code);
 
         _FinalStage code(String code);
 
+        /**
+         * <p>The <code>error</code> query parameter the platform added, when the sign-in did not go through. 256 characters at most.</p>
+         */
         _FinalStage error(Optional<String> error);
 
         _FinalStage error(String error);
 
+        /**
+         * <p>The <code>iss</code> query parameter, the issuer Bluesky adds. 2048 characters at most.</p>
+         */
         _FinalStage iss(Optional<String> iss);
 
         _FinalStage iss(String iss);
@@ -145,6 +169,10 @@ public final class ConnectCallback {
             return this;
         }
 
+        /**
+         * <p>The <code>state</code> query parameter, which names the connection. 1 to 256 characters.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("state")
         public _FinalStage state(@NotNull String state) {
@@ -152,12 +180,19 @@ public final class ConnectCallback {
             return this;
         }
 
+        /**
+         * <p>The <code>iss</code> query parameter, the issuer Bluesky adds. 2048 characters at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage iss(String iss) {
             this.iss = Optional.ofNullable(iss);
             return this;
         }
 
+        /**
+         * <p>The <code>iss</code> query parameter, the issuer Bluesky adds. 2048 characters at most.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "iss", nulls = Nulls.SKIP)
         public _FinalStage iss(Optional<String> iss) {
@@ -165,12 +200,19 @@ public final class ConnectCallback {
             return this;
         }
 
+        /**
+         * <p>The <code>error</code> query parameter the platform added, when the sign-in did not go through. 256 characters at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage error(String error) {
             this.error = Optional.ofNullable(error);
             return this;
         }
 
+        /**
+         * <p>The <code>error</code> query parameter the platform added, when the sign-in did not go through. 256 characters at most.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "error", nulls = Nulls.SKIP)
         public _FinalStage error(Optional<String> error) {
@@ -178,12 +220,19 @@ public final class ConnectCallback {
             return this;
         }
 
+        /**
+         * <p>The <code>code</code> query parameter the platform added, when the sign-in went through. 2048 characters at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage code(String code) {
             this.code = Optional.ofNullable(code);
             return this;
         }
 
+        /**
+         * <p>The <code>code</code> query parameter the platform added, when the sign-in went through. 2048 characters at most.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "code", nulls = Nulls.SKIP)
         public _FinalStage code(Optional<String> code) {

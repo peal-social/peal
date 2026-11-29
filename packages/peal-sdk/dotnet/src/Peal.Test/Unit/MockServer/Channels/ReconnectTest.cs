@@ -43,7 +43,7 @@ public class ReconnectTest : BaseMockServerTest
     {
         const string mockResponse = """
             {
-              "authorizationUrl": "authorizationUrl"
+              "authorizationUrl": "https://social.example.com/oauth/authorize?client_id=peal-example&state=st_synthetic_4f2a"
             }
             """;
 

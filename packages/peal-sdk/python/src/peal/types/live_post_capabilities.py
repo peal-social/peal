@@ -10,16 +10,37 @@ from .live_post_blocker import LivePostBlocker
 
 
 class LivePostCapabilities(UniversalBaseModel):
-    edit: bool
+    """
+    What Peal can do to a post once it is live on a platform: delete it, or replace its text.
+    """
+
+    edit: bool = pydantic.Field()
+    """
+    Whether Peal can replace the text of a post once it is live there. Not offered yet.
+    """
+
     edit_blocked_by: typing_extensions.Annotated[
-        typing.Optional[LivePostBlocker], FieldMetadata(alias="editBlockedBy"), pydantic.Field(alias="editBlockedBy")
+        typing.Optional[LivePostBlocker],
+        FieldMetadata(alias="editBlockedBy"),
+        pydantic.Field(alias="editBlockedBy", description="Why `edit` is false, when Peal knows."),
     ] = None
-    unpublish: bool
+    """
+    Why `edit` is false, when Peal knows.
+    """
+
+    unpublish: bool = pydantic.Field()
+    """
+    Whether Peal can delete a post from the platform once it is live there, every part of it.
+    """
+
     unpublish_blocked_by: typing_extensions.Annotated[
         typing.Optional[LivePostBlocker],
         FieldMetadata(alias="unpublishBlockedBy"),
-        pydantic.Field(alias="unpublishBlockedBy"),
+        pydantic.Field(alias="unpublishBlockedBy", description="Why `unpublish` is false, when Peal knows."),
     ] = None
+    """
+    Why `unpublish` is false, when Peal knows.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

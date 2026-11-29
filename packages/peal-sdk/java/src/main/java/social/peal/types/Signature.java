@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -19,7 +20,7 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = Signature.Builder.class)
 public final class Signature {
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final String id;
 
@@ -34,7 +35,7 @@ public final class Signature {
     private final Map<String, Object> additionalProperties;
 
     private Signature(
-            String createdAt,
+            OffsetDateTime createdAt,
             String id,
             boolean isDefault,
             String name,
@@ -50,31 +51,49 @@ public final class Signature {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When the signature was created, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return The signature's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return Whether new posts that ask for the default signatures (<code>defaultSignatures</code>) take it, in its scope. A scope has one default at most.
+     */
     @JsonProperty("isDefault")
     public boolean getIsDefault() {
         return isDefault;
     }
 
+    /**
+     * @return The signature's name. No other signature of the workspace has it, whatever its case.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return What it is meant for.
+     */
     @JsonProperty("scope")
     public SignatureScope getScope() {
         return scope;
     }
 
+    /**
+     * @return The text it puts under a post's text, after a blank line.
+     */
     @JsonProperty("text")
     public String getText() {
         return text;
@@ -115,28 +134,46 @@ public final class Signature {
     }
 
     public interface CreatedAtStage {
-        IdStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the signature was created, in UTC (ISO 8601).</p>
+         */
+        IdStage createdAt(@NotNull OffsetDateTime createdAt);
 
         Builder from(Signature other);
     }
 
     public interface IdStage {
+        /**
+         * <p>The signature's id.</p>
+         */
         IsDefaultStage id(@NotNull String id);
     }
 
     public interface IsDefaultStage {
+        /**
+         * <p>Whether new posts that ask for the default signatures (<code>defaultSignatures</code>) take it, in its scope. A scope has one default at most.</p>
+         */
         NameStage isDefault(boolean isDefault);
     }
 
     public interface NameStage {
+        /**
+         * <p>The signature's name. No other signature of the workspace has it, whatever its case.</p>
+         */
         ScopeStage name(@NotNull String name);
     }
 
     public interface ScopeStage {
+        /**
+         * <p>What it is meant for.</p>
+         */
         TextStage scope(@NotNull SignatureScope scope);
     }
 
     public interface TextStage {
+        /**
+         * <p>The text it puts under a post's text, after a blank line.</p>
+         */
         _FinalStage text(@NotNull String text);
     }
 
@@ -151,7 +188,7 @@ public final class Signature {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder
             implements CreatedAtStage, IdStage, IsDefaultStage, NameStage, ScopeStage, TextStage, _FinalStage {
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String id;
 
@@ -178,13 +215,21 @@ public final class Signature {
             return this;
         }
 
+        /**
+         * <p>When the signature was created, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public IdStage createdAt(@NotNull String createdAt) {
+        public IdStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The signature's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public IsDefaultStage id(@NotNull String id) {
@@ -192,6 +237,10 @@ public final class Signature {
             return this;
         }
 
+        /**
+         * <p>Whether new posts that ask for the default signatures (<code>defaultSignatures</code>) take it, in its scope. A scope has one default at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("isDefault")
         public NameStage isDefault(boolean isDefault) {
@@ -199,6 +248,10 @@ public final class Signature {
             return this;
         }
 
+        /**
+         * <p>The signature's name. No other signature of the workspace has it, whatever its case.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public ScopeStage name(@NotNull String name) {
@@ -206,6 +259,10 @@ public final class Signature {
             return this;
         }
 
+        /**
+         * <p>What it is meant for.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("scope")
         public TextStage scope(@NotNull SignatureScope scope) {
@@ -213,6 +270,10 @@ public final class Signature {
             return this;
         }
 
+        /**
+         * <p>The text it puts under a post's text, after a blank line.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("text")
         public _FinalStage text(@NotNull String text) {

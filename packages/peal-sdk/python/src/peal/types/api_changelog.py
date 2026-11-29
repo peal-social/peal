@@ -8,7 +8,14 @@ from .api_changelog_entry import ApiChangelogEntry
 
 
 class ApiChangelog(UniversalBaseModel):
-    entries: typing.List[ApiChangelogEntry]
+    """
+    ApiChangelog
+    """
+
+    entries: typing.List[ApiChangelogEntry] = pydantic.Field()
+    """
+    The API's releases, newest first.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

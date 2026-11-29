@@ -2,8 +2,10 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct RecyclingRuleVariantsItem {
+    /// The post's texts by channel, in place of the source's. The media, the later parts and the options stay the source's. Empty for none.
     #[serde(default)]
     pub overrides: Vec<TextOverride>,
+    /// The text the post says in place of the source's first part.
     #[serde(default)]
     pub text: String,
 }

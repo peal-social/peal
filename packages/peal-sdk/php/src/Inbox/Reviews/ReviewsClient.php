@@ -134,7 +134,7 @@ class ReviewsClient
      * );
      * ```
      *
-     * @param string $threadId
+     * @param string $threadId The id of the location's thread, as `inbox.reviews.listThreads` answers it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -187,12 +187,12 @@ class ReviewsClient
      * $client->inbox->reviews->reply(
      *     'reviewId',
      *     new NewInboxReviewReply([
-     *         'text' => 'text',
+     *         'text' => 'Thank you, Jordan. See you soon!',
      *     ]),
      * );
      * ```
      *
-     * @param string $reviewId
+     * @param string $reviewId The id of the review, as a thread's `reviews` lists it.
      * @param NewInboxReviewReply $request
      * @param ?array{
      *   baseUrl?: string,
@@ -254,7 +254,7 @@ class ReviewsClient
      * );
      * ```
      *
-     * @param string $reviewId
+     * @param string $reviewId The id of the review, as a thread's `reviews` lists it.
      * @param ?array{
      *   baseUrl?: string,
      *   maxRetries?: int,
@@ -312,7 +312,7 @@ class ReviewsClient
      * );
      * ```
      *
-     * @param string $reviewId
+     * @param string $reviewId The id of the review, as a thread's `reviews` lists it.
      * @param SetAnsweredReviewsRequest $request
      * @param ?array{
      *   baseUrl?: string,

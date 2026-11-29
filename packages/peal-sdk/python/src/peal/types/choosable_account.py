@@ -9,15 +9,55 @@ from ..core.serialization import FieldMetadata
 
 
 class ChoosableAccount(UniversalBaseModel):
-    account_id: typing_extensions.Annotated[str, FieldMetadata(alias="accountId"), pydantic.Field(alias="accountId")]
+    """
+    An account a sign-in reached, which the member may choose to connect: a Facebook Page, or an Instagram account linked to one.
+    """
+
+    account_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="accountId"),
+        pydantic.Field(
+            alias="accountId",
+            description="The account's id on the platform. `channels.chooseAccounts` takes it in `accountIds`.",
+        ),
+    ]
+    """
+    The account's id on the platform. `channels.chooseAccounts` takes it in `accountIds`.
+    """
+
     avatar_url: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="avatarUrl"), pydantic.Field(alias="avatarUrl")
+        typing.Optional[str],
+        FieldMetadata(alias="avatarUrl"),
+        pydantic.Field(
+            alias="avatarUrl",
+            description="The address of the account's picture, as the platform serves it. Null when there is none.",
+        ),
     ] = None
-    connected: bool
+    """
+    The address of the account's picture, as the platform serves it. Null when there is none.
+    """
+
+    connected: bool = pydantic.Field()
+    """
+    Whether the workspace has a channel for the account already. Choosing it reconnects that channel.
+    """
+
     display_name: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="displayName"), pydantic.Field(alias="displayName")
+        typing.Optional[str],
+        FieldMetadata(alias="displayName"),
+        pydantic.Field(
+            alias="displayName",
+            description="The account's name, when the platform shows one besides the handle. Null otherwise.",
+        ),
     ] = None
-    handle: str
+    """
+    The account's name, when the platform shows one besides the handle. Null otherwise.
+    """
+
+    handle: str = pydantic.Field()
+    """
+    The account's handle on its platform.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

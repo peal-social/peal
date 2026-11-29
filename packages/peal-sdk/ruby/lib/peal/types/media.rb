@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # An image, a video, a document (a PDF) or an audio file of the workspace's media library.
     class Media < Internal::Types::Model
       field :ai_generated, -> { Internal::Types::Boolean }, optional: false, nullable: false, api_name: "aiGenerated"
 

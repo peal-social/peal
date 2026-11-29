@@ -3,14 +3,22 @@
 import * as Peal from "../index.js";
 
 export interface ImportRowResultUnreadable {
+    /** Set when the row has more or fewer cells than the first line names, as a comma its text did not quote makes it. Such a row is not read at all, and `problems` is empty. */
     cells?: ImportRowResultUnreadable.Cells | undefined;
+    /** The cells that could not be read. */
     problems: Peal.ImportCellProblem[];
+    /** The row's place under the file's first line, from 1. Blank lines are not counted. */
     row: number;
 }
 
 export namespace ImportRowResultUnreadable {
+    /**
+     * Set when the row has more or fewer cells than the first line names, as a comma its text did not quote makes it. Such a row is not read at all, and `problems` is empty.
+     */
     export interface Cells {
+        /** How many cells the first line names. */
         expected: number;
+        /** How many cells the row has. */
         found: number;
     }
 }

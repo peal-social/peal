@@ -2,24 +2,44 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What a post on a platform may hold, as far as Peal checks it before the post goes out. The platform may refuse more.
+ */
 export interface PlatformCapabilities {
+    /** What Peal reads of the posts and the account there. */
     analytics: PlatformCapabilities.Analytics;
+    /** The parts a post may have there after its first. Null when the platform, or this server, takes a post alone: a post with more parts is refused there when it is scheduled (`tooManyParts`). */
     followUps: Peal.FollowUpCapabilities | null;
+    /** What Peal can do to a post once it is live there. */
     livePost: Peal.LivePostCapabilities;
+    /** What the platform tells about an account, for the options that refer to it. Run one with `channels.lookups.run`. */
     lookups: Peal.LookupDescription[];
+    /** What a feed post takes of images and videos there. */
     media: Peal.MediaCapabilities;
+    /** The fields of a draft's `options` on a channel of this platform, and the rules between them. Both empty where the platform takes no options. */
     options: PlatformCapabilities.Options;
+    /** The platform described. */
     platform: Peal.Platform;
+    /** The poll a post may ask there with its first part. Left out where Peal sends no poll: a post asking one is refused there (`pollNotSupported`). */
     poll?: Peal.PollCapabilities | undefined;
+    /** The kinds of post whose rules differ from a feed post's there (an Instagram story, a Facebook story or reel), each chosen by the options' `format`. Left out where the platform has none. */
     postFormats?: Peal.PostFormatCapabilities[] | undefined;
+    /** What the platform takes of a post's text. */
     text: Peal.TextCapabilities;
+    /** The version of this description, 1 today. It goes up when a field changes meaning or leaves; fields, platforms, lookups and restrictions are added under the same version, so skip what you do not know. */
     version: number;
 }
 
 export namespace PlatformCapabilities {
+    /**
+     * What Peal reads of the posts and the account there.
+     */
     export interface Analytics {
+        /** The numbers of the account Peal reads day by day. Empty where it reads none; a number left out is one the platform does not give. */
         accountNumbers: Analytics.AccountNumbers.Item[];
+        /** Whether Peal reads the counts of each post published there: for a platform, on any of its channels; for a channel, on that one (a LinkedIn company page, not a profile). */
         perPost: boolean;
+        /** The counts Peal reads of each post there. Empty where it reads none; a count left out is one the platform does not give. */
         postCounts: Analytics.PostCounts.Item[];
     }
 
@@ -54,8 +74,13 @@ export namespace PlatformCapabilities {
         }
     }
 
+    /**
+     * The fields of a draft's `options` on a channel of this platform, and the rules between them. Both empty where the platform takes no options.
+     */
     export interface Options {
+        /** The rules between the options. */
         constraints: Peal.OptionConstraint[];
+        /** The options a post takes there, field by field. */
         fields: Peal.FieldDescription[];
     }
 }

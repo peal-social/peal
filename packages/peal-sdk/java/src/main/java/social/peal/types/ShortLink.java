@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -28,7 +29,7 @@ public final class ShortLink {
 
     private final int clicks;
 
-    private final String createdAt;
+    private final OffsetDateTime createdAt;
 
     private final String destination;
 
@@ -49,7 +50,7 @@ public final class ShortLink {
     private ShortLink(
             String channelId,
             int clicks,
-            String createdAt,
+            OffsetDateTime createdAt,
             String destination,
             boolean disabled,
             String id,
@@ -71,46 +72,73 @@ public final class ShortLink {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel the post went out on with the link.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The clicks counted over the period asked.
+     */
     @JsonProperty("clicks")
     public int getClicks() {
         return clicks;
     }
 
+    /**
+     * @return When the short link was created, in UTC (ISO 8601).
+     */
     @JsonProperty("createdAt")
-    public String getCreatedAt() {
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
+    /**
+     * @return Where the link leads: the address the post's text held.
+     */
     @JsonProperty("destination")
     public String getDestination() {
         return destination;
     }
 
+    /**
+     * @return Whether the server's staff turned the link off: it then answers 410.
+     */
     @JsonProperty("disabled")
     public boolean getDisabled() {
         return disabled;
     }
 
+    /**
+     * @return The short link's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return The part of the post the link is in: 0 for the post itself, then the parts of its thread.
+     */
     @JsonProperty("part")
     public int getPart() {
         return part;
     }
 
+    /**
+     * @return The id of the post the link went out with.
+     */
     @JsonProperty("postId")
     public String getPostId() {
         return postId;
     }
 
+    /**
+     * @return The short address, on this server's base; null once the server has none.
+     */
     @JsonIgnore
     public Optional<String> getShortUrl() {
         if (shortUrl == null) {
@@ -119,6 +147,9 @@ public final class ShortLink {
         return shortUrl;
     }
 
+    /**
+     * @return The id of the post's target on the channel, as the post lists it in <code>targets</code>.
+     */
     @JsonProperty("targetId")
     public String getTargetId() {
         return targetId;
@@ -179,40 +210,67 @@ public final class ShortLink {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the channel the post went out on with the link.</p>
+         */
         ClicksStage channelId(@NotNull String channelId);
 
         Builder from(ShortLink other);
     }
 
     public interface ClicksStage {
+        /**
+         * <p>The clicks counted over the period asked.</p>
+         */
         CreatedAtStage clicks(int clicks);
     }
 
     public interface CreatedAtStage {
-        DestinationStage createdAt(@NotNull String createdAt);
+        /**
+         * <p>When the short link was created, in UTC (ISO 8601).</p>
+         */
+        DestinationStage createdAt(@NotNull OffsetDateTime createdAt);
     }
 
     public interface DestinationStage {
+        /**
+         * <p>Where the link leads: the address the post's text held.</p>
+         */
         DisabledStage destination(@NotNull String destination);
     }
 
     public interface DisabledStage {
+        /**
+         * <p>Whether the server's staff turned the link off: it then answers 410.</p>
+         */
         IdStage disabled(boolean disabled);
     }
 
     public interface IdStage {
+        /**
+         * <p>The short link's id.</p>
+         */
         PartStage id(@NotNull String id);
     }
 
     public interface PartStage {
+        /**
+         * <p>The part of the post the link is in: 0 for the post itself, then the parts of its thread.</p>
+         */
         PostIdStage part(int part);
     }
 
     public interface PostIdStage {
+        /**
+         * <p>The id of the post the link went out with.</p>
+         */
         TargetIdStage postId(@NotNull String postId);
     }
 
     public interface TargetIdStage {
+        /**
+         * <p>The id of the post's target on the channel, as the post lists it in <code>targets</code>.</p>
+         */
         _FinalStage targetId(@NotNull String targetId);
     }
 
@@ -223,6 +281,9 @@ public final class ShortLink {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The short address, on this server's base; null once the server has none.</p>
+         */
         _FinalStage shortUrl(Optional<String> shortUrl);
 
         _FinalStage shortUrl(String shortUrl);
@@ -246,7 +307,7 @@ public final class ShortLink {
 
         private int clicks;
 
-        private String createdAt;
+        private OffsetDateTime createdAt;
 
         private String destination;
 
@@ -281,6 +342,10 @@ public final class ShortLink {
             return this;
         }
 
+        /**
+         * <p>The id of the channel the post went out on with the link.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public ClicksStage channelId(@NotNull String channelId) {
@@ -288,6 +353,10 @@ public final class ShortLink {
             return this;
         }
 
+        /**
+         * <p>The clicks counted over the period asked.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("clicks")
         public CreatedAtStage clicks(int clicks) {
@@ -295,13 +364,21 @@ public final class ShortLink {
             return this;
         }
 
+        /**
+         * <p>When the short link was created, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("createdAt")
-        public DestinationStage createdAt(@NotNull String createdAt) {
+        public DestinationStage createdAt(@NotNull OffsetDateTime createdAt) {
             this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
             return this;
         }
 
+        /**
+         * <p>Where the link leads: the address the post's text held.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("destination")
         public DisabledStage destination(@NotNull String destination) {
@@ -309,6 +386,10 @@ public final class ShortLink {
             return this;
         }
 
+        /**
+         * <p>Whether the server's staff turned the link off: it then answers 410.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("disabled")
         public IdStage disabled(boolean disabled) {
@@ -316,6 +397,10 @@ public final class ShortLink {
             return this;
         }
 
+        /**
+         * <p>The short link's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public PartStage id(@NotNull String id) {
@@ -323,6 +408,10 @@ public final class ShortLink {
             return this;
         }
 
+        /**
+         * <p>The part of the post the link is in: 0 for the post itself, then the parts of its thread.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("part")
         public PostIdStage part(int part) {
@@ -330,6 +419,10 @@ public final class ShortLink {
             return this;
         }
 
+        /**
+         * <p>The id of the post the link went out with.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("postId")
         public TargetIdStage postId(@NotNull String postId) {
@@ -337,6 +430,10 @@ public final class ShortLink {
             return this;
         }
 
+        /**
+         * <p>The id of the post's target on the channel, as the post lists it in <code>targets</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("targetId")
         public _FinalStage targetId(@NotNull String targetId) {
@@ -344,6 +441,10 @@ public final class ShortLink {
             return this;
         }
 
+        /**
+         * <p>The short address, on this server's base; null once the server has none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage shortUrl(Nullable<String> shortUrl) {
             if (shortUrl.isNull()) {
@@ -356,12 +457,19 @@ public final class ShortLink {
             return this;
         }
 
+        /**
+         * <p>The short address, on this server's base; null once the server has none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage shortUrl(String shortUrl) {
             this.shortUrl = Optional.ofNullable(shortUrl);
             return this;
         }
 
+        /**
+         * <p>The short address, on this server's base; null once the server has none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "shortUrl", nulls = Nulls.SKIP)
         public _FinalStage shortUrl(Optional<String> shortUrl) {

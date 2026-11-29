@@ -2,10 +2,17 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What the source post would say with some of the text variants breaks the rules of its channels' platforms: `variants` names each by its place, from 1, with every violation, as scheduling the post would answer them. Nothing was saved.
+ */
 export interface RecyclingVariantsInvalidEncoded {
+    /** The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract. */
     code?: string | undefined;
+    /** One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it. */
     message?: string | undefined;
+    /** The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help. */
     requestId?: string | undefined;
+    /** Each text variant that breaks the rules, with its violations. */
     variants: RecyclingVariantsInvalidEncoded.Variants.Item[];
 }
 
@@ -14,7 +21,9 @@ export namespace RecyclingVariantsInvalidEncoded {
 
     export namespace Variants {
         export interface Item {
+            /** The variant's place in the list, from 1. */
             variant: number;
+            /** Every rule the post breaks with this variant, as scheduling it would answer them. */
             violations: Peal.ContentViolation[];
         }
     }

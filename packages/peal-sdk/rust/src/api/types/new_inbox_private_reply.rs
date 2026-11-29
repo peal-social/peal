@@ -2,9 +2,11 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct NewInboxPrivateReply {
+    /// The id of the comment whose author gets the message.
     #[serde(rename = "commentId")]
     #[serde(default)]
     pub comment_id: String,
+    /// The message, in plain text: 1 to 5000 characters without a NUL character, and no longer than the platform takes (1000 UTF-8 bytes on Instagram, 2000 characters on Messenger).
     #[serde(default)]
     pub text: String,
 }

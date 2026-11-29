@@ -1,29 +1,41 @@
 pub use crate::prelude::*;
 
+/// What a post would be on one of its channels: its first part as the channel receives it, counted as the platform counts it, the parts after it, and what the platform or the account would refuse.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ChannelPreview {
+    /// The channel's id, as `channels.list` answers it.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// How many hashtags it holds.
     #[serde(default)]
     pub hashtags: LimitedCount,
+    /// How many different links it holds.
     #[serde(default)]
     pub links: LimitedCount,
+    /// How many images and videos the channel receives with it.
     #[serde(default)]
     pub media: LimitedCount,
+    /// How many mentions it holds.
     #[serde(default)]
     pub mentions: LimitedCount,
+    /// The parts after the first, in order; none for a post alone. They are previewed whether or not the platform takes parts: where it takes none, `violations` holds `tooManyParts`.
     #[serde(default)]
     pub parts: Vec<PartPreview>,
+    /// The channel's platform.
     pub platform: Platform,
+    /// The text the channel receives for the first part: its override there, or the post's own, signatures included.
     #[serde(default)]
     pub text: String,
+    /// Its length against each of the platform's limits, one per limit: Bluesky counts graphemes and bytes. None where the format the options choose sends no text.
     #[serde(rename = "textCounts")]
     #[serde(default)]
     pub text_counts: Vec<TextCount>,
+    /// True when the post has text for the channel and its format (a story) goes out without it: a note, not a violation. Left out otherwise.
     #[serde(rename = "textNotSent")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text_not_sent: Option<bool>,
+    /// Everything the platform, or the account, would refuse on this channel; a violation of a later part names it by `part`.
     #[serde(default)]
     pub violations: Vec<ContentViolation>,
 }

@@ -4,128 +4,133 @@ namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
+use DateTime;
+use Peal\Core\Types\Date;
 
+/**
+ * One published post promoted as an ad on one ad account, made through Peal, with what it commits against the account's monthly ceiling.
+ */
 class Boost extends JsonSerializableType
 {
     /**
-     * @var string $accountId
+     * @var string $accountId The id of the ad account the boost spends from.
      */
     #[JsonProperty('accountId')]
     public string $accountId;
 
     /**
-     * @var BoostAudience $audience
+     * @var BoostAudience $audience Who the boost is shown to.
      */
     #[JsonProperty('audience')]
     public BoostAudience $audience;
 
     /**
-     * @var ?string $beneficiary
+     * @var ?string $beneficiary Who benefits from the ad; null when it was not given.
      */
     #[JsonProperty('beneficiary')]
     public ?string $beneficiary;
 
     /**
-     * @var BoostBudget $budget
+     * @var BoostBudget $budget The boost's budget.
      */
     #[JsonProperty('budget')]
     public BoostBudget $budget;
 
     /**
-     * @var string $channelId
+     * @var string $channelId The id of the channel the post is boosted on.
      */
     #[JsonProperty('channelId')]
     public string $channelId;
 
     /**
-     * @var int $committed An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+     * @var int $committed The most the boost can cost, in the account's currency's minor units, counted against the monthly ceiling. It only goes down: once stopped, to what the boost can have cost.
      */
     #[JsonProperty('committed')]
     public int $committed;
 
     /**
-     * @var string $createdAt
+     * @var DateTime $createdAt When the boost was asked for, in UTC (ISO 8601).
      */
-    #[JsonProperty('createdAt')]
-    public string $createdAt;
+    #[JsonProperty('createdAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $createdAt;
 
     /**
-     * @var string $currency An ISO 4217 currency code, in capitals: `EUR`, `USD`.
+     * @var string $currency The budget's currency, the ad account's: an ISO 4217 code in capitals.
      */
     #[JsonProperty('currency')]
     public string $currency;
 
     /**
-     * @var string $endsAt
+     * @var DateTime $endsAt When the run ends, in UTC (ISO 8601).
      */
-    #[JsonProperty('endsAt')]
-    public string $endsAt;
+    #[JsonProperty('endsAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $endsAt;
 
     /**
-     * @var ?value-of<BoostFailureReason> $failureReason
+     * @var ?value-of<BoostFailureReason> $failureReason Why the boost failed; null unless `state` is `failed`.
      */
     #[JsonProperty('failureReason')]
     public ?string $failureReason;
 
     /**
-     * @var string $id
+     * @var string $id The boost's id.
      */
     #[JsonProperty('id')]
     public string $id;
 
     /**
-     * @var ?string $networkCode
+     * @var ?string $networkCode The network's own code for its refusal; null otherwise.
      */
     #[JsonProperty('networkCode')]
     public ?string $networkCode;
 
     /**
-     * @var value-of<BoostObjective> $objective
+     * @var value-of<BoostObjective> $objective What the boost is for: `engagement`, more people reacting to the post. Others may join it.
      */
     #[JsonProperty('objective')]
     public string $objective;
 
     /**
-     * @var ?string $payer
+     * @var ?string $payer Who pays for the ad; null when it was not given.
      */
     #[JsonProperty('payer')]
     public ?string $payer;
 
     /**
-     * @var value-of<BoostPlatform> $platform
+     * @var value-of<BoostPlatform> $platform Where the ad shows: `facebook` for a Facebook Page's post, `instagram` for an Instagram account's.
      */
     #[JsonProperty('platform')]
     public string $platform;
 
     /**
-     * @var string $postId
+     * @var string $postId The id of the boosted post.
      */
     #[JsonProperty('postId')]
     public string $postId;
 
     /**
-     * @var string $startsAt
+     * @var DateTime $startsAt When the run starts, in UTC (ISO 8601).
      */
-    #[JsonProperty('startsAt')]
-    public string $startsAt;
+    #[JsonProperty('startsAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $startsAt;
 
     /**
-     * @var value-of<BoostState> $state
+     * @var value-of<BoostState> $state Where the boost stands.
      */
     #[JsonProperty('state')]
     public string $state;
 
     /**
-     * @var string $stateAt
+     * @var DateTime $stateAt Since when the boost has been in its `state`, in UTC (ISO 8601).
      */
-    #[JsonProperty('stateAt')]
-    public string $stateAt;
+    #[JsonProperty('stateAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $stateAt;
 
     /**
-     * @var string $updatedAt
+     * @var DateTime $updatedAt When the boost last changed, in UTC (ISO 8601).
      */
-    #[JsonProperty('updatedAt')]
-    public string $updatedAt;
+    #[JsonProperty('updatedAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $updatedAt;
 
     /**
      * @param array{
@@ -134,17 +139,17 @@ class Boost extends JsonSerializableType
      *   budget: BoostBudget,
      *   channelId: string,
      *   committed: int,
-     *   createdAt: string,
+     *   createdAt: DateTime,
      *   currency: string,
-     *   endsAt: string,
+     *   endsAt: DateTime,
      *   id: string,
      *   objective: value-of<BoostObjective>,
      *   platform: value-of<BoostPlatform>,
      *   postId: string,
-     *   startsAt: string,
+     *   startsAt: DateTime,
      *   state: value-of<BoostState>,
-     *   stateAt: string,
-     *   updatedAt: string,
+     *   stateAt: DateTime,
+     *   updatedAt: DateTime,
      *   beneficiary?: ?string,
      *   failureReason?: ?value-of<BoostFailureReason>,
      *   networkCode?: ?string,

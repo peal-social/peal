@@ -46,9 +46,8 @@ public class ReshuffleTest : BaseMockServerTest
     {
         const string mockResponse = """
             {
-              "moved": 1,
-              "remaining": 1,
-              "stoppedBy": "planLimit",
+              "moved": 3,
+              "remaining": 0,
               "unchanged": 1
             }
             """;

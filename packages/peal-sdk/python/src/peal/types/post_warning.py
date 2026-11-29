@@ -12,6 +12,10 @@ from .allowance_reason import AllowanceReason
 
 
 class PostWarning_ChannelsDropped(UniversalBaseModel):
+    """
+    Something a post was made without, or will meet, which its request should know of. `channelsDropped`: channels of a set it named are no longer connected, so it goes to the set's other channels only. `queueChannelsDropped`: added to a queue without naming channels, it goes to the queue's, and these are no longer connected. `xNotBilled`: on a server that bills, its channels on X, billed at X's rates, that the billing account cannot pay for now; the post is made all the same, and they fail when due, with nothing sent, unless that changes. Only `posts.validate` answers `xNotBilled`.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["channelsDropped"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "channelsDropped"
@@ -36,6 +40,10 @@ class PostWarning_ChannelsDropped(UniversalBaseModel):
 
 
 class PostWarning_QueueChannelsDropped(UniversalBaseModel):
+    """
+    Something a post was made without, or will meet, which its request should know of. `channelsDropped`: channels of a set it named are no longer connected, so it goes to the set's other channels only. `queueChannelsDropped`: added to a queue without naming channels, it goes to the queue's, and these are no longer connected. `xNotBilled`: on a server that bills, its channels on X, billed at X's rates, that the billing account cannot pay for now; the post is made all the same, and they fail when due, with nothing sent, unless that changes. Only `posts.validate` answers `xNotBilled`.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["queueChannelsDropped"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "queueChannelsDropped"
@@ -56,6 +64,10 @@ class PostWarning_QueueChannelsDropped(UniversalBaseModel):
 
 
 class PostWarning_XNotBilled(UniversalBaseModel):
+    """
+    Something a post was made without, or will meet, which its request should know of. `channelsDropped`: channels of a set it named are no longer connected, so it goes to the set's other channels only. `queueChannelsDropped`: added to a queue without naming channels, it goes to the queue's, and these are no longer connected. `xNotBilled`: on a server that bills, its channels on X, billed at X's rates, that the billing account cannot pay for now; the post is made all the same, and they fail when due, with nothing sent, unless that changes. Only `posts.validate` answers `xNotBilled`.
+    """
+
     type: typing_extensions.Annotated[
         typing.Literal["xNotBilled"], FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
     ] = "xNotBilled"

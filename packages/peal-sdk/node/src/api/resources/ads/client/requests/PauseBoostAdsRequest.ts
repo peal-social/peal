@@ -7,5 +7,6 @@
  *     }
  */
 export interface PauseBoostAdsRequest {
+    /** The boost's id, as `listBoosts` answers it. */
     boostId: string;
 }

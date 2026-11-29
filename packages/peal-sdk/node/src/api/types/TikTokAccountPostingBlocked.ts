@@ -3,5 +3,6 @@
 import * as Peal from "../index.js";
 
 export interface TikTokAccountPostingBlocked {
+    /** Why the creator cannot post now. */
     reason: Peal.TikTokBlock;
 }

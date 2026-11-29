@@ -1,8 +1,11 @@
 pub use crate::prelude::*;
 
+/// A channel of the post that could not be unpublished, and why.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct LivePostRefusedTarget {
+    /// Why it could not be unpublished there.
     pub reason: LivePostRefusal,
+    /// The id of the post's target on that channel.
     #[serde(rename = "targetId")]
     #[serde(default)]
     pub target_id: String,

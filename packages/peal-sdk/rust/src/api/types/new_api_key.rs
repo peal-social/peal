@@ -2,11 +2,14 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct NewApiKey {
+    /// How many days until the key stops working, from 1 to 365. Left out, it works until it is revoked.
     #[serde(rename = "expiresInDays")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expires_in_days: Option<i64>,
+    /// The key's name, from 1 to 32 characters.
     #[serde(default)]
     pub name: String,
+    /// What the key may do: one permission at least, and at most what the member creating it may do.
     #[serde(default)]
     pub permissions: Vec<Permission>,
 }

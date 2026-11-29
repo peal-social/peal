@@ -11,6 +11,7 @@ var (
 )
 
 type GetTiktokCreatorRequest struct {
+	// The id of the TikTok channel.
 	ChannelID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

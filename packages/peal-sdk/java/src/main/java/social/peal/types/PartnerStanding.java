@@ -42,11 +42,17 @@ public final class PartnerStanding {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether the workspace's people may open a partner account themselves on this server.
+     */
     @JsonProperty("canOpen")
     public boolean getCanOpen() {
         return canOpen;
     }
 
+    /**
+     * @return The workspace's partner account. Null when it has none.
+     */
     @JsonIgnore
     public Optional<Partner> getPartner() {
         if (partner == null) {
@@ -55,6 +61,9 @@ public final class PartnerStanding {
         return partner;
     }
 
+    /**
+     * @return What the partner account holds. Null when the workspace has none.
+     */
     @JsonIgnore
     public Optional<PartnerUsage> getUsage() {
         if (usage == null) {
@@ -105,6 +114,9 @@ public final class PartnerStanding {
     }
 
     public interface CanOpenStage {
+        /**
+         * <p>Whether the workspace's people may open a partner account themselves on this server.</p>
+         */
         _FinalStage canOpen(boolean canOpen);
 
         Builder from(PartnerStanding other);
@@ -117,12 +129,18 @@ public final class PartnerStanding {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The workspace's partner account. Null when it has none.</p>
+         */
         _FinalStage partner(Optional<Partner> partner);
 
         _FinalStage partner(Partner partner);
 
         _FinalStage partner(Nullable<Partner> partner);
 
+        /**
+         * <p>What the partner account holds. Null when the workspace has none.</p>
+         */
         _FinalStage usage(Optional<PartnerUsage> usage);
 
         _FinalStage usage(PartnerUsage usage);
@@ -150,6 +168,10 @@ public final class PartnerStanding {
             return this;
         }
 
+        /**
+         * <p>Whether the workspace's people may open a partner account themselves on this server.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("canOpen")
         public _FinalStage canOpen(boolean canOpen) {
@@ -157,6 +179,10 @@ public final class PartnerStanding {
             return this;
         }
 
+        /**
+         * <p>What the partner account holds. Null when the workspace has none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage usage(Nullable<PartnerUsage> usage) {
             if (usage.isNull()) {
@@ -169,12 +195,19 @@ public final class PartnerStanding {
             return this;
         }
 
+        /**
+         * <p>What the partner account holds. Null when the workspace has none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage usage(PartnerUsage usage) {
             this.usage = Optional.ofNullable(usage);
             return this;
         }
 
+        /**
+         * <p>What the partner account holds. Null when the workspace has none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "usage", nulls = Nulls.SKIP)
         public _FinalStage usage(Optional<PartnerUsage> usage) {
@@ -182,6 +215,10 @@ public final class PartnerStanding {
             return this;
         }
 
+        /**
+         * <p>The workspace's partner account. Null when it has none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage partner(Nullable<Partner> partner) {
             if (partner.isNull()) {
@@ -194,12 +231,19 @@ public final class PartnerStanding {
             return this;
         }
 
+        /**
+         * <p>The workspace's partner account. Null when it has none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage partner(Partner partner) {
             this.partner = Optional.ofNullable(partner);
             return this;
         }
 
+        /**
+         * <p>The workspace's partner account. Null when it has none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "partner", nulls = Nulls.SKIP)
         public _FinalStage partner(Optional<Partner> partner) {

@@ -23,10 +23,10 @@ public class GetTest : BaseMockServerTest
                 "x",
                 "x"
               ],
-              "completedAt": "completedAt",
-              "createdAt": "createdAt",
-              "expiresAt": "expiresAt",
-              "failedAt": "failedAt",
+              "completedAt": "2024-01-15T09:30:00.000Z",
+              "createdAt": "2024-01-15T09:30:00.000Z",
+              "expiresAt": "2024-01-15T09:30:00.000Z",
+              "failedAt": "2024-01-15T09:30:00.000Z",
               "failure": "platformNotSupported",
               "id": "id",
               "platform": "x",
@@ -64,24 +64,21 @@ public class GetTest : BaseMockServerTest
     {
         const string mockResponse = """
             {
-              "channelId": "channelId",
               "channelIds": [
                 "channelIds"
               ],
               "connectedPlatforms": [
                 "x"
               ],
-              "completedAt": "completedAt",
-              "createdAt": "createdAt",
-              "expiresAt": "expiresAt",
-              "failedAt": "failedAt",
-              "failure": "platformNotSupported",
-              "id": "id",
-              "platform": "x",
+              "createdAt": "2026-11-20T10:00:00.000Z",
+              "expiresAt": "2026-11-27T10:00:00.000Z",
+              "id": "019a4c1e-8c3e-7f42-8d5a-6e9b3c7f2a21",
+              "platform": "instagram",
               "platforms": [
-                "x"
+                "instagram",
+                "facebook"
               ],
-              "returnUrl": "returnUrl",
+              "returnUrl": "https://app.example.com/settings/social",
               "status": "pending"
             }
             """;

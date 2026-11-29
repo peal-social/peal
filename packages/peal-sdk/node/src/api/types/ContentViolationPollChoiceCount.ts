@@ -3,10 +3,16 @@
 import * as Peal from "../index.js";
 
 export interface ContentViolationPollChoiceCount {
+    /** The id of the channel it is about. */
     channelId: string;
+    /** The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel. */
     part?: number | undefined;
+    /** The channel's platform. */
     platform: Peal.Platform;
+    /** How many choices the poll has. */
     count: number;
+    /** The most choices the platform takes. */
     maximum: number;
+    /** The fewest choices the platform takes. */
     minimum: number;
 }

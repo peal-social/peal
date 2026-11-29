@@ -10,15 +10,45 @@ from .recycling_rule_ended_encoded_tag import RecyclingRuleEndedEncodedTag
 
 
 class RecyclingRuleEndedEncoded(UniversalBaseModel):
+    """
+    The rule ended (`reason`) and changes no more. Resume it when it ended for a reason that can be put right (`planLimit`, `contentRejected`, `noChannels`, `queueFull`, `sourceWithdrawn`); start a new rule from the post otherwise.
+    """
+
     tag: typing_extensions.Annotated[
-        RecyclingRuleEndedEncodedTag, FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
+        RecyclingRuleEndedEncodedTag,
+        FieldMetadata(alias="_tag"),
+        pydantic.Field(alias="_tag", description="The kind of object, always `RecyclingRuleEnded`."),
     ]
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The kind of object, always `RecyclingRuleEnded`.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
-    reason: str
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
+
+    reason: str = pydantic.Field()
+    """
+    Why the rule ended: `completed`, `stopped`, `sourceGone`, `starterGone`, `noChannels`, `contentRejected`, `planLimit`, `queueGone`, `queueFull` or `sourceWithdrawn`.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

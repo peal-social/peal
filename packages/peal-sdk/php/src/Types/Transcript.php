@@ -6,10 +6,13 @@ use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 use Peal\Core\Types\Union;
 
+/**
+ * What was said in a file of the media library, as the provider wrote it.
+ */
 class Transcript extends JsonSerializableType
 {
     /**
-     * @var bool $descriptionSaved
+     * @var bool $descriptionSaved Whether the transcript is now the file's description: it was asked for, and short enough for one.
      */
     #[JsonProperty('descriptionSaved')]
     public bool $descriptionSaved;
@@ -18,19 +21,19 @@ class Transcript extends JsonSerializableType
      * @var (
      *    float
      *   |value-of<NonFiniteNumber>
-     * )|null $durationSeconds
+     * )|null $durationSeconds How long the audio lasts, in seconds, or null when the provider does not say.
      */
     #[JsonProperty('durationSeconds'), Union('float', 'string', 'null')]
     public float|string|null $durationSeconds;
 
     /**
-     * @var ?string $language
+     * @var ?string $language The language spoken, as the provider names it, or null when it does not say.
      */
     #[JsonProperty('language')]
     public ?string $language;
 
     /**
-     * @var string $text
+     * @var string $text What is said in the file, as the provider wrote it.
      */
     #[JsonProperty('text')]
     public string $text;

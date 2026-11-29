@@ -58,36 +58,57 @@ public final class NewFeed {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether each item's picture is imported into the media library and attached to its post. False when left out. Whoever adds the feed needs media:upload.
+     */
     @JsonProperty("attachPicture")
     public Optional<Boolean> getAttachPicture() {
         return attachPicture;
     }
 
+    /**
+     * @return The ids of the channels its posts are for, as <code>channels.list</code> answers them. None when left out.
+     */
     @JsonProperty("channelIds")
     public Optional<List<String>> getChannelIds() {
         return channelIds;
     }
 
+    /**
+     * @return The id of a channel set whose channels its posts are for too.
+     */
     @JsonProperty("channelSetId")
     public Optional<String> getChannelSetId() {
         return channelSetId;
     }
 
+    /**
+     * @return Whether its items become drafts or posts on a queue. <code>draft</code> when left out.
+     */
     @JsonProperty("mode")
     public Optional<FeedMode> getMode() {
         return mode;
     }
 
+    /**
+     * @return The id of the queue its posts go on, for <code>queue</code>. The workspace's default queue when left out.
+     */
     @JsonProperty("queueId")
     public Optional<String> getQueueId() {
         return queueId;
     }
 
+    /**
+     * @return What the feed's posts say: 1000 characters at most and not blank, where <code>{title}</code>, <code>{link}</code> and <code>{summary}</code> are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
+     */
     @JsonProperty("template")
     public Optional<String> getTemplate() {
         return template;
     }
 
+    /**
+     * @return The feed's address: a public HTTPS address, 2048 characters at most.
+     */
     @JsonProperty("url")
     public String getUrl() {
         return url;
@@ -136,6 +157,9 @@ public final class NewFeed {
     }
 
     public interface UrlStage {
+        /**
+         * <p>The feed's address: a public HTTPS address, 2048 characters at most.</p>
+         */
         _FinalStage url(@NotNull String url);
 
         Builder from(NewFeed other);
@@ -148,26 +172,44 @@ public final class NewFeed {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>Whether each item's picture is imported into the media library and attached to its post. False when left out. Whoever adds the feed needs media:upload.</p>
+         */
         _FinalStage attachPicture(Optional<Boolean> attachPicture);
 
         _FinalStage attachPicture(Boolean attachPicture);
 
+        /**
+         * <p>The ids of the channels its posts are for, as <code>channels.list</code> answers them. None when left out.</p>
+         */
         _FinalStage channelIds(Optional<List<String>> channelIds);
 
         _FinalStage channelIds(List<String> channelIds);
 
+        /**
+         * <p>The id of a channel set whose channels its posts are for too.</p>
+         */
         _FinalStage channelSetId(Optional<String> channelSetId);
 
         _FinalStage channelSetId(String channelSetId);
 
+        /**
+         * <p>Whether its items become drafts or posts on a queue. <code>draft</code> when left out.</p>
+         */
         _FinalStage mode(Optional<FeedMode> mode);
 
         _FinalStage mode(FeedMode mode);
 
+        /**
+         * <p>The id of the queue its posts go on, for <code>queue</code>. The workspace's default queue when left out.</p>
+         */
         _FinalStage queueId(Optional<String> queueId);
 
         _FinalStage queueId(String queueId);
 
+        /**
+         * <p>What the feed's posts say: 1000 characters at most and not blank, where <code>{title}</code>, <code>{link}</code> and <code>{summary}</code> are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.</p>
+         */
         _FinalStage template(Optional<String> template);
 
         _FinalStage template(String template);
@@ -205,6 +247,10 @@ public final class NewFeed {
             return this;
         }
 
+        /**
+         * <p>The feed's address: a public HTTPS address, 2048 characters at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("url")
         public _FinalStage url(@NotNull String url) {
@@ -212,12 +258,19 @@ public final class NewFeed {
             return this;
         }
 
+        /**
+         * <p>What the feed's posts say: 1000 characters at most and not blank, where <code>{title}</code>, <code>{link}</code> and <code>{summary}</code> are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage template(String template) {
             this.template = Optional.ofNullable(template);
             return this;
         }
 
+        /**
+         * <p>What the feed's posts say: 1000 characters at most and not blank, where <code>{title}</code>, <code>{link}</code> and <code>{summary}</code> are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "template", nulls = Nulls.SKIP)
         public _FinalStage template(Optional<String> template) {
@@ -225,12 +278,19 @@ public final class NewFeed {
             return this;
         }
 
+        /**
+         * <p>The id of the queue its posts go on, for <code>queue</code>. The workspace's default queue when left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage queueId(String queueId) {
             this.queueId = Optional.ofNullable(queueId);
             return this;
         }
 
+        /**
+         * <p>The id of the queue its posts go on, for <code>queue</code>. The workspace's default queue when left out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "queueId", nulls = Nulls.SKIP)
         public _FinalStage queueId(Optional<String> queueId) {
@@ -238,12 +298,19 @@ public final class NewFeed {
             return this;
         }
 
+        /**
+         * <p>Whether its items become drafts or posts on a queue. <code>draft</code> when left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage mode(FeedMode mode) {
             this.mode = Optional.ofNullable(mode);
             return this;
         }
 
+        /**
+         * <p>Whether its items become drafts or posts on a queue. <code>draft</code> when left out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "mode", nulls = Nulls.SKIP)
         public _FinalStage mode(Optional<FeedMode> mode) {
@@ -251,12 +318,19 @@ public final class NewFeed {
             return this;
         }
 
+        /**
+         * <p>The id of a channel set whose channels its posts are for too.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelSetId(String channelSetId) {
             this.channelSetId = Optional.ofNullable(channelSetId);
             return this;
         }
 
+        /**
+         * <p>The id of a channel set whose channels its posts are for too.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelSetId", nulls = Nulls.SKIP)
         public _FinalStage channelSetId(Optional<String> channelSetId) {
@@ -264,12 +338,19 @@ public final class NewFeed {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels its posts are for, as <code>channels.list</code> answers them. None when left out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelIds(List<String> channelIds) {
             this.channelIds = Optional.ofNullable(channelIds);
             return this;
         }
 
+        /**
+         * <p>The ids of the channels its posts are for, as <code>channels.list</code> answers them. None when left out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelIds", nulls = Nulls.SKIP)
         public _FinalStage channelIds(Optional<List<String>> channelIds) {
@@ -277,12 +358,19 @@ public final class NewFeed {
             return this;
         }
 
+        /**
+         * <p>Whether each item's picture is imported into the media library and attached to its post. False when left out. Whoever adds the feed needs media:upload.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage attachPicture(Boolean attachPicture) {
             this.attachPicture = Optional.ofNullable(attachPicture);
             return this;
         }
 
+        /**
+         * <p>Whether each item's picture is imported into the media library and attached to its post. False when left out. Whoever adds the feed needs media:upload.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "attachPicture", nulls = Nulls.SKIP)
         public _FinalStage attachPicture(Optional<Boolean> attachPicture) {

@@ -6,10 +6,12 @@ import * as Peal from "../../../../../../index.js";
  * @example
  *     {
  *         aspect: "square",
- *         prompt: "prompt"
+ *         prompt: "A cup of coffee on a wooden counter, morning light."
  *     }
  */
 export interface ImageRequest {
+    /** The image's shape. */
     aspect: Peal.ImageAspect;
+    /** What the image should show, as plain text, sent to the image provider as it is: 1 to 1000 characters, the status's `images.maxPromptLength` (AssistantInputRejected otherwise). */
     prompt: string;
 }

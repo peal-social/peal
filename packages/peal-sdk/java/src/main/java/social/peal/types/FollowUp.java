@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -24,7 +25,7 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = FollowUp.Builder.class)
 public final class FollowUp {
-    private final String armedAt;
+    private final OffsetDateTime armedAt;
 
     private final String channelId;
 
@@ -34,7 +35,7 @@ public final class FollowUp {
 
     private final Optional<Integer> likes;
 
-    private final Optional<String> notBefore;
+    private final Optional<OffsetDateTime> notBefore;
 
     private final Optional<String> permalink;
 
@@ -44,34 +45,34 @@ public final class FollowUp {
 
     private final Optional<String> reason;
 
-    private final Optional<String> sentAt;
+    private final Optional<OffsetDateTime> sentAt;
 
     private final FollowUpStatus status;
 
     private final String targetId;
 
-    private final Optional<String> triggeredAt;
+    private final Optional<OffsetDateTime> triggeredAt;
 
-    private final Optional<String> until;
+    private final Optional<OffsetDateTime> until;
 
     private final Map<String, Object> additionalProperties;
 
     private FollowUp(
-            String armedAt,
+            OffsetDateTime armedAt,
             String channelId,
             String id,
             FollowUpKind kind,
             Optional<Integer> likes,
-            Optional<String> notBefore,
+            Optional<OffsetDateTime> notBefore,
             Optional<String> permalink,
             Optional<String> platformPostId,
             String postId,
             Optional<String> reason,
-            Optional<String> sentAt,
+            Optional<OffsetDateTime> sentAt,
             FollowUpStatus status,
             String targetId,
-            Optional<String> triggeredAt,
-            Optional<String> until,
+            Optional<OffsetDateTime> triggeredAt,
+            Optional<OffsetDateTime> until,
             Map<String, Object> additionalProperties) {
         this.armedAt = armedAt;
         this.channelId = channelId;
@@ -91,26 +92,41 @@ public final class FollowUp {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When it was armed, in UTC (ISO 8601): when its post went live on the channel, or when its rule started.
+     */
     @JsonProperty("armedAt")
-    public String getArmedAt() {
+    public OffsetDateTime getArmedAt() {
         return armedAt;
     }
 
+    /**
+     * @return The id of the channel it acts on.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The follow-up's id.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return Whether it comments or reposts.
+     */
     @JsonProperty("kind")
     public FollowUpKind getKind() {
         return kind;
     }
 
+    /**
+     * @return The likes analytics counted when the threshold was reached; null before.
+     */
     @JsonIgnore
     public Optional<Integer> getLikes() {
         if (likes == null) {
@@ -119,14 +135,20 @@ public final class FollowUp {
         return likes;
     }
 
+    /**
+     * @return When it is tried next, in UTC (ISO 8601), once it was put off: by the platform (unreachable, or slowing the account down), or by Peal, as its rule could not act when it was to go. Nothing goes out before then. Null unless armed and put off.
+     */
     @JsonIgnore
-    public Optional<String> getNotBefore() {
+    public Optional<OffsetDateTime> getNotBefore() {
         if (notBefore == null) {
             return Optional.empty();
         }
         return notBefore;
     }
 
+    /**
+     * @return The comment's or the repost's public address, once sent, when the platform gives one; null otherwise.
+     */
     @JsonIgnore
     public Optional<String> getPermalink() {
         if (permalink == null) {
@@ -135,6 +157,9 @@ public final class FollowUp {
         return permalink;
     }
 
+    /**
+     * @return The platform's id of the comment or the repost, once sent; null before.
+     */
     @JsonIgnore
     public Optional<String> getPlatformPostId() {
         if (platformPostId == null) {
@@ -143,11 +168,17 @@ public final class FollowUp {
         return platformPostId;
     }
 
+    /**
+     * @return The id of the post it follows up.
+     */
     @JsonProperty("postId")
     public String getPostId() {
         return postId;
     }
 
+    /**
+     * @return Why it failed (the platform's or Peal's code), was not confirmed, expired or was cancelled; null otherwise. An expiry says <code>belowThreshold</code>, <code>paused</code>, <code>notApproved</code>, <code>dailyLimit</code>, <code>windowEnded</code> (the platform put it off until its window ended) or <code>notGranted</code> (its channel was never connected again).
+     */
     @JsonIgnore
     public Optional<String> getReason() {
         if (reason == null) {
@@ -156,34 +187,49 @@ public final class FollowUp {
         return reason;
     }
 
+    /**
+     * @return When it went out, in UTC (ISO 8601); null unless sent.
+     */
     @JsonIgnore
-    public Optional<String> getSentAt() {
+    public Optional<OffsetDateTime> getSentAt() {
         if (sentAt == null) {
             return Optional.empty();
         }
         return sentAt;
     }
 
+    /**
+     * @return Where the follow-up is.
+     */
     @JsonProperty("status")
     public FollowUpStatus getStatus() {
         return status;
     }
 
+    /**
+     * @return The id of the post's target on the channel: the post's publication there.
+     */
     @JsonProperty("targetId")
     public String getTargetId() {
         return targetId;
     }
 
+    /**
+     * @return When the likes threshold was reached, in UTC (ISO 8601); null before.
+     */
     @JsonIgnore
-    public Optional<String> getTriggeredAt() {
+    public Optional<OffsetDateTime> getTriggeredAt() {
         if (triggeredAt == null) {
             return Optional.empty();
         }
         return triggeredAt;
     }
 
+    /**
+     * @return Until when it waits for the threshold, or for its channel to carry it, in UTC (ISO 8601): 7 days after the post went live. Null unless armed or waiting.
+     */
     @JsonIgnore
-    public Optional<String> getUntil() {
+    public Optional<OffsetDateTime> getUntil() {
         if (until == null) {
             return Optional.empty();
         }
@@ -198,7 +244,7 @@ public final class FollowUp {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("notBefore")
-    private Optional<String> _getNotBefore() {
+    private Optional<OffsetDateTime> _getNotBefore() {
         return notBefore;
     }
 
@@ -222,19 +268,19 @@ public final class FollowUp {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("sentAt")
-    private Optional<String> _getSentAt() {
+    private Optional<OffsetDateTime> _getSentAt() {
         return sentAt;
     }
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("triggeredAt")
-    private Optional<String> _getTriggeredAt() {
+    private Optional<OffsetDateTime> _getTriggeredAt() {
         return triggeredAt;
     }
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("until")
-    private Optional<String> _getUntil() {
+    private Optional<OffsetDateTime> _getUntil() {
         return until;
     }
 
@@ -297,32 +343,53 @@ public final class FollowUp {
     }
 
     public interface ArmedAtStage {
-        ChannelIdStage armedAt(@NotNull String armedAt);
+        /**
+         * <p>When it was armed, in UTC (ISO 8601): when its post went live on the channel, or when its rule started.</p>
+         */
+        ChannelIdStage armedAt(@NotNull OffsetDateTime armedAt);
 
         Builder from(FollowUp other);
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the channel it acts on.</p>
+         */
         IdStage channelId(@NotNull String channelId);
     }
 
     public interface IdStage {
+        /**
+         * <p>The follow-up's id.</p>
+         */
         KindStage id(@NotNull String id);
     }
 
     public interface KindStage {
+        /**
+         * <p>Whether it comments or reposts.</p>
+         */
         PostIdStage kind(@NotNull FollowUpKind kind);
     }
 
     public interface PostIdStage {
+        /**
+         * <p>The id of the post it follows up.</p>
+         */
         StatusStage postId(@NotNull String postId);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Where the follow-up is.</p>
+         */
         TargetIdStage status(@NotNull FollowUpStatus status);
     }
 
     public interface TargetIdStage {
+        /**
+         * <p>The id of the post's target on the channel: the post's publication there.</p>
+         */
         _FinalStage targetId(@NotNull String targetId);
     }
 
@@ -333,53 +400,77 @@ public final class FollowUp {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The likes analytics counted when the threshold was reached; null before.</p>
+         */
         _FinalStage likes(Optional<Integer> likes);
 
         _FinalStage likes(Integer likes);
 
         _FinalStage likes(Nullable<Integer> likes);
 
-        _FinalStage notBefore(Optional<String> notBefore);
+        /**
+         * <p>When it is tried next, in UTC (ISO 8601), once it was put off: by the platform (unreachable, or slowing the account down), or by Peal, as its rule could not act when it was to go. Nothing goes out before then. Null unless armed and put off.</p>
+         */
+        _FinalStage notBefore(Optional<OffsetDateTime> notBefore);
 
-        _FinalStage notBefore(String notBefore);
+        _FinalStage notBefore(OffsetDateTime notBefore);
 
-        _FinalStage notBefore(Nullable<String> notBefore);
+        _FinalStage notBefore(Nullable<OffsetDateTime> notBefore);
 
+        /**
+         * <p>The comment's or the repost's public address, once sent, when the platform gives one; null otherwise.</p>
+         */
         _FinalStage permalink(Optional<String> permalink);
 
         _FinalStage permalink(String permalink);
 
         _FinalStage permalink(Nullable<String> permalink);
 
+        /**
+         * <p>The platform's id of the comment or the repost, once sent; null before.</p>
+         */
         _FinalStage platformPostId(Optional<String> platformPostId);
 
         _FinalStage platformPostId(String platformPostId);
 
         _FinalStage platformPostId(Nullable<String> platformPostId);
 
+        /**
+         * <p>Why it failed (the platform's or Peal's code), was not confirmed, expired or was cancelled; null otherwise. An expiry says <code>belowThreshold</code>, <code>paused</code>, <code>notApproved</code>, <code>dailyLimit</code>, <code>windowEnded</code> (the platform put it off until its window ended) or <code>notGranted</code> (its channel was never connected again).</p>
+         */
         _FinalStage reason(Optional<String> reason);
 
         _FinalStage reason(String reason);
 
         _FinalStage reason(Nullable<String> reason);
 
-        _FinalStage sentAt(Optional<String> sentAt);
+        /**
+         * <p>When it went out, in UTC (ISO 8601); null unless sent.</p>
+         */
+        _FinalStage sentAt(Optional<OffsetDateTime> sentAt);
 
-        _FinalStage sentAt(String sentAt);
+        _FinalStage sentAt(OffsetDateTime sentAt);
 
-        _FinalStage sentAt(Nullable<String> sentAt);
+        _FinalStage sentAt(Nullable<OffsetDateTime> sentAt);
 
-        _FinalStage triggeredAt(Optional<String> triggeredAt);
+        /**
+         * <p>When the likes threshold was reached, in UTC (ISO 8601); null before.</p>
+         */
+        _FinalStage triggeredAt(Optional<OffsetDateTime> triggeredAt);
 
-        _FinalStage triggeredAt(String triggeredAt);
+        _FinalStage triggeredAt(OffsetDateTime triggeredAt);
 
-        _FinalStage triggeredAt(Nullable<String> triggeredAt);
+        _FinalStage triggeredAt(Nullable<OffsetDateTime> triggeredAt);
 
-        _FinalStage until(Optional<String> until);
+        /**
+         * <p>Until when it waits for the threshold, or for its channel to carry it, in UTC (ISO 8601): 7 days after the post went live. Null unless armed or waiting.</p>
+         */
+        _FinalStage until(Optional<OffsetDateTime> until);
 
-        _FinalStage until(String until);
+        _FinalStage until(OffsetDateTime until);
 
-        _FinalStage until(Nullable<String> until);
+        _FinalStage until(Nullable<OffsetDateTime> until);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -392,7 +483,7 @@ public final class FollowUp {
                     StatusStage,
                     TargetIdStage,
                     _FinalStage {
-        private String armedAt;
+        private OffsetDateTime armedAt;
 
         private String channelId;
 
@@ -406,11 +497,11 @@ public final class FollowUp {
 
         private String targetId;
 
-        private Optional<String> until = Optional.empty();
+        private Optional<OffsetDateTime> until = Optional.empty();
 
-        private Optional<String> triggeredAt = Optional.empty();
+        private Optional<OffsetDateTime> triggeredAt = Optional.empty();
 
-        private Optional<String> sentAt = Optional.empty();
+        private Optional<OffsetDateTime> sentAt = Optional.empty();
 
         private Optional<String> reason = Optional.empty();
 
@@ -418,7 +509,7 @@ public final class FollowUp {
 
         private Optional<String> permalink = Optional.empty();
 
-        private Optional<String> notBefore = Optional.empty();
+        private Optional<OffsetDateTime> notBefore = Optional.empty();
 
         private Optional<Integer> likes = Optional.empty();
 
@@ -446,13 +537,21 @@ public final class FollowUp {
             return this;
         }
 
+        /**
+         * <p>When it was armed, in UTC (ISO 8601): when its post went live on the channel, or when its rule started.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("armedAt")
-        public ChannelIdStage armedAt(@NotNull String armedAt) {
+        public ChannelIdStage armedAt(@NotNull OffsetDateTime armedAt) {
             this.armedAt = Objects.requireNonNull(armedAt, "armedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The id of the channel it acts on.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public IdStage channelId(@NotNull String channelId) {
@@ -460,6 +559,10 @@ public final class FollowUp {
             return this;
         }
 
+        /**
+         * <p>The follow-up's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public KindStage id(@NotNull String id) {
@@ -467,6 +570,10 @@ public final class FollowUp {
             return this;
         }
 
+        /**
+         * <p>Whether it comments or reposts.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("kind")
         public PostIdStage kind(@NotNull FollowUpKind kind) {
@@ -474,6 +581,10 @@ public final class FollowUp {
             return this;
         }
 
+        /**
+         * <p>The id of the post it follows up.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("postId")
         public StatusStage postId(@NotNull String postId) {
@@ -481,6 +592,10 @@ public final class FollowUp {
             return this;
         }
 
+        /**
+         * <p>Where the follow-up is.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public TargetIdStage status(@NotNull FollowUpStatus status) {
@@ -488,6 +603,10 @@ public final class FollowUp {
             return this;
         }
 
+        /**
+         * <p>The id of the post's target on the channel: the post's publication there.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("targetId")
         public _FinalStage targetId(@NotNull String targetId) {
@@ -495,8 +614,12 @@ public final class FollowUp {
             return this;
         }
 
+        /**
+         * <p>Until when it waits for the threshold, or for its channel to carry it, in UTC (ISO 8601): 7 days after the post went live. Null unless armed or waiting.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage until(Nullable<String> until) {
+        public _FinalStage until(Nullable<OffsetDateTime> until) {
             if (until.isNull()) {
                 this.until = null;
             } else if (until.isEmpty()) {
@@ -507,21 +630,32 @@ public final class FollowUp {
             return this;
         }
 
+        /**
+         * <p>Until when it waits for the threshold, or for its channel to carry it, in UTC (ISO 8601): 7 days after the post went live. Null unless armed or waiting.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage until(String until) {
+        public _FinalStage until(OffsetDateTime until) {
             this.until = Optional.ofNullable(until);
             return this;
         }
 
+        /**
+         * <p>Until when it waits for the threshold, or for its channel to carry it, in UTC (ISO 8601): 7 days after the post went live. Null unless armed or waiting.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "until", nulls = Nulls.SKIP)
-        public _FinalStage until(Optional<String> until) {
+        public _FinalStage until(Optional<OffsetDateTime> until) {
             this.until = until;
             return this;
         }
 
+        /**
+         * <p>When the likes threshold was reached, in UTC (ISO 8601); null before.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage triggeredAt(Nullable<String> triggeredAt) {
+        public _FinalStage triggeredAt(Nullable<OffsetDateTime> triggeredAt) {
             if (triggeredAt.isNull()) {
                 this.triggeredAt = null;
             } else if (triggeredAt.isEmpty()) {
@@ -532,21 +666,32 @@ public final class FollowUp {
             return this;
         }
 
+        /**
+         * <p>When the likes threshold was reached, in UTC (ISO 8601); null before.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage triggeredAt(String triggeredAt) {
+        public _FinalStage triggeredAt(OffsetDateTime triggeredAt) {
             this.triggeredAt = Optional.ofNullable(triggeredAt);
             return this;
         }
 
+        /**
+         * <p>When the likes threshold was reached, in UTC (ISO 8601); null before.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "triggeredAt", nulls = Nulls.SKIP)
-        public _FinalStage triggeredAt(Optional<String> triggeredAt) {
+        public _FinalStage triggeredAt(Optional<OffsetDateTime> triggeredAt) {
             this.triggeredAt = triggeredAt;
             return this;
         }
 
+        /**
+         * <p>When it went out, in UTC (ISO 8601); null unless sent.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage sentAt(Nullable<String> sentAt) {
+        public _FinalStage sentAt(Nullable<OffsetDateTime> sentAt) {
             if (sentAt.isNull()) {
                 this.sentAt = null;
             } else if (sentAt.isEmpty()) {
@@ -557,19 +702,30 @@ public final class FollowUp {
             return this;
         }
 
+        /**
+         * <p>When it went out, in UTC (ISO 8601); null unless sent.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage sentAt(String sentAt) {
+        public _FinalStage sentAt(OffsetDateTime sentAt) {
             this.sentAt = Optional.ofNullable(sentAt);
             return this;
         }
 
+        /**
+         * <p>When it went out, in UTC (ISO 8601); null unless sent.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "sentAt", nulls = Nulls.SKIP)
-        public _FinalStage sentAt(Optional<String> sentAt) {
+        public _FinalStage sentAt(Optional<OffsetDateTime> sentAt) {
             this.sentAt = sentAt;
             return this;
         }
 
+        /**
+         * <p>Why it failed (the platform's or Peal's code), was not confirmed, expired or was cancelled; null otherwise. An expiry says <code>belowThreshold</code>, <code>paused</code>, <code>notApproved</code>, <code>dailyLimit</code>, <code>windowEnded</code> (the platform put it off until its window ended) or <code>notGranted</code> (its channel was never connected again).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reason(Nullable<String> reason) {
             if (reason.isNull()) {
@@ -582,12 +738,19 @@ public final class FollowUp {
             return this;
         }
 
+        /**
+         * <p>Why it failed (the platform's or Peal's code), was not confirmed, expired or was cancelled; null otherwise. An expiry says <code>belowThreshold</code>, <code>paused</code>, <code>notApproved</code>, <code>dailyLimit</code>, <code>windowEnded</code> (the platform put it off until its window ended) or <code>notGranted</code> (its channel was never connected again).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage reason(String reason) {
             this.reason = Optional.ofNullable(reason);
             return this;
         }
 
+        /**
+         * <p>Why it failed (the platform's or Peal's code), was not confirmed, expired or was cancelled; null otherwise. An expiry says <code>belowThreshold</code>, <code>paused</code>, <code>notApproved</code>, <code>dailyLimit</code>, <code>windowEnded</code> (the platform put it off until its window ended) or <code>notGranted</code> (its channel was never connected again).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "reason", nulls = Nulls.SKIP)
         public _FinalStage reason(Optional<String> reason) {
@@ -595,6 +758,10 @@ public final class FollowUp {
             return this;
         }
 
+        /**
+         * <p>The platform's id of the comment or the repost, once sent; null before.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage platformPostId(Nullable<String> platformPostId) {
             if (platformPostId.isNull()) {
@@ -607,12 +774,19 @@ public final class FollowUp {
             return this;
         }
 
+        /**
+         * <p>The platform's id of the comment or the repost, once sent; null before.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage platformPostId(String platformPostId) {
             this.platformPostId = Optional.ofNullable(platformPostId);
             return this;
         }
 
+        /**
+         * <p>The platform's id of the comment or the repost, once sent; null before.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "platformPostId", nulls = Nulls.SKIP)
         public _FinalStage platformPostId(Optional<String> platformPostId) {
@@ -620,6 +794,10 @@ public final class FollowUp {
             return this;
         }
 
+        /**
+         * <p>The comment's or the repost's public address, once sent, when the platform gives one; null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage permalink(Nullable<String> permalink) {
             if (permalink.isNull()) {
@@ -632,12 +810,19 @@ public final class FollowUp {
             return this;
         }
 
+        /**
+         * <p>The comment's or the repost's public address, once sent, when the platform gives one; null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage permalink(String permalink) {
             this.permalink = Optional.ofNullable(permalink);
             return this;
         }
 
+        /**
+         * <p>The comment's or the repost's public address, once sent, when the platform gives one; null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "permalink", nulls = Nulls.SKIP)
         public _FinalStage permalink(Optional<String> permalink) {
@@ -645,8 +830,12 @@ public final class FollowUp {
             return this;
         }
 
+        /**
+         * <p>When it is tried next, in UTC (ISO 8601), once it was put off: by the platform (unreachable, or slowing the account down), or by Peal, as its rule could not act when it was to go. Nothing goes out before then. Null unless armed and put off.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage notBefore(Nullable<String> notBefore) {
+        public _FinalStage notBefore(Nullable<OffsetDateTime> notBefore) {
             if (notBefore.isNull()) {
                 this.notBefore = null;
             } else if (notBefore.isEmpty()) {
@@ -657,19 +846,30 @@ public final class FollowUp {
             return this;
         }
 
+        /**
+         * <p>When it is tried next, in UTC (ISO 8601), once it was put off: by the platform (unreachable, or slowing the account down), or by Peal, as its rule could not act when it was to go. Nothing goes out before then. Null unless armed and put off.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage notBefore(String notBefore) {
+        public _FinalStage notBefore(OffsetDateTime notBefore) {
             this.notBefore = Optional.ofNullable(notBefore);
             return this;
         }
 
+        /**
+         * <p>When it is tried next, in UTC (ISO 8601), once it was put off: by the platform (unreachable, or slowing the account down), or by Peal, as its rule could not act when it was to go. Nothing goes out before then. Null unless armed and put off.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "notBefore", nulls = Nulls.SKIP)
-        public _FinalStage notBefore(Optional<String> notBefore) {
+        public _FinalStage notBefore(Optional<OffsetDateTime> notBefore) {
             this.notBefore = notBefore;
             return this;
         }
 
+        /**
+         * <p>The likes analytics counted when the threshold was reached; null before.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage likes(Nullable<Integer> likes) {
             if (likes.isNull()) {
@@ -682,12 +882,19 @@ public final class FollowUp {
             return this;
         }
 
+        /**
+         * <p>The likes analytics counted when the threshold was reached; null before.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage likes(Integer likes) {
             this.likes = Optional.ofNullable(likes);
             return this;
         }
 
+        /**
+         * <p>The likes analytics counted when the threshold was reached; null before.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "likes", nulls = Nulls.SKIP)
         public _FinalStage likes(Optional<Integer> likes) {

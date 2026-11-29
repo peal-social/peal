@@ -62,41 +62,65 @@ public final class PostDraft {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The ids of the channels it is for so far, as <code>channels.list</code> answers them. May be empty.
+     */
     @JsonProperty("channelIds")
     public List<String> getChannelIds() {
         return channelIds;
     }
 
+    /**
+     * @return The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.
+     */
     @JsonProperty("channelSets")
     public Optional<List<String>> getChannelSets() {
         return channelSets;
     }
 
+    /**
+     * @return What it says.
+     */
     @JsonProperty("content")
     public PostContent getContent() {
         return content;
     }
 
+    /**
+     * @return True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.
+     */
     @JsonProperty("defaultSignatures")
     public Optional<Boolean> getDefaultSignatures() {
         return defaultSignatures;
     }
 
+    /**
+     * @return The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options. Left out, none: an update replaces them all.
+     */
     @JsonProperty("options")
     public Optional<List<ChannelOptions>> getOptions() {
         return options;
     }
 
+    /**
+     * @return True to send its links shortened, where the server has short links (<code>links.status</code>): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, a new draft takes the workspace's default (<code>byDefault</code>) when it is made, and keeps it; an update keeps the draft's own.
+     */
     @JsonProperty("shortenLinks")
     public Optional<Boolean> getShortenLinks() {
         return shortenLinks;
     }
 
+    /**
+     * @return The id of a signature of the workspace to put under its text on every channel, as <code>posts.signatures.list</code> answers it.
+     */
     @JsonProperty("signatureId")
     public Optional<String> getSignatureId() {
         return signatureId;
     }
 
+    /**
+     * @return The ids of the workspace's tags to file it under, 10 at most, each once. Left out, a new draft has none and an update keeps those the draft has.
+     */
     @JsonProperty("tagIds")
     public Optional<List<String>> getTagIds() {
         return tagIds;
@@ -147,6 +171,9 @@ public final class PostDraft {
     }
 
     public interface ContentStage {
+        /**
+         * <p>What it says.</p>
+         */
         _FinalStage content(@NotNull PostContent content);
 
         Builder from(PostDraft other);
@@ -159,32 +186,53 @@ public final class PostDraft {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The ids of the channels it is for so far, as <code>channels.list</code> answers them. May be empty.</p>
+         */
         _FinalStage channelIds(List<String> channelIds);
 
         _FinalStage addChannelIds(String channelIds);
 
         _FinalStage addAllChannelIds(List<String> channelIds);
 
+        /**
+         * <p>The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.</p>
+         */
         _FinalStage channelSets(Optional<List<String>> channelSets);
 
         _FinalStage channelSets(List<String> channelSets);
 
+        /**
+         * <p>True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.</p>
+         */
         _FinalStage defaultSignatures(Optional<Boolean> defaultSignatures);
 
         _FinalStage defaultSignatures(Boolean defaultSignatures);
 
+        /**
+         * <p>The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options. Left out, none: an update replaces them all.</p>
+         */
         _FinalStage options(Optional<List<ChannelOptions>> options);
 
         _FinalStage options(List<ChannelOptions> options);
 
+        /**
+         * <p>True to send its links shortened, where the server has short links (<code>links.status</code>): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, a new draft takes the workspace's default (<code>byDefault</code>) when it is made, and keeps it; an update keeps the draft's own.</p>
+         */
         _FinalStage shortenLinks(Optional<Boolean> shortenLinks);
 
         _FinalStage shortenLinks(Boolean shortenLinks);
 
+        /**
+         * <p>The id of a signature of the workspace to put under its text on every channel, as <code>posts.signatures.list</code> answers it.</p>
+         */
         _FinalStage signatureId(Optional<String> signatureId);
 
         _FinalStage signatureId(String signatureId);
 
+        /**
+         * <p>The ids of the workspace's tags to file it under, 10 at most, each once. Left out, a new draft has none and an update keeps those the draft has.</p>
+         */
         _FinalStage tagIds(Optional<List<String>> tagIds);
 
         _FinalStage tagIds(List<String> tagIds);
@@ -225,6 +273,10 @@ public final class PostDraft {
             return this;
         }
 
+        /**
+         * <p>What it says.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("content")
         public _FinalStage content(@NotNull PostContent content) {
@@ -232,12 +284,19 @@ public final class PostDraft {
             return this;
         }
 
+        /**
+         * <p>The ids of the workspace's tags to file it under, 10 at most, each once. Left out, a new draft has none and an update keeps those the draft has.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage tagIds(List<String> tagIds) {
             this.tagIds = Optional.ofNullable(tagIds);
             return this;
         }
 
+        /**
+         * <p>The ids of the workspace's tags to file it under, 10 at most, each once. Left out, a new draft has none and an update keeps those the draft has.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "tagIds", nulls = Nulls.SKIP)
         public _FinalStage tagIds(Optional<List<String>> tagIds) {
@@ -245,12 +304,19 @@ public final class PostDraft {
             return this;
         }
 
+        /**
+         * <p>The id of a signature of the workspace to put under its text on every channel, as <code>posts.signatures.list</code> answers it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage signatureId(String signatureId) {
             this.signatureId = Optional.ofNullable(signatureId);
             return this;
         }
 
+        /**
+         * <p>The id of a signature of the workspace to put under its text on every channel, as <code>posts.signatures.list</code> answers it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "signatureId", nulls = Nulls.SKIP)
         public _FinalStage signatureId(Optional<String> signatureId) {
@@ -258,12 +324,19 @@ public final class PostDraft {
             return this;
         }
 
+        /**
+         * <p>True to send its links shortened, where the server has short links (<code>links.status</code>): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, a new draft takes the workspace's default (<code>byDefault</code>) when it is made, and keeps it; an update keeps the draft's own.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage shortenLinks(Boolean shortenLinks) {
             this.shortenLinks = Optional.ofNullable(shortenLinks);
             return this;
         }
 
+        /**
+         * <p>True to send its links shortened, where the server has short links (<code>links.status</code>): each link written with http:// or https:// and longer than a short address goes out as one, per channel. The text kept stays as written; Pinterest, Instagram and TikTok get links as written, as does a link to a channel's own platform, and an edit of a live post sends the text as written. False sends them as written. Left out, a new draft takes the workspace's default (<code>byDefault</code>) when it is made, and keeps it; an update keeps the draft's own.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "shortenLinks", nulls = Nulls.SKIP)
         public _FinalStage shortenLinks(Optional<Boolean> shortenLinks) {
@@ -271,12 +344,19 @@ public final class PostDraft {
             return this;
         }
 
+        /**
+         * <p>The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options. Left out, none: an update replaces them all.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage options(List<ChannelOptions> options) {
             this.options = Optional.ofNullable(options);
             return this;
         }
 
+        /**
+         * <p>The options it has on some of its channels, whose platform takes them, once per channel. A channel it gives none on takes the channel's default options. Left out, none: an update replaces them all.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "options", nulls = Nulls.SKIP)
         public _FinalStage options(Optional<List<ChannelOptions>> options) {
@@ -284,12 +364,19 @@ public final class PostDraft {
             return this;
         }
 
+        /**
+         * <p>True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage defaultSignatures(Boolean defaultSignatures) {
             this.defaultSignatures = Optional.ofNullable(defaultSignatures);
             return this;
         }
 
+        /**
+         * <p>True to put each channel's default signature under its text: the workspace's under the post's text, and a platform's or a channel's own under the text that channel has instead. A signature is never added under a text that already ends with it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "defaultSignatures", nulls = Nulls.SKIP)
         public _FinalStage defaultSignatures(Optional<Boolean> defaultSignatures) {
@@ -297,12 +384,19 @@ public final class PostDraft {
             return this;
         }
 
+        /**
+         * <p>The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage channelSets(List<String> channelSets) {
             this.channelSets = Optional.ofNullable(channelSets);
             return this;
         }
 
+        /**
+         * <p>The channel sets it goes to as well, each named by its id or its name, whatever its case: their connected channels, with the options each set keeps for them where the post gives none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelSets", nulls = Nulls.SKIP)
         public _FinalStage channelSets(Optional<List<String>> channelSets) {
@@ -310,6 +404,10 @@ public final class PostDraft {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels it is for so far, as <code>channels.list</code> answers them. May be empty.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllChannelIds(List<String> channelIds) {
             if (channelIds != null) {
@@ -318,12 +416,19 @@ public final class PostDraft {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels it is for so far, as <code>channels.list</code> answers them. May be empty.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addChannelIds(String channelIds) {
             this.channelIds.add(channelIds);
             return this;
         }
 
+        /**
+         * <p>The ids of the channels it is for so far, as <code>channels.list</code> answers them. May be empty.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "channelIds", nulls = Nulls.SKIP)
         public _FinalStage channelIds(List<String> channelIds) {

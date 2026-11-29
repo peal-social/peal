@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A page of the workspace's boosts.
+/// </summary>
 [Serializable]
 public record BoostPage : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record BoostPage : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The page's boosts, newest first, 50 at most.
+    /// </summary>
     [JsonPropertyName("boosts")]
     public IEnumerable<Boost> Boosts { get; set; } = new List<Boost>();
 
+    /// <summary>
+    /// Pass it as `cursor` for the next page; null on the last one.
+    /// </summary>
     [JsonPropertyName("nextCursor")]
     public string? NextCursor { get; set; }
 

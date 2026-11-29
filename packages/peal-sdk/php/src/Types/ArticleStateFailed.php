@@ -3,45 +3,47 @@
 namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
+use DateTime;
 use Peal\Core\Json\JsonProperty;
+use Peal\Core\Types\Date;
 
 class ArticleStateFailed extends JsonSerializableType
 {
     /**
-     * @var string $scheduledAt
+     * @var DateTime $scheduledAt When Peal sends the article, in UTC (ISO 8601).
      */
-    #[JsonProperty('scheduledAt')]
-    public string $scheduledAt;
+    #[JsonProperty('scheduledAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $scheduledAt;
 
     /**
-     * @var string $timeZone
+     * @var string $timeZone The IANA time zone the article is scheduled in.
      */
     #[JsonProperty('timeZone')]
     public string $timeZone;
 
     /**
-     * @var ?string $code
+     * @var ?string $code The site's own error code, for support, or null.
      */
     #[JsonProperty('code')]
     public ?string $code;
 
     /**
-     * @var string $failedAt
+     * @var DateTime $failedAt When it failed, in UTC (ISO 8601).
      */
-    #[JsonProperty('failedAt')]
-    public string $failedAt;
+    #[JsonProperty('failedAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $failedAt;
 
     /**
-     * @var value-of<FailureReason> $reason
+     * @var value-of<FailureReason> $reason Why it failed.
      */
     #[JsonProperty('reason')]
     public string $reason;
 
     /**
      * @param array{
-     *   scheduledAt: string,
+     *   scheduledAt: DateTime,
      *   timeZone: string,
-     *   failedAt: string,
+     *   failedAt: DateTime,
      *   reason: value-of<FailureReason>,
      *   code?: ?string,
      * } $values

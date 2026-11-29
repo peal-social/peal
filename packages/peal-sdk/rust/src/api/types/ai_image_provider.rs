@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// A provider Peal makes images with, each through its own images API. `openai-compatible` is any other endpoint that serves `/images/generations`.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AiImageProvider {

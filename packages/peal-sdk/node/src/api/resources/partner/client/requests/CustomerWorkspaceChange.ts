@@ -3,11 +3,15 @@
 /**
  * @example
  *     {
- *         workspaceId: "workspaceId"
+ *         workspaceId: "workspaceId",
+ *         name: "Harbour Coffee Roasters"
  *     }
  */
 export interface CustomerWorkspaceChange {
+    /** The workspace's id, as `partner.listWorkspaces` answers it. */
     workspaceId: string;
+    /** The partner's own id for its customer, from 1 to 255 characters, unique among the partner's workspaces. Null removes it. */
     externalId?: string | null;
+    /** The workspace's name, from 1 to 120 characters. */
     name?: string;
 }

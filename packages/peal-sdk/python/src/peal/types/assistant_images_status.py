@@ -13,18 +13,69 @@ from .image_aspect import ImageAspect
 
 
 class AssistantImagesStatus(UniversalBaseModel):
-    aspects: typing.List[ImageAspect]
-    available: bool
-    daily_limit: typing_extensions.Annotated[int, FieldMetadata(alias="dailyLimit"), pydantic.Field(alias="dailyLimit")]
+    """
+    Whether the workspace makes images, who makes them, and what one costs.
+    """
+
+    aspects: typing.List[ImageAspect] = pydantic.Field()
+    """
+    The shapes an image can be made in.
+    """
+
+    available: bool = pydantic.Field()
+    """
+    Whether images can be made: the workspace brought its own image provider, or the server has an image model. Clients hide images otherwise.
+    """
+
+    daily_limit: typing_extensions.Annotated[
+        int,
+        FieldMetadata(alias="dailyLimit"),
+        pydantic.Field(
+            alias="dailyLimit",
+            description="How many of the day's requests images of the server's model may take: the day's limit, but none while the workspace's plan is on trial. Under `requestCost`, the workspace makes no image with it (AssistantQuotaExceeded). It bounds nothing while `source` is `workspace`.",
+        ),
+    ]
+    """
+    How many of the day's requests images of the server's model may take: the day's limit, but none while the workspace's plan is on trial. Under `requestCost`, the workspace makes no image with it (AssistantQuotaExceeded). It bounds nothing while `source` is `workspace`.
+    """
+
     max_prompt_length: typing_extensions.Annotated[
-        int, FieldMetadata(alias="maxPromptLength"), pydantic.Field(alias="maxPromptLength")
+        int,
+        FieldMetadata(alias="maxPromptLength"),
+        pydantic.Field(
+            alias="maxPromptLength", description="The longest description an image is made from, in UTF-16 code units."
+        ),
     ]
+    """
+    The longest description an image is made from, in UTF-16 code units.
+    """
+
+    month: typing.Optional[AssistantMonth] = pydantic.Field(default=None)
+    """
+    On a server that bills, the month of the server's images. Null elsewhere, and while `source` is `workspace`.
+    """
+
+    reason: typing.Optional[AssistantOffReason] = pydantic.Field(default=None)
+    """
+    Why images are off when the server could make them, or null.
+    """
+
     request_cost: typing_extensions.Annotated[
-        int, FieldMetadata(alias="requestCost"), pydantic.Field(alias="requestCost")
+        int,
+        FieldMetadata(alias="requestCost"),
+        pydantic.Field(
+            alias="requestCost",
+            description="How many of the day's requests an image costs: 0 when `source` is `workspace`.",
+        ),
     ]
-    month: typing.Optional[AssistantMonth] = None
-    reason: typing.Optional[AssistantOffReason] = None
-    source: typing.Optional[AssistantImageSource] = None
+    """
+    How many of the day's requests an image costs: 0 when `source` is `workspace`.
+    """
+
+    source: typing.Optional[AssistantImageSource] = pydantic.Field(default=None)
+    """
+    Who makes the images, or null when nobody does (`available` false).
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

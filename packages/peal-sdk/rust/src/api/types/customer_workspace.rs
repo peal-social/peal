@@ -1,17 +1,24 @@
 pub use crate::prelude::*;
 
+/// A workspace a partner owns: one of its customers.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct CustomerWorkspace {
+    /// How many channels are connected in the workspace.
     #[serde(default)]
     pub channels: i64,
+    /// When the workspace was created, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// The partner's own id for its customer. Null when it gave none.
     #[serde(rename = "externalId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub external_id: Option<String>,
+    /// The workspace's id.
     #[serde(default)]
     pub id: String,
+    /// The workspace's name.
     #[serde(default)]
     pub name: String,
 }
@@ -26,7 +33,7 @@ impl CustomerWorkspace {
 #[non_exhaustive]
 pub struct CustomerWorkspaceBuilder {
     channels: Option<i64>,
-    created_at: Option<String>,
+    created_at: Option<DateTime<FixedOffset>>,
     external_id: Option<String>,
     id: Option<String>,
     name: Option<String>,
@@ -38,8 +45,8 @@ impl CustomerWorkspaceBuilder {
         self
     }
 
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 

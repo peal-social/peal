@@ -1,9 +1,13 @@
 pub use crate::prelude::*;
 
+/// What a location's channel can do about its reviews: read them, answer one, delete the location's reply.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct InboxReviewAbilities {
+    /// Whether Peal can read the location's reviews.
     pub read: InboxAbilityStanding,
+    /// Whether the location can answer a review from Peal.
     pub reply: InboxAbilityStanding,
+    /// Whether the location's reply to a review can be deleted from Peal.
     pub withdraw: InboxAbilityStanding,
 }
 

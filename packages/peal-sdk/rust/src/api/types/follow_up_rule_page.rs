@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A page of the workspace's follow-up rules, oldest first.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct FollowUpRulePage {
+    /// The rules of this page, oldest first.
     #[serde(default)]
     pub items: Vec<FollowUpRule>,
+    /// Pass it as `cursor` for the next page; null on the last page.
     #[serde(rename = "nextCursor")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,

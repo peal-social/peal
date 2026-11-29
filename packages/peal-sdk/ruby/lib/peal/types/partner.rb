@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A partner account, as its people and its keys read it.
     class Partner < Internal::Types::Model
       field :accent_color, -> { String }, optional: false, nullable: true, api_name: "accentColor"
 

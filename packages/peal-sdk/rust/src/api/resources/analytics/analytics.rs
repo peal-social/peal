@@ -17,6 +17,9 @@ impl AnalyticsClient {
     ///
     /// # Arguments
     ///
+    /// * `from` - The range's first day, YYYY-MM-DD: at most 366 days before `to`, both included.
+    /// * `time_zone` - The IANA time zone the days run in, such as Europe/Paris.
+    /// * `to` - The range's last day, YYYY-MM-DD, included.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -39,9 +42,9 @@ impl AnalyticsClient {
     ///         .analytics
     ///         .summary(
     ///             &SummaryQueryRequest {
-    ///                 from: CalendarDay("from".to_string()),
+    ///                 from: CalendarDay(NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap()),
     ///                 time_zone: "timeZone".to_string(),
-    ///                 to: CalendarDay("to".to_string()),
+    ///                 to: CalendarDay(NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap()),
     ///             },
     ///             None,
     ///         )
@@ -79,6 +82,11 @@ impl AnalyticsClient {
     ///
     /// # Arguments
     ///
+    /// * `days` - The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
+    /// * `from` - The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
+    /// * `time_zone` - The IANA time zone the days run in, such as Europe/Paris.
+    /// * `to` - The range's last day, YYYY-MM-DD, included.
+    /// * `top_posts` - How many posts to rank, from 0 to 25. 5 when left out.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -101,10 +109,14 @@ impl AnalyticsClient {
     ///         .analytics
     ///         .dashboard(
     ///             &DashboardQueryRequest {
+    ///                 from: Some(CalendarDay(
+    ///                     NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+    ///                 )),
     ///                 time_zone: "timeZone".to_string(),
+    ///                 to: Some(CalendarDay(
+    ///                     NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+    ///                 )),
     ///                 days: None,
-    ///                 from: None,
-    ///                 to: None,
     ///                 top_posts: None,
     ///             },
     ///             None,
@@ -145,6 +157,11 @@ impl AnalyticsClient {
     ///
     /// # Arguments
     ///
+    /// * `channel_id` - The channel's id, as `channels.list` answers it.
+    /// * `days` - The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
+    /// * `from` - The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
+    /// * `time_zone` - The IANA time zone the days run in, such as Europe/Paris.
+    /// * `to` - The range's last day, YYYY-MM-DD, included.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -168,10 +185,14 @@ impl AnalyticsClient {
     ///         .channel(
     ///             &"channelId".to_string(),
     ///             &ChannelQueryRequest {
+    ///                 from: Some(CalendarDay(
+    ///                     NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+    ///                 )),
     ///                 time_zone: "timeZone".to_string(),
+    ///                 to: Some(CalendarDay(
+    ///                     NaiveDate::parse_from_str("2026-11-29", "%Y-%m-%d").unwrap(),
+    ///                 )),
     ///                 days: None,
-    ///                 from: None,
-    ///                 to: None,
     ///             },
     ///             None,
     ///         )
@@ -211,6 +232,12 @@ impl AnalyticsClient {
     ///
     /// # Arguments
     ///
+    /// * `days` - The range as a number of days ending today in `timeZone`: 7, 30 or 90. Give it, or `from` and `to`.
+    /// * `from` - The range's first day, YYYY-MM-DD, with `to`: at most 366 days, both included.
+    /// * `time_zone` - The IANA time zone the days run in, such as Europe/Paris.
+    /// * `to` - The range's last day, YYYY-MM-DD, included.
+    /// * `format` - How the file is written: `csv` (the default), RFC 4180 with a header line first, or `json`, one JSON object a line.
+    /// * `kind` - What the file lists: `posts`, each post published in the range on each channel with its latest counts; `accounts`, each channel's account day by day.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -279,6 +306,9 @@ impl AnalyticsClient {
     ///
     /// # Arguments
     ///
+    /// * `channel_id` - The channel's id, as `channels.list` answers it.
+    /// * `days` - How many days ending today to read: 30, 90 or 180. 90 when left out.
+    /// * `time_zone` - The IANA time zone the days run in, such as Europe/Paris.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns
@@ -341,6 +371,7 @@ impl AnalyticsClient {
     ///
     /// # Arguments
     ///
+    /// * `post_id` - The post's id.
     /// * `options` - Additional request options such as headers, timeout, etc.
     ///
     /// # Returns

@@ -37,11 +37,17 @@ public final class DraftPage {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The drafts of the page, newest first.
+     */
     @JsonProperty("items")
     public List<Post> getItems() {
         return items;
     }
 
+    /**
+     * @return The cursor of the next page, to send as <code>cursor</code>. Null on the last page.
+     */
     @JsonIgnore
     public Optional<String> getNextCursor() {
         if (nextCursor == null) {
@@ -101,6 +107,9 @@ public final class DraftPage {
             return this;
         }
 
+        /**
+         * <p>The drafts of the page, newest first.</p>
+         */
         @JsonSetter(value = "items", nulls = Nulls.SKIP)
         public Builder items(List<Post> items) {
             this.items.clear();
@@ -122,6 +131,9 @@ public final class DraftPage {
             return this;
         }
 
+        /**
+         * <p>The cursor of the next page, to send as <code>cursor</code>. Null on the last page.</p>
+         */
         @JsonSetter(value = "nextCursor", nulls = Nulls.SKIP)
         public Builder nextCursor(Optional<String> nextCursor) {
             this.nextCursor = nextCursor;

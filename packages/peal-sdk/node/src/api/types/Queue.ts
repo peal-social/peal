@@ -2,14 +2,26 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A weekly timetable of slots in a time zone, for some channels and one channel set at most. A post added to it takes its next free slot.
+ */
 export interface Queue {
+    /** The ids of the channels a post added to it goes to when it names none, as saved. */
     channelIds: string[];
+    /** The id of the channel set such a post goes to as well. Null when none. */
     channelSetId: string | null;
+    /** When the queue was created, in UTC (ISO 8601). */
     createdAt: string;
+    /** The queue's id. */
     id: string;
+    /** Whether it is the workspace's default queue, which a post added to no queue in particular takes. */
     isDefault: boolean;
+    /** The queue's name. No other queue of the workspace has it, whatever its case. */
     name: string;
+    /** Its week, by day and time. */
     slots: Peal.QueueSlot[];
+    /** The IANA time zone its slots are wall-clock times of, such as `Europe/Paris`. */
     timeZone: string;
+    /** Those of `channelIds` disconnected since: a post that takes the queue's channels skips them, and says so in its `warnings`. */
     unavailableChannelIds: string[];
 }

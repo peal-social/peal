@@ -32,11 +32,17 @@ public final class GetUsageRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The first day of the period, in UTC. Left out with <code>to</code>, the period is the 30 days that end today.
+     */
     @JsonProperty("from")
     public Optional<String> getFrom() {
         return from;
     }
 
+    /**
+     * @return The last day of the period, in UTC. The period holds 92 days at most, both ends included.
+     */
     @JsonProperty("to")
     public Optional<String> getTo() {
         return to;
@@ -87,6 +93,9 @@ public final class GetUsageRequest {
             return this;
         }
 
+        /**
+         * <p>The first day of the period, in UTC. Left out with <code>to</code>, the period is the 30 days that end today.</p>
+         */
         @JsonSetter(value = "from", nulls = Nulls.SKIP)
         public Builder from(Optional<String> from) {
             this.from = from;
@@ -98,6 +107,9 @@ public final class GetUsageRequest {
             return this;
         }
 
+        /**
+         * <p>The last day of the period, in UTC. The period holds 92 days at most, both ends included.</p>
+         */
         @JsonSetter(value = "to", nulls = Nulls.SKIP)
         public Builder to(Optional<String> to) {
             this.to = to;

@@ -8,9 +8,24 @@ from .post_origin_via import PostOriginVia
 
 
 class PostOrigin(UniversalBaseModel):
-    id: typing.Optional[str] = None
-    name: typing.Optional[str] = None
-    via: PostOriginVia
+    """
+    How a post was created or scheduled: through what, and which one.
+    """
+
+    id: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The API key's id (`apiKey`) or the OAuth client's (`application`). Null for `web`.
+    """
+
+    name: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    What the key or the application was called at the time. Null when it had no name, and for `web`.
+    """
+
+    via: PostOriginVia = pydantic.Field()
+    """
+    What the request came through.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

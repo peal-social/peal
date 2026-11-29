@@ -5,58 +5,61 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * Every price, band, allowance and default of per-account pricing. Prices are cents excluding tax, billed monthly for the month past; every allowance is per billing account, across the workspaces it pays for.
+ */
 class RateCard extends JsonSerializableType
 {
     /**
-     * @var RateCardApiRequestsPerMinute $apiRequestsPerMinute
+     * @var RateCardApiRequestsPerMinute $apiRequestsPerMinute API requests a minute, per key and per application. With a payment method, the server's setting decides.
      */
     #[JsonProperty('apiRequestsPerMinute')]
     public RateCardApiRequestsPerMinute $apiRequestsPerMinute;
 
     /**
-     * @var RateCardAssistant $assistant
+     * @var RateCardAssistant $assistant How the writing assistant's prices are made: its cost, plus a margin.
      */
     #[JsonProperty('assistant')]
     public RateCardAssistant $assistant;
 
     /**
-     * @var int $daysPerMonth
+     * @var int $daysPerMonth An account-day costs this fraction of an account's monthly rate.
      */
     #[JsonProperty('daysPerMonth')]
     public int $daysPerMonth;
 
     /**
-     * @var int $displayVatRate
+     * @var int $displayVatRate The VAT rate, in percent, of the amount pages show beside the price: France's.
      */
     #[JsonProperty('displayVatRate')]
     public int $displayVatRate;
 
     /**
-     * @var RateCardMeters $meters
+     * @var RateCardMeters $meters Each meter's allowances and ceiling.
      */
     #[JsonProperty('meters')]
     public RateCardMeters $meters;
 
     /**
-     * @var RateCardPrices $prices
+     * @var RateCardPrices $prices The prices, by currency: US dollars only.
      */
     #[JsonProperty('prices')]
     public RateCardPrices $prices;
 
     /**
-     * @var RateCardStorage $storage
+     * @var RateCardStorage $storage Media stored across the billing account, in decimal bytes (fair use).
      */
     #[JsonProperty('storage')]
     public RateCardStorage $storage;
 
     /**
-     * @var int $unverifiedCeiling
+     * @var int $unverifiedCeiling The most accounts a billing account connects until it paid an invoice.
      */
     #[JsonProperty('unverifiedCeiling')]
     public int $unverifiedCeiling;
 
     /**
-     * @var RateCardX $x
+     * @var RateCardX $x X's API, which X bills per call and Peal passes through at X's rates.
      */
     #[JsonProperty('x')]
     public RateCardX $x;

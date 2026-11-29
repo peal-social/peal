@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ConfirmPrivateReplyMessagesRequest {
+    /// `true` when the private reply reached the person; `false` when it did not.
     #[serde(default)]
     pub went: bool,
 }

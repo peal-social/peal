@@ -65,6 +65,9 @@ public final class TikTokCreator {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The address of the creator's avatar on TikTok. Null when TikTok gives none.
+     */
     @JsonIgnore
     public Optional<String> getAvatarUrl() {
         if (avatarUrl == null) {
@@ -73,16 +76,25 @@ public final class TikTokCreator {
         return avatarUrl;
     }
 
+    /**
+     * @return Whether comments are off in the creator's settings: show the box off, greyed.
+     */
     @JsonProperty("commentDisabled")
     public boolean getCommentDisabled() {
         return commentDisabled;
     }
 
+    /**
+     * @return Whether Duets are off, as on every private account. Photo posts have none.
+     */
     @JsonProperty("duetDisabled")
     public boolean getDuetDisabled() {
         return duetDisabled;
     }
 
+    /**
+     * @return The longest video the creator may post, in milliseconds. Null when TikTok does not say.
+     */
     @JsonIgnore
     public Optional<Integer> getMaxVideoDurationMs() {
         if (maxVideoDurationMs == null) {
@@ -91,21 +103,33 @@ public final class TikTokCreator {
         return maxVideoDurationMs;
     }
 
+    /**
+     * @return The creator's nickname, which the post goes out as.
+     */
     @JsonProperty("nickname")
     public String getNickname() {
         return nickname;
     }
 
+    /**
+     * @return The audiences the account offers. There is no default: the creator picks one.
+     */
     @JsonProperty("privacyLevels")
     public List<TikTokPrivacyLevel> getPrivacyLevels() {
         return privacyLevels;
     }
 
+    /**
+     * @return Whether Stitches are off, as on every private account. Photo posts have none.
+     */
     @JsonProperty("stitchDisabled")
     public boolean getStitchDisabled() {
         return stitchDisabled;
     }
 
+    /**
+     * @return The creator's username on TikTok.
+     */
     @JsonProperty("username")
     public String getUsername() {
         return username;
@@ -168,24 +192,39 @@ public final class TikTokCreator {
     }
 
     public interface CommentDisabledStage {
+        /**
+         * <p>Whether comments are off in the creator's settings: show the box off, greyed.</p>
+         */
         DuetDisabledStage commentDisabled(boolean commentDisabled);
 
         Builder from(TikTokCreator other);
     }
 
     public interface DuetDisabledStage {
+        /**
+         * <p>Whether Duets are off, as on every private account. Photo posts have none.</p>
+         */
         NicknameStage duetDisabled(boolean duetDisabled);
     }
 
     public interface NicknameStage {
+        /**
+         * <p>The creator's nickname, which the post goes out as.</p>
+         */
         StitchDisabledStage nickname(@NotNull String nickname);
     }
 
     public interface StitchDisabledStage {
+        /**
+         * <p>Whether Stitches are off, as on every private account. Photo posts have none.</p>
+         */
         UsernameStage stitchDisabled(boolean stitchDisabled);
     }
 
     public interface UsernameStage {
+        /**
+         * <p>The creator's username on TikTok.</p>
+         */
         _FinalStage username(@NotNull String username);
     }
 
@@ -196,18 +235,27 @@ public final class TikTokCreator {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The address of the creator's avatar on TikTok. Null when TikTok gives none.</p>
+         */
         _FinalStage avatarUrl(Optional<String> avatarUrl);
 
         _FinalStage avatarUrl(String avatarUrl);
 
         _FinalStage avatarUrl(Nullable<String> avatarUrl);
 
+        /**
+         * <p>The longest video the creator may post, in milliseconds. Null when TikTok does not say.</p>
+         */
         _FinalStage maxVideoDurationMs(Optional<Integer> maxVideoDurationMs);
 
         _FinalStage maxVideoDurationMs(Integer maxVideoDurationMs);
 
         _FinalStage maxVideoDurationMs(Nullable<Integer> maxVideoDurationMs);
 
+        /**
+         * <p>The audiences the account offers. There is no default: the creator picks one.</p>
+         */
         _FinalStage privacyLevels(List<TikTokPrivacyLevel> privacyLevels);
 
         _FinalStage addPrivacyLevels(TikTokPrivacyLevel privacyLevels);
@@ -256,6 +304,10 @@ public final class TikTokCreator {
             return this;
         }
 
+        /**
+         * <p>Whether comments are off in the creator's settings: show the box off, greyed.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("commentDisabled")
         public DuetDisabledStage commentDisabled(boolean commentDisabled) {
@@ -263,6 +315,10 @@ public final class TikTokCreator {
             return this;
         }
 
+        /**
+         * <p>Whether Duets are off, as on every private account. Photo posts have none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("duetDisabled")
         public NicknameStage duetDisabled(boolean duetDisabled) {
@@ -270,6 +326,10 @@ public final class TikTokCreator {
             return this;
         }
 
+        /**
+         * <p>The creator's nickname, which the post goes out as.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("nickname")
         public StitchDisabledStage nickname(@NotNull String nickname) {
@@ -277,6 +337,10 @@ public final class TikTokCreator {
             return this;
         }
 
+        /**
+         * <p>Whether Stitches are off, as on every private account. Photo posts have none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("stitchDisabled")
         public UsernameStage stitchDisabled(boolean stitchDisabled) {
@@ -284,6 +348,10 @@ public final class TikTokCreator {
             return this;
         }
 
+        /**
+         * <p>The creator's username on TikTok.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("username")
         public _FinalStage username(@NotNull String username) {
@@ -291,6 +359,10 @@ public final class TikTokCreator {
             return this;
         }
 
+        /**
+         * <p>The audiences the account offers. There is no default: the creator picks one.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllPrivacyLevels(List<TikTokPrivacyLevel> privacyLevels) {
             if (privacyLevels != null) {
@@ -299,12 +371,19 @@ public final class TikTokCreator {
             return this;
         }
 
+        /**
+         * <p>The audiences the account offers. There is no default: the creator picks one.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addPrivacyLevels(TikTokPrivacyLevel privacyLevels) {
             this.privacyLevels.add(privacyLevels);
             return this;
         }
 
+        /**
+         * <p>The audiences the account offers. There is no default: the creator picks one.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "privacyLevels", nulls = Nulls.SKIP)
         public _FinalStage privacyLevels(List<TikTokPrivacyLevel> privacyLevels) {
@@ -315,6 +394,10 @@ public final class TikTokCreator {
             return this;
         }
 
+        /**
+         * <p>The longest video the creator may post, in milliseconds. Null when TikTok does not say.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxVideoDurationMs(Nullable<Integer> maxVideoDurationMs) {
             if (maxVideoDurationMs.isNull()) {
@@ -327,12 +410,19 @@ public final class TikTokCreator {
             return this;
         }
 
+        /**
+         * <p>The longest video the creator may post, in milliseconds. Null when TikTok does not say.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage maxVideoDurationMs(Integer maxVideoDurationMs) {
             this.maxVideoDurationMs = Optional.ofNullable(maxVideoDurationMs);
             return this;
         }
 
+        /**
+         * <p>The longest video the creator may post, in milliseconds. Null when TikTok does not say.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "maxVideoDurationMs", nulls = Nulls.SKIP)
         public _FinalStage maxVideoDurationMs(Optional<Integer> maxVideoDurationMs) {
@@ -340,6 +430,10 @@ public final class TikTokCreator {
             return this;
         }
 
+        /**
+         * <p>The address of the creator's avatar on TikTok. Null when TikTok gives none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage avatarUrl(Nullable<String> avatarUrl) {
             if (avatarUrl.isNull()) {
@@ -352,12 +446,19 @@ public final class TikTokCreator {
             return this;
         }
 
+        /**
+         * <p>The address of the creator's avatar on TikTok. Null when TikTok gives none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage avatarUrl(String avatarUrl) {
             this.avatarUrl = Optional.ofNullable(avatarUrl);
             return this;
         }
 
+        /**
+         * <p>The address of the creator's avatar on TikTok. Null when TikTok gives none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "avatarUrl", nulls = Nulls.SKIP)
         public _FinalStage avatarUrl(Optional<String> avatarUrl) {

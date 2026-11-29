@@ -5,6 +5,9 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Exception;
 
+/**
+ * What a signature is meant for: every channel of the workspace (`workspace`), those of one `platform`, or one `channel`.
+ */
 class SignatureScope extends JsonSerializableType
 {
     /**

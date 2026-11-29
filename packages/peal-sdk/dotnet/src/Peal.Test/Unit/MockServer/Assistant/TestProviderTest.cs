@@ -37,7 +37,9 @@ public class TestProviderTest : BaseMockServerTest
     public void MockServerTest_2()
     {
         const string requestJson = """
-            {}
+            {
+              "model": "example-text-model"
+            }
             """;
 
         Server
@@ -53,7 +55,7 @@ public class TestProviderTest : BaseMockServerTest
 
         Assert.DoesNotThrowAsync(async () =>
             await Client.Assistant.TestProviderAsync(
-                new AiProviderTest { Provider = AiProvider.Anthropic }
+                new AiProviderTest { Provider = AiProvider.Anthropic, Model = "example-text-model" }
             )
         );
     }

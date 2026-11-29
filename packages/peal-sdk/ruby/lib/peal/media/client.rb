@@ -80,8 +80,9 @@ module Peal
       #
       # @example
       #   client.media.create(
-      #     byte_size: 1000000,
-      #     content_type: "contentType"
+      #     byte_size: 24117248,
+      #     content_type: "video/mp4",
+      #     file_name: "opening-day.mp4"
       #   )
       #
       # @return [Peal::Types::PreparedUpload]
@@ -134,7 +135,10 @@ module Peal
       # @option request_options [Integer] :timeout_in_seconds
       #
       # @example
-      #   client.media.import_from_url(url: "url")
+      #   client.media.import_from_url(
+      #     alt_text: "The shop front of Harbour Coffee at dawn.",
+      #     url: "https://files.example.com/photos/shop-front.jpg"
+      #   )
       #
       # @return [Peal::Types::Media]
       def import_from_url(request_options: {}, **params)
@@ -262,7 +266,7 @@ module Peal
       # @example
       #   client.media.describe(
       #     media_id: "mediaId",
-      #     alt_text: nil
+      #     alt_text: "A barista pouring milk into a flat white on a wooden counter."
       #   )
       #
       # @return [Peal::Types::Media]
@@ -347,8 +351,8 @@ module Peal
         end
       end
 
-      # Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing,
-      # which keep it from being deleted. Needs media:read.
+      # Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or
+      # publishing, which keep it from being deleted. Needs media:read.
       #
       # @param request_options [Hash]
       # @param params [Hash]

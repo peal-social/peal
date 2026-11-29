@@ -56,21 +56,33 @@ public final class TextCapabilities {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Characters the platform refuses anywhere in the text.
+     */
     @JsonProperty("forbiddenCharacters")
     public List<String> getForbiddenCharacters() {
         return forbiddenCharacters;
     }
 
+    /**
+     * @return The limits on the text. Every one applies, the last one being Peal's own.
+     */
     @JsonProperty("limits")
     public List<TextLimit> getLimits() {
         return limits;
     }
 
+    /**
+     * @return The limits on a part's text when the part shows media (a caption), in place of <code>limits</code>, the last one being Peal's own. Left out where <code>limits</code> apply with media too.
+     */
     @JsonProperty("limitsWithMedia")
     public Optional<List<TextLimit>> getLimitsWithMedia() {
         return limitsWithMedia;
     }
 
+    /**
+     * @return The most hashtags the text may hold. Null when Peal does not check it.
+     */
     @JsonIgnore
     public Optional<Integer> getMaxHashtags() {
         if (maxHashtags == null) {
@@ -79,6 +91,9 @@ public final class TextCapabilities {
         return maxHashtags;
     }
 
+    /**
+     * @return The most different links the text may hold: the same link twice counts once. Null when Peal does not check it.
+     */
     @JsonIgnore
     public Optional<Integer> getMaxLinks() {
         if (maxLinks == null) {
@@ -87,6 +102,9 @@ public final class TextCapabilities {
         return maxLinks;
     }
 
+    /**
+     * @return The most mentions the text may hold. Null when Peal does not check it.
+     */
     @JsonIgnore
     public Optional<Integer> getMaxMentions() {
         if (maxMentions == null) {
@@ -181,6 +199,9 @@ public final class TextCapabilities {
             return this;
         }
 
+        /**
+         * <p>Characters the platform refuses anywhere in the text.</p>
+         */
         @JsonSetter(value = "forbiddenCharacters", nulls = Nulls.SKIP)
         public Builder forbiddenCharacters(List<String> forbiddenCharacters) {
             this.forbiddenCharacters.clear();
@@ -202,6 +223,9 @@ public final class TextCapabilities {
             return this;
         }
 
+        /**
+         * <p>The limits on the text. Every one applies, the last one being Peal's own.</p>
+         */
         @JsonSetter(value = "limits", nulls = Nulls.SKIP)
         public Builder limits(List<TextLimit> limits) {
             this.limits.clear();
@@ -223,6 +247,9 @@ public final class TextCapabilities {
             return this;
         }
 
+        /**
+         * <p>The limits on a part's text when the part shows media (a caption), in place of <code>limits</code>, the last one being Peal's own. Left out where <code>limits</code> apply with media too.</p>
+         */
         @JsonSetter(value = "limitsWithMedia", nulls = Nulls.SKIP)
         public Builder limitsWithMedia(Optional<List<TextLimit>> limitsWithMedia) {
             this.limitsWithMedia = limitsWithMedia;
@@ -234,6 +261,9 @@ public final class TextCapabilities {
             return this;
         }
 
+        /**
+         * <p>The most hashtags the text may hold. Null when Peal does not check it.</p>
+         */
         @JsonSetter(value = "maxHashtags", nulls = Nulls.SKIP)
         public Builder maxHashtags(Optional<Integer> maxHashtags) {
             this.maxHashtags = maxHashtags;
@@ -256,6 +286,9 @@ public final class TextCapabilities {
             return this;
         }
 
+        /**
+         * <p>The most different links the text may hold: the same link twice counts once. Null when Peal does not check it.</p>
+         */
         @JsonSetter(value = "maxLinks", nulls = Nulls.SKIP)
         public Builder maxLinks(Optional<Integer> maxLinks) {
             this.maxLinks = maxLinks;
@@ -278,6 +311,9 @@ public final class TextCapabilities {
             return this;
         }
 
+        /**
+         * <p>The most mentions the text may hold. Null when Peal does not check it.</p>
+         */
         @JsonSetter(value = "maxMentions", nulls = Nulls.SKIP)
         public Builder maxMentions(Optional<Integer> maxMentions) {
             this.maxMentions = maxMentions;

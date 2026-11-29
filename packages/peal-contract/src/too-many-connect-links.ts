@@ -2,12 +2,14 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** The workspace has as many connect links waiting as it may. */
 export class TooManyConnectLinks extends Schema.TaggedError<TooManyConnectLinks>()(
   "TooManyConnectLinks",
   {
     ...errorEnvelope,
-    allowed: Schema.Int,
+    allowed: Schema.Int.annotateKey({
+      description:
+        "How many connect links a workspace may have waiting to be used, which it has reached.",
+    }),
   },
   {
     description:

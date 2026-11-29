@@ -11,9 +11,15 @@ public record BulkPostResultRefused : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The post's place in the request, from 0.
+    /// </summary>
     [JsonPropertyName("index")]
     public required int Index { get; set; }
 
+    /// <summary>
+    /// What `posts.create` would have answered for it alone.
+    /// </summary>
     [JsonPropertyName("refusal")]
     public required PostRefusal Refusal { get; set; }
 

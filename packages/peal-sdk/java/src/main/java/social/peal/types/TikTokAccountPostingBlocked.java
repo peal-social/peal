@@ -28,6 +28,9 @@ public final class TikTokAccountPostingBlocked {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Why the creator cannot post now.
+     */
     @JsonProperty("reason")
     public TikTokBlock getReason() {
         return reason;
@@ -63,6 +66,9 @@ public final class TikTokAccountPostingBlocked {
     }
 
     public interface ReasonStage {
+        /**
+         * <p>Why the creator cannot post now.</p>
+         */
         _FinalStage reason(@NotNull TikTokBlock reason);
 
         Builder from(TikTokAccountPostingBlocked other);
@@ -90,6 +96,10 @@ public final class TikTokAccountPostingBlocked {
             return this;
         }
 
+        /**
+         * <p>Why the creator cannot post now.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reason")
         public _FinalStage reason(@NotNull TikTokBlock reason) {

@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** The idempotency key already names another boost of the workspace. */
 export class BoostKeyReused extends Schema.TaggedError<BoostKeyReused>()(
   "BoostKeyReused",
   { ...errorEnvelope },

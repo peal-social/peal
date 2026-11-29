@@ -160,7 +160,10 @@ func TestAdsCompleteConnectWithWireMock(
 	)
 	request := &peal.AdSignInCallback{
 		Network: peal.AdNetworkMeta,
-		State:   "state",
+		Code: peal.String(
+			"synthetic-authorization-code",
+		),
+		State: "synthetic-state",
 	}
 	_, invocationErr := client.Ads.CompleteConnect(
 		context.TODO(),
@@ -214,7 +217,7 @@ func TestAdsConnectAccountsWithWireMock(
 	request := &peal.AdAccountsToConnect{
 		ConnectionID: "connectionId",
 		ExternalIDs: []string{
-			"externalIds",
+			"act_4815162342",
 		},
 	}
 	_, invocationErr := client.Ads.ConnectAccounts(
@@ -343,6 +346,10 @@ func TestAdsSetSpendingWithWireMock(
 	request := &peal.AdSpendingDecision{
 		AccountID: "accountId",
 		Enabled:   true,
+		MonthlyCeiling: &peal.AdMoney{
+			Amount:   int64(50000),
+			Currency: "EUR",
+		},
 	}
 	_, invocationErr := client.Ads.SetSpending(
 		context.TODO(),
@@ -369,6 +376,16 @@ func TestAdsListCampaignsWithWireMock(
 	)
 	request := &peal.ListCampaignsAdsRequest{
 		AccountID: "accountId",
+		From: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
+		To: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
 	}
 	_, invocationErr := client.Ads.ListCampaigns(
 		context.TODO(),
@@ -379,7 +396,7 @@ func TestAdsListCampaignsWithWireMock(
 	)
 
 	require.NoError(t, invocationErr, "Client method call should succeed")
-	VerifyRequestCount(t, "TestAdsListCampaignsWithWireMock", "GET", "/api/v1/ads/accounts/accountId/campaigns", nil, 1)
+	VerifyRequestCount(t, "TestAdsListCampaignsWithWireMock", "GET", "/api/v1/ads/accounts/accountId/campaigns", map[string]interface{}{"from": "2026-11-29", "to": "2026-11-29"}, 1)
 }
 
 func TestAdsListAdsWithWireMock(
@@ -395,6 +412,16 @@ func TestAdsListAdsWithWireMock(
 	)
 	request := &peal.ListAdsAdsRequest{
 		AccountID: "accountId",
+		From: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
+		To: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
 	}
 	_, invocationErr := client.Ads.ListAds(
 		context.TODO(),
@@ -405,7 +432,7 @@ func TestAdsListAdsWithWireMock(
 	)
 
 	require.NoError(t, invocationErr, "Client method call should succeed")
-	VerifyRequestCount(t, "TestAdsListAdsWithWireMock", "GET", "/api/v1/ads/accounts/accountId/ads", nil, 1)
+	VerifyRequestCount(t, "TestAdsListAdsWithWireMock", "GET", "/api/v1/ads/accounts/accountId/ads", map[string]interface{}{"from": "2026-11-29", "to": "2026-11-29"}, 1)
 }
 
 func TestAdsListInsightsWithWireMock(
@@ -421,6 +448,16 @@ func TestAdsListInsightsWithWireMock(
 	)
 	request := &peal.ListInsightsAdsRequest{
 		AccountID: "accountId",
+		From: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
+		To: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
 	}
 	_, invocationErr := client.Ads.ListInsights(
 		context.TODO(),
@@ -431,7 +468,7 @@ func TestAdsListInsightsWithWireMock(
 	)
 
 	require.NoError(t, invocationErr, "Client method call should succeed")
-	VerifyRequestCount(t, "TestAdsListInsightsWithWireMock", "GET", "/api/v1/ads/accounts/accountId/insights", nil, 1)
+	VerifyRequestCount(t, "TestAdsListInsightsWithWireMock", "GET", "/api/v1/ads/accounts/accountId/insights", map[string]interface{}{"from": "2026-11-29", "to": "2026-11-29"}, 1)
 }
 
 func TestAdsPostPerformanceWithWireMock(
@@ -472,23 +509,37 @@ func TestAdsQuoteBoostWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &peal.NewBoost{
-		AccountID: "accountId",
+		AccountID: "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
 		Audience: &peal.BoostAudience{
-			AgeMax: 1,
-			AgeMin: 1,
+			AgeMax: 45,
+			AgeMin: 25,
 			Countries: []string{
-				"countries",
+				"FR",
+				"BE",
 			},
 		},
+		Beneficiary: peal.String(
+			"Harbour Coffee",
+		),
 		Budget: &peal.BoostBudget{
-			Amount: int64(1000000),
+			Amount: int64(5000),
 			Kind:   peal.BoostBudgetKindTotal,
 		},
-		ChannelID:         "channelId",
-		Currency:          "currency",
-		EndsAt:            "endsAt",
-		PostID:            "postId",
+		ChannelID: "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+		Currency:  "EUR",
+		EndsAt: peal.MustParseDateTime(
+			"2026-12-06T09:00:00Z",
+		),
+		Payer: peal.String(
+			"Harbour Coffee",
+		),
+		PostID:            "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
 		SpecialAdCategory: peal.SpecialAdCategoryNone,
+		StartsAt: peal.Time(
+			peal.MustParseDateTime(
+				"2026-11-30T09:00:00Z",
+			),
+		),
 	}
 	_, invocationErr := client.Ads.QuoteBoost(
 		context.TODO(),
@@ -540,23 +591,37 @@ func TestAdsCreateBoostWithWireMock(
 	request := &peal.CreateBoostAdsRequest{
 		IdempotencyKey: "idempotency-key",
 		Body: &peal.NewBoost{
-			AccountID: "accountId",
+			AccountID: "019a4b12-7d8e-7f10-8b2c-3d4e5f6a7b8c",
 			Audience: &peal.BoostAudience{
-				AgeMax: 1,
-				AgeMin: 1,
+				AgeMax: 45,
+				AgeMin: 25,
 				Countries: []string{
-					"countries",
+					"FR",
+					"BE",
 				},
 			},
+			Beneficiary: peal.String(
+				"Harbour Coffee",
+			),
 			Budget: &peal.BoostBudget{
-				Amount: int64(1000000),
+				Amount: int64(5000),
 				Kind:   peal.BoostBudgetKindTotal,
 			},
-			ChannelID:         "channelId",
-			Currency:          "currency",
-			EndsAt:            "endsAt",
-			PostID:            "postId",
+			ChannelID: "019a2e44-1f2a-7b30-8c4d-5e6f7a8b9c0d",
+			Currency:  "EUR",
+			EndsAt: peal.MustParseDateTime(
+				"2026-12-06T09:00:00Z",
+			),
+			Payer: peal.String(
+				"Harbour Coffee",
+			),
+			PostID:            "019a5c33-8e9f-7a10-b2c3-d4e5f6a7b8c9",
 			SpecialAdCategory: peal.SpecialAdCategoryNone,
+			StartsAt: peal.Time(
+				peal.MustParseDateTime(
+					"2026-11-30T09:00:00Z",
+				),
+			),
 		},
 	}
 	_, invocationErr := client.Ads.CreateBoost(

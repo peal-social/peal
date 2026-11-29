@@ -29,6 +29,9 @@ public final class ModerateCommentsRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What to ask of the channel's account.
+     */
     @JsonProperty("action")
     public InboxModerationAction getAction() {
         return action;
@@ -64,6 +67,9 @@ public final class ModerateCommentsRequest {
     }
 
     public interface ActionStage {
+        /**
+         * <p>What to ask of the channel's account.</p>
+         */
         _FinalStage action(@NotNull InboxModerationAction action);
 
         Builder from(ModerateCommentsRequest other);
@@ -91,6 +97,10 @@ public final class ModerateCommentsRequest {
             return this;
         }
 
+        /**
+         * <p>What to ask of the channel's account.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("action")
         public _FinalStage action(@NotNull InboxModerationAction action) {

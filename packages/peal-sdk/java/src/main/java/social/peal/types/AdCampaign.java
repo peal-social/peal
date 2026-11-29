@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -26,7 +27,7 @@ import social.peal.core.ObjectMappers;
 public final class AdCampaign {
     private final Optional<Long> dailyBudget;
 
-    private final Optional<String> endsAt;
+    private final Optional<OffsetDateTime> endsAt;
 
     private final String externalId;
 
@@ -38,11 +39,11 @@ public final class AdCampaign {
 
     private final String rawStatus;
 
-    private final Optional<String> startsAt;
+    private final Optional<OffsetDateTime> startsAt;
 
     private final AdObjectStatus status;
 
-    private final String syncedAt;
+    private final OffsetDateTime syncedAt;
 
     private final Optional<Long> totalBudget;
 
@@ -52,15 +53,15 @@ public final class AdCampaign {
 
     private AdCampaign(
             Optional<Long> dailyBudget,
-            Optional<String> endsAt,
+            Optional<OffsetDateTime> endsAt,
             String externalId,
             Optional<String> kind,
             String name,
             CampaignObjective objective,
             String rawStatus,
-            Optional<String> startsAt,
+            Optional<OffsetDateTime> startsAt,
             AdObjectStatus status,
-            String syncedAt,
+            OffsetDateTime syncedAt,
             Optional<Long> totalBudget,
             PaidTotals totals,
             Map<String, Object> additionalProperties) {
@@ -80,7 +81,7 @@ public final class AdCampaign {
     }
 
     /**
-     * @return An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.
+     * @return The campaign's budget for each day, in the account's currency's minor units; null when the campaign has no daily budget of its own.
      */
     @JsonIgnore
     public Optional<Long> getDailyBudget() {
@@ -90,19 +91,28 @@ public final class AdCampaign {
         return dailyBudget;
     }
 
+    /**
+     * @return When the campaign ends, in UTC (ISO 8601); null when it has no end.
+     */
     @JsonIgnore
-    public Optional<String> getEndsAt() {
+    public Optional<OffsetDateTime> getEndsAt() {
         if (endsAt == null) {
             return Optional.empty();
         }
         return endsAt;
     }
 
+    /**
+     * @return The campaign's id at its network, which <code>listAds</code> takes as <code>campaignId</code>.
+     */
     @JsonProperty("externalId")
     public String getExternalId() {
         return externalId;
     }
 
+    /**
+     * @return The network's own word for the campaign's kind, where it gives one (Google Ads' channel: <code>SEARCH</code>, <code>PERFORMANCE_MAX</code>); null on Meta, whose <code>objective</code> says it. Older servers leave it out.
+     */
     @JsonIgnore
     public Optional<String> getKind() {
         if (kind == null) {
@@ -111,41 +121,59 @@ public final class AdCampaign {
         return kind;
     }
 
+    /**
+     * @return The campaign's name at its network.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return What the campaign is for.
+     */
     @JsonProperty("objective")
     public CampaignObjective getObjective() {
         return objective;
     }
 
+    /**
+     * @return The campaign's status, as its network writes it.
+     */
     @JsonProperty("rawStatus")
     public String getRawStatus() {
         return rawStatus;
     }
 
+    /**
+     * @return When the campaign starts, in UTC (ISO 8601); null when the network gave no start.
+     */
     @JsonIgnore
-    public Optional<String> getStartsAt() {
+    public Optional<OffsetDateTime> getStartsAt() {
         if (startsAt == null) {
             return Optional.empty();
         }
         return startsAt;
     }
 
+    /**
+     * @return Whether the campaign runs, in Peal's words.
+     */
     @JsonProperty("status")
     public AdObjectStatus getStatus() {
         return status;
     }
 
+    /**
+     * @return When Peal last read the campaign, in UTC (ISO 8601).
+     */
     @JsonProperty("syncedAt")
-    public String getSyncedAt() {
+    public OffsetDateTime getSyncedAt() {
         return syncedAt;
     }
 
     /**
-     * @return An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.
+     * @return The campaign's budget for its whole run, in the account's currency's minor units; null when the campaign has no total budget of its own.
      */
     @JsonIgnore
     public Optional<Long> getTotalBudget() {
@@ -155,6 +183,9 @@ public final class AdCampaign {
         return totalBudget;
     }
 
+    /**
+     * @return What the campaign did over the report's days.
+     */
     @JsonProperty("totals")
     public PaidTotals getTotals() {
         return totals;
@@ -168,7 +199,7 @@ public final class AdCampaign {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("endsAt")
-    private Optional<String> _getEndsAt() {
+    private Optional<OffsetDateTime> _getEndsAt() {
         return endsAt;
     }
 
@@ -180,7 +211,7 @@ public final class AdCampaign {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("startsAt")
-    private Optional<String> _getStartsAt() {
+    private Optional<OffsetDateTime> _getStartsAt() {
         return startsAt;
     }
 
@@ -243,32 +274,53 @@ public final class AdCampaign {
     }
 
     public interface ExternalIdStage {
+        /**
+         * <p>The campaign's id at its network, which <code>listAds</code> takes as <code>campaignId</code>.</p>
+         */
         NameStage externalId(@NotNull String externalId);
 
         Builder from(AdCampaign other);
     }
 
     public interface NameStage {
+        /**
+         * <p>The campaign's name at its network.</p>
+         */
         ObjectiveStage name(@NotNull String name);
     }
 
     public interface ObjectiveStage {
+        /**
+         * <p>What the campaign is for.</p>
+         */
         RawStatusStage objective(@NotNull CampaignObjective objective);
     }
 
     public interface RawStatusStage {
+        /**
+         * <p>The campaign's status, as its network writes it.</p>
+         */
         StatusStage rawStatus(@NotNull String rawStatus);
     }
 
     public interface StatusStage {
+        /**
+         * <p>Whether the campaign runs, in Peal's words.</p>
+         */
         SyncedAtStage status(@NotNull AdObjectStatus status);
     }
 
     public interface SyncedAtStage {
-        TotalsStage syncedAt(@NotNull String syncedAt);
+        /**
+         * <p>When Peal last read the campaign, in UTC (ISO 8601).</p>
+         */
+        TotalsStage syncedAt(@NotNull OffsetDateTime syncedAt);
     }
 
     public interface TotalsStage {
+        /**
+         * <p>What the campaign did over the report's days.</p>
+         */
         _FinalStage totals(@NotNull PaidTotals totals);
     }
 
@@ -280,7 +332,7 @@ public final class AdCampaign {
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The campaign's budget for each day, in the account's currency's minor units; null when the campaign has no daily budget of its own.</p>
          */
         _FinalStage dailyBudget(Optional<Long> dailyBudget);
 
@@ -288,26 +340,35 @@ public final class AdCampaign {
 
         _FinalStage dailyBudget(Nullable<Long> dailyBudget);
 
-        _FinalStage endsAt(Optional<String> endsAt);
+        /**
+         * <p>When the campaign ends, in UTC (ISO 8601); null when it has no end.</p>
+         */
+        _FinalStage endsAt(Optional<OffsetDateTime> endsAt);
 
-        _FinalStage endsAt(String endsAt);
+        _FinalStage endsAt(OffsetDateTime endsAt);
 
-        _FinalStage endsAt(Nullable<String> endsAt);
+        _FinalStage endsAt(Nullable<OffsetDateTime> endsAt);
 
+        /**
+         * <p>The network's own word for the campaign's kind, where it gives one (Google Ads' channel: <code>SEARCH</code>, <code>PERFORMANCE_MAX</code>); null on Meta, whose <code>objective</code> says it. Older servers leave it out.</p>
+         */
         _FinalStage kind(Optional<String> kind);
 
         _FinalStage kind(String kind);
 
         _FinalStage kind(Nullable<String> kind);
 
-        _FinalStage startsAt(Optional<String> startsAt);
+        /**
+         * <p>When the campaign starts, in UTC (ISO 8601); null when the network gave no start.</p>
+         */
+        _FinalStage startsAt(Optional<OffsetDateTime> startsAt);
 
-        _FinalStage startsAt(String startsAt);
+        _FinalStage startsAt(OffsetDateTime startsAt);
 
-        _FinalStage startsAt(Nullable<String> startsAt);
+        _FinalStage startsAt(Nullable<OffsetDateTime> startsAt);
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The campaign's budget for its whole run, in the account's currency's minor units; null when the campaign has no total budget of its own.</p>
          */
         _FinalStage totalBudget(Optional<Long> totalBudget);
 
@@ -336,17 +397,17 @@ public final class AdCampaign {
 
         private AdObjectStatus status;
 
-        private String syncedAt;
+        private OffsetDateTime syncedAt;
 
         private PaidTotals totals;
 
         private Optional<Long> totalBudget = Optional.empty();
 
-        private Optional<String> startsAt = Optional.empty();
+        private Optional<OffsetDateTime> startsAt = Optional.empty();
 
         private Optional<String> kind = Optional.empty();
 
-        private Optional<String> endsAt = Optional.empty();
+        private Optional<OffsetDateTime> endsAt = Optional.empty();
 
         private Optional<Long> dailyBudget = Optional.empty();
 
@@ -371,6 +432,10 @@ public final class AdCampaign {
             return this;
         }
 
+        /**
+         * <p>The campaign's id at its network, which <code>listAds</code> takes as <code>campaignId</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("externalId")
         public NameStage externalId(@NotNull String externalId) {
@@ -378,6 +443,10 @@ public final class AdCampaign {
             return this;
         }
 
+        /**
+         * <p>The campaign's name at its network.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public ObjectiveStage name(@NotNull String name) {
@@ -385,6 +454,10 @@ public final class AdCampaign {
             return this;
         }
 
+        /**
+         * <p>What the campaign is for.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("objective")
         public RawStatusStage objective(@NotNull CampaignObjective objective) {
@@ -392,6 +465,10 @@ public final class AdCampaign {
             return this;
         }
 
+        /**
+         * <p>The campaign's status, as its network writes it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("rawStatus")
         public StatusStage rawStatus(@NotNull String rawStatus) {
@@ -399,6 +476,10 @@ public final class AdCampaign {
             return this;
         }
 
+        /**
+         * <p>Whether the campaign runs, in Peal's words.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("status")
         public SyncedAtStage status(@NotNull AdObjectStatus status) {
@@ -406,13 +487,21 @@ public final class AdCampaign {
             return this;
         }
 
+        /**
+         * <p>When Peal last read the campaign, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("syncedAt")
-        public TotalsStage syncedAt(@NotNull String syncedAt) {
+        public TotalsStage syncedAt(@NotNull OffsetDateTime syncedAt) {
             this.syncedAt = Objects.requireNonNull(syncedAt, "syncedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>What the campaign did over the report's days.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("totals")
         public _FinalStage totals(@NotNull PaidTotals totals) {
@@ -421,7 +510,7 @@ public final class AdCampaign {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The campaign's budget for its whole run, in the account's currency's minor units; null when the campaign has no total budget of its own.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -437,7 +526,7 @@ public final class AdCampaign {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The campaign's budget for its whole run, in the account's currency's minor units; null when the campaign has no total budget of its own.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -447,7 +536,7 @@ public final class AdCampaign {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The campaign's budget for its whole run, in the account's currency's minor units; null when the campaign has no total budget of its own.</p>
          */
         @java.lang.Override
         @JsonSetter(value = "totalBudget", nulls = Nulls.SKIP)
@@ -456,8 +545,12 @@ public final class AdCampaign {
             return this;
         }
 
+        /**
+         * <p>When the campaign starts, in UTC (ISO 8601); null when the network gave no start.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage startsAt(Nullable<String> startsAt) {
+        public _FinalStage startsAt(Nullable<OffsetDateTime> startsAt) {
             if (startsAt.isNull()) {
                 this.startsAt = null;
             } else if (startsAt.isEmpty()) {
@@ -468,19 +561,30 @@ public final class AdCampaign {
             return this;
         }
 
+        /**
+         * <p>When the campaign starts, in UTC (ISO 8601); null when the network gave no start.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage startsAt(String startsAt) {
+        public _FinalStage startsAt(OffsetDateTime startsAt) {
             this.startsAt = Optional.ofNullable(startsAt);
             return this;
         }
 
+        /**
+         * <p>When the campaign starts, in UTC (ISO 8601); null when the network gave no start.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "startsAt", nulls = Nulls.SKIP)
-        public _FinalStage startsAt(Optional<String> startsAt) {
+        public _FinalStage startsAt(Optional<OffsetDateTime> startsAt) {
             this.startsAt = startsAt;
             return this;
         }
 
+        /**
+         * <p>The network's own word for the campaign's kind, where it gives one (Google Ads' channel: <code>SEARCH</code>, <code>PERFORMANCE_MAX</code>); null on Meta, whose <code>objective</code> says it. Older servers leave it out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage kind(Nullable<String> kind) {
             if (kind.isNull()) {
@@ -493,12 +597,19 @@ public final class AdCampaign {
             return this;
         }
 
+        /**
+         * <p>The network's own word for the campaign's kind, where it gives one (Google Ads' channel: <code>SEARCH</code>, <code>PERFORMANCE_MAX</code>); null on Meta, whose <code>objective</code> says it. Older servers leave it out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage kind(String kind) {
             this.kind = Optional.ofNullable(kind);
             return this;
         }
 
+        /**
+         * <p>The network's own word for the campaign's kind, where it gives one (Google Ads' channel: <code>SEARCH</code>, <code>PERFORMANCE_MAX</code>); null on Meta, whose <code>objective</code> says it. Older servers leave it out.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "kind", nulls = Nulls.SKIP)
         public _FinalStage kind(Optional<String> kind) {
@@ -506,8 +617,12 @@ public final class AdCampaign {
             return this;
         }
 
+        /**
+         * <p>When the campaign ends, in UTC (ISO 8601); null when it has no end.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage endsAt(Nullable<String> endsAt) {
+        public _FinalStage endsAt(Nullable<OffsetDateTime> endsAt) {
             if (endsAt.isNull()) {
                 this.endsAt = null;
             } else if (endsAt.isEmpty()) {
@@ -518,21 +633,28 @@ public final class AdCampaign {
             return this;
         }
 
+        /**
+         * <p>When the campaign ends, in UTC (ISO 8601); null when it has no end.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage endsAt(String endsAt) {
+        public _FinalStage endsAt(OffsetDateTime endsAt) {
             this.endsAt = Optional.ofNullable(endsAt);
             return this;
         }
 
+        /**
+         * <p>When the campaign ends, in UTC (ISO 8601); null when it has no end.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "endsAt", nulls = Nulls.SKIP)
-        public _FinalStage endsAt(Optional<String> endsAt) {
+        public _FinalStage endsAt(Optional<OffsetDateTime> endsAt) {
             this.endsAt = endsAt;
             return this;
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The campaign's budget for each day, in the account's currency's minor units; null when the campaign has no daily budget of its own.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -548,7 +670,7 @@ public final class AdCampaign {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The campaign's budget for each day, in the account's currency's minor units; null when the campaign has no daily budget of its own.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -558,7 +680,7 @@ public final class AdCampaign {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The campaign's budget for each day, in the account's currency's minor units; null when the campaign has no daily budget of its own.</p>
          */
         @java.lang.Override
         @JsonSetter(value = "dailyBudget", nulls = Nulls.SKIP)

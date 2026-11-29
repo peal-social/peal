@@ -5,34 +5,37 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * The platform did not do what was asked, and nothing changed in Peal: asking again is safe.
+ */
 class InboxActionFailedEncoded extends JsonSerializableType
 {
     /**
-     * @var value-of<InboxActionFailedEncodedTag> $tag
+     * @var value-of<InboxActionFailedEncodedTag> $tag The kind of object, always `InboxActionFailed`.
      */
     #[JsonProperty('_tag')]
     public string $tag;
 
     /**
-     * @var ?string $code
+     * @var ?string $code The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
      */
     #[JsonProperty('code')]
     public ?string $code;
 
     /**
-     * @var ?string $message
+     * @var ?string $message One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
      */
     #[JsonProperty('message')]
     public ?string $message;
 
     /**
-     * @var ?string $requestId
+     * @var ?string $requestId The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
      */
     #[JsonProperty('requestId')]
     public ?string $requestId;
 
     /**
-     * @var string $reason
+     * @var string $reason Why the platform did not do it: `rateLimited`, `platformUnavailable`, `reconnectNeeded`, `channelUnavailable`, `commentGone` or `refused`.
      */
     #[JsonProperty('reason')]
     public string $reason;

@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A TikTok channel's creator, as the composer shows them.
+ */
 export interface TikTokAccount {
+    /** Whether the creator can post now: `ready` with their settings, or `blocked` with the reason. */
     posting: Peal.TikTokAccountPosting;
+    /** Whether this server can post photos to TikTok, which TikTok takes only from an address verified for the server's app. */
     takesPhotos: boolean;
 }

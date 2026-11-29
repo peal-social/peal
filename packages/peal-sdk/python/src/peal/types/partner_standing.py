@@ -11,9 +11,31 @@ from .partner_usage import PartnerUsage
 
 
 class PartnerStanding(UniversalBaseModel):
-    can_open: typing_extensions.Annotated[bool, FieldMetadata(alias="canOpen"), pydantic.Field(alias="canOpen")]
-    partner: typing.Optional[Partner] = None
-    usage: typing.Optional[PartnerUsage] = None
+    """
+    What a workspace's people read of its partner account: the account and what it holds, if it has one, and whether they may open one themselves.
+    """
+
+    can_open: typing_extensions.Annotated[
+        bool,
+        FieldMetadata(alias="canOpen"),
+        pydantic.Field(
+            alias="canOpen",
+            description="Whether the workspace's people may open a partner account themselves on this server.",
+        ),
+    ]
+    """
+    Whether the workspace's people may open a partner account themselves on this server.
+    """
+
+    partner: typing.Optional[Partner] = pydantic.Field(default=None)
+    """
+    The workspace's partner account. Null when it has none.
+    """
+
+    usage: typing.Optional[PartnerUsage] = pydantic.Field(default=None)
+    """
+    What the partner account holds. Null when the workspace has none.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

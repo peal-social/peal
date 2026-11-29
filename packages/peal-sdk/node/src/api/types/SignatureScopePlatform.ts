@@ -3,5 +3,6 @@
 import * as Peal from "../index.js";
 
 export interface SignatureScopePlatform {
+    /** The platform whose channels it is meant for. */
     platform: Peal.Platform;
 }

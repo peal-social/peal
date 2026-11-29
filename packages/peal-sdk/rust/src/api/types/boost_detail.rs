@@ -1,8 +1,11 @@
 pub use crate::prelude::*;
 
+/// A boost with the journal of the requests Peal sent the ad network for it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct BoostDetail {
+    /// The boost.
     pub boost: Boost,
+    /// The requests Peal sent the network for it, oldest first.
     #[serde(default)]
     pub steps: Vec<BoostStep>,
 }

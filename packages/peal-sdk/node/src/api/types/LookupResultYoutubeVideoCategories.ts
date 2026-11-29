@@ -3,6 +3,8 @@
 import * as Peal from "../index.js";
 
 export interface LookupResultYoutubeVideoCategories {
+    /** The items of this page. */
     items: Peal.YouTubeVideoCategory[];
+    /** Pass it as `cursor` for the next page. Null on the last page. */
     nextCursor: string | null;
 }

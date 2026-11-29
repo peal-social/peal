@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -36,11 +37,11 @@ public final class BoostQuote {
 
     private final int days;
 
-    private final String endsAt;
+    private final OffsetDateTime endsAt;
 
     private final double minorUnitDigits;
 
-    private final String startsAt;
+    private final OffsetDateTime startsAt;
 
     private final Map<String, Object> additionalProperties;
 
@@ -51,9 +52,9 @@ public final class BoostQuote {
             long committed,
             String currency,
             int days,
-            String endsAt,
+            OffsetDateTime endsAt,
             double minorUnitDigits,
-            String startsAt,
+            OffsetDateTime startsAt,
             Map<String, Object> additionalProperties) {
         this.capRoom = capRoom;
         this.ceiling = ceiling;
@@ -68,7 +69,7 @@ public final class BoostQuote {
     }
 
     /**
-     * @return An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.
+     * @return What the account's own spending cap leaves after its boosts, in minor units; null when it has no cap.
      */
     @JsonIgnore
     public Optional<Long> getCapRoom() {
@@ -79,7 +80,7 @@ public final class BoostQuote {
     }
 
     /**
-     * @return An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.
+     * @return The account's monthly ceiling, in minor units.
      */
     @JsonProperty("ceiling")
     public long getCeiling() {
@@ -87,7 +88,7 @@ public final class BoostQuote {
     }
 
     /**
-     * @return An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.
+     * @return The most the boost can cost, in minor units: what is counted against the ceiling.
      */
     @JsonProperty("commitment")
     public long getCommitment() {
@@ -95,7 +96,7 @@ public final class BoostQuote {
     }
 
     /**
-     * @return An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.
+     * @return What the account's other boosts commit in the fullest calendar month the run touches, in minor units.
      */
     @JsonProperty("committed")
     public long getCommitted() {
@@ -103,30 +104,42 @@ public final class BoostQuote {
     }
 
     /**
-     * @return An ISO 4217 currency code, in capitals: <code>EUR</code>, <code>USD</code>.
+     * @return The currency of every amount here, the ad account's: an ISO 4217 code in capitals.
      */
     @JsonProperty("currency")
     public String getCurrency() {
         return currency;
     }
 
+    /**
+     * @return How many calendar days of the account's time zone the run touches.
+     */
     @JsonProperty("days")
     public int getDays() {
         return days;
     }
 
+    /**
+     * @return When the run would end, in UTC (ISO 8601).
+     */
     @JsonProperty("endsAt")
-    public String getEndsAt() {
+    public OffsetDateTime getEndsAt() {
         return endsAt;
     }
 
+    /**
+     * @return How many decimal digits the account's currency has below its unit, as its network counts them: 2 for most currencies, 0 for those without a minor unit. Divide an amount by 10 to this power to show it.
+     */
     @JsonProperty("minorUnitDigits")
     public double getMinorUnitDigits() {
         return minorUnitDigits;
     }
 
+    /**
+     * @return When the run would start, in UTC (ISO 8601): now when the request left it out.
+     */
     @JsonProperty("startsAt")
-    public String getStartsAt() {
+    public OffsetDateTime getStartsAt() {
         return startsAt;
     }
 
@@ -184,7 +197,7 @@ public final class BoostQuote {
 
     public interface CeilingStage {
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The account's monthly ceiling, in minor units.</p>
          */
         CommitmentStage ceiling(long ceiling);
 
@@ -193,39 +206,51 @@ public final class BoostQuote {
 
     public interface CommitmentStage {
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The most the boost can cost, in minor units: what is counted against the ceiling.</p>
          */
         CommittedStage commitment(long commitment);
     }
 
     public interface CommittedStage {
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>What the account's other boosts commit in the fullest calendar month the run touches, in minor units.</p>
          */
         CurrencyStage committed(long committed);
     }
 
     public interface CurrencyStage {
         /**
-         * <p>An ISO 4217 currency code, in capitals: <code>EUR</code>, <code>USD</code>.</p>
+         * <p>The currency of every amount here, the ad account's: an ISO 4217 code in capitals.</p>
          */
         DaysStage currency(@NotNull String currency);
     }
 
     public interface DaysStage {
+        /**
+         * <p>How many calendar days of the account's time zone the run touches.</p>
+         */
         EndsAtStage days(int days);
     }
 
     public interface EndsAtStage {
-        MinorUnitDigitsStage endsAt(@NotNull String endsAt);
+        /**
+         * <p>When the run would end, in UTC (ISO 8601).</p>
+         */
+        MinorUnitDigitsStage endsAt(@NotNull OffsetDateTime endsAt);
     }
 
     public interface MinorUnitDigitsStage {
+        /**
+         * <p>How many decimal digits the account's currency has below its unit, as its network counts them: 2 for most currencies, 0 for those without a minor unit. Divide an amount by 10 to this power to show it.</p>
+         */
         StartsAtStage minorUnitDigits(double minorUnitDigits);
     }
 
     public interface StartsAtStage {
-        _FinalStage startsAt(@NotNull String startsAt);
+        /**
+         * <p>When the run would start, in UTC (ISO 8601): now when the request left it out.</p>
+         */
+        _FinalStage startsAt(@NotNull OffsetDateTime startsAt);
     }
 
     public interface _FinalStage {
@@ -236,7 +261,7 @@ public final class BoostQuote {
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>What the account's own spending cap leaves after its boosts, in minor units; null when it has no cap.</p>
          */
         _FinalStage capRoom(Optional<Long> capRoom);
 
@@ -266,11 +291,11 @@ public final class BoostQuote {
 
         private int days;
 
-        private String endsAt;
+        private OffsetDateTime endsAt;
 
         private double minorUnitDigits;
 
-        private String startsAt;
+        private OffsetDateTime startsAt;
 
         private Optional<Long> capRoom = Optional.empty();
 
@@ -293,7 +318,7 @@ public final class BoostQuote {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The account's monthly ceiling, in minor units.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -304,7 +329,7 @@ public final class BoostQuote {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>The most the boost can cost, in minor units: what is counted against the ceiling.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -315,7 +340,7 @@ public final class BoostQuote {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>What the account's other boosts commit in the fullest calendar month the run touches, in minor units.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -326,7 +351,7 @@ public final class BoostQuote {
         }
 
         /**
-         * <p>An ISO 4217 currency code, in capitals: <code>EUR</code>, <code>USD</code>.</p>
+         * <p>The currency of every amount here, the ad account's: an ISO 4217 code in capitals.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -336,6 +361,10 @@ public final class BoostQuote {
             return this;
         }
 
+        /**
+         * <p>How many calendar days of the account's time zone the run touches.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("days")
         public EndsAtStage days(int days) {
@@ -343,13 +372,21 @@ public final class BoostQuote {
             return this;
         }
 
+        /**
+         * <p>When the run would end, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("endsAt")
-        public MinorUnitDigitsStage endsAt(@NotNull String endsAt) {
+        public MinorUnitDigitsStage endsAt(@NotNull OffsetDateTime endsAt) {
             this.endsAt = Objects.requireNonNull(endsAt, "endsAt must not be null");
             return this;
         }
 
+        /**
+         * <p>How many decimal digits the account's currency has below its unit, as its network counts them: 2 for most currencies, 0 for those without a minor unit. Divide an amount by 10 to this power to show it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("minorUnitDigits")
         public StartsAtStage minorUnitDigits(double minorUnitDigits) {
@@ -357,15 +394,19 @@ public final class BoostQuote {
             return this;
         }
 
+        /**
+         * <p>When the run would start, in UTC (ISO 8601): now when the request left it out.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("startsAt")
-        public _FinalStage startsAt(@NotNull String startsAt) {
+        public _FinalStage startsAt(@NotNull OffsetDateTime startsAt) {
             this.startsAt = Objects.requireNonNull(startsAt, "startsAt must not be null");
             return this;
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>What the account's own spending cap leaves after its boosts, in minor units; null when it has no cap.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -381,7 +422,7 @@ public final class BoostQuote {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>What the account's own spending cap leaves after its boosts, in minor units; null when it has no cap.</p>
          * @return Reference to {@code this} so that method calls can be chained together.
          */
         @java.lang.Override
@@ -391,7 +432,7 @@ public final class BoostQuote {
         }
 
         /**
-         * <p>An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's <code>minorUnitDigits</code> to show it.</p>
+         * <p>What the account's own spending cap leaves after its boosts, in minor units; null when it has no cap.</p>
          */
         @java.lang.Override
         @JsonSetter(value = "capRoom", nulls = Nulls.SKIP)

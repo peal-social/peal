@@ -1401,7 +1401,7 @@ public partial class AccountClient : IAccountClient
     /// Opens a partner account for the workspace, which becomes its home workspace, under the name its customers will read; answers the one it has when it has one. On a server that opens partner accounts through its staff only, answers 403 `PartnerAccountsClosed`. Needs partner:manage, and a signed-in member rather than an API key or an OAuth client.
     /// </summary>
     /// <example><code>
-    /// await client.Partner.Account.OpenAsync(new OpenPartner { Name = "name" });
+    /// await client.Partner.Account.OpenAsync(new OpenPartner { Name = "Brightloop" });
     /// </code></example>
     public WithRawResponseTask<Peal.Partner> OpenAsync(
         OpenPartner request,
@@ -1432,7 +1432,13 @@ public partial class AccountClient : IAccountClient
     /// Changes the partner account's name, its logo (an HTTPS URL, shown from that address on the hosted pages; null removes it), its accent colour (`#RRGGBB`, drawn as a line beside the logo on the hosted pages, with at least 3:1 contrast against white and against Peal's page background `#FAFAF9`, so it is seen on Peal's light pages; null removes it) or its return origins: what is left out stays as it is. `returnOrigins` replaces the whole list, 20 at most: each is an origin as browsers write it (`https://app.example.com`: HTTPS, or HTTP on this machine alone, with nothing after the host and port). A hosted page sends a customer back only to an address whose origin is one of these, exactly. Needs partner:manage, and a signed-in member rather than an API key or an OAuth client.
     /// </summary>
     /// <example><code>
-    /// await client.Partner.Account.UpdateAsync(new PartnerChange());
+    /// await client.Partner.Account.UpdateAsync(
+    ///     new PartnerChange
+    ///     {
+    ///         AccentColor = "#1D4ED8",
+    ///         ReturnOrigins = new List&lt;string&gt;() { "https://app.example.com" },
+    ///     }
+    /// );
     /// </code></example>
     public WithRawResponseTask<Peal.Partner> UpdateAsync(
         PartnerChange request,
@@ -1468,9 +1474,19 @@ public partial class AccountClient : IAccountClient
     /// await client.Partner.Account.CreateKeyAsync(
     ///     new NewPartnerKey
     ///     {
-    ///         Name = "name",
-    ///         Permissions = new List<permission>() { Permission.ActivityRead },
-    ///         Scopes = new List&lt;PartnerScope&gt;() { PartnerScope.WorkspacesRead },
+    ///         ExpiresInDays = 365,
+    ///         Name = "Production backend",
+    ///         Permissions = new List<permission>()
+    ///         {
+    ///             Permission.ChannelRead,
+    ///             Permission.PostCreate,
+    ///             Permission.PostSchedule,
+    ///         },
+    ///         Scopes = new List&lt;PartnerScope&gt;()
+    ///         {
+    ///             PartnerScope.WorkspacesRead,
+    ///             PartnerScope.WorkspacesWrite,
+    ///         },
     ///     }
     /// );
     /// </permission>

@@ -11,6 +11,9 @@ public record ContentViolationOverrideWithoutChannel : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The id of the channel, which the post is not for.
+    /// </summary>
     [JsonPropertyName("channelId")]
     public required string ChannelId { get; set; }
 

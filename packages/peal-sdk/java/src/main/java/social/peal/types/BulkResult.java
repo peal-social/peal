@@ -36,16 +36,25 @@ public final class BulkResult {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many posts it made, or answered again from an earlier request.
+     */
     @JsonProperty("created")
     public int getCreated() {
         return created;
     }
 
+    /**
+     * @return One result per post, in the order sent.
+     */
     @JsonProperty("items")
     public List<BulkPostResult> getItems() {
         return items;
     }
 
+    /**
+     * @return How many posts it refused.
+     */
     @JsonProperty("refused")
     public int getRefused() {
         return refused;
@@ -81,12 +90,18 @@ public final class BulkResult {
     }
 
     public interface CreatedStage {
+        /**
+         * <p>How many posts it made, or answered again from an earlier request.</p>
+         */
         RefusedStage created(int created);
 
         Builder from(BulkResult other);
     }
 
     public interface RefusedStage {
+        /**
+         * <p>How many posts it refused.</p>
+         */
         _FinalStage refused(int refused);
     }
 
@@ -97,6 +112,9 @@ public final class BulkResult {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>One result per post, in the order sent.</p>
+         */
         _FinalStage items(List<BulkPostResult> items);
 
         _FinalStage addItems(BulkPostResult items);
@@ -124,6 +142,10 @@ public final class BulkResult {
             return this;
         }
 
+        /**
+         * <p>How many posts it made, or answered again from an earlier request.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("created")
         public RefusedStage created(int created) {
@@ -131,6 +153,10 @@ public final class BulkResult {
             return this;
         }
 
+        /**
+         * <p>How many posts it refused.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("refused")
         public _FinalStage refused(int refused) {
@@ -138,6 +164,10 @@ public final class BulkResult {
             return this;
         }
 
+        /**
+         * <p>One result per post, in the order sent.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllItems(List<BulkPostResult> items) {
             if (items != null) {
@@ -146,12 +176,19 @@ public final class BulkResult {
             return this;
         }
 
+        /**
+         * <p>One result per post, in the order sent.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addItems(BulkPostResult items) {
             this.items.add(items);
             return this;
         }
 
+        /**
+         * <p>One result per post, in the order sent.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "items", nulls = Nulls.SKIP)
         public _FinalStage items(List<BulkPostResult> items) {

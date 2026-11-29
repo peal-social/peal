@@ -18,7 +18,8 @@ pub enum TooManyRequestsErrorBody {
         daily_limit: i64,
         #[serde(rename = "resetsAt")]
         #[serde(default)]
-        resets_at: String,
+        #[serde(with = "crate::core::flexible_datetime::offset")]
+        resets_at: DateTime<FixedOffset>,
     },
 
     #[non_exhaustive]
@@ -64,7 +65,7 @@ pub enum TooManyRequestsErrorBody {
 }
 
 impl TooManyRequestsErrorBody {
-    pub fn own_text_limit_reached(daily_limit: i64, resets_at: String) -> Self {
+    pub fn own_text_limit_reached(daily_limit: i64, resets_at: DateTime<FixedOffset>) -> Self {
         Self::OwnTextLimitReached {
             code: None,
             message: None,
@@ -100,7 +101,7 @@ impl TooManyRequestsErrorBody {
         message: Option<String>,
         request_id: Option<String>,
         daily_limit: i64,
-        resets_at: String,
+        resets_at: DateTime<FixedOffset>,
     ) -> Self {
         Self::OwnTextLimitReached {
             code: Some(code),
@@ -116,7 +117,7 @@ impl TooManyRequestsErrorBody {
         message: String,
         request_id: Option<String>,
         daily_limit: i64,
-        resets_at: String,
+        resets_at: DateTime<FixedOffset>,
     ) -> Self {
         Self::OwnTextLimitReached {
             code,
@@ -132,7 +133,7 @@ impl TooManyRequestsErrorBody {
         message: Option<String>,
         request_id: String,
         daily_limit: i64,
-        resets_at: String,
+        resets_at: DateTime<FixedOffset>,
     ) -> Self {
         Self::OwnTextLimitReached {
             code,

@@ -44,21 +44,33 @@ public final class ListConversationsMessagesRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Lists only the conversations of this channel.
+     */
     @JsonProperty("channelId")
     public Optional<String> getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The <code>nextCursor</code> of the previous page, for the next one. Left out, the first page.
+     */
     @JsonProperty("cursor")
     public Optional<String> getCursor() {
         return cursor;
     }
 
+    /**
+     * @return How many conversations to answer, from 1 to 100. 30 when left out.
+     */
     @JsonProperty("limit")
     public Optional<String> getLimit() {
         return limit;
     }
 
+    /**
+     * @return <code>true</code> lists only the conversations someone wrote in since a member last read them.
+     */
     @JsonProperty("unread")
     public Optional<ListConversationsMessagesRequestUnread> getUnread() {
         return unread;
@@ -118,6 +130,9 @@ public final class ListConversationsMessagesRequest {
             return this;
         }
 
+        /**
+         * <p>Lists only the conversations of this channel.</p>
+         */
         @JsonSetter(value = "channelId", nulls = Nulls.SKIP)
         public Builder channelId(Optional<String> channelId) {
             this.channelId = channelId;
@@ -129,6 +144,9 @@ public final class ListConversationsMessagesRequest {
             return this;
         }
 
+        /**
+         * <p>The <code>nextCursor</code> of the previous page, for the next one. Left out, the first page.</p>
+         */
         @JsonSetter(value = "cursor", nulls = Nulls.SKIP)
         public Builder cursor(Optional<String> cursor) {
             this.cursor = cursor;
@@ -140,6 +158,9 @@ public final class ListConversationsMessagesRequest {
             return this;
         }
 
+        /**
+         * <p>How many conversations to answer, from 1 to 100. 30 when left out.</p>
+         */
         @JsonSetter(value = "limit", nulls = Nulls.SKIP)
         public Builder limit(Optional<String> limit) {
             this.limit = limit;
@@ -151,6 +172,9 @@ public final class ListConversationsMessagesRequest {
             return this;
         }
 
+        /**
+         * <p><code>true</code> lists only the conversations someone wrote in since a member last read them.</p>
+         */
         @JsonSetter(value = "unread", nulls = Nulls.SKIP)
         public Builder unread(Optional<ListConversationsMessagesRequestUnread> unread) {
             this.unread = unread;

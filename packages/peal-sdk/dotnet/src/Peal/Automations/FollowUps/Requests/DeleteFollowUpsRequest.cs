@@ -6,6 +6,9 @@ namespace Peal.Automations;
 [Serializable]
 public record DeleteFollowUpsRequest
 {
+    /// <summary>
+    /// The follow-up rule's id, as `automations.followUps.list` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string RuleId { get; set; }
 

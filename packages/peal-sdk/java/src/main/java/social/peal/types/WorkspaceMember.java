@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -25,7 +26,7 @@ public final class WorkspaceMember {
 
     private final String email;
 
-    private final String joinedAt;
+    private final OffsetDateTime joinedAt;
 
     private final String name;
 
@@ -40,7 +41,7 @@ public final class WorkspaceMember {
     private WorkspaceMember(
             Optional<ApiKeysAtStake> apiKeysAtStake,
             String email,
-            String joinedAt,
+            OffsetDateTime joinedAt,
             String name,
             String role,
             Optional<Boolean> twoStepEnabled,
@@ -56,36 +57,57 @@ public final class WorkspaceMember {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What removing the member or changing their role would revoke of the API keys they made. Only a reader who may manage members (member:update) gets it.
+     */
     @JsonProperty("apiKeysAtStake")
     public Optional<ApiKeysAtStake> getApiKeysAtStake() {
         return apiKeysAtStake;
     }
 
+    /**
+     * @return The member's email address.
+     */
     @JsonProperty("email")
     public String getEmail() {
         return email;
     }
 
+    /**
+     * @return When the member joined the workspace, in UTC (ISO 8601).
+     */
     @JsonProperty("joinedAt")
-    public String getJoinedAt() {
+    public OffsetDateTime getJoinedAt() {
         return joinedAt;
     }
 
+    /**
+     * @return The member's name.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return The member's role in the workspace: <code>owner</code>, <code>admin</code>, <code>editor</code>, <code>contributor</code> or <code>viewer</code>.
+     */
     @JsonProperty("role")
     public String getRole() {
         return role;
     }
 
+    /**
+     * @return Whether the member's account has two-step verification on. Only a reader who may manage members (member:update) gets it.
+     */
     @JsonProperty("twoStepEnabled")
     public Optional<Boolean> getTwoStepEnabled() {
         return twoStepEnabled;
     }
 
+    /**
+     * @return The id of the member's user account.
+     */
     @JsonProperty("userId")
     public String getUserId() {
         return userId;
@@ -128,24 +150,39 @@ public final class WorkspaceMember {
     }
 
     public interface EmailStage {
+        /**
+         * <p>The member's email address.</p>
+         */
         JoinedAtStage email(@NotNull String email);
 
         Builder from(WorkspaceMember other);
     }
 
     public interface JoinedAtStage {
-        NameStage joinedAt(@NotNull String joinedAt);
+        /**
+         * <p>When the member joined the workspace, in UTC (ISO 8601).</p>
+         */
+        NameStage joinedAt(@NotNull OffsetDateTime joinedAt);
     }
 
     public interface NameStage {
+        /**
+         * <p>The member's name.</p>
+         */
         RoleStage name(@NotNull String name);
     }
 
     public interface RoleStage {
+        /**
+         * <p>The member's role in the workspace: <code>owner</code>, <code>admin</code>, <code>editor</code>, <code>contributor</code> or <code>viewer</code>.</p>
+         */
         UserIdStage role(@NotNull String role);
     }
 
     public interface UserIdStage {
+        /**
+         * <p>The id of the member's user account.</p>
+         */
         _FinalStage userId(@NotNull String userId);
     }
 
@@ -156,10 +193,16 @@ public final class WorkspaceMember {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>What removing the member or changing their role would revoke of the API keys they made. Only a reader who may manage members (member:update) gets it.</p>
+         */
         _FinalStage apiKeysAtStake(Optional<ApiKeysAtStake> apiKeysAtStake);
 
         _FinalStage apiKeysAtStake(ApiKeysAtStake apiKeysAtStake);
 
+        /**
+         * <p>Whether the member's account has two-step verification on. Only a reader who may manage members (member:update) gets it.</p>
+         */
         _FinalStage twoStepEnabled(Optional<Boolean> twoStepEnabled);
 
         _FinalStage twoStepEnabled(Boolean twoStepEnabled);
@@ -170,7 +213,7 @@ public final class WorkspaceMember {
             implements EmailStage, JoinedAtStage, NameStage, RoleStage, UserIdStage, _FinalStage {
         private String email;
 
-        private String joinedAt;
+        private OffsetDateTime joinedAt;
 
         private String name;
 
@@ -198,6 +241,10 @@ public final class WorkspaceMember {
             return this;
         }
 
+        /**
+         * <p>The member's email address.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("email")
         public JoinedAtStage email(@NotNull String email) {
@@ -205,13 +252,21 @@ public final class WorkspaceMember {
             return this;
         }
 
+        /**
+         * <p>When the member joined the workspace, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("joinedAt")
-        public NameStage joinedAt(@NotNull String joinedAt) {
+        public NameStage joinedAt(@NotNull OffsetDateTime joinedAt) {
             this.joinedAt = Objects.requireNonNull(joinedAt, "joinedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The member's name.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public RoleStage name(@NotNull String name) {
@@ -219,6 +274,10 @@ public final class WorkspaceMember {
             return this;
         }
 
+        /**
+         * <p>The member's role in the workspace: <code>owner</code>, <code>admin</code>, <code>editor</code>, <code>contributor</code> or <code>viewer</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("role")
         public UserIdStage role(@NotNull String role) {
@@ -226,6 +285,10 @@ public final class WorkspaceMember {
             return this;
         }
 
+        /**
+         * <p>The id of the member's user account.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("userId")
         public _FinalStage userId(@NotNull String userId) {
@@ -233,12 +296,19 @@ public final class WorkspaceMember {
             return this;
         }
 
+        /**
+         * <p>Whether the member's account has two-step verification on. Only a reader who may manage members (member:update) gets it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage twoStepEnabled(Boolean twoStepEnabled) {
             this.twoStepEnabled = Optional.ofNullable(twoStepEnabled);
             return this;
         }
 
+        /**
+         * <p>Whether the member's account has two-step verification on. Only a reader who may manage members (member:update) gets it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "twoStepEnabled", nulls = Nulls.SKIP)
         public _FinalStage twoStepEnabled(Optional<Boolean> twoStepEnabled) {
@@ -246,12 +316,19 @@ public final class WorkspaceMember {
             return this;
         }
 
+        /**
+         * <p>What removing the member or changing their role would revoke of the API keys they made. Only a reader who may manage members (member:update) gets it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage apiKeysAtStake(ApiKeysAtStake apiKeysAtStake) {
             this.apiKeysAtStake = Optional.ofNullable(apiKeysAtStake);
             return this;
         }
 
+        /**
+         * <p>What removing the member or changing their role would revoke of the API keys they made. Only a reader who may manage members (member:update) gets it.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "apiKeysAtStake", nulls = Nulls.SKIP)
         public _FinalStage apiKeysAtStake(Optional<ApiKeysAtStake> apiKeysAtStake) {

@@ -2,6 +2,10 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A feed's newest items, newest first.
+ */
 export interface FeedItems {
+    /** The feed's 50 newest items at most, newest first. */
     items: Peal.FeedItem[];
 }

@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What a workspace decided about its direct messages.
+ */
 export interface InboxMessageSettings {
+    /** The applications the owner let read and answer the workspace's direct messages. */
     applications: Peal.InboxMessageApplication[];
+    /** The channels whose direct messages are on. */
     channels: Peal.InboxMessageChannel[];
 }

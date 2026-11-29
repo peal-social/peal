@@ -10,11 +10,29 @@ from .credential_application import CredentialApplication
 
 
 class CredentialUser(UniversalBaseModel):
-    application: typing.Optional[CredentialApplication] = None
+    application: typing.Optional[CredentialApplication] = pydantic.Field(default=None)
+    """
+    The OAuth client the token was issued to. Null in a session of the person's own.
+    """
+
     impersonated_by: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="impersonatedBy"), pydantic.Field(alias="impersonatedBy")
+        typing.Optional[str],
+        FieldMetadata(alias="impersonatedBy"),
+        pydantic.Field(
+            alias="impersonatedBy",
+            description="The user id of the staff member acting as the person, in a session they opened as them. Null otherwise.",
+        ),
     ] = None
-    user_id: typing_extensions.Annotated[str, FieldMetadata(alias="userId"), pydantic.Field(alias="userId")]
+    """
+    The user id of the staff member acting as the person, in a session they opened as them. Null otherwise.
+    """
+
+    user_id: typing_extensions.Annotated[
+        str, FieldMetadata(alias="userId"), pydantic.Field(alias="userId", description="The person's user id.")
+    ]
+    """
+    The person's user id.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

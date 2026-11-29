@@ -16,30 +16,30 @@ public class ListTest : BaseMockServerTest
             {
               "items": [
                 {
-                  "anchorAt": "anchorAt",
+                  "anchorAt": "2024-01-15T09:30:00.000Z",
                   "coming": [
                     {
-                      "at": "at",
+                      "at": "2024-01-15T09:30:00.000Z",
                       "occurrence": 1,
                       "variant": 1
                     },
                     {
-                      "at": "at",
+                      "at": "2024-01-15T09:30:00.000Z",
                       "occurrence": 1,
                       "variant": 1
                     }
                   ],
                   "count": 1,
-                  "createdAt": "createdAt",
+                  "createdAt": "2024-01-15T09:30:00.000Z",
                   "endedReason": "completed",
                   "every": {
                     "count": 1,
                     "unit": "days"
                   },
                   "id": "id",
-                  "lastDueAt": "lastDueAt",
+                  "lastDueAt": "2024-01-15T09:30:00.000Z",
                   "made": 1,
-                  "nextDueAt": "nextDueAt",
+                  "nextDueAt": "2024-01-15T09:30:00.000Z",
                   "queueId": "queueId",
                   "sourcePostId": "sourcePostId",
                   "startedBy": "startedBy",
@@ -50,7 +50,7 @@ public class ListTest : BaseMockServerTest
                   },
                   "status": "active",
                   "timeZone": "timeZone",
-                  "until": "until",
+                  "until": "2023-01-15",
                   "variants": [
                     {
                       "overrides": [
@@ -121,30 +121,30 @@ public class ListTest : BaseMockServerTest
                   ]
                 },
                 {
-                  "anchorAt": "anchorAt",
+                  "anchorAt": "2024-01-15T09:30:00.000Z",
                   "coming": [
                     {
-                      "at": "at",
+                      "at": "2024-01-15T09:30:00.000Z",
                       "occurrence": 1,
                       "variant": 1
                     },
                     {
-                      "at": "at",
+                      "at": "2024-01-15T09:30:00.000Z",
                       "occurrence": 1,
                       "variant": 1
                     }
                   ],
                   "count": 1,
-                  "createdAt": "createdAt",
+                  "createdAt": "2024-01-15T09:30:00.000Z",
                   "endedReason": "completed",
                   "every": {
                     "count": 1,
                     "unit": "days"
                   },
                   "id": "id",
-                  "lastDueAt": "lastDueAt",
+                  "lastDueAt": "2024-01-15T09:30:00.000Z",
                   "made": 1,
-                  "nextDueAt": "nextDueAt",
+                  "nextDueAt": "2024-01-15T09:30:00.000Z",
                   "queueId": "queueId",
                   "sourcePostId": "sourcePostId",
                   "startedBy": "startedBy",
@@ -155,7 +155,7 @@ public class ListTest : BaseMockServerTest
                   },
                   "status": "active",
                   "timeZone": "timeZone",
-                  "until": "until",
+                  "until": "2023-01-15",
                   "variants": [
                     {
                       "overrides": [
@@ -255,33 +255,39 @@ public class ListTest : BaseMockServerTest
             {
               "items": [
                 {
-                  "anchorAt": "anchorAt",
+                  "anchorAt": "2026-11-02T09:00:00.000Z",
                   "coming": [
                     {
-                      "at": "at",
-                      "occurrence": 1
+                      "at": "2026-11-30T09:00:00.000Z",
+                      "occurrence": 3
+                    },
+                    {
+                      "at": "2026-12-14T09:00:00.000Z",
+                      "occurrence": 4,
+                      "variant": 1
+                    },
+                    {
+                      "at": "2026-12-28T09:00:00.000Z",
+                      "occurrence": 5
                     }
                   ],
-                  "count": 1,
-                  "createdAt": "createdAt",
-                  "endedReason": "completed",
+                  "count": 6,
+                  "createdAt": "2026-10-30T11:15:00.000Z",
                   "every": {
-                    "count": 1,
-                    "unit": "days"
+                    "count": 2,
+                    "unit": "weeks"
                   },
-                  "id": "id",
-                  "lastDueAt": "lastDueAt",
-                  "made": 1,
-                  "nextDueAt": "nextDueAt",
-                  "queueId": "queueId",
-                  "sourcePostId": "sourcePostId",
-                  "startedBy": "startedBy",
+                  "id": "019a6d34-9e0f-7c1a-d3e4-9f5a1b6c8d63",
+                  "lastDueAt": "2026-11-16T09:00:00.000Z",
+                  "made": 2,
+                  "nextDueAt": "2026-11-30T09:00:00.000Z",
+                  "sourcePostId": "019a6c55-0f1a-7d2b-e4f5-0a6b2c7d9e74",
+                  "startedBy": "5b8e2c1a-7d4f-4e9b-a3c6-1f2e8d7b9a40",
                   "startedVia": {
                     "via": "web"
                   },
                   "status": "active",
-                  "timeZone": "timeZone",
-                  "until": "until",
+                  "timeZone": "Europe/Paris",
                   "variants": [
                     {
                       "overrides": [
@@ -290,12 +296,11 @@ public class ListTest : BaseMockServerTest
                           "text": "text"
                         }
                       ],
-                      "text": "text"
+                      "text": "Open all summer, as before."
                     }
                   ]
                 }
-              ],
-              "nextCursor": "nextCursor"
+              ]
             }
             """;
 

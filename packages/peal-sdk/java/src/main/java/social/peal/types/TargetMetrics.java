@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -30,13 +31,13 @@ public final class TargetMetrics {
 
     private final boolean collecting;
 
-    private final Optional<String> lastCollectedAt;
+    private final Optional<OffsetDateTime> lastCollectedAt;
 
     private final Optional<PostMetrics> latest;
 
     private final Optional<String> permalink;
 
-    private final String publishedAt;
+    private final OffsetDateTime publishedAt;
 
     private final List<MetricsSnapshot> snapshots;
 
@@ -47,10 +48,10 @@ public final class TargetMetrics {
     private TargetMetrics(
             String channelId,
             boolean collecting,
-            Optional<String> lastCollectedAt,
+            Optional<OffsetDateTime> lastCollectedAt,
             Optional<PostMetrics> latest,
             Optional<String> permalink,
-            String publishedAt,
+            OffsetDateTime publishedAt,
             List<MetricsSnapshot> snapshots,
             String targetId,
             Map<String, Object> additionalProperties) {
@@ -65,24 +66,36 @@ public final class TargetMetrics {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The channel's id, as <code>channels.list</code> answers it.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return Whether its counts are still read: every hour for 48 hours after it went live, then every day until it is 30 days old.
+     */
     @JsonProperty("collecting")
     public boolean getCollecting() {
         return collecting;
     }
 
+    /**
+     * @return When its counts were read last, in UTC (ISO 8601); null when they were not read yet.
+     */
     @JsonIgnore
-    public Optional<String> getLastCollectedAt() {
+    public Optional<OffsetDateTime> getLastCollectedAt() {
         if (lastCollectedAt == null) {
             return Optional.empty();
         }
         return lastCollectedAt;
     }
 
+    /**
+     * @return Its counts as read last; null when they were not read yet.
+     */
     @JsonIgnore
     public Optional<PostMetrics> getLatest() {
         if (latest == null) {
@@ -91,6 +104,9 @@ public final class TargetMetrics {
         return latest;
     }
 
+    /**
+     * @return The post's address on the platform; null when the platform gave none.
+     */
     @JsonIgnore
     public Optional<String> getPermalink() {
         if (permalink == null) {
@@ -99,16 +115,25 @@ public final class TargetMetrics {
         return permalink;
     }
 
+    /**
+     * @return When the post went live on the channel, in UTC (ISO 8601).
+     */
     @JsonProperty("publishedAt")
-    public String getPublishedAt() {
+    public OffsetDateTime getPublishedAt() {
         return publishedAt;
     }
 
+    /**
+     * @return Every reading of its counts, oldest first.
+     */
     @JsonProperty("snapshots")
     public List<MetricsSnapshot> getSnapshots() {
         return snapshots;
     }
 
+    /**
+     * @return The id of the post's target on the channel, as the post lists it in <code>targets</code>.
+     */
     @JsonProperty("targetId")
     public String getTargetId() {
         return targetId;
@@ -116,7 +141,7 @@ public final class TargetMetrics {
 
     @JsonInclude(value = JsonInclude.Include.CUSTOM, valueFilter = NullableNonemptyFilter.class)
     @JsonProperty("lastCollectedAt")
-    private Optional<String> _getLastCollectedAt() {
+    private Optional<OffsetDateTime> _getLastCollectedAt() {
         return lastCollectedAt;
     }
 
@@ -177,20 +202,32 @@ public final class TargetMetrics {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         */
         CollectingStage channelId(@NotNull String channelId);
 
         Builder from(TargetMetrics other);
     }
 
     public interface CollectingStage {
+        /**
+         * <p>Whether its counts are still read: every hour for 48 hours after it went live, then every day until it is 30 days old.</p>
+         */
         PublishedAtStage collecting(boolean collecting);
     }
 
     public interface PublishedAtStage {
-        TargetIdStage publishedAt(@NotNull String publishedAt);
+        /**
+         * <p>When the post went live on the channel, in UTC (ISO 8601).</p>
+         */
+        TargetIdStage publishedAt(@NotNull OffsetDateTime publishedAt);
     }
 
     public interface TargetIdStage {
+        /**
+         * <p>The id of the post's target on the channel, as the post lists it in <code>targets</code>.</p>
+         */
         _FinalStage targetId(@NotNull String targetId);
     }
 
@@ -201,24 +238,36 @@ public final class TargetMetrics {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
-        _FinalStage lastCollectedAt(Optional<String> lastCollectedAt);
+        /**
+         * <p>When its counts were read last, in UTC (ISO 8601); null when they were not read yet.</p>
+         */
+        _FinalStage lastCollectedAt(Optional<OffsetDateTime> lastCollectedAt);
 
-        _FinalStage lastCollectedAt(String lastCollectedAt);
+        _FinalStage lastCollectedAt(OffsetDateTime lastCollectedAt);
 
-        _FinalStage lastCollectedAt(Nullable<String> lastCollectedAt);
+        _FinalStage lastCollectedAt(Nullable<OffsetDateTime> lastCollectedAt);
 
+        /**
+         * <p>Its counts as read last; null when they were not read yet.</p>
+         */
         _FinalStage latest(Optional<PostMetrics> latest);
 
         _FinalStage latest(PostMetrics latest);
 
         _FinalStage latest(Nullable<PostMetrics> latest);
 
+        /**
+         * <p>The post's address on the platform; null when the platform gave none.</p>
+         */
         _FinalStage permalink(Optional<String> permalink);
 
         _FinalStage permalink(String permalink);
 
         _FinalStage permalink(Nullable<String> permalink);
 
+        /**
+         * <p>Every reading of its counts, oldest first.</p>
+         */
         _FinalStage snapshots(List<MetricsSnapshot> snapshots);
 
         _FinalStage addSnapshots(MetricsSnapshot snapshots);
@@ -233,7 +282,7 @@ public final class TargetMetrics {
 
         private boolean collecting;
 
-        private String publishedAt;
+        private OffsetDateTime publishedAt;
 
         private String targetId;
 
@@ -243,7 +292,7 @@ public final class TargetMetrics {
 
         private Optional<PostMetrics> latest = Optional.empty();
 
-        private Optional<String> lastCollectedAt = Optional.empty();
+        private Optional<OffsetDateTime> lastCollectedAt = Optional.empty();
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -262,6 +311,10 @@ public final class TargetMetrics {
             return this;
         }
 
+        /**
+         * <p>The channel's id, as <code>channels.list</code> answers it.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public CollectingStage channelId(@NotNull String channelId) {
@@ -269,6 +322,10 @@ public final class TargetMetrics {
             return this;
         }
 
+        /**
+         * <p>Whether its counts are still read: every hour for 48 hours after it went live, then every day until it is 30 days old.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("collecting")
         public PublishedAtStage collecting(boolean collecting) {
@@ -276,13 +333,21 @@ public final class TargetMetrics {
             return this;
         }
 
+        /**
+         * <p>When the post went live on the channel, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("publishedAt")
-        public TargetIdStage publishedAt(@NotNull String publishedAt) {
+        public TargetIdStage publishedAt(@NotNull OffsetDateTime publishedAt) {
             this.publishedAt = Objects.requireNonNull(publishedAt, "publishedAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The id of the post's target on the channel, as the post lists it in <code>targets</code>.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("targetId")
         public _FinalStage targetId(@NotNull String targetId) {
@@ -290,6 +355,10 @@ public final class TargetMetrics {
             return this;
         }
 
+        /**
+         * <p>Every reading of its counts, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllSnapshots(List<MetricsSnapshot> snapshots) {
             if (snapshots != null) {
@@ -298,12 +367,19 @@ public final class TargetMetrics {
             return this;
         }
 
+        /**
+         * <p>Every reading of its counts, oldest first.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addSnapshots(MetricsSnapshot snapshots) {
             this.snapshots.add(snapshots);
             return this;
         }
 
+        /**
+         * <p>Every reading of its counts, oldest first.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "snapshots", nulls = Nulls.SKIP)
         public _FinalStage snapshots(List<MetricsSnapshot> snapshots) {
@@ -314,6 +390,10 @@ public final class TargetMetrics {
             return this;
         }
 
+        /**
+         * <p>The post's address on the platform; null when the platform gave none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage permalink(Nullable<String> permalink) {
             if (permalink.isNull()) {
@@ -326,12 +406,19 @@ public final class TargetMetrics {
             return this;
         }
 
+        /**
+         * <p>The post's address on the platform; null when the platform gave none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage permalink(String permalink) {
             this.permalink = Optional.ofNullable(permalink);
             return this;
         }
 
+        /**
+         * <p>The post's address on the platform; null when the platform gave none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "permalink", nulls = Nulls.SKIP)
         public _FinalStage permalink(Optional<String> permalink) {
@@ -339,6 +426,10 @@ public final class TargetMetrics {
             return this;
         }
 
+        /**
+         * <p>Its counts as read last; null when they were not read yet.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage latest(Nullable<PostMetrics> latest) {
             if (latest.isNull()) {
@@ -351,12 +442,19 @@ public final class TargetMetrics {
             return this;
         }
 
+        /**
+         * <p>Its counts as read last; null when they were not read yet.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage latest(PostMetrics latest) {
             this.latest = Optional.ofNullable(latest);
             return this;
         }
 
+        /**
+         * <p>Its counts as read last; null when they were not read yet.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "latest", nulls = Nulls.SKIP)
         public _FinalStage latest(Optional<PostMetrics> latest) {
@@ -364,8 +462,12 @@ public final class TargetMetrics {
             return this;
         }
 
+        /**
+         * <p>When its counts were read last, in UTC (ISO 8601); null when they were not read yet.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage lastCollectedAt(Nullable<String> lastCollectedAt) {
+        public _FinalStage lastCollectedAt(Nullable<OffsetDateTime> lastCollectedAt) {
             if (lastCollectedAt.isNull()) {
                 this.lastCollectedAt = null;
             } else if (lastCollectedAt.isEmpty()) {
@@ -376,15 +478,22 @@ public final class TargetMetrics {
             return this;
         }
 
+        /**
+         * <p>When its counts were read last, in UTC (ISO 8601); null when they were not read yet.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
-        public _FinalStage lastCollectedAt(String lastCollectedAt) {
+        public _FinalStage lastCollectedAt(OffsetDateTime lastCollectedAt) {
             this.lastCollectedAt = Optional.ofNullable(lastCollectedAt);
             return this;
         }
 
+        /**
+         * <p>When its counts were read last, in UTC (ISO 8601); null when they were not read yet.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "lastCollectedAt", nulls = Nulls.SKIP)
-        public _FinalStage lastCollectedAt(Optional<String> lastCollectedAt) {
+        public _FinalStage lastCollectedAt(Optional<OffsetDateTime> lastCollectedAt) {
             this.lastCollectedAt = lastCollectedAt;
             return this;
         }

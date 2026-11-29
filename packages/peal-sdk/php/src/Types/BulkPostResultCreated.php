@@ -8,19 +8,19 @@ use Peal\Core\Json\JsonProperty;
 class BulkPostResultCreated extends JsonSerializableType
 {
     /**
-     * @var int $index
+     * @var int $index The post's place in the request, from 0.
      */
     #[JsonProperty('index')]
     public int $index;
 
     /**
-     * @var Post $post
+     * @var Post $post The post made.
      */
     #[JsonProperty('post')]
     public Post $post;
 
     /**
-     * @var bool $replayed
+     * @var bool $replayed True when its idempotency key answered a post an earlier request made, as that post now stands.
      */
     #[JsonProperty('replayed')]
     public bool $replayed;

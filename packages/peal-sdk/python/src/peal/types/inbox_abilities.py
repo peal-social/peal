@@ -10,15 +10,51 @@ from .inbox_ability_standing import InboxAbilityStanding
 
 
 class InboxAbilities(UniversalBaseModel):
-    delete: InboxAbilityStanding
-    hide: InboxAbilityStanding
-    like: InboxAbilityStanding
+    """
+    Each inbox ability's standing on one channel.
+    """
+
+    delete: InboxAbilityStanding = pydantic.Field()
+    """
+    Whether the account can delete someone else's comment.
+    """
+
+    hide: InboxAbilityStanding = pydantic.Field()
+    """
+    Whether the account can hide a comment under its own post.
+    """
+
+    like: InboxAbilityStanding = pydantic.Field()
+    """
+    Whether the account can like a comment.
+    """
+
     private_reply: typing_extensions.Annotated[
-        InboxAbilityStanding, FieldMetadata(alias="privateReply"), pydantic.Field(alias="privateReply")
+        InboxAbilityStanding,
+        FieldMetadata(alias="privateReply"),
+        pydantic.Field(
+            alias="privateReply",
+            description="Whether the account can send a comment's author its one private message: on Instagram and Facebook Pages, where the server reads the platform's direct messages and the workspace turned the channel's on.",
+        ),
     ]
-    read: InboxAbilityStanding
-    reply: InboxAbilityStanding
-    withdraw: InboxAbilityStanding
+    """
+    Whether the account can send a comment's author its one private message: on Instagram and Facebook Pages, where the server reads the platform's direct messages and the workspace turned the channel's on.
+    """
+
+    read: InboxAbilityStanding = pydantic.Field()
+    """
+    Whether Peal can read the comments under the channel's posts.
+    """
+
+    reply: InboxAbilityStanding = pydantic.Field()
+    """
+    Whether the account can answer a comment in public.
+    """
+
+    withdraw: InboxAbilityStanding = pydantic.Field()
+    """
+    Whether the account can delete from the platform a reply sent from Peal.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

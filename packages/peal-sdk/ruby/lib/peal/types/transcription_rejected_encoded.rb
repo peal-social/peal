@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The file is no audio or video (`notAudio`), is not ready yet (`notReady`: wait until it is), or is larger than a
+    # transcript takes (`tooLarge`: at most `maxBytes`). Nothing was asked or counted.
     class TranscriptionRejectedEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::TranscriptionRejectedEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

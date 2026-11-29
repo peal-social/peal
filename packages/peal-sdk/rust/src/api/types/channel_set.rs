@@ -1,19 +1,27 @@
 pub use crate::prelude::*;
 
+/// A selection of the workspace's channels kept under a name, with the options posts take on some of them. A post names it in `channelSets` instead of listing its channels.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct ChannelSet {
+    /// The ids of the set's channels as saved, in the order chosen.
     #[serde(rename = "channelIds")]
     #[serde(default)]
     pub channel_ids: Vec<String>,
+    /// When the set was created, in UTC (ISO 8601).
     #[serde(rename = "createdAt")]
     #[serde(default)]
-    pub created_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub created_at: DateTime<FixedOffset>,
+    /// The channel set's id.
     #[serde(default)]
     pub id: String,
+    /// The set's name. No other set of the workspace has it, whatever its case.
     #[serde(default)]
     pub name: String,
+    /// The options posts made with the set take on some of its channels, where the post gives none.
     #[serde(default)]
     pub options: Vec<ChannelOptions>,
+    /// Those of `channelIds` disconnected since: a post made with the set skips them, and says so in its `warnings`.
     #[serde(rename = "unavailableChannelIds")]
     #[serde(default)]
     pub unavailable_channel_ids: Vec<String>,
@@ -29,7 +37,7 @@ impl ChannelSet {
 #[non_exhaustive]
 pub struct ChannelSetBuilder {
     channel_ids: Option<Vec<String>>,
-    created_at: Option<String>,
+    created_at: Option<DateTime<FixedOffset>>,
     id: Option<String>,
     name: Option<String>,
     options: Option<Vec<ChannelOptions>>,
@@ -42,8 +50,8 @@ impl ChannelSetBuilder {
         self
     }
 
-    pub fn created_at(mut self, value: impl Into<String>) -> Self {
-        self.created_at = Some(value.into());
+    pub fn created_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.created_at = Some(value);
         self
     }
 

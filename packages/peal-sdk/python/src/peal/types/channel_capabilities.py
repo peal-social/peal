@@ -11,9 +11,28 @@ from .platform_capabilities import PlatformCapabilities
 
 
 class ChannelCapabilities(UniversalBaseModel):
-    account: AccountStanding
-    capabilities: PlatformCapabilities
-    channel_id: typing_extensions.Annotated[str, FieldMetadata(alias="channelId"), pydantic.Field(alias="channelId")]
+    """
+    What a post on one channel may hold: its platform's rules, and what its account narrows in them.
+    """
+
+    account: AccountStanding = pydantic.Field()
+    """
+    What the channel's own account narrows, read from the platform now, or why it could not be read.
+    """
+
+    capabilities: PlatformCapabilities = pydantic.Field()
+    """
+    The rules of the channel's platform.
+    """
+
+    channel_id: typing_extensions.Annotated[
+        str,
+        FieldMetadata(alias="channelId"),
+        pydantic.Field(alias="channelId", description="The channel's id, as `channels.list` answers it."),
+    ]
+    """
+    The channel's id, as `channels.list` answers it.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

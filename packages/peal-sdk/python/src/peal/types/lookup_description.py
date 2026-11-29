@@ -10,11 +10,34 @@ from .platform import Platform
 
 
 class LookupDescription(UniversalBaseModel):
-    fills: typing.List[str]
-    input: typing.List[FieldDescription]
-    name: LookupName
-    paged: bool
-    platform: Platform
+    """
+    A lookup a channel has: its name, the fields its input takes, whether its answer comes in pages, and the options of the platform whose values it answers.
+    """
+
+    fills: typing.List[str] = pydantic.Field()
+    """
+    The names of the platform's options whose values the lookup answers.
+    """
+
+    input: typing.List[FieldDescription] = pydantic.Field()
+    """
+    The fields the lookup's input takes, each saying whether the lookup needs it.
+    """
+
+    name: LookupName = pydantic.Field()
+    """
+    The lookup's name, which `channels.lookups.run` takes.
+    """
+
+    paged: bool = pydantic.Field()
+    """
+    Whether the answer comes in pages: each names the next page's `cursor` until the last one.
+    """
+
+    platform: Platform = pydantic.Field()
+    """
+    The platform the lookup asks.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

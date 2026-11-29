@@ -66,9 +66,16 @@ func (c *Client) List(
 //
 //	request := &automations.NewCommentRule{
 //	    Keywords: []string{
-//	        "keywords",
+//	        "menu",
+//	        "price",
 //	    },
-//	    Reply: "reply",
+//	    PostID: peal.String(
+//	        "019a4c21-5e8f-7b13-9a2c-6d1e3f8b4c07",
+//	    ),
+//	    PrivateReply: peal.String(
+//	        "Here is our full menu: https://example.com/menu",
+//	    ),
+//	    Reply: "Thanks! We sent you the menu in a private message.",
 //	}
 //	_, err := client.Automations.CommentRules.Create(
 //	    context.TODO(),
@@ -171,6 +178,9 @@ func (c *Client) Delete(
 //
 //	request := &automations.CommentRuleChange{
 //	    RuleID: "ruleId",
+//	    Paused: peal.Bool(
+//	        true,
+//	    ),
 //	}
 //	_, err := client.Automations.CommentRules.Update(
 //	    context.TODO(),

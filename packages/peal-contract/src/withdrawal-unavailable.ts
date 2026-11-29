@@ -2,16 +2,18 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * The workspace's contract cannot be withdrawn from: no subscription that
- * can (`notSubscribed`), its 14 days are over (`expired`), or the customer
- * buys as a business, with a verified VAT number (`business`).
- */
 export class WithdrawalUnavailable extends Schema.TaggedError<WithdrawalUnavailable>()(
   "WithdrawalUnavailable",
   {
     ...errorEnvelope,
-    reason: Schema.Literals(["notSubscribed", "expired", "business"]),
+    reason: Schema.Literals([
+      "notSubscribed",
+      "expired",
+      "business",
+    ]).annotateKey({
+      description:
+        "`notSubscribed`: no running subscription can be withdrawn from. `expired`: its 14 days are over. `business`: the customer buys as a business, with a verified VAT number.",
+    }),
   },
   {
     description:

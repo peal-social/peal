@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # Someone who belongs to the workspace, with their role there.
     class WorkspaceMember < Internal::Types::Model
       field :api_keys_at_stake, -> { Peal::Types::APIKeysAtStake }, optional: true, nullable: false, api_name: "apiKeysAtStake"
 

@@ -8,30 +8,32 @@ import {
 import { errorEnvelope } from "./error-envelope.ts";
 import { Int64Schema } from "./int64.ts";
 
-/**
- * The workspace's plan allows no more of this, with what a client needs to
- * offer the way out: the plan, what it holds, the smallest plan with room
- * and where to order it. Only a server that bills answers it.
- */
 export class PlanLimitReached extends Schema.TaggedError<PlanLimitReached>()(
   "PlanLimitReached",
   {
     ...errorEnvelope,
-    // How many the plan allows.
-    // A count of bytes for `mediaStorage`: 64-bit.
-    allowed: Int64Schema,
-    // The workspace's billing page in the web app, where an owner or an
-    // admin orders a plan.
-    billingUrl: Schema.String,
-    limit: PlanLimitSchema,
-    // The plan the workspace is on.
-    plan: PlanSchema,
-    // The plan with room for what was refused: `payAsYouGo` when a payment
-    // method gives room; null when no plan holds that much.
-    planWithRoom: Schema.NullOr(PaidPlanSchema),
-    // How many the workspace holds now, counted as the limit counts them:
-    // more than `allowed` after a move to a smaller plan.
-    used: Int64Schema,
+    allowed: Int64Schema.annotateKey({
+      description:
+        "How many of `limit` the plan allows; a count of bytes for `mediaStorage`.",
+    }),
+    billingUrl: Schema.String.annotate({ format: "uri" }).annotateKey({
+      description:
+        "The workspace's billing page in the web app, where an owner or an admin orders a plan.",
+    }),
+    limit: PlanLimitSchema.annotateKey({
+      description: "What the plan allows no more of.",
+    }),
+    plan: PlanSchema.annotateKey({
+      description: "The plan the workspace is on.",
+    }),
+    planWithRoom: Schema.NullOr(PaidPlanSchema).annotateKey({
+      description:
+        "The plan with room for what was refused: `payAsYouGo` when a payment method gives room; null when no plan holds that much.",
+    }),
+    used: Int64Schema.annotateKey({
+      description:
+        "How many the workspace holds now, counted as the limit counts them: more than `allowed` after a move to a smaller plan.",
+    }),
   },
   {
     description:

@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # An API key as listed. Never the key itself, which is shown once.
     class APIKey < Internal::Types::Model
       field :created_at, -> { String }, optional: false, nullable: false, api_name: "createdAt"
 

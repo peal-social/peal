@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// Whether a comment rule sends its private message on a platform, on this server, before any channel's own standing. `available`: it does. `noApi`: on every platform but Instagram and Facebook Pages. `unsupported`: this server does not read the platform's comments or messages.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PlatformCommentRulePrivate {

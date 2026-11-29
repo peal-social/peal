@@ -2,10 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * The chat already has a run under way: one at a time, so its messages
- * stay in order.
- */
 export class AgentBusy extends Schema.TaggedError<AgentBusy>()(
   "AgentBusy",
   { ...errorEnvelope },

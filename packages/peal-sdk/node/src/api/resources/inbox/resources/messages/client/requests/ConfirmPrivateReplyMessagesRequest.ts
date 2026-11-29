@@ -8,6 +8,8 @@
  *     }
  */
 export interface ConfirmPrivateReplyMessagesRequest {
+    /** The id of the private reply. */
     privateReplyId: string;
+    /** `true` when the private reply reached the person; `false` when it did not. */
     went: boolean;
 }

@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # Some channels asked for are not connected to the workspace: `channelIds` lists them.
     class UnknownChannelsEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::UnknownChannelsEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

@@ -143,8 +143,9 @@ export class MediaClient {
      *
      * @example
      *     await client.media.create({
-     *         byteSize: 1000000,
-     *         contentType: "contentType"
+     *         byteSize: 24117248,
+     *         contentType: "video/mp4",
+     *         fileName: "opening-day.mp4"
      *     })
      */
     public create(request: Peal.NewUpload, requestOptions?: MediaClient.RequestOptions): core.HttpResponsePromise<Peal.PreparedUpload> {
@@ -212,7 +213,8 @@ export class MediaClient {
      *
      * @example
      *     await client.media.importFromUrl({
-     *         url: "url"
+     *         altText: "The shop front of Harbour Coffee at dawn.",
+     *         url: "https://files.example.com/photos/shop-front.jpg"
      *     })
      */
     public importFromUrl(request: Peal.MediaImport, requestOptions?: MediaClient.RequestOptions): core.HttpResponsePromise<Peal.Media> {
@@ -406,7 +408,7 @@ export class MediaClient {
      * @example
      *     await client.media.describe({
      *         mediaId: "mediaId",
-     *         altText: null
+     *         altText: "A barista pouring milk into a flat white on a wooden counter."
      *     })
      */
     public describe(request: Peal.MediaDescription, requestOptions?: MediaClient.RequestOptions): core.HttpResponsePromise<Peal.Media> {
@@ -524,7 +526,7 @@ export class MediaClient {
     }
 
     /**
-     * Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+     * Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
      *
      * @param {Peal.UsageMediaRequest} request
      * @param {MediaClient.RequestOptions} requestOptions - Request-specific configuration.

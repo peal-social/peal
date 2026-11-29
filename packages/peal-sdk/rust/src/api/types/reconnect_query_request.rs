@@ -3,8 +3,10 @@ pub use crate::prelude::*;
 /// Query parameters for reconnect
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct ReconnectQueryRequest {
+    /// `true` also asks the account for its direct messages, where the platform asks for them apart. `false` when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub messages: Option<ReconnectChannelsRequestMessages>,
+    /// `true` also asks to repost the account's own posts, where the platform asks for that apart (Bluesky). `false` when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reposts: Option<ReconnectChannelsRequestReposts>,
 }

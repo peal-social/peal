@@ -7,12 +7,19 @@ import * as Peal from "../../../../../../index.js";
  *     {
  *         channelSetId: "channelSetId",
  *         body: {
- *             channelIds: ["channelIds"],
- *             name: "name"
+ *             channelIds: ["019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45"],
+ *             name: "Social",
+ *             options: [{
+ *                     channelId: "019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34",
+ *                     options: {
+ *                         platform: "mastodon"
+ *                     }
+ *                 }]
  *         }
  *     }
  */
 export interface UpdateSetsRequest {
+    /** The channel set's id, as `channels.sets.list` answers it. */
     channelSetId: string;
     body: Peal.ChannelSetDetails;
 }

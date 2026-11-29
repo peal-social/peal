@@ -5,16 +5,19 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * A webhook endpoint with its signing secret, answered once, when the endpoint is created or its secret rotated.
+ */
 class WebhookEndpointSecret extends JsonSerializableType
 {
     /**
-     * @var WebhookEndpoint $endpoint
+     * @var WebhookEndpoint $endpoint The endpoint.
      */
     #[JsonProperty('endpoint')]
     public WebhookEndpoint $endpoint;
 
     /**
-     * @var string $secret
+     * @var string $secret The signing secret (`whsec_…`), shown this once: verify each delivery's `webhook-signature` with it.
      */
     #[JsonProperty('secret')]
     public string $secret;

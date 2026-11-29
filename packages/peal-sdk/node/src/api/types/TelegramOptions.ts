@@ -4,6 +4,8 @@
  * How a post goes out on a Telegram channel or group, on every part of a thread. Scheduling needs none of them.
  */
 export interface TelegramOptions {
+    /** False sends a text alone without its link's preview; a part with media shows none whatever it says. Left out, the preview is shown. */
     linkPreview?: boolean | undefined;
+    /** Sends the message with a notification that makes no sound. */
     silent?: boolean | undefined;
 }

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// A file's content type, among those Peal stores: GIF, JPEG, PNG and WebP images, MP4 and QuickTime videos, PDF documents, and MP3, M4A and WAV audio.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum MediaContentType {

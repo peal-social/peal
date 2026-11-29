@@ -2,6 +2,9 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * How to send the file. `single`: one PUT of the whole file, up to 16 MiB, which only creates it (sent again once the file is stored, the store answers 412). `multipart`: one PUT per part, in any order, several at once, each of which can be sent again.
+ */
 export type UploadTarget = 
     | Peal.UploadTarget.Single
     | Peal.UploadTarget.Multipart;

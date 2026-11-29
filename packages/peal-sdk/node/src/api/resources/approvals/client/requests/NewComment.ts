@@ -4,25 +4,46 @@
  * @example
  *     {
  *         postId: "postId",
- *         text: "text"
+ *         anchor: {
+ *             channelId: "019a4c20-3d1e-7a42-8b6f-2c9d4e7a1b05",
+ *             selection: {
+ *                 quote: "winter blend",
+ *                 start: 8
+ *             }
+ *         },
+ *         text: "Can we say which days it is on sale?"
  *     }
  */
 export interface NewComment {
+    /** The id of the post. */
     postId: string;
+    /** What the new thread is about: the post on one channel, or some words of its text there. Leave it out for a comment on the whole post, and for an answer. */
     anchor?: NewComment.Anchor;
+    /** The id of the comment that started the thread this one answers. Leave it out to start a thread. */
     parentId?: string;
+    /** The comment, in plain text: 1 to 2000 characters, without NUL characters. */
     text: string;
 }
 
 export namespace NewComment {
+    /**
+     * What the new thread is about: the post on one channel, or some words of its text there. Leave it out for a comment on the whole post, and for an answer.
+     */
     export interface Anchor {
+        /** The id of one of the post's channels, whose version of the post the thread is about. */
         channelId: string;
+        /** Some words of the post's text on the channel. Leave it out for a thread about the post on that channel as a whole. */
         selection?: Anchor.Selection | undefined;
     }
 
     export namespace Anchor {
+        /**
+         * Some words of the post's text on the channel. Leave it out for a thread about the post on that channel as a whole.
+         */
         export interface Selection {
+            /** The words the thread is about, as the post's text on the channel holds them: 1 to 500 characters. */
             quote: string;
+            /** Where the words start in the post's text on the channel, in UTF-16 code units from 0. The text must hold `quote` there. */
             start: number;
         }
     }

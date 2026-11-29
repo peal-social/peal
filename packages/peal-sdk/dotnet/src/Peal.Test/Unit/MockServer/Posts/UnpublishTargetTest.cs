@@ -16,12 +16,12 @@ public class UnpublishTargetTest : BaseMockServerTest
             {
               "alreadyGone": true,
               "code": "code",
-              "finishedAt": "finishedAt",
+              "finishedAt": "2024-01-15T09:30:00.000Z",
               "id": "id",
               "kind": "unpublish",
               "partsLeft": 1,
               "postId": "postId",
-              "requestedAt": "requestedAt",
+              "requestedAt": "2024-01-15T09:30:00.000Z",
               "status": "pending",
               "targetId": "targetId"
             }
@@ -53,15 +53,14 @@ public class UnpublishTargetTest : BaseMockServerTest
         const string mockResponse = """
             {
               "alreadyGone": true,
-              "code": "code",
-              "finishedAt": "finishedAt",
-              "id": "id",
+              "finishedAt": "2026-11-21T10:15:09.000Z",
+              "id": "019a7e45-6e7f-7a81-bc92-0d1e2f3a4b5c",
               "kind": "unpublish",
-              "partsLeft": 1,
-              "postId": "postId",
-              "requestedAt": "requestedAt",
-              "status": "pending",
-              "targetId": "targetId"
+              "partsLeft": 0,
+              "postId": "019a6d2e-4c1b-7a3f-8e2d-1b9c4f7a2e10",
+              "requestedAt": "2026-11-21T10:15:02.000Z",
+              "status": "done",
+              "targetId": "019a6d2e-4c1c-7b40-9f3e-2c0d5a8b3f21"
             }
             """;
 

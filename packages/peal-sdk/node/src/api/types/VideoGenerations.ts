@@ -2,6 +2,10 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * The videos the workspace asked for, newest first.
+ */
 export interface VideoGenerations {
+    /** The video jobs, newest first, 50 at most. */
     generations: Peal.VideoGeneration[];
 }

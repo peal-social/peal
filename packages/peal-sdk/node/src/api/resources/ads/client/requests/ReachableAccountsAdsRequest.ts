@@ -7,5 +7,6 @@
  *     }
  */
 export interface ReachableAccountsAdsRequest {
+    /** The sign-in's id, as `listConnections` answers it. */
     connectionId: string;
 }

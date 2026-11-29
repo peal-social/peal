@@ -4,23 +4,28 @@ namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
+use DateTime;
+use Peal\Core\Types\Date;
 
+/**
+ * An application (an OAuth client) the workspace's owner let read and answer its direct messages.
+ */
 class InboxMessageApplication extends JsonSerializableType
 {
     /**
-     * @var string $clientId
+     * @var string $clientId The application's OAuth client id.
      */
     #[JsonProperty('clientId')]
     public string $clientId;
 
     /**
-     * @var string $grantedAt
+     * @var DateTime $grantedAt When the owner allowed it, in UTC (ISO 8601).
      */
-    #[JsonProperty('grantedAt')]
-    public string $grantedAt;
+    #[JsonProperty('grantedAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $grantedAt;
 
     /**
-     * @var ?string $grantedBy
+     * @var ?string $grantedBy The user id of the owner who allowed it. Null once their account is closed.
      */
     #[JsonProperty('grantedBy')]
     public ?string $grantedBy;
@@ -28,7 +33,7 @@ class InboxMessageApplication extends JsonSerializableType
     /**
      * @param array{
      *   clientId: string,
-     *   grantedAt: string,
+     *   grantedAt: DateTime,
      *   grantedBy?: ?string,
      * } $values
      */

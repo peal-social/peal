@@ -65,7 +65,19 @@ func (c *Client) List(
 // Example:
 //
 //	request := &automations.NewFeed{
-//	    URL: "url",
+//	    AttachPicture: peal.Bool(
+//	        true,
+//	    ),
+//	    ChannelIDs: []string{
+//	        "019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e01",
+//	        "019a3f10-2c4b-7a61-8e2d-4b7c9a1d3e02",
+//	    },
+//	    Template: peal.String(
+//	        `New on the blog: {title}
+//
+//	        {link}`,
+//	    ),
+//	    URL: "https://blog.example.com/feed.xml",
 //	}
 //	_, err := client.Automations.Feeds.Create(
 //	    context.TODO(),
@@ -92,7 +104,12 @@ func (c *Client) Create(
 // Example:
 //
 //	request := &automations.FeedPreviewRequest{
-//	    URL: "url",
+//	    Template: peal.String(
+//	        `New on the blog: {title}
+//
+//	        {link}`,
+//	    ),
+//	    URL: "https://blog.example.com/feed.xml",
 //	}
 //	_, err := client.Automations.Feeds.Preview(
 //	    context.TODO(),
@@ -174,6 +191,7 @@ func (c *Client) Delete(
 //
 //	request := &automations.FeedChange{
 //	    FeedID: "feedId",
+//	    Status: automations.FeedChangeStatusPaused.Ptr(),
 //	}
 //	_, err := client.Automations.Feeds.Update(
 //	    context.TODO(),

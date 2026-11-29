@@ -3,6 +3,8 @@
 import * as Peal from "../index.js";
 
 export interface ImportRowResultRefused {
+    /** What `posts.create` would have answered for it. */
     refusal: Peal.PostRefusal;
+    /** The row's place under the file's first line, from 1. Blank lines are not counted. */
     row: number;
 }

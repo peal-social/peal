@@ -4,6 +4,9 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A day (UTC) of a workspace's usage: what it held when the daily snapshot ran, shortly after the day ended (00:11
+    # UTC, or up to 12 hours later), and what happened that day. What the snapshot counts is null for a day the server
+    # took no snapshot of.
     class UsageDay < Internal::Types::Model
       field :assistant_images, -> { Integer }, optional: false, nullable: false, api_name: "assistantImages"
 

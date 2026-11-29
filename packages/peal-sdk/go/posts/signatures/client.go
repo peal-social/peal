@@ -61,8 +61,14 @@ func (c *Client) List(
 // Example:
 //
 //	request := &peal.SignatureDetails{
-//	    Name: "name",
-//	    Text: "text",
+//	    IsDefault: peal.Bool(
+//	        true,
+//	    ),
+//	    Name: "Shop footer",
+//	    Scope: &peal.SignatureScope{
+//	        Workspace: &peal.SignatureScopeWorkspace{},
+//	    },
+//	    Text: "Harbour Coffee, 12 Quay Street. Open daily from 7am.",
 //	}
 //	_, err := client.Posts.Signatures.Create(
 //	    context.TODO(),
@@ -91,8 +97,14 @@ func (c *Client) Create(
 //	request := &posts.UpdateSignaturesRequest{
 //	    SignatureID: "signatureId",
 //	    Body: &peal.SignatureDetails{
-//	        Name: "name",
-//	        Text: "text",
+//	        IsDefault: peal.Bool(
+//	            true,
+//	        ),
+//	        Name: "Shop footer",
+//	        Scope: &peal.SignatureScope{
+//	            Workspace: &peal.SignatureScopeWorkspace{},
+//	        },
+//	        Text: "Harbour Coffee, 12 Quay Street. Open daily from 7am.",
 //	    },
 //	}
 //	_, err := client.Posts.Signatures.Update(

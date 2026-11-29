@@ -38,8 +38,10 @@ class RawUsageClient:
         Parameters
         ----------
         from_ : typing.Optional[CalendarDay]
+            The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
 
         to : typing.Optional[CalendarDay]
+            The last day of the period, in UTC. The period holds 92 days at most, both ends included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -47,14 +49,14 @@ class RawUsageClient:
         Returns
         -------
         HttpResponse[WorkspaceUsageReport]
-            WorkspaceUsageReport
+            What a workspace used against its plan, now and day by day (UTC). Counts only: nothing here is priced or limits anything.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/workspace/usage",
             method="GET",
             params={
-                "from": from_,
-                "to": to,
+                "from": str(from_) if from_ is not None else None,
+                "to": str(to) if to is not None else None,
             },
             request_options=request_options,
         )
@@ -147,12 +149,16 @@ class RawUsageClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         from_ : typing.Optional[CalendarDay]
+            The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         to : typing.Optional[CalendarDay]
+            The last day of the period, in UTC. The period holds 92 days at most, both ends included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -160,16 +166,16 @@ class RawUsageClient:
         Returns
         -------
         HttpResponse[PartnerUsageReport]
-            PartnerUsageReport
+            What a partner account used across the workspaces it holds, day by day (UTC), and per workspace. Counts only: nothing here is priced or limits anything.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/workspace/usage/partner",
             method="GET",
             params={
                 "before": before,
-                "from": from_,
+                "from": str(from_) if from_ is not None else None,
                 "limit": limit,
-                "to": to,
+                "to": str(to) if to is not None else None,
             },
             request_options=request_options,
         )
@@ -265,8 +271,10 @@ class AsyncRawUsageClient:
         Parameters
         ----------
         from_ : typing.Optional[CalendarDay]
+            The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
 
         to : typing.Optional[CalendarDay]
+            The last day of the period, in UTC. The period holds 92 days at most, both ends included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -274,14 +282,14 @@ class AsyncRawUsageClient:
         Returns
         -------
         AsyncHttpResponse[WorkspaceUsageReport]
-            WorkspaceUsageReport
+            What a workspace used against its plan, now and day by day (UTC). Counts only: nothing here is priced or limits anything.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/workspace/usage",
             method="GET",
             params={
-                "from": from_,
-                "to": to,
+                "from": str(from_) if from_ is not None else None,
+                "to": str(to) if to is not None else None,
             },
             request_options=request_options,
         )
@@ -374,12 +382,16 @@ class AsyncRawUsageClient:
         Parameters
         ----------
         before : typing.Optional[str]
+            The `next` of the page before, as it was answered, for the next page. The first page when left out.
 
         from_ : typing.Optional[CalendarDay]
+            The first day of the period, in UTC. Left out with `to`, the period is the 30 days that end today.
 
         limit : typing.Optional[str]
+            How many workspaces to answer, from 1 to 100. 50 when left out.
 
         to : typing.Optional[CalendarDay]
+            The last day of the period, in UTC. The period holds 92 days at most, both ends included.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -387,16 +399,16 @@ class AsyncRawUsageClient:
         Returns
         -------
         AsyncHttpResponse[PartnerUsageReport]
-            PartnerUsageReport
+            What a partner account used across the workspaces it holds, day by day (UTC), and per workspace. Counts only: nothing here is priced or limits anything.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/workspace/usage/partner",
             method="GET",
             params={
                 "before": before,
-                "from": from_,
+                "from": str(from_) if from_ is not None else None,
                 "limit": limit,
-                "to": to,
+                "to": str(to) if to is not None else None,
             },
             request_options=request_options,
         )

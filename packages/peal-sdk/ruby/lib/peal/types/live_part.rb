@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A part of a post that is live on a channel.
     class LivePart < Internal::Types::Model
       field :index, -> { Integer }, optional: false, nullable: false
 

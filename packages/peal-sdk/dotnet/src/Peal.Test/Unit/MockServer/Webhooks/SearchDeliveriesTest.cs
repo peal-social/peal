@@ -17,8 +17,8 @@ public class SearchDeliveriesTest : BaseMockServerTest
               "items": [
                 {
                   "attempts": 1,
-                  "completedAt": "completedAt",
-                  "createdAt": "createdAt",
+                  "completedAt": "2024-01-15T09:30:00.000Z",
+                  "createdAt": "2024-01-15T09:30:00.000Z",
                   "durationMs": 1,
                   "endpointId": "endpointId",
                   "error": "timeout",
@@ -26,8 +26,8 @@ public class SearchDeliveriesTest : BaseMockServerTest
                   "eventType": "post.scheduled",
                   "failureReason": "exhausted",
                   "id": "id",
-                  "lastAttemptAt": "lastAttemptAt",
-                  "nextAttemptAt": "nextAttemptAt",
+                  "lastAttemptAt": "2024-01-15T09:30:00.000Z",
+                  "nextAttemptAt": "2024-01-15T09:30:00.000Z",
                   "redeliveryOf": "redeliveryOf",
                   "responseExcerpt": "responseExcerpt",
                   "responseStatus": 1,
@@ -37,8 +37,8 @@ public class SearchDeliveriesTest : BaseMockServerTest
                 },
                 {
                   "attempts": 1,
-                  "completedAt": "completedAt",
-                  "createdAt": "createdAt",
+                  "completedAt": "2024-01-15T09:30:00.000Z",
+                  "createdAt": "2024-01-15T09:30:00.000Z",
                   "durationMs": 1,
                   "endpointId": "endpointId",
                   "error": "timeout",
@@ -46,8 +46,8 @@ public class SearchDeliveriesTest : BaseMockServerTest
                   "eventType": "post.scheduled",
                   "failureReason": "exhausted",
                   "id": "id",
-                  "lastAttemptAt": "lastAttemptAt",
-                  "nextAttemptAt": "nextAttemptAt",
+                  "lastAttemptAt": "2024-01-15T09:30:00.000Z",
+                  "nextAttemptAt": "2024-01-15T09:30:00.000Z",
                   "redeliveryOf": "redeliveryOf",
                   "responseExcerpt": "responseExcerpt",
                   "responseStatus": 1,
@@ -88,26 +88,19 @@ public class SearchDeliveriesTest : BaseMockServerTest
               "items": [
                 {
                   "attempts": 1,
-                  "completedAt": "completedAt",
-                  "createdAt": "createdAt",
-                  "durationMs": 1,
-                  "endpointId": "endpointId",
-                  "error": "timeout",
-                  "eventId": "eventId",
-                  "eventType": "post.scheduled",
-                  "failureReason": "exhausted",
-                  "id": "id",
-                  "lastAttemptAt": "lastAttemptAt",
-                  "nextAttemptAt": "nextAttemptAt",
-                  "redeliveryOf": "redeliveryOf",
-                  "responseExcerpt": "responseExcerpt",
-                  "responseStatus": 1,
-                  "status": "pending",
-                  "workspaceExternalId": "workspaceExternalId",
-                  "workspaceId": "workspaceId"
+                  "completedAt": "2026-11-25T08:00:05.000Z",
+                  "createdAt": "2026-11-25T08:00:04.000Z",
+                  "durationMs": 182,
+                  "endpointId": "019ac7b2-3d4e-7f5a-9b6c-7d8e9f0a1b2c",
+                  "eventId": "019ae4b7-3c2d-7a10-9e4f-555555555553",
+                  "eventType": "post.published",
+                  "id": "019ae4b8-0c1d-7e2f-8a3b-4c5d6e7f8a9b",
+                  "lastAttemptAt": "2026-11-25T08:00:05.000Z",
+                  "responseStatus": 200,
+                  "status": "succeeded",
+                  "workspaceId": "4f6c2a1e-8b3d-4e7a-9c21-5d0f3b8a6e14"
                 }
-              ],
-              "nextCursor": "nextCursor"
+              ]
             }
             """;
 

@@ -7,6 +7,7 @@ import (
 	assert "github.com/stretchr/testify/assert"
 	require "github.com/stretchr/testify/require"
 	testing "testing"
+	time "time"
 )
 
 func TestSettersChooseAccounts(t *testing.T) {
@@ -2661,7 +2662,7 @@ func TestSettersConnectOutcomeChoose(t *testing.T) {
 
 	t.Run("SetExpiresAt", func(t *testing.T) {
 		obj := &ConnectOutcomeChoose{}
-		var fernTestValueExpiresAt string
+		var fernTestValueExpiresAt time.Time
 		obj.SetExpiresAt(fernTestValueExpiresAt)
 		assert.Equal(t, fernTestValueExpiresAt, obj.ExpiresAt)
 		assert.NotNil(t, obj.explicitFields)
@@ -2748,7 +2749,7 @@ func TestGettersConnectOutcomeChoose(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ConnectOutcomeChoose{}
-		var expected string
+		var expected time.Time
 		obj.ExpiresAt = expected
 
 		// Act & Assert
@@ -2859,7 +2860,7 @@ func TestSettersMarkExplicitConnectOutcomeChoose(t *testing.T) {
 		t.Parallel()
 		// Arrange
 		obj := &ConnectOutcomeChoose{}
-		var fernTestValueExpiresAt string
+		var fernTestValueExpiresAt time.Time
 
 		// Act
 		obj.SetExpiresAt(fernTestValueExpiresAt)

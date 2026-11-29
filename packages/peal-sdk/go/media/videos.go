@@ -17,10 +17,14 @@ var (
 )
 
 type VideoGenerationRequest struct {
-	Aspect          pealsdkgo.ImageAspect `json:"aspect" url:"-"`
-	DurationSeconds *int                  `json:"durationSeconds,omitempty" url:"-"`
-	ImageMediaID    *string               `json:"imageMediaId,omitempty" url:"-"`
-	Prompt          string                `json:"prompt" url:"-"`
+	// The video's shape, among those the chosen provider makes (the `aspects` of its `video` offer).
+	Aspect pealsdkgo.ImageAspect `json:"aspect" url:"-"`
+	// How long the video lasts, in whole seconds, from 1 to 60 and within what the chosen provider takes (the `durations` of its `video` offer). Left out, the provider picks.
+	DurationSeconds *int `json:"durationSeconds,omitempty" url:"-"`
+	// The id of a ready image of the media library to start the video from, for a provider that takes one (`imageInput` in its `video` offer).
+	ImageMediaID *string `json:"imageMediaId,omitempty" url:"-"`
+	// What the video should show, as plain text, sent to the provider as it is: 1 to 1000 characters (AssistantInputRejected otherwise).
+	Prompt string `json:"prompt" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -89,6 +93,7 @@ var (
 )
 
 type GetVideosRequest struct {
+	// The video job's id, as creating it or `media.videos.list` answers it.
 	GenerationID string `json:"-" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -116,6 +121,7 @@ var (
 )
 
 type ListVideosRequest struct {
+	// Only the videos in this status. Left out, all of them.
 	Status *pealsdkgo.VideoGenerationStatus `json:"-" url:"status,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

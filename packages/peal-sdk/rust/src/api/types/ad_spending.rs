@@ -1,9 +1,11 @@
 pub use crate::prelude::*;
 
+/// An ad account with what its boosts made through Peal commit this month, against its monthly ceiling.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AdSpending {
+    /// The ad account.
     pub account: AdAccount,
-    /// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+    /// What the account's boosts made through Peal commit in the current calendar month of its time zone, in its currency's minor units. Above `monthlyCeiling` when the ceiling was lowered under running boosts.
     #[serde(rename = "committedThisMonth")]
     #[serde(default)]
     pub committed_this_month: i64,

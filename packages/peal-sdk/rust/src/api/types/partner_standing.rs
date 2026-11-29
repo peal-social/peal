@@ -1,12 +1,16 @@
 pub use crate::prelude::*;
 
+/// What a workspace's people read of its partner account: the account and what it holds, if it has one, and whether they may open one themselves.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PartnerStanding {
+    /// Whether the workspace's people may open a partner account themselves on this server.
     #[serde(rename = "canOpen")]
     #[serde(default)]
     pub can_open: bool,
+    /// The workspace's partner account. Null when it has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub partner: Option<Partner>,
+    /// What the partner account holds. Null when the workspace has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage: Option<PartnerUsage>,
 }

@@ -29,6 +29,9 @@ public final class SlotsQueuesRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many slots to list, from 1 to 50. 10 when left out.
+     */
     @JsonProperty("count")
     public Optional<String> getCount() {
         return count;
@@ -76,6 +79,9 @@ public final class SlotsQueuesRequest {
             return this;
         }
 
+        /**
+         * <p>How many slots to list, from 1 to 50. 10 when left out.</p>
+         */
         @JsonSetter(value = "count", nulls = Nulls.SKIP)
         public Builder count(Optional<String> count) {
             this.count = count;

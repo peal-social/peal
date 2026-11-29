@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # One release of the API: what it changed from the one before.
     class APIChangelogEntry < Internal::Types::Model
       field :additions, -> { Integer }, optional: false, nullable: false
 

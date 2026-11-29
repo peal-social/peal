@@ -37,16 +37,25 @@ public final class PartnerUsage {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many channels are connected across the partner's workspaces and its home workspace, which one plan holds together.
+     */
     @JsonProperty("channels")
     public int getChannels() {
         return channels;
     }
 
+    /**
+     * @return What the partner held at the end of each of the last 35 days.
+     */
     @JsonProperty("days")
     public List<PartnerUsageDay> getDays() {
         return days;
     }
 
+    /**
+     * @return How many workspaces the partner owns.
+     */
     @JsonProperty("workspaces")
     public int getWorkspaces() {
         return workspaces;
@@ -82,12 +91,18 @@ public final class PartnerUsage {
     }
 
     public interface ChannelsStage {
+        /**
+         * <p>How many channels are connected across the partner's workspaces and its home workspace, which one plan holds together.</p>
+         */
         WorkspacesStage channels(int channels);
 
         Builder from(PartnerUsage other);
     }
 
     public interface WorkspacesStage {
+        /**
+         * <p>How many workspaces the partner owns.</p>
+         */
         _FinalStage workspaces(int workspaces);
     }
 
@@ -98,6 +113,9 @@ public final class PartnerUsage {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>What the partner held at the end of each of the last 35 days.</p>
+         */
         _FinalStage days(List<PartnerUsageDay> days);
 
         _FinalStage addDays(PartnerUsageDay days);
@@ -125,6 +143,10 @@ public final class PartnerUsage {
             return this;
         }
 
+        /**
+         * <p>How many channels are connected across the partner's workspaces and its home workspace, which one plan holds together.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channels")
         public WorkspacesStage channels(int channels) {
@@ -132,6 +154,10 @@ public final class PartnerUsage {
             return this;
         }
 
+        /**
+         * <p>How many workspaces the partner owns.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("workspaces")
         public _FinalStage workspaces(int workspaces) {
@@ -139,6 +165,10 @@ public final class PartnerUsage {
             return this;
         }
 
+        /**
+         * <p>What the partner held at the end of each of the last 35 days.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addAllDays(List<PartnerUsageDay> days) {
             if (days != null) {
@@ -147,12 +177,19 @@ public final class PartnerUsage {
             return this;
         }
 
+        /**
+         * <p>What the partner held at the end of each of the last 35 days.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage addDays(PartnerUsageDay days) {
             this.days.add(days);
             return this;
         }
 
+        /**
+         * <p>What the partner held at the end of each of the last 35 days.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "days", nulls = Nulls.SKIP)
         public _FinalStage days(List<PartnerUsageDay> days) {

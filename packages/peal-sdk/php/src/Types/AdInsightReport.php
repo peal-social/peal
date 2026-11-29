@@ -4,40 +4,45 @@ namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
+use DateTime;
+use Peal\Core\Types\Date;
 use Peal\Core\Types\ArrayType;
 
+/**
+ * What an ad account's ads did each day over a range of its calendar.
+ */
 class AdInsightReport extends JsonSerializableType
 {
     /**
-     * @var AdAccount $account
+     * @var AdAccount $account The ad account the report is about.
      */
     #[JsonProperty('account')]
     public AdAccount $account;
 
     /**
-     * @var string $from
+     * @var DateTime $from The first day the report covers, on the account's calendar (its time zone).
      */
-    #[JsonProperty('from')]
-    public string $from;
+    #[JsonProperty('from'), Date(Date::TYPE_DATE)]
+    public DateTime $from;
 
     /**
-     * @var array<AdInsightDay> $rows
+     * @var array<AdInsightDay> $rows The account's numbers, one row a day.
      */
     #[JsonProperty('rows'), ArrayType([AdInsightDay::class])]
     public array $rows;
 
     /**
-     * @var string $to
+     * @var DateTime $to The last day the report covers, included, on the account's calendar.
      */
-    #[JsonProperty('to')]
-    public string $to;
+    #[JsonProperty('to'), Date(Date::TYPE_DATE)]
+    public DateTime $to;
 
     /**
      * @param array{
      *   account: AdAccount,
-     *   from: string,
+     *   from: DateTime,
      *   rows: array<AdInsightDay>,
-     *   to: string,
+     *   to: DateTime,
      * } $values
      */
     public function __construct(

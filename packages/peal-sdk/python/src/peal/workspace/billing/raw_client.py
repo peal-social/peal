@@ -36,7 +36,7 @@ class RawBillingClient:
         Returns
         -------
         HttpResponse[Billing]
-            Billing
+            A workspace's billing. On a server that bills, a workspace is on the free tier (`free`, no payment method) or on per-account pricing (`payAsYouGo`: each account past the free ones and each use past its allowance billed monthly at the rate card's prices); a subscription to a plan priced by tiers of channels keeps its plan until it ends. A workspace whose billing account another of its workspaces bills shares that account's plan and reads its pool and limits, but none of its money or contract. `account.billingWorkspaceId` names the workspace that bills.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/workspace/billing",
@@ -129,7 +129,7 @@ class RawBillingClient:
         Returns
         -------
         HttpResponse[Standing]
-            Standing
+            Where a workspace stands against its plan. A plan that shrinks under a workspace (its trial ends, its subscription is cancelled or left unpaid) deletes nothing, so the workspace can hold more than the plan allows.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/workspace/billing/standing",
@@ -227,7 +227,7 @@ class AsyncRawBillingClient:
         Returns
         -------
         AsyncHttpResponse[Billing]
-            Billing
+            A workspace's billing. On a server that bills, a workspace is on the free tier (`free`, no payment method) or on per-account pricing (`payAsYouGo`: each account past the free ones and each use past its allowance billed monthly at the rate card's prices); a subscription to a plan priced by tiers of channels keeps its plan until it ends. A workspace whose billing account another of its workspaces bills shares that account's plan and reads its pool and limits, but none of its money or contract. `account.billingWorkspaceId` names the workspace that bills.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/workspace/billing",
@@ -320,7 +320,7 @@ class AsyncRawBillingClient:
         Returns
         -------
         AsyncHttpResponse[Standing]
-            Standing
+            Where a workspace stands against its plan. A plan that shrinks under a workspace (its trial ends, its subscription is cancelled or left unpaid) deletes nothing, so the workspace can hold more than the plan allows.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/workspace/billing/standing",

@@ -552,10 +552,6 @@ const documentTags = document["tags"];
 
 const info = withEntries(objectAt(document, "info"), [
   ["contact", { email: contactEmail, name: "Peal", url: homepage }],
-  [
-    "description",
-    "Schedule posts across social platforms, follow how they did, and manage a Peal workspace's channels, media and members.",
-  ],
   ["license", { identifier: "Apache-2.0", name: "Apache-2.0" }],
 ]);
 

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// A tone the assistant rewrites or writes a post in.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AssistantTone {

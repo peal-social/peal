@@ -11,10 +11,25 @@ class AdAccountCapabilities(UniversalBaseModel):
     What Peal reads and does on an ad account, as its network allows: a client hides what is false (the ads list, boosting and spending, reach, results).
     """
 
-    ads: bool
-    boosts: bool
-    reach: bool
-    results: bool
+    ads: bool = pydantic.Field()
+    """
+    Whether the account's ads are listed. False where the network's numbers are read by campaign (Google Ads): `listAds` answers none.
+    """
+
+    boosts: bool = pydantic.Field()
+    """
+    Whether posts may be boosted on the account and its spending turned on. False on a network Peal only reads (Google Ads), whatever the server offers.
+    """
+
+    reach: bool = pydantic.Field()
+    """
+    Whether the account's numbers carry reach. Where they do not, `reach` reads 0.
+    """
+
+    results: bool = pydantic.Field()
+    """
+    Whether the account's numbers carry results. Where they do not, `results` is null.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

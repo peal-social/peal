@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A rule that answers comments holding a keyword, by itself.
     class CommentRule < Internal::Types::Model
       field :channel_id, -> { String }, optional: false, nullable: true, api_name: "channelId"
 

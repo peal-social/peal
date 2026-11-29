@@ -14,6 +14,7 @@ import {
   maxConnectLinkStarts,
 } from "./connect-links.ts";
 import { HostedConnectFailed } from "./hosted-connect-failed.ts";
+import { InstantSchema } from "./instant.ts";
 import { PlatformSchema } from "./platform.ts";
 
 /**
@@ -37,7 +38,7 @@ export const HostedLinkPlatformSchema = Schema.Struct({
 
 /** What a connect link's hosted page shows whoever opens it. */
 export const HostedLinkSchema = Schema.Struct({
-  expiresAt: Schema.DateTimeUtc,
+  expiresAt: InstantSchema,
   // Who asks: the workspace's partner, as its customers know it, or the
   // workspace itself. The logo is shown from its own address, the accent
   // colour (`#RRGGBB`, or null) as a line beside it.
@@ -99,7 +100,7 @@ export const HostedOutcomeSchema = Schema.Union([
   }),
   Schema.TaggedStruct("choose", {
     accounts: Schema.Array(ChoosableAccountSchema),
-    expiresAt: Schema.DateTimeUtc,
+    expiresAt: InstantSchema,
     selection: Schema.String,
   }),
 ]).annotate({ identifier: "HostedOutcome" });

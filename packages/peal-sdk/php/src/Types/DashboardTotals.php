@@ -5,64 +5,67 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
 
+/**
+ * The latest counts of a range's posts, added up. Quotes, impressions, clicks, reach and saves are null when no post had any: unknown, never zero. Engagement is likes, reposts, replies and quotes together.
+ */
 class DashboardTotals extends JsonSerializableType
 {
     /**
-     * @var ?int $clicks
+     * @var ?int $clicks The posts' clicks, added up; null when no post had any.
      */
     #[JsonProperty('clicks')]
     public ?int $clicks;
 
     /**
-     * @var int $engagement
+     * @var int $engagement Likes, reposts, replies and quotes together.
      */
     #[JsonProperty('engagement')]
     public int $engagement;
 
     /**
-     * @var ?int $impressions
+     * @var ?int $impressions The posts' impressions, added up; null when no post had any.
      */
     #[JsonProperty('impressions')]
     public ?int $impressions;
 
     /**
-     * @var int $likes
+     * @var int $likes The posts' likes, added up.
      */
     #[JsonProperty('likes')]
     public int $likes;
 
     /**
-     * @var int $posts
+     * @var int $posts How many posts went live, counting each channel a post went out on.
      */
     #[JsonProperty('posts')]
     public int $posts;
 
     /**
-     * @var ?int $quotes
+     * @var ?int $quotes The posts' quotes, added up; null when no post had any.
      */
     #[JsonProperty('quotes')]
     public ?int $quotes;
 
     /**
-     * @var ?int $reach
+     * @var ?int $reach The posts' reach, added up; null when no post had any.
      */
     #[JsonProperty('reach')]
     public ?int $reach;
 
     /**
-     * @var int $replies
+     * @var int $replies The posts' replies, added up.
      */
     #[JsonProperty('replies')]
     public int $replies;
 
     /**
-     * @var int $reposts
+     * @var int $reposts The posts' reposts, added up.
      */
     #[JsonProperty('reposts')]
     public int $reposts;
 
     /**
-     * @var ?int $saves
+     * @var ?int $saves The posts' saves, added up; null when no post had any.
      */
     #[JsonProperty('saves')]
     public ?int $saves;

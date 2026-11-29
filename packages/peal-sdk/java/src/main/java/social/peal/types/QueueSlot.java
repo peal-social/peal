@@ -31,11 +31,17 @@ public final class QueueSlot {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The slot's day.
+     */
     @JsonProperty("day")
     public Weekday getDay() {
         return day;
     }
 
+    /**
+     * @return The slot's time of day, on the clock of the queue's time zone. A time daylight saving skips moves to the moment the clocks jump, and a time it repeats happens once.
+     */
     @JsonProperty("time")
     public String getTime() {
         return time;
@@ -71,12 +77,18 @@ public final class QueueSlot {
     }
 
     public interface DayStage {
+        /**
+         * <p>The slot's day.</p>
+         */
         TimeStage day(@NotNull Weekday day);
 
         Builder from(QueueSlot other);
     }
 
     public interface TimeStage {
+        /**
+         * <p>The slot's time of day, on the clock of the queue's time zone. A time daylight saving skips moves to the moment the clocks jump, and a time it repeats happens once.</p>
+         */
         _FinalStage time(@NotNull String time);
     }
 
@@ -105,6 +117,10 @@ public final class QueueSlot {
             return this;
         }
 
+        /**
+         * <p>The slot's day.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("day")
         public TimeStage day(@NotNull Weekday day) {
@@ -112,6 +128,10 @@ public final class QueueSlot {
             return this;
         }
 
+        /**
+         * <p>The slot's time of day, on the clock of the queue's time zone. A time daylight saving skips moves to the moment the clocks jump, and a time it repeats happens once.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("time")
         public _FinalStage time(@NotNull String time) {

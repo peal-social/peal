@@ -2,6 +2,9 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * What a signature is meant for: every channel of the workspace (`workspace`), those of one `platform`, or one `channel`.
+ */
 export type SignatureScope = 
     | Peal.SignatureScope.Workspace
     | Peal.SignatureScope.Platform

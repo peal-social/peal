@@ -5,6 +5,8 @@
  *     {}
  */
 export interface ListBoostsAdsRequest {
+    /** The `nextCursor` of the page before, for the next page. */
     cursor?: string;
+    /** Only the boosts of this post: its id. */
     postId?: string;
 }

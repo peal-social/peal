@@ -1,7 +1,9 @@
 pub use crate::prelude::*;
 
+/// The graduated ladder of connected accounts, from a billing account's first.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PricesAccounts {
+    /// The ladder's bands, from the first account.
     #[serde(default)]
     pub bands: Vec<AccountBand>,
 }

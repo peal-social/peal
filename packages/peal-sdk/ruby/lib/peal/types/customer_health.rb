@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What needs attention in one of a partner's customers' workspaces. A section is null where the credential may not
+    # read it, and answers zeros when there is nothing to attend.
     class CustomerHealth < Internal::Types::Model
       field :channels, -> { Peal::Types::OverviewChannels }, optional: false, nullable: true
 

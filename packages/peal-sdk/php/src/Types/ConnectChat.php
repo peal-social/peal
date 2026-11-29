@@ -5,6 +5,9 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Exception;
 
+/**
+ * A chat to connect with its platform's secret, by `platform`.
+ */
 class ConnectChat extends JsonSerializableType
 {
     /**

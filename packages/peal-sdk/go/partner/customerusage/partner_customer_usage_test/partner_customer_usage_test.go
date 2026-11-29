@@ -10,6 +10,7 @@ import (
 	os "os"
 	testing "testing"
 
+	peal "github.com/peal-social/peal/packages/peal-sdk/go"
 	client "github.com/peal-social/peal/packages/peal-sdk/go/client"
 	option "github.com/peal-social/peal/packages/peal-sdk/go/option"
 	partner "github.com/peal-social/peal/packages/peal-sdk/go/partner"
@@ -88,7 +89,18 @@ func TestPartnerCustomerUsageGetWithWireMock(
 		option.WithBaseURL(WireMockBaseURL),
 		option.WithToken("test-token"),
 	)
-	request := &partner.GetCustomerUsageRequest{}
+	request := &partner.GetCustomerUsageRequest{
+		From: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
+		To: peal.Time(
+			peal.MustParseDate(
+				"2026-11-29",
+			),
+		),
+	}
 	_, invocationErr := client.Partner.CustomerUsage.Get(
 		context.TODO(),
 		request,
@@ -98,5 +110,5 @@ func TestPartnerCustomerUsageGetWithWireMock(
 	)
 
 	require.NoError(t, invocationErr, "Client method call should succeed")
-	VerifyRequestCount(t, "TestPartnerCustomerUsageGetWithWireMock", "GET", "/api/v1/partner/customer-usage", nil, 1)
+	VerifyRequestCount(t, "TestPartnerCustomerUsageGetWithWireMock", "GET", "/api/v1/partner/customer-usage", map[string]interface{}{"from": "2026-11-29", "to": "2026-11-29"}, 1)
 }

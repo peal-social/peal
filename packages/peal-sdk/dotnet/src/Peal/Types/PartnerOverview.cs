@@ -4,6 +4,9 @@ using Peal.Core;
 
 namespace Peal;
 
+/// <summary>
+/// A partner account, with what it holds.
+/// </summary>
 [Serializable]
 public record PartnerOverview : IJsonOnDeserialized
 {
@@ -11,9 +14,15 @@ public record PartnerOverview : IJsonOnDeserialized
     private readonly IDictionary<string, JsonElement> _extensionData =
         new Dictionary<string, JsonElement>();
 
+    /// <summary>
+    /// The partner account.
+    /// </summary>
     [JsonPropertyName("partner")]
     public required Partner Partner { get; set; }
 
+    /// <summary>
+    /// What the partner account holds.
+    /// </summary>
     [JsonPropertyName("usage")]
     public required PartnerUsage Usage { get; set; }
 

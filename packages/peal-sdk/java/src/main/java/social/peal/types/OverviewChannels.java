@@ -33,16 +33,25 @@ public final class OverviewChannels {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many channels the workspace has connected.
+     */
     @JsonProperty("connected")
     public int getConnected() {
         return connected;
     }
 
+    /**
+     * @return How many of them are turned off.
+     */
     @JsonProperty("off")
     public int getOff() {
         return off;
     }
 
+    /**
+     * @return How many of them must be reconnected.
+     */
     @JsonProperty("toReconnect")
     public int getToReconnect() {
         return toReconnect;
@@ -78,16 +87,25 @@ public final class OverviewChannels {
     }
 
     public interface ConnectedStage {
+        /**
+         * <p>How many channels the workspace has connected.</p>
+         */
         OffStage connected(int connected);
 
         Builder from(OverviewChannels other);
     }
 
     public interface OffStage {
+        /**
+         * <p>How many of them are turned off.</p>
+         */
         ToReconnectStage off(int off);
     }
 
     public interface ToReconnectStage {
+        /**
+         * <p>How many of them must be reconnected.</p>
+         */
         _FinalStage toReconnect(int toReconnect);
     }
 
@@ -119,6 +137,10 @@ public final class OverviewChannels {
             return this;
         }
 
+        /**
+         * <p>How many channels the workspace has connected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("connected")
         public OffStage connected(int connected) {
@@ -126,6 +148,10 @@ public final class OverviewChannels {
             return this;
         }
 
+        /**
+         * <p>How many of them are turned off.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("off")
         public ToReconnectStage off(int off) {
@@ -133,6 +159,10 @@ public final class OverviewChannels {
             return this;
         }
 
+        /**
+         * <p>How many of them must be reconnected.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("toReconnect")
         public _FinalStage toReconnect(int toReconnect) {

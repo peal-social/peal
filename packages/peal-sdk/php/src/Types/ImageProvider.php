@@ -4,44 +4,49 @@ namespace Peal\Types;
 
 use Peal\Core\Json\JsonSerializableType;
 use Peal\Core\Json\JsonProperty;
+use DateTime;
+use Peal\Core\Types\Date;
 
+/**
+ * The image provider a workspace brought: where its prompts go and which model is asked. Its key is never shown.
+ */
 class ImageProvider extends JsonSerializableType
 {
     /**
-     * @var string $baseUrl
+     * @var string $baseUrl Where the provider is reached, a public HTTPS address of 2048 characters at most. The image prompts go there.
      */
     #[JsonProperty('baseUrl')]
     public string $baseUrl;
 
     /**
-     * @var bool $keySet
+     * @var bool $keySet Always true: a key is stored. Peal never shows it again.
      */
     #[JsonProperty('keySet')]
     public bool $keySet;
 
     /**
-     * @var bool $keyUnreadable
+     * @var bool $keyUnreadable Whether the stored key can no longer be read (the server's keys changed). It must then be typed again.
      */
     #[JsonProperty('keyUnreadable')]
     public bool $keyUnreadable;
 
     /**
-     * @var string $model
+     * @var string $model The model the provider is asked for.
      */
     #[JsonProperty('model')]
     public string $model;
 
     /**
-     * @var value-of<AiImageProvider> $provider
+     * @var value-of<AiImageProvider> $provider The provider by name. One saved before providers had names reads as `openai-compatible`.
      */
     #[JsonProperty('provider')]
     public string $provider;
 
     /**
-     * @var string $updatedAt
+     * @var DateTime $updatedAt When the settings were last saved, in UTC (ISO 8601).
      */
-    #[JsonProperty('updatedAt')]
-    public string $updatedAt;
+    #[JsonProperty('updatedAt'), Date(Date::TYPE_DATETIME)]
+    public DateTime $updatedAt;
 
     /**
      * @param array{
@@ -50,7 +55,7 @@ class ImageProvider extends JsonSerializableType
      *   keyUnreadable: bool,
      *   model: string,
      *   provider: value-of<AiImageProvider>,
-     *   updatedAt: string,
+     *   updatedAt: DateTime,
      * } $values
      */
     public function __construct(

@@ -29,6 +29,9 @@ public final class AiProviderTest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The model to ask, on one line, 200 characters at most. Left out, the one the workspace's text is written with when this provider writes it, else the first Peal suggests.
+     */
     @JsonProperty("model")
     public Optional<String> getModel() {
         return model;
@@ -76,6 +79,9 @@ public final class AiProviderTest {
             return this;
         }
 
+        /**
+         * <p>The model to ask, on one line, 200 characters at most. Left out, the one the workspace's text is written with when this provider writes it, else the first Peal suggests.</p>
+         */
         @JsonSetter(value = "model", nulls = Nulls.SKIP)
         public Builder model(Optional<String> model) {
             this.model = model;

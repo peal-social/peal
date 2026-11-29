@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The channel is the last one the post still goes out on: cancel the post instead.
     class LastTargetLeftEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

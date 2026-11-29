@@ -36,8 +36,10 @@ class ImagesClient:
         Parameters
         ----------
         aspect : ImageAspect
+            The image's shape.
 
         prompt : str
+            What the image should show, as plain text, sent to the image provider as it is: 1 to 1000 characters, the status's `images.maxPromptLength` (AssistantInputRejected otherwise).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -45,7 +47,7 @@ class ImagesClient:
         Returns
         -------
         Media
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
 
         Examples
         --------
@@ -57,7 +59,7 @@ class ImagesClient:
         )
         client.media.images.create(
             aspect="square",
-            prompt="prompt",
+            prompt="A cup of coffee on a wooden counter, morning light.",
         )
         """
         _response = self._raw_client.create(aspect=aspect, prompt=prompt, request_options=request_options)
@@ -88,8 +90,10 @@ class AsyncImagesClient:
         Parameters
         ----------
         aspect : ImageAspect
+            The image's shape.
 
         prompt : str
+            What the image should show, as plain text, sent to the image provider as it is: 1 to 1000 characters, the status's `images.maxPromptLength` (AssistantInputRejected otherwise).
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -97,7 +101,7 @@ class AsyncImagesClient:
         Returns
         -------
         Media
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
 
         Examples
         --------
@@ -114,7 +118,7 @@ class AsyncImagesClient:
         async def main() -> None:
             await client.media.images.create(
                 aspect="square",
-                prompt="prompt",
+                prompt="A cup of coffee on a wooden counter, morning light.",
             )
 
 

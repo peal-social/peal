@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// `unsupported`: the platform does not offer the action to the account. `reconnect`: the account must be connected again to allow it.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum InboxActionUnavailableEncodedStanding {

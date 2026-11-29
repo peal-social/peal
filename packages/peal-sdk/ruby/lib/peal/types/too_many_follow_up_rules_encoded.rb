@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The workspace keeps `allowed` follow-up rules active or paused, the most it may: stop one before starting another.
+    # Nothing was started.
     class TooManyFollowUpRulesEncoded < Internal::Types::Model
       field :code, -> { String }, optional: true, nullable: false
 

@@ -50,13 +50,16 @@ Instantiate and use the client with the following:
 ```java
 package com.example.usage;
 
+import java.time.OffsetDateTime;
 import java.util.Arrays;
+import java.util.Optional;
 import social.peal.PealClient;
 import social.peal.resources.posts.requests.NewPost;
 import social.peal.types.MediaAttachment;
 import social.peal.types.PostContent;
+import social.peal.types.PostPart;
 import social.peal.types.PostTiming;
-import social.peal.types.PostTimingNow;
+import social.peal.types.PostTimingAt;
 import social.peal.types.TextOverride;
 
 public class Example {
@@ -72,13 +75,42 @@ public class Example {
                 .content(
                     PostContent
                         .builder()
-                        .text("text")
+                        .text("Our winter blend is back on Friday. Come early for a free tasting! #coffee")
+                        .followUps(
+                            Optional.of(
+                                Arrays.asList(
+                                    PostPart
+                                        .builder()
+                                        .delaySeconds(1)
+                                        .text("text")
+                                        .media(
+                                            Arrays.asList(
+                                                MediaAttachment
+                                                    .builder()
+                                                    .altText("altText")
+                                                    .mediaId("mediaId")
+                                                    .build()
+                                            )
+                                        )
+                                        .overrides(
+                                            Arrays.asList(
+                                                TextOverride
+                                                    .builder()
+                                                    .channelId("channelId")
+                                                    .text("text")
+                                                    .build()
+                                            )
+                                        )
+                                        .build()
+                                )
+                            )
+                        )
                         .media(
                             Arrays.asList(
                                 MediaAttachment
                                     .builder()
-                                    .altText("altText")
-                                    .mediaId("mediaId")
+                                    .altText("A cup of coffee on a wooden counter")
+                                    .mediaId("019a6c90-1a2b-7c3d-8e4f-5a6b7c8d9e01")
                                     .build()
                             )
                         )
@@ -94,14 +126,21 @@ public class Example {
                         .build()
                 )
                 .when(
-                    PostTiming.now(
-                        PostTimingNow
+                    PostTiming.at(
+                        PostTimingAt
                             .builder()
+                            .at(OffsetDateTime.parse("2024-01-15T09:30:00Z"))
+                            .timeZone("timeZone")
                             .build()
                     )
                 )
                 .channelIds(
-                    Arrays.asList("channelIds")
+                    Arrays.asList("019a3b7f-2d4e-7f10-8a6b-5c9d0e1f2a34", "019a3b80-6e1f-7a22-9b7c-6d0e1f2a3b45")
+                )
+                .tagIds(
+                    Optional.of(
+                        Arrays.asList("019a4c1e-7b2d-7e31-9c4f-5d8a2b6e1f03")
+                    )
                 )
                 .build()
         );

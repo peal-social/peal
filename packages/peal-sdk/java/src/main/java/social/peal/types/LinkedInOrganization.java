@@ -40,16 +40,25 @@ public final class LinkedInOrganization {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The page's full name. A mention takes it exactly as it is.
+     */
     @JsonProperty("name")
     public String getName() {
         return name;
     }
 
+    /**
+     * @return The page's URN, <code>urn:li:organization:&lt;id&gt;</code>, which a mention takes.
+     */
     @JsonProperty("urn")
     public String getUrn() {
         return urn;
     }
 
+    /**
+     * @return The name in the page's address. Null when LinkedIn gives none.
+     */
     @JsonIgnore
     public Optional<String> getVanityName() {
         if (vanityName == null) {
@@ -94,12 +103,18 @@ public final class LinkedInOrganization {
     }
 
     public interface NameStage {
+        /**
+         * <p>The page's full name. A mention takes it exactly as it is.</p>
+         */
         UrnStage name(@NotNull String name);
 
         Builder from(LinkedInOrganization other);
     }
 
     public interface UrnStage {
+        /**
+         * <p>The page's URN, <code>urn:li:organization:&lt;id&gt;</code>, which a mention takes.</p>
+         */
         _FinalStage urn(@NotNull String urn);
     }
 
@@ -110,6 +125,9 @@ public final class LinkedInOrganization {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The name in the page's address. Null when LinkedIn gives none.</p>
+         */
         _FinalStage vanityName(Optional<String> vanityName);
 
         _FinalStage vanityName(String vanityName);
@@ -137,6 +155,10 @@ public final class LinkedInOrganization {
             return this;
         }
 
+        /**
+         * <p>The page's full name. A mention takes it exactly as it is.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("name")
         public UrnStage name(@NotNull String name) {
@@ -144,6 +166,10 @@ public final class LinkedInOrganization {
             return this;
         }
 
+        /**
+         * <p>The page's URN, <code>urn:li:organization:&lt;id&gt;</code>, which a mention takes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("urn")
         public _FinalStage urn(@NotNull String urn) {
@@ -151,6 +177,10 @@ public final class LinkedInOrganization {
             return this;
         }
 
+        /**
+         * <p>The name in the page's address. Null when LinkedIn gives none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage vanityName(Nullable<String> vanityName) {
             if (vanityName.isNull()) {
@@ -163,12 +193,19 @@ public final class LinkedInOrganization {
             return this;
         }
 
+        /**
+         * <p>The name in the page's address. Null when LinkedIn gives none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage vanityName(String vanityName) {
             this.vanityName = Optional.ofNullable(vanityName);
             return this;
         }
 
+        /**
+         * <p>The name in the page's address. Null when LinkedIn gives none.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "vanityName", nulls = Nulls.SKIP)
         public _FinalStage vanityName(Optional<String> vanityName) {

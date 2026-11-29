@@ -48,26 +48,41 @@ public final class ContentViolationTooManyLinks {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the channel it is about.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.
+     */
     @JsonProperty("part")
     public Optional<Integer> getPart() {
         return part;
     }
 
+    /**
+     * @return The channel's platform.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return How many there are.
+     */
     @JsonProperty("count")
     public int getCount() {
         return count;
     }
 
+    /**
+     * @return The most the platform takes.
+     */
     @JsonProperty("maximum")
     public int getMaximum() {
         return maximum;
@@ -107,20 +122,32 @@ public final class ContentViolationTooManyLinks {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The id of the channel it is about.</p>
+         */
         PlatformStage channelId(@NotNull String channelId);
 
         Builder from(ContentViolationTooManyLinks other);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The channel's platform.</p>
+         */
         CountStage platform(@NotNull Platform platform);
     }
 
     public interface CountStage {
+        /**
+         * <p>How many there are.</p>
+         */
         MaximumStage count(int count);
     }
 
     public interface MaximumStage {
+        /**
+         * <p>The most the platform takes.</p>
+         */
         _FinalStage maximum(int maximum);
     }
 
@@ -131,6 +158,9 @@ public final class ContentViolationTooManyLinks {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         */
         _FinalStage part(Optional<Integer> part);
 
         _FinalStage part(Integer part);
@@ -162,6 +192,10 @@ public final class ContentViolationTooManyLinks {
             return this;
         }
 
+        /**
+         * <p>The id of the channel it is about.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public PlatformStage channelId(@NotNull String channelId) {
@@ -169,6 +203,10 @@ public final class ContentViolationTooManyLinks {
             return this;
         }
 
+        /**
+         * <p>The channel's platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public CountStage platform(@NotNull Platform platform) {
@@ -176,6 +214,10 @@ public final class ContentViolationTooManyLinks {
             return this;
         }
 
+        /**
+         * <p>How many there are.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("count")
         public MaximumStage count(int count) {
@@ -183,6 +225,10 @@ public final class ContentViolationTooManyLinks {
             return this;
         }
 
+        /**
+         * <p>The most the platform takes.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("maximum")
         public _FinalStage maximum(int maximum) {
@@ -190,12 +236,19 @@ public final class ContentViolationTooManyLinks {
             return this;
         }
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage part(Integer part) {
             this.part = Optional.ofNullable(part);
             return this;
         }
 
+        /**
+         * <p>The place of the part it is about, from 1 for the first part after the post's own. Left out for the post's first part, and for what is said of the whole post on the channel.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "part", nulls = Nulls.SKIP)
         public _FinalStage part(Optional<Integer> part) {

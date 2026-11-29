@@ -137,7 +137,7 @@ module Peal
         # @example
         #   client.inbox.reviews.reply(
         #     review_id: "reviewId",
-        #     text: "text"
+        #     text: "Thank you, Jordan. See you soon!"
         #   )
         #
         # @return [Peal::Types::InboxReviewReply]

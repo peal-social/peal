@@ -18,8 +18,8 @@
 //!         .posts
 //!         .calendar(
 //!             &CalendarQueryRequest {
-//!                 from: "from".to_string(),
-//!                 to: "to".to_string(),
+//!                 from: DateTime::parse_from_rfc3339("2024-01-15T09:30:00Z").unwrap(),
+//!                 to: DateTime::parse_from_rfc3339("2024-01-15T09:30:00Z").unwrap(),
 //!             },
 //!             None,
 //!         )

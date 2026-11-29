@@ -10,14 +10,40 @@ from .workspace_required_encoded_tag import WorkspaceRequiredEncodedTag
 
 
 class WorkspaceRequiredEncoded(UniversalBaseModel):
+    """
+    The request names no workspace, and its credential belongs to none: send the workspace's id in the `Peal-Workspace` header, as a session, the command line's sign-in and a partner key do. An API key or an application bound to a workspace need not. Nothing was done.
+    """
+
     tag: typing_extensions.Annotated[
-        WorkspaceRequiredEncodedTag, FieldMetadata(alias="_tag"), pydantic.Field(alias="_tag")
+        WorkspaceRequiredEncodedTag,
+        FieldMetadata(alias="_tag"),
+        pydantic.Field(alias="_tag", description="The kind of object, always `WorkspaceRequired`."),
     ]
-    code: typing.Optional[str] = None
-    message: typing.Optional[str] = None
+    """
+    The kind of object, always `WorkspaceRequired`.
+    """
+
+    code: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    The error's stable name for programs, in snake case (`post_not_found`). It never changes once published; `_tag` names the same error for clients generated from this contract.
+    """
+
+    message: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    One or two sentences in English for the person reading a log or a terminal. The wording may change, so never parse it.
+    """
+
     request_id: typing_extensions.Annotated[
-        typing.Optional[str], FieldMetadata(alias="requestId"), pydantic.Field(alias="requestId")
+        typing.Optional[str],
+        FieldMetadata(alias="requestId"),
+        pydantic.Field(
+            alias="requestId",
+            description="The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.",
+        ),
     ] = None
+    """
+    The id of the request, as its `X-Request-Id` header gives it. Quote it when asking for help.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

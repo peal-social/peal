@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -19,34 +20,46 @@ import social.peal.core.ObjectMappers;
 @JsonInclude(JsonInclude.Include.NON_ABSENT)
 @JsonDeserialize(builder = ArticleStatePublishing.Builder.class)
 public final class ArticleStatePublishing {
-    private final String scheduledAt;
+    private final OffsetDateTime scheduledAt;
 
     private final String timeZone;
 
-    private final String since;
+    private final OffsetDateTime since;
 
     private final Map<String, Object> additionalProperties;
 
     private ArticleStatePublishing(
-            String scheduledAt, String timeZone, String since, Map<String, Object> additionalProperties) {
+            OffsetDateTime scheduledAt,
+            String timeZone,
+            OffsetDateTime since,
+            Map<String, Object> additionalProperties) {
         this.scheduledAt = scheduledAt;
         this.timeZone = timeZone;
         this.since = since;
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return When Peal sends the article, in UTC (ISO 8601).
+     */
     @JsonProperty("scheduledAt")
-    public String getScheduledAt() {
+    public OffsetDateTime getScheduledAt() {
         return scheduledAt;
     }
 
+    /**
+     * @return The IANA time zone the article is scheduled in.
+     */
     @JsonProperty("timeZone")
     public String getTimeZone() {
         return timeZone;
     }
 
+    /**
+     * @return When Peal started sending it, in UTC (ISO 8601).
+     */
     @JsonProperty("since")
-    public String getSince() {
+    public OffsetDateTime getSince() {
         return since;
     }
 
@@ -80,17 +93,26 @@ public final class ArticleStatePublishing {
     }
 
     public interface ScheduledAtStage {
-        TimeZoneStage scheduledAt(@NotNull String scheduledAt);
+        /**
+         * <p>When Peal sends the article, in UTC (ISO 8601).</p>
+         */
+        TimeZoneStage scheduledAt(@NotNull OffsetDateTime scheduledAt);
 
         Builder from(ArticleStatePublishing other);
     }
 
     public interface TimeZoneStage {
+        /**
+         * <p>The IANA time zone the article is scheduled in.</p>
+         */
         SinceStage timeZone(@NotNull String timeZone);
     }
 
     public interface SinceStage {
-        _FinalStage since(@NotNull String since);
+        /**
+         * <p>When Peal started sending it, in UTC (ISO 8601).</p>
+         */
+        _FinalStage since(@NotNull OffsetDateTime since);
     }
 
     public interface _FinalStage {
@@ -103,11 +125,11 @@ public final class ArticleStatePublishing {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static final class Builder implements ScheduledAtStage, TimeZoneStage, SinceStage, _FinalStage {
-        private String scheduledAt;
+        private OffsetDateTime scheduledAt;
 
         private String timeZone;
 
-        private String since;
+        private OffsetDateTime since;
 
         private Map<String, Object> additionalProperties = new HashMap<>();
 
@@ -121,13 +143,21 @@ public final class ArticleStatePublishing {
             return this;
         }
 
+        /**
+         * <p>When Peal sends the article, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("scheduledAt")
-        public TimeZoneStage scheduledAt(@NotNull String scheduledAt) {
+        public TimeZoneStage scheduledAt(@NotNull OffsetDateTime scheduledAt) {
             this.scheduledAt = Objects.requireNonNull(scheduledAt, "scheduledAt must not be null");
             return this;
         }
 
+        /**
+         * <p>The IANA time zone the article is scheduled in.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("timeZone")
         public SinceStage timeZone(@NotNull String timeZone) {
@@ -135,9 +165,13 @@ public final class ArticleStatePublishing {
             return this;
         }
 
+        /**
+         * <p>When Peal started sending it, in UTC (ISO 8601).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("since")
-        public _FinalStage since(@NotNull String since) {
+        public _FinalStage since(@NotNull OffsetDateTime since) {
             this.since = Objects.requireNonNull(since, "since must not be null");
             return this;
         }

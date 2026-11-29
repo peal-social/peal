@@ -2,28 +2,26 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/**
- * Why a skill cannot be saved as asked:
- *
- * - `nameTaken`: another skill the person may use has this name, whatever
- *   its case, so picking it by name would be ambiguous.
- * - `tooMany`: the person already sees `maxAgentSkills` skills here.
- * - `notEditable`: it is a workspace skill the person may use but not
- *   change, as they may not manage the workspace's (whoever wrote it), or
- *   one another member made that they may not take back to personal.
- */
 export const AgentSkillRefusalSchema = Schema.Literals([
   "nameTaken",
   "tooMany",
   "notEditable",
-]).annotate({ identifier: "AgentSkillRefusal" });
+]).annotate({
+  description:
+    "Why a skill cannot be saved as asked. `nameTaken`: another skill you may use has this name, whatever its case. `tooMany`: you already see as many skills here as a person may (`maxAgentSkills`). `notEditable`: it is a workspace skill you may use but not change, because you may not manage the workspace's skills, or another member made it and you may not take it back to personal.",
+  identifier: "AgentSkillRefusal",
+});
 
 export type AgentSkillRefusal = typeof AgentSkillRefusalSchema.Type;
 
-/** A skill that cannot be saved, changed or deleted as asked. */
 export class AgentSkillRefused extends Schema.TaggedError<AgentSkillRefused>()(
   "AgentSkillRefused",
-  { ...errorEnvelope, reason: AgentSkillRefusalSchema },
+  {
+    ...errorEnvelope,
+    reason: AgentSkillRefusalSchema.annotateKey({
+      description: "Why the skill cannot be saved.",
+    }),
+  },
   {
     description:
       "The skill cannot be saved as asked: its name is taken, there are too many skills, or you may not change it.",

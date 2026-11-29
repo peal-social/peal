@@ -7,13 +7,33 @@ from ..core.pydantic_utilities import IS_PYDANTIC_V2, UniversalBaseModel
 
 
 class PaidTotals(UniversalBaseModel):
-    clicks: int
-    impressions: int
-    reach: int
-    results: typing.Optional[int] = None
+    """
+    What some ads did over some days, as their network counted them.
+    """
+
+    clicks: int = pydantic.Field()
+    """
+    Clicks on the ads, as the network counts them.
+    """
+
+    impressions: int = pydantic.Field()
+    """
+    How many times the ads were shown.
+    """
+
+    reach: int = pydantic.Field()
+    """
+    The sum of each day's reach, the people who saw the ads that day: someone seen on several days counts on each. 0 where the account's `capabilities.reach` is false.
+    """
+
+    results: typing.Optional[int] = pydantic.Field(default=None)
+    """
+    Reactions, comments and shares the network counts on the promoted post. Null when it reported none, which is not zero, and where the account's `capabilities.results` is false.
+    """
+
     spend: int = pydantic.Field()
     """
-    An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+    What the ads spent, in the ad account's currency's minor units.
     """
 
     if IS_PYDANTIC_V2:

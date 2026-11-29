@@ -47,26 +47,41 @@ public final class XOptions {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the community the post goes to, as X gives it: digits.
+     */
     @JsonProperty("communityId")
     public Optional<String> getCommunityId() {
         return communityId;
     }
 
+    /**
+     * @return Discloses AI-generated media, on each part with media. False when left out.
+     */
     @JsonProperty("madeWithAi")
     public Optional<Boolean> getMadeWithAi() {
         return madeWithAi;
     }
 
+    /**
+     * @return Labels every part of the post as a paid promotion. False when left out.
+     */
     @JsonProperty("paidPartnership")
     public Optional<Boolean> getPaidPartnership() {
         return paidPartnership;
     }
 
+    /**
+     * @return Who may reply to the post besides its author. Everyone when left out.
+     */
     @JsonProperty("replySettings")
     public Optional<XReplySettings> getReplySettings() {
         return replySettings;
     }
 
+    /**
+     * @return Shows a community post on the followers' timelines too. Needs <code>communityId</code>. False when left out.
+     */
     @JsonProperty("shareWithFollowers")
     public Optional<Boolean> getShareWithFollowers() {
         return shareWithFollowers;
@@ -131,6 +146,9 @@ public final class XOptions {
             return this;
         }
 
+        /**
+         * <p>The id of the community the post goes to, as X gives it: digits.</p>
+         */
         @JsonSetter(value = "communityId", nulls = Nulls.SKIP)
         public Builder communityId(Optional<String> communityId) {
             this.communityId = communityId;
@@ -142,6 +160,9 @@ public final class XOptions {
             return this;
         }
 
+        /**
+         * <p>Discloses AI-generated media, on each part with media. False when left out.</p>
+         */
         @JsonSetter(value = "madeWithAi", nulls = Nulls.SKIP)
         public Builder madeWithAi(Optional<Boolean> madeWithAi) {
             this.madeWithAi = madeWithAi;
@@ -153,6 +174,9 @@ public final class XOptions {
             return this;
         }
 
+        /**
+         * <p>Labels every part of the post as a paid promotion. False when left out.</p>
+         */
         @JsonSetter(value = "paidPartnership", nulls = Nulls.SKIP)
         public Builder paidPartnership(Optional<Boolean> paidPartnership) {
             this.paidPartnership = paidPartnership;
@@ -164,6 +188,9 @@ public final class XOptions {
             return this;
         }
 
+        /**
+         * <p>Who may reply to the post besides its author. Everyone when left out.</p>
+         */
         @JsonSetter(value = "replySettings", nulls = Nulls.SKIP)
         public Builder replySettings(Optional<XReplySettings> replySettings) {
             this.replySettings = replySettings;
@@ -175,6 +202,9 @@ public final class XOptions {
             return this;
         }
 
+        /**
+         * <p>Shows a community post on the followers' timelines too. Needs <code>communityId</code>. False when left out.</p>
+         */
         @JsonSetter(value = "shareWithFollowers", nulls = Nulls.SKIP)
         public Builder shareWithFollowers(Optional<Boolean> shareWithFollowers) {
             this.shareWithFollowers = shareWithFollowers;

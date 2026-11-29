@@ -60,12 +60,16 @@ class MediaClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            The `nextCursor` of the previous page, for the next one. Left out, the first page.
 
         kind : typing.Optional[MediaKind]
+            Only media of this kind. Left out, every kind.
 
         limit : typing.Optional[str]
+            How many media to answer, from 1 to 100. 30 when left out.
 
         q : typing.Optional[MediaQuery]
+            Only media whose file name or description holds this text, whatever its case: 1 to 100 characters. A file added before Peal kept names is found by its description only.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -73,7 +77,7 @@ class MediaClient:
         Returns
         -------
         MediaPage
-            MediaPage
+            A page of the workspace's media, newest first.
 
         Examples
         --------
@@ -103,12 +107,16 @@ class MediaClient:
         Parameters
         ----------
         byte_size : int
+            The file's exact size, in bytes: the signed requests take this size only. Images up to 16 MiB, videos up to 1 GiB, documents and audio up to 100 MiB (MediaTooLarge).
 
         content_type : str
+            The file's content type, one of `MediaContentType`'s (UnsupportedMediaType otherwise). The signed requests take this type only.
 
         alt_text : typing.Optional[str]
+            What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.
 
         file_name : typing.Optional[str]
+            What the file is called on the device it comes from, so members find it in the library. Peal keeps its last segment, without any folder, on one line without control characters, and cuts it at 255 characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -116,7 +124,7 @@ class MediaClient:
         Returns
         -------
         PreparedUpload
-            PreparedUpload
+            The pending media, and how to send its file.
 
         Examples
         --------
@@ -127,8 +135,9 @@ class MediaClient:
             token="YOUR_TOKEN",
         )
         client.media.create(
-            byte_size=1000000,
-            content_type="contentType",
+            byte_size=24117248,
+            content_type="video/mp4",
+            file_name="opening-day.mp4",
         )
         """
         _response = self._raw_client.create(
@@ -153,8 +162,10 @@ class MediaClient:
         Parameters
         ----------
         url : str
+            The file's address: an HTTPS URL anyone can fetch, without credentials, 2048 characters at most.
 
         alt_text : typing.Optional[str]
+            What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -162,7 +173,7 @@ class MediaClient:
         Returns
         -------
         Media
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
 
         Examples
         --------
@@ -173,7 +184,8 @@ class MediaClient:
             token="YOUR_TOKEN",
         )
         client.media.import_from_url(
-            url="url",
+            alt_text="The shop front of Harbour Coffee at dawn.",
+            url="https://files.example.com/photos/shop-front.jpg",
         )
         """
         _response = self._raw_client.import_from_url(url=url, alt_text=alt_text, request_options=request_options)
@@ -186,6 +198,7 @@ class MediaClient:
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -193,7 +206,7 @@ class MediaClient:
         Returns
         -------
         Media
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
 
         Examples
         --------
@@ -217,6 +230,7 @@ class MediaClient:
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -253,8 +267,10 @@ class MediaClient:
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         alt_text : typing.Optional[str]
+            What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). Null, or only spaces, removes it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -262,7 +278,7 @@ class MediaClient:
         Returns
         -------
         Media
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
 
         Examples
         --------
@@ -274,6 +290,7 @@ class MediaClient:
         )
         client.media.describe(
             media_id="mediaId",
+            alt_text="A barista pouring milk into a flat white on a wooden counter.",
         )
         """
         _response = self._raw_client.describe(media_id, alt_text=alt_text, request_options=request_options)
@@ -286,6 +303,7 @@ class MediaClient:
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -293,7 +311,7 @@ class MediaClient:
         Returns
         -------
         Media
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
 
         Examples
         --------
@@ -312,11 +330,12 @@ class MediaClient:
 
     def usage(self, media_id: str, *, request_options: typing.Optional[RequestOptions] = None) -> MediaUsage:
         """
-        Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+        Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
 
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -324,7 +343,7 @@ class MediaClient:
         Returns
         -------
         MediaUsage
-            MediaUsage
+            The posts and articles that show a media, by what deleting it would do to them.
 
         Examples
         --------
@@ -418,12 +437,16 @@ class AsyncMediaClient:
         Parameters
         ----------
         cursor : typing.Optional[str]
+            The `nextCursor` of the previous page, for the next one. Left out, the first page.
 
         kind : typing.Optional[MediaKind]
+            Only media of this kind. Left out, every kind.
 
         limit : typing.Optional[str]
+            How many media to answer, from 1 to 100. 30 when left out.
 
         q : typing.Optional[MediaQuery]
+            Only media whose file name or description holds this text, whatever its case: 1 to 100 characters. A file added before Peal kept names is found by its description only.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -431,7 +454,7 @@ class AsyncMediaClient:
         Returns
         -------
         MediaPage
-            MediaPage
+            A page of the workspace's media, newest first.
 
         Examples
         --------
@@ -471,12 +494,16 @@ class AsyncMediaClient:
         Parameters
         ----------
         byte_size : int
+            The file's exact size, in bytes: the signed requests take this size only. Images up to 16 MiB, videos up to 1 GiB, documents and audio up to 100 MiB (MediaTooLarge).
 
         content_type : str
+            The file's content type, one of `MediaContentType`'s (UnsupportedMediaType otherwise). The signed requests take this type only.
 
         alt_text : typing.Optional[str]
+            What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.
 
         file_name : typing.Optional[str]
+            What the file is called on the device it comes from, so members find it in the library. Peal keeps its last segment, without any folder, on one line without control characters, and cuts it at 255 characters.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -484,7 +511,7 @@ class AsyncMediaClient:
         Returns
         -------
         PreparedUpload
-            PreparedUpload
+            The pending media, and how to send its file.
 
         Examples
         --------
@@ -500,8 +527,9 @@ class AsyncMediaClient:
 
         async def main() -> None:
             await client.media.create(
-                byte_size=1000000,
-                content_type="contentType",
+                byte_size=24117248,
+                content_type="video/mp4",
+                file_name="opening-day.mp4",
             )
 
 
@@ -529,8 +557,10 @@ class AsyncMediaClient:
         Parameters
         ----------
         url : str
+            The file's address: an HTTPS URL anyone can fetch, without credentials, 2048 characters at most.
 
         alt_text : typing.Optional[str]
+            What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). It can also be written later.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -538,7 +568,7 @@ class AsyncMediaClient:
         Returns
         -------
         Media
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
 
         Examples
         --------
@@ -554,7 +584,8 @@ class AsyncMediaClient:
 
         async def main() -> None:
             await client.media.import_from_url(
-                url="url",
+                alt_text="The shop front of Harbour Coffee at dawn.",
+                url="https://files.example.com/photos/shop-front.jpg",
             )
 
 
@@ -570,6 +601,7 @@ class AsyncMediaClient:
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -577,7 +609,7 @@ class AsyncMediaClient:
         Returns
         -------
         Media
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
 
         Examples
         --------
@@ -609,6 +641,7 @@ class AsyncMediaClient:
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -653,8 +686,10 @@ class AsyncMediaClient:
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         alt_text : typing.Optional[str]
+            What the file shows, for people who cannot see it: the description platforms attach to it. Trimmed, and 2,000 characters at most (AltTextTooLong). Null, or only spaces, removes it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -662,7 +697,7 @@ class AsyncMediaClient:
         Returns
         -------
         Media
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
 
         Examples
         --------
@@ -679,6 +714,7 @@ class AsyncMediaClient:
         async def main() -> None:
             await client.media.describe(
                 media_id="mediaId",
+                alt_text="A barista pouring milk into a flat white on a wooden counter.",
             )
 
 
@@ -694,6 +730,7 @@ class AsyncMediaClient:
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -701,7 +738,7 @@ class AsyncMediaClient:
         Returns
         -------
         Media
-            Media
+            An image, a video, a document (a PDF) or an audio file of the workspace's media library.
 
         Examples
         --------
@@ -728,11 +765,12 @@ class AsyncMediaClient:
 
     async def usage(self, media_id: str, *, request_options: typing.Optional[RequestOptions] = None) -> MediaUsage:
         """
-        Lists the posts that show the media: drafts, which lose it if it is deleted, and posts scheduled or publishing, which keep it from being deleted. Needs media:read.
+        Lists the posts and articles that show the media: drafts, which lose it if it is deleted, and those scheduled or publishing, which keep it from being deleted. Needs media:read.
 
         Parameters
         ----------
         media_id : str
+            The media's id, as `media.list` answers it.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -740,7 +778,7 @@ class AsyncMediaClient:
         Returns
         -------
         MediaUsage
-            MediaUsage
+            The posts and articles that show a media, by what deleting it would do to them.
 
         Examples
         --------

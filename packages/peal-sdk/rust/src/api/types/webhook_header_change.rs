@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// A header in a change of an endpoint's list. Without `value`, it keeps the value the endpoint has under that name.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct WebhookHeaderChange {
+    /// The header's name: an HTTP token of 64 characters at most, neither one Peal sets nor one that changes how the request is delivered.
     #[serde(default)]
     pub name: String,
+    /// The header's value: visible ASCII on one line, 1024 characters at most, spaces inside it but at neither end. Write-only: sent with each delivery, never shown again. Left out, the header keeps the value the endpoint has under that name, whatever its case.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
 }

@@ -4,6 +4,8 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The post's content breaks the rules of its channels' platforms: `violations` says how, channel by channel, for its
+    # images and videos, media by media, and for its options on a channel, option by option (`field`).
     class PostContentInvalidEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::PostContentInvalidEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

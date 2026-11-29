@@ -2,6 +2,7 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AdAccountsToConnect {
+    /// The ids at the network of the accounts to connect, as `reachableAccounts` answers them (`externalId`): 1 to 25.
     #[serde(rename = "externalIds")]
     #[serde(default)]
     pub external_ids: Vec<String>,

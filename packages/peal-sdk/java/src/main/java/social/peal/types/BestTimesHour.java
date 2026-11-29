@@ -47,11 +47,17 @@ public final class BestTimesHour {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The hour, from 0 to 23, in the reading's time zone.
+     */
     @JsonProperty("hour")
     public int getHour() {
         return hour;
     }
 
+    /**
+     * @return The median of what each of those posts was given: likes, reposts, replies and quotes together, those the platform gives. Null under 3 posts in the hour, or when the range has too few posts to rank (<code>enough</code> false).
+     */
     @JsonIgnore
     public Optional<BestTimesHourMedian> getMedian() {
         if (median == null) {
@@ -60,11 +66,17 @@ public final class BestTimesHour {
         return median;
     }
 
+    /**
+     * @return How many of the channel's posts went live in that hour.
+     */
     @JsonProperty("posts")
     public int getPosts() {
         return posts;
     }
 
+    /**
+     * @return The weekday, in the reading's time zone.
+     */
     @JsonProperty("weekday")
     public Weekday getWeekday() {
         return weekday;
@@ -109,16 +121,25 @@ public final class BestTimesHour {
     }
 
     public interface HourStage {
+        /**
+         * <p>The hour, from 0 to 23, in the reading's time zone.</p>
+         */
         PostsStage hour(int hour);
 
         Builder from(BestTimesHour other);
     }
 
     public interface PostsStage {
+        /**
+         * <p>How many of the channel's posts went live in that hour.</p>
+         */
         WeekdayStage posts(int posts);
     }
 
     public interface WeekdayStage {
+        /**
+         * <p>The weekday, in the reading's time zone.</p>
+         */
         _FinalStage weekday(@NotNull Weekday weekday);
     }
 
@@ -129,6 +150,9 @@ public final class BestTimesHour {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The median of what each of those posts was given: likes, reposts, replies and quotes together, those the platform gives. Null under 3 posts in the hour, or when the range has too few posts to rank (<code>enough</code> false).</p>
+         */
         _FinalStage median(Optional<BestTimesHourMedian> median);
 
         _FinalStage median(BestTimesHourMedian median);
@@ -159,6 +183,10 @@ public final class BestTimesHour {
             return this;
         }
 
+        /**
+         * <p>The hour, from 0 to 23, in the reading's time zone.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("hour")
         public PostsStage hour(int hour) {
@@ -166,6 +194,10 @@ public final class BestTimesHour {
             return this;
         }
 
+        /**
+         * <p>How many of the channel's posts went live in that hour.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("posts")
         public WeekdayStage posts(int posts) {
@@ -173,6 +205,10 @@ public final class BestTimesHour {
             return this;
         }
 
+        /**
+         * <p>The weekday, in the reading's time zone.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("weekday")
         public _FinalStage weekday(@NotNull Weekday weekday) {
@@ -180,6 +216,10 @@ public final class BestTimesHour {
             return this;
         }
 
+        /**
+         * <p>The median of what each of those posts was given: likes, reposts, replies and quotes together, those the platform gives. Null under 3 posts in the hour, or when the range has too few posts to rank (<code>enough</code> false).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage median(Nullable<BestTimesHourMedian> median) {
             if (median.isNull()) {
@@ -192,12 +232,19 @@ public final class BestTimesHour {
             return this;
         }
 
+        /**
+         * <p>The median of what each of those posts was given: likes, reposts, replies and quotes together, those the platform gives. Null under 3 posts in the hour, or when the range has too few posts to rank (<code>enough</code> false).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage median(BestTimesHourMedian median) {
             this.median = Optional.ofNullable(median);
             return this;
         }
 
+        /**
+         * <p>The median of what each of those posts was given: likes, reposts, replies and quotes together, those the platform gives. Null under 3 posts in the hour, or when the range has too few posts to rank (<code>enough</code> false).</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "median", nulls = Nulls.SKIP)
         public _FinalStage median(Optional<BestTimesHourMedian> median) {

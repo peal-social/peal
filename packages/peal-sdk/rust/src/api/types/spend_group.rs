@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// A group of meters a billing account bounds with a monthly ceiling of its own. `assistant`: the writing assistant's requests and images together; `x`: X's API.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SpendGroup {

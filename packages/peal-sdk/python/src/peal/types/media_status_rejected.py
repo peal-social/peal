@@ -8,7 +8,10 @@ from .rejection_reason import RejectionReason
 
 
 class MediaStatusRejected(UniversalBaseModel):
-    reason: RejectionReason
+    reason: RejectionReason = pydantic.Field()
+    """
+    Why the stored file was refused.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

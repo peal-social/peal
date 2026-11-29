@@ -1,17 +1,26 @@
 pub use crate::prelude::*;
 
+/// An endpoint's failed deliveries to send again, made in a time range, of a type.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct WebhookRedeliveryOfFailed {
+    /// The id of the endpoint whose failed deliveries to send.
     #[serde(rename = "endpointId")]
     #[serde(default)]
     pub endpoint_id: String,
+    /// Only the deliveries of this event type. Any when left out.
     #[serde(rename = "eventType")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event_type: Option<SubscribableWebhookEventType>,
+    /// Only the deliveries made at or after this instant, in UTC (ISO 8601).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub since: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub since: Option<DateTime<FixedOffset>>,
+    /// Only the deliveries made before this instant, in UTC (ISO 8601).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub until: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub until: Option<DateTime<FixedOffset>>,
 }
 
 impl WebhookRedeliveryOfFailed {
@@ -25,8 +34,8 @@ impl WebhookRedeliveryOfFailed {
 pub struct WebhookRedeliveryOfFailedBuilder {
     endpoint_id: Option<String>,
     event_type: Option<SubscribableWebhookEventType>,
-    since: Option<String>,
-    until: Option<String>,
+    since: Option<DateTime<FixedOffset>>,
+    until: Option<DateTime<FixedOffset>>,
 }
 
 impl WebhookRedeliveryOfFailedBuilder {
@@ -40,13 +49,13 @@ impl WebhookRedeliveryOfFailedBuilder {
         self
     }
 
-    pub fn since(mut self, value: impl Into<String>) -> Self {
-        self.since = Some(value.into());
+    pub fn since(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.since = Some(value);
         self
     }
 
-    pub fn until(mut self, value: impl Into<String>) -> Self {
-        self.until = Some(value.into());
+    pub fn until(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.until = Some(value);
         self
     }
 

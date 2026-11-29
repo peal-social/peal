@@ -112,8 +112,8 @@ func TestWorkspaceInvitationsCreateWithWireMock(
 		option.WithToken("test-token"),
 	)
 	request := &workspace.NewInvitation{
-		Email: "email",
-		Role:  peal.RoleOwner,
+		Email: "sam@example.com",
+		Role:  peal.RoleEditor,
 	}
 	_, invocationErr := client.Workspace.Invitations.Create(
 		context.TODO(),

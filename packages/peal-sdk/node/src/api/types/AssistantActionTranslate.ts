@@ -3,5 +3,6 @@
 import * as Peal from "../index.js";
 
 export interface AssistantActionTranslate {
+    /** The language to translate the post into. */
     language: Peal.TranslationLanguage;
 }

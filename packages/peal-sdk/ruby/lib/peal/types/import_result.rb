@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # What a CSV import came to.
     class ImportResult < Internal::Types::Model
       field :created, -> { Integer }, optional: false, nullable: false
 

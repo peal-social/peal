@@ -37,21 +37,33 @@ public final class AdAccountCapabilities {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether the account's ads are listed. False where the network's numbers are read by campaign (Google Ads): <code>listAds</code> answers none.
+     */
     @JsonProperty("ads")
     public boolean getAds() {
         return ads;
     }
 
+    /**
+     * @return Whether posts may be boosted on the account and its spending turned on. False on a network Peal only reads (Google Ads), whatever the server offers.
+     */
     @JsonProperty("boosts")
     public boolean getBoosts() {
         return boosts;
     }
 
+    /**
+     * @return Whether the account's numbers carry reach. Where they do not, <code>reach</code> reads 0.
+     */
     @JsonProperty("reach")
     public boolean getReach() {
         return reach;
     }
 
+    /**
+     * @return Whether the account's numbers carry results. Where they do not, <code>results</code> is null.
+     */
     @JsonProperty("results")
     public boolean getResults() {
         return results;
@@ -87,20 +99,32 @@ public final class AdAccountCapabilities {
     }
 
     public interface AdsStage {
+        /**
+         * <p>Whether the account's ads are listed. False where the network's numbers are read by campaign (Google Ads): <code>listAds</code> answers none.</p>
+         */
         BoostsStage ads(boolean ads);
 
         Builder from(AdAccountCapabilities other);
     }
 
     public interface BoostsStage {
+        /**
+         * <p>Whether posts may be boosted on the account and its spending turned on. False on a network Peal only reads (Google Ads), whatever the server offers.</p>
+         */
         ReachStage boosts(boolean boosts);
     }
 
     public interface ReachStage {
+        /**
+         * <p>Whether the account's numbers carry reach. Where they do not, <code>reach</code> reads 0.</p>
+         */
         ResultsStage reach(boolean reach);
     }
 
     public interface ResultsStage {
+        /**
+         * <p>Whether the account's numbers carry results. Where they do not, <code>results</code> is null.</p>
+         */
         _FinalStage results(boolean results);
     }
 
@@ -135,6 +159,10 @@ public final class AdAccountCapabilities {
             return this;
         }
 
+        /**
+         * <p>Whether the account's ads are listed. False where the network's numbers are read by campaign (Google Ads): <code>listAds</code> answers none.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("ads")
         public BoostsStage ads(boolean ads) {
@@ -142,6 +170,10 @@ public final class AdAccountCapabilities {
             return this;
         }
 
+        /**
+         * <p>Whether posts may be boosted on the account and its spending turned on. False on a network Peal only reads (Google Ads), whatever the server offers.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("boosts")
         public ReachStage boosts(boolean boosts) {
@@ -149,6 +181,10 @@ public final class AdAccountCapabilities {
             return this;
         }
 
+        /**
+         * <p>Whether the account's numbers carry reach. Where they do not, <code>reach</code> reads 0.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reach")
         public ResultsStage reach(boolean reach) {
@@ -156,6 +192,10 @@ public final class AdAccountCapabilities {
             return this;
         }
 
+        /**
+         * <p>Whether the account's numbers carry results. Where they do not, <code>results</code> is null.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("results")
         public _FinalStage results(boolean results) {

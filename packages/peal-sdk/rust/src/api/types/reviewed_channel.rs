@@ -1,21 +1,29 @@
 pub use crate::prelude::*;
 
+/// A post on one of its channels, as the channel will receive it.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct ReviewedChannel {
+    /// The channel's id.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// The parts that follow the post on the channel, in order, as the channel will receive them. An approval covers them. Empty for a post of one part.
     #[serde(rename = "followUps")]
     #[serde(default)]
     pub follow_ups: Vec<ReviewedPart>,
+    /// The account's name on its platform. Null once the channel was disconnected.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub handle: Option<String>,
+    /// The files the post shows on this channel in place of its own `media`, in order. An approval covers them. Left out where the channel shows the post's files.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub media: Option<Vec<ReviewedMedia>>,
+    /// What the post has on this channel that only its platform takes, such as a Pin's link and board, or a video's title and privacy. An approval covers them. Null where the platform takes none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub options: Option<TargetOptions>,
+    /// The channel's platform. Null once the channel was disconnected.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platform: Option<Platform>,
+    /// The post's text on this channel, as it will go out.
     #[serde(default)]
     pub text: String,
 }

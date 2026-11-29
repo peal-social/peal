@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # The article's state does not allow this; `state` is the one it has.
     class ArticleStateConflictEncoded < Internal::Types::Model
       field :tag, -> { Peal::Types::ArticleStateConflictEncodedTag }, optional: false, nullable: false, api_name: "_tag"
 

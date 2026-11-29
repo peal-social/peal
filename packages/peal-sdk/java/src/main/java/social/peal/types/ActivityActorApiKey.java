@@ -28,6 +28,9 @@ public final class ActivityActorApiKey {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The key's id: an API key of the workspace, a key of the partner that owns it (<code>via</code> is <code>partnerKey</code>), or a connect link, as <code>connect-link:</code> followed by its id (<code>via</code> is <code>connectLink</code>).
+     */
     @JsonProperty("apiKeyId")
     public String getApiKeyId() {
         return apiKeyId;
@@ -63,6 +66,9 @@ public final class ActivityActorApiKey {
     }
 
     public interface ApiKeyIdStage {
+        /**
+         * <p>The key's id: an API key of the workspace, a key of the partner that owns it (<code>via</code> is <code>partnerKey</code>), or a connect link, as <code>connect-link:</code> followed by its id (<code>via</code> is <code>connectLink</code>).</p>
+         */
         _FinalStage apiKeyId(@NotNull String apiKeyId);
 
         Builder from(ActivityActorApiKey other);
@@ -90,6 +96,10 @@ public final class ActivityActorApiKey {
             return this;
         }
 
+        /**
+         * <p>The key's id: an API key of the workspace, a key of the partner that owns it (<code>via</code> is <code>partnerKey</code>), or a connect link, as <code>connect-link:</code> followed by its id (<code>via</code> is <code>connectLink</code>).</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("apiKeyId")
         public _FinalStage apiKeyId(@NotNull String apiKeyId) {

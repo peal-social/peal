@@ -2,7 +2,6 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** The workspace brought no text provider: there is nothing to test. */
 export class TextProviderNotFound extends Schema.TaggedError<TextProviderNotFound>()(
   "TextProviderNotFound",
   { ...errorEnvelope },

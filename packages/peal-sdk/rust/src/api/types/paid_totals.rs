@@ -1,16 +1,21 @@
 pub use crate::prelude::*;
 
+/// What some ads did over some days, as their network counted them.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PaidTotals {
+    /// Clicks on the ads, as the network counts them.
     #[serde(default)]
     pub clicks: i64,
+    /// How many times the ads were shown.
     #[serde(default)]
     pub impressions: i64,
+    /// The sum of each day's reach, the people who saw the ads that day: someone seen on several days counts on each. 0 where the account's `capabilities.reach` is false.
     #[serde(default)]
     pub reach: i64,
+    /// Reactions, comments and shares the network counts on the promoted post. Null when it reported none, which is not zero, and where the account's `capabilities.results` is false.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub results: Option<i64>,
-    /// An amount in the currency's minor units, as the ad network counts them: cents for EUR and USD, yen for JPY. Divide by 10 to the power of the account's `minorUnitDigits` to show it.
+    /// What the ads spent, in the ad account's currency's minor units.
     #[serde(default)]
     pub spend: i64,
 }

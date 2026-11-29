@@ -65,7 +65,7 @@ module Peal
         # @option request_options [Integer] :timeout_in_seconds
         #
         # @example
-        #   client.partner.account.open(name: "name")
+        #   client.partner.account.open(name: "Brightloop")
         #
         # @return [Peal::Types::Partner]
         def open(request_options: {}, **params)
@@ -153,7 +153,10 @@ module Peal
         # @option request_options [Integer] :timeout_in_seconds
         #
         # @example
-        #   client.partner.account.update
+        #   client.partner.account.update(
+        #     accent_color: "#1D4ED8",
+        #     return_origins: ["https://app.example.com"]
+        #   )
         #
         # @return [Peal::Types::Partner]
         def update(request_options: {}, **params)
@@ -242,9 +245,10 @@ module Peal
         #
         # @example
         #   client.partner.account.create_key(
-        #     name: "name",
-        #     permissions: ["activity:read"],
-        #     scopes: ["workspaces:read"]
+        #     expires_in_days: 365,
+        #     name: "Production backend",
+        #     permissions: %w[channel:read post:create post:schedule],
+        #     scopes: %w[workspaces:read workspaces:write]
         #   )
         #
         # @return [Peal::Types::CreatedPartnerKey]

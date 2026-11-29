@@ -65,16 +65,25 @@ public final class FeedChange {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Whether each item's picture is imported into the media library and attached to its post.
+     */
     @JsonProperty("attachPicture")
     public Optional<Boolean> getAttachPicture() {
         return attachPicture;
     }
 
+    /**
+     * @return The ids of the channels its posts are for, in place of those it had.
+     */
     @JsonProperty("channelIds")
     public Optional<List<String>> getChannelIds() {
         return channelIds;
     }
 
+    /**
+     * @return The id of a channel set whose channels its posts are for too, or null for none.
+     */
     @JsonIgnore
     public Optional<String> getChannelSetId() {
         if (channelSetId == null) {
@@ -83,11 +92,17 @@ public final class FeedChange {
         return channelSetId;
     }
 
+    /**
+     * @return Whether its items become drafts or posts on a queue.
+     */
     @JsonProperty("mode")
     public Optional<FeedMode> getMode() {
         return mode;
     }
 
+    /**
+     * @return The id of the queue its posts go on, or null for the workspace's default queue.
+     */
     @JsonIgnore
     public Optional<String> getQueueId() {
         if (queueId == null) {
@@ -96,16 +111,25 @@ public final class FeedChange {
         return queueId;
     }
 
+    /**
+     * @return <code>paused</code> pauses the feed. <code>active</code> sets a paused or stopped feed going again: Peal reads it at once, and the items it holds then never become posts.
+     */
     @JsonProperty("status")
     public Optional<FeedChangeStatus> getStatus() {
         return status;
     }
 
+    /**
+     * @return What the feed's posts say: 1000 characters at most and not blank, where <code>{title}</code>, <code>{link}</code> and <code>{summary}</code> are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
+     */
     @JsonProperty("template")
     public Optional<String> getTemplate() {
         return template;
     }
 
+    /**
+     * @return The feed's address: a public HTTPS address, 2048 characters at most. Peal reads a new address at once, and the items it holds then never become posts.
+     */
     @JsonProperty("url")
     public Optional<String> getUrl() {
         return url;
@@ -201,6 +225,9 @@ public final class FeedChange {
             return this;
         }
 
+        /**
+         * <p>Whether each item's picture is imported into the media library and attached to its post.</p>
+         */
         @JsonSetter(value = "attachPicture", nulls = Nulls.SKIP)
         public Builder attachPicture(Optional<Boolean> attachPicture) {
             this.attachPicture = attachPicture;
@@ -212,6 +239,9 @@ public final class FeedChange {
             return this;
         }
 
+        /**
+         * <p>The ids of the channels its posts are for, in place of those it had.</p>
+         */
         @JsonSetter(value = "channelIds", nulls = Nulls.SKIP)
         public Builder channelIds(Optional<List<String>> channelIds) {
             this.channelIds = channelIds;
@@ -223,6 +253,9 @@ public final class FeedChange {
             return this;
         }
 
+        /**
+         * <p>The id of a channel set whose channels its posts are for too, or null for none.</p>
+         */
         @JsonSetter(value = "channelSetId", nulls = Nulls.SKIP)
         public Builder channelSetId(Optional<String> channelSetId) {
             this.channelSetId = channelSetId;
@@ -245,6 +278,9 @@ public final class FeedChange {
             return this;
         }
 
+        /**
+         * <p>Whether its items become drafts or posts on a queue.</p>
+         */
         @JsonSetter(value = "mode", nulls = Nulls.SKIP)
         public Builder mode(Optional<FeedMode> mode) {
             this.mode = mode;
@@ -256,6 +292,9 @@ public final class FeedChange {
             return this;
         }
 
+        /**
+         * <p>The id of the queue its posts go on, or null for the workspace's default queue.</p>
+         */
         @JsonSetter(value = "queueId", nulls = Nulls.SKIP)
         public Builder queueId(Optional<String> queueId) {
             this.queueId = queueId;
@@ -278,6 +317,9 @@ public final class FeedChange {
             return this;
         }
 
+        /**
+         * <p><code>paused</code> pauses the feed. <code>active</code> sets a paused or stopped feed going again: Peal reads it at once, and the items it holds then never become posts.</p>
+         */
         @JsonSetter(value = "status", nulls = Nulls.SKIP)
         public Builder status(Optional<FeedChangeStatus> status) {
             this.status = status;
@@ -289,6 +331,9 @@ public final class FeedChange {
             return this;
         }
 
+        /**
+         * <p>What the feed's posts say: 1000 characters at most and not blank, where <code>{title}</code>, <code>{link}</code> and <code>{summary}</code> are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.</p>
+         */
         @JsonSetter(value = "template", nulls = Nulls.SKIP)
         public Builder template(Optional<String> template) {
             this.template = template;
@@ -300,6 +345,9 @@ public final class FeedChange {
             return this;
         }
 
+        /**
+         * <p>The feed's address: a public HTTPS address, 2048 characters at most. Peal reads a new address at once, and the items it holds then never become posts.</p>
+         */
         @JsonSetter(value = "url", nulls = Nulls.SKIP)
         public Builder url(Optional<String> url) {
             this.url = url;

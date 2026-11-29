@@ -48,6 +48,9 @@ public final class RecyclingRuleChange {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return How many posts it makes in all, the source counted: from 2 to 100. Null takes the count away.
+     */
     @JsonIgnore
     public Optional<Integer> getCount() {
         if (count == null) {
@@ -56,11 +59,17 @@ public final class RecyclingRuleChange {
         return count;
     }
 
+    /**
+     * @return True pauses the rule; false sets a paused rule going again.
+     */
     @JsonProperty("paused")
     public Optional<Boolean> getPaused() {
         return paused;
     }
 
+    /**
+     * @return The last day it makes a post on, as YYYY-MM-DD in the source's time zone. Null takes it away.
+     */
     @JsonIgnore
     public Optional<String> getUntil() {
         if (until == null) {
@@ -69,6 +78,9 @@ public final class RecyclingRuleChange {
         return until;
     }
 
+    /**
+     * @return The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. An empty array takes them away.
+     */
     @JsonProperty("variants")
     public Optional<List<RecyclingVariant>> getVariants() {
         return variants;
@@ -140,6 +152,9 @@ public final class RecyclingRuleChange {
             return this;
         }
 
+        /**
+         * <p>How many posts it makes in all, the source counted: from 2 to 100. Null takes the count away.</p>
+         */
         @JsonSetter(value = "count", nulls = Nulls.SKIP)
         public Builder count(Optional<Integer> count) {
             this.count = count;
@@ -162,6 +177,9 @@ public final class RecyclingRuleChange {
             return this;
         }
 
+        /**
+         * <p>True pauses the rule; false sets a paused rule going again.</p>
+         */
         @JsonSetter(value = "paused", nulls = Nulls.SKIP)
         public Builder paused(Optional<Boolean> paused) {
             this.paused = paused;
@@ -173,6 +191,9 @@ public final class RecyclingRuleChange {
             return this;
         }
 
+        /**
+         * <p>The last day it makes a post on, as YYYY-MM-DD in the source's time zone. Null takes it away.</p>
+         */
         @JsonSetter(value = "until", nulls = Nulls.SKIP)
         public Builder until(Optional<String> until) {
             this.until = until;
@@ -195,6 +216,9 @@ public final class RecyclingRuleChange {
             return this;
         }
 
+        /**
+         * <p>The texts the rule's posts take turns with, 10 at most: the source's text, then each variant in turn, then the source's again. Each is checked as the source saying it would be. An empty array takes them away.</p>
+         */
         @JsonSetter(value = "variants", nulls = Nulls.SKIP)
         public Builder variants(Optional<List<RecyclingVariant>> variants) {
             this.variants = variants;

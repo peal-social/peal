@@ -3,19 +3,24 @@ import { Schema } from "effect";
 import { errorEnvelope } from "./error-envelope.ts";
 import { Int64Schema } from "./int64.ts";
 
-/** The boost would pass the monthly ceiling an owner set. */
 export class SpendCeilingExceeded extends Schema.TaggedError<SpendCeilingExceeded>()(
   "SpendCeilingExceeded",
   {
     ...errorEnvelope,
-    // The monthly ceiling, in the account's minor units.
-    ceiling: Int64Schema,
-    // What the account's boosts already commit in the fullest month the
-    // run touches.
-    committed: Int64Schema,
-    currency: Schema.String,
-    // What this boost would add.
-    requested: Int64Schema,
+    ceiling: Int64Schema.annotateKey({
+      description: "The monthly ceiling, in minor units of `currency`.",
+    }),
+    committed: Int64Schema.annotateKey({
+      description:
+        "What the account's boosts already commit in the fullest calendar month the run touches, in minor units of `currency`.",
+    }),
+    currency: Schema.String.annotateKey({
+      description:
+        "The ad account's currency, an ISO 4217 code in capitals (`EUR`), in which the amounts are counted.",
+    }),
+    requested: Int64Schema.annotateKey({
+      description: "What this boost would add, in minor units of `currency`.",
+    }),
   },
   {
     description:

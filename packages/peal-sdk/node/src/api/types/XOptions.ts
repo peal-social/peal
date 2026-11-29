@@ -3,12 +3,17 @@
 import * as Peal from "../index.js";
 
 /**
- * How a post goes out on an X account. Scheduling needs none of them; `shareWithFollowers` needs `communityId`.
+ * How a post goes out on an X account. Who may reply, the community and the sharing go with a thread's first post. Scheduling needs none of them; `shareWithFollowers` needs `communityId`.
  */
 export interface XOptions {
+    /** The id of the community the post goes to, as X gives it: digits. */
     communityId?: string | undefined;
+    /** Discloses AI-generated media, on each part with media. False when left out. */
     madeWithAi?: boolean | undefined;
+    /** Labels every part of the post as a paid promotion. False when left out. */
     paidPartnership?: boolean | undefined;
+    /** Who may reply to the post besides its author. Everyone when left out. */
     replySettings?: Peal.XReplySettings | undefined;
+    /** Shows a community post on the followers' timelines too. Needs `communityId`. False when left out. */
     shareWithFollowers?: boolean | undefined;
 }

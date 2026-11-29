@@ -8,8 +8,15 @@ from .text_override import TextOverride
 
 
 class RecyclingRuleVariantsItem(UniversalBaseModel):
-    overrides: typing.List[TextOverride]
-    text: str
+    overrides: typing.List[TextOverride] = pydantic.Field()
+    """
+    The post's texts by channel, in place of the source's. The media, the later parts and the options stay the source's. Empty for none.
+    """
+
+    text: str = pydantic.Field()
+    """
+    The text the post says in place of the source's first part.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

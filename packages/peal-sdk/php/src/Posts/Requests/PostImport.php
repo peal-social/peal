@@ -8,18 +8,18 @@ use Peal\Core\Json\JsonProperty;
 class PostImport extends JsonSerializableType
 {
     /**
-     * @var ?string $idempotencyKey
+     * @var ?string $idempotencyKey Any text of your choosing, 1 to 255 characters, such as a UUID, that makes the request safe to send again: within 24 hours, the same key with the same body answers what the first request made.
      */
     public ?string $idempotencyKey;
 
     /**
-     * @var string $csv
+     * @var string $csv The CSV file, as text, 1000000 characters at most and 100 rows under its first line, which names the columns.
      */
     #[JsonProperty('csv')]
     public string $csv;
 
     /**
-     * @var ?bool $dryRun
+     * @var ?bool $dryRun True to check the file and make nothing. Left out, false.
      */
     #[JsonProperty('dryRun')]
     public ?bool $dryRun;

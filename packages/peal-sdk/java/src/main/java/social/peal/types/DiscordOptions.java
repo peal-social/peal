@@ -43,21 +43,33 @@ public final class DiscordOptions {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return Notifies whoever the text mentions: people, roles and <code>@everyone</code>. Left out, the message notifies nobody it mentions.
+     */
     @JsonProperty("mentions")
     public Optional<Boolean> getMentions() {
         return mentions;
     }
 
+    /**
+     * @return Sends the message without a notification.
+     */
     @JsonProperty("silent")
     public Optional<Boolean> getSilent() {
         return silent;
     }
 
+    /**
+     * @return Shows no embed for the text's links.
+     */
     @JsonProperty("suppressEmbeds")
     public Optional<Boolean> getSuppressEmbeds() {
         return suppressEmbeds;
     }
 
+    /**
+     * @return The title of the forum post the first part opens: one line of 1 to 100 characters. A forum or media channel needs it; any other channel refuses it.
+     */
     @JsonProperty("threadName")
     public Optional<String> getThreadName() {
         return threadName;
@@ -117,6 +129,9 @@ public final class DiscordOptions {
             return this;
         }
 
+        /**
+         * <p>Notifies whoever the text mentions: people, roles and <code>@everyone</code>. Left out, the message notifies nobody it mentions.</p>
+         */
         @JsonSetter(value = "mentions", nulls = Nulls.SKIP)
         public Builder mentions(Optional<Boolean> mentions) {
             this.mentions = mentions;
@@ -128,6 +143,9 @@ public final class DiscordOptions {
             return this;
         }
 
+        /**
+         * <p>Sends the message without a notification.</p>
+         */
         @JsonSetter(value = "silent", nulls = Nulls.SKIP)
         public Builder silent(Optional<Boolean> silent) {
             this.silent = silent;
@@ -139,6 +157,9 @@ public final class DiscordOptions {
             return this;
         }
 
+        /**
+         * <p>Shows no embed for the text's links.</p>
+         */
         @JsonSetter(value = "suppressEmbeds", nulls = Nulls.SKIP)
         public Builder suppressEmbeds(Optional<Boolean> suppressEmbeds) {
             this.suppressEmbeds = suppressEmbeds;
@@ -150,6 +171,9 @@ public final class DiscordOptions {
             return this;
         }
 
+        /**
+         * <p>The title of the forum post the first part opens: one line of 1 to 100 characters. A forum or media channel needs it; any other channel refuses it.</p>
+         */
         @JsonSetter(value = "threadName", nulls = Nulls.SKIP)
         public Builder threadName(Optional<String> threadName) {
             this.threadName = threadName;

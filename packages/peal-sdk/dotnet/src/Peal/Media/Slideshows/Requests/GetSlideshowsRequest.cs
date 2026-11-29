@@ -6,6 +6,9 @@ namespace Peal.Media_;
 [Serializable]
 public record GetSlideshowsRequest
 {
+    /// <summary>
+    /// The job's id, as `media.slideshows.list` answers it.
+    /// </summary>
     [JsonIgnore]
     public required string SlideshowId { get; set; }
 

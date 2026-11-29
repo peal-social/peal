@@ -69,6 +69,12 @@ func (c *Client) List(
 //	request := &channels.LookupInput{
 //	    ChannelID: "channelId",
 //	    Name: "name",
+//	    Language: peal.String(
+//	        "en",
+//	    ),
+//	    RegionCode: peal.String(
+//	        "US",
+//	    ),
 //	}
 //	_, err := client.Channels.Lookups.Run(
 //	    context.TODO(),

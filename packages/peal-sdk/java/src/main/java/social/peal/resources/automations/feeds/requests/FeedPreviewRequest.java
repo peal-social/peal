@@ -33,11 +33,17 @@ public final class FeedPreviewRequest {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return What the feed's posts say: 1000 characters at most and not blank, where <code>{title}</code>, <code>{link}</code> and <code>{summary}</code> are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.
+     */
     @JsonProperty("template")
     public Optional<String> getTemplate() {
         return template;
     }
 
+    /**
+     * @return The feed's address: a public HTTPS address, 2048 characters at most.
+     */
     @JsonProperty("url")
     public String getUrl() {
         return url;
@@ -73,6 +79,9 @@ public final class FeedPreviewRequest {
     }
 
     public interface UrlStage {
+        /**
+         * <p>The feed's address: a public HTTPS address, 2048 characters at most.</p>
+         */
         _FinalStage url(@NotNull String url);
 
         Builder from(FeedPreviewRequest other);
@@ -85,6 +94,9 @@ public final class FeedPreviewRequest {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>What the feed's posts say: 1000 characters at most and not blank, where <code>{title}</code>, <code>{link}</code> and <code>{summary}</code> are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.</p>
+         */
         _FinalStage template(Optional<String> template);
 
         _FinalStage template(String template);
@@ -107,6 +119,10 @@ public final class FeedPreviewRequest {
             return this;
         }
 
+        /**
+         * <p>The feed's address: a public HTTPS address, 2048 characters at most.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("url")
         public _FinalStage url(@NotNull String url) {
@@ -114,12 +130,19 @@ public final class FeedPreviewRequest {
             return this;
         }
 
+        /**
+         * <p>What the feed's posts say: 1000 characters at most and not blank, where <code>{title}</code>, <code>{link}</code> and <code>{summary}</code> are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage template(String template) {
             this.template = Optional.ofNullable(template);
             return this;
         }
 
+        /**
+         * <p>What the feed's posts say: 1000 characters at most and not blank, where <code>{title}</code>, <code>{link}</code> and <code>{summary}</code> are replaced by the item's (a summary gives 280 characters at most). Filled to the longest an item may give, it must still fit a post. By default the title, a blank line and the link.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "template", nulls = Nulls.SKIP)
         public _FinalStage template(Optional<String> template) {

@@ -1,5 +1,6 @@
 pub use crate::prelude::*;
 
+/// How one slide gives way to the next. `none`: a cut. `fade`: a fade. New transitions join the end of the list.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SlideTransition {

@@ -2,7 +2,12 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A post's counts as read at one moment.
+ */
 export interface MetricsSnapshot {
+    /** When the counts were read, in UTC (ISO 8601). */
     collectedAt: string;
+    /** The counts as read then. */
     metrics: Peal.PostMetrics;
 }

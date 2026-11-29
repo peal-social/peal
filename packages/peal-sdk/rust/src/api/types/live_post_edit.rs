@@ -2,10 +2,13 @@ pub use crate::prelude::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct LivePostEdit {
+    /// The place of the part to edit, from 0 (the post itself). Left out, 0.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub part: Option<i64>,
+    /// The part's new text on that channel, never empty, 65536 characters at most. It is checked as the channel's text is when a post is scheduled.
     #[serde(default)]
     pub text: String,
+    /// How many seconds to wait for the outcome before answering, from 0 to 60. Left out, it answers at once.
     #[serde(skip)]
     pub wait: Option<String>,
 }

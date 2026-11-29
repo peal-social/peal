@@ -14,13 +14,44 @@ from .usage_totals import UsageTotals
 
 
 class PartnerUsageReport(UniversalBaseModel):
-    allowances: typing.Optional[PlanAllowances] = None
-    current: typing.Optional[PartnerHoldings] = None
-    days: typing.Optional[typing.List[PartnerUsageReportDay]] = None
-    period: UsagePeriod
-    plan: typing.Optional[Plan] = None
-    totals: typing.Optional[UsageTotals] = None
-    workspaces: TenantUsagePage
+    """
+    What a partner account used across the workspaces it holds, day by day (UTC), and per workspace. Counts only: nothing here is priced or limits anything.
+    """
+
+    allowances: typing.Optional[PlanAllowances] = pydantic.Field(default=None)
+    """
+    The limits of the home workspace's plan. Null on a server that does not bill.
+    """
+
+    current: typing.Optional[PartnerHoldings] = pydantic.Field(default=None)
+    """
+    What the account holds now. Null on a page after the first, which answers its own workspaces alone.
+    """
+
+    days: typing.Optional[typing.List[PartnerUsageReportDay]] = pydantic.Field(default=None)
+    """
+    Every day of the period, oldest first. Null on a page after the first.
+    """
+
+    period: UsagePeriod = pydantic.Field()
+    """
+    The days the report covers.
+    """
+
+    plan: typing.Optional[Plan] = pydantic.Field(default=None)
+    """
+    The home workspace's plan. Null on a server that does not bill.
+    """
+
+    totals: typing.Optional[UsageTotals] = pydantic.Field(default=None)
+    """
+    The period's usage across every workspace that still exists, with `channelDays` from the partner's daily counts. Null on a page after the first.
+    """
+
+    workspaces: TenantUsagePage = pydantic.Field()
+    """
+    A page of the partner's workspaces, with what each used.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

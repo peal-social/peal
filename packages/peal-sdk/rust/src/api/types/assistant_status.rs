@@ -1,34 +1,49 @@
 pub use crate::prelude::*;
 
+/// What the writing assistant does for the workspace, who does it, and how many requests are left.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct AssistantStatus {
+    /// Whether the assistant writes for the workspace: it brought its own text provider, or the server has a language model. Clients hide the assistant otherwise.
     #[serde(default)]
     pub available: bool,
+    /// How many requests of the server's model the workspace may send each UTC day. It bounds nothing while `source` is `workspace`. With `month`, the month's most.
     #[serde(rename = "dailyLimit")]
     #[serde(default)]
     pub daily_limit: i64,
+    /// Whether the assistant makes images, and on what terms.
     #[serde(default)]
     pub images: AssistantImagesStatus,
+    /// The longest text the assistant takes, in UTF-16 code units.
     #[serde(rename = "maxTextLength")]
     #[serde(default)]
     pub max_text_length: i64,
+    /// On a server that bills, the month of the server's requests; `dailyLimit`, `remaining` and `resetsAt` then tell the month. Null elsewhere, and while `source` is `workspace`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub month: Option<AssistantMonth>,
+    /// Why the assistant is off when the server could write, or null.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<AssistantOffReason>,
+    /// How many requests of the server's model are left today, or this month with `month`.
     #[serde(default)]
     pub remaining: i64,
+    /// When the count starts again, in UTC (ISO 8601): midnight UTC, or the first of next month with `month`.
     #[serde(rename = "resetsAt")]
     #[serde(default)]
-    pub resets_at: String,
+    #[serde(with = "crate::core::flexible_datetime::offset")]
+    pub resets_at: DateTime<FixedOffset>,
+    /// Whether the workspace composes slide videos, and how many are left today.
     #[serde(default)]
     pub slideshows: AssistantSlideshowsStatus,
+    /// Who writes the workspace's text, or null when nobody does (`available` false).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<AssistantTextSource>,
+    /// Whether the workspace transcribes its audio and videos, and how many are left today.
     #[serde(default)]
     pub transcriptions: AssistantTranscriptionsStatus,
+    /// Whether the workspace makes videos, and how many are left today.
     #[serde(default)]
     pub videos: AssistantVideosStatus,
+    /// Whether the workspace makes voice-overs, and how many are left today.
     #[serde(default)]
     pub voiceovers: AssistantVoiceoversStatus,
 }
@@ -49,7 +64,7 @@ pub struct AssistantStatusBuilder {
     month: Option<AssistantMonth>,
     reason: Option<AssistantOffReason>,
     remaining: Option<i64>,
-    resets_at: Option<String>,
+    resets_at: Option<DateTime<FixedOffset>>,
     slideshows: Option<AssistantSlideshowsStatus>,
     source: Option<AssistantTextSource>,
     transcriptions: Option<AssistantTranscriptionsStatus>,
@@ -93,8 +108,8 @@ impl AssistantStatusBuilder {
         self
     }
 
-    pub fn resets_at(mut self, value: impl Into<String>) -> Self {
-        self.resets_at = Some(value.into());
+    pub fn resets_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.resets_at = Some(value);
         self
     }
 

@@ -1,9 +1,12 @@
 pub use crate::prelude::*;
 
+/// What asking to unpublish a whole post made: a change on each channel where it can be, and why not on the others.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct PostUnpublish {
+    /// The change made on each channel where it can be unpublished.
     #[serde(default)]
     pub changes: Vec<LivePostChange>,
+    /// The channels where it cannot be, each with why.
     #[serde(default)]
     pub refused: Vec<LivePostRefusedTarget>,
 }

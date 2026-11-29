@@ -4,6 +4,7 @@ require_relative "../../peal"
 
 module Peal
   module Types
+    # A page of the workspace's conversations.
     class InboxConversationPage < Internal::Types::Model
       field :items, -> { Internal::Types::Array[Peal::Types::InboxConversation] }, optional: false, nullable: false
 

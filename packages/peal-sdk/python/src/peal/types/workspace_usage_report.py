@@ -16,15 +16,51 @@ from .usage_totals import UsageTotals
 
 
 class WorkspaceUsageReport(UniversalBaseModel):
-    allowances: typing.Optional[PlanAllowances] = None
-    current: Usage
-    days: typing.List[UsageDay]
-    period: UsagePeriod
-    plan: typing.Optional[Plan] = None
+    """
+    What a workspace used against its plan, now and day by day (UTC). Counts only: nothing here is priced or limits anything.
+    """
+
+    allowances: typing.Optional[PlanAllowances] = pydantic.Field(default=None)
+    """
+    The plan's limits. Null on a server that does not bill.
+    """
+
+    current: Usage = pydantic.Field()
+    """
+    What each limit counts now, as the billing page shows it.
+    """
+
+    days: typing.List[UsageDay] = pydantic.Field()
+    """
+    Every day of the period, oldest first.
+    """
+
+    period: UsagePeriod = pydantic.Field()
+    """
+    The days the report covers.
+    """
+
+    plan: typing.Optional[Plan] = pydantic.Field(default=None)
+    """
+    The workspace's plan. Null on a server that does not bill.
+    """
+
     shared_with: typing_extensions.Annotated[
-        typing.Optional[UsageSharing], FieldMetadata(alias="sharedWith"), pydantic.Field(alias="sharedWith")
+        typing.Optional[UsageSharing],
+        FieldMetadata(alias="sharedWith"),
+        pydantic.Field(
+            alias="sharedWith",
+            description="For a workspace a partner owns, whose channels count against the plan of the partner's home workspace. Null otherwise.",
+        ),
     ] = None
-    totals: UsageTotals
+    """
+    For a workspace a partner owns, whose channels count against the plan of the partner's home workspace. Null otherwise.
+    """
+
+    totals: UsageTotals = pydantic.Field()
+    """
+    The period's usage, added up.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

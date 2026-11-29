@@ -42,21 +42,33 @@ public final class ChannelCommentRule {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The channel's id.
+     */
     @JsonProperty("channelId")
     public String getChannelId() {
         return channelId;
     }
 
+    /**
+     * @return The channel's platform.
+     */
     @JsonProperty("platform")
     public Platform getPlatform() {
         return platform;
     }
 
+    /**
+     * @return Whether the channel can carry the rule's private reply, whether the rule has one or not.
+     */
     @JsonProperty("privateReply")
     public CommentRulePrivateAbility getPrivateReply() {
         return privateReply;
     }
 
+    /**
+     * @return Whether the channel can carry the rule's public reply.
+     */
     @JsonProperty("reply")
     public CommentRuleAbility getReply() {
         return reply;
@@ -95,20 +107,32 @@ public final class ChannelCommentRule {
     }
 
     public interface ChannelIdStage {
+        /**
+         * <p>The channel's id.</p>
+         */
         PlatformStage channelId(@NotNull String channelId);
 
         Builder from(ChannelCommentRule other);
     }
 
     public interface PlatformStage {
+        /**
+         * <p>The channel's platform.</p>
+         */
         PrivateReplyStage platform(@NotNull Platform platform);
     }
 
     public interface PrivateReplyStage {
+        /**
+         * <p>Whether the channel can carry the rule's private reply, whether the rule has one or not.</p>
+         */
         ReplyStage privateReply(@NotNull CommentRulePrivateAbility privateReply);
     }
 
     public interface ReplyStage {
+        /**
+         * <p>Whether the channel can carry the rule's public reply.</p>
+         */
         _FinalStage reply(@NotNull CommentRuleAbility reply);
     }
 
@@ -144,6 +168,10 @@ public final class ChannelCommentRule {
             return this;
         }
 
+        /**
+         * <p>The channel's id.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("channelId")
         public PlatformStage channelId(@NotNull String channelId) {
@@ -151,6 +179,10 @@ public final class ChannelCommentRule {
             return this;
         }
 
+        /**
+         * <p>The channel's platform.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("platform")
         public PrivateReplyStage platform(@NotNull Platform platform) {
@@ -158,6 +190,10 @@ public final class ChannelCommentRule {
             return this;
         }
 
+        /**
+         * <p>Whether the channel can carry the rule's private reply, whether the rule has one or not.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("privateReply")
         public ReplyStage privateReply(@NotNull CommentRulePrivateAbility privateReply) {
@@ -165,6 +201,10 @@ public final class ChannelCommentRule {
             return this;
         }
 
+        /**
+         * <p>Whether the channel can carry the rule's public reply.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("reply")
         public _FinalStage reply(@NotNull CommentRuleAbility reply) {

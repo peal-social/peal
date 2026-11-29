@@ -2,12 +2,13 @@ import { Schema } from "effect";
 
 import { errorEnvelope } from "./error-envelope.ts";
 
-/** The partner account still owns workspaces. */
 export class PartnerOwnsWorkspaces extends Schema.TaggedError<PartnerOwnsWorkspaces>()(
   "PartnerOwnsWorkspaces",
   {
     ...errorEnvelope,
-    owned: Schema.Int,
+    owned: Schema.Int.annotateKey({
+      description: "How many workspaces the partner account still owns.",
+    }),
   },
   {
     description:

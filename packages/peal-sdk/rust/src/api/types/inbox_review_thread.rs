@@ -1,27 +1,41 @@
 pub use crate::prelude::*;
 
+/// The reviews of one location, the account a Google Business Profile channel posts as.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct InboxReviewThread {
+    /// The location's average rating, as Google gives it for the location as a whole. Null before the first read, or when Google does not say.
     #[serde(rename = "averageRating")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub average_rating: Option<InboxReviewThreadAverageRating>,
+    /// The id of the location's channel.
     #[serde(rename = "channelId")]
     #[serde(default)]
     pub channel_id: String,
+    /// The thread's id.
     #[serde(default)]
     pub id: String,
+    /// What the thread holds: always `reviews`.
     pub kind: InboxReviewThreadKind,
+    /// When Peal last read the location's reviews, in UTC (ISO 8601). Null before the first read.
     #[serde(rename = "lastCollectedAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_collected_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub last_collected_at: Option<DateTime<FixedOffset>>,
+    /// When the latest review Peal keeps was written or changed, in UTC (ISO 8601). Null when it keeps none.
     #[serde(rename = "lastReviewAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_review_at: Option<String>,
+    #[serde(default)]
+    #[serde(with = "crate::core::flexible_datetime::offset::option")]
+    pub last_review_at: Option<DateTime<FixedOffset>>,
+    /// How many of the location's reviews Peal keeps.
     #[serde(default)]
     pub reviews: i64,
+    /// How many reviews the location has on Google, kept or not. Null before the first read, or when Google does not say.
     #[serde(rename = "totalReviewCount")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_review_count: Option<i64>,
+    /// How many of the reviews Peal keeps wait for an answer.
     #[serde(default)]
     pub unanswered: i64,
 }
@@ -39,8 +53,8 @@ pub struct InboxReviewThreadBuilder {
     channel_id: Option<String>,
     id: Option<String>,
     kind: Option<InboxReviewThreadKind>,
-    last_collected_at: Option<String>,
-    last_review_at: Option<String>,
+    last_collected_at: Option<DateTime<FixedOffset>>,
+    last_review_at: Option<DateTime<FixedOffset>>,
     reviews: Option<i64>,
     total_review_count: Option<i64>,
     unanswered: Option<i64>,
@@ -67,13 +81,13 @@ impl InboxReviewThreadBuilder {
         self
     }
 
-    pub fn last_collected_at(mut self, value: impl Into<String>) -> Self {
-        self.last_collected_at = Some(value.into());
+    pub fn last_collected_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.last_collected_at = Some(value);
         self
     }
 
-    pub fn last_review_at(mut self, value: impl Into<String>) -> Self {
-        self.last_review_at = Some(value.into());
+    pub fn last_review_at(mut self, value: DateTime<FixedOffset>) -> Self {
+        self.last_review_at = Some(value);
         self
     }
 

@@ -5,6 +5,9 @@ namespace Peal\Types;
 use Peal\Core\Json\JsonSerializableType;
 use Exception;
 
+/**
+ * When a new post goes out: `now`, `at` an instant, or on the next free slot of a `queue`. It keeps the IANA time zone it was chosen in: for `queue`, the queue's own.
+ */
 class PostTiming extends JsonSerializableType
 {
     /**

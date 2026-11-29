@@ -2,8 +2,14 @@
 
 import * as Peal from "../index.js";
 
+/**
+ * A page of a partner's workspaces and what each used.
+ */
 export interface TenantUsagePage {
+    /** What to pass as `before` for the next page. Null on the last page. */
     next: string | null;
+    /** How many workspaces the partner owns, its home workspace left out. */
     total: number;
+    /** The page's workspaces, newest first, as the list of the partner's workspaces orders them. The home workspace comes first, on the first page only. */
     workspaces: Peal.TenantUsage[];
 }

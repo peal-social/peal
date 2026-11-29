@@ -1,8 +1,11 @@
 pub use crate::prelude::*;
 
+/// How many posts went out on one platform.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct PlatformPosts {
+    /// The platform.
     pub platform: Platform,
+    /// How many posts went out on it.
     #[serde(default)]
     pub posts: i64,
 }

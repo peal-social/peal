@@ -9,8 +9,19 @@ from .option_constraint import OptionConstraint
 
 
 class PlatformCapabilitiesOptions(UniversalBaseModel):
-    constraints: typing.List[OptionConstraint]
-    fields: typing.List[FieldDescription]
+    """
+    The fields of a draft's `options` on a channel of this platform, and the rules between them. Both empty where the platform takes no options.
+    """
+
+    constraints: typing.List[OptionConstraint] = pydantic.Field()
+    """
+    The rules between the options.
+    """
+
+    fields: typing.List[FieldDescription] = pydantic.Field()
+    """
+    The options a post takes there, field by field.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2

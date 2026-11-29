@@ -40,16 +40,25 @@ public final class AdAuditEntryBy {
         this.additionalProperties = additionalProperties;
     }
 
+    /**
+     * @return The id of the user or of the API key.
+     */
     @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    /**
+     * @return <code>user</code> for a member, <code>apiKey</code> for an API key.
+     */
     @JsonProperty("kind")
     public AdAuditEntryByKind getKind() {
         return kind;
     }
 
+    /**
+     * @return The client id of the application that acted for the member, when one did; null otherwise.
+     */
     @JsonIgnore
     public Optional<String> getViaClient() {
         if (viaClient == null) {
@@ -94,12 +103,18 @@ public final class AdAuditEntryBy {
     }
 
     public interface IdStage {
+        /**
+         * <p>The id of the user or of the API key.</p>
+         */
         KindStage id(@NotNull String id);
 
         Builder from(AdAuditEntryBy other);
     }
 
     public interface KindStage {
+        /**
+         * <p><code>user</code> for a member, <code>apiKey</code> for an API key.</p>
+         */
         _FinalStage kind(@NotNull AdAuditEntryByKind kind);
     }
 
@@ -110,6 +125,9 @@ public final class AdAuditEntryBy {
 
         _FinalStage additionalProperties(Map<String, Object> additionalProperties);
 
+        /**
+         * <p>The client id of the application that acted for the member, when one did; null otherwise.</p>
+         */
         _FinalStage viaClient(Optional<String> viaClient);
 
         _FinalStage viaClient(String viaClient);
@@ -137,6 +155,10 @@ public final class AdAuditEntryBy {
             return this;
         }
 
+        /**
+         * <p>The id of the user or of the API key.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("id")
         public KindStage id(@NotNull String id) {
@@ -144,6 +166,10 @@ public final class AdAuditEntryBy {
             return this;
         }
 
+        /**
+         * <p><code>user</code> for a member, <code>apiKey</code> for an API key.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         @JsonSetter("kind")
         public _FinalStage kind(@NotNull AdAuditEntryByKind kind) {
@@ -151,6 +177,10 @@ public final class AdAuditEntryBy {
             return this;
         }
 
+        /**
+         * <p>The client id of the application that acted for the member, when one did; null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage viaClient(Nullable<String> viaClient) {
             if (viaClient.isNull()) {
@@ -163,12 +193,19 @@ public final class AdAuditEntryBy {
             return this;
         }
 
+        /**
+         * <p>The client id of the application that acted for the member, when one did; null otherwise.</p>
+         * @return Reference to {@code this} so that method calls can be chained together.
+         */
         @java.lang.Override
         public _FinalStage viaClient(String viaClient) {
             this.viaClient = Optional.ofNullable(viaClient);
             return this;
         }
 
+        /**
+         * <p>The client id of the application that acted for the member, when one did; null otherwise.</p>
+         */
         @java.lang.Override
         @JsonSetter(value = "viaClient", nulls = Nulls.SKIP)
         public _FinalStage viaClient(Optional<String> viaClient) {
