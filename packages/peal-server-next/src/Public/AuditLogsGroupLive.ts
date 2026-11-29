@@ -1,5 +1,5 @@
-import { AuditLogsApi } from "peal-domain-audit-logs/AuditLogsApi.api";
-import { defaultAuditLogPageSize } from "peal-domain-audit-logs/AuditLogList.query";
+import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
+import { defaultPageSize } from "peal-domain-audit-logs/List.query";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import {
@@ -23,14 +23,14 @@ export const AuditLogsGroupLive = HttpApiBuilder.group(PublicApi, "auditLogs", (
         // A 401 without a credential, as the other groups answer, before the model is asked.
         yield* workspaceOf(request.headers, headers["peal-workspace"]);
         const page = yield* auditLogs
-          .AuditLogList(
+          .List(
             {
               ...(query.actor === undefined ? {} : { actor: query.actor }),
               ...(query.operation === undefined ? {} : { operation: query.operation }),
             },
             {
               headers: atSurface("api", request.headers),
-              take: query.limit ?? defaultAuditLogPageSize,
+              take: query.limit ?? defaultPageSize,
               ...(query.cursor === undefined ? {} : { after: query.cursor }),
             },
           )

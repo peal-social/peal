@@ -1,6 +1,6 @@
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import * as Schema from "effect/Schema";
-import { ShortCode } from "../ShortLink/ShortLink.id.ts";
+import { ShortCode } from "../Link/Link.id.ts";
 
 /** One link's book for one UTC day: `${code}.${YYYY-MM-DD}`. */
 export const LinkDayId = Schema.String.pipe(Schema.brand("LinkDayId"));

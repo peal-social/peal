@@ -1,10 +1,10 @@
 import type * as Domain from "@alchemy.run/domain";
-import { objectIdsOf, Surface } from "peal-domain-audit-logs/AuditLog";
-import { AuditLogsInternalApi } from "peal-domain-audit-logs/AuditLogsInternalApi.api";
+import { objectIdsOf, Surface } from "peal-domain-audit-logs/Entry";
+import { InternalApi as AuditLogsInternalApi } from "peal-domain-audit-logs/InternalApi.api";
 import { Audited, surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
-import { ShortLinksApi } from "peal-domain-shortlinks/ShortLinksApi.api";
+import { MemberApi as ShortLinksApi } from "peal-domain-shortlinks/MemberApi.api";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -19,11 +19,15 @@ import * as Schema from "effect/Schema";
  * same in every Api that serves it, so the middleware cannot tell which Api
  * a call came through: the operation is named from this list instead, as
  * `<api>.<Command>`. A new member-facing Api joins it.
+ *
+ * Keyed by the command's own rpc, not its tag: tags are unique within a
+ * model only, so two models may each have a `ChooseDefault`, and each is
+ * named after its own Api.
  */
 const audited: ReadonlyArray<Domain.Api.Any> = [ShortLinksApi];
 
-const operations = new Map(
-  audited.flatMap((api) => api.commands.map((command) => [command.tag, `${api.apiName}.${command.tag}`] as const)),
+const operations = new Map<unknown, string>(
+  audited.flatMap((api) => api.commands.map((command) => [command.rpc, `${api.apiName}.${command.tag}`] as const)),
 );
 
 const decodeSurface = Schema.decodeUnknownOption(Surface);
@@ -69,11 +73,11 @@ export const AuditedLive = Layer.effect(
           () => crypto.randomUUID(),
         );
         yield* auditLogs
-          .RecordAuditLog(
+          .RecordEntry(
             {
               workspaceId: actor.workspaceId,
               day: calendarDayOf(yield* DateTime.now),
-              operation: operations.get(rpc._tag) ?? `unknown.${rpc._tag}`,
+              operation: operations.get(rpc) ?? `unknown.${rpc._tag}`,
               outcome,
               surface: Option.getOrElse(Option.flatMap(Headers.get(headers, surfaceHeader), decodeSurface), () => "internal" as const),
               actor: { _tag: "user", userId: actor.userId },

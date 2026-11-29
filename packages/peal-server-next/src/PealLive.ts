@@ -1,12 +1,12 @@
 import * as Domain from "@alchemy.run/domain";
-import { type AuditLogIndex, MemoryAuditLogIndex } from "peal-domain-audit-logs/AuditLogIndex";
+import { type EntryIndex, MemoryEntryIndex } from "peal-domain-audit-logs/EntryIndex";
 import { AuditLogs, AuditLogsHandlers } from "peal-domain-audit-logs/AuditLogs.model";
-import { AuditLogsApi } from "peal-domain-audit-logs/AuditLogsApi.api";
-import { AuditLogsInternalApi } from "peal-domain-audit-logs/AuditLogsInternalApi.api";
+import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
+import { InternalApi as AuditLogsInternalApi } from "peal-domain-audit-logs/InternalApi.api";
 import { type LinkIndex, MemoryLinkIndex } from "peal-domain-shortlinks/Clicks/LinkIndex";
 import { ShortLinks, ShortLinksHandlers } from "peal-domain-shortlinks/ShortLinks.model";
-import { ShortLinksApi } from "peal-domain-shortlinks/ShortLinksApi.api";
-import { ShortLinksInternalApi } from "peal-domain-shortlinks/ShortLinksInternalApi.api";
+import { MemberApi as ShortLinksApi } from "peal-domain-shortlinks/MemberApi.api";
+import { InternalApi as ShortLinksInternalApi } from "peal-domain-shortlinks/InternalApi.api";
 import * as Layer from "effect/Layer";
 import { AuditedLive } from "./AuditLogs/AuditedLive.ts";
 import { SessionLive } from "./Session.ts";
@@ -27,7 +27,7 @@ const auditLogsModel = AuditLogs.layer(AuditLogsHandlers);
  */
 export const hostPeal = <P, EP, RP, ES, RS>(
   platform: Layer.Layer<P, EP, RP>,
-  stores: Layer.Layer<LinkIndex | AuditLogIndex, ES, RS>,
+  stores: Layer.Layer<LinkIndex | EntryIndex, ES, RS>,
 ) => {
   // One Layer value for both models: built once, so they share one platform.
   const shared = Layer.mergeAll(platform, stores);
@@ -52,7 +52,7 @@ export const hostPeal = <P, EP, RP, ES, RS>(
 };
 
 /** Both indexes in memory. */
-export const MemoryStores = Layer.mergeAll(MemoryLinkIndex, MemoryAuditLogIndex);
+export const MemoryStores = Layer.mergeAll(MemoryLinkIndex, MemoryEntryIndex);
 
 /** Everything in memory: what the tests and `bun run dev` run. A fresh pair of models each time it is called. */
 export const pealInMemory = () => hostPeal(Domain.InMemory, MemoryStores);

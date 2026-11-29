@@ -7,14 +7,14 @@ import { peal } from "./Peal.ts";
 export const commandPaths: ReadonlyArray<ReadonlyArray<string>> = [
   [],
   ["shortlinks"],
-  ["shortlinks", "choose-short-link-default"],
-  ["shortlinks", "short-link-report"],
-  ["shortlinks", "short-link-default"],
-  ["shortlinks", "short-link-default", "get"],
-  ["shortlinks", "short-link-clicks"],
-  ["shortlinks", "short-link-clicks", "get"],
+  ["shortlinks", "choose-default"],
+  ["shortlinks", "report"],
+  ["shortlinks", "default"],
+  ["shortlinks", "default", "get"],
+  ["shortlinks", "clicks"],
+  ["shortlinks", "clicks", "get"],
   ["audit-logs"],
-  ["audit-logs", "audit-log-list"],
+  ["audit-logs", "list"],
 ];
 
 /** Every help page of `peal`, as `out/help.txt` holds them. */

@@ -28,13 +28,19 @@ Each package exports its sources by path (`peal-domain-shared/Workspace.id`), an
 - `peal-mcp` and `peal-cli-next` depend on the models and shared.
 - `peal-server-next` depends on everything. The tests that run the CLI against the whole server are its own (`test/Cli.test.ts`).
 
+## Names
+
+A name means one thing inside its model, and never repeats the model's own name: the context already says it. Inside the short links model the word is "link" (`Link`, `IssueLink`, `DisableLink`, `LinkNotFound`), the workspace's choice is its `Settings` (`ChooseDefault`, the `Default` view), and the clicks are `Clicks` and `Report`. Inside the audit logs model one line of the log is an entry (`RecordEntry`, `EntryIndex`, `EntryLedger`, the `List` query), kept in a day's book, the `LogDay`. Commands are `<Verb><Noun>`. The Apis are named by who they serve: `MemberApi`, `StaffApi`, `InternalApi`. Where two models' names meet in one file of the server, the import says which (`MemberApi as ShortLinksApi`).
+
+The surfaces take their names from these declarations: `peal shortlinks choose-default`, `peal shortlinks default get`, `peal shortlinks clicks get`, `peal shortlinks report`, `peal audit-logs list`, and the MCP tools `shortlinks_ChooseDefault_send`, `shortlinks_Default_get`, `shortlinks_Clicks_get`, `shortlinks_Report_ask`, `audit-logs_List_ask`. An audit entry names its command as `<api>.<Command>` (`shortlinks.ChooseDefault`), looked up by the command itself, so two models may each have a `ChooseDefault`. The public API has names of its own, which do not change: `/api/v1/links`, `/api/v1/audit-logs`, the contract's schemas, and the Postgres tables `shortlinks.links` and `audit_logs.logs`.
+
 ## The audit logs
 
 Today's `activity` context holds two things: the audit log and the API rate limit. Only the first is modelled here. The second belongs to a context of its own.
 
 Every command a member sends is recorded at the domain boundary, by the `Audited` middleware (`shared/src/Audit.middleware.ts`, implemented in `peal-server-next/src/AuditLogs/AuditedLive.ts`). A member-facing command lists it after `Session`. Because every surface reaches a model through its Api, this one point covers the public API, the Domain protocol the CLI speaks, and MCP tool calls.
 
-- **What an audit log holds.** The operation (`<api>.<Command>`, such as `shortlinks.ChooseShortLinkDefault`), how it ended (`succeeded`, or the rejection that refused it), who did it, the ids it named, the request's id, the time, and the surface it came through (`api`, `rpc` or `mcp`).
+- **What an audit log holds.** The operation (`<api>.<Command>`, such as `shortlinks.ChooseDefault`), how it ended (`succeeded`, or the rejection that refused it), who did it, the ids it named, the request's id, the time, and the surface it came through (`api`, `rpc` or `mcp`).
 - **How the surface is set.** Each entry route of the server sets it in a header it controls, and replaces any value a client sent, so a caller cannot choose what the log says.
 - **Reads** are not recorded, and neither is recording itself.
 - **Refused before the domain.** A public request refused before it reaches the domain, such as a body that does not decode, is not recorded.
@@ -44,10 +50,10 @@ Every command a member sends is recorded at the domain boundary, by the `Audited
 
 A command a person or an agent sends declares a `reply`, which its aggregate computes from its state after the events. The receipt carries it, so a caller never works the answer out from what it sent.
 
-- `ChooseShortLinkDefault` replies the default now in force: `{ byDefault }`. The public API's `PUT /api/v1/links/settings` answers from it.
-- The staff's `DisableShortLink` and `EnableShortLink` reply the link as it now stands: `{ disabled, disabledAt }`.
-- `IssueShortLink`, which publishing sends, replies the code of each destination, as it already did.
-- The internal commands nobody reads the answer of, `CountVisit` and `RecordAuditLog`, declare none, and their receipt says only where they committed.
+- `ChooseDefault` replies the default now in force: `{ byDefault }`. The public API's `PUT /api/v1/links/settings` answers from it.
+- The staff's `DisableLink` and `EnableLink` reply the link as it now stands: `{ disabled, disabledAt }`.
+- `IssueLink`, which publishing sends, replies the code of each destination, as it already did.
+- The internal commands nobody reads the answer of, `CountVisit` and `RecordEntry`, declare none, and their receipt says only where they committed.
 
 ## Each surface owns what it exposes
 
@@ -67,9 +73,9 @@ CI runs them with every other project's, in its `test` and `typecheck` jobs.
 
 ## The Postgres stores
 
-Each model reads its query from a port it owns, `LinkIndex` in `shortlinks` and `AuditLogIndex` in `audit-logs`, which its projection writes. Each has two implementations: one in memory beside the port, for the stories and the local entry, and one on Postgres with Drizzle in `peal-server-next`, for the cluster.
+Each model reads its query from a port it owns, `LinkIndex` in `shortlinks` and `EntryIndex` in `audit-logs`, which its projection writes. Each has two implementations: one in memory beside the port, for the stories and the local entry, and one on Postgres with Drizzle in `peal-server-next`, for the cluster.
 
-- **Schema.** `peal-server-next/src/ShortLinks/schema.ts` and `src/AuditLogs/schema.ts` declare the tables with Drizzle, each model in a Postgres schema of its own (`shortlinks`, `audit_logs`), beside the store that queries them (`DrizzleLinkIndex.ts`, `DrizzleAuditLogIndex.ts`).
+- **Schema.** `peal-server-next/src/ShortLinks/schema.ts` and `src/AuditLogs/schema.ts` declare the tables with Drizzle, each model in a Postgres schema of its own (`shortlinks`, `audit_logs`), beside the store that queries them (`DrizzleLinkIndex.ts`, `DrizzleEntryIndex.ts`).
 - **Queries.** The stores open their database with `Drizzle.Postgres` from `@alchemy.run/drizzle`, given an Effect of the redacted URL (`INDEX_DATABASE_URL`, else `CLUSTER_DATABASE_URL`). Each query is an Effect. The pool opens on the first query and closes with the store's Layer, so a process keeps one pool per store. A failed query is a defect, as the ports have no error.
 - **Migrations.** After changing a schema, run `bun nx run peal-server-next:db:generate`: drizzle-kit writes a folder in `peal-server-next/drizzle/` with its SQL and snapshot, and `scripts/embed-migrations.ts` copies the SQL into `src/Migrations.generated.ts`, since the program on the cluster runs from a bundle without that folder. Review and commit all three. Every process applies the pending migrations before its stores start, with Drizzle's migrator, in one transaction holding an advisory lock: the two runners and the server's container start together, and each migration runs once. No table is created any other way.
 - **Tests.** `peal-server-next/test/stores/` runs one suite per port against both implementations, so they cannot drift apart. The Postgres half uses `PEAL_NEXT_DATABASE_URL` when set, and never `DATABASE_URL`, which is today's server's database. Otherwise it starts one `postgres:17-alpine` container on a free local port and removes it, with its volume, when the run ends. Without Docker it is skipped, and the skipped suites say why. The same folder checks that three migrations started at once apply each file once, and that `Migrations.generated.ts` matches `drizzle/`.
@@ -95,8 +101,8 @@ Set `SHORTLINKS_TEST_ROUTES=on` to have `POST /test/issue` issue links as publis
 export PEAL_URL=http://localhost:8787
 export PEAL_ACTOR='{"_tag":"Member","userId":"user-1","workspaceId":"ws-1","permissions":["post:read","organization:update","audit-logs:read"]}'
 bun packages/peal-cli-next/src/bin.ts --help
-bun packages/peal-cli-next/src/bin.ts shortlinks choose-short-link-default --workspace-id ws-1 --by-default true
-bun packages/peal-cli-next/src/bin.ts audit-logs audit-log-list
+bun packages/peal-cli-next/src/bin.ts shortlinks choose-default --workspace-id ws-1 --by-default true
+bun packages/peal-cli-next/src/bin.ts audit-logs list
 ```
 
 A command prints its receipt as JSON, with the reply in `reply`. A rejection is written to stderr as JSON, and the command exits with code 1.
@@ -141,6 +147,26 @@ docker swarm leave --force
 ```
 
 `destroy` removes the services, the network, the volume and the current images. Runner images from earlier deploys keep their tags: list them with `docker images | grep pealdomain` and remove them with `docker rmi`. It also leaves the `postgres:17-alpine` image it pulled.
+
+## Observability
+
+The server exports traces, metrics and logs over OTLP to the collector `OTEL_EXPORTER_OTLP_ENDPOINT` names, as `peal-server-next` (`OTEL_SERVICE_NAME` overrides it), and nothing when it is unset (`peal-server-next/src/Telemetry.ts`). Peal's development stack runs that collector, with Tempo, Loki, Prometheus and Grafana behind it.
+
+- **What is recorded.** The engine's own spans, one per building block (`Domain.send Settings.ChooseDefault`, `Domain.decide`, `Domain.view Default`, `Domain.policy LogDayExpiry`, `Domain.projection EntryLedger`…), each with its `domain.*` attributes, and nothing from a command's input. The metrics are `domain.commands` (Prometheus `domain_commands_total`), `domain.command.duration` (`domain_command_duration_*`, in milliseconds), `domain.events`, `domain.lag` (milliseconds), `domain.runs`, `domain.projection.batch_size` and `domain.queries`. Logs carry the trace and span id they came from.
+- **What is never recorded.** A short link's redirect (`/l/{code}`) has no HTTP span: the span would hold the visitor's browser and address. No handler annotates a destination or anything of a visitor.
+- **Try it locally.** Start the telemetry part of the development stack, then the local entry with the endpoint set:
+
+```sh
+bun nx run peal-docker:up
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14318 bun nx run peal-server-next:dev
+```
+
+- **The dashboard.** `peal-server-next/grafana/domain-models.json`: commands by outcome, command duration, events by type, policy and projection lag, projection batch size, and reactions and queries by outcome. In Grafana, open Dashboards, then New, then Import, and upload the file. It asks for nothing: its Prometheus is a variable that defaults to the datasource whose uid is `prometheus`, as Peal provisions it.
+- **One flow, every trace.** A flow's spans share `domain.correlation_id`, the id of its first command. A projection batch lists the flows it served in `domain.correlation_ids`, and links to each event's span. In Grafana's Explore, on Tempo:
+
+```
+{ span.domain.correlation_id = "<id>" || span.domain.correlation_ids = "<id>" || link.domain.correlation_id = "<id>" }
+```
 
 ## Left out on purpose
 

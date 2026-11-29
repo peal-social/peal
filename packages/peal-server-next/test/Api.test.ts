@@ -4,8 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { member, system } from "peal-domain-shared/Actor";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
-import { ShortLinksInternalApi } from "peal-domain-shortlinks/ShortLinksInternalApi.api";
-import { ShortLinksApi } from "peal-domain-shortlinks/ShortLinksApi.api";
+import { InternalApi as ShortLinksInternalApi } from "peal-domain-shortlinks/InternalApi.api";
+import { MemberApi as ShortLinksApi } from "peal-domain-shortlinks/MemberApi.api";
 import { follow } from "../src/ShortLinks/Follow.ts";
 import { issue } from "../src/ShortLinks/Issue.ts";
 import { channel, code1, code2, code3, destination, otherWs, post, target, ws } from "./fixtures.ts";
@@ -73,7 +73,7 @@ describe("follow", () => {
   const today = () => DateTime.now.pipe(Effect.map(calendarDayOf));
   const clicksOf = Effect.gen(function* () {
     const reader = yield* asMember(ws, ["analytics:read"]);
-    return yield* reader.ShortLinkClicks.get(code1);
+    return yield* reader.Clicks.get(code1);
   });
 
   it.live("finds a live link and counts a person's visit, not a crawler's", () =>
@@ -95,11 +95,11 @@ describe("follow", () => {
       Effect.gen(function* () {
         yield* issue(request([destination]));
         const desk = yield* asStaff("staff-7");
-        const off = yield* desk.DisableShortLink({ code: code1 }, { consistency: "strong" });
+        const off = yield* desk.DisableLink({ code: code1 }, { consistency: "strong" });
         assert.isTrue(off.reply.disabled);
         assert.isNotNull(off.reply.disabledAt);
         assert.deepStrictEqual(yield* follow(code1, human), { _tag: "disabled" });
-        const on = yield* desk.EnableShortLink({ code: code1 }, { consistency: "strong" });
+        const on = yield* desk.EnableLink({ code: code1 }, { consistency: "strong" });
         assert.deepStrictEqual(on.reply, { disabled: false, disabledAt: null });
         assert.deepStrictEqual(yield* follow(code1, human), { _tag: "found", destination });
       }),
@@ -145,17 +145,17 @@ describe("who reads what", () => {
     inWorld([code1])(
       Effect.gen(function* () {
         const admin = yield* asMember(ws, ["post:read", "organization:update"]);
-        assert.isNull(yield* admin.ShortLinkDefault.get(ws));
-        const chose = yield* admin.ChooseShortLinkDefault({ workspaceId: ws, byDefault: true }, { consistency: "strong" });
+        assert.isNull(yield* admin.Default.get(ws));
+        const chose = yield* admin.ChooseDefault({ workspaceId: ws, byDefault: true }, { consistency: "strong" });
         assert.deepStrictEqual(chose.reply, { byDefault: true });
-        assert.deepStrictEqual(yield* admin.ShortLinkDefault.get(ws), { byDefault: true });
+        assert.deepStrictEqual(yield* admin.Default.get(ws), { byDefault: true });
 
         const noRead = yield* asMember(ws, ["analytics:read"]);
-        assert.strictEqual(yield* flip(noRead.ShortLinkDefault.get(ws)), "MissingPermission");
+        assert.strictEqual(yield* flip(noRead.Default.get(ws)), "MissingPermission");
         const stranger = yield* asMember(otherWs, ["post:read"]);
-        assert.strictEqual(yield* flip(stranger.ShortLinkDefault.get(ws)), "MissingPermission");
+        assert.strictEqual(yield* flip(stranger.Default.get(ws)), "MissingPermission");
         const nobody = yield* ShortLinksApi.clientInProcess;
-        assert.strictEqual(yield* flip(nobody.ShortLinkDefault.get(ws)), "Unauthorized");
+        assert.strictEqual(yield* flip(nobody.Default.get(ws)), "Unauthorized");
       }),
     ),
   );
@@ -165,16 +165,16 @@ describe("who reads what", () => {
       Effect.gen(function* () {
         yield* issue(request([destination]));
         const reader = yield* asMember(ws, ["analytics:read"]);
-        const clicks = yield* eventually(reader.ShortLinkClicks.get(code1), (state) => state !== null);
+        const clicks = yield* eventually(reader.Clicks.get(code1), (state) => state !== null);
         assert.strictEqual(clicks?.destination, destination);
 
         const noAnalytics = yield* asMember(ws, ["post:read"]);
-        assert.strictEqual(yield* flip(noAnalytics.ShortLinkClicks.get(code1)), "MissingPermission");
+        assert.strictEqual(yield* flip(noAnalytics.Clicks.get(code1)), "MissingPermission");
         const stranger = yield* asMember(otherWs, ["analytics:read"]);
-        assert.strictEqual(yield* flip(stranger.ShortLinkClicks.get(code1)), "ShortLinkNotFound");
-        assert.strictEqual(yield* flip(reader.ShortLinkClicks.get(code2)), "ShortLinkNotFound");
+        assert.strictEqual(yield* flip(stranger.Clicks.get(code1)), "LinkNotFound");
+        assert.strictEqual(yield* flip(reader.Clicks.get(code2)), "LinkNotFound");
         const publishing = yield* workspaceClient(system("publishing"));
-        assert.strictEqual(yield* flip(publishing.ShortLinkClicks.get(code1)), "MissingPermission");
+        assert.strictEqual(yield* flip(publishing.Clicks.get(code1)), "MissingPermission");
       }),
     ),
   );
@@ -183,7 +183,7 @@ describe("who reads what", () => {
     inWorld([code1])(
       Effect.gen(function* () {
         const internal = yield* ShortLinksInternalApi.Client;
-        const receipt = yield* internal.IssueShortLink({
+        const receipt = yield* internal.IssueLink({
           code: code1,
           workspaceId: ws,
           channelId: channel,
@@ -193,13 +193,13 @@ describe("who reads what", () => {
           destination,
         });
         const reader = yield* asMember(ws, ["analytics:read"]);
-        const page = yield* reader.ShortLinkReport({}, { atLeast: receipt.commits });
+        const page = yield* reader.Report({}, { atLeast: receipt.commits });
         assert.deepStrictEqual(
           page.entries.map((row) => [row.code, row.clicks]),
           [[code1, 0]],
         );
         const stranger = yield* workspaceClient(member(otherWs, ["analytics:read"]));
-        assert.deepStrictEqual((yield* stranger.ShortLinkReport({}, { atLeast: receipt.commits })).entries, []);
+        assert.deepStrictEqual((yield* stranger.Report({}, { atLeast: receipt.commits })).entries, []);
       }),
     ),
   );

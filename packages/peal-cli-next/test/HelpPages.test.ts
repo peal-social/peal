@@ -17,10 +17,10 @@ layer(NodeServices.layer)("peal --help", (it) => {
   it.effect("names the commands each domain exposes, and no other", () =>
     Effect.gen(function* () {
       const pages = yield* helpPages;
-      for (const command of ["choose-short-link-default", "short-link-report", "short-link-default", "short-link-clicks", "audit-log-list"]) {
+      for (const command of ["choose-default", "report", "default", "clicks", "list"]) {
         assert.include(pages, command);
       }
-      for (const left of ["disable-short-link", "count-visit", "issue-short-link", "record-audit-log"]) {
+      for (const left of ["disable-link", "count-visit", "issue-link", "record-entry"]) {
         assert.notInclude(pages, left);
       }
     }),

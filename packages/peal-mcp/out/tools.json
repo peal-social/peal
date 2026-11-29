@@ -1,6 +1,6 @@
 [
   {
-    "name": "shortlinks_ChooseShortLinkDefault_send",
+    "name": "shortlinks_ChooseDefault_send",
     "description": "Sets whether the workspace's new posts ask for short links unless they say otherwise. A post takes the default when it is made, so a change reaches only posts made after it. Needs organization:update, which owners and admins hold.",
     "annotations": {
       "readOnlyHint": false,
@@ -132,8 +132,8 @@
     }
   },
   {
-    "name": "shortlinks_ShortLinkDefault_get",
-    "description": "Get the current ShortLinkDefault of a key. Whether the workspace's new posts ask for short links unless they say otherwise; null until the workspace first chooses, which reads as false. Needs post:read.",
+    "name": "shortlinks_Default_get",
+    "description": "Get the current Default of a key. Whether the workspace's new posts ask for short links unless they say otherwise; null until the workspace first chooses, which reads as false. Needs post:read.",
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
@@ -462,8 +462,8 @@
     }
   },
   {
-    "name": "shortlinks_ShortLinkClicks_get",
-    "description": "Get the current ShortLinkClicks of a key. One short link, where it leads and whether staff turned it off, with its counted visits by UTC day. Needs analytics:read in the link's workspace.",
+    "name": "shortlinks_Clicks_get",
+    "description": "Get the current Clicks of a key. One short link, where it leads and whether staff turned it off, with its counted visits by UTC day. Needs analytics:read in the link's workspace.",
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
@@ -881,8 +881,8 @@
     }
   },
   {
-    "name": "shortlinks_ShortLinkReport_ask",
-    "description": "Ask the ShortLinkReport query for a page of entries. Lists the caller's workspace's short links, newest first, those of one post (postId) or one channel (channelId), each with its counted visits from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today). Clicks from automated readers and prefetches are not counted, so the figure is approximate. Needs analytics:read.",
+    "name": "shortlinks_Report_ask",
+    "description": "Ask the Report query for a page of entries. Lists the caller's workspace's short links, newest first, those of one post (postId) or one channel (channelId), each with its counted visits from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today). Clicks from automated readers and prefetches are not counted, so the figure is approximate. Needs analytics:read.",
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
@@ -1090,8 +1090,8 @@
     }
   },
   {
-    "name": "audit-logs_AuditLogList_ask",
-    "description": "Ask the AuditLogList query for a page of entries. Lists the caller's workspace's audit logs, newest first: every command a member sent through the public API, the command line or MCP, who sent it, through which surface, the operation (`<api>.<Command>`), the ids it named, and how it ended (`succeeded` or the rejection that refused it). `operation` keeps one operation, `actor` what one member or one key did. Reads are not kept, and neither is anything a command carried. An audit log is kept 90 days. Needs audit-logs:read, which owners hold.",
+    "name": "audit-logs_List_ask",
+    "description": "Ask the List query for a page of entries. Lists the caller's workspace's audit logs, newest first: every command a member sent through the public API, the command line or MCP, who sent it, through which surface, the operation (`<api>.<Command>`), the ids it named, and how it ended (`succeeded` or the rejection that refused it). `operation` keeps one operation, `actor` what one member or one key did. Reads are not kept, and neither is anything a command carried. An audit log is kept 90 days. Needs audit-logs:read, which owners hold.",
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,

@@ -1,6 +1,6 @@
 import * as DomainAi from "@alchemy.run/domain/Ai";
-import { AuditLogsApi } from "peal-domain-audit-logs/AuditLogsApi.api";
-import { ShortLinksApi } from "peal-domain-shortlinks/ShortLinksApi.api";
+import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
+import { MemberApi as ShortLinksApi } from "peal-domain-shortlinks/MemberApi.api";
 import * as McpProtocol from "effect/ai/McpProtocol";
 import * as Tool from "effect/ai/Tool";
 import * as Context from "effect/Context";
@@ -20,14 +20,14 @@ import * as Layer from "effect/Layer";
  * internal Apis, which no agent of a workspace reaches.
  */
 export const shortLinksTools = [
-  "ChooseShortLinkDefault",
-  "ShortLinkReport",
-  "ShortLinkDefault.get",
-  "ShortLinkClicks.get",
+  "ChooseDefault",
+  "Report",
+  "Default.get",
+  "Clicks.get",
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof ShortLinksApi>>;
 
 /** What an agent gets of the audit logs: the list. */
-export const auditLogsTools = ["AuditLogList"] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof AuditLogsApi>>;
+export const auditLogsTools = ["List"] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof AuditLogsApi>>;
 
 /**
  * The headers each tool call carries to the model: the MCP request's, so an

@@ -11,24 +11,24 @@ import { InvalidClickRange } from "../src/Clicks/InvalidClickRange.rejection.ts"
 import { LinkDay } from "../src/Clicks/LinkDay.aggregate.ts";
 import { linkDayId } from "../src/Clicks/LinkDay.id.ts";
 import { cursorOf, MemoryLinkIndex } from "../src/Clicks/LinkIndex.ts";
-import { ShortLinkClicks } from "../src/Clicks/ShortLinkClicks.view.ts";
-import { InvalidCursor, ShortLinkReport } from "../src/Clicks/ShortLinkReport.query.ts";
+import { Clicks } from "../src/Clicks/Clicks.view.ts";
+import { InvalidCursor, Report } from "../src/Clicks/Report.query.ts";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { PostId } from "peal-domain-shared/Post.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
-import { DisableShortLink, ShortLinkDisabled } from "../src/ShortLink/DisableShortLink.command.ts";
-import { EnableShortLink, ShortLinkEnabled } from "../src/ShortLink/EnableShortLink.command.ts";
-import { CodeTaken } from "../src/ShortLink/IssueShortLink.command.ts";
-import { PartLinks } from "../src/ShortLink/PartLinks.aggregate.ts";
-import { partLinksId } from "../src/ShortLink/PartLinks.id.ts";
-import { Redirect } from "../src/ShortLink/Redirect.view.ts";
-import { ShortLink } from "../src/ShortLink/ShortLink.aggregate.ts";
-import { ShortLinkNotFound } from "../src/ShortLink/ShortLinkNotFound.rejection.ts";
+import { DisableLink, LinkDisabled } from "../src/Link/DisableLink.command.ts";
+import { EnableLink, LinkEnabled } from "../src/Link/EnableLink.command.ts";
+import { CodeTaken } from "../src/Link/IssueLink.command.ts";
+import { PartLinks } from "../src/Link/PartLinks.aggregate.ts";
+import { partLinksId } from "../src/Link/PartLinks.id.ts";
+import { Redirect } from "../src/Link/Redirect.view.ts";
+import { Link } from "../src/Link/Link.aggregate.ts";
+import { LinkNotFound } from "../src/Link/LinkNotFound.rejection.ts";
 import { StaffOnly } from "peal-domain-shared/StaffOnly.rejection";
 import { ShortLinks, ShortLinksHandlers } from "../src/ShortLinks.model.ts";
-import { ChooseShortLinkDefault, ShortLinkDefaultChosen } from "../src/Workspace/ChooseShortLinkDefault.command.ts";
-import { ShortLinkDefault } from "../src/Workspace/ShortLinkDefault.view.ts";
-import { WorkspaceShortLinks } from "../src/Workspace/WorkspaceShortLinks.aggregate.ts";
+import { ChooseDefault, DefaultChosen } from "../src/Settings/ChooseDefault.command.ts";
+import { Default } from "../src/Settings/Default.view.ts";
+import { Settings } from "../src/Settings/Settings.aggregate.ts";
 import {
   claimed,
   code1,
@@ -54,8 +54,8 @@ const onDay =
   <A, E, R>(run: Effect.Effect<A, E, R>) =>
     TestClock.setTime(Date.parse(time)).pipe(Effect.andThen(run));
 
-const link1 = ShortLink.ref(code1);
-const link2 = ShortLink.ref(code2);
+const link1 = Link.ref(code1);
+const link2 = Link.ref(code2);
 const part = PartLinks.ref(part0);
 const at = "2026-11-20T10:00:00Z";
 const day = CalendarDay.make("2026-11-20");
@@ -104,20 +104,20 @@ describe("turning a link off and on", () => {
       Story.given(link1, issued()),
       as(staff("staff-7")),
       Story.clock(at),
-      Story.when(new DisableShortLink({ code: code1 })),
-      Story.then(link1, new ShortLinkDisabled({ by: "staff-7" })),
+      Story.when(new DisableLink({ code: code1 })),
+      Story.then(link1, new LinkDisabled({ by: "staff-7" })),
       Story.replied({ disabled: true, disabledAt: DateTime.makeUnsafe(at) }),
       Story.view(Redirect, link1, { _tag: "Disabled" }),
       Story.clock("2026-11-20T11:00:00Z"),
-      Story.when(new DisableShortLink({ code: code1 })),
+      Story.when(new DisableLink({ code: code1 })),
       Story.then(link1),
       // Off since the first time.
       Story.replied({ disabled: true, disabledAt: DateTime.makeUnsafe(at) }),
-      Story.when(new EnableShortLink({ code: code1 })),
-      Story.then(link1, new ShortLinkEnabled({ by: "staff-7" })),
+      Story.when(new EnableLink({ code: code1 })),
+      Story.then(link1, new LinkEnabled({ by: "staff-7" })),
       Story.replied({ disabled: false, disabledAt: null }),
       Story.view(Redirect, link1, { _tag: "Active" }),
-      Story.when(new EnableShortLink({ code: code1 })),
+      Story.when(new EnableLink({ code: code1 })),
       Story.then(link1),
       Story.replied({ disabled: false, disabledAt: null }),
     ),
@@ -127,10 +127,10 @@ describe("turning a link off and on", () => {
     story(
       Story.given(link1, issued()),
       as(ws, ["organization:update", "analytics:read"]),
-      Story.when(new DisableShortLink({ code: code1 })),
+      Story.when(new DisableLink({ code: code1 })),
       Story.rejected(new StaffOnly()),
       Story.provide(CurrentActor, system("publishing")),
-      Story.when(new EnableShortLink({ code: code1 })),
+      Story.when(new EnableLink({ code: code1 })),
       Story.rejected(new StaffOnly()),
     ),
   );
@@ -138,27 +138,27 @@ describe("turning a link off and on", () => {
   it.effect("a code no link was issued under is not found", () =>
     story(
       as(staff("staff-7")),
-      Story.when(new DisableShortLink({ code: code2 })),
-      Story.rejected(new ShortLinkNotFound({ code: code2 })),
+      Story.when(new DisableLink({ code: code2 })),
+      Story.rejected(new LinkNotFound({ code: code2 })),
     ),
   );
 });
 
 describe("the workspace's default", () => {
-  const settings = WorkspaceShortLinks.ref(ws);
+  const settings = Settings.ref(ws);
 
   it.effect("an admin chooses it; choosing it again records nothing", () =>
     story(
       as(ws, ["organization:update"]),
-      Story.when(new ChooseShortLinkDefault({ workspaceId: ws, byDefault: true })),
-      Story.then(settings, new ShortLinkDefaultChosen({ byDefault: true })),
+      Story.when(new ChooseDefault({ workspaceId: ws, byDefault: true })),
+      Story.then(settings, new DefaultChosen({ byDefault: true })),
       Story.replied({ byDefault: true }),
-      Story.view(ShortLinkDefault, settings, { byDefault: true }),
-      Story.when(new ChooseShortLinkDefault({ workspaceId: ws, byDefault: true })),
+      Story.view(Default, settings, { byDefault: true }),
+      Story.when(new ChooseDefault({ workspaceId: ws, byDefault: true })),
       Story.then(settings),
       Story.replied({ byDefault: true }),
-      Story.when(new ChooseShortLinkDefault({ workspaceId: ws, byDefault: false })),
-      Story.then(settings, new ShortLinkDefaultChosen({ byDefault: false })),
+      Story.when(new ChooseDefault({ workspaceId: ws, byDefault: false })),
+      Story.then(settings, new DefaultChosen({ byDefault: false })),
       Story.replied({ byDefault: false }),
     ),
   );
@@ -166,7 +166,7 @@ describe("the workspace's default", () => {
   it.effect("a member without organization:update is refused", () =>
     story(
       as(ws, ["post:read"]),
-      Story.when(new ChooseShortLinkDefault({ workspaceId: ws, byDefault: true })),
+      Story.when(new ChooseDefault({ workspaceId: ws, byDefault: true })),
       Story.rejected(new MissingPermission({ permission: "organization:update" })),
     ),
   );
@@ -174,7 +174,7 @@ describe("the workspace's default", () => {
   it.effect("an admin of another workspace is refused", () =>
     story(
       as(otherWs, ["organization:update"]),
-      Story.when(new ChooseShortLinkDefault({ workspaceId: ws, byDefault: true })),
+      Story.when(new ChooseDefault({ workspaceId: ws, byDefault: true })),
       Story.rejected(new MissingPermission({ permission: "organization:update" })),
       Story.then(settings),
     ),
@@ -196,15 +196,15 @@ describe("clicks", () => {
       Story.then(today, new VisitCounted({ clicksAfter: 2 })),
       Story.when(new CountVisit({ code: code1, day: CalendarDay.make("2026-08-21") })),
       Story.then(LinkDay.ref(linkDayId(code1, CalendarDay.make("2026-08-21"))), new VisitCounted({ clicksAfter: 1 })),
-      Story.view(ShortLinkClicks, link1, {
+      Story.view(Clicks, link1, {
         workspaceId: ws,
         destination,
         days: { "2026-11-20": 2, "2026-08-21": 1 },
       }),
       as(ws, ["analytics:read"]),
       // The 30 days that end today hold the two clicks of today, not August's.
-      Story.query(ShortLinkReport, {}, [{ code: code1, clicks: 2, destination }]),
-      Story.query(ShortLinkReport, { from: CalendarDay.make("2026-08-21"), to: day }, [{ code: code1, clicks: 3 }]),
+      Story.query(Report, {}, [{ code: code1, clicks: 2, destination }]),
+      Story.query(Report, { from: CalendarDay.make("2026-08-21"), to: day }, [{ code: code1, clicks: 3 }]),
     )),
   );
 });
@@ -213,7 +213,7 @@ describe("the report", () => {
   const issueAt = (time: string, code: typeof code1, postId: string) => [
     Story.clock(time),
     Story.when(issue(code, { postId: PostId.make(postId), destination: `${destination}/${code}` })),
-    Story.then(ShortLink.ref(code), issued({ postId: PostId.make(postId), destination: `${destination}/${code}` })),
+    Story.then(Link.ref(code), issued({ postId: PostId.make(postId), destination: `${destination}/${code}` })),
     Story.then(part, claimed(code, `${destination}/${code}`)),
   ] as const;
 
@@ -227,10 +227,10 @@ describe("the report", () => {
     story(
       ...threeLinks,
       as(ws, ["analytics:read"]),
-      Story.query(ShortLinkReport, {}, [{ code: code3 }, { code: code2 }, { code: code1 }]),
-      Story.query(ShortLinkReport, { postId: PostId.make("post-2") }, [{ code: code3 }, { code: code2 }]),
+      Story.query(Report, {}, [{ code: code3 }, { code: code2 }, { code: code1 }]),
+      Story.query(Report, { postId: PostId.make("post-2") }, [{ code: code3 }, { code: code2 }]),
       Story.query(
-        ShortLinkReport,
+        Report,
         {},
         (page) => {
           assert.deepStrictEqual(page.entries.map((row) => row.code), [code3, code2]);
@@ -238,7 +238,7 @@ describe("the report", () => {
         },
         { take: 2 },
       ),
-      Story.query(ShortLinkReport, {}, [{ code: code1 }], {
+      Story.query(Report, {}, [{ code: code1 }], {
         take: 2,
         after: cursorOf({ ...issued(), code: code2, issuedAt: DateTime.makeUnsafe("2026-11-19T10:00:00Z"), disabled: false }),
       }),
@@ -249,12 +249,12 @@ describe("the report", () => {
     story(
       ...threeLinks,
       as(otherWs, ["analytics:read"]),
-      Story.query(ShortLinkReport, {}, []),
+      Story.query(Report, {}, []),
       as(ws, ["post:read"]),
-      Story.query(ShortLinkReport, {}),
+      Story.query(Report, {}),
       Story.rejected(new MissingPermission({ permission: "analytics:read" })),
       as(staff("staff-7")),
-      Story.query(ShortLinkReport, {}),
+      Story.query(Report, {}),
       Story.rejected(new MissingPermission({ permission: "analytics:read" })),
     ),
   );
@@ -263,11 +263,11 @@ describe("the report", () => {
     story(
       Story.clock(at),
       as(ws, ["analytics:read"]),
-      Story.query(ShortLinkReport, { from: day, to: CalendarDay.make("2026-11-19") }),
+      Story.query(Report, { from: day, to: CalendarDay.make("2026-11-19") }),
       Story.rejected(new InvalidClickRange({ maxDays: 92 })),
-      Story.query(ShortLinkReport, { from: CalendarDay.make("2026-01-01"), to: day }),
+      Story.query(Report, { from: CalendarDay.make("2026-01-01"), to: day }),
       Story.rejected(new InvalidClickRange({ maxDays: 92 })),
-      Story.query(ShortLinkReport, {}, undefined, { after: "not-a-cursor" }),
+      Story.query(Report, {}, undefined, { after: "not-a-cursor" }),
       Story.rejected(new InvalidCursor()),
     ),
   );

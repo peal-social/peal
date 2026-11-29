@@ -129,7 +129,7 @@ console.log(`     the projection reached the audit logs after ${Date.now() - log
 check(
   "the audit logs keep both settings changes, newest first",
   log.status === 200 &&
-    log.json.items[0]?.operation === "shortlinks.ChooseShortLinkDefault" &&
+    log.json.items[0]?.operation === "shortlinks.ChooseDefault" &&
     log.json.items[0]?.outcome === "succeeded" &&
     log.json.items[0]?.surface === "api" &&
     log.json.items[1]?.outcome === "MissingPermission",
@@ -143,12 +143,12 @@ check(
 );
 
 // Staff turn the link off, then on again.
-const memberTries = await call("POST", "/staff/shortlinks/DisableShortLink", admin, { input: { code } });
+const memberTries = await call("POST", "/staff/shortlinks/DisableLink", admin, { input: { code } });
 check("a member may not turn a link off", memberTries.status === 403 && memberTries.json?._tag === "StaffOnly", memberTries);
-const off = await call("POST", "/staff/shortlinks/DisableShortLink", staff, { input: { code }, consistency: "strong" });
+const off = await call("POST", "/staff/shortlinks/DisableLink", staff, { input: { code }, consistency: "strong" });
 check("staff turn it off", off.status === 200, off);
 check("a link turned off is 410", (await call("GET", `/l/${code}`, browser)).status === 410);
-const on = await call("POST", "/staff/shortlinks/EnableShortLink", staff, { input: { code }, consistency: "strong" });
+const on = await call("POST", "/staff/shortlinks/EnableLink", staff, { input: { code }, consistency: "strong" });
 check("staff turn it on again", on.status === 200, on);
 check("it redirects again", (await call("GET", `/l/${code}`, browser)).status === 302);
 const back = await eventually(

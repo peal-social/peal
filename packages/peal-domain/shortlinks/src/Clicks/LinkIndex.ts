@@ -6,11 +6,11 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { ChannelId } from "peal-domain-shared/Channel.id";
-import { Part } from "../ShortLink/Part.ts";
+import { Part } from "../Link/Part.ts";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { ShortCode } from "../ShortLink/ShortLink.id.ts";
+import { ShortCode } from "../Link/Link.id.ts";
 import { type CalendarDay } from "peal-domain-shared/CalendarDay";
 import { type ClickRange, inRange } from "./ClickRange.ts";
 
@@ -52,7 +52,7 @@ export interface LinkFilter {
 
 /**
  * The short-link index outside the model: the `LinkLedger` projection writes
- * it and the `ShortLinkReport` query reads it. Production backs it with
+ * it and the `Report` query reads it. Production backs it with
  * today's Postgres tables; stories and tests with memory.
  */
 export class LinkIndex extends Context.Service<

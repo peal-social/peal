@@ -1,14 +1,14 @@
 import type * as Domain from "@alchemy.run/domain";
 import * as DomainHttp from "@alchemy.run/domain/Http";
-import { AuditLogsApi } from "peal-domain-audit-logs/AuditLogsApi.api";
+import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
 import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import { ChannelId } from "peal-domain-shared/Channel.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as PealMcp from "peal-mcp/PealMcp";
-import { ShortLinksApi } from "peal-domain-shortlinks/ShortLinksApi.api";
-import { ShortLinksStaffApi } from "peal-domain-shortlinks/ShortLinksStaffApi.api";
+import { MemberApi as ShortLinksApi } from "peal-domain-shortlinks/MemberApi.api";
+import { StaffApi as ShortLinksStaffApi } from "peal-domain-shortlinks/StaffApi.api";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as HttpApi from "effect/http-api/HttpApi";
@@ -103,10 +103,10 @@ const TestLive = HttpApiBuilder.group(ServerApi, "test", (handlers) =>
 
 /**
  * The staff's commands, as the domain publishes them:
- * `POST /staff/shortlinks/DisableShortLink`, `/staff/shortlinks/EnableShortLink`.
+ * `POST /staff/shortlinks/DisableLink`, `/staff/shortlinks/EnableLink`.
  */
 const ShortLinksStaffHttp = DomainHttp.toHttpApi(ShortLinksStaffApi, {
-  expose: ["DisableShortLink", "EnableShortLink"],
+  expose: ["DisableLink", "EnableLink"],
 });
 export class StaffServerApi extends HttpApi.make("PealStaff")
   .add(ShortLinksStaffHttp.group.prefix("/staff/shortlinks")) {}

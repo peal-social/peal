@@ -1,9 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
-import { ShortLinkDisabled } from "../ShortLink/DisableShortLink.command.ts";
-import { ShortLinkEnabled } from "../ShortLink/EnableShortLink.command.ts";
-import { ShortLinkIssued } from "../ShortLink/IssueShortLink.command.ts";
-import { ShortLink } from "../ShortLink/ShortLink.aggregate.ts";
+import { LinkDisabled } from "../Link/DisableLink.command.ts";
+import { LinkEnabled } from "../Link/EnableLink.command.ts";
+import { LinkIssued } from "../Link/IssueLink.command.ts";
+import { Link } from "../Link/Link.aggregate.ts";
 import { VisitCounted } from "./CountVisit.command.ts";
 import { LinkDay } from "./LinkDay.aggregate.ts";
 import { linkDayOf } from "./LinkDay.id.ts";
@@ -13,10 +13,10 @@ import { LinkIndex } from "./LinkIndex.ts";
 export class LinkLedger extends Domain.Projection(
   "LinkLedger",
   {
-    from: [ShortLink, LinkDay],
-    key: ShortLink,
-    keyOf: { LinkDay: ({ source }) => ShortLink.ref(linkDayOf(source.id).code) },
-    on: [ShortLinkIssued, ShortLinkDisabled, ShortLinkEnabled, VisitCounted],
+    from: [Link, LinkDay],
+    key: Link,
+    keyOf: { LinkDay: ({ source }) => Link.ref(linkDayOf(source.id).code) },
+    on: [LinkIssued, LinkDisabled, LinkEnabled, VisitCounted],
   },
   { description: "Every short link and its daily counts, for reports across a workspace's links." },
 ) {}
@@ -31,7 +31,7 @@ export const LinkLedgerLive = LinkLedger.toLayer(
     return Effect.fn(function* (batch) {
       for (const { key, source, event, envelope } of batch) {
         switch (event._tag) {
-          case "ShortLinkIssued":
+          case "LinkIssued":
             yield* index.putLink({
               code: key.id,
               workspaceId: event.workspaceId,
@@ -44,10 +44,10 @@ export const LinkLedgerLive = LinkLedger.toLayer(
               disabled: false,
             });
             break;
-          case "ShortLinkDisabled":
+          case "LinkDisabled":
             yield* index.setDisabled(key.id, true);
             break;
-          case "ShortLinkEnabled":
+          case "LinkEnabled":
             yield* index.setDisabled(key.id, false);
             break;
           case "VisitCounted": {

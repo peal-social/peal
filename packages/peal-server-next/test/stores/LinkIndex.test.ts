@@ -5,7 +5,7 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { LinkIndex, type LinkRow, MemoryLinkIndex, parseCursor } from "peal-domain-shortlinks/Clicks/LinkIndex";
-import { ShortCode } from "peal-domain-shortlinks/ShortLink/ShortLink.id";
+import { ShortCode } from "peal-domain-shortlinks/Link/Link.id";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

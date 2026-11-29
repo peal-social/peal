@@ -3,8 +3,8 @@ import { ChannelId } from "peal-domain-shared/Channel.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { type ClickRange, clickRangeOf, daysIn } from "peal-domain-shortlinks/Clicks/ClickRange";
 import type { ReportRow } from "peal-domain-shortlinks/Clicks/LinkIndex";
-import { codeLength, ShortCode } from "peal-domain-shortlinks/ShortLink/ShortLink.id";
-import { ShortLinksApi } from "peal-domain-shortlinks/ShortLinksApi.api";
+import { codeLength, ShortCode } from "peal-domain-shortlinks/Link/Link.id";
+import { MemberApi as ShortLinksApi } from "peal-domain-shortlinks/MemberApi.api";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
@@ -78,7 +78,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
         "status",
         Effect.fn(function* ({ headers, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
-          const state = yield* links.ShortLinkDefault.get(workspaceId, { headers: atSurface("api", request.headers) }).pipe(
+          const state = yield* links.Default.get(workspaceId, { headers: atSurface("api", request.headers) }).pipe(
             Effect.catchTags({ Unauthorized, MissingPermission, RpcClientError, ConsistencyTimeout }),
           );
           return statusOf(state?.byDefault ?? false);
@@ -90,7 +90,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           // Strong, so a status read straight after it sees the new default.
           const receipt = yield* links
-            .ChooseShortLinkDefault(
+            .ChooseDefault(
               { workspaceId, byDefault: payload.byDefault },
               { headers: atSurface("api", request.headers), consistency: "strong" },
             )
@@ -104,7 +104,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
           // The query does not answer the days it counted: the period is worked out again here.
           const range = yield* rangeAsked(query).pipe(Effect.catchTags({ InvalidClickRange }));
           const page = yield* links
-            .ShortLinkReport(
+            .Report(
               {
                 ...(query.channelId === undefined ? {} : { channelId: ChannelId.make(query.channelId) }),
                 ...(query.postId === undefined ? {} : { postId: PostId.make(query.postId) }),
@@ -141,8 +141,8 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
             Effect.mapError(() => new ShortLinkNotFound({ code: "short_link_not_found" })),
           );
           const range = yield* rangeAsked(query).pipe(Effect.catchTags({ InvalidClickRange }));
-          const link = yield* links.ShortLinkClicks.get(code, { headers: atSurface("api", request.headers) }).pipe(
-            Effect.catchTags({ Unauthorized, MissingPermission, ShortLinkNotFound: NotFound, RpcClientError, ConsistencyTimeout }),
+          const link = yield* links.Clicks.get(code, { headers: atSurface("api", request.headers) }).pipe(
+            Effect.catchTags({ Unauthorized, MissingPermission, LinkNotFound: NotFound, RpcClientError, ConsistencyTimeout }),
           );
           if (
             link === null ||

@@ -5,9 +5,9 @@ import type { ChannelId } from "peal-domain-shared/Channel.id";
 import type { PostId } from "peal-domain-shared/Post.id";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { ShortLinksInternalApi } from "peal-domain-shortlinks/ShortLinksInternalApi.api";
-import type { ShortCode } from "peal-domain-shortlinks/ShortLink/ShortLink.id";
-import type { CodeTaken } from "peal-domain-shortlinks/ShortLink/IssueShortLink.command";
+import { InternalApi as ShortLinksInternalApi } from "peal-domain-shortlinks/InternalApi.api";
+import type { ShortCode } from "peal-domain-shortlinks/Link/Link.id";
+import type { CodeTaken } from "peal-domain-shortlinks/Link/IssueLink.command";
 import { ShortCodes } from "./ShortCodes.ts";
 import { ShortLinkBase, shortUrlOf } from "./ShortLinkBase.ts";
 
@@ -44,7 +44,7 @@ export const issue = Effect.fn("ShortLinks.issue")(function* (request: IssueRequ
     Effect.gen(function* () {
       const code = yield* codes.draw;
       // Strong: publishing sends the address next, so the redirect must know it first.
-      const { reply } = yield* api.IssueShortLink({ ...asked, code, destination }, { consistency: "strong" });
+      const { reply } = yield* api.IssueLink({ ...asked, code, destination }, { consistency: "strong" });
       return yield* Effect.fromOption(Option.fromUndefinedOr(reply.codes[destination]));
     }).pipe(
       Effect.catchTag("CodeTaken", (taken: CodeTaken) =>

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as AuditLogs from "peal-contract-next/AuditLogsGroup";
 import * as ShortLinks from "peal-contract-next/ShortLinksGroup";
-import { AuditLogActor, Surface } from "peal-domain-audit-logs/AuditLog";
-import * as AuditLogList from "peal-domain-audit-logs/AuditLogList.query";
-import { auditLogRetentionDays } from "peal-domain-audit-logs/AuditLogRetention";
+import { EntryActor, Surface } from "peal-domain-audit-logs/Entry";
+import * as AuditLogList from "peal-domain-audit-logs/List.query";
+import { retentionDays } from "peal-domain-audit-logs/Retention";
 import { UserId } from "peal-domain-shared/User.id";
 import * as ClickRange from "peal-domain-shortlinks/Clicks/ClickRange";
-import * as ShortLinkReport from "peal-domain-shortlinks/Clicks/ShortLinkReport.query";
+import * as ShortLinkReport from "peal-domain-shortlinks/Clicks/Report.query";
 import * as Schema from "effect/Schema";
 
 // peal-contract-next depends on no model, so what it promises repeats what
@@ -35,9 +35,9 @@ describe("the contract keeps the models' promises", () => {
       maxActorFilterLength: AuditLogs.maxActorFilterLength,
       maxOperationFilterLength: AuditLogs.maxOperationFilterLength,
     }).toStrictEqual({
-      defaultAuditLogPageSize: AuditLogList.defaultAuditLogPageSize,
-      maxAuditLogPageSize: AuditLogList.maxAuditLogPageSize,
-      auditLogRetentionDays,
+      defaultAuditLogPageSize: AuditLogList.defaultPageSize,
+      maxAuditLogPageSize: AuditLogList.maxPageSize,
+      auditLogRetentionDays: retentionDays,
       maxActorFilterLength: AuditLogList.maxActorFilterLength,
       maxOperationFilterLength: AuditLogList.maxOperationFilterLength,
     });
@@ -48,13 +48,13 @@ describe("the contract keeps the models' promises", () => {
   });
 
   it("an audit log's actors: each the model records is one the contract answers", () => {
-    const actors: ReadonlyArray<AuditLogActor> = [
+    const actors: ReadonlyArray<EntryActor> = [
       { _tag: "user", userId: UserId.make("user-synthetic-1") },
       { _tag: "user", userId: null },
       { _tag: "apiKey", apiKeyId: "key-synthetic-1" },
     ];
     for (const actor of actors) {
-      const encoded = Schema.encodeSync(AuditLogActor)(actor);
+      const encoded = Schema.encodeSync(EntryActor)(actor);
       expect(Schema.decodeUnknownSync(AuditLogs.AuditLogActorSchema)(encoded)).toStrictEqual(encoded);
     }
   });

@@ -1,7 +1,7 @@
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { DrizzleAuditLogIndex } from "./AuditLogs/DrizzleAuditLogIndex.ts";
+import { DrizzleEntryIndex } from "./AuditLogs/DrizzleEntryIndex.ts";
 import { migrate } from "./Migrations.ts";
 import { DrizzleLinkIndex } from "./ShortLinks/DrizzleLinkIndex.ts";
 
@@ -20,7 +20,7 @@ export const indexDatabaseUrl = Config.Redacted("INDEX_DATABASE_URL").pipe(
  * migrations are applied: the stores are built only after `migrate` has run,
  * so no query meets a table that is not there yet.
  */
-export const DrizzleStores = Layer.mergeAll(DrizzleLinkIndex(indexDatabaseUrl), DrizzleAuditLogIndex(indexDatabaseUrl)).pipe(
+export const DrizzleStores = Layer.mergeAll(DrizzleLinkIndex(indexDatabaseUrl), DrizzleEntryIndex(indexDatabaseUrl)).pipe(
   Layer.provideMerge(
     Layer.effectDiscard(migrate(indexDatabaseUrl).pipe(Effect.orDie)),
   ),

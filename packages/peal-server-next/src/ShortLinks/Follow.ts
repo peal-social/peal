@@ -4,8 +4,8 @@ import * as Option from "effect/Option";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { isCountedVisit, type VisitRequest } from "peal-domain-shortlinks/CountedVisit";
 import { locationOf } from "peal-domain-shortlinks/Destination";
-import { ShortLinksInternalApi } from "peal-domain-shortlinks/ShortLinksInternalApi.api";
-import { isShortCode } from "peal-domain-shortlinks/ShortLink/ShortLink.id";
+import { InternalApi as ShortLinksInternalApi } from "peal-domain-shortlinks/InternalApi.api";
+import { isShortCode } from "peal-domain-shortlinks/Link/Link.id";
 import { LinkStanding } from "./LinkStanding.ts";
 
 /** What following a code comes to. */

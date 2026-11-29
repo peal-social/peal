@@ -23,7 +23,7 @@ const Stores = globalThis.__ALCHEMY_RUNTIME__ ? DrizzleStores : MemoryStores;
 /**
  * Both models on Effect Cluster entities, on one object host and one pool:
  * every object is an entity id of the `Peal` entity, named after its model
- * (`ShortLinks.ShortLinkAggregate/…`, `AuditLogs.AuditLogDayAggregate/…`).
+ * (`ShortLinks.LinkAggregate/…`, `AuditLogs.LogDayAggregate/…`).
  */
 export const PealHost = hostPeal(
   DomainCluster.layerEntities().pipe(Layer.provide(Cluster.layerObjectHost("Peal", { main: import.meta.url, pool: Pool }))),

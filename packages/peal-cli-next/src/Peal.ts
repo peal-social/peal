@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import { toCli } from "@alchemy.run/domain/Cli";
 import type * as DomainCli from "@alchemy.run/domain/Cli";
-import { AuditLogsApi } from "peal-domain-audit-logs/AuditLogsApi.api";
-import { ShortLinksApi } from "peal-domain-shortlinks/ShortLinksApi.api";
+import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
+import { MemberApi as ShortLinksApi } from "peal-domain-shortlinks/MemberApi.api";
 import * as Command from "effect/cli/Command";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -18,14 +18,14 @@ import * as Redacted from "effect/Redacted";
  * are left out, as the staff and internal Apis are.
  */
 export const shortLinksCommands = [
-  "ChooseShortLinkDefault",
-  "ShortLinkReport",
-  "ShortLinkDefault.get",
-  "ShortLinkClicks.get",
+  "ChooseDefault",
+  "Report",
+  "Default.get",
+  "Clicks.get",
 ] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof ShortLinksApi>>;
 
 /** What `peal audit-logs` gives: the list. */
-export const auditLogsCommands = ["AuditLogList"] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof AuditLogsApi>>;
+export const auditLogsCommands = ["List"] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof AuditLogsApi>>;
 
 /** Where each domain's Api answers on the server, as peal-server mounts them. */
 export const rpcPaths = { shortlinks: "/rpc/shortlinks", "audit-logs": "/rpc/audit-logs" } as const;

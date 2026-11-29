@@ -79,11 +79,11 @@ describe("the MCP endpoint", () => {
       const listed = yield* rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" }, as);
       const names = (listed.message?.["result"]?.tools as ReadonlyArray<{ name: string }>).map((tool) => tool.name).sort();
       assert.deepStrictEqual(names, [
-        "audit-logs_AuditLogList_ask",
-        "shortlinks_ChooseShortLinkDefault_send",
-        "shortlinks_ShortLinkClicks_get",
-        "shortlinks_ShortLinkDefault_get",
-        "shortlinks_ShortLinkReport_ask",
+        "audit-logs_List_ask",
+        "shortlinks_ChooseDefault_send",
+        "shortlinks_Clicks_get",
+        "shortlinks_Default_get",
+        "shortlinks_Report_ask",
       ]);
 
       const chose = yield* rpc(
@@ -91,7 +91,7 @@ describe("the MCP endpoint", () => {
           jsonrpc: "2.0",
           id: 3,
           method: "tools/call",
-          params: { name: "shortlinks_ChooseShortLinkDefault_send", arguments: { input: { workspaceId: ws, byDefault: true } } },
+          params: { name: "shortlinks_ChooseDefault_send", arguments: { input: { workspaceId: ws, byDefault: true } } },
         },
         as,
       );
@@ -100,25 +100,25 @@ describe("the MCP endpoint", () => {
       assert.deepStrictEqual(chose.message?.["result"]?.structuredContent?.reply, { byDefault: true });
 
       const read = yield* rpc(
-        { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "shortlinks_ShortLinkDefault_get", arguments: { key: ws } } },
+        { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "shortlinks_Default_get", arguments: { key: ws } } },
         as,
       );
       assert.deepStrictEqual(read.message?.["result"]?.structuredContent, { value: { byDefault: true } });
 
       const report = yield* rpc(
-        { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "shortlinks_ShortLinkReport_ask", arguments: { input: {} } } },
+        { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "shortlinks_Report_ask", arguments: { input: {} } } },
         as,
       );
       assert.deepStrictEqual(report.message?.["result"]?.structuredContent?.entries, []);
 
       const auditLogs = yield* rpc(
-        { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "audit-logs_AuditLogList_ask", arguments: { input: {} } } },
+        { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "audit-logs_List_ask", arguments: { input: {} } } },
         as,
       );
       assert.isArray(auditLogs.message?.["result"]?.structuredContent?.entries);
 
       const refused = yield* rpc(
-        { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "audit-logs_AuditLogList_ask", arguments: { input: {} } } },
+        { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "audit-logs_List_ask", arguments: { input: {} } } },
         { actor: member(ws, ["post:read"]), ...(session === undefined ? {} : { session }) },
       );
       assert.strictEqual(refused.message?.["result"]?.isError, true);
@@ -130,7 +130,7 @@ describe("the MCP endpoint", () => {
     Effect.gen(function* () {
       const { session } = yield* initialize();
       const call = yield* rpc(
-        { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "shortlinks_ShortLinkDefault_get", arguments: { key: ws } } },
+        { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "shortlinks_Default_get", arguments: { key: ws } } },
         session === undefined ? {} : { session },
       );
       assert.strictEqual(call.message?.["result"]?.isError, true);
