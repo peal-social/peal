@@ -1,13 +1,22 @@
-name: ✨ Feature request
-description: An idea for Peal, or a platform or capability it lacks.
-type: Feature
-labels: [enhancement]
 body:
   - type: markdown
     attributes:
       value: |
+        Ask for a feature, a platform or a change. Search first: if someone asked already, upvote theirs and add what you need below it.
+        When we decide to build an idea, it gets an issue on the [roadmap](https://github.com/orgs/peal-social/projects/1) that links back here.
+
         Tell us about the problem first: the best solution is often not the first one.
         Please describe behaviour rather than name other products.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it?
+      options:
+        - A new feature
+        - A new platform
+        - A change to something Peal does
+    validations:
+      required: true
   - type: textarea
     id: problem
     attributes:

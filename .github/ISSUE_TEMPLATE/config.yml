@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Suggest a feature or a platform
+    url: https://github.com/peal-social/peal/discussions/new?category=feedback
+    about: Ideas go to Feedback, where everyone can upvote them. The ones we build get an issue on the roadmap.
   - name: Report a security vulnerability
     url: https://github.com/peal-social/peal/blob/main/SECURITY.md
     about: Never in a public issue. Write to security@peal.social, as the security policy says.
