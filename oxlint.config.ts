@@ -7,8 +7,13 @@ import { experiments, generated } from "./oxfmt.config.ts";
 export default defineConfig({
   env: core.env ?? {},
   extends: [core, antiSlop],
-  // packages/peal-domain is an experiment in Alchemy's own style (see oxfmt.config.ts).
-  ignorePatterns: [...(core.ignorePatterns ?? []), ...generated, ...experiments],
+  // packages/peal-domain is an experiment in Alchemy's own style (see
+  // oxfmt.config.ts).
+  ignorePatterns: [
+    ...(core.ignorePatterns ?? []),
+    ...generated,
+    ...experiments,
+  ],
   // Rules that read types, through tsgolint: floating promises, unsafe `any` and the like.
   options: { typeAware: true },
   rules: {

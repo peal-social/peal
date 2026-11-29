@@ -1,7 +1,8 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-// Copied from packages/peal-server/src/shortlinks/domain/short-code.ts.
+// From packages/peal-server/src/shortlinks/domain/short-code.ts; `codeOf`
+// draws its characters differently (see below).
 
 /** How many characters a short link's code has. */
 export const codeLength = 7;
@@ -18,19 +19,22 @@ export const ShortCode = Schema.String.check(
 ).pipe(Schema.brand("ShortCode"));
 export type ShortCode = typeof ShortCode.Type;
 
-// The largest multiple of the alphabet's size a byte holds: a byte above
-// it is skipped, so every character is as likely as the others.
-const fairBytes = Math.floor(256 / codeAlphabet.length) * codeAlphabet.length;
+// A byte's low six bits are a number from 0 to 63, each as likely as the
+// others. The two past the alphabet's end are skipped, so every character
+// is as likely as the others. (The server's copy keeps bytes below 248 and
+// takes the remainder, which is as fair; a mask needs no remainder.)
+const sixBits = 0b11_1111;
 
 /**
  * The code random bytes make, one character a byte, skipping bytes that
- * would favour the first characters; none when too few were fair.
+ * name no character; none when too few did.
  */
 export const codeOf = (bytes: Uint8Array): Option.Option<ShortCode> => {
   const characters = [...bytes]
-    .filter((byte) => byte < fairBytes)
+    .map((byte) => byte & sixBits)
+    .filter((index) => index < codeAlphabet.length)
     .slice(0, codeLength)
-    .map((byte) => codeAlphabet.charAt(byte % codeAlphabet.length));
+    .map((index) => codeAlphabet.charAt(index));
 
   return characters.length === codeLength
     ? Option.some(ShortCode.make(characters.join("")))
