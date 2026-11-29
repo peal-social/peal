@@ -8,6 +8,7 @@ import ultracite from "ultracite/oxfmt";
 export const generated = [
   "packages/peal-contract/openapi.json",
   "packages/peal-sdk/openapi.json",
+  "packages/peal-site/changelog.json",
   "packages/peal-sdk/node/**",
   "packages/peal-sdk/python/**",
   "packages/peal-sdk/go/**",

@@ -19,4 +19,23 @@ const legal = defineCollection({
   }),
 });
 
-export const collections = { legal };
+// Changelog entries, one Markdown file per locale and entry, under the same
+// name in each: changelog/<locale>/<YYYY-MM-DD>-<slug>.md, so an entry's id
+// is "<locale>/<YYYY-MM-DD>-<slug>". src/changelog/entry.ts reads the same
+// front matter for release.yml, and test/changelog-entries.test.ts checks
+// every file against it.
+const changelog = defineCollection({
+  loader: glob({ base: "./src/content/changelog", pattern: "*/*.md" }),
+  schema: z.object({
+    date: z.coerce.date(),
+    // A picture under public/, shown under the entry's title.
+    image: z.string().optional(),
+    // The text Peal's accounts publish when the release ships, with the
+    // entry's link after it: in the English file only.
+    post: z.string().optional(),
+    summary: z.string(),
+    title: z.string(),
+  }),
+});
+
+export const collections = { changelog, legal };

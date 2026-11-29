@@ -56,6 +56,9 @@
         },
         {
           "env": "SITE_POSTHOG_ENVIRONMENT"
+        },
+        {
+          "runtime": "bun packages/peal-site/scripts/changelog.ts fingerprint"
         }
       ],
       "outputs": ["{projectRoot}/dist"]
