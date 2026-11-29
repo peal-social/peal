@@ -5,7 +5,8 @@ import { ShortLinkEnabled } from "../ShortLink/EnableShortLink.command.ts";
 import { ShortLinkIssued } from "../ShortLink/IssueShortLink.command.ts";
 import { ShortLink } from "../ShortLink/ShortLink.aggregate.ts";
 import { VisitCounted } from "./CountVisit.command.ts";
-import { LinkDay, linkDayOf } from "./LinkDay.aggregate.ts";
+import { LinkDay } from "./LinkDay.aggregate.ts";
+import { linkDayOf } from "./LinkDay.id.ts";
 import { LinkIndex } from "./LinkIndex.ts";
 
 /** Every short link and its daily counts, in the index outside the model. */

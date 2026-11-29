@@ -1,7 +1,11 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { ChannelId, Part, PostId, PostTargetId, WorkspaceId } from "../ids.ts";
-import { ShortCode } from "../ShortCode.ts";
+import { ChannelId } from "peal-kernel/Channel.id";
+import { Part } from "./Part.ts";
+import { PostId } from "peal-kernel/Post.id";
+import { PostTargetId } from "peal-kernel/PostTarget.id";
+import { WorkspaceId } from "peal-kernel/Workspace.id";
+import { ShortCode } from "./ShortLink.id.ts";
 
 /** Another link holds the code drawn: draw another and send again. */
 export class CodeTaken extends Domain.Rejection(

@@ -1,6 +1,0 @@
-node_modules/
-.alchemy/
-*.log
-# The root ignores every out/; this one holds the generated surfaces, read in review.
-!out/
-out/sdk-ts/

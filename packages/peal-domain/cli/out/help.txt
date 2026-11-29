@@ -1,0 +1,195 @@
+$ peal --help
+DESCRIPTION
+  Peal from a terminal: one subcommand per domain, each calling that domain's Api on the server PEAL_URL names.
+
+USAGE
+  peal <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  shortlinks    The short links a workspace's posts went out with: the workspace's default for new posts, each link's counted visits by day, and a report across its links.
+  activity      A workspace's activity log: who changed what, through which application, kept 90 days.
+
+$ peal shortlinks --help
+DESCRIPTION
+  The short links a workspace's posts went out with: the workspace's default for new posts, each link's counted visits by day, and a report across its links.
+
+USAGE
+  peal shortlinks <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  choose-short-link-default Sets whether the workspace's new posts ask for short links unless they say otherwise. A post takes the default when it is made, so a change reaches only posts made after it. Needs organization:update, which owners and admins hold.
+  short-link-default  Whether the workspace's new posts ask for short links unless they say otherwise; null until the workspace first chooses, which reads as false. Needs post:read.
+  short-link-clicks   One short link, where it leads and whether staff turned it off, with its counted visits by UTC day. Needs analytics:read in the link's workspace.
+  short-link-report   Lists the caller's workspace's short links, newest first, those of one post (postId) or one channel (channelId), each with its counted visits from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today). Clicks from automated readers and prefetches are not counted, so the figure is approximate. Needs analytics:read.
+
+$ peal shortlinks choose-short-link-default --help
+DESCRIPTION
+  Sets whether the workspace's new posts ask for short links unless they say otherwise. A post takes the default when it is made, so a change reaches only posts made after it. Needs organization:update, which owners and admins hold.
+
+USAGE
+  peal shortlinks choose-short-link-default [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --workspace-id string    Required.
+  --by-default             Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal shortlinks short-link-report --help
+DESCRIPTION
+  Lists the caller's workspace's short links, newest first, those of one post (postId) or one channel (channelId), each with its counted visits from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today). Clicks from automated readers and prefetches are not counted, so the figure is approximate. Needs analytics:read.
+
+USAGE
+  peal shortlinks short-link-report [flags]
+
+FLAGS
+  --json json            The flags as one JSON object. Flags given as well override its fields.
+  --channel-id string    
+  --post-id string       
+  --from string          
+  --to string            
+  --at-least json        A JSON value.
+  --after string         
+  --take number          
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal shortlinks short-link-default --help
+DESCRIPTION
+  Whether the workspace's new posts ask for short links unless they say otherwise; null until the workspace first chooses, which reads as false. Needs post:read.
+
+USAGE
+  peal shortlinks short-link-default <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal shortlinks short-link-default get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal shortlinks short-link-default get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal shortlinks short-link-clicks --help
+DESCRIPTION
+  One short link, where it leads and whether staff turned it off, with its counted visits by UTC day. Needs analytics:read in the link's workspace.
+
+USAGE
+  peal shortlinks short-link-clicks <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal shortlinks short-link-clicks get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal shortlinks short-link-clicks get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal activity --help
+DESCRIPTION
+  A workspace's activity log: who changed what, through which application, kept 90 days.
+
+USAGE
+  peal activity <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  activity-list    Lists the requests that asked to change something in the caller's workspace, newest first: who asked (a member or an API key), how they authenticated, the operation, the ids its path named, the status answered and, when it was refused or failed, the error's code. `operation` keeps one operation, `actor` what one member or one key asked for. Requests that only read are not kept, and neither is anything a request carried. An entry is kept 90 days. Needs activity:read, which owners hold.
+
+$ peal activity activity-list --help
+DESCRIPTION
+  Lists the requests that asked to change something in the caller's workspace, newest first: who asked (a member or an API key), how they authenticated, the operation, the ids its path named, the status answered and, when it was refused or failed, the error's code. `operation` keeps one operation, `actor` what one member or one key asked for. Requests that only read are not kept, and neither is anything a request carried. An entry is kept 90 days. Needs activity:read, which owners hold.
+
+USAGE
+  peal activity activity-list [flags]
+
+FLAGS
+  --json json           The flags as one JSON object. Flags given as well override its fields.
+  --actor string        
+  --operation string    
+  --at-least json       A JSON value.
+  --after string        
+  --take number         
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)

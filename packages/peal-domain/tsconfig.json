@@ -1,0 +1,26 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "./kernel"
+    },
+    {
+      "path": "./shortlinks"
+    },
+    {
+      "path": "./activity"
+    },
+    {
+      "path": "./server"
+    },
+    {
+      "path": "./mcp"
+    },
+    {
+      "path": "./cli"
+    },
+    {
+      "path": "./tsconfig.stack.json"
+    }
+  ]
+}

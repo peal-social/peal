@@ -1,7 +1,10 @@
-import { ChannelId, PostId, PostTargetId, WorkspaceId } from "../src/ids.ts";
-import { ShortCode } from "../src/ShortCode.ts";
+import { ChannelId } from "peal-kernel/Channel.id";
+import { PostId } from "peal-kernel/Post.id";
+import { PostTargetId } from "peal-kernel/PostTarget.id";
+import { WorkspaceId } from "peal-kernel/Workspace.id";
+import { ShortCode } from "../src/ShortLink/ShortLink.id.ts";
 import { IssueShortLink, LinkClaimed, ShortLinkIssued } from "../src/ShortLink/IssueShortLink.command.ts";
-import { partLinksId } from "../src/ShortLink/PartLinks.aggregate.ts";
+import { partLinksId } from "../src/ShortLink/PartLinks.id.ts";
 
 // Synthetic ids only.
 export const ws = WorkspaceId.make("ws-1");

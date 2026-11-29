@@ -10,6 +10,7 @@
   },
   "workspaces": [
     "packages/*",
+    "!packages/peal-domain",
     "packages/peal-infra/pulumi"
   ],
   "type": "module",

@@ -1,0 +1,5 @@
+node_modules/
+.alchemy/
+*.log
+# The repository ignores every out/; these hold the generated surfaces, read in review.
+!out/

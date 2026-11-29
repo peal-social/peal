@@ -1,6 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { Part, PostTargetId, WorkspaceId } from "../ids.ts";
+import { Part } from "./Part.ts";
+import { PostTargetId } from "peal-kernel/PostTarget.id";
+import { WorkspaceId } from "peal-kernel/Workspace.id";
 import { ShortLink } from "./ShortLink.aggregate.ts";
 
 const Link = {
@@ -20,7 +22,7 @@ export type RedirectState = typeof RedirectState.Type;
 /**
  * What the redirect needs to answer a code: whether it leads anywhere, where,
  * and what to ask the other contexts about it. Internal: no middleware, so
- * only the in-process InternalApi serves it.
+ * only the in-process ShortLinksInternalApi serves it.
  */
 export class Redirect extends Domain.View(
   "Redirect",

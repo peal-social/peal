@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import { CodeTaken, IssueShortLink, LinkClaimed, ShortLinkIssued } from "./IssueShortLink.command.ts";
-import { PartLinks, partLinksId } from "./PartLinks.aggregate.ts";
+import { PartLinks } from "./PartLinks.aggregate.ts";
+import { partLinksId } from "./PartLinks.id.ts";
 import { ShortLink } from "./ShortLink.aggregate.ts";
 
 /**

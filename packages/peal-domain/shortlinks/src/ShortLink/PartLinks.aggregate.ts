@@ -1,15 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import type { PostTargetId } from "../ids.ts";
-import { ShortCode } from "../ShortCode.ts";
+import { ShortCode } from "./ShortLink.id.ts";
 import { LinkClaimed } from "./IssueShortLink.command.ts";
-
-/** A post's part on one channel: `${targetId}.${part}`. */
-export const PartLinksId = Schema.String.pipe(Schema.brand("PartLinksId"));
-export type PartLinksId = typeof PartLinksId.Type;
-
-export const partLinksId = (targetId: PostTargetId, part: number): PartLinksId =>
-  PartLinksId.make(`${targetId}.${part}`);
+import { PartLinksId } from "./PartLinks.id.ts";
 
 /**
  * The short links of one part of a post on one channel, by destination: one

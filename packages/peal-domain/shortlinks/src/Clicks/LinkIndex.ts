@@ -5,9 +5,14 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { ChannelId, Part, PostId, PostTargetId, WorkspaceId } from "../ids.ts";
-import { ShortCode } from "../ShortCode.ts";
-import { type CalendarDay, type ClickRange, inRange } from "./clickRange.ts";
+import { ChannelId } from "peal-kernel/Channel.id";
+import { Part } from "../ShortLink/Part.ts";
+import { PostId } from "peal-kernel/Post.id";
+import { PostTargetId } from "peal-kernel/PostTarget.id";
+import { WorkspaceId } from "peal-kernel/Workspace.id";
+import { ShortCode } from "../ShortLink/ShortLink.id.ts";
+import { type CalendarDay } from "peal-kernel/CalendarDay";
+import { type ClickRange, inRange } from "./ClickRange.ts";
 
 /** One short link as the index keeps it. In production: today's `shortlinks.links` row. */
 export const LinkRow = Schema.Struct({

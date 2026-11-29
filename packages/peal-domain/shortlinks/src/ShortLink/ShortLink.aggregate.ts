@@ -1,14 +1,18 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { CurrentActor } from "../CurrentActor.context.ts";
-import { ChannelId, Part, PostId, PostTargetId, WorkspaceId } from "../ids.ts";
-import { ShortCode } from "../ShortCode.ts";
+import { CurrentActor } from "peal-kernel/CurrentActor.context";
+import { ChannelId } from "peal-kernel/Channel.id";
+import { Part } from "./Part.ts";
+import { PostId } from "peal-kernel/Post.id";
+import { PostTargetId } from "peal-kernel/PostTarget.id";
+import { WorkspaceId } from "peal-kernel/Workspace.id";
+import { ShortCode } from "./ShortLink.id.ts";
 import { DisableShortLink, ShortLinkDisabled } from "./DisableShortLink.command.ts";
 import { EnableShortLink, ShortLinkEnabled } from "./EnableShortLink.command.ts";
 import { ShortLinkIssued } from "./IssueShortLink.command.ts";
 import { ShortLinkNotFound } from "./ShortLinkNotFound.rejection.ts";
-import { StaffOnly } from "./StaffOnly.rejection.ts";
+import { StaffOnly } from "peal-kernel/StaffOnly.rejection";
 
 const Issued = Schema.TaggedStruct("Issued", {
   workspaceId: WorkspaceId,

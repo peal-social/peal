@@ -1,9 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { Session } from "../Session.middleware.ts";
-import { ShortCode } from "../ShortCode.ts";
+import { Session } from "peal-kernel/Session.middleware";
+import { ShortCode } from "./ShortLink.id.ts";
 import { ShortLinkNotFound } from "./ShortLinkNotFound.rejection.ts";
-import { StaffOnly } from "./StaffOnly.rejection.ts";
+import { StaffOnly } from "peal-kernel/StaffOnly.rejection";
 
 /** Staff turned the link off: it answers 410 and counts nothing. */
 export class ShortLinkDisabled extends Domain.Event("ShortLinkDisabled", { by: Schema.String }) {}

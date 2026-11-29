@@ -1,5 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
-import { ShortCode } from "../ShortCode.ts";
+import { ShortCode } from "./ShortLink.id.ts";
 
 /** No short link was issued under this code, or not in the caller's workspace. */
 export class ShortLinkNotFound extends Domain.Rejection(

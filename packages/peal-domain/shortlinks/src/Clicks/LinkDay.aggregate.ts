@@ -1,21 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { ShortCode } from "../ShortCode.ts";
-import { CalendarDay } from "./clickRange.ts";
 import { CountVisit, VisitCounted } from "./CountVisit.command.ts";
-
-/** One link's book for one UTC day: `${code}.${YYYY-MM-DD}`. */
-export const LinkDayId = Schema.String.pipe(Schema.brand("LinkDayId"));
-export type LinkDayId = typeof LinkDayId.Type;
-
-export const linkDayId = (code: ShortCode, day: CalendarDay): LinkDayId =>
-  LinkDayId.make(`${code}.${day}`);
-
-/** The code and the day a book is for. A code holds no `.`, so the first one splits them. */
-export const linkDayOf = (id: string): { readonly code: ShortCode; readonly day: CalendarDay } => {
-  const split = id.indexOf(".");
-  return { code: ShortCode.make(id.slice(0, split)), day: CalendarDay.make(id.slice(split + 1)) };
-};
+import { LinkDayId, linkDayId } from "./LinkDay.id.ts";
 
 /**
  * How many counted visits one short link had on one UTC day: a book per

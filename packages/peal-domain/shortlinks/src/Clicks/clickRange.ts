@@ -1,27 +1,17 @@
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
+import { type CalendarDay, instantOf } from "peal-kernel/CalendarDay";
 import { InvalidClickRange } from "./InvalidClickRange.rejection.ts";
 
 // Copied from packages/peal-server/src/shortlinks/domain/click-range.ts,
-// with the calendar day as the wire writes it.
+// with the calendar day (now the kernel's) as the wire writes it.
 
 /** How many days one read of clicks covers at most, both ends included. */
 export const maxClickRangeDays = 92;
 
 /** How many days a read covers when it is not told, ending today (UTC). */
 export const defaultClickRangeDays = 30;
-
-/** A UTC day as `YYYY-MM-DD`. */
-export const CalendarDay = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u)).pipe(
-  Schema.brand("CalendarDay"),
-);
-export type CalendarDay = typeof CalendarDay.Type;
-
-/** The day (UTC) an instant counts in. */
-export const calendarDayOf = (instant: DateTime.Utc): CalendarDay =>
-  CalendarDay.make(DateTime.formatIsoDateUtc(instant));
 
 /** The days a read covers, as their first instants (UTC), both included. */
 export interface ClickRange {
@@ -61,10 +51,6 @@ export const clickRangeOf = (
     ? Result.succeed(range)
     : Result.fail(new InvalidClickRange({ maxDays: maxClickRangeDays }));
 };
-
-/** A calendar day as its first instant (UTC). */
-export const instantOf = (day: CalendarDay): DateTime.Utc =>
-  DateTime.makeUnsafe(`${day}T00:00:00Z`);
 
 /** Whether `day` falls in the range, both ends included. */
 export const inRange = (day: CalendarDay, range: ClickRange): boolean => {
