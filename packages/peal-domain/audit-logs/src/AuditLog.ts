@@ -1,4 +1,4 @@
-import { UserId } from "peal-kernel/User.id";
+import { UserId } from "peal-domain-shared/User.id";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

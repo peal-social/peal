@@ -1,4 +1,4 @@
-import type { PostTargetId } from "peal-kernel/PostTarget.id";
+import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import * as Schema from "effect/Schema";
 
 /** A post's part on one channel: `${targetId}.${part}`. */

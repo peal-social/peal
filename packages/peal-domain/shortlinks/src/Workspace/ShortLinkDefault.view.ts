@@ -1,9 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { memberWith } from "peal-kernel/Permission";
-import { MissingPermission } from "peal-kernel/MissingPermission.rejection";
-import { Session } from "peal-kernel/Session.middleware";
+import { memberWith } from "peal-domain-shared/Permission";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { Session } from "peal-domain-shared/Session.middleware";
 import { WorkspaceShortLinks } from "./WorkspaceShortLinks.aggregate.ts";
 
 /** Whether a workspace's new posts ask for short links unless they say. */

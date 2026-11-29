@@ -1,0 +1,44 @@
+{
+  "name": "peal-server-next",
+  "private": true,
+  "description": "Hosts every domain model: the platform, the Drizzle stores and their migrations, the public API's handlers, the redirect, the staff routes, MCP, a local entry and the cluster target.",
+  "homepage": "https://peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "FSL-1.1-ALv2",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/peal-server-next"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@alchemy.run/docker": "https://pkg.alchemy.run/@alchemy.run/docker/449ba5c",
+    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/449ba5c",
+    "@alchemy.run/drizzle": "https://pkg.alchemy.run/@alchemy.run/drizzle/449ba5c",
+    "@alchemy.run/effect-cluster": "https://pkg.alchemy.run/@alchemy.run/effect-cluster/449ba5c",
+    "@alchemy.run/sql": "https://pkg.alchemy.run/@alchemy.run/sql/449ba5c",
+    "@effect/platform-bun": "4.1.5",
+    "@effect/sql-pg": "4.1.5",
+    "alchemy": "https://pkg.alchemy.run/alchemy/449ba5c",
+    "drizzle-orm": "1.0.0-rc.5",
+    "effect": "4.1.5",
+    "peal-contract-next": "workspace:*",
+    "peal-domain-audit-logs": "workspace:*",
+    "peal-domain-shared": "workspace:*",
+    "peal-domain-shortlinks": "workspace:*",
+    "peal-mcp": "workspace:*"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "4.1.5",
+    "@effect/vitest": "4.1.5",
+    "@types/node": "26.6.6",
+    "drizzle-kit": "1.0.0-rc.5",
+    "peal-cli-next": "workspace:*",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}

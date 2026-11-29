@@ -1,10 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-kernel/Channel.id";
+import { ChannelId } from "peal-domain-shared/Channel.id";
 import { Part } from "./Part.ts";
-import { PostId } from "peal-kernel/Post.id";
-import { PostTargetId } from "peal-kernel/PostTarget.id";
-import { WorkspaceId } from "peal-kernel/Workspace.id";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ShortCode } from "./ShortLink.id.ts";
 
 /** Another link holds the code drawn: draw another and send again. */

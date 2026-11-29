@@ -5,13 +5,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-kernel/Channel.id";
+import { ChannelId } from "peal-domain-shared/Channel.id";
 import { Part } from "../ShortLink/Part.ts";
-import { PostId } from "peal-kernel/Post.id";
-import { PostTargetId } from "peal-kernel/PostTarget.id";
-import { WorkspaceId } from "peal-kernel/Workspace.id";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ShortCode } from "../ShortLink/ShortLink.id.ts";
-import { type CalendarDay } from "peal-kernel/CalendarDay";
+import { type CalendarDay } from "peal-domain-shared/CalendarDay";
 import { type ClickRange, inRange } from "./ClickRange.ts";
 
 /** One short link as the index keeps it. In production: today's `shortlinks.links` row. */

@@ -1,0 +1,27 @@
+{
+  "name": "peal-domain-shared",
+  "private": true,
+  "description": "What more than one Peal model names: the ids, who is asking, the session and audit middlewares and the shared rejections.",
+  "homepage": "https://peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "FSL-1.1-ALv2",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/peal-domain/shared"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/449ba5c",
+    "effect": "4.1.5"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.1.5",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}

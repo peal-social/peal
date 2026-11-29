@@ -1,4 +1,4 @@
-import { CalendarDay } from "peal-kernel/CalendarDay";
+import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import * as Schema from "effect/Schema";
 import { ShortCode } from "../ShortLink/ShortLink.id.ts";
 

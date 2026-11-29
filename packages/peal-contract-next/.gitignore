@@ -1,0 +1,2 @@
+# The repository ignores every out/; this one holds the OpenAPI document, read in review.
+!out/

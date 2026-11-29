@@ -1,0 +1,35 @@
+{
+  "name": "peal-cli-next",
+  "private": true,
+  "description": "The peal command over the domain models' Apis, with its own expose lists. Installed as peal-next beside today's peal.",
+  "homepage": "https://peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "FSL-1.1-ALv2",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/peal-cli-next"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "bin": {
+    "peal-next": "./src/bin.ts"
+  },
+  "dependencies": {
+    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/449ba5c",
+    "@effect/platform-bun": "4.1.5",
+    "effect": "4.1.5",
+    "peal-domain-audit-logs": "workspace:*",
+    "peal-domain-shortlinks": "workspace:*"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "4.1.5",
+    "@effect/vitest": "4.1.5",
+    "@types/node": "26.6.6",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}

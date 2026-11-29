@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
-import { MissingPermission } from "peal-kernel/MissingPermission.rejection";
-import { memberWith } from "peal-kernel/Permission";
-import { Session } from "peal-kernel/Session.middleware";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { memberWith } from "peal-domain-shared/Permission";
+import { Session } from "peal-domain-shared/Session.middleware";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -12,6 +12,10 @@ import { auditLogRetentionDays } from "./AuditLogRetention.ts";
 /** How many audit logs a page holds, unless `take` says otherwise, and at most. */
 export const defaultAuditLogPageSize = 30;
 export const maxAuditLogPageSize = 100;
+
+/** The longest `actor` and `operation` filters. */
+export const maxActorFilterLength = 128;
+export const maxOperationFilterLength = 200;
 
 /** `after` is no cursor this list gave. */
 export class InvalidCursor extends Domain.Rejection(
@@ -26,9 +30,9 @@ export class AuditLogList extends Domain.Query(
   {
     input: {
       /** Only what one member (a user id) or one API key (its id) asked for. */
-      actor: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(128))),
+      actor: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxActorFilterLength))),
       /** Only one operation (`shortlinks.ChooseShortLinkDefault`). */
-      operation: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+      operation: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxOperationFilterLength))),
     },
     success: AuditLogRow,
     paged: true,

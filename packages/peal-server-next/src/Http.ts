@@ -1,0 +1,202 @@
+import type * as Domain from "@alchemy.run/domain";
+import * as DomainHttp from "@alchemy.run/domain/Http";
+import { AuditLogsApi } from "peal-domain-audit-logs/AuditLogsApi.api";
+import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
+import { ChannelId } from "peal-domain-shared/Channel.id";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import * as PealMcp from "peal-mcp/PealMcp";
+import { ShortLinksApi } from "peal-domain-shortlinks/ShortLinksApi.api";
+import { ShortLinksStaffApi } from "peal-domain-shortlinks/ShortLinksStaffApi.api";
+import * as Config from "effect/Config";
+import * as Effect from "effect/Effect";
+import * as HttpApi from "effect/http-api/HttpApi";
+import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
+import * as HttpApiError from "effect/http-api/HttpApiError";
+import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
+import * as Headers from "effect/http/Headers";
+import * as HttpRouter from "effect/http/HttpRouter";
+import { HttpServerRequest } from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import { AuditLogsGroupLive } from "./Public/AuditLogsGroupLive.ts";
+import { PublicApi } from "peal-contract-next/PublicApi";
+import { ShortLinksGroupLive } from "./Public/ShortLinksGroupLive.ts";
+import { follow } from "./ShortLinks/Follow.ts";
+import { issue } from "./ShortLinks/Issue.ts";
+import { LinkStanding } from "./ShortLinks/LinkStanding.ts";
+import { ShortCodes } from "./ShortLinks/ShortCodes.ts";
+import { ShortLinkBase } from "./ShortLinks/ShortLinkBase.ts";
+
+/** `GET /l/{code}`: the redirect, what every short address is. */
+class RedirectGroup extends HttpApiGroup.make("redirect").add(
+  HttpApiEndpoint.get("follow", "/l/:code", { params: { code: Schema.String } }),
+) {}
+
+/**
+ * `POST /test/issue`: issue links as publishing does, for the deployed
+ * tests only (issuing has no public endpoint). Off unless
+ * `SHORTLINKS_TEST_ROUTES=on`.
+ */
+class TestGroup extends HttpApiGroup.make("test").add(
+  HttpApiEndpoint.post("issue", "/test/issue", {
+    payload: Schema.Struct({
+      workspaceId: WorkspaceId,
+      channelId: ChannelId,
+      postId: PostId,
+      targetId: PostTargetId,
+      part: Schema.Int,
+      destinations: Schema.Array(Schema.String),
+    }),
+    success: Schema.Struct({ addresses: Schema.Array(Schema.String) }),
+    error: HttpApiError.NotFound,
+  }),
+) {}
+
+export class ServerApi extends HttpApi.make("PealServer").add(RedirectGroup).add(TestGroup) {}
+
+const header = (headers: Headers.Headers, name: string) => Option.getOrUndefined(Headers.get(headers, name));
+
+/** What `follow` and `issue` read, resolved once when the routes are built. */
+const useCases = Effect.context<
+  Domain.Api.ClientKey<"shortlinks-internal"> | LinkStanding | ShortCodes | ShortLinkBase
+>();
+
+const RedirectLive = HttpApiBuilder.group(ServerApi, "redirect", (handlers) =>
+  Effect.gen(function* () {
+    const services = yield* useCases;
+    return handlers.handle("follow", ({ params, request }) =>
+      follow(params.code, {
+        method: request.method,
+        purpose: header(request.headers, "sec-purpose") ?? header(request.headers, "purpose"),
+        userAgent: header(request.headers, "user-agent"),
+      }).pipe(
+        Effect.map((followed) =>
+          followed._tag === "found"
+            ? HttpServerResponse.redirect(followed.destination, { status: 302 })
+            : HttpServerResponse.empty({ status: followed._tag === "disabled" ? 410 : 404 }),
+        ),
+        Effect.provide(services),
+      ),
+    );
+  }),
+);
+
+const TestLive = HttpApiBuilder.group(ServerApi, "test", (handlers) =>
+  Effect.gen(function* () {
+    const services = yield* useCases;
+    const on = yield* Config.String("SHORTLINKS_TEST_ROUTES").pipe(Config.withDefault("off"));
+    return handlers.handle("issue", ({ payload }) =>
+      on === "on"
+        ? issue(payload).pipe(
+            Effect.map((addresses) => ({ addresses })),
+            Effect.provide(services),
+          )
+        : Effect.fail(new HttpApiError.NotFound()),
+    );
+  }),
+);
+
+/**
+ * The staff's commands, as the domain publishes them:
+ * `POST /staff/shortlinks/DisableShortLink`, `/staff/shortlinks/EnableShortLink`.
+ */
+const ShortLinksStaffHttp = DomainHttp.toHttpApi(ShortLinksStaffApi, {
+  expose: ["DisableShortLink", "EnableShortLink"],
+});
+export class StaffServerApi extends HttpApi.make("PealStaff")
+  .add(ShortLinksStaffHttp.group.prefix("/staff/shortlinks")) {}
+
+/**
+ * The Domain protocol (`Domain.protocolHttp`) for each member-facing Api,
+ * one URL each: a client of an Api speaks only its own RPCs. The CLI points
+ * `peal shortlinks` at `/rpc/shortlinks` and `peal audit-logs` at `/rpc/audit-logs`.
+ */
+export const rpcPaths = { shortlinks: "/rpc/shortlinks", "audit-logs": "/rpc/audit-logs" } as const;
+
+/**
+ * One NDJSON line of the Domain protocol, with the `rpc` surface set on its
+ * request: a client's own value for the header is dropped, and the route's
+ * appended last, so it wins.
+ */
+const stampRpc = (line: string): string => {
+  if (line.trim() === "") return line;
+  try {
+    const message = JSON.parse(line) as { _tag?: unknown; headers?: unknown };
+    if (message._tag !== "Request" || !Array.isArray(message.headers)) return line;
+    const kept = (message.headers as ReadonlyArray<readonly [string, string]>).filter(
+      ([name]) => name.toLowerCase() !== surfaceHeader,
+    );
+    return JSON.stringify({ ...message, headers: [...kept, [surfaceHeader, "rpc"]] });
+  } catch {
+    return line;
+  }
+};
+
+/**
+ * An Api's Domain protocol, with the `rpc` surface set whatever its client
+ * sent. The RPC server puts the HTTP request's headers first and each
+ * message's own headers after them (`requestHeaders.concat(message.headers)`
+ * in effect/rpc/RpcServer.ts), and `Headers.fromInput` joins a header given
+ * twice ("rpc, api"): so the route removes the header from the HTTP request
+ * and sets it in each message, last.
+ */
+const atRpc = <E, R>(fetch: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R | HttpServerRequest>) =>
+  Effect.flatMap(HttpServerRequest, (request) =>
+    Effect.flatMap(Effect.orDie(request.text), (text) => {
+      const body = text.split("\n").map(stampRpc).join("\n");
+      const stamped = Object.create(request, {
+        // Removed here and set in each message: a header in both would be joined ("rpc, api").
+        headers: { value: Headers.remove(request.headers, surfaceHeader) },
+        text: { value: Effect.succeed(body) },
+      }) as typeof request;
+      return fetch.pipe(Effect.provideService(HttpServerRequest, stamped));
+    }),
+  );
+/**
+ * Every route the server answers, on one router. Whatever serves a model's
+ * Api is given that model's host alone (see `hostPeal`); the public API,
+ * the redirect and the test route use the long-lived clients in `clients`.
+ */
+export const routesOf = <CS, ES, RS, CA, EA, RA, CC, EC, RC>(host: {
+  readonly shortLinks: Layer.Layer<CS, ES, RS>;
+  readonly auditLogs: Layer.Layer<CA, EA, RA>;
+  readonly clients: Layer.Layer<CC, EC, RC>;
+}) =>
+  Layer.mergeAll(
+    HttpApiBuilder.layer(PublicApi, { openapiPath: "/api/v1/openapi.json" }).pipe(
+      Layer.provide(Layer.mergeAll(ShortLinksGroupLive, AuditLogsGroupLive)),
+    ),
+    HttpApiBuilder.layer(ServerApi).pipe(Layer.provide(Layer.mergeAll(RedirectLive, TestLive))),
+    HttpApiBuilder.layer(StaffServerApi).pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          ShortLinksStaffHttp.layerFor(StaffServerApi).pipe(Layer.provide(host.shortLinks)),
+        ),
+      ),
+    ),
+    // The Domain protocol for each member-facing Api, built over its own model.
+    Layer.unwrap(Effect.map(ShortLinksApi, (api) => HttpRouter.add("*", rpcPaths.shortlinks, atRpc(api.fetch)))).pipe(
+      Layer.provide(host.shortLinks),
+    ),
+    Layer.unwrap(Effect.map(AuditLogsApi, (api) => HttpRouter.add("*", rpcPaths["audit-logs"], atRpc(api.fetch)))).pipe(
+      Layer.provide(host.auditLogs),
+    ),
+    PealMcp.layerHttp(host, "/mcp"),
+  ).pipe(Layer.provide(host.clients));
+
+/**
+ * The routes, served, with the long-lived clients they use.
+ */
+export const servePeal = <CS, ES, RS, CA, EA, RA, CC, EC, RC>(host: {
+  readonly shortLinks: Layer.Layer<CS, ES, RS>;
+  readonly auditLogs: Layer.Layer<CA, EA, RA>;
+  readonly clients: Layer.Layer<CC, EC, RC>;
+}) =>
+  HttpRouter.serve(routesOf(host)).pipe(
+    Layer.provide(host.clients),
+  );

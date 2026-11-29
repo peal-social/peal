@@ -1,4 +1,4 @@
-import { type CalendarDay, instantOf } from "peal-kernel/CalendarDay";
+import { type CalendarDay, instantOf } from "peal-domain-shared/CalendarDay";
 import * as DateTime from "effect/DateTime";
 
 /**

@@ -1,5 +1,5 @@
-import { CalendarDay } from "peal-kernel/CalendarDay";
-import { WorkspaceId } from "peal-kernel/Workspace.id";
+import { CalendarDay } from "peal-domain-shared/CalendarDay";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Schema from "effect/Schema";
 
 /** One workspace's book for one UTC day: `${workspaceId}.${YYYY-MM-DD}`. */

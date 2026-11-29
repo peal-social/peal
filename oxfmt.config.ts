@@ -24,9 +24,15 @@ export const generated = [
   ".trail/**",
 ];
 
-// An experiment written in Alchemy's own style, not Peal's: outside our
-// lint and format rules.
-export const experiments = ["packages/peal-domain/**"];
+// The domain models and the packages over them, written in Alchemy's own
+// style, not Peal's: outside our lint and format rules.
+export const experiments = [
+  "packages/peal-domain/**",
+  "packages/peal-contract-next/**",
+  "packages/peal-server-next/**",
+  "packages/peal-mcp/**",
+  "packages/peal-cli-next/**",
+];
 
 export default defineConfig({
   ...ultracite,

@@ -52,6 +52,34 @@ describe("the CI plan", () => {
     ).toBe(true);
   });
 
+  it("runs none of the longer jobs for a change to the domain models and the packages over them", () => {
+    // Their tests run in the test job, with a Postgres of their own: neither
+    // the server's job nor the SDKs' read them, whatever their names say.
+    expect(
+      plan({
+        affected: [
+          "peal-domain-shortlinks",
+          "peal-contract-next",
+          "peal-server-next",
+          "peal-mcp",
+          "peal-cli-next",
+        ],
+        files: [
+          "packages/peal-domain/README.md",
+          "packages/peal-domain/shortlinks/src/ShortLinks.model.ts",
+          "packages/peal-contract-next/src/ShortLinksGroup.ts",
+          "packages/peal-server-next/src/Http.ts",
+        ],
+        roots: [
+          ...roots,
+          "packages/peal-domain/shortlinks",
+          "packages/peal-contract-next",
+          "packages/peal-server-next",
+        ],
+      })
+    ).toEqual(none);
+  });
+
   it("runs the server's tests, Ansible's and the end-to-end run for a server change", () => {
     expect(
       plan({

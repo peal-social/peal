@@ -1,0 +1,2 @@
+# The repository ignores every out/; this one holds the tool listing, read in review.
+!out/

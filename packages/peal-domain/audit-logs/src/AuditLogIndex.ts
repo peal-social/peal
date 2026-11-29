@@ -1,5 +1,5 @@
 import type * as Domain from "@alchemy.run/domain";
-import { WorkspaceId } from "peal-kernel/Workspace.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

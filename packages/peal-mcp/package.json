@@ -1,0 +1,31 @@
+{
+  "name": "peal-mcp",
+  "private": true,
+  "description": "The MCP server over the domain models' Apis, with its own expose lists.",
+  "homepage": "https://peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "FSL-1.1-ALv2",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/peal-mcp"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/449ba5c",
+    "effect": "4.1.5",
+    "peal-domain-audit-logs": "workspace:*",
+    "peal-domain-shared": "workspace:*",
+    "peal-domain-shortlinks": "workspace:*"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "4.1.5",
+    "@effect/vitest": "4.1.5",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}

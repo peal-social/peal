@@ -1,11 +1,11 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { assert, describe, it } from "@effect/vitest";
-import { member, staff } from "peal-kernel/Actor";
-import { CalendarDay } from "peal-kernel/CalendarDay";
-import { CurrentActor } from "peal-kernel/CurrentActor.context";
-import { MissingPermission } from "peal-kernel/MissingPermission.rejection";
-import { UserId } from "peal-kernel/User.id";
-import { WorkspaceId } from "peal-kernel/Workspace.id";
+import { member, staff } from "peal-domain-shared/Actor";
+import { CalendarDay } from "peal-domain-shared/CalendarDay";
+import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { UserId } from "peal-domain-shared/User.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Layer from "effect/Layer";
 import { AuditLogDay } from "../src/AuditLogDay.aggregate.ts";
 import { auditLogDayId } from "../src/AuditLogDay.id.ts";

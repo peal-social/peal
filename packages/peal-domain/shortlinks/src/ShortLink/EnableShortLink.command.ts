@@ -1,9 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { Session } from "peal-kernel/Session.middleware";
+import { Session } from "peal-domain-shared/Session.middleware";
 import { ShortCode } from "./ShortLink.id.ts";
 import { ShortLinkNotFound } from "./ShortLinkNotFound.rejection.ts";
-import { StaffOnly } from "peal-kernel/StaffOnly.rejection";
+import { StaffOnly } from "peal-domain-shared/StaffOnly.rejection";
+import { ShortLinkStanding } from "./ShortLinkStanding.ts";
 
 /** Staff turned the link on again. */
 export class ShortLinkEnabled extends Domain.Event("ShortLinkEnabled", { by: Schema.String }) {}
@@ -16,6 +17,8 @@ export class EnableShortLink extends Domain.Command(
     input: { code: ShortCode },
     events: [ShortLinkEnabled],
     rejects: [StaffOnly, ShortLinkNotFound],
+    // The link as it now stands.
+    reply: ShortLinkStanding,
   },
   {
     description:

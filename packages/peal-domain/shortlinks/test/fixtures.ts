@@ -1,7 +1,7 @@
-import { ChannelId } from "peal-kernel/Channel.id";
-import { PostId } from "peal-kernel/Post.id";
-import { PostTargetId } from "peal-kernel/PostTarget.id";
-import { WorkspaceId } from "peal-kernel/Workspace.id";
+import { ChannelId } from "peal-domain-shared/Channel.id";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ShortCode } from "../src/ShortLink/ShortLink.id.ts";
 import { IssueShortLink, LinkClaimed, ShortLinkIssued } from "../src/ShortLink/IssueShortLink.command.ts";
 import { partLinksId } from "../src/ShortLink/PartLinks.id.ts";

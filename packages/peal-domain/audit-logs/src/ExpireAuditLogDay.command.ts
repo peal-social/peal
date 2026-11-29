@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
-import { CalendarDay } from "peal-kernel/CalendarDay";
-import { WorkspaceId } from "peal-kernel/Workspace.id";
+import { CalendarDay } from "peal-domain-shared/CalendarDay";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
 /** The day's book is past its retention: it is removed next. */
 export class AuditLogDayExpired extends Domain.Event("AuditLogDayExpired", {}) {}

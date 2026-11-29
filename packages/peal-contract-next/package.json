@@ -1,0 +1,29 @@
+{
+  "name": "peal-contract-next",
+  "private": true,
+  "description": "Peal's public HTTP API over the domain models: its groups, their request, response and error schemas, and its OpenAPI document.",
+  "homepage": "https://peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "FSL-1.1-ALv2",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/peal-contract-next"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "effect": "4.1.5",
+    "peal-domain-shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "4.1.5",
+    "@effect/vitest": "4.1.5",
+    "@types/node": "26.6.6",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}

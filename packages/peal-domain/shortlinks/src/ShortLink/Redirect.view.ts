@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Part } from "./Part.ts";
-import { PostTargetId } from "peal-kernel/PostTarget.id";
-import { WorkspaceId } from "peal-kernel/Workspace.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ShortLink } from "./ShortLink.aggregate.ts";
 
 const Link = {

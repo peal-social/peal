@@ -1,11 +1,11 @@
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
-import { type CalendarDay, instantOf } from "peal-kernel/CalendarDay";
+import { type CalendarDay, instantOf } from "peal-domain-shared/CalendarDay";
 import { InvalidClickRange } from "./InvalidClickRange.rejection.ts";
 
 // Copied from packages/peal-server/src/shortlinks/domain/click-range.ts,
-// with the calendar day (now the kernel's) as the wire writes it.
+// with the calendar day (now peal-domain-shared's) as the wire writes it.
 
 /** How many days one read of clicks covers at most, both ends included. */
 export const maxClickRangeDays = 92;

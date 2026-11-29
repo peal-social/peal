@@ -4,8 +4,8 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
-import { member, staff, system } from "peal-kernel/Actor";
-import { CalendarDay } from "peal-kernel/CalendarDay";
+import { member, staff, system } from "peal-domain-shared/Actor";
+import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { CountVisit, VisitCounted } from "../src/Clicks/CountVisit.command.ts";
 import { InvalidClickRange } from "../src/Clicks/InvalidClickRange.rejection.ts";
 import { LinkDay } from "../src/Clicks/LinkDay.aggregate.ts";
@@ -13,9 +13,9 @@ import { linkDayId } from "../src/Clicks/LinkDay.id.ts";
 import { cursorOf, MemoryLinkIndex } from "../src/Clicks/LinkIndex.ts";
 import { ShortLinkClicks } from "../src/Clicks/ShortLinkClicks.view.ts";
 import { InvalidCursor, ShortLinkReport } from "../src/Clicks/ShortLinkReport.query.ts";
-import { CurrentActor } from "peal-kernel/CurrentActor.context";
-import { PostId } from "peal-kernel/Post.id";
-import { MissingPermission } from "peal-kernel/MissingPermission.rejection";
+import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
+import { PostId } from "peal-domain-shared/Post.id";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { DisableShortLink, ShortLinkDisabled } from "../src/ShortLink/DisableShortLink.command.ts";
 import { EnableShortLink, ShortLinkEnabled } from "../src/ShortLink/EnableShortLink.command.ts";
 import { CodeTaken } from "../src/ShortLink/IssueShortLink.command.ts";
@@ -24,7 +24,7 @@ import { partLinksId } from "../src/ShortLink/PartLinks.id.ts";
 import { Redirect } from "../src/ShortLink/Redirect.view.ts";
 import { ShortLink } from "../src/ShortLink/ShortLink.aggregate.ts";
 import { ShortLinkNotFound } from "../src/ShortLink/ShortLinkNotFound.rejection.ts";
-import { StaffOnly } from "peal-kernel/StaffOnly.rejection";
+import { StaffOnly } from "peal-domain-shared/StaffOnly.rejection";
 import { ShortLinks, ShortLinksHandlers } from "../src/ShortLinks.model.ts";
 import { ChooseShortLinkDefault, ShortLinkDefaultChosen } from "../src/Workspace/ChooseShortLinkDefault.command.ts";
 import { ShortLinkDefault } from "../src/Workspace/ShortLinkDefault.view.ts";
@@ -103,16 +103,23 @@ describe("turning a link off and on", () => {
     story(
       Story.given(link1, issued()),
       as(staff("staff-7")),
+      Story.clock(at),
       Story.when(new DisableShortLink({ code: code1 })),
       Story.then(link1, new ShortLinkDisabled({ by: "staff-7" })),
+      Story.replied({ disabled: true, disabledAt: DateTime.makeUnsafe(at) }),
       Story.view(Redirect, link1, { _tag: "Disabled" }),
+      Story.clock("2026-11-20T11:00:00Z"),
       Story.when(new DisableShortLink({ code: code1 })),
       Story.then(link1),
+      // Off since the first time.
+      Story.replied({ disabled: true, disabledAt: DateTime.makeUnsafe(at) }),
       Story.when(new EnableShortLink({ code: code1 })),
       Story.then(link1, new ShortLinkEnabled({ by: "staff-7" })),
+      Story.replied({ disabled: false, disabledAt: null }),
       Story.view(Redirect, link1, { _tag: "Active" }),
       Story.when(new EnableShortLink({ code: code1 })),
       Story.then(link1),
+      Story.replied({ disabled: false, disabledAt: null }),
     ),
   );
 
@@ -145,9 +152,14 @@ describe("the workspace's default", () => {
       as(ws, ["organization:update"]),
       Story.when(new ChooseShortLinkDefault({ workspaceId: ws, byDefault: true })),
       Story.then(settings, new ShortLinkDefaultChosen({ byDefault: true })),
+      Story.replied({ byDefault: true }),
       Story.view(ShortLinkDefault, settings, { byDefault: true }),
       Story.when(new ChooseShortLinkDefault({ workspaceId: ws, byDefault: true })),
       Story.then(settings),
+      Story.replied({ byDefault: true }),
+      Story.when(new ChooseShortLinkDefault({ workspaceId: ws, byDefault: false })),
+      Story.then(settings, new ShortLinkDefaultChosen({ byDefault: false })),
+      Story.replied({ byDefault: false }),
     ),
   );
 

@@ -3,16 +3,20 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { memberWith } from "peal-kernel/Permission";
-import { ChannelId } from "peal-kernel/Channel.id";
-import { PostId } from "peal-kernel/Post.id";
-import { MissingPermission } from "peal-kernel/MissingPermission.rejection";
-import { Session } from "peal-kernel/Session.middleware";
-import { CalendarDay, instantOf } from "peal-kernel/CalendarDay";
+import { memberWith } from "peal-domain-shared/Permission";
+import { ChannelId } from "peal-domain-shared/Channel.id";
+import { PostId } from "peal-domain-shared/Post.id";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { Session } from "peal-domain-shared/Session.middleware";
+import { CalendarDay, instantOf } from "peal-domain-shared/CalendarDay";
 import { clickRangeOf, defaultClickRangeDays, maxClickRangeDays } from "./ClickRange.ts";
 import { InvalidClickRange } from "./InvalidClickRange.rejection.ts";
 import { LinkIndex, parseCursor, ReportRow } from "./LinkIndex.ts";
 import { LinkLedger } from "./LinkLedger.projection.ts";
+
+/** How many links a page of the report holds, unless `take` says otherwise, and at most. */
+export const defaultReportPageSize = 50;
+export const maxReportPageSize = 100;
 
 /** `after` is no cursor this report gave. */
 export class InvalidCursor extends Domain.Rejection(
@@ -71,5 +75,5 @@ export const ShortLinkReportLive = ShortLinkReport.toLayer(
       );
     });
   }),
-  { take: { default: 50, max: 100 } },
+  { take: { default: defaultReportPageSize, max: maxReportPageSize } },
 );

@@ -1,9 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { WorkspaceId } from "peal-kernel/Workspace.id";
-import { MissingPermission } from "peal-kernel/MissingPermission.rejection";
-import { Audited } from "peal-kernel/Audit.middleware";
-import { Session } from "peal-kernel/Session.middleware";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { Audited } from "peal-domain-shared/Audit.middleware";
+import { Session } from "peal-domain-shared/Session.middleware";
 
 /** The workspace chose whether its new posts ask for short links unless they say. */
 export class ShortLinkDefaultChosen extends Domain.Event("ShortLinkDefaultChosen", {
@@ -18,6 +18,8 @@ export class ChooseShortLinkDefault extends Domain.Command(
     input: { workspaceId: WorkspaceId, byDefault: Schema.Boolean },
     events: [ShortLinkDefaultChosen],
     rejects: [MissingPermission],
+    // The default now in force.
+    reply: { byDefault: Schema.Boolean },
   },
   {
     description:
