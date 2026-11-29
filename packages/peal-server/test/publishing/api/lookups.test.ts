@@ -689,6 +689,9 @@ describe("running a channel's lookup", () => {
 
 const wordKeys = new Set(["description", "examples", "title"]);
 
+const isJsonObject = (value: Schema.Json): value is Schema.JsonObject =>
+  Predicate.isObject(value);
+
 // A JSON Schema without its words (descriptions, titles, examples), which
 // the contract's copy has for the reference: what is left is what a
 // schema takes. An `allOf` that held only words goes with them.
@@ -696,12 +699,10 @@ const withoutWords = (value: Schema.Json): Schema.Json => {
   if (Array.isArray(value)) {
     return value
       .map(withoutWords)
-      .filter(
-        (item) => !Predicate.isObject(item) || Object.keys(item).length > 0
-      );
+      .filter((item) => !isJsonObject(item) || Object.keys(item).length > 0);
   }
 
-  if (!Predicate.isObject(value)) {
+  if (!isJsonObject(value)) {
     return value;
   }
 
