@@ -4,7 +4,7 @@ import * as ClusterDocker from "@alchemy.run/effect-cluster/Docker";
 import * as Layer from "effect/Layer";
 import { MemoryStores } from "../PealLive.ts";
 import { hostPeal } from "../PealLive.ts";
-import { PgStores } from "../Pg.ts";
+import { DrizzleStores } from "../DrizzleStores.ts";
 
 /** Postgres on the local Docker swarm: the cluster's state, and both models' indexes next to it. */
 export const Database = ClusterDocker.Database("PealCluster");
@@ -18,7 +18,7 @@ export const Pool = ClusterDocker.SwarmPool("Runners", { replicas: 2 }).pipe(Lay
  * your machine the Layers are built too, and the database isn't reachable
  * from there, so the plan gets memory.
  */
-const Stores = globalThis.__ALCHEMY_RUNTIME__ ? PgStores : MemoryStores;
+const Stores = globalThis.__ALCHEMY_RUNTIME__ ? DrizzleStores : MemoryStores;
 
 /**
  * Both models on Effect Cluster entities, on one object host and one pool:

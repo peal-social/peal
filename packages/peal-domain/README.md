@@ -49,8 +49,17 @@ Every command a member sends is recorded at the domain boundary, by the `Audited
 ```sh
 bun install
 bun run typecheck   # tsc -b over every package
-bun run test        # each package's tests, all in memory
+bun run test        # each package's tests; the server's store suites also on Postgres
 ```
+
+## The Postgres stores
+
+Each model reads its query from a port it owns, `LinkIndex` in `shortlinks` and `AuditLogIndex` in `audit-logs`, which its projection writes. Each has two implementations: one in memory beside the port, for the stories and `bun run dev`, and one on Postgres with Drizzle in `server`, for the cluster.
+
+- **Schema.** `server/src/ShortLinks/schema.ts` and `server/src/AuditLogs/schema.ts` declare the tables with Drizzle, each model in a Postgres schema of its own (`shortlinks`, `audit_logs`), beside the store that queries them (`DrizzleLinkIndex.ts`, `DrizzleAuditLogIndex.ts`).
+- **Queries.** The stores open their database with `Drizzle.Postgres` from `@alchemy.run/drizzle`, given an Effect of the redacted URL (`INDEX_DATABASE_URL`, else `CLUSTER_DATABASE_URL`). Each query is an Effect. The pool opens on the first query and closes with the store's Layer, so a process keeps one pool per store. A failed query is a defect, as the ports have no error.
+- **Migrations.** After changing a schema, run `bun run db:generate` in `server`: drizzle-kit writes a folder in `server/drizzle/` with its SQL and snapshot, and `scripts/embed-migrations.ts` copies the SQL into `src/Migrations.generated.ts`, since the program on the cluster runs from a bundle without that folder. Review and commit all three. Every process applies the pending migrations before its stores start, with Drizzle's migrator, in one transaction holding an advisory lock: the two runners and the server's container start together, and each migration runs once. No table is created any other way.
+- **Tests.** `server/test/stores/` runs one suite per port against both implementations, so they cannot drift apart. The Postgres half uses `DATABASE_URL` when set. Otherwise it starts one `postgres:17-alpine` container on a free local port and removes it, with its volume, when the run ends. Without Docker it is skipped, and the skipped suites say why. The same folder checks that three migrations started at once apply each file once, and that `Migrations.generated.ts` matches `drizzle/`.
 
 ## Run it locally
 

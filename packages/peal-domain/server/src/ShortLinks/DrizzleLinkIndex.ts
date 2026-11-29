@@ -1,0 +1,115 @@
+import * as Drizzle from "@alchemy.run/drizzle/Postgres";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { ChannelId } from "peal-kernel/Channel.id";
+import { PostId } from "peal-kernel/Post.id";
+import { PostTargetId } from "peal-kernel/PostTarget.id";
+import { WorkspaceId } from "peal-kernel/Workspace.id";
+import { calendarDayOf } from "peal-kernel/CalendarDay";
+import { cursorOf, LinkIndex, type ReportRow } from "peal-shortlinks/Clicks/LinkIndex";
+import { ShortCode } from "peal-shortlinks/ShortLink/ShortLink.id";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import type * as Redacted from "effect/Redacted";
+import * as Scope from "effect/Scope";
+import { clicks, higherClicks, links } from "./schema.ts";
+
+/**
+ * The LinkIndex on Postgres, with Drizzle. The pool belongs to this Layer's
+ * scope: every query runs in it, so a long-lived process opens one pool and
+ * closes it with the Layer. A failed query is a defect, as the port's
+ * signature has no error: the projection retries its batch, and a query
+ * answers 500.
+ */
+export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+  Layer.effect(
+    LinkIndex,
+    Effect.gen(function* () {
+      const db = yield* Drizzle.Postgres(url);
+      const scope = yield* Effect.scope;
+      const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) => query.pipe(Scope.provide(scope), Effect.orDie);
+
+      return {
+        putLink: (row) =>
+          run(
+            db
+              .insert(links)
+              .values({
+                code: row.code,
+                workspaceId: row.workspaceId,
+                channelId: row.channelId,
+                postId: row.postId,
+                targetId: row.targetId,
+                part: row.part,
+                destination: row.destination,
+                issuedAt: new Date(DateTime.toEpochMillis(row.issuedAt)),
+                disabled: row.disabled,
+              })
+              .onConflictDoNothing({ target: links.code }),
+          ).pipe(Effect.asVoid),
+        setDisabled: (code, disabled) =>
+          run(db.update(links).set({ disabled }).where(eq(links.code, code))).pipe(Effect.asVoid),
+        putDay: (code, day, count) =>
+          run(
+            db
+              .insert(clicks)
+              .values({ code, day, clicks: count })
+              .onConflictDoUpdate({ target: [clicks.code, clicks.day], set: { clicks: higherClicks } }),
+          ).pipe(Effect.asVoid),
+        report: (workspaceId, filter, range, page) =>
+          Effect.gen(function* () {
+            const from = calendarDayOf(range.from);
+            const to = calendarDayOf(range.to);
+            const counted = sql<number>`COALESCE(SUM(${clicks.clicks}) FILTER (WHERE ${clicks.day} BETWEEN ${from} AND ${to}), 0)::int`;
+            const rows = yield* run(
+              db
+                .select({
+                  code: links.code,
+                  workspaceId: links.workspaceId,
+                  channelId: links.channelId,
+                  postId: links.postId,
+                  targetId: links.targetId,
+                  part: links.part,
+                  destination: links.destination,
+                  issuedAt: links.issuedAt,
+                  disabled: links.disabled,
+                  clicks: counted,
+                })
+                .from(links)
+                .leftJoin(clicks, eq(clicks.code, links.code))
+                .where(
+                  and(
+                    eq(links.workspaceId, workspaceId),
+                    ...Option.match(filter.channelId, { onNone: () => [], onSome: (id) => [eq(links.channelId, id)] }),
+                    ...Option.match(filter.postId, { onNone: () => [], onSome: (id) => [eq(links.postId, id)] }),
+                    ...Option.match(page.after, {
+                      onNone: () => [],
+                      onSome: (end) => [
+                        sql`(${links.issuedAt}, ${links.code}) < (${new Date(end.issuedAt).toISOString()}::timestamptz, ${end.code})`,
+                      ],
+                    }),
+                  ),
+                )
+                .groupBy(links.code)
+                .orderBy(desc(links.issuedAt), desc(links.code))
+                .limit(page.take + 1),
+            );
+            const entries: Array<ReportRow> = rows.slice(0, page.take).map((row) => ({
+              code: ShortCode.make(row.code),
+              workspaceId: WorkspaceId.make(row.workspaceId),
+              channelId: ChannelId.make(row.channelId),
+              postId: PostId.make(row.postId),
+              targetId: PostTargetId.make(row.targetId),
+              part: row.part,
+              destination: row.destination,
+              issuedAt: DateTime.makeUnsafe(row.issuedAt),
+              disabled: row.disabled,
+              clicks: Number(row.clicks),
+            }));
+            const last = entries.at(-1);
+            return { entries, cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null };
+          }),
+      };
+    }),
+  );

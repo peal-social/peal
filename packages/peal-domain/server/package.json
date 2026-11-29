@@ -14,24 +14,30 @@
     "dev": "bun src/Dev.ts",
     "generate": "bun scripts/generate.ts",
     "drive": "bun scripts/drive.ts",
-    "load": "k6 run scripts/redirect.k6.js"
+    "load": "k6 run scripts/redirect.k6.js",
+    "db:generate": "drizzle-kit generate && bun scripts/embed-migrations.ts"
   },
   "dependencies": {
-    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/449ba5c",
-    "effect": "4.1.5",
-    "peal-kernel": "workspace:*",
-    "peal-shortlinks": "workspace:*",
-    "peal-audit-logs": "workspace:*",
-    "peal-mcp": "workspace:*",
     "@alchemy.run/docker": "https://pkg.alchemy.run/@alchemy.run/docker/449ba5c",
+    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/449ba5c",
+    "@alchemy.run/drizzle": "https://pkg.alchemy.run/@alchemy.run/drizzle/449ba5c",
     "@alchemy.run/effect-cluster": "https://pkg.alchemy.run/@alchemy.run/effect-cluster/449ba5c",
+    "@alchemy.run/sql": "https://pkg.alchemy.run/@alchemy.run/sql/449ba5c",
     "@effect/platform-bun": "4.1.5",
     "@effect/platform-node": "4.1.5",
     "@effect/sql-pg": "4.1.5",
-    "alchemy": "https://pkg.alchemy.run/alchemy/449ba5c"
+    "alchemy": "https://pkg.alchemy.run/alchemy/449ba5c",
+    "drizzle-orm": "1.0.0-rc.5",
+    "effect": "4.1.5",
+    "peal-audit-logs": "workspace:*",
+    "peal-kernel": "workspace:*",
+    "peal-mcp": "workspace:*",
+    "peal-shortlinks": "workspace:*"
   },
   "devDependencies": {
     "@effect/vitest": "4.1.5",
+    "@types/node": "26.6.11",
+    "drizzle-kit": "1.0.0-rc.5",
     "vitest": "5.1.1"
   }
 }
