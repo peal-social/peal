@@ -1,0 +1,69 @@
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
+import * as Schedule from "effect/Schedule";
+import type * as Scope from "effect/Scope";
+import { type Actor, member, staff } from "../src/Actor.ts";
+import type { ShortCode } from "../src/ShortCode.ts";
+import { StaffApi } from "../src/StaffApi.api.ts";
+import { WorkspaceApi } from "../src/WorkspaceApi.api.ts";
+import { LinkStanding } from "../server/LinkStanding.ts";
+import { actingAs } from "../server/Session.ts";
+import { ShortCodes } from "../server/ShortCodes.ts";
+import { ShortLinkBase } from "../server/ShortLinkBase.ts";
+import { ShortLinksInMemory } from "../server/ShortLinksLive.ts";
+
+export const base = new URL("https://peal.test/l/");
+
+/** What the other contexts answer about a link: live and in good standing unless told. */
+export interface Standing {
+  readonly live?: boolean;
+  readonly active?: boolean;
+}
+
+/** Codes drawn in this order; the last one again once the list runs out. */
+const codesFrom = (codes: ReadonlyArray<ShortCode>) =>
+  Layer.effect(
+    ShortCodes,
+    Effect.map(Ref.make(0), (drawn) => ({
+      draw: Ref.getAndUpdate(drawn, (n) => n + 1).pipe(
+        Effect.flatMap((n) => Effect.fromOption(Option.fromUndefinedOr(codes[Math.min(n, codes.length - 1)]))),
+        Effect.orDie,
+      ),
+    })),
+  );
+
+/** A fresh model in memory for each test, with the ports `follow` and `issue` need. */
+export const world = (codes: ReadonlyArray<ShortCode>, standing: Standing = {}, withBase = true) =>
+  Layer.mergeAll(
+    ShortLinksInMemory,
+    codesFrom(codes),
+    Layer.succeed(ShortLinkBase, { base: withBase ? Option.some(base) : Option.none() }),
+    Layer.succeed(LinkStanding, {
+      isLive: () => Effect.succeed(standing.live ?? true),
+      isWorkspaceActive: () => Effect.succeed(standing.active ?? true),
+    }),
+  );
+
+export type World = Layer.Success<ReturnType<typeof world>>;
+
+export const inWorld =
+  (codes: ReadonlyArray<ShortCode>, standing: Standing = {}, withBase = true) =>
+  <A, E>(effect: Effect.Effect<A, E, Scope.Scope | World>) =>
+    effect.pipe(Effect.scoped, Effect.provide(world(codes, standing, withBase)));
+
+export const workspaceClient = (actor: Actor) =>
+  WorkspaceApi.clientInProcess.pipe(Effect.provide(actingAs(actor)));
+
+export const asMember = (workspaceId: string, permissions: ReadonlyArray<string>) =>
+  workspaceClient(member(workspaceId, permissions));
+
+export const asStaff = (staffId: string) => StaffApi.clientInProcess.pipe(Effect.provide(actingAs(staff(staffId))));
+
+/** Reads until `done` holds: views and projections catch up just after a command. */
+export const eventually = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =>
+  read.pipe(Effect.repeat({ schedule: Schedule.spaced("10 millis"), until: done, times: 100 }));
+
+export const human = { method: "GET", purpose: undefined, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X)" };
+export const crawler = { method: "GET", purpose: undefined, userAgent: "Mozilla/5.0 (compatible; Googlebot/2.1)" };

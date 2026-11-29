@@ -1,0 +1,125 @@
+import type * as Domain from "@alchemy.run/domain";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import { ChannelId, Part, PostId, PostTargetId, WorkspaceId } from "../ids.ts";
+import { ShortCode } from "../ShortCode.ts";
+import { type CalendarDay, type ClickRange, inRange } from "./clickRange.ts";
+
+/** One short link as the index keeps it. In production: today's `shortlinks.links` row. */
+export const LinkRow = Schema.Struct({
+  code: ShortCode,
+  workspaceId: WorkspaceId,
+  channelId: ChannelId,
+  postId: PostId,
+  targetId: PostTargetId,
+  part: Part,
+  destination: Schema.String,
+  issuedAt: Schema.DateTimeUtc,
+  disabled: Schema.Boolean,
+});
+export type LinkRow = typeof LinkRow.Type;
+
+/** One link of a report: the link, and its counted visits over the days asked. */
+export const ReportRow = Schema.Struct({ ...LinkRow.fields, clicks: Schema.Int });
+export type ReportRow = typeof ReportRow.Type;
+
+/** Where a page ends, newest first: the last link's issue time, then its code. */
+const PageEnd = Schema.Struct({ issuedAt: Schema.Number, code: ShortCode });
+type PageEnd = typeof PageEnd.Type;
+const PageCursor = Schema.StringFromBase64Url.pipe(Schema.decodeTo(Schema.fromJsonString(PageEnd)));
+
+/** The `after` a page's last row gives the next page. */
+export const cursorOf = (row: LinkRow): string =>
+  Schema.encodeSync(PageCursor)({ issuedAt: DateTime.toEpochMillis(row.issuedAt), code: row.code });
+
+/** Where the next page starts; none for a string that is no cursor of this order. */
+export const parseCursor = Schema.decodeUnknownOption(PageCursor);
+
+/** Which of a workspace's links a report lists. */
+export interface LinkFilter {
+  readonly channelId: Option.Option<ChannelId>;
+  readonly postId: Option.Option<PostId>;
+}
+
+/**
+ * The short-link index outside the model: the `LinkLedger` projection writes
+ * it and the `ShortLinkReport` query reads it. Production backs it with
+ * today's Postgres tables; stories and tests with memory.
+ */
+export class LinkIndex extends Context.Service<
+  LinkIndex,
+  {
+    /** Keeps the link, or leaves it as it is when the index has it. */
+    readonly putLink: (row: LinkRow) => Effect.Effect<void>;
+    readonly setDisabled: (code: ShortCode, disabled: boolean) => Effect.Effect<void>;
+    /** Sets a link's count for a day; a lower count than the index holds is a replay, and ignored. */
+    readonly putDay: (code: ShortCode, day: CalendarDay, clicks: number) => Effect.Effect<void>;
+    /** One page of a workspace's links, newest first, each with its clicks over the range. */
+    readonly report: (
+      workspaceId: WorkspaceId,
+      filter: LinkFilter,
+      range: ClickRange,
+      page: { readonly after: Option.Option<PageEnd>; readonly take: number },
+    ) => Effect.Effect<Domain.Query.Page<ReportRow>>;
+  }
+>()("ShortLinks/LinkIndex") {}
+
+const newestFirst = (a: LinkRow, b: LinkRow): number =>
+  DateTime.toEpochMillis(b.issuedAt) - DateTime.toEpochMillis(a.issuedAt) ||
+  (a.code < b.code ? 1 : a.code > b.code ? -1 : 0);
+
+const after = (end: PageEnd) => (row: LinkRow): boolean => {
+  const at = DateTime.toEpochMillis(row.issuedAt);
+  return at < end.issuedAt || (at === end.issuedAt && row.code < end.code);
+};
+
+/** An index in memory, for stories and tests. */
+export const memoryLinkIndex = () => {
+  const links = new Map<ShortCode, LinkRow>();
+  const days = new Map<ShortCode, Map<CalendarDay, number>>();
+  return Layer.succeed(LinkIndex, {
+    putLink: (row) =>
+      Effect.sync(() => {
+        if (!links.has(row.code)) links.set(row.code, row);
+      }),
+    setDisabled: (code, disabled) =>
+      Effect.sync(() => {
+        const row = links.get(code);
+        if (row !== undefined) links.set(code, { ...row, disabled });
+      }),
+    putDay: (code, day, clicks) =>
+      Effect.sync(() => {
+        const counts = days.get(code) ?? new Map<CalendarDay, number>();
+        counts.set(day, Math.max(counts.get(day) ?? 0, clicks));
+        days.set(code, counts);
+      }),
+    report: (workspaceId, filter, range, page) =>
+      Effect.sync(() => {
+        const rows = [...links.values()]
+          .filter(
+            (row) =>
+              row.workspaceId === workspaceId &&
+              Option.match(filter.channelId, { onNone: () => true, onSome: (id) => id === row.channelId }) &&
+              Option.match(filter.postId, { onNone: () => true, onSome: (id) => id === row.postId }),
+          )
+          .sort(newestFirst)
+          .filter(Option.match(page.after, { onNone: () => () => true, onSome: after }));
+        const entries = rows.slice(0, page.take).map((row) => {
+          let clicks = 0;
+          for (const [day, count] of days.get(row.code) ?? []) {
+            if (inRange(day, range)) clicks += count;
+          }
+          return { ...row, clicks };
+        });
+        const last = entries.at(-1);
+        return { entries, cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null };
+      }),
+  });
+};
+
+/** A fresh index in memory each time it is built. */
+export const MemoryLinkIndex = Layer.suspend(memoryLinkIndex);

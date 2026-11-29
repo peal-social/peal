@@ -2,12 +2,13 @@ import { defineConfig } from "oxlint";
 import antiSlop from "ultracite/oxlint/anti-slop";
 import core from "ultracite/oxlint/core";
 
-import { generated } from "./oxfmt.config.ts";
+import { experiments, generated } from "./oxfmt.config.ts";
 
 export default defineConfig({
   env: core.env ?? {},
   extends: [core, antiSlop],
-  ignorePatterns: [...(core.ignorePatterns ?? []), ...generated],
+  // packages/peal-domain is an experiment in Alchemy's own style (see oxfmt.config.ts).
+  ignorePatterns: [...(core.ignorePatterns ?? []), ...generated, ...experiments],
   // Rules that read types, through tsgolint: floating promises, unsafe `any` and the like.
   options: { typeAware: true },
   rules: {

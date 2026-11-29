@@ -24,9 +24,12 @@ export const generated = [
   ".trail/**",
 ];
 
+// An experiment written in Alchemy's own style, not Peal's: outside our lint and format rules.
+export const experiments = ["packages/peal-domain/**"];
+
 export default defineConfig({
   ...ultracite,
-  ignorePatterns: [...(ultracite.ignorePatterns ?? []), ...generated],
+  ignorePatterns: [...(ultracite.ignorePatterns ?? []), ...generated, ...experiments],
   overrides: [
     {
       // Compose, Ansible and Nx files keep a wider layout.
