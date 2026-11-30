@@ -1,9 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 
-/** The account has no default options in the caller's workspace, or another workspace keeps them. */
+/** The social account has no default options in the caller's workspace, or another workspace keeps them. */
 export class DefaultsNotFound extends Domain.Rejection(
   "DefaultsNotFound",
-  { accountId: ChannelId },
-  { httpApiStatus: 404, description: "The account has no default options in the caller's workspace." },
+  { socialAccountId: SocialAccountId },
+  { httpApiStatus: 404, description: "The social account has no default options in the caller's workspace." },
 ) {}

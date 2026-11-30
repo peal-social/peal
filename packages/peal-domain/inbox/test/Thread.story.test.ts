@@ -1,9 +1,9 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { AccountGone } from "../src/Account/ForgetAccount.command.ts";
-import { ThreadReleased } from "../src/Account/ReleaseThread.command.ts";
-import { ThreadAdded } from "../src/Account/ThreadAdded.event.ts";
+import { SocialAccountGone } from "../src/SocialAccount/ForgetSocialAccount.command.ts";
+import { ThreadReleased } from "../src/SocialAccount/ReleaseThread.command.ts";
+import { ThreadAdded } from "../src/SocialAccount/ThreadAdded.event.ts";
 import { windowEndOf } from "../src/Thread/Cadence.ts";
 import { Due } from "../src/Thread/Due.query.ts";
 import { EndThread } from "../src/Thread/EndThread.command.ts";
@@ -11,10 +11,10 @@ import { CommentsExpired } from "../src/Thread/ExpireComments.command.ts";
 import { FollowThread, ThreadFollowed } from "../src/Thread/FollowThread.command.ts";
 import { ReadPutOff, RecordRead, ThreadRead } from "../src/Thread/RecordRead.command.ts";
 import { ThreadEnded } from "../src/Thread/ThreadEnded.event.ts";
-import { AccountAdded } from "../src/Workspace/AccountAdded.event.ts";
+import { SocialAccountAdded } from "../src/Workspace/SocialAccountAdded.event.ts";
 import { WorkspaceErased } from "../src/Workspace/EraseWorkspace.command.ts";
 import {
-  account,
+  socialAccount,
   at,
   c1,
   c2,
@@ -35,12 +35,12 @@ import {
 const { story } = makeStory();
 
 const follow = (workspaceId = ws) =>
-  new FollowThread({ threadId, workspaceId, accountId: mastodon, postId, platform: "mastodon", publishedAt: at(published) });
+  new FollowThread({ threadId, workspaceId, socialAccountId: mastodon, postId, platform: "mastodon", publishedAt: at(published) });
 
 const threadFollowed = (nextReadAt = published) =>
   new ThreadFollowed({
     workspaceId: ws,
-    accountId: mastodon,
+    socialAccountId: mastodon,
     postId,
     platform: "mastodon",
     publishedAt: at(published),
@@ -55,15 +55,15 @@ const read = (seen: ReadonlyArray<typeof c1>, complete = true, refreshBy: string
   });
 
 describe("following a post's comments", () => {
-  it.effect("a post that went live is followed: its account and workspace learn of it, and it is due at once", () =>
+  it.effect("a post that went live is followed: its social account and workspace learn of it, and it is due at once", () =>
     story(
       Story.clock(published),
       Story.when(follow()),
       Story.replied({ followed: true }),
       Story.then(thread, threadFollowed()),
-      Story.then(account, new ThreadAdded({ threadId, workspaceId: ws, platform: "mastodon" })),
-      Story.then(workspace, new AccountAdded({ accountId: mastodon })),
-      Story.query(Due, { before: at(published), limit: 10 }, (rows) => expect(rows.map((row) => [row.threadId, row.accountId])).toEqual([[threadId, mastodon]])),
+      Story.then(socialAccount, new ThreadAdded({ threadId, workspaceId: ws, platform: "mastodon" })),
+      Story.then(workspace, new SocialAccountAdded({ socialAccountId: mastodon })),
+      Story.query(Due, { before: at(published), limit: 10 }, (rows) => expect(rows.map((row) => [row.threadId, row.socialAccountId])).toEqual([[threadId, mastodon]])),
     ),
   );
 
@@ -74,7 +74,7 @@ describe("following a post's comments", () => {
       Story.when(follow()),
       Story.replied({ followed: true }),
       Story.then(thread),
-      Story.then(account),
+      Story.then(socialAccount),
       Story.then(workspace),
     ),
   );
@@ -88,10 +88,10 @@ describe("following a post's comments", () => {
     ),
   );
 
-  it.effect("an account that left is never followed again", () =>
+  it.effect("a social account that left is never followed again", () =>
     story(
       Story.clock(published),
-      Story.given(account, new AccountGone({ platform: null, threads: [], automations: [] })),
+      Story.given(socialAccount, new SocialAccountGone({ platform: null, threads: [], automations: [] })),
       Story.when(follow()),
       Story.replied({ followed: false }),
       Story.then(thread),
@@ -102,15 +102,15 @@ describe("following a post's comments", () => {
   it.effect("an erased workspace follows nothing again", () =>
     story(
       Story.clock(published),
-      Story.given(workspace, new WorkspaceErased({ accounts: [], automations: [] })),
+      Story.given(workspace, new WorkspaceErased({ socialAccounts: [], automations: [] })),
       Story.when(follow()),
       Story.replied({ followed: false }),
       Story.then(thread),
-      Story.then(account),
+      Story.then(socialAccount),
     ),
   );
 
-  it.effect("an account another workspace follows is not followed for this one", () =>
+  it.effect("a social account another workspace follows is not followed for this one", () =>
     story(
       Story.clock(published),
       ...followed(),
@@ -118,14 +118,14 @@ describe("following a post's comments", () => {
         new FollowThread({
           threadId: "target-9" as typeof threadId,
           workspaceId: otherWs,
-          accountId: mastodon,
+          socialAccountId: mastodon,
           postId,
           platform: "mastodon",
           publishedAt: at(published),
         }),
       ),
       Story.replied({ followed: false }),
-      Story.then(account),
+      Story.then(socialAccount),
     ),
   );
 });
@@ -248,8 +248,8 @@ describe("a thread's clock", () => {
       Story.clock(published),
       Story.when(follow()),
       Story.then(thread, threadFollowed()),
-      Story.then(account, new ThreadAdded({ threadId, workspaceId: ws, platform: "mastodon" })),
-      Story.then(workspace, new AccountAdded({ accountId: mastodon })),
+      Story.then(socialAccount, new ThreadAdded({ threadId, workspaceId: ws, platform: "mastodon" })),
+      Story.then(workspace, new SocialAccountAdded({ socialAccountId: mastodon })),
       Story.when(read([c1, c2])),
       Story.then(thread, new ThreadRead({ complete: true, received: [c1, c2], nextReadAt: at("2026-11-30T12:10:00Z"), refreshBy: null })),
       Story.clock("2026-12-30T11:59:00Z"),
@@ -261,7 +261,7 @@ describe("a thread's clock", () => {
       Story.clock("2027-01-29T12:00:00Z"),
       // Removed with its whole history: the event that asked for it too.
       Story.then(thread),
-      Story.then(account, new ThreadReleased({ threadId })),
+      Story.then(socialAccount, new ThreadReleased({ threadId })),
       Story.state(thread, { _tag: "Absent" }),
     ).pipe(Effect.tap(() => Effect.sync(() => expect(rows.size).toBe(0))));
   });
@@ -299,7 +299,7 @@ describe("a thread's clock", () => {
     );
   });
 
-  it.effect("an account that left ends its threads; their removal follows 30 days on", () =>
+  it.effect("a social account that left ends its threads; their removal follows 30 days on", () =>
     story(
       Story.clock(published),
       ...followed(),
@@ -307,7 +307,7 @@ describe("a thread's clock", () => {
       Story.then(thread, new ThreadEnded({ reason: "disconnected" })),
       Story.advance("30 days"),
       Story.then(thread),
-      Story.then(account, new ThreadReleased({ threadId })),
+      Story.then(socialAccount, new ThreadReleased({ threadId })),
       Story.state(thread, { _tag: "Absent" }),
     ),
   );

@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { memberWith } from "peal-domain-shared/Permission";
 import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -30,7 +30,7 @@ export const Kept = Schema.TaggedStruct("Kept", {
   name: Schema.String,
   week: Schema.Array(WeeklyTime),
   timeZone: TimeZone,
-  accountIds: Schema.Array(ChannelId),
+  socialAccountIds: Schema.Array(SocialAccountId),
   // The times posts hold from now on: one post a time.
   held: Schema.Array(Held),
 });
@@ -75,11 +75,11 @@ export const queueFold = {
     name: e.name,
     week: e.week,
     timeZone: e.timeZone,
-    accountIds: e.accountIds,
+    socialAccountIds: e.socialAccountIds,
     held: [],
   }),
   QueueChanged: (s: QueueState, e: QueueChanged): QueueState =>
-    s._tag === "Kept" ? { ...s, name: e.name, week: e.week, timeZone: e.timeZone, accountIds: e.accountIds } : s,
+    s._tag === "Kept" ? { ...s, name: e.name, week: e.week, timeZone: e.timeZone, socialAccountIds: e.socialAccountIds } : s,
   QueueRemoved: (s: QueueState, _: QueueRemoved): QueueState =>
     s._tag === "Kept" ? { _tag: "Removed", workspaceId: s.workspaceId } : s,
   // Times already past are let go as new ones are taken: no post takes them again.
@@ -110,7 +110,7 @@ export const keptIn = (s: QueueState, workspaceId: WorkspaceId): Kept | undefine
   s._tag === "Kept" && s.workspaceId === workspaceId ? s : undefined;
 
 /**
- * A workspace's queue: a weekly timetable in a zone, for some accounts, and
+ * A workspace's queue: a weekly timetable in a zone, for some social accounts, and
  * the times its posts hold. Every decision that places a post in it reads
  * it, so two posts asking for one time cannot both get it, and a post added
  * to it takes its next free time.

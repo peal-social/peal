@@ -11,14 +11,14 @@ import { PostUntracked } from "./UntrackPost.command.ts";
  * - `failed`: reading this post failed, and only this post.
  * - `unpaid`: its platform bills reads and the workspace's allowance had
  *   no room today.
- * - `paused`: its account is turned off, needs reconnecting, or does not
+ * - `paused`: its social account is turned off, needs reconnecting, or does not
  *   allow reading; or the workspace does not read this platform.
  * - `putOff`: the platform or the gate put the read off.
  * - `disconnected`, `unsupported`: nothing will ever be read; the post is
  *   no longer tracked.
  *
  * Every turn but `putOff` waits for the next one on schedule; a put-off
- * one is tried at the account's next slot.
+ * one is tried at the social account's next slot.
  */
 export const RefreshResult = Schema.Literals([
   "counted",

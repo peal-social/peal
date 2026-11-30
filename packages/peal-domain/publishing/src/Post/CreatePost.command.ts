@@ -11,10 +11,10 @@ import { Content } from "./Content.ts";
 import { Standing } from "./Standing.ts";
 import { Destination } from "./Target.ts";
 
-/** The most accounts one post goes to. */
+/** The most social accounts one post goes to. */
 export const maxTargets = 50;
 
-/** The accounts a post goes to: one target each, at least one. */
+/** The social accounts a post goes to: one target each, at least one. */
 export const Destinations = Schema.Array(Destination).check(Schema.isMinLength(1), Schema.isMaxLength(maxTargets));
 
 /** Another post already has this id. */
@@ -24,14 +24,14 @@ export class PostExists extends Domain.Rejection(
   { httpApiStatus: 409, description: "A post already has this id." },
 ) {}
 
-/** The post names an account, or a target id, twice. */
-export class DuplicateAccount extends Domain.Rejection(
-  "DuplicateAccount",
+/** The post names a social account, or a target id, twice. */
+export class DuplicateSocialAccount extends Domain.Rejection(
+  "DuplicateSocialAccount",
   {},
-  { httpApiStatus: 400, description: "The post names an account, or a target id, more than once." },
+  { httpApiStatus: 400, description: "The post names a social account, or a target id, more than once." },
 ) {}
 
-/** A member wrote a post: a draft, with one target on each account it names. */
+/** A member wrote a post: a draft, with one target on each social account it names. */
 export class PostCreated extends Domain.Event("PostCreated", {
   workspaceId: WorkspaceId,
   authorId: Schema.NullOr(UserId),
@@ -39,23 +39,23 @@ export class PostCreated extends Domain.Event("PostCreated", {
   targets: Schema.Array(Destination),
 }) {}
 
-/** Write a draft for some of the workspace's accounts. */
+/** Write a draft for some of the workspace's social accounts. */
 export class CreatePost extends Domain.Command(
   "CreatePost",
   {
     middleware: [Session, Audited],
     input: { postId: PostId, workspaceId: WorkspaceId, content: Content, targets: Destinations },
     events: [PostCreated],
-    rejects: [MissingPermission, PostExists, DuplicateAccount, ContentRejected],
+    rejects: [MissingPermission, PostExists, DuplicateSocialAccount, ContentRejected],
     reply: Standing,
   },
   {
     description:
-      "Writes a draft for some of the workspace's accounts, one target each. A draft is checked only when it gets a time. Needs post:create.",
+      "Writes a draft for some of the workspace's social accounts, one target each. A draft is checked only when it gets a time. Needs post:create.",
   },
 ) {}
 
-/** Whether the destinations name an account or a target twice. */
+/** Whether the destinations name a social account or a target twice. */
 export const repeats = (targets: ReadonlyArray<Destination>): boolean =>
-  new Set(targets.map((target) => target.accountId)).size !== targets.length ||
+  new Set(targets.map((target) => target.socialAccountId)).size !== targets.length ||
   new Set(targets.map((target) => target.targetId)).size !== targets.length;

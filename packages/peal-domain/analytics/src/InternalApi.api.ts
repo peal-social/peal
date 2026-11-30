@@ -9,10 +9,10 @@ import { Analytics } from "./Analytics.model.ts";
  *   (`track:<targetId>`), stories left out;
  * - publishing's settled removal of a live post: `UntrackPost`
  *   (`removed:<targetId>`);
- * - the accounts model's `AccountConnected` for a social account:
- *   `TrackAccount` (`track:<accountId>`), with its claim;
- * - the accounts model's `AccountDisconnected`: `UntrackAccount`
- *   (`untrack:<accountId>`), its cause mapped (`member` is
+ * - the social accounts model's `AccountConnected` for a social account:
+ *   `TrackSocialAccount` (`track:<socialAccountId>`), with its claim;
+ * - the social accounts model's `AccountDisconnected`: `UntrackSocialAccount`
+ *   (`untrack:<socialAccountId>`), its cause mapped (`member` is
  *   `disconnected`);
  * - the workspaces model's erasure: `EraseWorkspace`
  *   (`erase:<workspaceId>`).
@@ -21,7 +21,7 @@ export class InternalApi extends Domain.Api(
   "analytics-internal",
   {
     model: Analytics,
-    commands: ["TrackPost", "UntrackPost", "TrackAccount", "UntrackAccount", "EraseWorkspace"],
+    commands: ["TrackPost", "UntrackPost", "TrackSocialAccount", "UntrackSocialAccount", "EraseWorkspace"],
     views: [],
     streams: [],
     queries: [],

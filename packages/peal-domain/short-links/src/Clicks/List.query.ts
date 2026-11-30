@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { memberWith } from "peal-domain-shared/Permission";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
@@ -30,7 +30,7 @@ export class List extends Domain.Query(
   "List",
   {
     input: {
-      channelId: Schema.optionalKey(ChannelId),
+      socialAccountId: Schema.optionalKey(SocialAccountId),
       postId: Schema.optionalKey(PostId),
       from: Schema.optionalKey(CalendarDay),
       to: Schema.optionalKey(CalendarDay),
@@ -42,7 +42,7 @@ export class List extends Domain.Query(
     rejects: [MissingPermission, InvalidClickRange, InvalidCursor],
   },
   {
-    description: `Lists the caller's workspace's short links, newest first, those of one post (postId) or one channel (channelId), each with its clicks from \`from\` to \`to\` (UTC days, both included, at most ${maxClickRangeDays}; by default the ${defaultClickRangeDays} days that end today). Clicks from automated readers and prefetches are not counted, so the figure is approximate. Needs analytics:read.`,
+    description: `Lists the caller's workspace's short links, newest first, those of one post (postId) or one social account (socialAccountId), each with its clicks from \`from\` to \`to\` (UTC days, both included, at most ${maxClickRangeDays}; by default the ${defaultClickRangeDays} days that end today). Clicks from automated readers and prefetches are not counted, so the figure is approximate. Needs analytics:read.`,
   },
 ) {}
 
@@ -67,7 +67,7 @@ export const ListLive = List.toLayer(
       return yield* index.list(
         actor.workspaceId,
         {
-          channelId: Option.fromUndefinedOr(input.channelId),
+          socialAccountId: Option.fromUndefinedOr(input.socialAccountId),
           postId: Option.fromUndefinedOr(input.postId),
         },
         range,

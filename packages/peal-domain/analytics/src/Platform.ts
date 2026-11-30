@@ -1,12 +1,12 @@
 import * as Schema from "effect/Schema";
 
 // From packages/peal-server/src/shared/domain/platform.ts and
-// analytics/domain/counted-platforms.ts on main. The accounts model keeps
+// analytics/domain/counted-platforms.ts on main. The social accounts model keeps
 // its own copy of the list: models share no code but `shared`.
 
 /**
- * The social networks and chats a tracked account lives on. Only social
- * accounts reach analytics: websites take articles, which have no metrics
+ * The social networks and chats a tracked social account lives on. Only social
+ * social accounts reach analytics: websites take articles, which have no metrics
  * here.
  */
 export const Platform = Schema.Literals([

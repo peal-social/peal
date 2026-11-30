@@ -11,11 +11,11 @@ export const maxReplyLength = 5_000;
 /**
  * Why a reply did not go out. Each means the platform shows nothing:
  *
- * - `channelUnavailable`: the account was disconnected or turned off.
- * - `reconnectNeeded`: the platform refuses the account's token.
- * - `rateLimited`: the platform asked the account to slow down.
+ * - `socialAccountUnavailable`: the social account was disconnected or turned off.
+ * - `reconnectNeeded`: the platform refuses the social account's token.
+ * - `rateLimited`: the platform asked the social account to slow down.
  * - `platformUnavailable`: the platform did not answer, or failed, or the
- *   accounts' gate did not take the call.
+ *   social accounts' gate did not take the call.
  * - `commentGone`: the comment is no longer on the platform.
  * - `reviewGone`: the review is no longer on the platform.
  * - `refused`: the platform refused the reply (its author limited who may
@@ -30,7 +30,7 @@ export const maxReplyLength = 5_000;
  * Persisted: add, never rename.
  */
 export const FailureReason = Schema.Literals([
-  "channelUnavailable",
+  "socialAccountUnavailable",
   "reconnectNeeded",
   "rateLimited",
   "platformUnavailable",
@@ -88,7 +88,7 @@ export const ReplyStatus = Schema.Union([
 export type ReplyStatus = typeof ReplyStatus.Type;
 
 /**
- * A public answer to a comment, sent as the account. Its text is what a
+ * A public answer to a comment, sent as the social account. Its text is what a
  * member or an automation wrote, the workspace's own words; the comment it
  * answers is never copied here.
  */

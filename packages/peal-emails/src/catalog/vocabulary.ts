@@ -3,7 +3,7 @@
 // while the server names something this package has no words for.
 
 /** Why a rule that acts by itself ended without a member stopping it. */
-export type AutomationStopReason = "starterGone" | "channelGone";
+export type AutomationStopReason = "starterGone" | "socialAccountGone";
 
 /** What became of a request to cancel a contract or withdraw from one. */
 export type ContractRequestOutcome =
@@ -46,8 +46,8 @@ export type PaidPlan = "starter" | "pro" | "business" | "agency" | "payAsYouGo";
 /** Why a post did not go out on a channel. */
 export type PostFailureReason =
   | "contentRejected"
-  | "channelDisconnected"
-  | "channelDisabled"
+  | "socialAccountDisconnected"
+  | "socialAccountDisabled"
   | "mediaRemoved"
   | "mediaRejected"
   | "missed"
@@ -64,7 +64,7 @@ export type PostFailureReason =
   | "paymentMethodRequired"
   | "xCeilingReached"
   | "paymentFailed"
-  | "perAccountPricingRequired"
+  | "perSocialAccountPricingRequired"
   | "xThreadCut"
   | "forumThreadNameRequired"
   | "chatMigrated"
@@ -74,7 +74,7 @@ export type PostFailureReason =
 export type RecyclingEndReason =
   | "sourceGone"
   | "starterGone"
-  | "noChannels"
+  | "noSocialAccounts"
   | "contentRejected"
   | "planLimit"
   | "queueGone"

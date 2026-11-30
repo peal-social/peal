@@ -1,7 +1,7 @@
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import * as Schema from "effect/Schema";
 
-/** A post's part on one channel: `${targetId}.${part}`. */
+/** A post's part on one social account: `${targetId}.${part}`. */
 export const PartLinksId = Schema.String.pipe(Schema.brand("PartLinksId"));
 export type PartLinksId = typeof PartLinksId.Type;
 

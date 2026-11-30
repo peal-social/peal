@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
  * says, read when the request arrives: the `Allowance` middleware provides
  * it, and creating an upload reads it in `decide`.
  *
- * Storage is pooled: the workspaces of one billing account share one
+ * Storage is pooled: the workspaces of one customer share one
  * allowance. The model counts each workspace's own bytes exactly, in its
  * `Storage`; `pooled` is what the pool's other workspaces count, read from
  * their `Usage` as the request arrives.

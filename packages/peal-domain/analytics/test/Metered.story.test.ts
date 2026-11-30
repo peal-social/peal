@@ -1,21 +1,21 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { assert, describe, it } from "@effect/vitest";
-import { AccountRefreshed } from "../src/Account/RecordAccountRefresh.command.ts";
-import { AccountRefreshDue } from "../src/Account/RefreshAccount.command.ts";
-import { AccountTracked, ClaimTaken, TrackAccount } from "../src/Account/TrackAccount.command.ts";
+import { SocialAccountRefreshed } from "../src/SocialAccount/RecordSocialAccountRefresh.command.ts";
+import { SocialAccountRefreshDue } from "../src/SocialAccount/RefreshSocialAccount.command.ts";
+import { SocialAccountTracked, ClaimTaken, TrackSocialAccount } from "../src/SocialAccount/TrackSocialAccount.command.ts";
 import { PostSnapshots } from "../src/Post/PostSnapshots.query.ts";
 import { PostRefreshed } from "../src/Post/RecordRefresh.command.ts";
 import { PostRefreshDue } from "../src/Post/RefreshPost.command.ts";
 import { Reader } from "../src/Reader.external.ts";
 import { NoRoom, ReadsOff, Usage } from "../src/Usage.external.ts";
-import { a1, account1, asked, claim1, held1, metrics, post1, reader, story, t1, time, track, tracked, ws } from "./fixtures.ts";
+import { a1, socialAccount1, asked, claim1, held1, metrics, post1, reader, story, t1, time, track, tracked, ws } from "./fixtures.ts";
 
-// X bills each post and account a read returns, once a UTC day.
+// X bills each post and social account a read returns, once a UTC day.
 const onX = { platform: "x" as const };
 const claim = `ws-1/x:post:status-${t1}@2026-11-20`;
 const due = new PostRefreshDue({
   workspaceId: ws,
-  accountId: a1,
+  socialAccountId: a1,
   platform: "x",
   platformPostId: `status-${t1}`,
   due: time("2026-11-20T11:00:00Z"),
@@ -75,22 +75,22 @@ describe("reads a platform bills", () => {
     story(...dueNow, Story.fail(Usage.claim, new ReadsOff()), Story.then(post1, refreshed("paused"))),
   );
 
-  it.effect("an account's read is claimed as an account", () =>
+  it.effect("a social account's read is claimed as a social account", () =>
     story(
       Story.clock("2026-11-20T10:15:00Z"),
-      Story.when(new TrackAccount({ accountId: a1, workspaceId: ws, platform: "x", claim: claim1 })),
+      Story.when(new TrackSocialAccount({ socialAccountId: a1, workspaceId: ws, platform: "x", claim: claim1 })),
       Story.then(
-        account1,
-        new AccountTracked({ workspaceId: ws, platform: "x", claim: claim1, next: time("2026-11-20T10:30:00Z"), from: null }),
+        socialAccount1,
+        new SocialAccountTracked({ workspaceId: ws, platform: "x", claim: claim1, next: time("2026-11-20T10:30:00Z"), from: null }),
       ),
-      Story.then(held1, new ClaimTaken({ accountId: a1 })),
+      Story.then(held1, new ClaimTaken({ socialAccountId: a1 })),
       Story.clock("2026-11-20T10:30:00Z"),
-      Story.then(account1, new AccountRefreshDue({ workspaceId: ws, platform: "x", due: time("2026-11-20T10:30:00Z") })),
-      Story.call(Usage.claim, { claim: `ws-1/x:account:${a1}@2026-11-20`, workspaceId: ws, kind: "account" }),
+      Story.then(socialAccount1, new SocialAccountRefreshDue({ workspaceId: ws, platform: "x", due: time("2026-11-20T10:30:00Z") })),
+      Story.call(Usage.claim, { claim: `ws-1/x:socialAccount:${a1}@2026-11-20`, workspaceId: ws, kind: "socialAccount" }),
       Story.fail(Usage.claim, new NoRoom()),
       Story.then(
-        account1,
-        new AccountRefreshed({ due: time("2026-11-20T10:30:00Z"), result: "unpaid", next: time("2026-11-21T10:30:00Z") }),
+        socialAccount1,
+        new SocialAccountRefreshed({ due: time("2026-11-20T10:30:00Z"), result: "unpaid", next: time("2026-11-21T10:30:00Z") }),
       ),
     ),
   );

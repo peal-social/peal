@@ -14,7 +14,7 @@ import { created, postId, scheduled, started, t1, t2, thread, twoTargets } from 
 // saga ask, in whatever order, as often as a crash makes them ask again, a
 // call that started is never started again, and stays started with its
 // time. Any sequence of starts, ends and retries of a two-part post on two
-// accounts keeps it. (`Verify` reads the model, with the opaque functions
+// social accounts keeps it. (`Verify` reads the model, with the opaque functions
 // below, but did not finish in ten minutes on the whole `Post` aggregate:
 // see the report.)
 

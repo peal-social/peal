@@ -54,7 +54,7 @@ export class PostNotReviewable extends Domain.Rejection(
 ) {}
 
 /**
- * Make a link to one post for someone without an account. The server
+ * Make a link to one post for someone without a social account. The server
  * makes the token (256 random bits), names the link by its SHA-256
  * (`linkIdOf`), and hands the token out once, in the address's fragment:
  * the token itself never reaches the model.
@@ -76,6 +76,6 @@ export class MakeLink extends Domain.Command(
   },
   {
     description:
-      "Makes a link to one post for someone without an account: to see it, comment, or approve it. It works 14 days unless asked otherwise, an hour to 90 days. A post has 20 working links at most. Only a member in person makes one that approves. Needs post:approve.",
+      "Makes a link to one post for someone without a social account: to see it, comment, or approve it. It works 14 days unless asked otherwise, an hour to 90 days. A post has 20 working links at most. Only a member in person makes one that approves. Needs post:approve.",
   },
 ) {}

@@ -7,7 +7,7 @@ import { readPosts } from "../Permissions.ts";
 import { Defaults, defaultsFold, DefaultsState } from "./Defaults.aggregate.ts";
 import { DefaultsNotFound } from "./DefaultsNotFound.rejection.ts";
 
-/** An account's default options, as the members of the workspace that keeps them read them. */
+/** A social account's default options, as the members of the workspace that keeps them read them. */
 export class DefaultOptions extends Domain.View(
   "DefaultOptions",
   {
@@ -22,14 +22,14 @@ export class DefaultOptions extends Domain.View(
       DefaultsCleared: (s, e) => defaultsFold.DefaultsCleared(s, e),
     },
   },
-  { description: "The options new posts take on an account when they ask for its defaults. Needs post:read." },
+  { description: "The options new posts take on a social account when they ask for its defaults. Needs post:read." },
 ) {}
 
-/** A member of the workspace that keeps them, with post:read; an account without defaults has none to read. */
+/** A member of the workspace that keeps them, with post:read; a social account without defaults has none to read. */
 export const DefaultOptionsLive = DefaultOptions.toLayer(
   Effect.succeed(
     Effect.fn(function* (request, state) {
-      if (state === null || state._tag !== "Kept") return yield* new DefaultsNotFound({ accountId: request.key.id });
+      if (state === null || state._tag !== "Kept") return yield* new DefaultsNotFound({ socialAccountId: request.key.id });
       yield* memberWith(readPosts, state.workspaceId);
     }),
   ),

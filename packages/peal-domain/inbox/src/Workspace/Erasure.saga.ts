@@ -2,10 +2,10 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Activity } from "effect/workflow";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { Account } from "../Account/Account.aggregate.ts";
-import { DropAccount } from "../Account/DropAccount.rewrite.ts";
+import { SocialAccount } from "../SocialAccount/SocialAccount.aggregate.ts";
+import { DropSocialAccount } from "../SocialAccount/DropSocialAccount.rewrite.ts";
 import { Automation } from "../Automation/Automation.aggregate.ts";
 import { AutomationId } from "../Automation/Automation.id.ts";
 import { DropAutomation } from "../Automation/DropAutomation.rewrite.ts";
@@ -21,8 +21,8 @@ import { ThreadId } from "../Thread/Thread.id.ts";
 /**
  * Erases what the inbox held of a workspace, one rewrite a step, each
  * waiting until every view and projection caught up: its automations, then
- * per account each thread's comments (their replies with them), the
- * thread, and the account; last the comments' store. Its workspace stays,
+ * per social account each thread's comments (their replies with them), the
+ * thread, and the social account; last the comments' store. Its workspace stays,
  * marked erased, so nothing of it is followed again. A step that runs again
  * finds its instance already gone and removes nothing more.
  */
@@ -30,7 +30,7 @@ export class Erasure extends Domain.Saga(
   "Erasure",
   {
     key: WorkspaceId,
-    input: { accounts: Schema.Array(ChannelId), automations: Schema.Array(AutomationId) },
+    input: { socialAccounts: Schema.Array(SocialAccountId), automations: Schema.Array(AutomationId) },
   },
   { description: "Erases a workspace's automations, threads, comments and replies." },
 ) {}
@@ -38,13 +38,13 @@ export class Erasure extends Domain.Saga(
 export const ErasureLive = Erasure.toLayer(
   Effect.gen(function* () {
     const automations = yield* Automation;
-    const accounts = yield* Account;
+    const socialAccounts = yield* SocialAccount;
     const threads = yield* Thread;
     const comments = yield* Comment;
     const store = yield* CommentStore;
     const reviewStore = yield* ReviewStore;
 
-    return Effect.fn(function* ({ key, accounts: accountIds, automations: automationIds }) {
+    return Effect.fn(function* ({ key, socialAccounts: socialAccountIds, automations: automationIds }) {
       for (const automationId of automationIds) {
         yield* Activity.make({
           name: `automation/${automationId}`,
@@ -53,11 +53,11 @@ export const ErasureLive = Erasure.toLayer(
             .pipe(Effect.flatMap((receipt) => automations.rewritten(receipt)), Effect.orDie),
         });
       }
-      for (const accountId of accountIds) {
+      for (const socialAccountId of socialAccountIds) {
         const threadIds = yield* Activity.make({
-          name: `threads/${accountId}`,
+          name: `threads/${socialAccountId}`,
           success: Schema.Array(ThreadId),
-          execute: accounts.get(accountId).pipe(Effect.map((s) => s.threads)),
+          execute: socialAccounts.get(socialAccountId).pipe(Effect.map((s) => s.threads)),
         });
         for (const threadId of threadIds) {
           const commentIds = yield* Activity.make({
@@ -81,10 +81,10 @@ export const ErasureLive = Erasure.toLayer(
           });
         }
         yield* Activity.make({
-          name: `account/${accountId}`,
-          execute: accounts
-            .rewrite(accountId, new DropAccount(), { rewriteId: `erase:${accountId}` })
-            .pipe(Effect.flatMap((receipt) => accounts.rewritten(receipt)), Effect.orDie),
+          name: `social-account/${socialAccountId}`,
+          execute: socialAccounts
+            .rewrite(socialAccountId, new DropSocialAccount(), { rewriteId: `erase:${socialAccountId}` })
+            .pipe(Effect.flatMap((receipt) => socialAccounts.rewritten(receipt)), Effect.orDie),
         });
       }
       yield* Activity.make({ name: "store", execute: store.removeWorkspace(key) });

@@ -19,7 +19,7 @@ import { EditTarget } from "./EditTarget.command.ts";
 import { NotChangeable } from "./UnpublishTarget.command.ts";
 
 /**
- * Replace the text of one live part on one account, as one decision across
+ * Replace the text of one live part on one social account, as one decision across
  * the post and the workspace's settings: a member whose posts wait for an
  * approval may not put words nobody reviewed out at once; the text is held
  * to what the platform takes for that part, as scheduling holds it; and
@@ -45,7 +45,7 @@ export class Editing extends Domain.Decision(EditTarget, {
     const part = partToEdit(target, cmd.part);
     if (part === undefined) return yield* new NotChangeable({ reason: "noPlatformId" });
     const known = yield* Known;
-    const violations = violationsOf(editedContent(s.content, target.accountId, cmd.part, cmd.text), [target], known).filter(
+    const violations = violationsOf(editedContent(s.content, target.socialAccountId, cmd.part, cmd.text), [target], known).filter(
       (violation) => ("part" in violation ? violation.part : 0) === cmd.part && "platform" in violation,
     );
     if (violations.length > 0) return yield* new ContentRejected({ violations });

@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { memberInPerson } from "peal-domain-shared/Permission";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { memberActing } from "../Acting.ts";
@@ -30,7 +30,7 @@ import { SettleReviewReply } from "./SettleReviewReply.command.ts";
 /** What the workspace did about one review: its replies, one on its way or in doubt at a time. */
 export const ReviewState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
-  Schema.TaggedStruct("Known", { workspaceId: WorkspaceId, accountId: ChannelId, replies: Schema.Array(Reply) }),
+  Schema.TaggedStruct("Known", { workspaceId: WorkspaceId, socialAccountId: SocialAccountId, replies: Schema.Array(Reply) }),
 ]);
 export type ReviewState = typeof ReviewState.Type;
 
@@ -77,7 +77,7 @@ export class Review extends Domain.Aggregate(
           new ReviewReplyWritten({
             replyId: replyIdOf(cmd.reviewId, s._tag === "Known" ? s.replies.length + 1 : 1),
             workspaceId: facts.workspaceId,
-            accountId: facts.accountId,
+            socialAccountId: facts.socialAccountId,
             text: cmd.text,
             authorId: person.userId,
           }),
@@ -124,7 +124,7 @@ export class Review extends Domain.Aggregate(
         };
         return s._tag === "Known"
           ? { ...s, replies: [...s.replies, reply] }
-          : { _tag: "Known" as const, workspaceId: e.workspaceId, accountId: e.accountId, replies: [reply] };
+          : { _tag: "Known" as const, workspaceId: e.workspaceId, socialAccountId: e.socialAccountId, replies: [reply] };
       },
       ReviewReplyAttempted: (s, e, { at }) => withStatus(s, e.replyId, { _tag: "Pending", attemptedAt: at }),
       ReviewReplySent: (s, e, { at }) => withStatus(s, e.replyId, { _tag: "Sent", at, platformReplyId: null, permalink: null }),
@@ -140,7 +140,7 @@ export class Review extends Domain.Aggregate(
         return {
           call:
             s._tag === "Known" && reply?.status._tag === "Pending" && reply.status.attemptedAt !== null
-              ? { _tag: "Send" as const, accountId: s.accountId, startedAt: reply.status.attemptedAt }
+              ? { _tag: "Send" as const, socialAccountId: s.socialAccountId, startedAt: reply.status.attemptedAt }
               : { _tag: "Stop" as const },
         };
       },

@@ -9,8 +9,8 @@ export const maxDue = 1_000;
 
 /**
  * The threads due at `before`, those that waited longest first: what the
- * server's comments sweep reads next, account by account through the gate
- * (ten threads a call, thirty a account a run, eight accounts at once,
+ * server's comments sweep reads next, social account by social account through the gate
+ * (ten threads a call, thirty a social account a run, eight social accounts at once,
  * nothing started eight minutes past the run's time), then records with
  * `RecordRead`. Internal, served in process only.
  */

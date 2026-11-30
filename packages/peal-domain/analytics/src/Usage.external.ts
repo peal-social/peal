@@ -15,7 +15,7 @@ export class ReadsOff extends Domain.Rejection("ReadsOff", {}) {}
  * The workspace's allowance has no room for this read today (no payment
  * method, the spend cap, the operator's daily allowance): the refresh
  * waits for its next turn as unpaid. A spent allowance never holds back
- * the account's other posts, whose reads were paid for already.
+ * the social account's other posts, whose reads were paid for already.
  */
 export class NoRoom extends Domain.Rejection("NoRoom", {}) {}
 
@@ -37,7 +37,7 @@ export class Usage extends Domain.ExternalSystem(
   {
     /** Count this read for today, or refuse. `fresh` when this claim counted it, not an earlier one that day. */
     claim: {
-      args: { claim: Schema.String, workspaceId: WorkspaceId, kind: Schema.Literals(["post", "account"]) },
+      args: { claim: Schema.String, workspaceId: WorkspaceId, kind: Schema.Literals(["post", "socialAccount"]) },
       success: { fresh: Schema.Boolean },
       error: [ReadsOff, NoRoom],
     },
@@ -57,7 +57,7 @@ export const isMetered = (platform: Platform): boolean => platform === "x";
 export const claimOf = (
   workspaceId: string,
   platform: Platform,
-  kind: "post" | "account",
+  kind: "post" | "socialAccount",
   resource: string,
   due: DateTime.Utc,
 ): string => `${workspaceId}/${platform}:${kind}:${resource}@${DateTime.formatIsoDateUtc(due)}`;

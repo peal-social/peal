@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
-import { AccountDay } from "./FollowUps/AccountDay.aggregate.ts";
+import { SocialAccountDay } from "./FollowUps/SocialAccountDay.aggregate.ts";
 import { ChangingFollowUpRule } from "./FollowUps/ChangingFollowUpRule.decision.ts";
 import { Completion, CompletionLive } from "./FollowUps/Completion.policy.ts";
 import { Followed } from "./FollowUps/Followed.aggregate.ts";
@@ -59,11 +59,11 @@ import { Name } from "./Saved/Name.aggregate.ts";
 import { Saved } from "./Saved/Saved.aggregate.ts";
 import { Defaults } from "./Defaults/Defaults.aggregate.ts";
 import { DefaultOptions, DefaultOptionsLive } from "./Defaults/DefaultOptions.view.ts";
-import { AccountSet } from "./Set/AccountSet.aggregate.ts";
-import { ChangingAccountSet } from "./Set/ChangingAccountSet.decision.ts";
-import { CreatingAccountSet } from "./Set/CreatingAccountSet.decision.ts";
+import { SocialAccountSet } from "./Set/SocialAccountSet.aggregate.ts";
+import { ChangingSocialAccountSet } from "./Set/ChangingSocialAccountSet.decision.ts";
+import { CreatingSocialAccountSet } from "./Set/CreatingSocialAccountSet.decision.ts";
 import { SetCard, SetCardLive } from "./Set/SetCard.view.ts";
-import { AccountSetTidying, AccountSetTidyingLive } from "./Set/Tidying.policy.ts";
+import { SocialAccountSetTidying, SocialAccountSetTidyingLive } from "./Set/Tidying.policy.ts";
 import { ChangingSignature } from "./Signature/ChangingSignature.decision.ts";
 import { CreatingSignature } from "./Signature/CreatingSignature.decision.ts";
 import { Signature } from "./Signature/Signature.aggregate.ts";
@@ -95,7 +95,7 @@ import { VisitorDeciding } from "./Review/VisitorDeciding.decision.ts";
 import { VisitorWindow } from "./Review/VisitorWindow.aggregate.ts";
 
 /**
- * Peal's publishing: posts and their targets on each connected account,
+ * Peal's publishing: posts and their targets on each connected social account,
  * the time each goes out at, the approvals a workspace asks for, the calls
  * to the platforms that send each post once, and what a workspace saves to
  * write and file its posts.
@@ -103,17 +103,17 @@ import { VisitorWindow } from "./Review/VisitorWindow.aggregate.ts";
 export class Publishing extends Domain.Model(
   "Publishing",
   {
-    aggregates: [Post, FollowUpRule, Followed, RuleCount, FollowUp, AccountDay,Feed, Follows, Item, RecyclingRule, Repeated, RecyclingRules, Settings, Queue, Name, Saved, Fingerprints, Tag, PostTags, Signature, AccountSet, Defaults, Link, PostLinks, Thread, VisitorWindow],
-    decisions: [Scheduling, StartingFollowUpRule, ChangingFollowUpRule, StartingFollowUpCall,StartingFeed, MovingFeed, ResumingFeed, Starting, Resuming, Sending, Editing, CreatingQueue, ChangingQueue, CreatingTag, ChangingTag, Tagging, CreatingSignature, ChangingSignature, CreatingAccountSet, ChangingAccountSet, MakingLink, Commenting, VisitorCommenting, VisitorDeciding],
+    aggregates: [Post, FollowUpRule, Followed, RuleCount, FollowUp, SocialAccountDay,Feed, Follows, Item, RecyclingRule, Repeated, RecyclingRules, Settings, Queue, Name, Saved, Fingerprints, Tag, PostTags, Signature, SocialAccountSet, Defaults, Link, PostLinks, Thread, VisitorWindow],
+    decisions: [Scheduling, StartingFollowUpRule, ChangingFollowUpRule, StartingFollowUpCall,StartingFeed, MovingFeed, ResumingFeed, Starting, Resuming, Sending, Editing, CreatingQueue, ChangingQueue, CreatingTag, ChangingTag, Tagging, CreatingSignature, ChangingSignature, CreatingSocialAccountSet, ChangingSocialAccountSet, MakingLink, Commenting, VisitorCommenting, VisitorDeciding],
     views: [Details, RuleDetails, FollowUpDetails, RuleOutgoing,FeedCard, RecyclingCard, Outgoing, Approvals, Timetable, TagCard, PostTagList, SignatureCard, SetCard, DefaultOptions, LinkPage, Discussion],
-    policies: [Timing, FollowUpArming, RuleArming, FollowUpTiming, FollowUpTriggering, FollowUpTidying, Completion,FeedTiming, Fetching, Making, Recycler, RecyclingTiming, RecyclingTidying, Dispatch, Release, Holding, Changes, QueueTidying, TagTidying, SignatureTidying, AccountSetTidying, Expiry],
+    policies: [Timing, FollowUpArming, RuleArming, FollowUpTiming, FollowUpTriggering, FollowUpTidying, Completion,FeedTiming, Fetching, Making, Recycler, RecyclingTiming, RecyclingTidying, Dispatch, Release, Holding, Changes, QueueTidying, TagTidying, SignatureTidying, SocialAccountSetTidying, Expiry],
     projections: [PostLedger],
     queries: [List],
     sagas: [SendTarget, SendFollowUp,ChangeTarget],
   },
   {
     description:
-      "Posts and their targets on each connected account: their time, their approval, and the calls that send each one once; and the queues, tags, signatures and account sets a workspace saves.",
+      "Posts and their targets on each connected account: their time, their approval, and the calls that send each one once; and the queues, tags, signatures and social account sets a workspace saves.",
   },
 ) {}
 
@@ -162,6 +162,6 @@ export const PublishingHandlers = Layer.mergeAll(
   SignatureCardLive,
   SignatureTidyingLive,
   SetCardLive,
-  AccountSetTidyingLive,
+  SocialAccountSetTidyingLive,
   DefaultOptionsLive,
 );

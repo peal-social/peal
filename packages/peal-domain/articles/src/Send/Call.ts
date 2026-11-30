@@ -13,9 +13,9 @@ export const FailureReason = Schema.Literals([
   // The site refused the article as sent.
   "contentRejected",
   // The website was disconnected before the article went out: nothing was sent.
-  "channelDisconnected",
+  "socialAccountDisconnected",
   // The website was turned off before the article went out: nothing was sent.
-  "channelDisabled",
+  "socialAccountDisabled",
   // A file it shows was deleted, or is no longer ready: nothing was sent.
   "mediaRemoved",
   // The site refused one of its images.
@@ -24,11 +24,11 @@ export const FailureReason = Schema.Literals([
   "missed",
   // The site kept rate limiting until the attempt gave up.
   "rateLimited",
-  // The site refused the account's credential: reconnect the website.
+  // The site refused the social account's credential: reconnect the website.
   "tokenExpired",
   // The site could not be reached, and nothing was sent.
   "unavailable",
-  // The workspace held more accounts or members than its plan when it was due.
+  // The workspace held more social accounts or members than its plan when it was due.
   "planLimit",
 ]);
 export type FailureReason = typeof FailureReason.Type;

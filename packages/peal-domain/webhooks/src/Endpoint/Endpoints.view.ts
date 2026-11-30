@@ -34,7 +34,7 @@ export class Endpoints extends Domain.View(
     },
   },
   {
-    description: `The workspace's webhook endpoints by id (${maxEndpoints} at most): each one's address, description, event types, accounts, header names, status (enabled, or disabled by a member, after five days of failures, or because the receiver answered 410 Gone), and when it was created and changed. Never a secret or a header's value. Needs webhooks:read.`,
+    description: `The workspace's webhook endpoints by id (${maxEndpoints} at most): each one's address, description, event types, social accounts, header names, status (enabled, or disabled by a member, after five days of failures, or because the receiver answered 410 Gone), and when it was created and changed. Never a secret or a header's value. Needs webhooks:read.`,
   },
 ) {}
 

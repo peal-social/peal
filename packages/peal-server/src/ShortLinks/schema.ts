@@ -13,7 +13,7 @@ export const links = shortLinksSchema.table(
   {
     code: text("code").primaryKey(),
     workspaceId: text("workspace_id").notNull(),
-    channelId: text("channel_id").notNull(),
+    socialAccountId: text("social_account_id").notNull(),
     postId: text("post_id").notNull(),
     targetId: text("target_id").notNull(),
     part: integer("part").notNull(),
@@ -25,7 +25,7 @@ export const links = shortLinksSchema.table(
     // A workspace's links, newest first, paged by (created_at, code).
     index("links_workspace_newest").on(table.workspaceId, table.createdAt.desc(), table.code.desc()),
     index("links_post_id").on(table.postId),
-    index("links_channel_id").on(table.channelId),
+    index("links_social_account_id").on(table.socialAccountId),
   ],
 );
 

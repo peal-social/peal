@@ -11,7 +11,7 @@ import { FeedTemplateInvalid } from "./FeedTemplateInvalid.rejection.ts";
 /** A member changed how a feed's items become posts: from the next read on. */
 export class FeedChanged extends Domain.Event("FeedChanged", FeedDetails) {}
 
-/** Change a feed's mode, queue, accounts and template. Posts already made keep what they say. */
+/** Change a feed's mode, queue, social accounts and template. Posts already made keep what they say. */
 export class ChangeFeed extends Domain.Command(
   "ChangeFeed",
   {
@@ -23,6 +23,6 @@ export class ChangeFeed extends Domain.Command(
   },
   {
     description:
-      "Changes how a feed's items become posts: drafts or a queue, the accounts, the template. Posts already made keep what they say. Needs post:create, and post:schedule for a queue.",
+      "Changes how a feed's items become posts: drafts or a queue, the social accounts, the template. Posts already made keep what they say. Needs post:create, and post:schedule for a queue.",
   },
 ) {}

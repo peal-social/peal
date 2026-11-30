@@ -51,8 +51,8 @@ export const defaultOf = (saved: SavedState, scope: string): string | undefined 
 
 /**
  * A block of text a workspace keeps to end its posts with: a sign-off, a
- * disclosure, a set of hashtags, for every account, one platform's or one
- * account. Written by members for the platforms' public.
+ * disclosure, a set of hashtags, for every social account, one platform's or one
+ * social account. Written by members for the platforms' public.
  */
 export class Signature extends Domain.Aggregate(
   "Signature",

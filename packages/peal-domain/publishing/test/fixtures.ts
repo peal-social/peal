@@ -2,7 +2,7 @@ import { Story } from "@alchemy.run/domain/Story";
 import * as DateTime from "effect/DateTime";
 import * as Layer from "effect/Layer";
 import { member } from "peal-domain-shared/Actor";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { Credential } from "peal-domain-shared/Credential";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
@@ -12,7 +12,7 @@ import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Allowance } from "../src/Allowance/Allowance.external.ts";
 import { AllowanceClaim } from "../src/Allowance/Claim.context.ts";
-import { type Facts, Known, type KnownAccount, type KnownFile } from "../src/Rules/Known.context.ts";
+import { type Facts, Known, type KnownSocialAccount, type KnownFile } from "../src/Rules/Known.context.ts";
 import type { Content } from "../src/Post/Content.ts";
 import { PostCreated } from "../src/Post/CreatePost.command.ts";
 import { Files } from "../src/Post/Files.external.ts";
@@ -49,14 +49,14 @@ export const postId = PostId.make("post-1");
 export const post = Post.ref(postId);
 export const author = UserId.make("user-of-ws-1");
 
-export const mastodon = ChannelId.make("account-mastodon");
-export const bluesky = ChannelId.make("account-bluesky");
+export const mastodon = SocialAccountId.make("social-account-mastodon");
+export const bluesky = SocialAccountId.make("social-account-bluesky");
 export const t1 = PostTargetId.make("target-1");
 export const t2 = PostTargetId.make("target-2");
-export const oneTarget: ReadonlyArray<Destination> = [{ targetId: t1, accountId: mastodon }];
+export const oneTarget: ReadonlyArray<Destination> = [{ targetId: t1, socialAccountId: mastodon }];
 export const twoTargets: ReadonlyArray<Destination> = [
-  { targetId: t1, accountId: mastodon },
-  { targetId: t2, accountId: bluesky },
+  { targetId: t1, socialAccountId: mastodon },
+  { targetId: t2, socialAccountId: bluesky },
 ];
 
 export const paris = TimeZone.make("Europe/Paris");
@@ -79,16 +79,16 @@ export const granted = (month: Month = november) => Story.provide(AllowanceClaim
 export const refused = (reason: "monthFull" | "overPlan", month: Month = november) =>
   Story.provide(AllowanceClaim, { _tag: "Refused", month, reason });
 
-/** The workspace's accounts as the accounts model knows them: Mastodon and Bluesky. */
-export const accounts: ReadonlyArray<KnownAccount> = [
-  { accountId: ChannelId.make("account-mastodon"), platform: "mastodon", login: null },
-  { accountId: ChannelId.make("account-bluesky"), platform: "bluesky", login: null },
-  { accountId: ChannelId.make("account-other"), platform: "x", login: null },
+/** The workspace's social accounts as the social accounts model knows them: Mastodon and Bluesky. */
+export const socialAccounts: ReadonlyArray<KnownSocialAccount> = [
+  { socialAccountId: SocialAccountId.make("social-account-mastodon"), platform: "mastodon", login: null },
+  { socialAccountId: SocialAccountId.make("social-account-bluesky"), platform: "bluesky", login: null },
+  { socialAccountId: SocialAccountId.make("social-account-other"), platform: "x", login: null },
 ];
 
-/** The accounts and files a post names, as `LookUp` found them. */
+/** The social accounts and files a post names, as `LookUp` found them. */
 export const known = (facts: Partial<Facts> = {}) =>
-  Story.provide(Known, { accounts: facts.accounts ?? accounts, files: facts.files ?? [] });
+  Story.provide(Known, { socialAccounts: facts.socialAccounts ?? socialAccounts, files: facts.files ?? [] });
 
 /** A ready file of the workspace's. */
 export const file = (assetId: string, over: Partial<Omit<KnownFile, "assetId">> = {}): KnownFile => ({

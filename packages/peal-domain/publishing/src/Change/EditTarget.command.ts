@@ -15,9 +15,9 @@ import { LookUp } from "../Rules/LookUp.middleware.ts";
 import { NotChangeable, ChangeRequested } from "./UnpublishTarget.command.ts";
 
 /**
- * Replace the text of one part of a post live on one account, nothing
+ * Replace the text of one part of a post live on one social account, nothing
  * else. The text is checked as scheduling checks that part there; once the
- * platform shows it, it is the part's own text on that account. `Editing`
+ * platform shows it, it is the part's own text on that social account. `Editing`
  * decides it across the post and the workspace's settings.
  */
 export class EditTarget extends Domain.Command(
@@ -38,6 +38,6 @@ export class EditTarget extends Domain.Command(
   },
   {
     description:
-      "Replaces the text of one part of a published post on one account's platform, checked as scheduling checks it. Refused where the member's posts wait for an approval, while a boost shows the post or another change of it is under way. Needs post:publish.",
+      "Replaces the text of one part of a published post on one social account's platform, checked as scheduling checks it. Refused where the member's posts wait for an approval, while a boost shows the post or another change of it is under way. Needs post:publish.",
   },
 ) {}

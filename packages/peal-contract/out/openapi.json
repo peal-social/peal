@@ -137,7 +137,7 @@
             "required": false
           },
           {
-            "name": "channelId",
+            "name": "socialAccountId",
             "in": "query",
             "schema": {
               "type": "string"
@@ -745,7 +745,7 @@
       "ShortLink": {
         "type": "object",
         "properties": {
-          "channelId": {
+          "socialAccountId": {
             "type": "string"
           },
           "clicks": {
@@ -788,7 +788,7 @@
           }
         },
         "required": [
-          "channelId",
+          "socialAccountId",
           "clicks",
           "createdAt",
           "destination",

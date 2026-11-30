@@ -9,8 +9,8 @@ import { SitePostId } from "./SitePost.id.ts";
  * call that ends with the site holding a post claims it in the same commit
  * (`Recording`), so two articles whose searches found the same post never
  * both take it. This replaces the old server's rule that a search adopted a
- * post only when no other article of the channel held it, which the
- * channel's lock made safe. A claim is never given back: an article
+ * post only when no other article of the social account held it, which the
+ * social account's lock made safe. A claim is never given back: an article
  * deleted from Peal leaves its post on the site, and no other article takes
  * it. It holds ids only.
  */

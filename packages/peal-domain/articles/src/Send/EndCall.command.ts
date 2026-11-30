@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { ArticleId } from "../Article/Article.id.ts";
 import { After, Outcome, Settlement } from "./Call.ts";
@@ -46,7 +46,7 @@ export class EndCall extends Domain.Command(
   {
     input: {
       articleId: ArticleId,
-      accountId: ChannelId,
+      socialAccountId: SocialAccountId,
       round: Schema.Int,
       attempt: Schema.Int,
       outcome: Outcome,

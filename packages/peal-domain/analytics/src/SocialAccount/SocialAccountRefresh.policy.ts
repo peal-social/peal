@@ -1,0 +1,71 @@
+import * as Domain from "@alchemy.run/domain";
+import * as Effect from "effect/Effect";
+import { tellsSomething } from "../Metrics.ts";
+import { Reader } from "../Reader.external.ts";
+import { same } from "../Schedule.ts";
+import { Snapshots } from "../Snapshots.ts";
+import { claimOf, isMetered, Usage } from "../Usage.external.ts";
+import { SocialAccount } from "./SocialAccount.aggregate.ts";
+import { type SocialAccountResult, RecordSocialAccountRefresh } from "./RecordSocialAccountRefresh.command.ts";
+import { SocialAccountRefreshDue } from "./RefreshSocialAccount.command.ts";
+
+/**
+ * Whenever a social account's refresh is due, read it through its gate and
+ * record how the turn ended, as `PostRefresh` does for a post: a billed
+ * platform's read is claimed first and given back when nothing was read,
+ * and the metrics are saved only once the turn is recorded as counted for
+ * a social account still in its workspace. A social account the gate finds gone waits
+ * a day as paused: the social accounts model announces its departure.
+ */
+export class SocialAccountRefresh extends Domain.Policy(
+  "SocialAccountRefresh",
+  { from: SocialAccount, on: [SocialAccountRefreshDue] },
+  { description: "Reads a social account whose refresh is due, records how it went and keeps its metrics." },
+) {}
+
+export const SocialAccountRefreshLive = SocialAccountRefresh.toLayer(
+  Effect.gen(function* () {
+    const socialAccounts = yield* SocialAccount;
+    const reader = yield* Reader;
+    const usage = yield* Usage;
+    const snapshots = yield* Snapshots;
+    return Effect.fn(function* ({ source, event }) {
+      const socialAccountId = source.id;
+      const { workspaceId, platform, due } = event;
+      const record = (result: SocialAccountResult) => socialAccounts.send(new RecordSocialAccountRefresh({ socialAccountId, due, result }));
+
+      const claim = isMetered(platform) ? claimOf(workspaceId, platform, "socialAccount", socialAccountId, due) : null;
+      let fresh = false;
+      if (claim !== null) {
+        const claimed = yield* usage.claim({ claim, workspaceId, kind: "socialAccount" }).pipe(
+          Effect.map(({ fresh }) => ({ refused: null, fresh })),
+          Effect.catchTag("ReadsOff", () => Effect.succeed({ refused: "paused" as const, fresh: false })),
+          Effect.catchTag("NoRoom", () => Effect.succeed({ refused: "unpaid" as const, fresh: false })),
+        );
+        if (claimed.refused !== null) {
+          yield* record(claimed.refused);
+          return;
+        }
+        fresh = claimed.fresh;
+      }
+
+      const found = yield* reader.socialAccount({ socialAccountId, workspaceId, platform }).pipe(
+        Effect.map((metrics) =>
+          tellsSomething(metrics) ? { result: "counted" as const, metrics } : { result: "empty" as const, metrics: null },
+        ),
+        Effect.catchTag("PutOff", () => Effect.succeed({ result: "putOff" as const, metrics: null })),
+        Effect.catchTag("Unreadable", (e) =>
+          Effect.succeed({ result: e.reason === "unsupported" ? ("unsupported" as const) : ("paused" as const), metrics: null }),
+        ),
+      );
+
+      const { reply } = yield* record(found.result);
+      if (found.metrics !== null && same(reply.refreshedAt, due) && reply.tracked) {
+        yield* snapshots.saveSocialAccount(socialAccountId, due, found.metrics);
+      }
+      if (claim !== null && fresh && found.result !== "counted") {
+        yield* usage.giveBack({ claim, workspaceId });
+      }
+    });
+  }),
+);

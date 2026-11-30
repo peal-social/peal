@@ -7,7 +7,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
-import { ProductAnalyticsLive } from "../Analytics/ProductAnalyticsLive.ts";
+import { ProductAnalyticsLive } from "../ProductAnalytics/ProductAnalyticsLive.ts";
 import { routesOf } from "../Http.ts";
 import { Ports } from "../Ports.ts";
 import { ExportToCollector, isUntraced, UntracedRedirect } from "../Telemetry.ts";
@@ -123,7 +123,7 @@ export default class PealApi extends Docker.Service<PealApi>()(
     const auditLogs = yield* build(ApiHost.auditLogs);
     const access = yield* build(ApiHost.access);
     const billing = yield* build(ApiHost.billing);
-    const accounts = yield* build(ApiHost.accounts);
+    const socialAccounts = yield* build(ApiHost.socialAccounts);
     const media = yield* build(ApiHost.media);
     const publishing = yield* build(ApiHost.publishing);
     const clients = yield* build(Layer.mergeAll(ApiHost.clients, Ports(base)));
@@ -133,7 +133,7 @@ export default class PealApi extends Docker.Service<PealApi>()(
         auditLogs: Layer.succeedContext(auditLogs),
         access: Layer.succeedContext(access),
         billing: Layer.succeedContext(billing),
-        accounts: Layer.succeedContext(accounts),
+        socialAccounts: Layer.succeedContext(socialAccounts),
         media: Layer.succeedContext(media),
         publishing: Layer.succeedContext(publishing),
         clients: Layer.succeedContext(clients),

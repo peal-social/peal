@@ -11,7 +11,7 @@ import { ChangeRequested } from "./UnpublishTarget.command.ts";
 export class Changes extends Domain.Policy(
   "Changes",
   { from: Post, on: [ChangeRequested] },
-  { description: "Starts the run that deletes or edits a live post on one account." },
+  { description: "Starts the run that deletes or edits a live post on one social account." },
 ) {}
 
 export const ChangesLive = Changes.toLayer(

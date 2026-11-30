@@ -1,5 +1,5 @@
 import { Story } from "@alchemy.run/domain/Story";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { Outcome, Step } from "../src/Boost/BoostState.ts";
 import { BoostFailed } from "../src/Boost/BoostFailed.event.ts";
 import type { FailureReason } from "../src/Boost/BoostState.ts";
@@ -61,7 +61,7 @@ export const held = [
   Story.succeed(Posts.hold, {
     platform: "facebook",
     platformPostId: "page-post-synthetic",
-    accountId: ChannelId.make("account-facebook"),
+    socialAccountId: SocialAccountId.make("social-account-facebook"),
   }),
 ] as const;
 

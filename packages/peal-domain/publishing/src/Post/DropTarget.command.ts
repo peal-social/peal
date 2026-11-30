@@ -17,14 +17,14 @@ export class LastTargetLeft extends Domain.Rejection(
 ) {}
 
 /**
- * A member took one account off a post that waits for its time: the target
+ * A member took one social account off a post that waits for its time: the target
  * is cancelled, marked dropped, and never sent; what the post's parts had
- * of their own there goes with it. The post goes out on its other accounts,
+ * of their own there goes with it. The post goes out on its other social accounts,
  * and its result counts the dropped one for nothing.
  */
 export class TargetDropped extends Domain.Event("TargetDropped", { targetId: PostTargetId }) {}
 
-/** Take one account off a post that waits for its time or for an approval. */
+/** Take one social account off a post that waits for its time or for an approval. */
 export class DropTarget extends Domain.Command(
   "DropTarget",
   {
@@ -36,6 +36,6 @@ export class DropTarget extends Domain.Command(
   },
   {
     description:
-      "Takes one account off a post that waits for its time or for an approval: it goes out on the others. The last account left is refused: cancel the post instead. Needs post:schedule.",
+      "Takes one social account off a post that waits for its time or for an approval: it goes out on the others. The last social account left is refused: cancel the post instead. Needs post:schedule.",
   },
 ) {}

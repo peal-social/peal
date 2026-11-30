@@ -7,8 +7,8 @@ import { AutomationEnded } from "./AutomationEnded.event.ts";
 
 /**
  * End an automation by itself: its starter can no longer answer comments
- * (`starterGone`, sent by `Triggering`), or the account it answers on left
- * (`accountGone`, sent by `Departure`). Never refused; one already ended
+ * (`starterGone`, sent by `Triggering`), or the social account it answers on left
+ * (`socialAccountGone`, sent by `Departure`). Never refused; one already ended
  * records nothing.
  */
 export class EndAutomation extends Domain.Command(
@@ -17,9 +17,9 @@ export class EndAutomation extends Domain.Command(
     input: {
       automationId: AutomationId,
       workspaceId: WorkspaceId,
-      reason: Schema.Literals(["starterGone", "accountGone"]),
+      reason: Schema.Literals(["starterGone", "socialAccountGone"]),
     },
     events: [AutomationEnded, AutomationUnlisted],
   },
-  { description: "Ends an automation whose starter or account is gone." },
+  { description: "Ends an automation whose starter or social account is gone." },
 ) {}

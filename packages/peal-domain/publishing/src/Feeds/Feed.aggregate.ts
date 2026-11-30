@@ -79,7 +79,7 @@ export class Feed extends Domain.Aggregate(
         yield* mayRun(feed.workspaceId, cmd.mode);
         const invalid = templateRejection(cmd.template);
         if (invalid !== undefined) return yield* invalid;
-        return [new FeedChanged({ mode: cmd.mode, accounts: cmd.accounts, template: cmd.template })];
+        return [new FeedChanged({ mode: cmd.mode, socialAccounts: cmd.socialAccounts, template: cmd.template })];
       }),
       PauseFeed: Effect.fn(function* (s, cmd) {
         const feed = followed(s, cmd.feedId);

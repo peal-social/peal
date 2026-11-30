@@ -23,14 +23,21 @@ describe("targetsOf", () => {
         code: "Abc1234",
         postId: "0195f1a2-0000-7000-8000-000000000001",
         targetId: "target-1",
-        channelId: "ch-1",
+        socialAccountId: "sa-1",
       }),
     ).toStrictEqual([
       { type: "workspace", id: "ws-1" },
       { type: "link", id: "Abc1234" },
       { type: "post", id: "0195f1a2-0000-7000-8000-000000000001" },
       { type: "postTarget", id: "target-1" },
-      { type: "channel", id: "ch-1" },
+      { type: "socialAccount", id: "sa-1" },
+    ]);
+  });
+
+  it("names the social accounts model's own `accountId` a `socialAccount`", () => {
+    expect(targetsOf({ workspaceId: "ws-1", accountId: "sa-1" })).toStrictEqual([
+      { type: "workspace", id: "ws-1" },
+      { type: "socialAccount", id: "sa-1" },
     ]);
   });
 
@@ -40,7 +47,7 @@ describe("targetsOf", () => {
         byDefault: true,
         destination: "https://example.com/a",
         postId: "not an id, it has spaces",
-        channelId: "x".repeat(129),
+        socialAccountId: "x".repeat(129),
         userId: 7,
         Id: "id-1",
       }),

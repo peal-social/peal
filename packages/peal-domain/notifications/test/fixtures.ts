@@ -1,6 +1,6 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { member, person } from "peal-domain-shared/Actor";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { Credential } from "peal-domain-shared/Credential";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { PostId } from "peal-domain-shared/Post.id";
@@ -34,17 +34,17 @@ export const scheduler = UserId.make("user-scheduler");
 export const viewer = UserId.make("user-viewer");
 export const owner = UserId.make("user-owner");
 export const postId = PostId.make("post-1");
-export const accountId = ChannelId.make("account-mastodon");
+export const socialAccountId = SocialAccountId.make("social-account-mastodon");
 
 export const at = (iso: string) => DateTime.makeUnsafe(iso);
 
 export const noticeId = NoticeId.make("publishing:settled:target-1:1");
 export const notice = Notice.ref(noticeId);
 
-export const failed: Kind = { _tag: "PostFailed", postId, accountId, reason: "contentRejected" };
-export const tokenExpired: Kind = { _tag: "PostFailed", postId, accountId, reason: "tokenExpired" };
-export const published: Kind = { _tag: "PostPublished", postId, accountId };
-export const reconnect: Kind = { _tag: "AccountReconnectRequired", accountId };
+export const failed: Kind = { _tag: "PostFailed", postId, socialAccountId, reason: "contentRejected" };
+export const tokenExpired: Kind = { _tag: "PostFailed", postId, socialAccountId, reason: "tokenExpired" };
+export const published: Kind = { _tag: "PostPublished", postId, socialAccountId };
+export const reconnect: Kind = { _tag: "SocialAccountReconnectRequired", socialAccountId };
 
 export const byAuthor: Audience = { ...nobodyNamed, author };
 

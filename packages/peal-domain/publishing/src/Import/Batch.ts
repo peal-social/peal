@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
@@ -26,7 +26,7 @@ export class BatchTooLarge extends Schema.TaggedError<BatchTooLarge>()("BatchToo
 /** One post of a batch: what `SendPost` takes, but its ids, which the batch derives. */
 export interface BatchItem {
   readonly content: Content;
-  readonly targets: ReadonlyArray<{ readonly accountId: ChannelId; readonly options?: TargetOptions }>;
+  readonly targets: ReadonlyArray<{ readonly socialAccountId: SocialAccountId; readonly options?: TargetOptions }>;
   readonly when: When;
   readonly queueId: QueueId | null;
   readonly allowDuplicate: boolean;
@@ -44,8 +44,8 @@ export const keyOf = (batchKey: string, index: number, item: BatchItem): string 
 export const postIdOf = (workspaceId: WorkspaceId, key: string): PostId =>
   PostId.make(`post-${sha256(`${workspaceId}\u0000${key}`).slice(0, 32)}`);
 
-/** A post's target on one account: one per post and account. */
-export const targetIdOf = (postId: PostId, accountId: ChannelId): PostTargetId => PostTargetId.make(`${postId}/${accountId}`);
+/** A post's target on one account: one per post and social account. */
+export const targetIdOf = (postId: PostId, socialAccountId: SocialAccountId): PostTargetId => PostTargetId.make(`${postId}/${socialAccountId}`);
 
 /** The command id an item is sent under: the same key makes the same post, and answers it again. */
 export const commandIdOf = (workspaceId: WorkspaceId, key: string): string => `send:${workspaceId}:${key}`;
@@ -58,8 +58,8 @@ export const commandOf = (workspaceId: WorkspaceId, key: string, item: BatchItem
     workspaceId,
     content: item.content,
     targets: item.targets.map((target) => ({
-      targetId: targetIdOf(postId, target.accountId),
-      accountId: target.accountId,
+      targetId: targetIdOf(postId, target.socialAccountId),
+      socialAccountId: target.socialAccountId,
       ...(target.options === undefined ? {} : { options: target.options }),
     })),
     when: item.when,
@@ -68,10 +68,10 @@ export const commandOf = (workspaceId: WorkspaceId, key: string, item: BatchItem
   });
 };
 
-/** A row of an import, as a batch's item: a post of one part, with one text for all its accounts. */
+/** A row of an import, as a batch's item: a post of one part, with one text for all its social accounts. */
 export const itemOf = (post: ImportedPost): BatchItem => ({
   content: { parts: [{ text: post.text, media: post.media.map((id) => MediaAssetId.make(id)), delaySeconds: 0 }] },
-  targets: post.accountIds.map((id) => ({ accountId: ChannelId.make(id) })),
+  targets: post.socialAccountIds.map((id) => ({ socialAccountId: SocialAccountId.make(id) })),
   when: post.when,
   queueId: null,
   allowDuplicate: post.allowDuplicate,
@@ -82,7 +82,7 @@ export const itemOf = (post: ImportedPost): BatchItem => ({
  * Send several posts as the caller, in order, each as one post is sent
  * (`sendAsCaller`): never one decision for them all, so the plan's room goes
  * to the first ones and each is compared with the ones before it for the
- * same content on the same account. One refused keeps no other from being
+ * same content on the same social account. One refused keeps no other from being
  * made, and nothing is undone. Sent again, each item answers the post its
  * key made. `limit` is `maxBatchPosts` for a request, `maxImportRows` for a
  * file.

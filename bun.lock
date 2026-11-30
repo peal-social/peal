@@ -55,7 +55,7 @@
         "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/449ba5c",
         "@effect/platform-bun": "4.1.5",
         "effect": "4.1.5",
-        "peal-domain-accounts": "workspace:*",
+        "peal-domain-social-accounts": "workspace:*",
         "peal-domain-audit-logs": "workspace:*",
         "peal-domain-billing": "workspace:*",
         "peal-domain-media": "workspace:*",
@@ -125,8 +125,8 @@
         "vitest": "5.1.1",
       },
     },
-    "packages/peal-domain/accounts": {
-      "name": "peal-domain-accounts",
+    "packages/peal-domain/social-accounts": {
+      "name": "peal-domain-social-accounts",
       "dependencies": {
         "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/449ba5c",
         "effect": "4.1.5",
@@ -376,7 +376,7 @@
       "dependencies": {
         "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/449ba5c",
         "effect": "4.1.5",
-        "peal-domain-accounts": "workspace:*",
+        "peal-domain-social-accounts": "workspace:*",
         "peal-domain-audit-logs": "workspace:*",
         "peal-domain-billing": "workspace:*",
         "peal-domain-media": "workspace:*",
@@ -415,7 +415,7 @@
         "nodemailer": "10.6.2",
         "peal-contract": "workspace:*",
         "peal-domain-access": "workspace:*",
-        "peal-domain-accounts": "workspace:*",
+        "peal-domain-social-accounts": "workspace:*",
         "peal-domain-audit-logs": "workspace:*",
         "peal-domain-billing": "workspace:*",
         "peal-domain-media": "workspace:*",
@@ -3495,7 +3495,7 @@
 
     "peal-domain-access": ["peal-domain-access@workspace:packages/peal-domain/access"],
 
-    "peal-domain-accounts": ["peal-domain-accounts@workspace:packages/peal-domain/accounts"],
+    "peal-domain-social-accounts": ["peal-domain-social-accounts@workspace:packages/peal-domain/social-accounts"],
 
     "peal-domain-ads": ["peal-domain-ads@workspace:packages/peal-domain/ads"],
 

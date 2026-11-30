@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -24,23 +24,23 @@ export const Mode = Schema.Union([
 ]);
 export type Mode = typeof Mode.Type;
 
-/** An account a feed's posts go to, with the options they take there. */
-export const FeedAccount = Schema.Struct({ accountId: ChannelId, options: Schema.optionalKey(TargetOptionsSchema) });
-export type FeedAccount = typeof FeedAccount.Type;
+/** A social account a feed's posts go to, with the options they take there. */
+export const FeedSocialAccount = Schema.Struct({ socialAccountId: SocialAccountId, options: Schema.optionalKey(TargetOptionsSchema) });
+export type FeedSocialAccount = typeof FeedSocialAccount.Type;
 
-/** The accounts a feed's posts go to: one at least, each once. */
-export const FeedAccounts = Schema.Array(FeedAccount).check(
+/** The social accounts a feed's posts go to: one at least, each once. */
+export const FeedSocialAccounts = Schema.Array(FeedSocialAccount).check(
   Schema.isMinLength(1),
   Schema.isMaxLength(50),
-  Schema.makeFilter((accounts: ReadonlyArray<FeedAccount>) => new Set(accounts.map((each) => each.accountId)).size === accounts.length, {
-    expected: "each account once",
+  Schema.makeFilter((socialAccounts: ReadonlyArray<FeedSocialAccount>) => new Set(socialAccounts.map((each) => each.socialAccountId)).size === socialAccounts.length, {
+    expected: "each social account once",
   }),
 );
 
 /** What a member writes of a feed beside its address. */
 export const FeedDetails = {
   mode: Mode,
-  accounts: FeedAccounts,
+  socialAccounts: FeedSocialAccounts,
   // Placeholders `{title}`, `{link}` and `{summary}`; the workspace's own text.
   template: Schema.String.check(Schema.isMaxLength(4000)),
 };

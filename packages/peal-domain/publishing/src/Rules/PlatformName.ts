@@ -1,10 +1,10 @@
 import * as Schema from "effect/Schema";
 
-// The accounts model keeps its own copy (`SocialPlatform`): a model never
+// The social accounts model keeps its own copy (`SocialPlatform`): a model never
 // imports another, so each names the platforms it speaks of.
 
 /**
- * The social networks and chats a post goes out on: each account a post
+ * The social networks and chats a post goes out on: each social account a post
  * targets is on one, and the platform's rules (`PostText.ts`) and options
  * (`TargetOptions.ts`) are its own.
  */
@@ -28,7 +28,7 @@ export const PlatformName = Schema.Literals([
 export type PlatformName = typeof PlatformName.Type;
 
 /**
- * Which of Peal's sign-ins an account came through, where its platform has
+ * Which of Peal's sign-ins a social account came through, where its platform has
  * several and the rules differ by it: a LinkedIn company page takes first
  * comments, a member's profile none. Null elsewhere.
  */

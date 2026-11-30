@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
  * no longer has the post (`missing`) or this server does not read the
  * platform (`unsupported`, never reopened when the operator turns it on:
  * only posts published afterwards are read), Peal deleted the post from
- * its platform (`removed`), or the account left (`disconnected`). Persisted:
+ * its platform (`removed`), or the social account left (`disconnected`). Persisted:
  * add, never rename.
  */
 export const EndReason = Schema.Literals(["window", "missing", "unsupported", "removed", "disconnected"]);

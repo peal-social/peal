@@ -4,8 +4,8 @@ import type { Destination } from "../Post/Target.ts";
 
 /**
  * What an approval covers, as a SHA-256: every part's text, files and
- * wait, in order, with what it has instead on some accounts and the alt
- * text of its files, the poll, the accounts the post goes to and the
+ * wait, in order, with what it has instead on some social accounts and the alt
+ * text of its files, the poll, the social accounts the post goes to and the
  * options it has on each. Changing any of them makes another subject,
  * which the approval no longer covers. The post's time is not part of it:
  * an approved post may be moved.
@@ -21,13 +21,13 @@ export const subjectOf = (content: Content, targets: ReadonlyArray<Destination>)
         ...(part.altTexts === undefined || part.altTexts.length === 0 ? {} : { altTexts: part.altTexts }),
       })),
       ...(content.poll === undefined ? {} : { poll: content.poll }),
-      accounts: targets.map((target) => target.accountId).toSorted(),
+      socialAccounts: targets.map((target) => target.socialAccountId).toSorted(),
       ...(targets.some((target) => target.options !== undefined)
         ? {
             options: targets
               .filter((target) => target.options !== undefined)
-              .map((target) => ({ accountId: target.accountId, options: target.options }))
-              .toSorted((a, b) => (a.accountId < b.accountId ? -1 : a.accountId > b.accountId ? 1 : 0)),
+              .map((target) => ({ socialAccountId: target.socialAccountId, options: target.options }))
+              .toSorted((a, b) => (a.socialAccountId < b.socialAccountId ? -1 : a.socialAccountId > b.socialAccountId ? 1 : 0)),
           }
         : {}),
     }),

@@ -1,13 +1,13 @@
 import { assert, describe, it, layer } from "@effect/vitest";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { DrizzleTokenRows } from "../../src/Accounts/DrizzleStores.ts";
-import { TokenCipher, tokenCipherOf } from "../../src/Accounts/TokenCipher.ts";
-import { MemoryTokenRows, TokenRows } from "../../src/Accounts/TokenRows.ts";
-import { TokenVault, TokenVaultLive } from "../../src/Accounts/TokenVault.ts";
+import { DrizzleTokenRows } from "../../src/SocialAccounts/DrizzleStores.ts";
+import { TokenCipher, tokenCipherOf } from "../../src/SocialAccounts/TokenCipher.ts";
+import { MemoryTokenRows, TokenRows } from "../../src/SocialAccounts/TokenRows.ts";
+import { TokenVault, TokenVaultLive } from "../../src/SocialAccounts/TokenVault.ts";
 import { databaseMissing, databaseUrl, Migrated, unique, url } from "./support.ts";
 
 // Made-up keys of 32 bytes: never a real keyring.
@@ -56,7 +56,7 @@ for (const [name, rows, available] of implementations) {
         Effect.gen(function* () {
           const vault = yield* TokenVault;
           const stored = yield* TokenRows;
-          const account = ChannelId.make(`acc-${unique()}`);
+          const account = SocialAccountId.make(`acc-${unique()}`);
           assert.isTrue(Option.isNone(yield* vault.current(account)));
           assert.strictEqual(yield* vault.save(account, "mastodon", secret(1), "signIn"), 1);
           assert.strictEqual(yield* vault.save(account, "mastodon", secret(2), "renewal"), 2);
@@ -69,7 +69,7 @@ for (const [name, rows, available] of implementations) {
       it.effect("a generation taken already is not kept twice", () =>
         Effect.gen(function* () {
           const stored = yield* TokenRows;
-          const account = ChannelId.make(`acc-${unique()}`);
+          const account = SocialAccountId.make(`acc-${unique()}`);
           const row = { accountId: account, generation: 1, platform: "x" as const, sealed: "k2.a.b", keyId: "k2", source: "signIn" as const, savedAt: new Date() };
           assert.isTrue(yield* stored.insert(row));
           assert.isFalse(yield* stored.insert({ ...row, sealed: "k2.c.d" }));
@@ -79,7 +79,7 @@ for (const [name, rows, available] of implementations) {
       it.effect("hands every set to the account it became, sealed for it, and forgets the old one", () =>
         Effect.gen(function* () {
           const vault = yield* TokenVault;
-          const [from, to] = [ChannelId.make(`acc-${unique()}`), ChannelId.make(`acc-${unique()}`)];
+          const [from, to] = [SocialAccountId.make(`acc-${unique()}`), SocialAccountId.make(`acc-${unique()}`)];
           yield* vault.save(from, "bluesky", secret(1), "signIn");
           yield* vault.save(from, "bluesky", secret(2), "renewal");
           yield* vault.rebind(from, to);

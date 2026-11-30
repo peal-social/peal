@@ -1,12 +1,12 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Comment } from "./Comment.aggregate.ts";
 import { ReplyId } from "./Reply.id.ts";
 
 /**
- * What the accounts' gate reads to send a reply, by the comment's id: the
- * account, and each reply's text and whether it is still pending (the gate
+ * What the social accounts' gate reads to send a reply, by the comment's id: the
+ * social account, and each reply's text and whether it is still pending (the gate
  * makes no request for one that is not). Internal: no middleware, served
  * only in process.
  */
@@ -16,13 +16,13 @@ export class Outgoing extends Domain.View(
     from: [Comment],
     key: Comment,
     state: Schema.Struct({
-      accountId: Schema.NullOr(ChannelId),
+      socialAccountId: Schema.NullOr(SocialAccountId),
       replies: Schema.Array(Schema.Struct({ replyId: ReplyId, text: Schema.String, pending: Schema.Boolean })),
     }),
-    initial: { accountId: null, replies: [] },
+    initial: { socialAccountId: null, replies: [] },
     evolve: {
       ReplyWritten: (v, e) => ({
-        accountId: e.accountId,
+        socialAccountId: e.socialAccountId,
         replies: [...v.replies, { replyId: e.replyId, text: e.text, pending: true }],
       }),
       ReplySent: (v, e) => ({ ...v, replies: v.replies.map((r) => (r.replyId === e.replyId ? { ...r, pending: false } : r)) }),

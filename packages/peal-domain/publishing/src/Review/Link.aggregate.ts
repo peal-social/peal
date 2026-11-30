@@ -49,7 +49,7 @@ export const LinkState = Schema.Union([
 export type LinkState = typeof LinkState.Type;
 
 /**
- * A link to one post for someone without an account, by the digest of its
+ * A link to one post for someone without a social account, by the digest of its
  * token: what it lets its holders do, who made it, and when it ends. It
  * ends when its time runs out (a deadline, `Expiry`) or a member revokes
  * it, and shows its post only while the post may still change or go out.
@@ -87,7 +87,7 @@ export class Link extends Domain.Aggregate(
       DecidedThroughLink: (s) => s,
     },
   },
-  { description: "A link to one post for someone without an account, by its token's digest, and when it ends." },
+  { description: "A link to one post for someone without a social account, by its token's digest, and when it ends." },
 ) {}
 
 const closed = (s: Extract<LinkState, { readonly _tag: "Open" }>) => ({

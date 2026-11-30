@@ -3,7 +3,7 @@ import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Activity } from "effect/workflow";
-import type { ChannelId } from "peal-domain-shared/Channel.id";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Outcome } from "../Comment/Reply.ts";
 import { ReplyId } from "../Comment/Reply.id.ts";
 import { Gate } from "../Gate.external.ts";
@@ -36,8 +36,8 @@ export const ReviewDeliveryLive = ReviewDelivery.toLayer(
     const gate = yield* Gate;
 
     return Effect.fn(function* ({ reviewId, replyId }) {
-      const send = (accountId: ChannelId, startedAt: DateTime.Utc) =>
-        gate.replyToReview({ accountId, reviewId, replyId, startedAt }).pipe(
+      const send = (socialAccountId: SocialAccountId, startedAt: DateTime.Utc) =>
+        gate.replyToReview({ socialAccountId, reviewId, replyId, startedAt }).pipe(
           Effect.map((answer): Called => ({
             _tag: "Called",
             outcome: answer._tag === "Sent" ? { _tag: "Sent", platformReplyId: replyId, permalink: null } : answer,
@@ -60,7 +60,7 @@ export const ReviewDeliveryLive = ReviewDelivery.toLayer(
           const attemptedAt = reply.status.attemptedAt;
           if (attemptedAt !== null) {
             const found = yield* gate
-              .findReviewReply({ accountId: s.accountId, reviewId, replyId, startedAt: attemptedAt })
+              .findReviewReply({ socialAccountId: s.socialAccountId, reviewId, replyId, startedAt: attemptedAt })
               .pipe(Effect.catchDefect(() => Effect.succeed({ _tag: "Unknown" as const })));
             if (found._tag === "Shown") {
               return { _tag: "Called", outcome: { _tag: "Sent", platformReplyId: replyId, permalink: null } } as Called;
@@ -68,11 +68,11 @@ export const ReviewDeliveryLive = ReviewDelivery.toLayer(
             if (found._tag === "Unknown") {
               return { _tag: "Called", outcome: { _tag: "Unconfirmed", reason: "interrupted" } } as Called;
             }
-            return yield* send(s.accountId, attemptedAt);
+            return yield* send(s.socialAccountId, attemptedAt);
           }
           const { reply: attempt } = yield* reviews.send(new AttemptReviewReply({ reviewId, replyId }));
           return attempt.call._tag === "Send"
-            ? yield* send(attempt.call.accountId, attempt.call.startedAt)
+            ? yield* send(attempt.call.socialAccountId, attempt.call.startedAt)
             : ({ _tag: "Stopped" } as Called);
         }),
       });

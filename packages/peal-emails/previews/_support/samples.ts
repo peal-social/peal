@@ -277,7 +277,7 @@ export const noticeSamples = {
   },
   followUpRuleStopped: {
     _tag: "FollowUpRuleStopped",
-    reason: "channelGone",
+    reason: "socialAccountGone",
     ruleId,
   },
   followUpsNotSent: {

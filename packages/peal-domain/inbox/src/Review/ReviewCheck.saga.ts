@@ -43,7 +43,7 @@ export const ReviewCheckLive = ReviewCheck.toLayer(
           // It reads after its hour's wait, so no earlier than the doubt plus that hour.
           const at = DateTime.addDuration(reply.status.at, checkAfter);
           const answer = yield* gate
-            .findReviewReply({ accountId: s.accountId, reviewId, replyId, startedAt: reply.writtenAt })
+            .findReviewReply({ socialAccountId: s.socialAccountId, reviewId, replyId, startedAt: reply.writtenAt })
             .pipe(Effect.catchDefect(() => Effect.succeed({ _tag: "Unknown" as const })));
           return answer._tag === "Unknown" ? null : { shown: answer._tag === "Shown", at };
         }),

@@ -33,16 +33,16 @@ export const card: RateCard = {
     managedAds: terms(500, 500, 1, 1, null),
     xApi: terms(0, 0, 1, 10, 2_500),
   },
-  freeAccounts: 2,
-  accountsUntilPaid: 100,
+  freeSocialAccounts: 2,
+  socialAccountsUntilPaid: 100,
   threshold: 10_000,
-  storage: { withoutPaymentMethod: 1_000_000_000, minimum: 5_000_000_000, perAccount: 5_000_000_000 },
+  storage: { withoutPaymentMethod: 1_000_000_000, minimum: 5_000_000_000, perSocialAccount: 5_000_000_000 },
   payingAssistantRequests: 20,
   legacyPlans: {
-    starter: { accounts: 5, members: 3, scheduledPosts: null, assistantRequests: 10, mediaStorage: 5_000_000_000 },
-    pro: { accounts: 10, members: null, scheduledPosts: null, assistantRequests: 20, mediaStorage: 20_000_000_000 },
-    business: { accounts: 30, members: null, scheduledPosts: null, assistantRequests: 40, mediaStorage: 75_000_000_000 },
-    agency: { accounts: 100, members: null, scheduledPosts: null, assistantRequests: 80, mediaStorage: 250_000_000_000 },
+    starter: { socialAccounts: 5, members: 3, scheduledPosts: null, assistantRequests: 10, mediaStorage: 5_000_000_000 },
+    pro: { socialAccounts: 10, members: null, scheduledPosts: null, assistantRequests: 20, mediaStorage: 20_000_000_000 },
+    business: { socialAccounts: 30, members: null, scheduledPosts: null, assistantRequests: 40, mediaStorage: 75_000_000_000 },
+    agency: { socialAccounts: 100, members: null, scheduledPosts: null, assistantRequests: 80, mediaStorage: 250_000_000_000 },
   },
 };
 

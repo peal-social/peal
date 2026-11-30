@@ -1,20 +1,20 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { AccountAdded } from "../Workspace/AccountAdded.event.ts";
-import { ThreadAdded } from "../Account/ThreadAdded.event.ts";
+import { SocialAccountAdded } from "../Workspace/SocialAccountAdded.event.ts";
+import { ThreadAdded } from "../SocialAccount/ThreadAdded.event.ts";
 import { Platform } from "../Platform.ts";
 import { ThreadId } from "./Thread.id.ts";
 
 /**
- * Peal follows a post's comments on one account, from when it went live
+ * Peal follows a post's comments on one social account, from when it went live
  * until its window ends: the first read is due at once.
  */
 export class ThreadFollowed extends Domain.Event("ThreadFollowed", {
   workspaceId: WorkspaceId,
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   postId: PostId,
   platform: Platform,
   publishedAt: Schema.DateTimeUtc,
@@ -23,12 +23,12 @@ export class ThreadFollowed extends Domain.Event("ThreadFollowed", {
 }) {}
 
 /**
- * Follow the comments of a post that went live on an account. Sent by the
+ * Follow the comments of a post that went live on a social account. Sent by the
  * server's policy over publishing's `TargetSettled` (`Published`), with the
  * target's id as the thread's and the command id `follow:<targetId>`.
  * Stories and Facebook reels are not followed (the policy leaves them
  * out). Never refused: a thread already followed, a post past its window,
- * an account that left or a workspace erased records nothing, and the
+ * a social account that left or a workspace erased records nothing, and the
  * reply says so.
  */
 export class FollowThread extends Domain.Command(
@@ -37,13 +37,13 @@ export class FollowThread extends Domain.Command(
     input: {
       threadId: ThreadId,
       workspaceId: WorkspaceId,
-      accountId: ChannelId,
+      socialAccountId: SocialAccountId,
       postId: PostId,
       platform: Platform,
       publishedAt: Schema.DateTimeUtc,
     },
-    events: [ThreadFollowed, ThreadAdded, AccountAdded],
+    events: [ThreadFollowed, ThreadAdded, SocialAccountAdded],
     reply: { followed: Schema.Boolean },
   },
-  { description: "Follows the comments of a post that went live on one account, until its window ends." },
+  { description: "Follows the comments of a post that went live on one social account, until its window ends." },
 ) {}

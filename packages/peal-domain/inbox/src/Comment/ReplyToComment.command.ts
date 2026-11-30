@@ -29,15 +29,15 @@ export class ReplyPending extends Domain.Rejection(
   { httpApiStatus: 409, description: "A reply to this comment is on its way or waits to be confirmed." },
 ) {}
 
-/** The account cannot reply on its platform now: it needs reconnecting, or this server does not reply there. */
+/** The social account cannot reply on its platform now: it needs reconnecting, or this server does not reply there. */
 export class ReplyUnavailable extends Domain.Rejection(
   "ReplyUnavailable",
   { standing: Standing },
-  { httpApiStatus: 409, description: "The account cannot reply there now: reconnect it, or the platform is not supported." },
+  { httpApiStatus: 409, description: "The social account cannot reply there now: reconnect it, or the platform is not supported." },
 ) {}
 
 /**
- * Answer a comment in public, as the account it was written to. The reply
+ * Answer a comment in public, as the social account it was written to. The reply
  * is sent once: written now, then sent by `Delivery`, and a reply whose
  * outcome is unknown is looked up, never sent again. Each claims one of the
  * workspace's outbound messages, given back if it never goes out.
@@ -53,6 +53,6 @@ export class ReplyToComment extends Domain.Command(
   },
   {
     description:
-      "Answers a comment in public, as the account it was written to. The reply is sent once; one whose outcome is unknown waits for a person to confirm it. Needs inbox:reply.",
+      "Answers a comment in public, as the social account it was written to. The reply is sent once; one whose outcome is unknown waits for a person to confirm it. Needs inbox:reply.",
   },
 ) {}

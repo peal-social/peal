@@ -11,7 +11,7 @@ import { create } from "../src/ShortLinks/Create.ts";
 import { servePeal } from "../src/Http.ts";
 import { pealInMemory } from "../src/PealLive.ts";
 import { browser, join, keyOf, openWorkspace } from "./accounts.ts";
-import { channel, code1, destination, post, target, ws } from "./fixtures.ts";
+import { socialAccount, code1, destination, post, target, ws } from "./fixtures.ts";
 import { base, eventually, human, ports } from "./support.ts";
 
 // Every route of the server on a real HTTP server, over fresh models in
@@ -76,7 +76,7 @@ describe("the public API, in the contract's shapes", () => {
   it.live("lists the links with their clicks, and answers one with its days", () =>
     Effect.gen(function* () {
       const { admin } = yield* people;
-      yield* create({ channelId: channel, destinations: [destination], part: 0, postId: post, targetId: target, workspaceId: ws });
+      yield* create({ socialAccountId: socialAccount, destinations: [destination], part: 0, postId: post, targetId: target, workspaceId: ws });
       yield* follow(code1, human);
       const today = calendarDayOf(yield* DateTime.now);
       const list = yield* eventually(

@@ -17,11 +17,11 @@ export const maxImportRows = 100;
 export const maxKeyLength = 255;
 
 /** The columns an import reads, as the file's first line names them. */
-export const importColumns = ["text", "channels", "media", "at", "time_zone", "allow_duplicate", "idempotency_key"] as const;
+export const importColumns = ["text", "social_accounts", "media", "at", "time_zone", "allow_duplicate", "idempotency_key"] as const;
 export type ImportColumn = (typeof importColumns)[number];
 
 // A file names all of these, even when some rows leave their cells empty.
-const requiredColumns: ReadonlyArray<ImportColumn> = ["text", "channels", "at"];
+const requiredColumns: ReadonlyArray<ImportColumn> = ["text", "social_accounts", "at"];
 
 /** Why a file cannot be read as posts at all, and about which column. */
 export interface ImportFault {
@@ -43,12 +43,12 @@ export interface CellProblem {
 }
 
 /**
- * A post as a row wrote it: its accounts and files by the ids written,
+ * A post as a row wrote it: its social accounts and files by the ids written,
  * which only the workspace tells apart, and its time as the model takes it.
  */
 export interface ImportedPost {
   readonly text: string;
-  readonly accountIds: ReadonlyArray<string>;
+  readonly socialAccountIds: ReadonlyArray<string>;
   readonly media: ReadonlyArray<string>;
   readonly when: When;
   readonly allowDuplicate: boolean;
@@ -110,7 +110,7 @@ const flagOf = (cell: string): boolean | undefined => {
 
 const postOf = (cellOf: (column: ImportColumn) => string): Result.Result<ImportedPost, ReadonlyArray<CellProblem>> => {
   const text = cellOf("text");
-  const accountIds = listed(cellOf("channels"));
+  const socialAccountIds = listed(cellOf("social_accounts"));
   const media = listed(cellOf("media"));
   const zone = decodeZone(cellOf("time_zone") || "UTC");
   const when = Option.isSome(zone) ? whenOf(cellOf("at").trim(), zone.value) : Result.fail(invalid("time_zone"));
@@ -118,28 +118,28 @@ const postOf = (cellOf: (column: ImportColumn) => string): Result.Result<Importe
   const key = cellOf("idempotency_key");
   const problems: ReadonlyArray<CellProblem> = [
     ...(text.length > maxTextLength || text.includes(nul) ? [invalid("text")] : []),
-    ...(accountIds.length === 0 ? [{ column: "channels", problem: "missing" } as const] : []),
+    ...(socialAccountIds.length === 0 ? [{ column: "social_accounts", problem: "missing" } as const] : []),
     ...(media.length > maxMedia || new Set(media).size < media.length ? [invalid("media")] : []),
     ...(Result.isFailure(when) ? [when.failure] : []),
     ...(allowDuplicate === undefined ? [invalid("allow_duplicate")] : []),
     ...(key.length > maxKeyLength || controlCharacter.test(key) ? [invalid("idempotency_key")] : []),
   ];
   if (problems.length > 0 || Result.isFailure(when) || allowDuplicate === undefined) return Result.fail(problems);
-  return Result.succeed({ text, accountIds, media, when: when.success, allowDuplicate, key: key === "" ? null : key });
+  return Result.succeed({ text, socialAccountIds, media, when: when.success, allowDuplicate, key: key === "" ? null : key });
 };
 
 const fault = (problem: ImportFault["problem"], column: string | null = null) => Result.fail<ImportFault>({ column, problem });
 
 /**
  * The posts a CSV file lists, one per row under its first line, which names
- * the columns in any order (`importColumns`; `text`, `channels` and `at` are
+ * the columns in any order (`importColumns`; `text`, `social_accounts` and `at` are
  * needed). A row's `at` is `now`, an instant with its offset, or a date and
  * time to the minute read on the wall clock of its `time_zone` (UTC when the
  * cell is empty). Each row is read on its own: one that cannot be read
  * keeps no other from being read. A row with more or fewer cells than the
  * first line names is unreadable, never read by guessing. Fails when the
  * file as a whole cannot be read. A row is a post of one part, with one text
- * for all its accounts; threads, texts by account and options go through a
+ * for all its social accounts; threads, texts by social account and options go through a
  * batch.
  */
 export const readImport = (file: string): Result.Result<ReadonlyArray<ImportRow>, ImportFault> => {

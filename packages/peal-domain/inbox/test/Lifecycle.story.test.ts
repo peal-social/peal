@@ -2,8 +2,8 @@ import { Story } from "@alchemy.run/domain/Story";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
-import { AccountGone, ForgetAccount } from "../src/Account/ForgetAccount.command.ts";
-import { AutomationAttached } from "../src/Account/AutomationAttached.event.ts";
+import { SocialAccountGone, ForgetSocialAccount } from "../src/SocialAccount/ForgetSocialAccount.command.ts";
+import { AutomationAttached } from "../src/SocialAccount/AutomationAttached.event.ts";
 import { AutomationEnded } from "../src/Automation/AutomationEnded.event.ts";
 import { AutomationStarted } from "../src/Automation/StartAutomation.command.ts";
 import { Erasure } from "../src/Workspace/Erasure.saga.ts";
@@ -19,7 +19,7 @@ import { AutomationListed, AutomationUnlisted } from "../src/Workspace/Automatio
 import { EraseWorkspace, WorkspaceErased } from "../src/Workspace/EraseWorkspace.command.ts";
 import {
   a1,
-  account,
+  socialAccount,
   answerer,
   as,
   at,
@@ -46,33 +46,33 @@ import {
 
 const { story: story0 } = makeStory();
 
-const onAccount = new AutomationStarted({
+const onSocialAccount = new AutomationStarted({
   workspaceId: ws,
-  scope: { _tag: "Account", accountId: mastodon },
+  scope: { _tag: "SocialAccount", socialAccountId: mastodon },
   keywords: ["price"],
   reply: "See the link in our bio!",
   startedBy: userId,
 });
 
-describe("an account leaves its workspace", () => {
+describe("a social account leaves its workspace", () => {
   it.effect("its threads end, its automations end, and a platform that bounds keeping has its comments forgotten at once", () => {
     const { story, rows } = makeStory([fact(c1, "Nice video")]);
     return story(
       Story.clock(published),
       ...followed("youtube"),
-      Story.given(automation, onAccount),
+      Story.given(automation, onSocialAccount),
       Story.given(workspace, new AutomationListed({ automationId: a1 })),
-      Story.given(account, new AutomationAttached({ automationId: a1 })),
-      Story.when(new ForgetAccount({ accountId: mastodon })),
-      Story.then(account, new AccountGone({ platform: "youtube", threads: [threadId], automations: [a1] })),
+      Story.given(socialAccount, new AutomationAttached({ automationId: a1 })),
+      Story.when(new ForgetSocialAccount({ socialAccountId: mastodon })),
+      Story.then(socialAccount, new SocialAccountGone({ platform: "youtube", threads: [threadId], automations: [a1] })),
       Story.then(thread, new ThreadEnded({ reason: "disconnected" })),
-      Story.then(automation, new AutomationEnded({ reason: "accountGone" })),
+      Story.then(automation, new AutomationEnded({ reason: "socialAccountGone" })),
       Story.then(workspace, new AutomationUnlisted({ automationId: a1 })),
-      Story.when(new ForgetAccount({ accountId: mastodon })),
-      Story.then(account),
+      Story.when(new ForgetSocialAccount({ socialAccountId: mastodon })),
+      Story.then(socialAccount),
       // Nothing of it is followed again.
       Story.when(
-        new FollowThread({ threadId: "target-2" as typeof threadId, workspaceId: ws, accountId: mastodon, postId, platform: "youtube", publishedAt: at(published) }),
+        new FollowThread({ threadId: "target-2" as typeof threadId, workspaceId: ws, socialAccountId: mastodon, postId, platform: "youtube", publishedAt: at(published) }),
       ),
       Story.replied({ followed: false }),
     ).pipe(Effect.tap(() => Effect.sync(() => expect(rows.get(c1)?.text).toBe(""))));
@@ -83,18 +83,18 @@ describe("an account leaves its workspace", () => {
     return story(
       Story.clock(published),
       ...followed(),
-      Story.when(new ForgetAccount({ accountId: mastodon })),
-      Story.then(account, new AccountGone({ platform: "mastodon", threads: [threadId], automations: [] })),
+      Story.when(new ForgetSocialAccount({ socialAccountId: mastodon })),
+      Story.then(socialAccount, new SocialAccountGone({ platform: "mastodon", threads: [threadId], automations: [] })),
       Story.then(thread, new ThreadEnded({ reason: "disconnected" })),
     ).pipe(Effect.tap(() => Effect.sync(() => expect(rows.get(c1)?.text).toBe("Nice post"))));
   });
 
-  it.effect("a read on its way when the account left is not kept", () =>
+  it.effect("a read on its way when the social account left is not kept", () =>
     story0(
       Story.clock(published),
       ...followed(),
-      Story.when(new ForgetAccount({ accountId: mastodon })),
-      Story.then(account, new AccountGone({ platform: "mastodon", threads: [threadId], automations: [] })),
+      Story.when(new ForgetSocialAccount({ socialAccountId: mastodon })),
+      Story.then(socialAccount, new SocialAccountGone({ platform: "mastodon", threads: [threadId], automations: [] })),
       Story.then(thread, new ThreadEnded({ reason: "disconnected" })),
       Story.when(new RecordRead({ threadId, result: { _tag: "Read", complete: true, seen: [c1], refreshBy: null } })),
       Story.replied({ kept: false }),
@@ -110,7 +110,7 @@ describe("a workspace is erased", () => {
     return story(
       Story.clock(published),
       ...followed(),
-      Story.given(automation, onAccount),
+      Story.given(automation, onSocialAccount),
       Story.given(workspace, new AutomationListed({ automationId: a1 })),
       Story.when(new RecordRead({ threadId, result: { _tag: "Read", complete: true, seen: [c1], refreshBy: null } })),
       Story.then(
@@ -119,19 +119,19 @@ describe("a workspace is erased", () => {
       ),
       Story.given(
         comment,
-        new ReplyWritten({ replyId: r1, workspaceId: ws, accountId: mastodon, threadId, text: "Thanks", authorId: userId, automationId: null }),
+        new ReplyWritten({ replyId: r1, workspaceId: ws, socialAccountId: mastodon, threadId, text: "Thanks", authorId: userId, automationId: null }),
       ),
       Story.when(new EraseWorkspace({ workspaceId: ws })),
-      Story.then(workspace, new WorkspaceErased({ accounts: [mastodon], automations: [a1] })),
+      Story.then(workspace, new WorkspaceErased({ socialAccounts: [mastodon], automations: [a1] })),
       Story.saga(Erasure, ws, { _tag: "Completed", result: undefined }),
       Story.state(thread, { _tag: "Absent" }),
       Story.state(comment, { _tag: "Absent" }),
       Story.state(automation, { _tag: "Absent" }),
-      Story.state(account, (s) => s.status === "unknown" && s.threads.length === 0),
+      Story.state(socialAccount, (s) => s.status === "unknown" && s.threads.length === 0),
       Story.when(new EraseWorkspace({ workspaceId: ws })),
       Story.then(workspace),
       Story.when(
-        new FollowThread({ threadId, workspaceId: ws, accountId: mastodon, postId, platform: "mastodon", publishedAt: at(published) }),
+        new FollowThread({ threadId, workspaceId: ws, socialAccountId: mastodon, postId, platform: "mastodon", publishedAt: at(published) }),
       ),
       Story.replied({ followed: false }),
       Story.then(thread),
@@ -145,7 +145,7 @@ describe("archiving a comment", () => {
       as(answerer),
       facts(),
       Story.when(new ArchiveComment({ commentId: c1 })),
-      Story.then(comment, new CommentArchived({ workspaceId: ws, accountId: mastodon, threadId })),
+      Story.then(comment, new CommentArchived({ workspaceId: ws, socialAccountId: mastodon, threadId })),
       Story.when(new ArchiveComment({ commentId: c1 })),
       Story.then(comment),
       Story.when(new OpenComment({ commentId: c1 })),

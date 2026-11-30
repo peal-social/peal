@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import { toCli } from "@alchemy.run/domain/Cli";
 import type * as DomainCli from "@alchemy.run/domain/Cli";
-import { MemberApi as AccountsApi } from "peal-domain-accounts/MemberApi.api";
+import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
@@ -41,11 +41,11 @@ export const billingCommands = ["SetSpendCap", "Standing.get", "Usage.get"] as c
 >;
 
 /**
- * What `peal accounts` gives: the workspace's accounts and each one's
+ * What `peal social-accounts` gives: the workspace's accounts and each one's
  * details, naming, turning off and on and disconnecting them, and connect
  * links. Connecting one goes through a platform's sign-in in a browser.
  */
-export const accountsCommands = [
+export const socialAccountsCommands = [
   "RenameAccount",
   "DisableAccount",
   "EnableAccount",
@@ -55,7 +55,7 @@ export const accountsCommands = [
   "Roster.get",
   "Details.get",
   "LinkStatus.get",
-] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof AccountsApi>>;
+] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof SocialAccountsApi>>;
 
 /**
  * What `peal media` gives: declaring a file, the signed requests that send
@@ -76,7 +76,7 @@ export const mediaCommands = [
 /**
  * What `peal publishing` gives: every command a member sends on posts,
  * changing and deleting a live post on its platform, queues, tags,
- * signatures, account sets and each account's defaults, the list and the
+ * signatures, social account sets and each social account's defaults, the list and the
  * reads. Feeds, recycling, follow-ups and review links wait.
  */
 export const publishingCommands = [
@@ -106,9 +106,9 @@ export const publishingCommands = [
   "CreateSignature",
   "ChangeSignature",
   "RemoveSignature",
-  "CreateAccountSet",
-  "ChangeAccountSet",
-  "RemoveAccountSet",
+  "CreateSocialAccountSet",
+  "ChangeSocialAccountSet",
+  "RemoveSocialAccountSet",
   "SetDefaults",
   "ClearDefaults",
   "List",
@@ -127,7 +127,7 @@ export const exposed = {
   "short-links": shortLinksCommands,
   "audit-logs": auditLogsCommands,
   billing: billingCommands,
-  accounts: accountsCommands,
+  "social-accounts": socialAccountsCommands,
   media: mediaCommands,
   publishing: publishingCommands,
 } as const;
@@ -137,7 +137,7 @@ export const rpcPaths = {
   "short-links": "/rpc/short-links",
   "audit-logs": "/rpc/audit-logs",
   billing: "/rpc/billing",
-  accounts: "/rpc/accounts",
+  "social-accounts": "/rpc/social-accounts",
   media: "/rpc/media",
   publishing: "/rpc/publishing",
 } as const;
@@ -187,8 +187,8 @@ export const billing = toCli(BillingApi, { name: "billing", expose: billingComma
   Command.provide(over(rpcPaths.billing)),
 );
 
-export const accounts = toCli(AccountsApi, { name: "accounts", expose: accountsCommands, headers }).pipe(
-  Command.provide(over(rpcPaths.accounts)),
+export const socialAccounts = toCli(SocialAccountsApi, { name: "social-accounts", expose: socialAccountsCommands, headers }).pipe(
+  Command.provide(over(rpcPaths["social-accounts"])),
 );
 
 export const media = toCli(MediaApi, { name: "media", expose: mediaCommands, headers }).pipe(
@@ -202,5 +202,5 @@ export const publishing = toCli(PublishingApi, { name: "publishing", expose: pub
 /** `peal`: one subcommand per domain. */
 export const peal = Command.make("peal").pipe(
   Command.withDescription("Peal from a terminal: one subcommand per domain, each calling that domain's Api on the server PEAL_URL names."),
-  Command.withSubcommands([login, logout, shortLinks, auditLogs, billing, accounts, media, publishing]),
+  Command.withSubcommands([login, logout, shortLinks, auditLogs, billing, socialAccounts, media, publishing]),
 );

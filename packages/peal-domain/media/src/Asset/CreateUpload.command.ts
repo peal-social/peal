@@ -47,14 +47,14 @@ export class TooLarge extends Domain.Rejection(
   { httpApiStatus: 413, description: "The file is larger than Peal stores for its kind." },
 ) {}
 
-/** The workspace's storage, pooled with its billing account's other workspaces, has no room for the file. */
+/** The workspace's storage, pooled with its customer's other workspaces, has no room for the file. */
 export class StorageFull extends Domain.Rejection(
   "StorageFull",
   { allowance: Schema.Int, used: Schema.Int, requested: Schema.Int },
   {
     httpApiStatus: 402,
     description:
-      "The plan's media storage has no room for this file: `used` counts every file of the billing account's workspaces, uploads not finished yet included.",
+      "The plan's media storage has no room for this file: `used` counts every file of the customer's workspaces, uploads not finished yet included.",
   },
 ) {}
 
@@ -107,6 +107,6 @@ export class CreateUpload extends Domain.Command(
   },
   {
     description:
-      "Declares a file before sending it: its content type, its exact size in bytes, its name and its description, under an id the caller draws. Checks the type, the size limit of its kind and the room in the workspace's storage, which every file of the billing account's workspaces shares. Answers how to send the bytes (one request, or parts) and until when; the signed requests come from the upload target. Needs media:upload.",
+      "Declares a file before sending it: its content type, its exact size in bytes, its name and its description, under an id the caller draws. Checks the type, the size limit of its kind and the room in the workspace's storage, which every file of the customer's workspaces shares. Answers how to send the bytes (one request, or parts) and until when; the signed requests come from the upload target. Needs media:upload.",
   },
 ) {}

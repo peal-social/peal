@@ -8,8 +8,8 @@ import { FollowUpRuleStarted } from "./StartFollowUpRule.command.ts";
 
 /**
  * Whenever a rule starts on one post, arm its follow-ups on each target of
- * the post already live, within their window. An account's rule acts on
- * the posts the account publishes from then on: `FollowUpArming` arms
+ * the post already live, within their window. A social account's rule acts on
+ * the posts the social account publishes from then on: `FollowUpArming` arms
  * those.
  */
 export class RuleArming extends Domain.Policy(
@@ -40,7 +40,7 @@ export const RuleArmingLive = RuleArming.toLayer(
             workspaceId: post.workspaceId,
             postId: event.scope.postId,
             targetId: target.targetId,
-            accountId: target.accountId,
+            socialAccountId: target.socialAccountId,
             platformPostId: status.platformPostId,
             liveAt: status.publishedAt,
           },

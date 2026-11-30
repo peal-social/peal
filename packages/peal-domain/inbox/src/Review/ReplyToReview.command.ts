@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
@@ -24,7 +24,7 @@ export const maxReviewReplyBytes = 4_096;
 export class ReviewReplyWritten extends Domain.Event("ReviewReplyWritten", {
   replyId: ReplyId,
   workspaceId: WorkspaceId,
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   text: Schema.String,
   authorId: UserId,
 }) {}
@@ -50,11 +50,11 @@ export class ReviewReplyPending extends Domain.Rejection(
   { httpApiStatus: 409, description: "A reply to this review is on its way or being checked." },
 ) {}
 
-/** The location's account cannot reply now: reconnect it, or this server does not reply there. */
+/** The location's social account cannot reply now: reconnect it, or this server does not reply there. */
 export class ReviewReplyUnavailable extends Domain.Rejection(
   "ReviewReplyUnavailable",
   { standing: Standing },
-  { httpApiStatus: 409, description: "The account cannot reply to reviews now." },
+  { httpApiStatus: 409, description: "The social account cannot reply to reviews now." },
 ) {}
 
 /**

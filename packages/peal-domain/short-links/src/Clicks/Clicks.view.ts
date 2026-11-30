@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { memberWith } from "peal-domain-shared/Permission";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Part } from "../Link/Part.ts";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
@@ -28,7 +28,7 @@ export class Clicks extends Domain.View(
     rejects: [MissingPermission, LinkNotFound],
     state: Schema.Struct({
       workspaceId: Schema.NullOr(WorkspaceId),
-      channelId: Schema.NullOr(ChannelId),
+      socialAccountId: Schema.NullOr(SocialAccountId),
       postId: Schema.NullOr(PostId),
       targetId: Schema.NullOr(PostTargetId),
       part: Schema.NullOr(Part),
@@ -40,7 +40,7 @@ export class Clicks extends Domain.View(
     }),
     initial: {
       workspaceId: null,
-      channelId: null,
+      socialAccountId: null,
       postId: null,
       targetId: null,
       part: null,
@@ -53,7 +53,7 @@ export class Clicks extends Domain.View(
       LinkCreated: (v, e, { at }) => ({
         ...v,
         workspaceId: e.workspaceId,
-        channelId: e.channelId,
+        socialAccountId: e.socialAccountId,
         postId: e.postId,
         targetId: e.targetId,
         part: e.part,

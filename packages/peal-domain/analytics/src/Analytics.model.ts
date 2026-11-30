@@ -1,17 +1,17 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
-import { Account } from "./Account/Account.aggregate.ts";
-import { AccountDeadlines, AccountDeadlinesLive } from "./Account/AccountDeadlines.policy.ts";
-import { AccountLedger, AccountLedgerLive } from "./Account/AccountLedger.projection.ts";
-import { AccountRefresh, AccountRefreshLive } from "./Account/AccountRefresh.policy.ts";
-import { AccountRemoval, AccountRemovalLive } from "./Account/AccountRemoval.policy.ts";
-import { AccountSnapshots, AccountSnapshotsLive } from "./Account/AccountSnapshots.query.ts";
-import { AccountTracking } from "./Account/AccountTracking.decision.ts";
-import { Claim } from "./Account/Claim.aggregate.ts";
-import { Condense, CondenseLive } from "./Account/Condense.compaction.ts";
-import { Departure, DepartureLive } from "./Account/Departure.policy.ts";
-import { DropAccount } from "./Account/DropAccount.rewrite.ts";
-import { Return, ReturnLive } from "./Account/Return.policy.ts";
+import { SocialAccount } from "./SocialAccount/SocialAccount.aggregate.ts";
+import { SocialAccountDeadlines, SocialAccountDeadlinesLive } from "./SocialAccount/SocialAccountDeadlines.policy.ts";
+import { SocialAccountLedger, SocialAccountLedgerLive } from "./SocialAccount/SocialAccountLedger.projection.ts";
+import { SocialAccountRefresh, SocialAccountRefreshLive } from "./SocialAccount/SocialAccountRefresh.policy.ts";
+import { SocialAccountRemoval, SocialAccountRemovalLive } from "./SocialAccount/SocialAccountRemoval.policy.ts";
+import { SocialAccountSnapshots, SocialAccountSnapshotsLive } from "./SocialAccount/SocialAccountSnapshots.query.ts";
+import { SocialAccountTracking } from "./SocialAccount/SocialAccountTracking.decision.ts";
+import { Claim } from "./SocialAccount/Claim.aggregate.ts";
+import { Condense, CondenseLive } from "./SocialAccount/Condense.compaction.ts";
+import { Departure, DepartureLive } from "./SocialAccount/Departure.policy.ts";
+import { DropSocialAccount } from "./SocialAccount/DropSocialAccount.rewrite.ts";
+import { Return, ReturnLive } from "./SocialAccount/Return.policy.ts";
 import { DropPost } from "./Post/DropPost.rewrite.ts";
 import { Post } from "./Post/Post.aggregate.ts";
 import { PostDeadlines, PostDeadlinesLive } from "./Post/PostDeadlines.policy.ts";
@@ -27,35 +27,35 @@ import { Summary, SummaryLive } from "./Workspace/Summary.query.ts";
 import { Workspace } from "./Workspace/Workspace.aggregate.ts";
 
 /**
- * Peal's analytics: the posts and connected accounts it tracks after they
+ * Peal's analytics: the posts and connected social accounts it tracks after they
  * go live, when each is refreshed next, how each refresh ended, and when
  * tracking ends. What a platform answered (metrics, snapshots, an
- * account's days) is a fact, kept in the `Snapshots` store, never an
+ * social account's days) is a fact, kept in the `Snapshots` store, never an
  * event.
  */
 export class Analytics extends Domain.Model(
   "Analytics",
   {
-    aggregates: [Post, Account, Claim, Workspace],
-    decisions: [Tracking, AccountTracking],
+    aggregates: [Post, SocialAccount, Claim, Workspace],
+    decisions: [Tracking, SocialAccountTracking],
     policies: [
       PostDeadlines,
       PostRefresh,
       PostRemoval,
       Settling,
-      AccountDeadlines,
-      AccountRefresh,
+      SocialAccountDeadlines,
+      SocialAccountRefresh,
       Departure,
       Return,
-      AccountRemoval,
+      SocialAccountRemoval,
       Erasure,
     ],
-    projections: [PostLedger, AccountLedger],
-    queries: [PostSnapshots, AccountSnapshots, Summary],
-    rewrites: [DropPost, DropAccount],
+    projections: [PostLedger, SocialAccountLedger],
+    queries: [PostSnapshots, SocialAccountSnapshots, Summary],
+    rewrites: [DropPost, DropSocialAccount],
     compactions: [Settle, Condense],
   },
-  { description: "The posts and accounts Peal tracks, when each is refreshed, and what each refresh found." },
+  { description: "The posts and social accounts Peal tracks, when each is refreshed, and what each refresh found." },
 ) {}
 
 /**
@@ -69,15 +69,15 @@ export const AnalyticsHandlers = Layer.mergeAll(
   SettlingLive,
   SettleLive,
   CondenseLive,
-  AccountDeadlinesLive,
-  AccountRefreshLive,
+  SocialAccountDeadlinesLive,
+  SocialAccountRefreshLive,
   DepartureLive,
   ReturnLive,
-  AccountRemovalLive,
+  SocialAccountRemovalLive,
   ErasureLive,
   PostLedgerLive,
-  AccountLedgerLive,
+  SocialAccountLedgerLive,
   PostSnapshotsLive,
-  AccountSnapshotsLive,
+  SocialAccountSnapshotsLive,
   SummaryLive,
 );

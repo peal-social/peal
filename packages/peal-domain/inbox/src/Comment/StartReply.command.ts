@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { CommentId } from "./Comment.id.ts";
 import { ReplyId } from "./Reply.id.ts";
 
@@ -16,7 +16,7 @@ export class ReplyAttempted extends Domain.Event("ReplyAttempted", { replyId: Re
  * the reply is no longer on its way.
  */
 export const Call = Schema.Union([
-  Schema.TaggedStruct("Send", { accountId: ChannelId, startedAt: Schema.DateTimeUtc }),
+  Schema.TaggedStruct("Send", { socialAccountId: SocialAccountId, startedAt: Schema.DateTimeUtc }),
   Schema.TaggedStruct("Stop", {}),
 ]);
 export type Call = typeof Call.Type;

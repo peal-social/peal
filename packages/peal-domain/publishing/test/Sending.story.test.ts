@@ -57,7 +57,7 @@ describe("sending a post once", () => {
         started(),
         new CallStarted({ targetId: t1, round: 1, part: 0, attempt: 1, idempotencyKey: "target-1/1/0/1" }),
       ),
-      Story.call(Platform.publish, { accountId: mastodon, postId, targetId: t1, part: 0, idempotencyKey: "target-1/1/0/1" }),
+      Story.call(Platform.publish, { socialAccountId: mastodon, postId, targetId: t1, part: 0, idempotencyKey: "target-1/1/0/1" }),
       Story.succeed(Platform.publish, {
         _tag: "Live",
         platformPostId: "status-1",

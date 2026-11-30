@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { ArticleId } from "../Article/Article.id.ts";
 import { Absent, Live, Unknown } from "./Call.ts";
 import { BadRequest } from "./BadRequest.rejection.ts";
@@ -17,7 +17,7 @@ import { TokenExpired } from "./TokenExpired.rejection.ts";
  * call shares; `since` is where a search starts.
  */
 const CallArgs = {
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   articleId: ArticleId,
   idempotencyKey: Schema.String,
   startedAt: Schema.DateTimeUtc,
@@ -26,7 +26,7 @@ const CallArgs = {
 
 /** A change of the post already on the site. */
 const ChangeArgs = {
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   articleId: ArticleId,
   platformPostId: Schema.String,
   change: Schema.Int,
@@ -36,9 +36,9 @@ const Refusals = [PlatformUnavailable, RateLimited, TokenExpired, MediaRejected,
 
 /**
  * The websites (WordPress, WordPress.com, DEV, Hashnode), reached by the
- * server's adapters through the accounts model's gate: one call at a time
- * per account, across the pool, where the old server held an advisory lock
- * per channel, two per process. A call the gate does not take is
+ * server's adapters through the social accounts model's gate: one call at a time
+ * per social account, across the pool, where the old server held an advisory lock
+ * per social account, two per process. A call the gate does not take is
  * `PlatformUnavailable` with code `siteBusy`; one it took and lost is
  * `Unknown` for `publish`, and an error for the searches.
  *
@@ -73,6 +73,6 @@ export class Site extends Domain.ExternalSystem(
   },
   {
     description:
-      "The websites, through the accounts' gate: make an article's post once, find what became of a call, or change the post on the site.",
+      "The websites, through the social accounts' gate: make an article's post once, find what became of a call, or change the post on the site.",
   },
 ) {}

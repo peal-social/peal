@@ -4,7 +4,7 @@ import { Meter, Units } from "../Meter.ts";
 
 /**
  * Why a meter refused: no payment method and what is included without one
- * is used (`paymentMethodRequired`); per-account pricing would pass the
+ * is used (`paymentMethodRequired`); per-social-account pricing would pass the
  * group's spend cap (`spendCapReached`), or what it may bill in all until a
  * first invoice is paid (`thresholdReached`); a legacy plan includes no
  * more (`planIncluded`); a payment is failing (`paymentFailed`). Persisted

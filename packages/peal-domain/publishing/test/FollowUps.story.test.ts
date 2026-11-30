@@ -4,7 +4,7 @@ import { MissingPermission } from "peal-domain-shared/MissingPermission.rejectio
 import { UserId } from "peal-domain-shared/User.id";
 import { ApprovalsChosen } from "../src/Approval/ChooseApprovals.command.ts";
 import { Settings } from "../src/Approval/Settings.aggregate.ts";
-import { AccountDay } from "../src/FollowUps/AccountDay.aggregate.ts";
+import { SocialAccountDay } from "../src/FollowUps/SocialAccountDay.aggregate.ts";
 import { ApproveFollowUpRule, FollowUpRuleApproved } from "../src/FollowUps/ApproveFollowUpRule.command.ts";
 import { ArmFollowUp, FollowUpArmed } from "../src/FollowUps/ArmFollowUp.command.ts";
 import { FollowUpCancelled } from "../src/FollowUps/CancelFollowUp.command.ts";
@@ -13,7 +13,7 @@ import { CheckFollowUp, FollowUpDue, FollowUpExpired } from "../src/FollowUps/Ch
 import { FollowUpCallEnded } from "../src/FollowUps/EndFollowUpCall.command.ts";
 import { Followed, ScopeFreed } from "../src/FollowUps/Followed.aggregate.ts";
 import { FollowUp } from "../src/FollowUps/FollowUp.aggregate.ts";
-import { accountDayIdOf, attemptIdOf, FollowUpId, followUpIdOf } from "../src/FollowUps/FollowUp.id.ts";
+import { socialAccountDayIdOf, attemptIdOf, FollowUpId, followUpIdOf } from "../src/FollowUps/FollowUp.id.ts";
 import { FollowUpRule } from "../src/FollowUps/FollowUpRule.aggregate.ts";
 import { FollowUpRuleId, scopeKeyOf } from "../src/FollowUps/FollowUpRule.id.ts";
 import { FollowUpRuleNotFound } from "../src/FollowUps/FollowUpRuleNotFound.rejection.ts";
@@ -54,14 +54,14 @@ const count = RuleCount.ref(ws);
 const settings = Settings.ref(ws);
 const followUpId = followUpIdOf(t1, "comment");
 const followUp = FollowUp.ref(followUpId);
-const day = AccountDay.ref(accountDayIdOf(mastodon, "2026-12-01"));
+const day = SocialAccountDay.ref(socialAccountDayIdOf(mastodon, "2026-12-01"));
 const liveAt = "2026-12-01T10:00:00Z";
 const until = "2026-12-08T10:00:00Z";
 const comment = "Thanks for reading";
 const afterAnHour: Trigger = { _tag: "Delay", minutes: 60 };
 const tenLikes: Trigger = { _tag: "Likes", likes: 10 };
 const approver = ["post:read", "post:create", "post:update", "post:schedule", "post:approve"];
-const mastodonAccount = { accounts: [{ accountId: mastodon, platform: "mastodon" as const, login: null }], files: [] };
+const mastodonSocialAccount = { socialAccounts: [{ socialAccountId: mastodon, platform: "mastodon" as const, login: null }], files: [] };
 
 const start = (over: Partial<{ comment: string | null; repost: boolean; trigger: Trigger }> = {}) =>
   new StartFollowUpRule({
@@ -90,7 +90,7 @@ const armed = (dueAt: string) =>
     ruleId,
     postId,
     targetId: t1,
-    accountId: mastodon,
+    socialAccountId: mastodon,
     platformPostId: "status-1",
     kind: "comment",
     liveAt: at(liveAt),
@@ -186,8 +186,8 @@ describe("starting a rule", () => {
       Story.then(rule, ruleStarted()),
       Story.then(followedPost, new ScopeTaken({ ruleId })),
       Story.then(count, new RuleCounted({ ruleId })),
-      Story.call(Directory.lookUp, { workspaceId: ws, accountIds: [mastodon] }),
-      Story.succeed(Directory.lookUp, mastodonAccount),
+      Story.call(Directory.lookUp, { workspaceId: ws, socialAccountIds: [mastodon] }),
+      Story.succeed(Directory.lookUp, mastodonSocialAccount),
       Story.then(followUp, armed("2026-12-01T11:00:00Z")),
     ),
   );
@@ -283,7 +283,7 @@ describe("arming", () => {
           ruleId: FollowUpRuleId.make("rule-2"),
           postId,
           targetId: t1,
-          accountId: mastodon,
+          socialAccountId: mastodon,
           platformPostId: "status-1",
           kind: "comment",
           liveAt: at(liveAt),
@@ -337,7 +337,7 @@ describe("falling due and going out once", () => {
       Story.when(check()),
       Story.then(followUp, new FollowUpDue({ attempt: 1, day: "2026-12-01" })),
       ...starterNow(),
-      Story.call(Likes.count, { accountId: mastodon, platformPostId: "status-1" }),
+      Story.call(Likes.count, { socialAccountId: mastodon, platformPostId: "status-1" }),
       Story.succeed(Likes.count, { _tag: "Counted", likes: 3 }),
       Story.then(followUp, new FollowUpPutOff({ attempt: 1, dueAt: at("2026-12-01T10:20:00Z"), hold: "belowThreshold" })),
       Story.advance("10 minutes"),
@@ -365,7 +365,7 @@ describe("falling due and going out once", () => {
     ),
   );
 
-  it.effect("an account that carried out ten today waits for tomorrow", () =>
+  it.effect("a social account that carried out ten today waits for tomorrow", () =>
     story(
       Story.clock("2026-12-01T11:00:00Z"),
       Story.given(rule, ruleStarted()),

@@ -4,25 +4,25 @@
 
 /** Refusals Peal makes itself before any platform is called. */
 export const ownRefusalCodes = {
-  // BadRequest: the account is turned off.
-  channelDisabled: "channelDisabled",
-  // BadRequest: the account is no longer connected to the workspace.
-  channelDisconnected: "channelDisconnected",
+  // BadRequest: the social account is turned off.
+  socialAccountDisabled: "socialAccountDisabled",
+  // BadRequest: the social account is no longer connected to the workspace.
+  socialAccountDisconnected: "socialAccountDisconnected",
   // MediaRejected: a file was deleted, or is no longer ready.
   mediaRemoved: "mediaUnavailable",
   // BadRequest: a later part on a platform that takes a post alone.
   partsNotSupported: "partsNotSupported",
-  // BadRequest: the billing account has no payment method (a platform billed per post).
+  // BadRequest: the customer has no payment method (a platform billed per post).
   paymentMethodRequired: "paymentMethodRequired",
-  // BadRequest: the billing account's last payment failed.
+  // BadRequest: the customer's last payment failed.
   paymentFailed: "paymentFailed",
-  // BadRequest: the billing account is on a plan from before per-account pricing.
-  perAccountPricingRequired: "perAccountPricingRequired",
+  // BadRequest: the customer is on a plan from before per-social-account pricing.
+  perSocialAccountPricingRequired: "perSocialAccountPricingRequired",
   // BadRequest: the workspace's plan has no room for the post when it is due.
   planLimit: "planLimit",
   // BadRequest: a later part has no post to reply to.
   replyTargetUnknown: "replyTargetUnknown",
-  // BadRequest: the billing account's monthly ceiling for the platform.
+  // BadRequest: the customer's monthly ceiling for the platform.
   xCeilingReached: "xCeilingReached",
   // BadRequest: a later part of a thread the meter refused, its first parts live.
   xThreadCut: "xThreadCut",
@@ -40,7 +40,7 @@ export const platformRefusalCodes = {
 
 /**
  * PlatformUnavailable codes only the server's operator can fix: the
- * platform refuses the server's app until its account there is paid.
+ * platform refuses the server's app until its social account there is paid.
  */
 export const operatorRefusalCodes = {
   creditsDepleted: "creditsDepleted",
@@ -49,7 +49,7 @@ export const operatorRefusalCodes = {
 
 /** RateLimited codes that wait for a daily allowance to reset. */
 export const dailyLimitCodes = {
-  accountUploads: "uploadLimitExceeded",
+  socialAccountUploads: "uploadLimitExceeded",
   projectQuota: "quotaExceeded",
 } as const;
 

@@ -22,7 +22,7 @@
     "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/449ba5c",
     "@effect/platform-bun": "4.1.5",
     "effect": "4.1.5",
-    "peal-domain-accounts": "workspace:*",
+    "peal-domain-social-accounts": "workspace:*",
     "peal-domain-audit-logs": "workspace:*",
     "peal-domain-billing": "workspace:*",
     "peal-domain-media": "workspace:*",

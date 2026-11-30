@@ -9,7 +9,7 @@ import { QueueNotFound } from "./QueueNotFound.rejection.ts";
 
 /**
  * A queue as its workspace's members read it: its name, its week, its zone,
- * its accounts and the times posts hold from now on. `nextSlotOf` gives
+ * its social accounts and the times posts hold from now on. `nextSlotOf` gives
  * the time a post added now would take: advice, since the time is decided
  * when the post is added.
  */
@@ -32,7 +32,7 @@ export class Timetable extends Domain.View(
   },
   {
     description:
-      "A queue: its name, the times of the week its posts go out at, its time zone, its accounts, and the times posts hold from now on. Needs post:read.",
+      "A queue: its name, the times of the week its posts go out at, its time zone, its social accounts, and the times posts hold from now on. Needs post:read.",
   },
 ) {}
 

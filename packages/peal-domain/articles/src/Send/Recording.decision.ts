@@ -33,7 +33,7 @@ export class Recording extends Domain.Decision(EndCall, {
   reads: { article: Article, post: SitePost },
   keyOf: (cmd) => ({
     article: cmd.articleId,
-    post: cmd.outcome._tag === "Live" ? [sitePostIdOf(cmd.accountId, cmd.outcome.platformPostId)] : [],
+    post: cmd.outcome._tag === "Live" ? [sitePostIdOf(cmd.socialAccountId, cmd.outcome.platformPostId)] : [],
   }),
   decide: ({ article, post }, cmd, { now }) => {
     const s = article.state;

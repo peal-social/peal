@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
@@ -19,11 +19,11 @@ export class ArticleExists extends Domain.Rejection(
   { httpApiStatus: 409, description: "An article of this id was written already." },
 ) {}
 
-/** The account is not a website connected to the workspace. */
+/** The social account is not a website connected to the workspace. */
 export class SiteNotFound extends Domain.Rejection(
   "SiteNotFound",
-  { accountId: ChannelId },
-  { httpApiStatus: 404, description: "The account is not a website connected to the workspace." },
+  { socialAccountId: SocialAccountId },
+  { httpApiStatus: 404, description: "The social account is not a website connected to the workspace." },
 ) {}
 
 /**
@@ -33,7 +33,7 @@ export class SiteNotFound extends Domain.Rejection(
  */
 export class ArticleCreated extends Domain.Event("ArticleCreated", {
   workspaceId: WorkspaceId,
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   platform: SitePlatform,
   authorId: Schema.NullOr(UserId),
   content: Content,
@@ -44,7 +44,7 @@ export class CreateArticle extends Domain.Command(
   "CreateArticle",
   {
     middleware: [Session, Audited, Sites],
-    input: { articleId: ArticleId, workspaceId: WorkspaceId, accountId: ChannelId, content: Content },
+    input: { articleId: ArticleId, workspaceId: WorkspaceId, socialAccountId: SocialAccountId, content: Content },
     events: [ArticleCreated],
     rejects: [MissingPermission, ArticleExists, SiteNotFound],
     reply: Standing,

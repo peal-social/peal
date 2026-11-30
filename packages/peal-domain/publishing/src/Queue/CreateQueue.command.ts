@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -20,8 +20,8 @@ export const maxQueueNameLength = 60;
 /** The most times one queue's week holds. */
 export const maxTimesPerQueue = 100;
 
-/** The most accounts one queue is for. */
-export const maxAccountsPerQueue = 50;
+/** The most social accounts one queue is for. */
+export const maxSocialAccountsPerQueue = 50;
 
 /** A queue's week: each weekday and time once. */
 export const Week = Schema.Array(WeeklyTime).check(
@@ -29,10 +29,10 @@ export const Week = Schema.Array(WeeklyTime).check(
   Schema.makeFilter(isEachOnce, { expected: "each day and time once" }),
 );
 
-/** The accounts a queue is for: possibly none, each once. */
-export const QueueAccounts = Schema.Array(ChannelId).check(
-  Schema.isMaxLength(maxAccountsPerQueue),
-  Schema.makeFilter((ids: ReadonlyArray<string>) => new Set(ids).size === ids.length, { expected: "each account once" }),
+/** The social accounts a queue is for: possibly none, each once. */
+export const QueueSocialAccounts = Schema.Array(SocialAccountId).check(
+  Schema.isMaxLength(maxSocialAccountsPerQueue),
+  Schema.makeFilter((ids: ReadonlyArray<string>) => new Set(ids).size === ids.length, { expected: "each social account once" }),
 );
 
 /** What a member writes of a queue. */
@@ -40,7 +40,7 @@ export const QueueDetails = {
   name: nameOf(maxQueueNameLength),
   week: Week,
   timeZone: TimeZone,
-  accountIds: QueueAccounts,
+  socialAccountIds: QueueSocialAccounts,
 };
 
 /** Another queue already has this id. */
@@ -50,7 +50,7 @@ export class QueueExists extends Domain.Rejection(
   { httpApiStatus: 409, description: "A queue already has this id." },
 ) {}
 
-/** A member saved a queue: a weekly timetable in a zone, for some accounts. */
+/** A member saved a queue: a weekly timetable in a zone, for some social accounts. */
 export class QueueCreated extends Domain.Event("QueueCreated", {
   workspaceId: WorkspaceId,
   ...QueueDetails,
@@ -72,6 +72,6 @@ export class CreateQueue extends Domain.Command(
   },
   {
     description:
-      "Saves a queue: the times of the week its posts go out at, in a time zone, for some accounts. A post added to it takes its next free time. Its name is the workspace's only queue of that name, whatever its case; a workspace keeps 20 queues. Needs post:update.",
+      "Saves a queue: the times of the week its posts go out at, in a time zone, for some social accounts. A post added to it takes its next free time. Its name is the workspace's only queue of that name, whatever its case; a workspace keeps 20 queues. Needs post:update.",
   },
 ) {}

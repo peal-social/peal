@@ -72,7 +72,7 @@ export const ItemReason = Schema.Literals([
   "contentRejected",
   "planLimit",
   "queueFull",
-  "noChannels",
+  "noSocialAccounts",
   "duplicate",
   "queueGone",
 ]);

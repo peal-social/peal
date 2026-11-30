@@ -15,7 +15,7 @@ import { SlotHeld } from "../Queue/SlotHeld.event.ts";
 import { unknownIn, violationsOf } from "../Rules/Check.ts";
 import { ContentRejected } from "../Rules/ContentRejected.rejection.ts";
 import { Known } from "../Rules/Known.context.ts";
-import { UnknownAccounts } from "../Rules/UnknownAccounts.rejection.ts";
+import { UnknownSocialAccounts } from "../Rules/UnknownSocialAccounts.rejection.ts";
 import { UnknownMedia } from "../Rules/UnknownMedia.rejection.ts";
 import { instantOf, monthOf, type Month, type Schedule, scheduleOf, type When } from "../Schedule/Schedule.ts";
 import { type Content, isEmpty } from "./Content.ts";
@@ -79,8 +79,8 @@ const slotIn = Effect.fn(function* (asked: Asked) {
 
 /**
  * Give a post its time, as `SchedulePost` and `SendPost` both do: whoever
- * asks may, the post says something in every part, its accounts and files
- * are the workspace's, every platform takes it as each account receives it
+ * asks may, the post says something in every part, its social accounts and files
+ * are the workspace's, every platform takes it as each social account receives it
  * (`Check.ts`), the queue it names is the workspace's and has room, the
  * time has not passed, the month has room, the queue's time is free; then
  * it is scheduled, or waits for an approval where the workspace holds it.
@@ -98,7 +98,7 @@ export const place = Effect.fn(function* (asked: Asked) {
   if (empty >= 0) return yield* new EmptyPart({ part: empty + 1 });
   const known = yield* Known;
   const unknown = unknownIn(asked.content, asked.targets, known);
-  if (unknown.accountIds.length > 0) return yield* new UnknownAccounts({ accountIds: unknown.accountIds });
+  if (unknown.socialAccountIds.length > 0) return yield* new UnknownSocialAccounts({ socialAccountIds: unknown.socialAccountIds });
   if (unknown.assetIds.length > 0) return yield* new UnknownMedia({ assetIds: unknown.assetIds });
   const violations = violationsOf(asked.content, asked.targets, known);
   if (violations.length > 0) return yield* new ContentRejected({ violations });

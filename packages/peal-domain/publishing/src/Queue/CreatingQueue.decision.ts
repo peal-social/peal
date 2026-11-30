@@ -30,7 +30,7 @@ export class CreatingQueue extends Domain.Decision(CreateQueue, {
           name: cmd.name,
           week: cmd.week,
           timeZone: cmd.timeZone,
-          accountIds: cmd.accountIds,
+          socialAccountIds: cmd.socialAccountIds,
         }),
       ),
       name.record(new NameTaken({ itemId: cmd.queueId })),

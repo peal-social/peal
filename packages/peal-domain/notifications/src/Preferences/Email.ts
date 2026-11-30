@@ -9,7 +9,7 @@ import type { Kind } from "../Notice/Kind.ts";
  */
 export const Email = Schema.Struct({
   automations: Schema.Boolean,
-  accountReconnect: Schema.Boolean,
+  socialAccountReconnect: Schema.Boolean,
   comments: Schema.Boolean,
   feedStopped: Schema.Boolean,
   postFailed: Schema.Boolean,
@@ -25,7 +25,7 @@ export type Email = typeof Email.Type;
 /** Some email choices to change; the others stay as they are. */
 export const EmailChange = Schema.Struct({
   automations: Schema.optionalKey(Schema.Boolean),
-  accountReconnect: Schema.optionalKey(Schema.Boolean),
+  socialAccountReconnect: Schema.optionalKey(Schema.Boolean),
   comments: Schema.optionalKey(Schema.Boolean),
   feedStopped: Schema.optionalKey(Schema.Boolean),
   postFailed: Schema.optionalKey(Schema.Boolean),
@@ -40,14 +40,14 @@ export type EmailChange = typeof EmailChange.Type;
 
 /**
  * Until a person chooses: email for what needs them (a post that failed or
- * may not have gone out, an account to reconnect, a review, a rule or feed
+ * may not have gone out, a social account to reconnect, a review, a rule or feed
  * that stopped what they expect to go on, a webhook endpoint failing), not
  * for posts that went out as planned nor for comments, which the app shows,
  * nor the weekly digest.
  */
 export const defaultEmail: Email = {
   automations: true,
-  accountReconnect: true,
+  socialAccountReconnect: true,
   comments: false,
   feedStopped: true,
   postFailed: true,
@@ -62,7 +62,7 @@ export const defaultEmail: Email = {
 /** The choices after a change: only what it names moves. */
 export const changed = (email: Email, change: EmailChange): Email => ({
   automations: change.automations ?? email.automations,
-  accountReconnect: change.accountReconnect ?? email.accountReconnect,
+  socialAccountReconnect: change.socialAccountReconnect ?? email.socialAccountReconnect,
   comments: change.comments ?? email.comments,
   feedStopped: change.feedStopped ?? email.feedStopped,
   postFailed: change.postFailed ?? email.postFailed,
@@ -83,9 +83,9 @@ export const wantsEmail = (email: Email, kind: Kind): boolean => {
 /**
  * Whether a reader is emailed the kind when it is told: as `wantsEmail`
  * says, except a post that awaits a reconnection, for a reader who may
- * reconnect the account and gets its reconnect emails: the account's own
+ * reconnect the social account and gets its reconnect emails: the social account's own
  * notice tells them once per break, where one per post would follow for
- * every post the broken account held.
+ * every post the broken social account held.
  */
 export const emailedTo = (email: Email, kind: Kind, mayReconnect: boolean): boolean =>
-  !(awaitsReconnect(kind) && mayReconnect && email.accountReconnect) && wantsEmail(email, kind);
+  !(awaitsReconnect(kind) && mayReconnect && email.socialAccountReconnect) && wantsEmail(email, kind);

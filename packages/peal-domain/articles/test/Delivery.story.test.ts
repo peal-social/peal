@@ -87,7 +87,7 @@ describe("one call, recorded before it leaves and when it ends", () => {
       runAgain(),
       ...within,
       Story.then(article, callStarted()),
-      Story.call(Site.publish, { articleId, accountId: blog, idempotencyKey: keyOf(), startedAt: at(noon) }),
+      Story.call(Site.publish, { articleId, socialAccountId: blog, idempotencyKey: keyOf(), startedAt: at(noon) }),
       Story.succeed(Site.publish, live()),
       Story.then(article, callEnded(live(), { _tag: "Stop" }), published(noon)),
       claimed(),
@@ -184,11 +184,11 @@ describe("one call, recorded before it leaves and when it ends", () => {
       ...within,
       Story.then(article, callStarted()),
       Story.call(Site.publish, {}),
-      Story.fail(Site.publish, new BadRequest({ code: "channelDisconnected" })),
+      Story.fail(Site.publish, new BadRequest({ code: "socialAccountDisconnected" })),
       Story.then(
         article,
-        callEnded(refused("BadRequest", "channelDisconnected"), { _tag: "Stop" }),
-        settled({ _tag: "Failed", reason: "channelDisconnected", code: "channelDisconnected" }),
+        callEnded(refused("BadRequest", "socialAccountDisconnected"), { _tag: "Stop" }),
+        settled({ _tag: "Failed", reason: "socialAccountDisconnected", code: "socialAccountDisconnected" }),
       ),
     ),
   );

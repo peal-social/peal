@@ -15,7 +15,7 @@ export class SubscriptionChanged extends Domain.Event("SubscriptionChanged", {
 }) {}
 
 /**
- * A second per-account subscription of one customer: two checkouts finished
+ * A second per-social-account subscription of one customer: two checkouts finished
  * together. The newer by start is ended at once, without a charge; `kept`
  * stays.
  */

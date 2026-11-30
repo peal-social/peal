@@ -3,7 +3,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Activity, DurableClock } from "effect/workflow";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ArticleId } from "../Article/Article.id.ts";
 import { Article } from "../Article/Article.aggregate.ts";
@@ -22,8 +22,8 @@ import { RoundId } from "./Round.id.ts";
 import { Site } from "./Site.external.ts";
 import { StartCall } from "./StartCall.command.ts";
 
-/** Where the round sends: the account and its workspace, or nothing when the round is not under way. */
-const Target = Schema.NullOr(Schema.Struct({ accountId: ChannelId, workspaceId: WorkspaceId }));
+/** Where the round sends: the social account and its workspace, or nothing when the round is not under way. */
+const Target = Schema.NullOr(Schema.Struct({ socialAccountId: SocialAccountId, workspaceId: WorkspaceId }));
 
 /** How a call step ended: a call made and its outcome, a call an earlier run ended, or nothing to call. */
 const Called = Schema.Union([
@@ -35,7 +35,7 @@ type Called = typeof Called.Type;
 
 const targetOf = (s: ArticleState, round: number) =>
   s._tag === "Created" && s.status._tag === "Publishing" && s.round === round
-    ? { accountId: s.accountId, workspaceId: s.workspaceId }
+    ? { socialAccountId: s.socialAccountId, workspaceId: s.workspaceId }
     : null;
 
 const refusedOf = (refusal: PlatformUnavailable | RateLimited | TokenExpired | MediaRejected | BadRequest): Called => ({
@@ -94,10 +94,10 @@ export const SendArticleLive = SendArticle.toLayer(
         execute: articles.get(articleId).pipe(Effect.map((s) => targetOf(s, round))),
       });
       if (target === null) return;
-      const { accountId, workspaceId } = target;
+      const { socialAccountId, workspaceId } = target;
 
       const argsOf = (call: Pick<Call, "startedAt" | "since">, idempotencyKey: string) => ({
-        accountId,
+        socialAccountId,
         articleId,
         idempotencyKey,
         startedAt: call.startedAt,
@@ -176,7 +176,7 @@ export const SendArticleLive = SendArticle.toLayer(
                 name: `record/${attempt}`,
                 success: After,
                 execute: recording
-                  .send(new EndCall({ articleId, accountId, round, attempt, outcome: called.outcome }))
+                  .send(new EndCall({ articleId, socialAccountId, round, attempt, outcome: called.outcome }))
                   .pipe(Effect.map(({ reply }) => reply.after)),
               });
         if (after._tag === "Stop") return;

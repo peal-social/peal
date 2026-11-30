@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Part } from "./Part.ts";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
@@ -16,7 +16,7 @@ import { StaffOnly } from "peal-domain-shared/StaffOnly.rejection";
 
 const Created = Schema.TaggedStruct("Created", {
   workspaceId: WorkspaceId,
-  channelId: ChannelId,
+  socialAccountId: SocialAccountId,
   postId: PostId,
   targetId: PostTargetId,
   part: Part,
@@ -73,7 +73,7 @@ export class Link extends Domain.Aggregate(
       LinkCreated: (_, e, { at }) => ({
         _tag: "Created" as const,
         workspaceId: e.workspaceId,
-        channelId: e.channelId,
+        socialAccountId: e.socialAccountId,
         postId: e.postId,
         targetId: e.targetId,
         part: e.part,

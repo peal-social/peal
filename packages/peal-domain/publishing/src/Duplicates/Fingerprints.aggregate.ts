@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { grace } from "../Schedule/Schedule.ts";
 import { duplicateWindow, isWithinWindow } from "./Digest.ts";
@@ -23,23 +23,23 @@ const current = (entries: ReadonlyArray<Entry>, now: DateTime.Utc) => {
   return entries.filter((entry) => DateTime.isGreaterThan(entry.at, horizon));
 };
 
-/** Another post of the account sends the same digest less than the window from `at`. */
+/** Another post of the social account sends the same digest less than the window from `at`. */
 export const clashOf = (state: FingerprintsState, postId: PostId, digest: string, at: DateTime.Utc) =>
   state.entries.find((entry) => entry.postId !== postId && entry.digest === digest && isWithinWindow(entry.at, at));
 
 /**
- * What the posts going out on one account send, and when: the digests the
- * duplicate refusal compares, keyed by the account so every post made for
+ * What the posts going out on one social account send, and when: the digests the
+ * duplicate refusal compares, keyed by the social account so every post made for
  * it in one call reads the same instance. It keeps a window's worth.
  */
 export class Fingerprints extends Domain.Aggregate(
   "Fingerprints",
   {
-    id: ChannelId,
+    id: SocialAccountId,
     state: FingerprintsState,
     initial: { entries: [] },
     commands: [KeepFingerprint, DropFingerprint],
-    keyOf: (command) => command.accountId,
+    keyOf: (command) => command.socialAccountId,
     decide: {
       KeepFingerprint: (s, cmd) =>
         s.entries.some(
@@ -57,5 +57,5 @@ export class Fingerprints extends Domain.Aggregate(
       FingerprintDropped: (s, e) => ({ entries: s.entries.filter((entry) => entry.postId !== e.postId) }),
     },
   },
-  { description: "What the posts going out on one account send, and when, for the duplicate refusal." },
+  { description: "What the posts going out on one social account send, and when, for the duplicate refusal." },
 ) {}

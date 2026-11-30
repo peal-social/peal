@@ -36,18 +36,18 @@ export const reasonOf = (tag: string): ItemReason => {
       return "duplicate";
     case "QueueNotFound":
       return "queueGone";
-    case "UnknownAccounts":
-      return "noChannels";
+    case "UnknownSocialAccounts":
+      return "noSocialAccounts";
     default:
       return "contentRejected";
   }
 };
 
 const targetsOf = (feed: Following, postId: PostId): ReadonlyArray<Destination> =>
-  feed.accounts.map((account) => ({
-    targetId: PostTargetId.make(`${postId}/${account.accountId}`),
-    accountId: account.accountId,
-    ...(account.options === undefined ? {} : { options: account.options }),
+  feed.socialAccounts.map((socialAccount) => ({
+    targetId: PostTargetId.make(`${postId}/${socialAccount.socialAccountId}`),
+    socialAccountId: socialAccount.socialAccountId,
+    ...(socialAccount.options === undefined ? {} : { options: socialAccount.options }),
   }));
 
 /**

@@ -14,7 +14,7 @@ import { a1, a2, a3, asked, metrics, otherWs, post1, post2, reader, story, t1, t
 const due = (iso: string) =>
   new PostRefreshDue({
     workspaceId: ws,
-    accountId: a1,
+    socialAccountId: a1,
     platform: "mastodon",
     platformPostId: `status-${t1}`,
     due: time(iso),
@@ -22,7 +22,7 @@ const due = (iso: string) =>
 const refreshed = (at: string, result: PostRefreshed["result"], next: string | null) =>
   new PostRefreshed({ due: time(at), result, next: next === null ? null : time(next) });
 
-// A post that went live at 10:15 on an account whose slot is minute 0.
+// A post that went live at 10:15 on a social account whose slot is minute 0.
 const trackedNow = [
   Story.clock("2026-11-20T10:15:00Z"),
   Story.when(track()),
@@ -30,7 +30,7 @@ const trackedNow = [
 ] as const;
 
 describe("tracking a post", () => {
-  it.effect("a post that went live is refreshed on its account's first slot, then every hour", () =>
+  it.effect("a post that went live is refreshed on its social account's first slot, then every hour", () =>
     story(
       ...trackedNow,
       Story.clock("2026-11-20T10:59:00Z"),
@@ -158,7 +158,7 @@ describe("tracking a post", () => {
     ),
   );
 
-  it.effect("a post of an account that left is untracked as disconnected", () =>
+  it.effect("a post of a social account that left is untracked as disconnected", () =>
     story(
       ...trackedNow,
       Story.clock("2026-11-20T11:00:00Z"),
@@ -169,7 +169,7 @@ describe("tracking a post", () => {
     ),
   );
 
-  it.effect("a turned-off account's post waits for its next turn", () =>
+  it.effect("a turned-off social account's post waits for its next turn", () =>
     story(
       ...trackedNow,
       Story.clock("2026-11-20T11:00:00Z"),
@@ -252,20 +252,20 @@ describe("a post no longer refreshed", () => {
       Story.clock("2026-11-21T10:59:00Z"),
       Story.then(post1),
       Story.clock("2026-11-21T11:00:00Z"),
-      Story.state(post1, { _tag: "Untracked", reason: "unsupported", accountId: a1 }),
+      Story.state(post1, { _tag: "Untracked", reason: "unsupported", socialAccountId: a1 }),
       reader(),
       Story.query(PostSnapshots, { targetId: t1 }, { untracked: "unsupported" }),
     ),
   );
 });
 
-describe("a post whose account came back as another", () => {
-  it.effect("keeps its schedule, moved to the new account's slot", () =>
+describe("a post whose social account came back as another", () => {
+  it.effect("keeps its schedule, moved to the new social account's slot", () =>
     story(
       Story.given(post1, tracked("2026-11-25T10:00:00Z")),
       // acc-27's posts are refreshed at minute 2.
-      Story.when(new MovePost({ targetId: t1, from: a1, accountId: a3 })),
-      Story.then(post1, new PostMoved({ accountId: a3, next: time("2026-11-25T10:02:00Z") })),
+      Story.when(new MovePost({ targetId: t1, from: a1, socialAccountId: a3 })),
+      Story.then(post1, new PostMoved({ socialAccountId: a3, next: time("2026-11-25T10:02:00Z") })),
     ),
   );
 
@@ -273,19 +273,19 @@ describe("a post whose account came back as another", () => {
     story(
       Story.clock("2026-11-22T09:00:00Z"),
       Story.given(post1, tracked("2026-11-20T11:00:00Z"), new PostUntracked({ reason: "removed" })),
-      Story.when(new MovePost({ targetId: t1, from: a1, accountId: a2 })),
-      Story.then(post1, new PostMoved({ accountId: a2, next: null })),
-      Story.state(post1, { _tag: "Untracked", reason: "removed", accountId: a2 }),
+      Story.when(new MovePost({ targetId: t1, from: a1, socialAccountId: a2 })),
+      Story.then(post1, new PostMoved({ socialAccountId: a2, next: null })),
+      Story.state(post1, { _tag: "Untracked", reason: "removed", socialAccountId: a2 }),
       Story.given(post2, tracked("2026-11-20T11:00:00Z", { targetId: t2 }), new PostUntracked({ reason: "window" })),
-      Story.when(new MovePost({ targetId: t2, from: a1, accountId: a2 })),
-      Story.then(post2, new PostMoved({ accountId: a2, next: null })),
+      Story.when(new MovePost({ targetId: t2, from: a1, socialAccountId: a2 })),
+      Story.then(post2, new PostMoved({ socialAccountId: a2, next: null })),
     ),
   );
 
-  it.effect("a move from an account it is not on records nothing", () =>
+  it.effect("a move from a social account it is not on records nothing", () =>
     story(
       Story.given(post1, tracked("2026-11-25T10:00:00Z")),
-      Story.when(new MovePost({ targetId: t1, from: a2, accountId: a3 })),
+      Story.when(new MovePost({ targetId: t1, from: a2, socialAccountId: a3 })),
       Story.then(post1),
     ),
   );
@@ -298,7 +298,7 @@ describe("retention", () => {
       Story.when(track({ platform: "pinterest" })),
       Story.then(post1, tracked("2026-11-20T11:00:00Z", { platform: "pinterest" })),
       Story.clock("2026-11-20T11:00:00Z"),
-      Story.then(post1, new PostRefreshDue({ workspaceId: ws, accountId: a1, platform: "pinterest", platformPostId: `status-${t1}`, due: time("2026-11-20T11:00:00Z") })),
+      Story.then(post1, new PostRefreshDue({ workspaceId: ws, socialAccountId: a1, platform: "pinterest", platformPostId: `status-${t1}`, due: time("2026-11-20T11:00:00Z") })),
       Story.call(Reader.post, asked({ platform: "pinterest" })),
       Story.fail(Reader.post, new Unreadable({ reason: "unsupported" })),
       Story.then(post1, refreshed("2026-11-20T11:00:00Z", "unsupported", null), new PostUntracked({ reason: "unsupported" })),

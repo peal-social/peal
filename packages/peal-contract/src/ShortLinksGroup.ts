@@ -35,7 +35,7 @@ export const ShortLinkPeriodSchema = Schema.Struct({ from: CalendarDay, to: Cale
 });
 
 export const ShortLinkSchema = Schema.Struct({
-  channelId: Schema.String,
+  socialAccountId: Schema.String,
   clicks: Schema.Int,
   createdAt: Schema.DateTimeUtc,
   destination: Schema.String,
@@ -100,7 +100,7 @@ export class ShortLinksGroup extends HttpApiGroup.make("links")
     HttpApiEndpoint.get("list", "/", {
       headers: workspaceHeaders,
       query: {
-        channelId: Schema.optionalKey(Schema.String),
+        socialAccountId: Schema.optionalKey(Schema.String),
         cursor: Schema.optionalKey(Schema.String.annotate({ description: "The `nextCursor` of the page before, as given." })),
         from: Schema.optionalKey(CalendarDay),
         limit: Schema.optionalKey(

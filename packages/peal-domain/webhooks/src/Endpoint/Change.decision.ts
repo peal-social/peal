@@ -69,7 +69,7 @@ export class Change extends Domain.Decision(UpdateEndpoint, {
       url,
       description: cmd.description ?? current.listing.description,
       eventTypes: cmd.eventTypes === undefined ? current.listing.eventTypes : typesOnce(cmd.eventTypes),
-      accountIds: cmd.accountIds === undefined ? current.listing.accountIds : once(cmd.accountIds),
+      socialAccountIds: cmd.socialAccountIds === undefined ? current.listing.socialAccountIds : once(cmd.socialAccountIds),
       headerNames: headers?.names ?? [],
       status,
       updatedAt: now,

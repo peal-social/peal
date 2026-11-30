@@ -15,8 +15,8 @@ import { Workspace } from "../Workspace/Workspace.aggregate.ts";
 
 /**
  * What a workspace's customer may hold, pooled across the workspaces it
- * pays for: its plan's limits, and how many accounts it may connect, which
- * per-account pricing bounds until a first invoice is paid. Each model
+ * pays for: its plan's limits, and how many social accounts it may connect, which
+ * per-social-account pricing bounds until a first invoice is paid. Each model
  * checks its own limit with it, under its own aggregate, when something is
  * added. All null on a server that does not bill. Internal: only the
  * in-process InternalApi serves it.
@@ -26,8 +26,8 @@ export class Limits extends Domain.Query(
   {
     input: {
       workspaceId: WorkspaceId,
-      /** The accounts connected across the customer, which media storage grows with. */
-      accounts: Units,
+      /** The social accounts connected across the customer, which media storage grows with. */
+      socialAccounts: Units,
     },
     success: Schema.Struct({
       /** Null on a server that does not bill, or for a workspace billed to none yet (read as a fresh customer). */
@@ -35,14 +35,14 @@ export class Limits extends Domain.Query(
       plan: Schema.NullOr(Plan),
       standing: Schema.NullOr(Standing),
       limits: PlanLimits,
-      /** The accounts it may hold once one more is connected; null for no end. */
+      /** The social accounts it may hold once one more is connected; null for no end. */
       connectable: Schema.NullOr(Units),
     }),
     middleware: [Pricing],
   },
   {
     description:
-      "What a workspace's customer may hold across the workspaces it pays for: accounts, members, posts a month, assistant requests a day, media bytes, and the accounts it may connect. Null for no limit.",
+      "What a workspace's customer may hold across the workspaces it pays for: social accounts, members, posts a month, assistant requests a day, media bytes, and the social accounts it may connect. Null for no limit.",
   },
 ) {}
 
@@ -50,7 +50,7 @@ export const LimitsLive = Limits.toLayer(
   Effect.gen(function* () {
     const workspaces = yield* Workspace;
     const customers = yield* Customer;
-    return Effect.fn(function* ({ workspaceId, accounts }) {
+    return Effect.fn(function* ({ workspaceId, socialAccounts }) {
       const terms = yield* CurrentTerms;
       if (terms._tag === "Unmetered") {
         return { customerId: null, plan: null, standing: null, limits: unlimited, connectable: null };
@@ -58,9 +58,9 @@ export const LimitsLive = Limits.toLayer(
       const { customerId } = yield* workspaces.get(Workspace.ref(workspaceId));
       const customer = customerId === null ? initialCustomer : yield* customers.get(Customer.ref(customerId));
       const { plan, standing } = entitlementOf(customer);
-      const limits = limitsOf(terms.card, plan, customer.freeTier, accounts);
+      const limits = limitsOf(terms.card, plan, customer.freeTier, socialAccounts);
       const connectable =
-        limits.accounts === null && plan === "payAsYouGo" && !customer.paid ? terms.card.accountsUntilPaid : limits.accounts;
+        limits.socialAccounts === null && plan === "payAsYouGo" && !customer.paid ? terms.card.socialAccountsUntilPaid : limits.socialAccounts;
       return { customerId, plan, standing, limits, connectable };
     });
   }),

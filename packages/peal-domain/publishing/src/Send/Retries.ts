@@ -68,10 +68,10 @@ const failed = (reason: FailureReason, code: string | null): Next => ({ _tag: "F
 
 const badRequestReason = (code: string | null): FailureReason => {
   switch (code) {
-    case ownRefusalCodes.channelDisconnected:
-      return "channelDisconnected";
-    case ownRefusalCodes.channelDisabled:
-      return "channelDisabled";
+    case ownRefusalCodes.socialAccountDisconnected:
+      return "socialAccountDisconnected";
+    case ownRefusalCodes.socialAccountDisabled:
+      return "socialAccountDisabled";
     case ownRefusalCodes.planLimit:
       return "planLimit";
     case ownRefusalCodes.paymentMethodRequired:
@@ -80,8 +80,8 @@ const badRequestReason = (code: string | null): FailureReason => {
       return "xCeilingReached";
     case ownRefusalCodes.paymentFailed:
       return "paymentFailed";
-    case ownRefusalCodes.perAccountPricingRequired:
-      return "perAccountPricingRequired";
+    case ownRefusalCodes.perSocialAccountPricingRequired:
+      return "perSocialAccountPricingRequired";
     case ownRefusalCodes.xThreadCut:
       return "xThreadCut";
     case platformRefusalCodes.appNotAudited:

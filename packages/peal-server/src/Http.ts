@@ -1,14 +1,14 @@
 import type * as Domain from "@alchemy.run/domain";
 import * as DomainHttp from "@alchemy.run/domain/Http";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
-import { MemberApi as AccountsApi } from "peal-domain-accounts/MemberApi.api";
+import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import { VisitorApi } from "peal-domain-publishing/VisitorApi.api";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
 import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -55,7 +55,7 @@ class TestGroup extends HttpApiGroup.make("test").add(
   HttpApiEndpoint.post("create", "/test/create", {
     payload: Schema.Struct({
       workspaceId: WorkspaceId,
-      channelId: ChannelId,
+      socialAccountId: SocialAccountId,
       postId: PostId,
       targetId: PostTargetId,
       part: Schema.Int,
@@ -131,7 +131,7 @@ export const rpcPaths = {
   "audit-logs": "/rpc/audit-logs",
   access: "/rpc/access",
   billing: "/rpc/billing",
-  accounts: "/rpc/accounts",
+  "social-accounts": "/rpc/social-accounts",
   media: "/rpc/media",
   publishing: "/rpc/publishing",
   /** A review link's visitors: no session, the link's token is the credential (`VisitorCheck`). */
@@ -147,7 +147,7 @@ export const rpcPaths = {
 type Host = Layer.Layer<any, any, never>;
 export interface Hosts {
   readonly billing?: Host;
-  readonly accounts?: Host;
+  readonly socialAccounts?: Host;
   readonly media?: Host;
   readonly publishing?: Host;
 }
@@ -234,8 +234,8 @@ export const routesOf = <CS, ES, RS, CA, EA, RA, CX, EX, RX, CC, EC, RC>(host: {
       Layer.unwrap(Effect.map(BillingApi, (api) => HttpRouter.add("*", rpcPaths.billing, atRpc(api.fetch)))),
     ),
     whenHosted(
-      host.accounts,
-      Layer.unwrap(Effect.map(AccountsApi, (api) => HttpRouter.add("*", rpcPaths.accounts, atRpc(api.fetch)))),
+      host.socialAccounts,
+      Layer.unwrap(Effect.map(SocialAccountsApi, (api) => HttpRouter.add("*", rpcPaths["social-accounts"], atRpc(api.fetch)))),
     ),
     whenHosted(
       host.media,

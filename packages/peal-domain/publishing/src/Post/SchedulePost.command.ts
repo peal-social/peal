@@ -9,7 +9,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MonthlyAllowance } from "../Allowance/MonthlyAllowance.middleware.ts";
 import { ContentRejected } from "../Rules/ContentRejected.rejection.ts";
 import { LookUp } from "../Rules/LookUp.middleware.ts";
-import { UnknownAccounts } from "../Rules/UnknownAccounts.rejection.ts";
+import { UnknownSocialAccounts } from "../Rules/UnknownSocialAccounts.rejection.ts";
 import { UnknownMedia } from "../Rules/UnknownMedia.rejection.ts";
 import { RequestId } from "../Approval/Request.id.ts";
 import { QueueId, SlotId } from "../Queue/Slot.id.ts";
@@ -38,7 +38,7 @@ export class SlotTaken extends Domain.Rejection(
 
 /**
  * The workspace's plan has no room for the post: its month's posts are
- * used up, or it has more accounts or members than it pays for.
+ * used up, or it has more social accounts or members than it pays for.
  */
 export class PlanLimitReached extends Domain.Rejection(
   "PlanLimitReached",
@@ -117,7 +117,7 @@ export class SchedulePost extends Domain.Command(
       QueueHasNoRoom,
       PlanLimitReached,
       EmptyPart,
-      UnknownAccounts,
+      UnknownSocialAccounts,
       UnknownMedia,
       ContentRejected,
     ],

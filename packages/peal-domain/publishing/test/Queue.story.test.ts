@@ -59,7 +59,7 @@ const mondayAndWednesday: ReadonlyArray<WeeklyTime> = [
 ];
 
 const opened = (week: ReadonlyArray<WeeklyTime> = mondayAndWednesday) =>
-  new QueueCreated({ workspaceId: ws, name: "Mornings", week, timeZone: paris, accountIds: [mastodon] });
+  new QueueCreated({ workspaceId: ws, name: "Mornings", week, timeZone: paris, socialAccountIds: [mastodon] });
 
 const create = (over: Partial<{ queueId: QueueId; name: string; isDefault: boolean }> = {}) =>
   new CreateQueue({
@@ -69,7 +69,7 @@ const create = (over: Partial<{ queueId: QueueId; name: string; isDefault: boole
     name: over.name ?? "Mornings",
     week: mondayAndWednesday,
     timeZone: paris,
-    accountIds: [mastodon],
+    socialAccountIds: [mastodon],
   });
 
 const schedule = (when: When, onQueue: QueueId | null = queueId) =>
@@ -134,7 +134,7 @@ describe("saving a queue", () => {
           name: "Evenings",
           week: mondayAndWednesday,
           timeZone: paris,
-          accountIds: [mastodon],
+          socialAccountIds: [mastodon],
         }),
       ),
       Story.then(
@@ -143,7 +143,7 @@ describe("saving a queue", () => {
           name: "Evenings",
           week: mondayAndWednesday,
           timeZone: paris,
-          accountIds: [mastodon],
+          socialAccountIds: [mastodon],
           freedName: nameKeyOf(ws, "queue", "Mornings"),
         }),
       ),
@@ -155,10 +155,10 @@ describe("saving a queue", () => {
 
   it.effect("another workspace's queue is not found", () =>
     story(
-      Story.given(queue, new QueueCreated({ workspaceId: otherWs, name: "Theirs", week: [], timeZone: utc, accountIds: [] })),
+      Story.given(queue, new QueueCreated({ workspaceId: otherWs, name: "Theirs", week: [], timeZone: utc, socialAccountIds: [] })),
       as(scheduler),
       Story.when(
-        new ChangeQueue({ queueId, workspaceId: ws, isDefault: false, name: "Mine", week: [], timeZone: utc, accountIds: [] }),
+        new ChangeQueue({ queueId, workspaceId: ws, isDefault: false, name: "Mine", week: [], timeZone: utc, socialAccountIds: [] }),
       ),
       Story.rejected(new QueueNotFound({ queueId })),
     ),
@@ -311,7 +311,7 @@ describe("changing or removing a queue", () => {
           name: "Mornings",
           week: [{ day: "friday", time: { hour: 8, minute: 30 } }],
           timeZone: paris,
-          accountIds: [mastodon],
+          socialAccountIds: [mastodon],
         }),
       ),
       Story.then(
@@ -320,7 +320,7 @@ describe("changing or removing a queue", () => {
           name: "Mornings",
           week: [{ day: "friday", time: { hour: 8, minute: 30 } }],
           timeZone: paris,
-          accountIds: [mastodon],
+          socialAccountIds: [mastodon],
           freedName: null,
         }),
       ),

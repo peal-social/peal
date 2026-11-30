@@ -25,10 +25,10 @@ weekly digest and a new account's welcome. It follows Alchemy's conventions
   address or a name in an event, a saga step or an external call's answer.
 - Who hears and who is emailed follow `Audience.ts` and `Email.ts`, ported
   from the former server: the author whatever their role, followers,
-  `everyPost`, everyone who may act for accounts, billing and webhooks, the
+  `everyPost`, everyone who may act for social accounts, billing and webhooks, the
   asker alone for videos, nobody who did it; billing's and ads' always by
   email, videos never, and no per-post email for a post that awaits a
-  reconnection to whoever gets the account's own. The permission strings
+  reconnection to whoever gets the social account's own. The permission strings
   there are other models'; follow their renames.
 - An email is decided twice: when the notice is addressed, and again at
   each try of `SendEmail` (resolved, category off, no longer a member who

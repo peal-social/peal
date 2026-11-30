@@ -14,10 +14,10 @@ import { Scope, Trigger } from "./Terms.ts";
 /**
  * Why a rule ended: a member stopped it, every follow-up it armed on its
  * post ended (`completed`), whoever started it can no longer publish
- * (`starterGone`), or its account was disconnected (`channelGone`). Stored:
+ * (`starterGone`), or its social account was disconnected (`socialAccountGone`). Stored:
  * add a name, never rename or remove one.
  */
-export const EndReason = Schema.Literals(["stopped", "completed", "starterGone", "channelGone"]);
+export const EndReason = Schema.Literals(["stopped", "completed", "starterGone", "socialAccountGone"]);
 export type EndReason = typeof EndReason.Type;
 
 /**

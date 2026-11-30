@@ -23,7 +23,7 @@ export type MeterTerms = typeof MeterTerms.Type;
 /** What a plan limits: null for no limit. */
 export const PlanLimits = Schema.Struct({
   /** Social accounts connected across the customer. */
-  accounts: Schema.NullOr(Units),
+  socialAccounts: Schema.NullOr(Units),
   /** Members of a workspace. */
   members: Schema.NullOr(Units),
   /** Posts scheduled to go out in a calendar month. */
@@ -44,18 +44,18 @@ export const RateCard = Schema.Struct({
     managedAds: MeterTerms,
     xApi: MeterTerms,
   }),
-  /** The accounts a customer connects for nothing, without a payment method. */
-  freeAccounts: Units,
-  /** The most accounts per-account pricing connects until a first invoice is paid. */
-  accountsUntilPaid: Units,
+  /** The social accounts a customer connects for nothing, without a payment method. */
+  freeSocialAccounts: Units,
+  /** The most social accounts per-social-account pricing connects until a first invoice is paid. */
+  socialAccountsUntilPaid: Units,
   /**
-   * What per-account pricing may bill past what is included, across every
+   * What per-social-account pricing may bill past what is included, across every
    * meter and the periods before, until a first invoice is paid, in cents:
    * the threshold its subscription invoices at meanwhile.
    */
   threshold: Cents,
   /** Media stored across the customer, in decimal bytes. */
-  storage: Schema.Struct({ withoutPaymentMethod: Units, minimum: Units, perAccount: Units }),
+  storage: Schema.Struct({ withoutPaymentMethod: Units, minimum: Units, perSocialAccount: Units }),
   /** The writing assistant's daily requests with a payment method, until its meter replaces them. */
   payingAssistantRequests: Units,
   /** What each legacy plan allows. */

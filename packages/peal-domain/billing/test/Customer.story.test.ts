@@ -138,7 +138,7 @@ describe("standing from the payment provider's events", () => {
     ),
   );
 
-  it.effect("a second per-account subscription is found and ended at the provider; the first one started is kept", () =>
+  it.effect("a second per-social-account subscription is found and ended at the provider; the first one started is kept", () =>
     story(
       ...enrolled,
       Story.given(customer, subscription("active", "payAsYouGo", "sub_synthetic_1", "2026-11-01T10:00:00Z")),
@@ -258,36 +258,36 @@ describe("reading the standing", () => {
 });
 
 describe("limits", () => {
-  it.effect("without a payment method: two accounts, 1 GB, no assistant; none once staff required one", () =>
+  it.effect("without a payment method: two social accounts, 1 GB, no assistant; none once staff required one", () =>
     story(
       ...enrolled,
       Story.given(secondWorkspace, new WorkspaceBilled({ customerId: payer })),
       Story.provide(CurrentTerms, metered),
-      Story.query(Limits, { workspaceId: second, accounts: 3 }, {
+      Story.query(Limits, { workspaceId: second, socialAccounts: 3 }, {
         customerId: payer,
         plan: "free",
         standing: "free",
-        limits: { accounts: 2, members: null, scheduledPosts: null, assistantRequests: 0, mediaStorage: 1_000_000_000 },
+        limits: { socialAccounts: 2, members: null, scheduledPosts: null, assistantRequests: 0, mediaStorage: 1_000_000_000 },
         connectable: 2,
       }),
       Story.given(customer, new PaymentMethodRequired({ by: "staff-7" })),
-      Story.query(Limits, { workspaceId: second, accounts: 0 }, (result) => assert.strictEqual(result.connectable, 0)),
+      Story.query(Limits, { workspaceId: second, socialAccounts: 0 }, (result) => assert.strictEqual(result.connectable, 0)),
     ),
   );
 
-  it.effect("per-account pricing holds every account, connects 100 until a first invoice is paid, and grows storage", () =>
+  it.effect("per-social-account pricing holds every social account, connects 100 until a first invoice is paid, and grows storage", () =>
     story(
       ...enrolled,
       Story.given(customer, subscription("active")),
       Story.provide(CurrentTerms, metered),
-      Story.query(Limits, { workspaceId: payer, accounts: 3 }, {
+      Story.query(Limits, { workspaceId: payer, socialAccounts: 3 }, {
         plan: "payAsYouGo",
-        limits: { accounts: null, members: null, scheduledPosts: null, assistantRequests: 20, mediaStorage: 15_000_000_000 },
+        limits: { socialAccounts: null, members: null, scheduledPosts: null, assistantRequests: 20, mediaStorage: 15_000_000_000 },
         connectable: 100,
       }),
       Story.given(customer, new FirstInvoicePaid({ invoiceId: "in_synthetic_1" })),
-      Story.query(Limits, { workspaceId: payer, accounts: 0 }, {
-        limits: { accounts: null, members: null, scheduledPosts: null, assistantRequests: 20, mediaStorage: 5_000_000_000 },
+      Story.query(Limits, { workspaceId: payer, socialAccounts: 0 }, {
+        limits: { socialAccounts: null, members: null, scheduledPosts: null, assistantRequests: 20, mediaStorage: 5_000_000_000 },
         connectable: null,
       }),
     ),
@@ -298,12 +298,12 @@ describe("limits", () => {
       ...enrolled,
       Story.given(customer, subscription("trialing", "starter")),
       Story.provide(CurrentTerms, metered),
-      Story.query(Limits, { workspaceId: payer, accounts: 0 }, { plan: "starter", standing: "legacy", connectable: 5 }),
+      Story.query(Limits, { workspaceId: payer, socialAccounts: 0 }, { plan: "starter", standing: "legacy", connectable: 5 }),
       Story.provide(CurrentTerms, unmetered),
-      Story.query(Limits, { workspaceId: payer, accounts: 0 }, {
+      Story.query(Limits, { workspaceId: payer, socialAccounts: 0 }, {
         customerId: null,
         plan: null,
-        limits: { accounts: null, members: null, scheduledPosts: null, assistantRequests: null, mediaStorage: null },
+        limits: { socialAccounts: null, members: null, scheduledPosts: null, assistantRequests: null, mediaStorage: null },
         connectable: null,
       }),
     ),

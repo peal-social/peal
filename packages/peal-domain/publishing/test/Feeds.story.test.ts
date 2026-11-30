@@ -30,7 +30,7 @@ import { Post } from "../src/Post/Post.aggregate.ts";
 import { QueueId } from "../src/Queue/Slot.id.ts";
 import { Month } from "../src/Schedule/Schedule.ts";
 import { Directory } from "../src/Rules/Directory.external.ts";
-import { accounts, as, at, author, contributor, mastodon, scheduler, story, ws } from "./fixtures.ts";
+import { socialAccounts, as, at, author, contributor, mastodon, scheduler, story, ws } from "./fixtures.ts";
 
 // Synthetic ids, addresses and text only.
 
@@ -48,7 +48,7 @@ const create = (over: Partial<{ address: string; template: string; mode: Mode }>
     workspaceId: ws,
     address: over.address ?? address,
     mode: over.mode ?? draftMode,
-    accounts: [{ accountId: mastodon }],
+    socialAccounts: [{ socialAccountId: mastodon }],
     template: over.template ?? template,
   });
 
@@ -57,7 +57,7 @@ const started = (mode: Mode = draftMode) =>
     workspaceId: ws,
     address,
     mode,
-    accounts: [{ accountId: mastodon }],
+    socialAccounts: [{ socialAccountId: mastodon }],
     template,
     starter: { userId: author },
   });
@@ -101,7 +101,7 @@ const made = (item: Entry) => {
     workspaceId: ws,
     authorId: author,
     content: { parts: [{ text: textOf(item), media: [], delaySeconds: 0 }] },
-    targets: [{ targetId: PostTargetId.make(`${postId}/account-mastodon`), accountId: mastodon }],
+    targets: [{ targetId: PostTargetId.make(`${postId}/social-account-mastodon`), socialAccountId: mastodon }],
   });
 };
 const itemOf = (digest: string) => Item.ref(itemKeyOf(feedId, digest));
@@ -420,8 +420,8 @@ describe("a feed on a queue", () => {
       ...stillMember,
       Story.call(Allowance.claim, { workspaceId: ws }),
       Story.succeed(Allowance.claim, { _tag: "Granted", month: Month.make("2026-11"), fresh: true }),
-      Story.call(Directory.lookUp, { workspaceId: ws, accountIds: [mastodon] }),
-      Story.succeed(Directory.lookUp, { accounts, files: [] }),
+      Story.call(Directory.lookUp, { workspaceId: ws, socialAccountIds: [mastodon] }),
+      Story.succeed(Directory.lookUp, { socialAccounts, files: [] }),
       Story.call(Allowance.release, { workspaceId: ws }),
       Story.succeed(Allowance.release, undefined),
       ...stillMember,
@@ -517,10 +517,10 @@ describe("changing, moving and removing a feed", () => {
     story(
       following(),
       as(writer),
-      Story.when(new ChangeFeed({ feedId, mode: draftMode, accounts: [{ accountId: mastodon }], template: "{title}" })),
-      Story.then(feed, new FeedChanged({ mode: draftMode, accounts: [{ accountId: mastodon }], template: "{title}" })),
+      Story.when(new ChangeFeed({ feedId, mode: draftMode, socialAccounts: [{ socialAccountId: mastodon }], template: "{title}" })),
+      Story.then(feed, new FeedChanged({ mode: draftMode, socialAccounts: [{ socialAccountId: mastodon }], template: "{title}" })),
       Story.replied({ status: "active" as const }),
-      Story.when(new ChangeFeed({ feedId, mode: draftMode, accounts: [{ accountId: mastodon }], template: "{nope}" })),
+      Story.when(new ChangeFeed({ feedId, mode: draftMode, socialAccounts: [{ socialAccountId: mastodon }], template: "{nope}" })),
       Story.rejected(new FeedTemplateInvalid({ reason: "unknownPlaceholder", placeholder: "nope" })),
     ),
   );

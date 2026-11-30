@@ -10,7 +10,7 @@ import { ReturnUsage, UsageReturned } from "./ReturnUsage.command.ts";
 
 /**
  * Give units back on the book they were claimed on, reading the customer to
- * know whether per-account pricing still bills it, so a give-back after the
+ * know whether per-social-account pricing still bills it, so a give-back after the
  * subscription ended reports nothing back.
  */
 export class Return extends Domain.Decision(ReturnUsage, {

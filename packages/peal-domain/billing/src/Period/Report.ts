@@ -30,7 +30,7 @@ export const Counted = {
 };
 
 /**
- * A meter's count once `usedAfter` units are used: while per-account
+ * A meter's count once `usedAfter` units are used: while per-social-account
  * pricing bills the customer (`billedAs`), the units past what is included
  * are billed and the change reported; otherwise what was billed stands and
  * nothing is reported (after the subscription ended, nothing is given back).

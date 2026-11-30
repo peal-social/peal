@@ -35,7 +35,7 @@ export class NotCurrentPeriod extends Domain.Rejection(
 /**
  * Claim units of a meter before spending them, for a workspace, on its
  * customer's book of the current month. Granted within what is included,
- * and for per-account pricing past it, up to what bounds it; otherwise
+ * and for per-social-account pricing past it, up to what bounds it; otherwise
  * refused with LimitReached and nothing is counted. Sent by another model
  * with a command id derived from its own command, so a retried claim
  * counts once; the reply is what it keeps to give the units back. On a

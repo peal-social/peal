@@ -9,7 +9,7 @@ import { Outcome } from "../Post/Target.ts";
 import { CancelFollowUp } from "./CancelFollowUp.command.ts";
 import { EndFollowUpCall } from "./EndFollowUpCall.command.ts";
 import { FollowUp } from "./FollowUp.aggregate.ts";
-import { accountDayIdOf, AttemptId, FollowUpId } from "./FollowUp.id.ts";
+import { socialAccountDayIdOf, AttemptId, FollowUpId } from "./FollowUp.id.ts";
 import { FollowUpRule } from "./FollowUpRule.aggregate.ts";
 import type { FollowUpState, Hold, Kept } from "./FollowUpState.ts";
 import { Likes } from "./Likes.external.ts";
@@ -47,7 +47,7 @@ const due = (s: FollowUpState, attempt: number): s is Kept =>
  * 2. `call/<attempt>` reads the follow-up: a call already ended answers
  *    so; one begun and never ended is resumed through `Responder.resume`,
  *    never sent again; otherwise `StartFollowUpCall` records the call and
- *    counts it on the account's day, committed, and only then is
+ *    counts it on the social account's day, committed, and only then is
  *    `Responder.send` called. A full day puts it off to the next.
  * 3. `record/<attempt>` records how it ended (`EndFollowUpCall`).
  */
@@ -95,7 +95,7 @@ export const SendFollowUpLive = SendFollowUp.toLayer(
         const held = isHeld(workspace.approvals, member.permissions, rule.starter.via);
         if (rule.approval._tag !== "Approved" && held) return yield* putOff("notApproved");
         if (rule.trigger._tag === "Likes") {
-          const counted = yield* likes.count({ accountId: followUp.accountId, platformPostId: followUp.platformPostId });
+          const counted = yield* likes.count({ socialAccountId: followUp.socialAccountId, platformPostId: followUp.platformPostId });
           if (counted._tag === "NotCounted" || counted.likes < rule.trigger.likes) return yield* putOff("belowThreshold");
         }
         return { _tag: "Go" } as Checked;
@@ -106,7 +106,7 @@ export const SendFollowUpLive = SendFollowUp.toLayer(
 
       const ask = (followUp: Kept, startedAt: DateTime.Utc, idempotencyKey: string, resume: boolean) => {
         const args = {
-          accountId: followUp.accountId,
+          socialAccountId: followUp.socialAccountId,
           followUpId,
           ruleId: followUp.ruleId,
           kind: followUp.kind,
@@ -149,7 +149,7 @@ export const SendFollowUpLive = SendFollowUp.toLayer(
         if (resumed !== undefined) return yield* resumed;
         if (before.status._tag !== "Due" || before.status.attempt !== attempt) return { _tag: "Ended" } as Called;
         const { reply } = yield* starting.send(
-          new StartFollowUpCall({ followUpId, attempt, accountDay: accountDayIdOf(before.accountId, before.status.day) }),
+          new StartFollowUpCall({ followUpId, attempt, socialAccountDay: socialAccountDayIdOf(before.socialAccountId, before.status.day) }),
         );
         if (reply.call._tag === "Go") return yield* ask(before, reply.call.startedAt, reply.call.idempotencyKey, false);
         if (reply.call._tag === "Full") {

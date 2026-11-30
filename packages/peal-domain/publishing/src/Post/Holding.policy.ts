@@ -29,7 +29,7 @@ export const HoldingLive = Holding.toLayer(
     return Effect.fn(function* ({ source, event, envelope }) {
       const post = yield* posts.get(source);
       if (post._tag !== "Created") return;
-      // What it shows on any account, and what its options name (a thumbnail, a cover).
+      // What it shows on any social account, and what its options name (a thumbnail, a cover).
       const assets = namedBy(post.content, post.targets).assetIds;
       const occurrence = `${envelope.stream}:${envelope.seq}`;
       const holds = event._tag === "PostScheduled" || event._tag === "ApprovalRequested";

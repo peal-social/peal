@@ -9,7 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
 /**
- * What per-account pricing may bill past what is included until a first
+ * What per-social-account pricing may bill past what is included until a first
  * invoice is paid, in cents: the old server's `unverifiedThreshold`
  * (`billing/domain/account-days.ts` on main). The contract's rate card does
  * not carry it yet.
@@ -25,7 +25,7 @@ const termsOf = (meter: Meter): MeterTerms => ({
 });
 
 const limitsOf = (limits: ContractLimits): PlanLimits => ({
-  accounts: limits.channels,
+  socialAccounts: limits.channels,
   members: limits.members,
   scheduledPosts: limits.scheduledPosts,
   assistantRequests: limits.assistantRequests,
@@ -35,7 +35,7 @@ const limitsOf = (limits: ContractLimits): PlanLimits => ({
 /**
  * Peal Cloud's rate card (`peal-contract/rate-card` and `billing-plans`) as
  * the billing model takes it: the contract's words (allowance, ceiling,
- * channels) mapped onto the model's (included, spend cap, accounts).
+ * channels, accounts) mapped onto the model's (included, spend cap, social accounts).
  */
 export const pealCard: RateCard = {
   meters: {
@@ -45,10 +45,14 @@ export const pealCard: RateCard = {
     managedAds: termsOf("managedAds"),
     xApi: termsOf("xApi"),
   },
-  freeAccounts: freeAccountsOf(rateCard),
-  accountsUntilPaid: rateCard.unverifiedCeiling,
+  freeSocialAccounts: freeAccountsOf(rateCard),
+  socialAccountsUntilPaid: rateCard.unverifiedCeiling,
   threshold,
-  storage: rateCard.storage,
+  storage: {
+    withoutPaymentMethod: rateCard.storage.withoutPaymentMethod,
+    minimum: rateCard.storage.minimum,
+    perSocialAccount: rateCard.storage.perAccount,
+  },
   // The old server's `payingAssistantRequests`: the pro plan's.
   payingAssistantRequests: planCatalogue.pro.limits.assistantRequests ?? 0,
   legacyPlans: {

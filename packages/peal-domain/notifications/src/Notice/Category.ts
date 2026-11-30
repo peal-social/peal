@@ -9,8 +9,8 @@ import type { Kind, KindTag } from "./Kind.ts";
 export const Category = Schema.Literals([
   // A rule that acts by itself ended, or its follow-ups did not go out.
   "automations",
-  // An account to reconnect, now or soon, or whose messages were turned off.
-  "accountReconnect",
+  // A social account to reconnect, now or soon, or whose messages were turned off.
+  "socialAccountReconnect",
   // Comments and messages received.
   "comments",
   "feedStopped",
@@ -35,9 +35,9 @@ const categories: Record<KindTag, Category | "always" | "never"> = {
   PostCommented: "postReview",
   CommentsReceived: "comments",
   MessagesReceived: "comments",
-  MessagesTurnedOff: "accountReconnect",
-  AccountReconnectRequired: "accountReconnect",
-  AccountReconnectSoon: "accountReconnect",
+  MessagesTurnedOff: "socialAccountReconnect",
+  SocialAccountReconnectRequired: "socialAccountReconnect",
+  SocialAccountReconnectSoon: "socialAccountReconnect",
   // Billing's reminders and confirmations go by email always: consumer law
   // asks for them on a durable medium. Money spent on ads too: an owner
   // answers for it.

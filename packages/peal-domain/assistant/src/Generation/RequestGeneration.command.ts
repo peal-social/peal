@@ -47,7 +47,7 @@ export class GenerationsExhausted extends Domain.Rejection(
   { httpApiStatus: 429, description: "The workspace asked for as many of these as a day allows." },
 ) {}
 
-/** A slideshow on a server that bills needs a payment method on the billing account. */
+/** A slideshow on a server that bills needs a payment method on the customer. */
 export class PaymentMethodRequired extends Domain.Rejection(
   "PaymentMethodRequired",
   {},

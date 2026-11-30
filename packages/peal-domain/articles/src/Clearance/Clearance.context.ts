@@ -20,7 +20,7 @@ export type HeldFile = typeof HeldFile.Type;
  * - `approvalRequired`: a post of this actor would wait for an approval in
  *   the workspace (the publishing model's rule). Articles have no approval,
  *   so they are refused there, as the old server refused them.
- * - `overPlan`: the workspace holds more accounts or members than its plan.
+ * - `overPlan`: the workspace holds more social accounts or members than its plan.
  * - `files`: each file of the content the command sends, held for the
  *   article (`holder: article/<id>`) or missing.
  */

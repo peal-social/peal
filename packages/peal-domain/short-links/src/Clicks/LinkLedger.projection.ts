@@ -35,7 +35,7 @@ export const LinkLedgerLive = LinkLedger.toLayer(
             yield* index.putLink({
               code: key.id,
               workspaceId: event.workspaceId,
-              channelId: event.channelId,
+              socialAccountId: event.socialAccountId,
               postId: event.postId,
               targetId: event.targetId,
               part: event.part,

@@ -31,7 +31,7 @@ export const nobodyNamed: Audience = { author: null, followers: [], except: null
 const schedulePosts = "post:schedule";
 const readPosts = "post:read";
 const approvePosts = "post:approve";
-const connectAccounts = "accounts:connect";
+const connectSocialAccounts = "social-accounts:connect";
 const readInbox = "inbox:read";
 const replyInInbox = "inbox:reply";
 const uploadMedia = "media:upload";
@@ -51,9 +51,9 @@ const actors: Record<KindTag, string> = {
   PostCommented: schedulePosts,
   CommentsReceived: replyInInbox,
   MessagesReceived: replyInInbox,
-  MessagesTurnedOff: connectAccounts,
-  AccountReconnectRequired: connectAccounts,
-  AccountReconnectSoon: connectAccounts,
+  MessagesTurnedOff: connectSocialAccounts,
+  SocialAccountReconnectRequired: connectSocialAccounts,
+  SocialAccountReconnectSoon: connectSocialAccounts,
   SubscriptionStarted: manageBilling,
   TrialEnding: manageBilling,
   PaymentMethodNeeded: manageBilling,
@@ -114,14 +114,14 @@ export const readerPermissionOf = (kind: Kind): string =>
       : actorPermissionOf(kind);
 
 /**
- * A post that did not go out because its account must be reconnected: the
- * account's own `AccountReconnectRequired`, once per break, tells whoever
+ * A post that did not go out because its social account must be reconnected: the
+ * social account's own `SocialAccountReconnectRequired`, once per break, tells whoever
  * may reconnect it.
  */
 export const awaitsReconnect = (kind: Kind): boolean => kind._tag === "PostFailed" && kind.reason === "tokenExpired";
 
-/** The permission that names who gets an account's reconnect emails. */
-export const reconnectPermission = connectAccounts;
+/** The permission that names who gets a social account's reconnect emails. */
+export const reconnectPermission = connectSocialAccounts;
 
 /** A member of the workspace who could be told, as the members' directory answers now. */
 export interface Candidate {

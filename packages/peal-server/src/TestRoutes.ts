@@ -1,4 +1,4 @@
-import { Platform } from "peal-domain-accounts/Platform";
+import { Platform } from "peal-domain-social-accounts/Platform";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -7,8 +7,8 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { completeSignIn } from "./Accounts/Connect.ts";
-import { FakeMode, FakePlatform } from "./Accounts/FakePlatform.ts";
+import { completeSignIn } from "./SocialAccounts/Connect.ts";
+import { FakeMode, FakePlatform } from "./SocialAccounts/FakePlatform.ts";
 import { MemoryFiles } from "./Media/MemoryBucket.ts";
 import { atSurface } from "./Public/Domain.ts";
 
@@ -30,7 +30,7 @@ const testRoutesOn = Config.String("PEAL_TEST_ROUTES").pipe(Config.withDefault("
  *
  * - `POST /test/connect`: a platform's sign-in answered for the member
  *   whose headers it carries (the fake platform's, with a made-up token),
- *   and the account is connected as the sign-in routes will;
+ *   and the social account is connected as the sign-in routes will;
  * - `POST /test/platform` sets how the fake platform answers next, and
  *   `GET /test/platform` says what it was sent;
  * - `PUT /test/bucket/<key>`: the in-memory bucket takes a file, as a
@@ -49,11 +49,11 @@ export const TestRoutes = Layer.unwrap(
           Effect.gen(function* () {
             const request = yield* HttpServerRequest;
             const body = yield* Schema.decodeUnknownEffect(SignIn)(yield* request.json);
-            const accountId = yield* completeSignIn(
+            const socialAccountId = yield* completeSignIn(
               { ...body, secret: { accessToken: `synthetic-fake-token-${body.platformAccountId}`, refreshToken: null } },
               atSurface("api", request.headers),
             );
-            return yield* HttpServerResponse.json({ accountId });
+            return yield* HttpServerResponse.json({ socialAccountId });
           }).pipe(
             Effect.catchTag(["SchemaError", "HttpServerError"], () => Effect.succeed(HttpServerResponse.empty({ status: 400 }))),
             Effect.catch((error) => HttpServerResponse.json(error, { status: 422 }).pipe(Effect.orDie)),

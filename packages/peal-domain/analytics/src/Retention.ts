@@ -27,10 +27,10 @@ export const expiryOf = (platform: Platform, publishedAt: DateTime.Utc): DateTim
   DateTime.makeUnsafe(DateTime.toEpochMillis(publishedAt) + retentionDaysOf(platform) * day);
 
 /**
- * How long the metrics of an account that left its workspace are kept: the
+ * How long the metrics of a social account that left its workspace are kept: the
  * strictest a platform asks once its user withdraws (YouTube's developer
  * policies, III.D.2, for a revocation made in the client). Until then they
- * are neither refreshed nor reported, and the same platform account
+ * are neither refreshed nor reported, and the same platform social account
  * connected to the workspace again takes them back.
  */
 export const leftKeptFor = "7 days";

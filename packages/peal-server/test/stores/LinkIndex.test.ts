@@ -1,5 +1,5 @@
 import { assert, describe, layer } from "@effect/vitest";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
@@ -24,7 +24,7 @@ const range = (from: string, to: string) => ({
   from: DateTime.makeUnsafe(`${from}T00:00:00Z`),
   to: DateTime.makeUnsafe(`${to}T00:00:00Z`),
 });
-const everything = { channelId: Option.none(), postId: Option.none() };
+const everything = { socialAccountId: Option.none(), postId: Option.none() };
 const first = (take: number) => ({ after: Option.none(), take });
 
 /** A code of 7 letters and digits, fresh for each test. */
@@ -33,7 +33,7 @@ const codeOf = (prefix: string) => ShortCode.make(`${prefix}${unique()}`.slice(0
 const linkOf = (code: ShortCode, workspaceId: WorkspaceId, at: string, over: Partial<LinkRow> = {}): LinkRow => ({
   code,
   workspaceId,
-  channelId: ChannelId.make("ch-1"),
+  socialAccountId: SocialAccountId.make("sa-1"),
   postId: PostId.make("post-1"),
   targetId: PostTargetId.make("target-1"),
   part: 0,
@@ -95,21 +95,21 @@ for (const [name, store, available] of implementations) {
         }),
       );
 
-      it.effect("lists a workspace's links only, newest first, by post and channel", () =>
+      it.effect("lists a workspace's links only, newest first, by post and social account", () =>
         Effect.gen(function* () {
           const index = yield* LinkIndex;
           const ws = WorkspaceId.make(`ws-${unique()}`);
           const other = WorkspaceId.make(`ws-${unique()}`);
           const [a, b, c] = [codeOf("D"), codeOf("E"), codeOf("F")];
           yield* index.putLink(linkOf(a, ws, "2026-11-18T10:00:00Z"));
-          yield* index.putLink(linkOf(b, ws, "2026-11-19T10:00:00Z", { postId: PostId.make("post-2"), channelId: ChannelId.make("ch-2") }));
+          yield* index.putLink(linkOf(b, ws, "2026-11-19T10:00:00Z", { postId: PostId.make("post-2"), socialAccountId: SocialAccountId.make("ch-2") }));
           yield* index.putLink(linkOf(c, other, "2026-11-20T10:00:00Z"));
           const all = yield* index.list(ws, everything, range("2026-11-01", "2026-11-30"), first(10));
           assert.deepStrictEqual(all.entries.map((row) => row.code), [b, a]);
           const byPost = yield* index.list(ws, { ...everything, postId: Option.some(PostId.make("post-2")) }, range("2026-11-01", "2026-11-30"), first(10));
           assert.deepStrictEqual(byPost.entries.map((row) => row.code), [b]);
-          const byChannel = yield* index.list(ws, { ...everything, channelId: Option.some(ChannelId.make("ch-1")) }, range("2026-11-01", "2026-11-30"), first(10));
-          assert.deepStrictEqual(byChannel.entries.map((row) => row.code), [a]);
+          const bySocialAccount = yield* index.list(ws, { ...everything, socialAccountId: Option.some(SocialAccountId.make("sa-1")) }, range("2026-11-01", "2026-11-30"), first(10));
+          assert.deepStrictEqual(bySocialAccount.entries.map((row) => row.code), [a]);
         }),
       );
 

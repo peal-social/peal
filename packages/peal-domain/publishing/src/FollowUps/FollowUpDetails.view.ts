@@ -10,7 +10,7 @@ import { followUpFold, FollowUpState } from "./FollowUpState.ts";
 
 /**
  * A follow-up as its workspace's members read it: the rule that armed it,
- * the post and account, when it falls due, and whether it went out, failed,
+ * the post and social account, when it falls due, and whether it went out, failed,
  * may have gone out (a member checks), expired or was given up, and why.
  */
 export class FollowUpDetails extends Domain.View(

@@ -90,10 +90,10 @@ describe("peal", () => {
     }).pipe(Effect.provide(served().pipe(Layer.provideMerge(NodeServices.layer)))),
   );
 
-  it.live("peal publishing, media and accounts call their models' Apis on the server", () =>
+  it.live("peal publishing, media and social-accounts call their models' Apis on the server", () =>
     Effect.gen(function* () {
       const person = yield* openWorkspace("ws-1");
-      const key = yield* secretOf(person, "ws-1", ["post:read", "post:create", "media:read", "accounts:read"]);
+      const key = yield* secretOf(person, "ws-1", ["post:read", "post:create", "media:read", "social-accounts:read"]);
       const created = yield* peal$(
         [
           "publishing",
@@ -105,7 +105,7 @@ describe("peal", () => {
           "--content",
           JSON.stringify({ parts: [{ text: "Synthetic draft", media: [], delaySeconds: 0 }] }),
           "--targets",
-          JSON.stringify([{ targetId: "target-cli", accountId: "account-cli" }]),
+          JSON.stringify([{ targetId: "target-cli", socialAccountId: "social-account-cli" }]),
         ],
         key,
       );
@@ -118,7 +118,7 @@ describe("peal", () => {
       assert.deepInclude(JSON.parse(listed.out).entries[0], { postId: "post-cli", status: "draft" });
       const files = yield* peal$(["media", "list"], key);
       assert.deepStrictEqual(JSON.parse(files.out), { entries: [], cursor: null });
-      const roster = yield* peal$(["accounts", "roster", "get", "--key", "ws-1"], key);
+      const roster = yield* peal$(["social-accounts", "roster", "get", "--key", "ws-1"], key);
       assert.isTrue(Exit.isSuccess(roster.exit), roster.err);
     }).pipe(Effect.provide(served().pipe(Layer.provideMerge(NodeServices.layer)))),
   );

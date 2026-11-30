@@ -5,18 +5,18 @@ import { digestOf } from "../Duplicates/Digest.ts";
 import { FingerprintKept } from "../Duplicates/FingerprintKept.event.ts";
 import { clashOf, Fingerprints } from "../Duplicates/Fingerprints.aggregate.ts";
 import { Queue } from "../Queue/Queue.aggregate.ts";
-import { DuplicateAccount, PostCreated, PostExists, repeats } from "./CreatePost.command.ts";
+import { DuplicateSocialAccount, PostCreated, PostExists, repeats } from "./CreatePost.command.ts";
 import { place, queueAsked, standingOf } from "./Placement.ts";
 import { Post } from "./Post.aggregate.ts";
 import { DuplicatePost, SendPost } from "./SendPost.command.ts";
 
 /**
  * Write a post and give it its time in one decision, across the post, the
- * workspace's settings, the queue's slot and each account's fingerprints:
+ * workspace's settings, the queue's slot and each social account's fingerprints:
  * the old server's one transaction (idempotency key, slot, approval, month,
  * post, fingerprint), with the key as the command's id and the month
  * claimed of billing just before. A post whose content another post sends
- * to one of its accounts within 23 hours is refused unless allowed, and
+ * to one of its social accounts within 23 hours is refused unless allowed, and
  * two such posts sent at once cannot both pass: they read the same
  * fingerprints.
  */
@@ -26,11 +26,11 @@ export class Sending extends Domain.Decision(SendPost, {
     post: cmd.postId,
     settings: cmd.workspaceId,
     queue: queueAsked(cmd.queueId),
-    fingerprints: cmd.targets.map((target) => target.accountId),
+    fingerprints: cmd.targets.map((target) => target.socialAccountId),
   }),
   decide: Effect.fn(function* ({ post, settings, queue, fingerprints }, cmd, { now }) {
     if (post.state._tag !== "Absent") return yield* new PostExists({ postId: cmd.postId });
-    if (repeats(cmd.targets)) return yield* new DuplicateAccount();
+    if (repeats(cmd.targets)) return yield* new DuplicateSocialAccount();
     const asked = queue[0];
     const placed = yield* place({
       postId: cmd.postId,
@@ -49,9 +49,9 @@ export class Sending extends Domain.Decision(SendPost, {
     });
     const digest = digestOf(cmd.content);
     if (!cmd.allowDuplicate) {
-      for (const account of fingerprints) {
-        const clash = clashOf(account.state, cmd.postId, digest, placed.schedule.at);
-        if (clash !== undefined) return yield* new DuplicatePost({ accountId: account.id, postId: clash.postId });
+      for (const socialAccount of fingerprints) {
+        const clash = clashOf(socialAccount.state, cmd.postId, digest, placed.schedule.at);
+        if (clash !== undefined) return yield* new DuplicatePost({ socialAccountId: socialAccount.id, postId: clash.postId });
       }
     }
     return [
@@ -65,8 +65,8 @@ export class Sending extends Domain.Decision(SendPost, {
       ),
       post.record(placed.postEvent),
       ...(asked !== undefined && placed.slotEvent !== undefined ? [asked.record(placed.slotEvent)] : []),
-      ...fingerprints.map((account: (typeof fingerprints)[number]) =>
-        account.record(new FingerprintKept({ postId: cmd.postId, digest, at: placed.schedule.at })),
+      ...fingerprints.map((socialAccount: (typeof fingerprints)[number]) =>
+        socialAccount.record(new FingerprintKept({ postId: cmd.postId, digest, at: placed.schedule.at })),
       ),
     ];
   }),

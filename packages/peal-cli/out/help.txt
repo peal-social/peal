@@ -13,14 +13,14 @@ GLOBAL FLAGS
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
 SUBCOMMANDS
-  login          Signs this terminal in to the server PEAL_URL names: it shows a code to enter in the web app.
-  logout         Forgets this terminal's sign-in to the server PEAL_URL names.
-  short-links    The short links a workspace's posts went out with: the workspace's default for new posts, each link's clicks by day, and the list of its links with their clicks.
-  audit-logs     A workspace's audit logs: every command its members sent, who sent it, through which surface and how it ended, kept 90 days.
-  billing        A paying workspace's billing: its plan and standing, its usage of each month meter by meter, and the spend caps of the writing assistant and of X.
-  accounts       The social accounts, chats and websites a workspace connected: the list, each account's details, and naming, turning off and on, and disconnecting them; and connect links, which let someone without a Peal account connect theirs.
-  media          A workspace's files: declare one, send its bytes straight to the bucket with the signed requests, complete it, follow it until it is ready, describe it, delete it, and read what the workspace's files count against its storage.
-  publishing     A workspace's posts: write them, give them a time or send them now, take them back, cancel or delete them, retry or confirm what did not go out, and approve what waits.
+  login              Signs this terminal in to the server PEAL_URL names: it shows a code to enter in the web app.
+  logout             Forgets this terminal's sign-in to the server PEAL_URL names.
+  short-links        The short links a workspace's posts went out with: the workspace's default for new posts, each link's clicks by day, and the list of its links with their clicks.
+  audit-logs         A workspace's audit logs: every command its members sent, who sent it, through which surface and how it ended, kept 90 days.
+  billing            A paying workspace's billing: its plan and standing, its usage of each month meter by meter, and the spend caps of the writing assistant and of X.
+  social-accounts    The social accounts a workspace connected (on social networks, chats and websites): the list, each one's details, and naming, turning off and on, and disconnecting them; and connect links, which let someone without a Peal account connect theirs.
+  media              A workspace's files: declare one, send its bytes straight to the bucket with the signed requests, complete it, follow it until it is ready, describe it, delete it, and read what the workspace's files count against its storage.
+  publishing         A workspace's posts: write them, give them a time or send them now, take them back, cancel or delete them, retry or confirm what did not go out, and approve what waits.
 
 $ peal login --help
 DESCRIPTION
@@ -68,7 +68,7 @@ SUBCOMMANDS
   choose-default    Sets whether the workspace's new posts ask for short links unless they say otherwise. A post takes the default when it is made, so a change reaches only posts made after it. Needs organization:update, which owners and admins hold.
   default           Whether the workspace's new posts ask for short links unless they say otherwise; null until the workspace first chooses, which reads as false. Needs post:read.
   clicks            One short link, where it leads and whether staff turned it off, with its clicks by UTC day. Needs analytics:read in the link's workspace.
-  list              Lists the caller's workspace's short links, newest first, those of one post (postId) or one channel (channelId), each with its clicks from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today). Clicks from automated readers and prefetches are not counted, so the figure is approximate. Needs analytics:read.
+  list              Lists the caller's workspace's short links, newest first, those of one post (postId) or one social account (socialAccountId), each with its clicks from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today). Clicks from automated readers and prefetches are not counted, so the figure is approximate. Needs analytics:read.
 
 $ peal short-links choose-default --help
 DESCRIPTION
@@ -93,20 +93,20 @@ GLOBAL FLAGS
 
 $ peal short-links list --help
 DESCRIPTION
-  Lists the caller's workspace's short links, newest first, those of one post (postId) or one channel (channelId), each with its clicks from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today). Clicks from automated readers and prefetches are not counted, so the figure is approximate. Needs analytics:read.
+  Lists the caller's workspace's short links, newest first, those of one post (postId) or one social account (socialAccountId), each with its clicks from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today). Clicks from automated readers and prefetches are not counted, so the figure is approximate. Needs analytics:read.
 
 USAGE
   peal short-links list [flags]
 
 FLAGS
-  --json json            The flags as one JSON object. Flags given as well override its fields.
-  --channel-id string    
-  --post-id string       
-  --from string          
-  --to string            
-  --at-least json        A JSON value.
-  --after string         
-  --take number          
+  --json json                   The flags as one JSON object. Flags given as well override its fields.
+  --social-account-id string    
+  --post-id string              
+  --from string                 
+  --to string                   
+  --at-least json               A JSON value.
+  --after string                
+  --take number                 
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -343,12 +343,12 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
-$ peal accounts --help
+$ peal social-accounts --help
 DESCRIPTION
-  The social accounts, chats and websites a workspace connected: the list, each account's details, and naming, turning off and on, and disconnecting them; and connect links, which let someone without a Peal account connect theirs.
+  The social accounts a workspace connected (on social networks, chats and websites): the list, each one's details, and naming, turning off and on, and disconnecting them; and connect links, which let someone without a Peal account connect theirs.
 
 USAGE
-  peal accounts <subcommand> [flags]
+  peal social-accounts <subcommand> [flags]
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -358,22 +358,22 @@ GLOBAL FLAGS
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
 SUBCOMMANDS
-  rename-account      Gives an account the name the workspace calls it by, shown beside the platform's handle and never sent anywhere, or takes it back with null. Needs accounts:connect.
-  disable-account     Turns an account off: nothing is posted, read or warned about through it until it is turned back on, and it still counts in the plan. One already off records nothing. Needs accounts:connect.
-  enable-account      Turns an account that was turned off back on. One whose token stopped working or ran out meanwhile then asks to be reconnected. One already on records nothing. Needs accounts:connect.
-  disconnect-account  Disconnects an account from the workspace: its token is deleted, it leaves the plan, and what other parts of Peal read through it goes with it. Connecting the same platform account later makes a new account. Needs accounts:connect.
-  create-link         Makes a connect link: whoever holds its address connects an account of each platform named, or connects one account again, to the workspace without a Peal account, for 1 to 720 hours (a week unless told). A workspace has 100 links waiting at most. Needs accounts:connect.
-  revoke-link         Takes a connect link back, so its address connects nothing more. One used up, run out or taken back already records nothing. Needs accounts:connect.
-  details             One account of the workspace: its platform, its handle, display name and picture, the name the workspace gave it, where it stands (pending, active, reconnectNeeded or disabled), what it allows and when its token runs out. Needs accounts:read.
-  roster              The workspace's accounts by id, each with its platform, handle, display name, picture, the name the workspace gave it and where it stands. Needs accounts:read.
-  link-status         A connect link: pending, completed, revoked or expired, the platforms it waits on and those done, the accounts it connected, when it runs out and how many sign-ins it started. Needs accounts:connect.
+  rename-account      Gives an account the name the workspace calls it by, shown beside the platform's handle and never sent anywhere, or takes it back with null. Needs social-accounts:connect.
+  disable-account     Turns an account off: nothing is posted, read or warned about through it until it is turned back on, and it still counts in the plan. One already off records nothing. Needs social-accounts:connect.
+  enable-account      Turns an account that was turned off back on. One whose token stopped working or ran out meanwhile then asks to be reconnected. One already on records nothing. Needs social-accounts:connect.
+  disconnect-account  Disconnects an account from the workspace: its token is deleted, it leaves the plan, and what other parts of Peal read through it goes with it. Connecting the same platform account later makes a new account. Needs social-accounts:connect.
+  create-link         Makes a connect link: whoever holds its address connects an account of each platform named, or connects one account again, to the workspace without a Peal account, for 1 to 720 hours (a week unless told). A workspace has 100 links waiting at most. Needs social-accounts:connect.
+  revoke-link         Takes a connect link back, so its address connects nothing more. One used up, run out or taken back already records nothing. Needs social-accounts:connect.
+  details             One account of the workspace: its platform, its handle, display name and picture, the name the workspace gave it, where it stands (pending, active, reconnectNeeded or disabled), what it allows and when its token runs out. Needs social-accounts:read.
+  roster              The workspace's accounts by id, each with its platform, handle, display name, picture, the name the workspace gave it and where it stands. Needs social-accounts:read.
+  link-status         A connect link: pending, completed, revoked or expired, the platforms it waits on and those done, the accounts it connected, when it runs out and how many sign-ins it started. Needs social-accounts:connect.
 
-$ peal accounts rename-account --help
+$ peal social-accounts rename-account --help
 DESCRIPTION
-  Gives an account the name the workspace calls it by, shown beside the platform's handle and never sent anywhere, or takes it back with null. Needs accounts:connect.
+  Gives an account the name the workspace calls it by, shown beside the platform's handle and never sent anywhere, or takes it back with null. Needs social-accounts:connect.
 
 USAGE
-  peal accounts rename-account [flags]
+  peal social-accounts rename-account [flags]
 
 FLAGS
   --json json             The flags as one JSON object. Flags given as well override its fields.
@@ -389,12 +389,12 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
-$ peal accounts disable-account --help
+$ peal social-accounts disable-account --help
 DESCRIPTION
-  Turns an account off: nothing is posted, read or warned about through it until it is turned back on, and it still counts in the plan. One already off records nothing. Needs accounts:connect.
+  Turns an account off: nothing is posted, read or warned about through it until it is turned back on, and it still counts in the plan. One already off records nothing. Needs social-accounts:connect.
 
 USAGE
-  peal accounts disable-account [flags]
+  peal social-accounts disable-account [flags]
 
 FLAGS
   --json json             The flags as one JSON object. Flags given as well override its fields.
@@ -409,12 +409,12 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
-$ peal accounts enable-account --help
+$ peal social-accounts enable-account --help
 DESCRIPTION
-  Turns an account that was turned off back on. One whose token stopped working or ran out meanwhile then asks to be reconnected. One already on records nothing. Needs accounts:connect.
+  Turns an account that was turned off back on. One whose token stopped working or ran out meanwhile then asks to be reconnected. One already on records nothing. Needs social-accounts:connect.
 
 USAGE
-  peal accounts enable-account [flags]
+  peal social-accounts enable-account [flags]
 
 FLAGS
   --json json             The flags as one JSON object. Flags given as well override its fields.
@@ -429,12 +429,12 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
-$ peal accounts disconnect-account --help
+$ peal social-accounts disconnect-account --help
 DESCRIPTION
-  Disconnects an account from the workspace: its token is deleted, it leaves the plan, and what other parts of Peal read through it goes with it. Connecting the same platform account later makes a new account. Needs accounts:connect.
+  Disconnects an account from the workspace: its token is deleted, it leaves the plan, and what other parts of Peal read through it goes with it. Connecting the same platform account later makes a new account. Needs social-accounts:connect.
 
 USAGE
-  peal accounts disconnect-account [flags]
+  peal social-accounts disconnect-account [flags]
 
 FLAGS
   --json json             The flags as one JSON object. Flags given as well override its fields.
@@ -449,12 +449,12 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
-$ peal accounts create-link --help
+$ peal social-accounts create-link --help
 DESCRIPTION
-  Makes a connect link: whoever holds its address connects an account of each platform named, or connects one account again, to the workspace without a Peal account, for 1 to 720 hours (a week unless told). A workspace has 100 links waiting at most. Needs accounts:connect.
+  Makes a connect link: whoever holds its address connects an account of each platform named, or connects one account again, to the workspace without a Peal account, for 1 to 720 hours (a week unless told). A workspace has 100 links waiting at most. Needs social-accounts:connect.
 
 USAGE
-  peal accounts create-link [flags]
+  peal social-accounts create-link [flags]
 
 FLAGS
   --json json              The flags as one JSON object. Flags given as well override its fields.
@@ -476,12 +476,12 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
-$ peal accounts revoke-link --help
+$ peal social-accounts revoke-link --help
 DESCRIPTION
-  Takes a connect link back, so its address connects nothing more. One used up, run out or taken back already records nothing. Needs accounts:connect.
+  Takes a connect link back, so its address connects nothing more. One used up, run out or taken back already records nothing. Needs social-accounts:connect.
 
 USAGE
-  peal accounts revoke-link [flags]
+  peal social-accounts revoke-link [flags]
 
 FLAGS
   --json json             The flags as one JSON object. Flags given as well override its fields.
@@ -496,12 +496,12 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
-$ peal accounts roster --help
+$ peal social-accounts roster --help
 DESCRIPTION
-  The workspace's accounts by id, each with its platform, handle, display name, picture, the name the workspace gave it and where it stands. Needs accounts:read.
+  The workspace's accounts by id, each with its platform, handle, display name, picture, the name the workspace gave it and where it stands. Needs social-accounts:read.
 
 USAGE
-  peal accounts roster <subcommand> [flags]
+  peal social-accounts roster <subcommand> [flags]
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -513,12 +513,12 @@ GLOBAL FLAGS
 SUBCOMMANDS
   get    Print the key's current state.
 
-$ peal accounts roster get --help
+$ peal social-accounts roster get --help
 DESCRIPTION
   Print the key's current state.
 
 USAGE
-  peal accounts roster get [flags]
+  peal social-accounts roster get [flags]
 
 FLAGS
   --json json        The flags as one JSON object. Flags given as well override its fields.
@@ -533,12 +533,12 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
-$ peal accounts details --help
+$ peal social-accounts details --help
 DESCRIPTION
-  One account of the workspace: its platform, its handle, display name and picture, the name the workspace gave it, where it stands (pending, active, reconnectNeeded or disabled), what it allows and when its token runs out. Needs accounts:read.
+  One account of the workspace: its platform, its handle, display name and picture, the name the workspace gave it, where it stands (pending, active, reconnectNeeded or disabled), what it allows and when its token runs out. Needs social-accounts:read.
 
 USAGE
-  peal accounts details <subcommand> [flags]
+  peal social-accounts details <subcommand> [flags]
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -550,12 +550,12 @@ GLOBAL FLAGS
 SUBCOMMANDS
   get    Print the key's current state.
 
-$ peal accounts details get --help
+$ peal social-accounts details get --help
 DESCRIPTION
   Print the key's current state.
 
 USAGE
-  peal accounts details get [flags]
+  peal social-accounts details get [flags]
 
 FLAGS
   --json json        The flags as one JSON object. Flags given as well override its fields.
@@ -570,12 +570,12 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
-$ peal accounts link-status --help
+$ peal social-accounts link-status --help
 DESCRIPTION
-  A connect link: pending, completed, revoked or expired, the platforms it waits on and those done, the accounts it connected, when it runs out and how many sign-ins it started. Needs accounts:connect.
+  A connect link: pending, completed, revoked or expired, the platforms it waits on and those done, the accounts it connected, when it runs out and how many sign-ins it started. Needs social-accounts:connect.
 
 USAGE
-  peal accounts link-status <subcommand> [flags]
+  peal social-accounts link-status <subcommand> [flags]
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -587,12 +587,12 @@ GLOBAL FLAGS
 SUBCOMMANDS
   get    Print the key's current state.
 
-$ peal accounts link-status get --help
+$ peal social-accounts link-status get --help
 DESCRIPTION
   Print the key's current state.
 
 USAGE
-  peal accounts link-status get [flags]
+  peal social-accounts link-status get [flags]
 
 FLAGS
   --json json        The flags as one JSON object. Flags given as well override its fields.
@@ -622,7 +622,7 @@ GLOBAL FLAGS
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
 SUBCOMMANDS
-  create-upload      Declares a file before sending it: its content type, its exact size in bytes, its name and its description, under an id the caller draws. Checks the type, the size limit of its kind and the room in the workspace's storage, which every file of the billing account's workspaces shares. Answers how to send the bytes (one request, or parts) and until when; the signed requests come from the upload target. Needs media:upload.
+  create-upload      Declares a file before sending it: its content type, its exact size in bytes, its name and its description, under an id the caller draws. Checks the type, the size limit of its kind and the room in the workspace's storage, which every file of the customer's workspaces shares. Answers how to send the bytes (one request, or parts) and until when; the signed requests come from the upload target. Needs media:upload.
   complete-upload    Says the file's bytes are sent. Peal checks that the bucket holds the declared size and type, then probes the file: its status goes from checking to uploaded to ready. Safe to send again; a file whose probe failed for a reason that may pass is probed again. Needs media:upload.
   describe-asset     Sets what a file shows, for people who cannot see it: the alternative text platforms attach to it, at most 2,000 characters. Empty text clears it. Needs media:upload.
   delete-asset       Deletes a file and its bytes. Refused while a post scheduled or publishing, or an article on its way, shows it; drafts that show it lose it. Needs media:delete.
@@ -633,7 +633,7 @@ SUBCOMMANDS
 
 $ peal media create-upload --help
 DESCRIPTION
-  Declares a file before sending it: its content type, its exact size in bytes, its name and its description, under an id the caller draws. Checks the type, the size limit of its kind and the room in the workspace's storage, which every file of the billing account's workspaces shares. Answers how to send the bytes (one request, or parts) and until when; the signed requests come from the upload target. Needs media:upload.
+  Declares a file before sending it: its content type, its exact size in bytes, its name and its description, under an id the caller draws. Checks the type, the size limit of its kind and the room in the workspace's storage, which every file of the customer's workspaces shares. Answers how to send the bytes (one request, or parts) and until when; the signed requests come from the upload target. Needs media:upload.
 
 USAGE
   peal media create-upload [flags]
@@ -849,50 +849,50 @@ GLOBAL FLAGS
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
 SUBCOMMANDS
-  create-post         Writes a draft for some of the workspace's accounts, one target each. A draft is checked only when it gets a time. Needs post:create.
-  edit-post           Replaces what a draft says and the accounts it goes to. Only a draft changes: take a post with a time back to draft first. Needs post:update.
+  create-post         Writes a draft for some of the workspace's social accounts, one target each. A draft is checked only when it gets a time. Needs post:create.
+  edit-post           Replaces what a draft says and the social accounts it goes to. Only a draft changes: take a post with a time back to draft first. Needs post:update.
   schedule-post       Gives a draft its time, or moves a post waiting for its time or for an approval. Where the workspace holds such posts, it waits for an approval instead. A time up to a minute ago means now. Needs post:schedule, or post:create where posts wait.
-  send-post           Writes a post and gives it its time in one call; `Now` sends it at once. Refused when another post sends the same content to one of its accounts within 23 hours, unless allowDuplicate. Sent again with the same command id, it answers the first post. Needs post:schedule, or post:create where posts wait for an approval.
+  send-post           Writes a post and gives it its time in one call; `Now` sends it at once. Refused when another post sends the same content to one of its social accounts within 23 hours, unless allowDuplicate. Sent again with the same command id, it answers the first post. Needs post:schedule, or post:create where posts wait for an approval.
   unschedule-post     Takes a post that waits for its time, or for an approval, back to draft: nothing sends it. A draft stays a draft. Needs post:schedule, or post:create for a post that waits for an approval.
   cancel-post         Cancels a draft, a post waiting for its time or for an approval, or what of a publishing post has not gone out. A call already made to a platform still ends and counts. Needs post:schedule, or post:update for a draft.
   delete-post         Deletes a post from Peal only: what is live stays on the platforms. A post waiting for its time or an approval is cancelled first; a publishing one is refused only while a call to a platform is under way, and its sending stops at its next step. Needs post:delete, or post:update for a draft's author.
   retry-target        Sends a failed or unconfirmed target again, now, from the part after the last one live. Refused for a target whose every round would stop where this one did. Needs post:schedule.
   confirm-target      Records what a member found on the platform for an unconfirmed target: live, or not there. The post's result is revised. Needs post:schedule.
-  approve-post        Approves a post that waits for an approval, naming the request and the subject the reviewer was shown. It gets its time, or goes back to draft, still approved, if its time passed meanwhile. A workspace now over its plan (more accounts or members than it pays for) approves nothing that would go out. An application approves only what a member asked for in person; staff acting as a member never approve. Needs post:approve.
+  approve-post        Approves a post that waits for an approval, naming the request and the subject the reviewer was shown. It gets its time, or goes back to draft, still approved, if its time passed meanwhile. A workspace now over its plan (more social accounts or members than it pays for) approves nothing that would go out. An application approves only what a member asked for in person; staff acting as a member never approve. Needs post:approve.
   reject-post         Sends a post that waits for an approval back to draft for changes, naming the request and the subject the reviewer was shown. Needs post:approve.
   choose-approvals    Sets which of the workspace's posts wait for an approval before they get their time: never, those of contributors and applications, or always. Posts already waiting keep waiting. Needs organization:update.
-  unpublish-target    Deletes a published post from one account's platform, every part of it, the last first. Refused while a boost shows the post or another change of it is under way. A failed removal may be asked again: it takes up the parts left. Needs post:publish.
-  edit-target         Replaces the text of one part of a published post on one account's platform, checked as scheduling checks it. Refused where the member's posts wait for an approval, while a boost shows the post or another change of it is under way. Needs post:publish.
-  drop-target         Takes one account off a post that waits for its time or for an approval: it goes out on the others. The last account left is refused: cancel the post instead. Needs post:schedule.
+  unpublish-target    Deletes a published post from one social account's platform, every part of it, the last first. Refused while a boost shows the post or another change of it is under way. A failed removal may be asked again: it takes up the parts left. Needs post:publish.
+  edit-target         Replaces the text of one part of a published post on one social account's platform, checked as scheduling checks it. Refused where the member's posts wait for an approval, while a boost shows the post or another change of it is under way. Needs post:publish.
+  drop-target         Takes one social account off a post that waits for its time or for an approval: it goes out on the others. The last social account left is refused: cancel the post instead. Needs post:schedule.
   leave-out-rest      Gives up the parts after the first that did not go out on one account: the target counts as published, as the parts that are live, noted partsLeftOut. Only for a failed or unconfirmed target whose first part is live. Needs post:schedule.
-  create-queue        Saves a queue: the times of the week its posts go out at, in a time zone, for some accounts. A post added to it takes its next free time. Its name is the workspace's only queue of that name, whatever its case; a workspace keeps 20 queues. Needs post:update.
-  change-queue        Replaces a queue's name, times, time zone and accounts. The posts it placed keep their times. `isDefault` makes it the queue a post added to no queue in particular takes, or stops it being one. Needs post:update.
+  create-queue        Saves a queue: the times of the week its posts go out at, in a time zone, for some social accounts. A post added to it takes its next free time. Its name is the workspace's only queue of that name, whatever its case; a workspace keeps 20 queues. Needs post:update.
+  change-queue        Replaces a queue's name, times, time zone and social accounts. The posts it placed keep their times. `isDefault` makes it the queue a post added to no queue in particular takes, or stops it being one. Needs post:update.
   remove-queue        Removes a queue. The posts it placed keep their times and go out as planned; none can be added to it again. Needs post:update.
   create-tag          Saves a tag: a name and a colour to label posts with. Its name is the workspace's only tag of that name, whatever its case; a workspace keeps 100 tags. Needs post:update.
   change-tag          Gives a tag another name or colour. The posts that have it keep it. Needs post:update.
   remove-tag          Removes a tag. Posts no longer show it, and none can be given it again. Needs post:update.
   tag-post            Gives a post its tags, in place of those it had: 10 at most, each once, each a tag of the workspace. An empty list takes them all off. Needs post:update.
-  create-signature    Saves a signature: text to end posts with, for the whole workspace, one platform or one account. `isDefault` makes it its scope's default, in place of another. Its name is the workspace's only signature of that name, whatever its case; a workspace keeps 50. Needs post:update.
+  create-signature    Saves a signature: text to end posts with, for the whole workspace, one platform or one social account. `isDefault` makes it its scope's default, in place of another. Its name is the workspace's only signature of that name, whatever its case; a workspace keeps 50. Needs post:update.
   change-signature    Replaces a signature's name, text and scope. `isDefault` makes it its scope's default, in place of another, or stops it being one. Posts already signed keep their text. Needs post:update.
   remove-signature    Removes a signature. Posts it signed keep their text. Needs post:update.
-  create-account-set  Saves an account set: 1 to 50 of the workspace's accounts under a name, with the options posts take on some of them, which may name no file of the library. Its name is the workspace's only set of that name, whatever its case; a workspace keeps 50. Needs post:update.
-  change-account-set  Replaces an account set's name, accounts and options. Posts started from it keep what they took. Needs post:update.
-  remove-account-set  Removes an account set. Posts started from it keep what they took. Needs post:update.
-  set-defaults        Keeps the options new posts take on an account when they ask for its defaults, in place of any before. They may name no file of the library. Needs post:update.
-  clear-defaults      Leaves an account without default options. Needs post:update.
-  details             A post: what it says, its time, where it stands on each account, and the approval it waits for (its request id and subject hash, which approving names). Needs post:read.
+  create-social-account-set Saves a social account set: 1 to 50 of the workspace's social accounts under a name, with the options posts take on some of them, which may name no file of the library. Its name is the workspace's only set of that name, whatever its case; a workspace keeps 50. Needs post:update.
+  change-social-account-set Replaces a social account set's name, social accounts and options. Posts started from it keep what they took. Needs post:update.
+  remove-social-account-set Removes a social account set. Posts started from it keep what they took. Needs post:update.
+  set-defaults        Keeps the options new posts take on a social account when they ask for its defaults, in place of any before. They may name no file of the library. Needs post:update.
+  clear-defaults      Leaves a social account without default options. Needs post:update.
+  details             A post: what it says, its time, where it stands on each social account, and the approval it waits for (its request id and subject hash, which approving names). Needs post:read.
   approvals           Which of the workspace's posts wait for an approval; never until it chooses. Needs post:read.
-  timetable           A queue: its name, the times of the week its posts go out at, its time zone, its accounts, and the times posts hold from now on. Needs post:read.
+  timetable           A queue: its name, the times of the week its posts go out at, its time zone, its social accounts, and the times posts hold from now on. Needs post:read.
   tag-card            A tag: its name and colour. A removed tag is not found. Needs post:read.
   post-tag-list       A post's tags, by id. A tag removed since may be listed: show only those that exist. Needs post:read.
-  signature-card      A signature: its name, its text and the accounts it is meant for. Needs post:read.
-  set-card            An account set: its name, its accounts and the options posts take on some. Needs post:read.
-  default-options     The options new posts take on an account when they ask for its defaults. Needs post:read.
+  signature-card      A signature: its name, its text and the social accounts it is meant for. Needs post:read.
+  set-card            A social account set: its name, its social accounts and the options posts take on some. Needs post:read.
+  default-options     The options new posts take on a social account when they ask for its defaults. Needs post:read.
   list                Lists the caller's workspace's posts, newest first: each post's id, its status (`draft`, `pendingApproval`, `scheduled`, `publishing`, `finished`, `cancelled`), how a finished one ended, and when it goes or went out. A deleted post is not listed; read a post's content and targets with its details. Needs post:read.
 
 $ peal publishing create-post --help
 DESCRIPTION
-  Writes a draft for some of the workspace's accounts, one target each. A draft is checked only when it gets a time. Needs post:create.
+  Writes a draft for some of the workspace's social accounts, one target each. A draft is checked only when it gets a time. Needs post:create.
 
 USAGE
   peal publishing create-post [flags]
@@ -915,7 +915,7 @@ GLOBAL FLAGS
 
 $ peal publishing edit-post --help
 DESCRIPTION
-  Replaces what a draft says and the accounts it goes to. Only a draft changes: take a post with a time back to draft first. Needs post:update.
+  Replaces what a draft says and the social accounts it goes to. Only a draft changes: take a post with a time back to draft first. Needs post:update.
 
 USAGE
   peal publishing edit-post [flags]
@@ -960,7 +960,7 @@ GLOBAL FLAGS
 
 $ peal publishing send-post --help
 DESCRIPTION
-  Writes a post and gives it its time in one call; `Now` sends it at once. Refused when another post sends the same content to one of its accounts within 23 hours, unless allowDuplicate. Sent again with the same command id, it answers the first post. Needs post:schedule, or post:create where posts wait for an approval.
+  Writes a post and gives it its time in one call; `Now` sends it at once. Refused when another post sends the same content to one of its social accounts within 23 hours, unless allowDuplicate. Sent again with the same command id, it answers the first post. Needs post:schedule, or post:create where posts wait for an approval.
 
 USAGE
   peal publishing send-post [flags]
@@ -1091,7 +1091,7 @@ GLOBAL FLAGS
 
 $ peal publishing approve-post --help
 DESCRIPTION
-  Approves a post that waits for an approval, naming the request and the subject the reviewer was shown. It gets its time, or goes back to draft, still approved, if its time passed meanwhile. A workspace now over its plan (more accounts or members than it pays for) approves nothing that would go out. An application approves only what a member asked for in person; staff acting as a member never approve. Needs post:approve.
+  Approves a post that waits for an approval, naming the request and the subject the reviewer was shown. It gets its time, or goes back to draft, still approved, if its time passed meanwhile. A workspace now over its plan (more social accounts or members than it pays for) approves nothing that would go out. An application approves only what a member asked for in person; staff acting as a member never approve. Needs post:approve.
 
 USAGE
   peal publishing approve-post [flags]
@@ -1156,7 +1156,7 @@ GLOBAL FLAGS
 
 $ peal publishing edit-target --help
 DESCRIPTION
-  Replaces the text of one part of a published post on one account's platform, checked as scheduling checks it. Refused where the member's posts wait for an approval, while a boost shows the post or another change of it is under way. Needs post:publish.
+  Replaces the text of one part of a published post on one social account's platform, checked as scheduling checks it. Refused where the member's posts wait for an approval, while a boost shows the post or another change of it is under way. Needs post:publish.
 
 USAGE
   peal publishing edit-target [flags]
@@ -1180,7 +1180,7 @@ GLOBAL FLAGS
 
 $ peal publishing unpublish-target --help
 DESCRIPTION
-  Deletes a published post from one account's platform, every part of it, the last first. Refused while a boost shows the post or another change of it is under way. A failed removal may be asked again: it takes up the parts left. Needs post:publish.
+  Deletes a published post from one social account's platform, every part of it, the last first. Refused while a boost shows the post or another change of it is under way. A failed removal may be asked again: it takes up the parts left. Needs post:publish.
 
 USAGE
   peal publishing unpublish-target [flags]
@@ -1201,7 +1201,7 @@ GLOBAL FLAGS
 
 $ peal publishing drop-target --help
 DESCRIPTION
-  Takes one account off a post that waits for its time or for an approval: it goes out on the others. The last account left is refused: cancel the post instead. Needs post:schedule.
+  Takes one social account off a post that waits for its time or for an approval: it goes out on the others. The last social account left is refused: cancel the post instead. Needs post:schedule.
 
 USAGE
   peal publishing drop-target [flags]
@@ -1243,22 +1243,22 @@ GLOBAL FLAGS
 
 $ peal publishing create-queue --help
 DESCRIPTION
-  Saves a queue: the times of the week its posts go out at, in a time zone, for some accounts. A post added to it takes its next free time. Its name is the workspace's only queue of that name, whatever its case; a workspace keeps 20 queues. Needs post:update.
+  Saves a queue: the times of the week its posts go out at, in a time zone, for some social accounts. A post added to it takes its next free time. Its name is the workspace's only queue of that name, whatever its case; a workspace keeps 20 queues. Needs post:update.
 
 USAGE
   peal publishing create-queue [flags]
 
 FLAGS
-  --json json              The flags as one JSON object. Flags given as well override its fields.
-  --command-id string      
-  --queue-id string        Required.
-  --workspace-id string    Required.
-  --is-default             Required.
-  --name string            Required.
-  --week json              A JSON value. Required.
-  --time-zone string       Required.
-  --account-ids json       A JSON value. Required.
-  --consistency choice     (choices: strong, eventual)
+  --json json                  The flags as one JSON object. Flags given as well override its fields.
+  --command-id string          
+  --queue-id string            Required.
+  --workspace-id string        Required.
+  --is-default                 Required.
+  --name string                Required.
+  --week json                  A JSON value. Required.
+  --time-zone string           Required.
+  --social-account-ids json    A JSON value. Required.
+  --consistency choice         (choices: strong, eventual)
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -1269,22 +1269,22 @@ GLOBAL FLAGS
 
 $ peal publishing change-queue --help
 DESCRIPTION
-  Replaces a queue's name, times, time zone and accounts. The posts it placed keep their times. `isDefault` makes it the queue a post added to no queue in particular takes, or stops it being one. Needs post:update.
+  Replaces a queue's name, times, time zone and social accounts. The posts it placed keep their times. `isDefault` makes it the queue a post added to no queue in particular takes, or stops it being one. Needs post:update.
 
 USAGE
   peal publishing change-queue [flags]
 
 FLAGS
-  --json json              The flags as one JSON object. Flags given as well override its fields.
-  --command-id string      
-  --queue-id string        Required.
-  --workspace-id string    Required.
-  --is-default             Required.
-  --name string            Required.
-  --week json              A JSON value. Required.
-  --time-zone string       Required.
-  --account-ids json       A JSON value. Required.
-  --consistency choice     (choices: strong, eventual)
+  --json json                  The flags as one JSON object. Flags given as well override its fields.
+  --command-id string          
+  --queue-id string            Required.
+  --workspace-id string        Required.
+  --is-default                 Required.
+  --name string                Required.
+  --week json                  A JSON value. Required.
+  --time-zone string           Required.
+  --social-account-ids json    A JSON value. Required.
+  --consistency choice         (choices: strong, eventual)
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -1403,7 +1403,7 @@ GLOBAL FLAGS
 
 $ peal publishing create-signature --help
 DESCRIPTION
-  Saves a signature: text to end posts with, for the whole workspace, one platform or one account. `isDefault` makes it its scope's default, in place of another. Its name is the workspace's only signature of that name, whatever its case; a workspace keeps 50. Needs post:update.
+  Saves a signature: text to end posts with, for the whole workspace, one platform or one social account. `isDefault` makes it its scope's default, in place of another. Its name is the workspace's only signature of that name, whatever its case; a workspace keeps 50. Needs post:update.
 
 USAGE
   peal publishing create-signature [flags]
@@ -1471,22 +1471,22 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
-$ peal publishing create-account-set --help
+$ peal publishing create-social-account-set --help
 DESCRIPTION
-  Saves an account set: 1 to 50 of the workspace's accounts under a name, with the options posts take on some of them, which may name no file of the library. Its name is the workspace's only set of that name, whatever its case; a workspace keeps 50. Needs post:update.
+  Saves a social account set: 1 to 50 of the workspace's social accounts under a name, with the options posts take on some of them, which may name no file of the library. Its name is the workspace's only set of that name, whatever its case; a workspace keeps 50. Needs post:update.
 
 USAGE
-  peal publishing create-account-set [flags]
+  peal publishing create-social-account-set [flags]
 
 FLAGS
-  --json json              The flags as one JSON object. Flags given as well override its fields.
-  --command-id string      
-  --set-id string          Required.
-  --workspace-id string    Required.
-  --name string            Required.
-  --account-ids json       A JSON value. Required.
-  --options json           A JSON value. Required.
-  --consistency choice     (choices: strong, eventual)
+  --json json                  The flags as one JSON object. Flags given as well override its fields.
+  --command-id string          
+  --set-id string              Required.
+  --workspace-id string        Required.
+  --name string                Required.
+  --social-account-ids json    A JSON value. Required.
+  --options json               A JSON value. Required.
+  --consistency choice         (choices: strong, eventual)
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -1495,22 +1495,22 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
-$ peal publishing change-account-set --help
+$ peal publishing change-social-account-set --help
 DESCRIPTION
-  Replaces an account set's name, accounts and options. Posts started from it keep what they took. Needs post:update.
+  Replaces a social account set's name, social accounts and options. Posts started from it keep what they took. Needs post:update.
 
 USAGE
-  peal publishing change-account-set [flags]
+  peal publishing change-social-account-set [flags]
 
 FLAGS
-  --json json              The flags as one JSON object. Flags given as well override its fields.
-  --command-id string      
-  --set-id string          Required.
-  --workspace-id string    Required.
-  --name string            Required.
-  --account-ids json       A JSON value. Required.
-  --options json           A JSON value. Required.
-  --consistency choice     (choices: strong, eventual)
+  --json json                  The flags as one JSON object. Flags given as well override its fields.
+  --command-id string          
+  --set-id string              Required.
+  --workspace-id string        Required.
+  --name string                Required.
+  --social-account-ids json    A JSON value. Required.
+  --options json               A JSON value. Required.
+  --consistency choice         (choices: strong, eventual)
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -1519,12 +1519,12 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
-$ peal publishing remove-account-set --help
+$ peal publishing remove-social-account-set --help
 DESCRIPTION
-  Removes an account set. Posts started from it keep what they took. Needs post:update.
+  Removes a social account set. Posts started from it keep what they took. Needs post:update.
 
 USAGE
-  peal publishing remove-account-set [flags]
+  peal publishing remove-social-account-set [flags]
 
 FLAGS
   --json json             The flags as one JSON object. Flags given as well override its fields.
@@ -1541,18 +1541,18 @@ GLOBAL FLAGS
 
 $ peal publishing set-defaults --help
 DESCRIPTION
-  Keeps the options new posts take on an account when they ask for its defaults, in place of any before. They may name no file of the library. Needs post:update.
+  Keeps the options new posts take on a social account when they ask for its defaults, in place of any before. They may name no file of the library. Needs post:update.
 
 USAGE
   peal publishing set-defaults [flags]
 
 FLAGS
-  --json json              The flags as one JSON object. Flags given as well override its fields.
-  --command-id string      
-  --account-id string      Required.
-  --workspace-id string    Required.
-  --options json           What a post says on a channel that only its platform knows, tagged by `platform`. Platforms without options take none. A JSON value. Required.
-  --consistency choice     (choices: strong, eventual)
+  --json json                   The flags as one JSON object. Flags given as well override its fields.
+  --command-id string           
+  --social-account-id string    Required.
+  --workspace-id string         Required.
+  --options json                What a post says on a social account that only its platform knows, tagged by `platform`. Platforms without options take none. A JSON value. Required.
+  --consistency choice          (choices: strong, eventual)
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -1563,17 +1563,17 @@ GLOBAL FLAGS
 
 $ peal publishing clear-defaults --help
 DESCRIPTION
-  Leaves an account without default options. Needs post:update.
+  Leaves a social account without default options. Needs post:update.
 
 USAGE
   peal publishing clear-defaults [flags]
 
 FLAGS
-  --json json              The flags as one JSON object. Flags given as well override its fields.
-  --command-id string      
-  --account-id string      Required.
-  --workspace-id string    Required.
-  --consistency choice     (choices: strong, eventual)
+  --json json                   The flags as one JSON object. Flags given as well override its fields.
+  --command-id string           
+  --social-account-id string    Required.
+  --workspace-id string         Required.
+  --consistency choice          (choices: strong, eventual)
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -1605,7 +1605,7 @@ GLOBAL FLAGS
 
 $ peal publishing details --help
 DESCRIPTION
-  A post: what it says, its time, where it stands on each account, and the approval it waits for (its request id and subject hash, which approving names). Needs post:read.
+  A post: what it says, its time, where it stands on each social account, and the approval it waits for (its request id and subject hash, which approving names). Needs post:read.
 
 USAGE
   peal publishing details <subcommand> [flags]
@@ -1679,7 +1679,7 @@ GLOBAL FLAGS
 
 $ peal publishing timetable --help
 DESCRIPTION
-  A queue: its name, the times of the week its posts go out at, its time zone, its accounts, and the times posts hold from now on. Needs post:read.
+  A queue: its name, the times of the week its posts go out at, its time zone, its social accounts, and the times posts hold from now on. Needs post:read.
 
 USAGE
   peal publishing timetable <subcommand> [flags]
@@ -1790,7 +1790,7 @@ GLOBAL FLAGS
 
 $ peal publishing signature-card --help
 DESCRIPTION
-  A signature: its name, its text and the accounts it is meant for. Needs post:read.
+  A signature: its name, its text and the social accounts it is meant for. Needs post:read.
 
 USAGE
   peal publishing signature-card <subcommand> [flags]
@@ -1827,7 +1827,7 @@ GLOBAL FLAGS
 
 $ peal publishing set-card --help
 DESCRIPTION
-  An account set: its name, its accounts and the options posts take on some. Needs post:read.
+  A social account set: its name, its social accounts and the options posts take on some. Needs post:read.
 
 USAGE
   peal publishing set-card <subcommand> [flags]
@@ -1864,7 +1864,7 @@ GLOBAL FLAGS
 
 $ peal publishing default-options --help
 DESCRIPTION
-  The options new posts take on an account when they ask for its defaults. Needs post:read.
+  The options new posts take on a social account when they ask for its defaults. Needs post:read.
 
 USAGE
   peal publishing default-options <subcommand> [flags]

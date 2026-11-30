@@ -8,11 +8,11 @@ import { InternalApi as ShortLinksInternalApi } from "peal-domain-short-links/In
 import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import { follow } from "../src/ShortLinks/Follow.ts";
 import { create } from "../src/ShortLinks/Create.ts";
-import { channel, code1, code2, code3, destination, otherWs, post, target, ws } from "./fixtures.ts";
+import { socialAccount, code1, code2, code3, destination, otherWs, post, target, ws } from "./fixtures.ts";
 import { asMember, asStaff, base, crawler, eventually, human, inWorld, workspaceClient } from "./support.ts";
 
 const request = (destinations: ReadonlyArray<string>, part = 0) => ({
-  channelId: channel,
+  socialAccountId: socialAccount,
   destinations,
   part,
   postId: post,
@@ -186,7 +186,7 @@ describe("who reads what", () => {
         const receipt = yield* internal.CreateLink({
           code: code1,
           workspaceId: ws,
-          channelId: channel,
+          socialAccountId: socialAccount,
           postId: post,
           targetId: target,
           part: 0,

@@ -1,10 +1,10 @@
-import { MemoryGate } from "peal-domain-accounts/Gate";
+import { MemoryGate } from "peal-domain-social-accounts/Gate";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { fakePlatform } from "./Accounts/FakePlatform.ts";
-import { TokenCipherLive } from "./Accounts/TokenCipher.ts";
+import { fakePlatform } from "./SocialAccounts/FakePlatform.ts";
+import { TokenCipherLive } from "./SocialAccounts/TokenCipher.ts";
 import { MemoryPayments } from "./Billing/MemoryPayments.ts";
 import { LocalSigner } from "./Media/LocalSigner.ts";
 import { MemoryBucket, MemoryFilesLive } from "./Media/MemoryBucket.ts";
@@ -17,8 +17,8 @@ import { s3Bucket, s3Settings, s3Signer } from "./Media/S3Bucket.ts";
  *
  * - billing's payment provider: in memory (the adapter over Stripe is the
  *   next wave's);
- * - accounts' gate: one call at a time per account, in this process (the
- *   `AccountGate` cluster entity is not built yet), and the token cipher;
+ * - social accounts' gate: one call at a time per social account, in this process (the
+ *   `SocialAccountGate` cluster entity is not built yet), and the token cipher;
  * - the platform adapters: none of the real ones is ported, so the fake
  *   platform is registered for every platform only when `fake` says so,
  *   and otherwise a platform is unavailable;

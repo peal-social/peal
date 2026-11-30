@@ -25,7 +25,7 @@ export class RecyclingResumed extends Domain.Event("RecyclingResumed", {
 
 /**
  * Set a paused rule going again, or one that ended for a reason a member
- * can put right (the plan's room, the variants, an account connected
+ * can put right (the plan's room, the variants, a social account connected
  * again, a queue's times, the source scheduled again), with other variants
  * if given. `Resuming` decides it across the rule, its source's one rule
  * and the workspace's count, which an ended rule left.
@@ -54,6 +54,6 @@ export class ResumeRecycling extends Domain.Command(
   },
   {
     description:
-      "Sets a paused recycling rule going again, or one that ended because of the plan, the platforms' rules, its accounts, its queue or its source, once that is put right; `variants` replaces its texts. Needs post:schedule, or to be the rule's starter.",
+      "Sets a paused recycling rule going again, or one that ended because of the plan, the platforms' rules, its social accounts, its queue or its source, once that is put right; `variants` replaces its texts. Needs post:schedule, or to be the rule's starter.",
   },
 ) {}

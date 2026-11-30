@@ -37,7 +37,7 @@ export class Registration extends Domain.Decision(CreateEndpoint, {
       url: parsed.url,
       description: cmd.description,
       eventTypes: typesOnce(cmd.eventTypes),
-      accountIds: once(cmd.accountIds),
+      socialAccountIds: once(cmd.socialAccountIds),
       headerNames: cmd.headers?.names ?? [],
       status: cmd.enabled ? { _tag: "Enabled" } : { _tag: "Disabled", reason: "manual", at: now },
       createdAt: now,

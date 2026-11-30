@@ -33,7 +33,7 @@ export class List extends Domain.Query(
       type: Schema.optionalKey(EventType),
       /** Only those pending, succeeded or failed. */
       status: Schema.optionalKey(LogStatus),
-      /** Only those about one resource (a post, an account, a file). */
+      /** Only those about one resource (a post, a social account, a file). */
       resourceId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(256))),
     },
     success: Row,

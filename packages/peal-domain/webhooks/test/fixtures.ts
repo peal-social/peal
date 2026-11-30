@@ -2,7 +2,7 @@ import { Story } from "@alchemy.run/domain/Story";
 import * as DateTime from "effect/DateTime";
 import * as Layer from "effect/Layer";
 import { member } from "peal-domain-shared/Actor";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
@@ -49,8 +49,8 @@ export const secret1 = SecretId.make("secret-1");
 export const secret2 = SecretId.make("secret-2");
 export const headers1 = HeaderSetId.make("headers-1");
 
-export const mastodon = ChannelId.make("account-mastodon");
-export const bluesky = ChannelId.make("account-bluesky");
+export const mastodon = SocialAccountId.make("social-account-mastodon");
+export const bluesky = SocialAccountId.make("social-account-bluesky");
 export const postId = PostId.make("post-1");
 
 export const at = (iso: string) => DateTime.makeUnsafe(iso);
@@ -67,7 +67,7 @@ export const listing = (overrides: Partial<Listing> = {}): Listing => ({
   url: url1,
   description: "Synthetic receiver",
   eventTypes: ["post.published", "post.failed"],
-  accountIds: [],
+  socialAccountIds: [],
   headerNames: [],
   status: { _tag: "Enabled" },
   createdAt: at(t0),
@@ -95,7 +95,7 @@ export const published: Told = {
   type: "post.published",
   data: {
     postId,
-    accountId: mastodon,
+    socialAccountId: mastodon,
     platform: "mastodon",
     targetId: PostTargetId.make("target-1"),
     parts: { count: 1, live: 1 },
@@ -105,7 +105,7 @@ export const published: Told = {
   },
 };
 
-export const publish = (payload: Told = published, accountIds: ReadonlyArray<ChannelId> | null = [mastodon], eventId = evt1) =>
-  new PublishEvent({ eventId, workspaceId: ws, occurredAt: at(t0), resourceId: postId, accountIds, payload });
+export const publish = (payload: Told = published, socialAccountIds: ReadonlyArray<SocialAccountId> | null = [mastodon], eventId = evt1) =>
+  new PublishEvent({ eventId, workspaceId: ws, occurredAt: at(t0), resourceId: postId, socialAccountIds, payload });
 
 export const types = (...list: ReadonlyArray<SubscribableType>) => list;

@@ -5,7 +5,7 @@ import { LinkId } from "./Link.id.ts";
 /**
  * Who wrote a comment or decided through a link: a member of the
  * workspace (an API key counts as the member who made it), or a visitor,
- * someone without an account who came through a link and gave a name.
+ * someone without a social account who came through a link and gave a name.
  * Stored: add a kind or a field, never rename or remove one.
  */
 export const Reviewer = Schema.Union([

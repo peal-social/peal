@@ -6,8 +6,8 @@ import * as Duration from "effect/Duration";
 /** How many endpoints a workspace may have, whatever its plan. */
 export const maxEndpoints = 10;
 
-/** How many accounts an endpoint may listen to: none listed means every one. */
-export const maxAccountFilter = 50;
+/** How many social accounts an endpoint may listen to: none listed means every one. */
+export const maxSocialAccountFilter = 50;
 
 /** How long a member's description of an endpoint may be. */
 export const maxDescriptionLength = 200;

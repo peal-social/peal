@@ -20,7 +20,7 @@ import { covers } from "./Trigger.ts";
  * first. The keywords are matched here, against the text in the comments'
  * store, so no comment's text enters a command; the decision then holds the
  * automation's limits. An automation whose starter may no longer answer
- * comments ends instead (`starterGone`). Comments the account wrote, and
+ * comments ends instead (`starterGone`). Comments the social account wrote, and
  * those the platform no longer shows, are never answered. Each command's id
  * names the automation and the comment, so a policy that runs twice
  * answers once.
@@ -50,7 +50,7 @@ export const TriggeringLive = Triggering.toLayer(
       for (const automationId of workspace.automations) {
         const automation = yield* automations.get(automationId);
         if (automation._tag !== "Live" || automation.paused) continue;
-        if (!covers(automation.scope, thread.postId, thread.accountId)) continue;
+        if (!covers(automation.scope, thread.postId, thread.socialAccountId)) continue;
         if (automation.startedBy !== null && !(yield* members.mayReply(thread.workspaceId, automation.startedBy))) {
           yield* ending.send(
             new EndAutomation({ automationId, workspaceId: thread.workspaceId, reason: "starterGone" }),
@@ -65,7 +65,7 @@ export const TriggeringLive = Triggering.toLayer(
         (a, b) => DateTime.toEpochMillis(a.writtenAt) - DateTime.toEpochMillis(b.writtenAt),
       );
       for (const fact of facts) {
-        if (fact.fromAccount || !fact.shown || fact.threadId !== source.id) continue;
+        if (fact.fromSocialAccount || !fact.shown || fact.threadId !== source.id) continue;
         for (const { automationId, keywords } of running) {
           if (!matches(keywords, fact.text)) continue;
           yield* answering.send(
@@ -74,7 +74,7 @@ export const TriggeringLive = Triggering.toLayer(
               commentId: fact.commentId,
               threadId: source.id,
               workspaceId: thread.workspaceId,
-              accountId: thread.accountId,
+              socialAccountId: thread.socialAccountId,
               postId: thread.postId,
               writtenAt: fact.writtenAt,
               authorKey: fact.authorKey,

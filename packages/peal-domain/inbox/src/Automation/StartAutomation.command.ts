@@ -5,7 +5,7 @@ import { MissingPermission } from "peal-domain-shared/MissingPermission.rejectio
 import { Session } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { AutomationAttached } from "../Account/AutomationAttached.event.ts";
+import { AutomationAttached } from "../SocialAccount/AutomationAttached.event.ts";
 import { ReplyEmpty } from "../Comment/ReplyEmpty.rejection.ts";
 import { ReplyTooLong } from "../Comment/ReplyTooLong.rejection.ts";
 import { Platform } from "../Platform.ts";
@@ -15,7 +15,7 @@ import { KeywordProblem } from "./Keywords.ts";
 import { Scope } from "./Trigger.ts";
 
 /**
- * An automation started: it answers, in public and as the account, each
+ * An automation started: it answers, in public and as the social account, each
  * comment written from `answersFrom` under a post it covers that holds one
  * of its keywords as a word.
  */
@@ -62,7 +62,7 @@ export class AutomationNotPossible extends Domain.Rejection(
 /**
  * Start an automation that answers comments by itself, in public, as the
  * account: once a comment, once a person, at most 25 replies a UTC day, and
- * 100 a day on one account for every automation together. Each reply goes
+ * 100 a day on one social account for every automation together. Each reply goes
  * through the inbox's own replies (sent once, one outbound message each).
  */
 export class StartAutomation extends Domain.Command(
@@ -89,6 +89,6 @@ export class StartAutomation extends Domain.Command(
   },
   {
     description:
-      "Starts an automation: comments written from now on, under one post or every post of one account, that hold one of its keywords as a word, are answered with its reply, in public, once each and once a person, at most 25 a day. Not on Bluesky, X, LinkedIn or YouTube, whose rules forbid it. Needs inbox:reply.",
+      "Starts an automation: comments written from now on, under one post or every post of one social account, that hold one of its keywords as a word, are answered with its reply, in public, once each and once a person, at most 25 a day. Not on Bluesky, X, LinkedIn or YouTube, whose rules forbid it. Needs inbox:reply.",
   },
 ) {}

@@ -7,14 +7,14 @@ import { RuleCount, UncountRule } from "./RuleCount.aggregate.ts";
 import { FollowUpRuleEnded } from "./StopFollowUpRule.command.ts";
 
 /**
- * Whenever a rule ends, let its post or account go for another rule and
+ * Whenever a rule ends, let its post or social account go for another rule and
  * stop counting it. Both are safe to run twice: a scope another rule took
  * since stays its, and a rule not counted changes nothing.
  */
 export class FollowUpTidying extends Domain.Policy(
   "FollowUpTidying",
   { from: FollowUpRule, on: [FollowUpRuleEnded] },
-  { description: "Frees an ended rule's post or account, and stops counting it." },
+  { description: "Frees an ended rule's post or social account, and stops counting it." },
 ) {}
 
 export const FollowUpTidyingLive = FollowUpTidying.toLayer(

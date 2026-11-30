@@ -39,7 +39,7 @@ export const ChangeArticleLive = ChangeArticle.toLayer(
           const s = yield* articles.get(articleId);
           if (s._tag !== "Created" || s.change === null || s.change.change !== change) return null;
           if (s.status._tag !== "Published") return null;
-          const args = { accountId: s.accountId, articleId, platformPostId: s.status.platformPostId, change };
+          const args = { socialAccountId: s.socialAccountId, articleId, platformPostId: s.status.platformPostId, change };
           return yield* (s.change._tag === "Unpublish" ? site.unpublish(args) : site.update(args)).pipe(
             Effect.as<ChangeOutcome>({ _tag: "Done" }),
             Effect.catch((refusal) =>

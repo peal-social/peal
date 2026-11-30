@@ -11,7 +11,7 @@ import { EndpointNotFound } from "./EndpointNotFound.rejection.ts";
 import { Headers, HeadersChange } from "./Headers.ts";
 import { HeadersRefused } from "./HeadersRefused.rejection.ts";
 import { InvalidUrl } from "./InvalidUrl.rejection.ts";
-import { AccountFilter, Description, EventTypes, Listing } from "./Listing.ts";
+import { SocialAccountFilter, Description, EventTypes, Listing } from "./Listing.ts";
 
 /**
  * The address moves to another origin and the endpoint has headers: every
@@ -55,7 +55,7 @@ export class UpdateEndpoint extends Domain.Command(
       url: Schema.optionalKey(Schema.String),
       description: Schema.optionalKey(Description),
       eventTypes: Schema.optionalKey(EventTypes),
-      accountIds: Schema.optionalKey(AccountFilter),
+      socialAccountIds: Schema.optionalKey(SocialAccountFilter),
       enabled: Schema.optionalKey(Schema.Boolean),
       headers: Schema.optionalKey(HeadersChange),
     },
@@ -65,6 +65,6 @@ export class UpdateEndpoint extends Domain.Command(
   },
   {
     description:
-      "Changes an endpoint's address, description, event types, accounts, headers, or whether it is enabled; what is left out stays. Enabling a disabled endpoint forgets the failures that disabled it. Needs webhooks:manage.",
+      "Changes an endpoint's address, description, event types, social accounts, headers, or whether it is enabled; what is left out stays. Enabling a disabled endpoint forgets the failures that disabled it. Needs webhooks:manage.",
   },
 ) {}

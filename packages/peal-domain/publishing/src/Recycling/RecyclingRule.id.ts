@@ -16,7 +16,7 @@ export const occurrencePostOf = (ruleId: RecyclingRuleId, occurrence: number): P
 /** Whether a post is an occurrence a rule made: such a post repeats no further. */
 export const isOccurrence = (postId: PostId): boolean => postId.includes("/occurrence/");
 
-/** The target an occurrence has on its source's `index`-th account. */
+/** The target an occurrence has on its source's `index`-th social account. */
 export const occurrenceTargetOf = (postId: PostId, index: number): PostTargetId => PostTargetId.make(`${postId}/target/${index}`);
 
 /** The command id of a rule's deadline: one per rule, so arming it again replaces it. */

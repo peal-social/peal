@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Platform } from "../Platform.ts";
@@ -8,7 +8,7 @@ import { UntrackReason } from "./UntrackPost.command.ts";
 const held = {
   workspaceId: WorkspaceId,
   postId: PostId,
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   platform: Platform,
   platformPostId: Schema.String,
   permalink: Schema.NullOr(Schema.String),
@@ -36,7 +36,7 @@ export const isHeld = (s: PostState): s is Tracked | Untracked => s._tag === "Tr
 export const fieldsOf = (s: Tracked | Untracked) => ({
   workspaceId: s.workspaceId,
   postId: s.postId,
-  accountId: s.accountId,
+  socialAccountId: s.socialAccountId,
   platform: s.platform,
   platformPostId: s.platformPostId,
   permalink: s.permalink,

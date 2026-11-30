@@ -17,9 +17,9 @@ import { as, mastodon, otherWs, scheduler, story, ws } from "./fixtures.ts";
 const defaults = Defaults.ref(mastodon);
 const unlisted: TargetOptions = { platform: "mastodon", visibility: "unlisted" };
 const set = (options: TargetOptions = unlisted, workspaceId = ws) =>
-  new SetDefaults({ accountId: mastodon, workspaceId, options });
+  new SetDefaults({ socialAccountId: mastodon, workspaceId, options });
 
-describe("an account's default options", () => {
+describe("a social account's default options", () => {
   it.effect("kept as given, in place of any before, unfinished as a draft's may be", () =>
     story(
       as(scheduler),
@@ -37,21 +37,21 @@ describe("an account's default options", () => {
       Story.when(set({ platform: "instagram", coverMediaId: MediaAssetId.make("asset-cover") })),
       Story.rejected(
         new ContentRejected({
-          violations: [{ _tag: "optionInvalid", accountId: mastodon, platform: "instagram", field: "coverMediaId" }],
+          violations: [{ _tag: "optionInvalid", socialAccountId: mastodon, platform: "instagram", field: "coverMediaId" }],
         }),
       ),
     ),
   );
 
-  it.effect("cleared, the account has none; clearing none is not found", () =>
+  it.effect("cleared, the social account has none; clearing none is not found", () =>
     story(
       Story.given(defaults, new DefaultsSet({ workspaceId: ws, options: unlisted })),
       as(scheduler),
-      Story.when(new ClearDefaults({ accountId: mastodon, workspaceId: ws })),
+      Story.when(new ClearDefaults({ socialAccountId: mastodon, workspaceId: ws })),
       Story.then(defaults, new DefaultsCleared()),
       Story.replied({ kept: false }),
-      Story.when(new ClearDefaults({ accountId: mastodon, workspaceId: ws })),
-      Story.rejected(new DefaultsNotFound({ accountId: mastodon })),
+      Story.when(new ClearDefaults({ socialAccountId: mastodon, workspaceId: ws })),
+      Story.rejected(new DefaultsNotFound({ socialAccountId: mastodon })),
     ),
   );
 
@@ -60,9 +60,9 @@ describe("an account's default options", () => {
       Story.given(defaults, new DefaultsSet({ workspaceId: ws, options: unlisted })),
       Story.provide(CurrentActor, member(otherWs, scheduler)),
       Story.when(set(unlisted, otherWs)),
-      Story.rejected(new DefaultsNotFound({ accountId: mastodon })),
-      Story.when(new ClearDefaults({ accountId: mastodon, workspaceId: otherWs })),
-      Story.rejected(new DefaultsNotFound({ accountId: mastodon })),
+      Story.rejected(new DefaultsNotFound({ socialAccountId: mastodon })),
+      Story.when(new ClearDefaults({ socialAccountId: mastodon, workspaceId: otherWs })),
+      Story.rejected(new DefaultsNotFound({ socialAccountId: mastodon })),
     ),
   );
 

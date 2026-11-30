@@ -2,14 +2,14 @@ import { Story } from "@alchemy.run/domain/Story";
 import * as DateTime from "effect/DateTime";
 import * as Layer from "effect/Layer";
 import { member } from "peal-domain-shared/Actor";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { Credential } from "peal-domain-shared/Credential";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { PostId } from "peal-domain-shared/Post.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { Account } from "../src/Account/Account.aggregate.ts";
-import { ThreadAdded } from "../src/Account/ThreadAdded.event.ts";
+import { SocialAccount } from "../src/SocialAccount/SocialAccount.aggregate.ts";
+import { ThreadAdded } from "../src/SocialAccount/ThreadAdded.event.ts";
 import { Automation } from "../src/Automation/Automation.aggregate.ts";
 import { AutomationId } from "../src/Automation/Automation.id.ts";
 import { memoryMembers } from "../src/Automation/Members.ts";
@@ -28,7 +28,7 @@ import { ThreadFollowed } from "../src/Thread/FollowThread.command.ts";
 import { Thread } from "../src/Thread/Thread.aggregate.ts";
 import { ThreadId } from "../src/Thread/Thread.id.ts";
 import { memoryThreadIndex } from "../src/Thread/ThreadIndex.ts";
-import { AccountAdded } from "../src/Workspace/AccountAdded.event.ts";
+import { SocialAccountAdded } from "../src/Workspace/SocialAccountAdded.event.ts";
 import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
 
 // Synthetic ids and text only.
@@ -38,8 +38,8 @@ export const at = (iso: string) => DateTime.makeUnsafe(iso);
 export const ws = WorkspaceId.make("ws-1");
 export const otherWs = WorkspaceId.make("ws-2");
 export const userId = UserId.make("user-of-ws-1");
-export const mastodon = ChannelId.make("account-mastodon");
-export const bluesky = ChannelId.make("account-bluesky");
+export const mastodon = SocialAccountId.make("social-account-mastodon");
+export const bluesky = SocialAccountId.make("social-account-bluesky");
 export const postId = PostId.make("post-1");
 export const threadId = ThreadId.make("target-1");
 export const c1 = CommentId.make("comment-1");
@@ -52,7 +52,7 @@ export const a2 = AutomationId.make("automation-2");
 
 export const thread = Thread.ref(threadId);
 export const comment = Comment.ref(c1);
-export const account = Account.ref(mastodon);
+export const socialAccount = SocialAccount.ref(mastodon);
 export const workspace = Workspace.ref(ws);
 export const automation = Automation.ref(a1);
 
@@ -68,7 +68,7 @@ export const as = (permissions: ReadonlyArray<string>, via?: Credential, workspa
 export const known = (overrides: Partial<Extract<CommentFacts, { _tag: "Known" }>> = {}): CommentFacts => ({
   _tag: "Known",
   workspaceId: ws,
-  accountId: mastodon,
+  socialAccountId: mastodon,
   threadId,
   platform: "mastodon",
   shown: true,
@@ -85,12 +85,12 @@ export const fact = (commentId: CommentId, text: string, overrides: Partial<Comm
   commentId,
   threadId,
   workspaceId: ws,
-  accountId: mastodon,
+  socialAccountId: mastodon,
   platformCommentId: `status-${commentId}`,
   parentId: null,
   author: { platformId: `person-of-${commentId}`, handle: `@person-${commentId}`, displayName: null },
   authorKey: `key-of-${commentId}`,
-  fromAccount: false,
+  fromSocialAccount: false,
   text,
   permalink: null,
   writtenAt: at("2026-11-30T12:05:00Z"),
@@ -115,12 +115,12 @@ export const makeStory = (seed: ReadonlyArray<CommentFact> = [], gone: ReadonlyS
 };
 
 /** The history of a thread followed at `published` on `platform`. */
-export const followed = (platform: Platform = "mastodon", accountId: ChannelId = mastodon) => [
+export const followed = (platform: Platform = "mastodon", socialAccountId: SocialAccountId = mastodon) => [
   Story.given(
     thread,
     new ThreadFollowed({
       workspaceId: ws,
-      accountId,
+      socialAccountId,
       postId,
       platform,
       publishedAt: at(published),
@@ -128,6 +128,6 @@ export const followed = (platform: Platform = "mastodon", accountId: ChannelId =
       nextReadAt: at(published),
     }),
   ),
-  Story.given(Account.ref(accountId), new ThreadAdded({ threadId, workspaceId: ws, platform })),
-  Story.given(workspace, new AccountAdded({ accountId })),
+  Story.given(SocialAccount.ref(socialAccountId), new ThreadAdded({ threadId, workspaceId: ws, platform })),
+  Story.given(workspace, new SocialAccountAdded({ socialAccountId })),
 ] as const;

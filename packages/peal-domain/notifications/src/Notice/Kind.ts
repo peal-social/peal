@@ -1,4 +1,4 @@
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import * as Schema from "effect/Schema";
 
@@ -8,11 +8,11 @@ import * as Schema from "effect/Schema";
 
 const Id = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200));
 
-/** Why a post did not go out on an account, as publishing records it (`FailureReason`). */
+/** Why a post did not go out on a social account, as publishing records it (`FailureReason`). */
 export const PostFailureReason = Schema.Literals([
   "contentRejected",
-  "channelDisconnected",
-  "channelDisabled",
+  "socialAccountDisconnected",
+  "socialAccountDisabled",
   "mediaRemoved",
   "mediaRejected",
   "missed",
@@ -29,7 +29,7 @@ export const PostFailureReason = Schema.Literals([
   "paymentMethodRequired",
   "xCeilingReached",
   "paymentFailed",
-  "perAccountPricingRequired",
+  "perSocialAccountPricingRequired",
   "xThreadCut",
   "forumThreadNameRequired",
   "chatMigrated",
@@ -58,14 +58,14 @@ export const Money = Schema.Struct({ amount: Schema.Int, currency: Schema.String
 
 /** A workspace holds `used` of something its plan allows `allowed` of. */
 export const Excess = Schema.Struct({
-  limit: Schema.Literals(["accounts", "members", "mediaStorage"]),
+  limit: Schema.Literals(["socialAccounts", "members", "mediaStorage"]),
   allowed: Schema.Int,
   used: Schema.Int,
 });
 
-/** Per-account pricing's rates: the accounts free, then each band's monthly price per account. */
+/** Per-account pricing's rates: the social accounts free, then each band's monthly price per social account. */
 export const Rates = Schema.Struct({
-  freeAccounts: Schema.Int,
+  freeSocialAccounts: Schema.Int,
   bands: Schema.Array(Schema.Struct({ upTo: Schema.NullOr(Schema.Int), monthly: Schema.Int })),
   currency: Schema.String.check(Schema.isMinLength(3), Schema.isMaxLength(3)),
 });
@@ -73,7 +73,7 @@ export const Rates = Schema.Struct({
 const RecyclingEndReason = Schema.Literals([
   "sourceGone",
   "starterGone",
-  "noAccounts",
+  "noSocialAccounts",
   "contentRejected",
   "planLimit",
   "queueGone",
@@ -82,7 +82,7 @@ const RecyclingEndReason = Schema.Literals([
 ]);
 const FeedStopReason = Schema.Literals(["unreachable", "notAFeed", "gone", "starterGone", "queueGone"]);
 const FollowUpNotSentReason = Schema.Literals(["failed", "unconfirmed", "windowEnded", "notGranted", "notApproved"]);
-const AutomationStopReason = Schema.Literals(["starterGone", "accountGone"]);
+const AutomationStopReason = Schema.Literals(["starterGone", "socialAccountGone"]);
 const GenerationFailure = Schema.Literals([
   "unavailable",
   "keyUnreadable",
@@ -99,8 +99,8 @@ const GenerationFailure = Schema.Literals([
   "interrupted",
 ]);
 
-// A post's account is null once it was disconnected before the notice was asked for.
-const onPost = { postId: PostId, accountId: Schema.NullOr(ChannelId) };
+// A post's social account is null once it was disconnected before the notice was asked for.
+const onPost = { postId: PostId, socialAccountId: Schema.NullOr(SocialAccountId) };
 
 /**
  * What a notice tells: one fact of another model, as ids, counts, amounts,
@@ -110,9 +110,9 @@ const onPost = { postId: PostId, accountId: Schema.NullOr(ChannelId) };
  * models hold then.
  */
 export const Kind = Schema.Union([
-  // Publishing: the post went live on the account.
+  // Publishing: the post went live on the social account.
   Schema.TaggedStruct("PostPublished", onPost),
-  // Publishing: the post did not go out on the account. With `notSent`, the
+  // Publishing: the post did not go out on the social account. With `notSent`, the
   // post itself is live, and only its first comment or its later parts did
   // not go out.
   Schema.TaggedStruct("PostFailed", {
@@ -132,14 +132,14 @@ export const Kind = Schema.Union([
   Schema.TaggedStruct("PostCommented", { postId: PostId, by: ReviewParty }),
   // Inbox: `count` comments read for the first time under a live post.
   Schema.TaggedStruct("CommentsReceived", { postId: PostId, threadId: Id, count: Schema.Int }),
-  // Inbox: `count` direct messages to the account, read for the first time.
-  Schema.TaggedStruct("MessagesReceived", { accountId: ChannelId, conversationId: Id, count: Schema.Int }),
-  // Inbox: the account's direct messages were turned off; what was kept of them is gone.
-  Schema.TaggedStruct("MessagesTurnedOff", { accountId: ChannelId }),
-  // Accounts: the account's sign-in stopped working; nothing is posted until it is reconnected.
-  Schema.TaggedStruct("AccountReconnectRequired", { accountId: ChannelId }),
-  // Accounts: the account's sign-in cannot be renewed and ends at `expiresAt`.
-  Schema.TaggedStruct("AccountReconnectSoon", { accountId: ChannelId, expiresAt: Schema.DateTimeUtc }),
+  // Inbox: `count` direct messages to the social account, read for the first time.
+  Schema.TaggedStruct("MessagesReceived", { socialAccountId: SocialAccountId, conversationId: Id, count: Schema.Int }),
+  // Inbox: the social account's direct messages were turned off; what was kept of them is gone.
+  Schema.TaggedStruct("MessagesTurnedOff", { socialAccountId: SocialAccountId }),
+  // Social accounts: the social account's sign-in stopped working; nothing is posted until it is reconnected.
+  Schema.TaggedStruct("SocialAccountReconnectRequired", { socialAccountId: SocialAccountId }),
+  // Social accounts: the social account's sign-in cannot be renewed and ends at `expiresAt`.
+  Schema.TaggedStruct("SocialAccountReconnectSoon", { socialAccountId: SocialAccountId, expiresAt: Schema.DateTimeUtc }),
   // Billing: a subscription started.
   Schema.TaggedStruct("SubscriptionStarted", {
     plan: PaidPlan,
@@ -152,9 +152,9 @@ export const Kind = Schema.Union([
   }),
   // Billing: the trial ends at `endsAt`; `over` is what is held beyond the free plan.
   Schema.TaggedStruct("TrialEnding", { plan: PaidPlan, endsAt: Schema.DateTimeUtc, over: Schema.Array(Excess) }),
-  // Billing: more accounts than the free tier allows; posting goes on until `graceUntil`.
+  // Billing: more social accounts than the free tier allows; posting goes on until `graceUntil`.
   Schema.TaggedStruct("PaymentMethodNeeded", {
-    accounts: Schema.Int,
+    socialAccounts: Schema.Int,
     allowed: Schema.Int,
     graceUntil: Schema.DateTimeUtc,
   }),

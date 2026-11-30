@@ -2,7 +2,7 @@ import * as DateTime from "effect/DateTime";
 
 // From packages/peal-server/src/analytics/domain/collection-schedule.ts and
 // tracked-channel.ts on main. The old hourly crons became one deadline per
-// tracked thing; a refresh is due on its account's slot, never between.
+// tracked thing; a refresh is due on its social account's slot, never between.
 
 const minute = 60_000;
 const hour = 60 * minute;
@@ -23,29 +23,29 @@ export const overdueAfter = day;
 /** How long a refresh the platform put off (rate limit, outage, gate busy) waits. */
 export const putOffFor = hour;
 
-/** How often an account is refreshed, and how long one turned off or unreadable for now waits. */
-export const accountEvery = day;
+/** How often a social account is refreshed, and how long one turned off or unreadable for now waits. */
+export const socialAccountEvery = day;
 
-/** How long an account Peal reads nothing on waits before it is asked again: a later release may read it. */
+/** How long a social account Peal reads nothing on waits before it is asked again: a later release may read it. */
 export const unsupportedEvery = 7 * day;
 
 /**
- * The minute past each hour an account's posts are refreshed on, from 0
- * to 29, drawn from its id (FNV-1a), so the accounts' refreshes spread over
+ * The minute past each hour a social account's posts are refreshed on, from 0
+ * to 29, drawn from its id (FNV-1a), so the social accounts' refreshes spread over
  * the half hour instead of all starting at once. Its own refresh comes 30
  * minutes later: the two never share a minute.
  */
-export const postMinuteOf = (accountId: string): number => {
+export const postMinuteOf = (socialAccountId: string): number => {
   let hash = 0x811c9dc5;
-  for (let i = 0; i < accountId.length; i++) {
-    hash ^= accountId.charCodeAt(i);
+  for (let i = 0; i < socialAccountId.length; i++) {
+    hash ^= socialAccountId.charCodeAt(i);
     hash = Math.imul(hash, 0x01000193) >>> 0;
   }
   return hash % 30;
 };
 
-/** The minute past each hour an account is refreshed on: half an hour off its posts'. */
-export const accountMinuteOf = (accountId: string): number => postMinuteOf(accountId) + 30;
+/** The minute past each hour a social account is refreshed on: half an hour off its posts'. */
+export const socialAccountMinuteOf = (socialAccountId: string): number => postMinuteOf(socialAccountId) + 30;
 
 /** The first instant at or after `instant` that falls on `minuteOfHour`, to the second. */
 export const slotAtOrAfter = (instant: DateTime.Utc, minuteOfHour: number): DateTime.Utc => {
@@ -60,9 +60,9 @@ const plus = (instant: DateTime.Utc, millis: number): DateTime.Utc =>
 /** The end of a post's window: no refresh is due after it. */
 export const windowEnd = (publishedAt: DateTime.Utc): DateTime.Utc => plus(publishedAt, refreshedFor);
 
-/** A post's first refresh: its account's first slot once it went live, which gives the metrics it started from. */
-export const firstPostRefresh = (publishedAt: DateTime.Utc, accountId: string): DateTime.Utc =>
-  slotAtOrAfter(publishedAt, postMinuteOf(accountId));
+/** A post's first refresh: its social account's first slot once it went live, which gives the metrics it started from. */
+export const firstPostRefresh = (publishedAt: DateTime.Utc, socialAccountId: string): DateTime.Utc =>
+  slotAtOrAfter(publishedAt, postMinuteOf(socialAccountId));
 
 /**
  * When a post is refreshed next, after the refresh due at `due` took its
@@ -74,28 +74,28 @@ export const firstPostRefresh = (publishedAt: DateTime.Utc, accountId: string): 
 export const nextPostRefresh = (
   publishedAt: DateTime.Utc,
   due: DateTime.Utc,
-  accountId: string,
+  socialAccountId: string,
 ): DateTime.Utc | null => {
   const end = DateTime.toEpochMillis(windowEnd(publishedAt));
   const at = DateTime.toEpochMillis(due);
   if (at >= end) return null;
   const step = at - DateTime.toEpochMillis(publishedAt) < hourlyFor ? hour : day;
-  return slotAtOrAfter(DateTime.makeUnsafe(Math.min(at + step, end)), postMinuteOf(accountId));
+  return slotAtOrAfter(DateTime.makeUnsafe(Math.min(at + step, end)), postMinuteOf(socialAccountId));
 };
 
-/** A put-off refresh's next try: the account's next slot. */
+/** A put-off refresh's next try: the social account's next slot. */
 export const putOff = (due: DateTime.Utc): DateTime.Utc => plus(due, putOffFor);
 
 /** Whether a post's refresh due at `due` comes so late past its window that the post is no longer tried. */
 export const isOverdue = (publishedAt: DateTime.Utc, due: DateTime.Utc): boolean =>
   DateTime.toEpochMillis(due) >= DateTime.toEpochMillis(windowEnd(publishedAt)) + overdueAfter;
 
-/** An account's first refresh: its first slot once it is tracked. */
-export const firstAccountRefresh = (trackedAt: DateTime.Utc, accountId: string): DateTime.Utc =>
-  slotAtOrAfter(trackedAt, accountMinuteOf(accountId));
+/** A social account's first refresh: its first slot once it is tracked. */
+export const firstSocialAccountRefresh = (trackedAt: DateTime.Utc, socialAccountId: string): DateTime.Utc =>
+  slotAtOrAfter(trackedAt, socialAccountMinuteOf(socialAccountId));
 
-/** When an account is refreshed next, after its turn due at `due` ended as `result` says. */
-export const nextAccountRefresh = (
+/** When a social account is refreshed next, after its turn due at `due` ended as `result` says. */
+export const nextSocialAccountRefresh = (
   due: DateTime.Utc,
   result: "counted" | "empty" | "paused" | "unpaid" | "putOff" | "unsupported",
 ): DateTime.Utc => {
@@ -105,7 +105,7 @@ export const nextAccountRefresh = (
     case "unsupported":
       return plus(due, unsupportedEvery);
     default:
-      return plus(due, accountEvery);
+      return plus(due, socialAccountEvery);
   }
 };
 

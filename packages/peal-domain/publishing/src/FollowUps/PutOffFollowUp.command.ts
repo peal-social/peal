@@ -14,7 +14,7 @@ export class FollowUpPutOff extends Domain.Event("FollowUpPutOff", {
 /**
  * Put a due follow-up off: below its threshold, its rule paused or not
  * approved (due again after the backoff, 10 minutes doubled each attempt,
- * 6 hours at most), its account's day full (due again at the next UTC
+ * 6 hours at most), its social account's day full (due again at the next UTC
  * midnight). One that would go past its window expires instead. Sent by `SendFollowUp` for the
  * attempt it runs; another attempt's does nothing.
  */

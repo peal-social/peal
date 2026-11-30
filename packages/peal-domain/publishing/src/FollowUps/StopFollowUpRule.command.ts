@@ -8,7 +8,7 @@ import { EndReason, RuleApproval, RuleStatus } from "./RuleState.ts";
 
 /**
  * The rule ended, and why. What it armed and did not send is given up when
- * it falls due; its post or account is free for another rule, and it no
+ * it falls due; its post or social account is free for another rule, and it no
  * longer counts against the workspace's 100 (`FollowUpTidying`).
  */
 export class FollowUpRuleEnded extends Domain.Event("FollowUpRuleEnded", { reason: EndReason }) {}
@@ -25,7 +25,7 @@ export class StopFollowUpRule extends Domain.Command(
   },
   {
     description:
-      "Stops a follow-up rule for good: what it has not sent is given up, and its post or account is free for another rule. Needs post:schedule, or to be the rule's starter.",
+      "Stops a follow-up rule for good: what it has not sent is given up, and its post or social account is free for another rule. Needs post:schedule, or to be the rule's starter.",
   },
 ) {}
 

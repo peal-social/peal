@@ -59,7 +59,7 @@ export const RoomLive = Layer.effect(
         const named = namedOf(payload);
         if (Option.isNone(named)) return yield* Effect.provideService(effect, Allowance, { members: null });
         const billing = yield* slot.client;
-        const limits = yield* billing.Limits({ workspaceId: named.value.input.workspaceId, accounts: 0 }).pipe(Effect.orDie);
+        const limits = yield* billing.Limits({ workspaceId: named.value.input.workspaceId, socialAccounts: 0 }).pipe(Effect.orDie);
         return yield* Effect.provideService(effect, Allowance, { members: limits.limits.members });
       });
   }),

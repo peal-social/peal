@@ -1,7 +1,7 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { assert, describe, it } from "@effect/vitest";
 import { member } from "peal-domain-shared/Actor";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { UserId } from "peal-domain-shared/User.id";
@@ -14,7 +14,7 @@ import { ArticleEdited, EditArticle } from "../src/Article/EditArticle.command.t
 import { AssetForgotten, ForgetAsset } from "../src/Article/ForgetAsset.command.ts";
 import { ForgetAuthor } from "../src/Article/ForgetAuthor.rewrite.ts";
 import { InvalidTransition } from "../src/Article/InvalidTransition.rejection.ts";
-import { SiteAccount } from "../src/Clearance/SiteAccount.context.ts";
+import { SiteSocialAccount } from "../src/Clearance/SiteSocialAccount.context.ts";
 import {
   article,
   articleId,
@@ -38,7 +38,7 @@ describe("an article is written for a website of the workspace", () => {
     story(
       as(),
       site("devto"),
-      Story.when(new CreateArticle({ articleId, workspaceId: ws, accountId: blog, content: hello })),
+      Story.when(new CreateArticle({ articleId, workspaceId: ws, socialAccountId: blog, content: hello })),
       Story.then(article, created(hello, "devto")),
       standing("Draft", 0),
     ),
@@ -48,10 +48,10 @@ describe("an article is written for a website of the workspace", () => {
     story(
       as(undefined, "user-of-ws-1", { _tag: "ApiKey", keyId: "key-synthetic" }),
       site(),
-      Story.when(new CreateArticle({ articleId, workspaceId: ws, accountId: blog, content: hello })),
+      Story.when(new CreateArticle({ articleId, workspaceId: ws, socialAccountId: blog, content: hello })),
       Story.then(
         article,
-        new ArticleCreated({ workspaceId: ws, accountId: blog, platform: "wordpress", authorId: null, content: hello }),
+        new ArticleCreated({ workspaceId: ws, socialAccountId: blog, platform: "wordpress", authorId: null, content: hello }),
       ),
       standing("Draft", 0),
     ),
@@ -61,19 +61,19 @@ describe("an article is written for a website of the workspace", () => {
     story(
       as(["post:read"]),
       site(),
-      Story.when(new CreateArticle({ articleId, workspaceId: ws, accountId: blog, content: hello })),
+      Story.when(new CreateArticle({ articleId, workspaceId: ws, socialAccountId: blog, content: hello })),
       Story.rejected(new MissingPermission({ permission: "post:create" })),
     ),
   );
 
-  it.effect("an account that is no website of the workspace takes no article", () =>
+  it.effect("a social account that is no website of the workspace takes no article", () =>
     story(
       as(),
-      Story.provide(SiteAccount, { _tag: "Missing" }),
+      Story.provide(SiteSocialAccount, { _tag: "Missing" }),
       Story.when(
-        new CreateArticle({ articleId, workspaceId: ws, accountId: ChannelId.make("account-x"), content: hello }),
+        new CreateArticle({ articleId, workspaceId: ws, socialAccountId: SocialAccountId.make("social-account-x"), content: hello }),
       ),
-      Story.rejected(new SiteNotFound({ accountId: ChannelId.make("account-x") })),
+      Story.rejected(new SiteNotFound({ socialAccountId: SocialAccountId.make("social-account-x") })),
     ),
   );
 
@@ -81,8 +81,8 @@ describe("an article is written for a website of the workspace", () => {
     story(
       as(),
       site("wordpress", otherWs),
-      Story.when(new CreateArticle({ articleId, workspaceId: ws, accountId: blog, content: hello })),
-      Story.rejected(new SiteNotFound({ accountId: blog })),
+      Story.when(new CreateArticle({ articleId, workspaceId: ws, socialAccountId: blog, content: hello })),
+      Story.rejected(new SiteNotFound({ socialAccountId: blog })),
     ),
   );
 
@@ -91,7 +91,7 @@ describe("an article is written for a website of the workspace", () => {
       Story.given(article, created()),
       as(),
       site(),
-      Story.when(new CreateArticle({ articleId, workspaceId: ws, accountId: blog, content: hello })),
+      Story.when(new CreateArticle({ articleId, workspaceId: ws, socialAccountId: blog, content: hello })),
       Story.rejected(new ArticleExists({ articleId })),
     ),
   );

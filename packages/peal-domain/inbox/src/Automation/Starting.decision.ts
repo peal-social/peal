@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { memberActing } from "../Acting.ts";
-import { Account } from "../Account/Account.aggregate.ts";
-import { AutomationAttached } from "../Account/AutomationAttached.event.ts";
+import { SocialAccount } from "../SocialAccount/SocialAccount.aggregate.ts";
+import { AutomationAttached } from "../SocialAccount/AutomationAttached.event.ts";
 import { checkText } from "../Comment/Comment.aggregate.ts";
 import { replyInInbox } from "../Permissions.ts";
 import { automationAllowed } from "../Platform.ts";
@@ -22,20 +22,20 @@ import {
 /**
  * Start an automation, as one decision across it, its workspace (which
  * counts its automations: at most 100 running or paused) and, for one that
- * answers every post of an account, that account (whose departure ends it,
+ * answers every post of a social account, that social account (whose departure ends it,
  * and whose platform must let an app answer by itself). Every instance
  * commits, or none: two automations started at once never pass the limit.
  * An automation that covers one post learns its platforms only as it
  * answers, and skips those that forbid it.
  */
 export class Starting extends Domain.Decision(StartAutomation, {
-  reads: { automation: Automation, workspace: Workspace, account: Account },
+  reads: { automation: Automation, workspace: Workspace, socialAccount: SocialAccount },
   keyOf: (cmd) => ({
     automation: cmd.automationId,
     workspace: cmd.workspaceId,
-    account: cmd.scope._tag === "Account" ? [cmd.scope.accountId] : [],
+    socialAccount: cmd.scope._tag === "SocialAccount" ? [cmd.scope.socialAccountId] : [],
   }),
-  decide: Effect.fn(function* ({ automation, workspace, account }, cmd) {
+  decide: Effect.fn(function* ({ automation, workspace, socialAccount }, cmd) {
     const actor = yield* memberActing(replyInInbox, cmd.workspaceId);
     const keywords = keywordsOf(cmd.keywords);
     const started = new AutomationStarted({
@@ -62,7 +62,7 @@ export class Starting extends Domain.Decision(StartAutomation, {
     if (workspace.state.automations.length >= maxAutomations) {
       return yield* new TooManyAutomations({ maximum: maxAutomations });
     }
-    const known = account[0];
+    const known = socialAccount[0];
     if (known !== undefined && known.state.platform !== null && !automationAllowed(known.state.platform)) {
       return yield* new AutomationNotPossible({ platform: known.state.platform });
     }

@@ -1,7 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { Credential } from "peal-domain-shared/Credential";
 import { PostId } from "peal-domain-shared/Post.id";
 import type { Approvals } from "../Approval/ChooseApprovals.command.ts";
@@ -15,11 +15,11 @@ import type { PlatformName } from "../Rules/PlatformName.ts";
 /** The most rules a workspace keeps active or paused. */
 export const maxRulesPerWorkspace = 100;
 
-/** The most follow-ups an account carries out a UTC day, every rule together. */
-export const maxPerAccountDay = 10;
+/** The most follow-ups a social account carries out a UTC day, every rule together. */
+export const maxPerSocialAccountDay = 10;
 
 /**
- * How long after a post went live on an account a rule still acts on it: a
+ * How long after a post went live on a social account a rule still acts on it: a
  * post that has not reached the threshold by then never will be followed up.
  */
 export const window = Duration.days(7);
@@ -40,7 +40,7 @@ export const putOffMost = Duration.hours(6);
 
 /**
  * What a follow-up does: publish the rule's comment under the post, as the
- * account's own reply (`comment`), or repost the post (`repost`). Stored:
+ * social account's own reply (`comment`), or repost the post (`repost`). Stored:
  * add a name, never rename or remove one.
  */
 export const Kind = Schema.Literals(["comment", "repost"]);
@@ -49,7 +49,7 @@ export type Kind = typeof Kind.Type;
 /**
  * When a rule follows a post up: once it has `likes` likes, as analytics
  * last counted them (the old server's only trigger), or `minutes` after it
- * went live on the account.
+ * went live on the social account.
  */
 export const Trigger = Schema.Union([
   Schema.TaggedStruct("Likes", { likes: Schema.Int.check(Schema.isBetween({ minimum: minLikes, maximum: maxLikes })) }),
@@ -58,18 +58,18 @@ export const Trigger = Schema.Union([
 export type Trigger = typeof Trigger.Type;
 
 /**
- * What a rule acts on: one post, on each of its accounts where a follow-up
- * can go, or every post an account publishes after the rule started.
+ * What a rule acts on: one post, on each of its social accounts where a follow-up
+ * can go, or every post a social account publishes after the rule started.
  */
 export const Scope = Schema.Union([
   Schema.TaggedStruct("Post", { postId: PostId }),
-  Schema.TaggedStruct("Account", { accountId: ChannelId }),
+  Schema.TaggedStruct("Account", { socialAccountId: SocialAccountId }),
 ]);
 export type Scope = typeof Scope.Type;
 
 /**
  * Whether Peal carries out a kind of follow-up on a platform, read from
- * each platform's pages (2026-11-14): the account's own reply on Bluesky,
+ * each platform's pages (2026-11-14): the social account's own reply on Bluesky,
  * Mastodon and X, a repost on Bluesky and Mastodon. LinkedIn's terms
  * forbid both; the other platforms have no way, or it is not built.
  */

@@ -44,7 +44,7 @@ const written = (replyId = r1, text = "Thanks for asking!", authorId: typeof use
   new ReplyWritten({
     replyId,
     workspaceId: ws,
-    accountId: mastodon,
+    socialAccountId: mastodon,
     threadId,
     text,
     authorId,
@@ -52,7 +52,7 @@ const written = (replyId = r1, text = "Thanks for asking!", authorId: typeof use
   });
 
 const claimOf = (replyId = r1) => ({ claimId: `reply:${replyId}`, workspaceId: ws, at: at(noon) });
-const callOf = (replyId = r1) => ({ accountId: mastodon, commentId: c1, replyId, startedAt: at(noon) });
+const callOf = (replyId = r1) => ({ socialAccountId: mastodon, commentId: c1, replyId, startedAt: at(noon) });
 const sentFields = { platformReplyId: "status-9", permalink: "https://social.example/@peal/9" };
 const sentOut = { _tag: "Sent" as const, ...sentFields };
 
@@ -202,7 +202,7 @@ describe("a reply is refused before anything is written", () => {
     ),
   );
 
-  it.effect("on an account that must be reconnected first", () =>
+  it.effect("on a social account that must be reconnected first", () =>
     story(
       as(answerer),
       facts(known({ replying: "reconnect" })),

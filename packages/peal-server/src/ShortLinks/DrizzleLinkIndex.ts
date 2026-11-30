@@ -1,6 +1,6 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -38,7 +38,7 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               .values({
                 code: row.code,
                 workspaceId: row.workspaceId,
-                channelId: row.channelId,
+                socialAccountId: row.socialAccountId,
                 postId: row.postId,
                 targetId: row.targetId,
                 part: row.part,
@@ -67,7 +67,7 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .select({
                   code: links.code,
                   workspaceId: links.workspaceId,
-                  channelId: links.channelId,
+                  socialAccountId: links.socialAccountId,
                   postId: links.postId,
                   targetId: links.targetId,
                   part: links.part,
@@ -81,7 +81,7 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .where(
                   and(
                     eq(links.workspaceId, workspaceId),
-                    ...Option.match(filter.channelId, { onNone: () => [], onSome: (id) => [eq(links.channelId, id)] }),
+                    ...Option.match(filter.socialAccountId, { onNone: () => [], onSome: (id) => [eq(links.socialAccountId, id)] }),
                     ...Option.match(filter.postId, { onNone: () => [], onSome: (id) => [eq(links.postId, id)] }),
                     ...Option.match(page.after, {
                       onNone: () => [],
@@ -98,7 +98,7 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
             const entries: Array<ListedLink> = rows.slice(0, page.take).map((row) => ({
               code: ShortCode.make(row.code),
               workspaceId: WorkspaceId.make(row.workspaceId),
-              channelId: ChannelId.make(row.channelId),
+              socialAccountId: SocialAccountId.make(row.socialAccountId),
               postId: PostId.make(row.postId),
               targetId: PostTargetId.make(row.targetId),
               part: row.part,

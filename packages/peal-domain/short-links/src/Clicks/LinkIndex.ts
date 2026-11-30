@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Part } from "../Link/Part.ts";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
@@ -18,7 +18,7 @@ import { type ClickRange, inRange } from "./ClickRange.ts";
 export const LinkRow = Schema.Struct({
   code: ShortCode,
   workspaceId: WorkspaceId,
-  channelId: ChannelId,
+  socialAccountId: SocialAccountId,
   postId: PostId,
   targetId: PostTargetId,
   part: Part,
@@ -46,7 +46,7 @@ export const parseCursor = Schema.decodeUnknownOption(PageCursor);
 
 /** Which of a workspace's links the list shows. */
 export interface LinkFilter {
-  readonly channelId: Option.Option<ChannelId>;
+  readonly socialAccountId: Option.Option<SocialAccountId>;
   readonly postId: Option.Option<PostId>;
 }
 
@@ -108,7 +108,7 @@ export const memoryLinkIndex = () => {
           .filter(
             (row) =>
               row.workspaceId === workspaceId &&
-              Option.match(filter.channelId, { onNone: () => true, onSome: (id) => id === row.channelId }) &&
+              Option.match(filter.socialAccountId, { onNone: () => true, onSome: (id) => id === row.socialAccountId }) &&
               Option.match(filter.postId, { onNone: () => true, onSome: (id) => id === row.postId }),
           )
           .sort(newestFirst)

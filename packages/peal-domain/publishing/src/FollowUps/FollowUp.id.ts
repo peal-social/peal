@@ -18,8 +18,8 @@ export type AttemptId = typeof AttemptId.Type;
 
 export const attemptIdOf = (followUpId: FollowUpId, attempt: number): AttemptId => AttemptId.make(`${followUpId}#${attempt}`);
 
-/** An account's UTC day, `<accountId>@<YYYY-MM-DD>`: the follow-ups it carried out that day. */
-export const AccountDayId = Schema.String.pipe(Schema.brand("AccountDayId"));
-export type AccountDayId = typeof AccountDayId.Type;
+/** A social account's UTC day, `<socialAccountId>@<YYYY-MM-DD>`: the follow-ups it carried out that day. */
+export const SocialAccountDayId = Schema.String.pipe(Schema.brand("SocialAccountDayId"));
+export type SocialAccountDayId = typeof SocialAccountDayId.Type;
 
-export const accountDayIdOf = (accountId: string, day: string): AccountDayId => AccountDayId.make(`${accountId}@${day}`);
+export const socialAccountDayIdOf = (socialAccountId: string, day: string): SocialAccountDayId => SocialAccountDayId.make(`${socialAccountId}@${day}`);

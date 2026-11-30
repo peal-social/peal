@@ -44,6 +44,6 @@ export class ApprovePost extends Domain.Command(
   },
   {
     description:
-      "Approves a post that waits for an approval, naming the request and the subject the reviewer was shown. It gets its time, or goes back to draft, still approved, if its time passed meanwhile. A workspace now over its plan (more accounts or members than it pays for) approves nothing that would go out. An application approves only what a member asked for in person; staff acting as a member never approve. Needs post:approve.",
+      "Approves a post that waits for an approval, naming the request and the subject the reviewer was shown. It gets its time, or goes back to draft, still approved, if its time passed meanwhile. A workspace now over its plan (more social accounts or members than it pays for) approves nothing that would go out. An application approves only what a member asked for in person; staff acting as a member never approve. Needs post:approve.",
   },
 ) {}

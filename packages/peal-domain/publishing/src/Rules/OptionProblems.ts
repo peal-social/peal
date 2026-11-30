@@ -37,12 +37,12 @@ import {
 } from "./TargetOptions.ts";
 
 // From packages/peal-server/src/publishing/domain/*-options.ts on main: what
-// each platform refuses in the options a post has on one of its accounts,
+// each platform refuses in the options a post has on one of its social accounts,
 // field by field, once the post is scheduled. A draft holds them unfinished.
 
 /**
  * What a platform refuses in an option. `field` names the option, never its
- * value; a violation adds the account (`Violation.ts`).
+ * value; a violation adds the social account (`Violation.ts`).
  */
 export type OptionProblem =
   // The platform needs the option, and the target has none.
@@ -279,7 +279,7 @@ const none = (): ReadonlyArray<OptionProblem> => [];
 
 /**
  * What the platform refuses in the options a post has on one of its
- * accounts, or in none at all (`undefined`, which counts as the platform's
+ * social accounts, or in none at all (`undefined`, which counts as the platform's
  * options with nothing chosen): what it needs and lacks, then what it
  * refuses. Options of another platform are `Check.ts`'s to refuse.
  */

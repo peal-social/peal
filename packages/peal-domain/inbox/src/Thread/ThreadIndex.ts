@@ -3,7 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Platform } from "../Platform.ts";
 import { ThreadId } from "./Thread.id.ts";
@@ -12,7 +12,7 @@ import { ThreadId } from "./Thread.id.ts";
 export const DueRow = Schema.Struct({
   threadId: ThreadId,
   workspaceId: WorkspaceId,
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   platform: Platform,
   nextReadAt: Schema.NullOr(Schema.DateTimeUtc),
 });

@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { CommentId } from "../Comment/Comment.id.ts";
 import { ThreadId } from "./Thread.id.ts";
 
@@ -10,7 +10,7 @@ import { ThreadId } from "./Thread.id.ts";
  * delete, ids only.
  */
 export class ThreadRemoved extends Domain.Event("ThreadRemoved", {
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   comments: Schema.Array(CommentId),
 }) {}
 

@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AutomationId } from "../Automation/Automation.id.ts";
@@ -15,7 +15,7 @@ import { ReplyId } from "./Reply.id.ts";
 export class ReplyWritten extends Domain.Event("ReplyWritten", {
   replyId: ReplyId,
   workspaceId: WorkspaceId,
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   threadId: ThreadId,
   text: Schema.String,
   authorId: Schema.NullOr(UserId),

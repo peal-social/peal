@@ -66,7 +66,7 @@ const eventually = async <A>(read: () => Promise<A>, done: (a: A) => boolean, tr
 
 const today = new Date().toISOString().slice(0, 10);
 const destinations = ["https://example.com/article", "https://example.org/other"];
-const createBody = { workspaceId, channelId: "ch-1", postId: "post-1", targetId: `target-${run}`, part: 0, destinations };
+const createBody = { workspaceId, socialAccountId: "ch-1", postId: "post-1", targetId: `target-${run}`, part: 0, destinations };
 
 // Create, and create again: the same addresses.
 const created = await call("POST", "/test/create", {}, createBody);

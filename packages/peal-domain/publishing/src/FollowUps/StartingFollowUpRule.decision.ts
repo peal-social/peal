@@ -22,9 +22,9 @@ import {
 import { isHeld, maxRulesPerWorkspace } from "./Terms.ts";
 
 /**
- * Start a rule as one decision across the rule, the post or account it
+ * Start a rule as one decision across the rule, the post or social account it
  * follows, the workspace's count of rules and its settings: one rule that
- * has not ended a post or account, 100 a workspace, and an approval to
+ * has not ended a post or social account, 100 a workspace, and an approval to
  * wait for where the workspace holds its starter's posts. Whoever may
  * schedule starts one; where posts wait, so does whoever may write them.
  */

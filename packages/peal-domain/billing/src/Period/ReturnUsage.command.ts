@@ -17,7 +17,7 @@ export class UsageReturned extends Domain.Event("UsageReturned", {
  * Give back units claimed that bought nothing (a reply never sent, a
  * request never run): the undo step of the claimer's saga, always free.
  * They come off the book they were claimed on, closed or not, never below
- * zero; what was reported as billed is reported back while per-account
+ * zero; what was reported as billed is reported back while per-social-account
  * pricing still bills the customer. Never refused, so a compensation can
  * always run.
  */

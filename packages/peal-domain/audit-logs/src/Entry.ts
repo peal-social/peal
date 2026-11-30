@@ -59,12 +59,12 @@ export type Target = typeof Target.Type;
 export const Targets = Schema.Array(Target);
 export type Targets = typeof Targets.Type;
 
-// The fields whose type is not their name without `Id`.
-const typeByField: Readonly<Record<string, string>> = { code: "link", targetId: "postTarget" };
+// The fields whose type is not their name without `Id`. `accountId` is the social accounts model's own name for its account.
+const typeByField: Readonly<Record<string, string>> = { code: "link", targetId: "postTarget", accountId: "socialAccount" };
 
 /**
  * What a command acted on, from its input, by field name: `code` is a
- * `link`, `targetId` a `postTarget`, and any other `<type>Id` field a
+ * `link`, `targetId` a `postTarget`, `accountId` a `socialAccount`, and any other `<type>Id` field a
  * `<type>` (`workspaceId` a `workspace`, `postId` a `post`). A field that
  * names nothing (`byDefault`), or a value that is no id (too long, or
  * holding other characters), is left out, as a field holds whatever its

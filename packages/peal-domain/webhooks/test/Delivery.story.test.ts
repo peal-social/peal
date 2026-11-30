@@ -104,13 +104,13 @@ describe("publishing an event", () => {
     ),
   );
 
-  it.effect("an endpoint that listens to other accounts hears nothing", () =>
-    story(...registered(listing({ accountIds: [bluesky] })), Story.when(publish()), Story.state(event1, { _tag: "Absent" })),
+  it.effect("an endpoint that listens to other social accounts hears nothing", () =>
+    story(...registered(listing({ socialAccountIds: [bluesky] })), Story.when(publish()), Story.state(event1, { _tag: "Absent" })),
   );
 
-  it.effect("an endpoint that listens to the event's account hears it", () =>
+  it.effect("an endpoint that listens to the event's social account hears it", () =>
     story(
-      ...registered(listing({ accountIds: [bluesky, mastodon] })),
+      ...registered(listing({ socialAccountIds: [bluesky, mastodon] })),
       Story.clock(t0),
       Story.when(publish()),
       ...told,
@@ -118,9 +118,9 @@ describe("publishing an event", () => {
     ),
   );
 
-  it.effect("an event about no account passes every account filter", () =>
+  it.effect("an event about no social account passes every social account filter", () =>
     story(
-      ...registered(listing({ accountIds: [bluesky] })),
+      ...registered(listing({ socialAccountIds: [bluesky] })),
       Story.clock(t0),
       Story.when(publish(published, null)),
       Story.then(event1, publishedEvent),

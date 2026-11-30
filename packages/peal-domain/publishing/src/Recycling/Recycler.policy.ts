@@ -47,8 +47,8 @@ export const outcomeOf = (rejection: { readonly _tag: string }): EndReason | "le
     case "ContentRejected":
     case "EmptyPart":
       return "contentRejected";
-    case "UnknownAccounts":
-      return "noChannels";
+    case "UnknownSocialAccounts":
+      return "noSocialAccounts";
     case "QueueHasNoRoom":
       return "queueFull";
     case "QueueNotFound":
@@ -60,7 +60,7 @@ export const outcomeOf = (rejection: { readonly _tag: string }): EndReason | "le
 
 /**
  * Whenever a rule's occurrence is due, make its post: the source as it now
- * stands, with the variant whose turn it is, on the source's accounts, at
+ * stands, with the variant whose turn it is, on the source's social accounts, at
  * the due time or the queue's first free time from it, sent with
  * `SendPost` as the starter is now (`sendOnBehalf`), under a command id and
  * a post id derived from the rule and the occurrence, so a second run
@@ -124,7 +124,7 @@ export const RecyclerLive = Recycler.toLayer(
         content: saying(post.content, variantFor(rule.variants, occurrence)),
         targets: post.targets.map((target, index) => ({
           targetId: occurrenceTargetOf(postId, index),
-          accountId: target.accountId,
+          socialAccountId: target.socialAccountId,
           ...(target.options === undefined ? {} : { options: target.options }),
         })),
         when: { _tag: "Instant", at: schedule.at, timeZone: schedule.timeZone },

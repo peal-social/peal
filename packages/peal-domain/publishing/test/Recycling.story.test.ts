@@ -39,7 +39,7 @@ import type { Variant } from "../src/Recycling/Variant.ts";
 import { Directory } from "../src/Rules/Directory.external.ts";
 import { Month } from "../src/Schedule/Schedule.ts";
 import {
-  accounts,
+  socialAccounts,
   as,
   at,
   author,
@@ -97,7 +97,7 @@ const startedEvent = (over: Partial<{ ending: Ending; variants: ReadonlyArray<Va
   });
 
 const second = occurrencePostOf(ruleId, 2);
-const secondTargets = [{ targetId: occurrenceTargetOf(second, 0), accountId: mastodon }];
+const secondTargets = [{ targetId: occurrenceTargetOf(second, 0), socialAccountId: mastodon }];
 const due = new OccurrenceDue({ occurrence: 2, dueAt: at("2026-12-07T09:00:00Z") });
 
 /** The steps of sending occurrence 2 as the starter is now, with its billing and directory answers. */
@@ -107,8 +107,8 @@ const sentAs = (permissions: ReadonlyArray<string>) =>
     Story.succeed(Members.now, { _tag: "Member", permissions }),
     Story.call(Allowance.claim, { claimId: `${second}@2026-12`, month: december }),
     Story.succeed(Allowance.claim, { _tag: "Granted", month: december, fresh: true }),
-    Story.call(Directory.lookUp, { workspaceId: ws, accountIds: [mastodon] }),
-    Story.succeed(Directory.lookUp, { accounts, files: [] }),
+    Story.call(Directory.lookUp, { workspaceId: ws, socialAccountIds: [mastodon] }),
+    Story.succeed(Directory.lookUp, { socialAccounts, files: [] }),
   ] as const;
 
 const occurrencePosted = (content: Content = hello) =>
@@ -359,7 +359,7 @@ describe("making occurrences", () => {
       Story.call(Allowance.claim, {}),
       Story.succeed(Allowance.claim, { _tag: "Refused", month: december, reason: "monthFull" }),
       Story.call(Directory.lookUp, {}),
-      Story.succeed(Directory.lookUp, { accounts, files: [] }),
+      Story.succeed(Directory.lookUp, { socialAccounts, files: [] }),
       Story.then(rule, new RecyclingEnded({ reason: "planLimit" })),
       Story.then(Post.ref(second)),
     ),
@@ -377,7 +377,7 @@ describe("making occurrences", () => {
       Story.call(Allowance.claim, {}),
       Story.succeed(Allowance.claim, { _tag: "Granted", month: december, fresh: true }),
       Story.call(Directory.lookUp, {}),
-      Story.succeed(Directory.lookUp, { accounts, files: [] }),
+      Story.succeed(Directory.lookUp, { socialAccounts, files: [] }),
       Story.call(Allowance.release, { claimId: `${second}@2026-12` }),
       Story.succeed(Allowance.release, undefined),
       Story.then(rule, new RecyclingEnded({ reason: "starterGone" })),

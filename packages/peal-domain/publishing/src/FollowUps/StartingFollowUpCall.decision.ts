@@ -1,5 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
-import { AccountDay, hasRoomFor } from "./AccountDay.aggregate.ts";
+import { SocialAccountDay, hasRoomFor } from "./SocialAccountDay.aggregate.ts";
 import { FollowUp } from "./FollowUp.aggregate.ts";
 import type { FollowUpState } from "./FollowUpState.ts";
 import { FollowUpCallStarted, FollowUpCounted, StartFollowUpCall } from "./StartFollowUpCall.command.ts";
@@ -7,14 +7,14 @@ import { FollowUpCallStarted, FollowUpCounted, StartFollowUpCall } from "./Start
 const one = (s: FollowUpState | ReadonlyArray<FollowUpState>): FollowUpState | undefined => ("_tag" in s ? s : s[0]);
 
 /**
- * Start a follow-up's call as one decision with its account's day: the
+ * Start a follow-up's call as one decision with its social account's day: the
  * call is recorded, and counted on the day, together, or not at all; a
  * day that carried out 10 already lets none start, so two follow-ups of
- * one account cannot both take its tenth.
+ * one social account cannot both take its tenth.
  */
 export class StartingFollowUpCall extends Domain.Decision(StartFollowUpCall, {
-  reads: { followUp: FollowUp, day: AccountDay },
-  keyOf: (cmd) => ({ followUp: cmd.followUpId, day: cmd.accountDay }),
+  reads: { followUp: FollowUp, day: SocialAccountDay },
+  keyOf: (cmd) => ({ followUp: cmd.followUpId, day: cmd.socialAccountDay }),
   decide: ({ followUp, day }, cmd) => {
     const s = followUp.state;
     if (s._tag !== "Kept" || s.status._tag !== "Due" || s.status.attempt !== cmd.attempt) return [];

@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 
 // The limits of packages/peal-contract/src/post-text.ts, which every
@@ -32,7 +32,7 @@ export type AltText = typeof AltText.Type;
  * its own files when `media` is given.
  */
 export const Override = Schema.Struct({
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   text: Schema.String.check(Schema.isMaxLength(maxTextLength)),
   media: Schema.optionalKey(Schema.Array(MediaAssetId).check(Schema.isMaxLength(maxMedia))),
 });
@@ -42,7 +42,7 @@ export type Override = typeof Override.Type;
  * One part of a post: the post itself first, then each part that follows
  * it on the platform (the rest of a thread, a first comment), sent once the
  * part before it is live and `delaySeconds` have passed. `overrides` give
- * some accounts a text, and files, of their own; `altTexts` describe its
+ * some social accounts a text, and files, of their own; `altTexts` describe its
  * files, an override's too.
  */
 export const Part = Schema.Struct({
@@ -92,7 +92,7 @@ export type Content = typeof Content.Type;
 /** A part that says nothing: no text and no file. */
 export const isEmpty = (part: Part): boolean => part.text.trim() === "" && part.media.length === 0;
 
-/** One part as it goes out on an account: its override's text and files there, or its own. */
+/** One part as it goes out on a social account: its override's text and files there, or its own. */
 export interface Sent {
   readonly index: number;
   readonly text: string;
@@ -100,10 +100,10 @@ export interface Sent {
   readonly altTexts: ReadonlyArray<AltText>;
 }
 
-/** The post's parts as they go out on an account, in order. */
-export const partsOn = (content: Content, accountId: ChannelId): ReadonlyArray<Sent> =>
+/** The post's parts as they go out on a social account, in order. */
+export const partsOn = (content: Content, socialAccountId: SocialAccountId): ReadonlyArray<Sent> =>
   content.parts.map((part, index) => {
-    const override = (part.overrides ?? []).find((each) => each.accountId === accountId);
+    const override = (part.overrides ?? []).find((each) => each.socialAccountId === socialAccountId);
     return {
       index,
       text: override === undefined ? part.text : override.text,
@@ -112,14 +112,14 @@ export const partsOn = (content: Content, accountId: ChannelId): ReadonlyArray<S
     };
   });
 
-/** Every file the post shows, in any part, on any account, each once. */
+/** Every file the post shows, in any part, on any social account, each once. */
 export const shownMedia = (content: Content): ReadonlyArray<MediaAssetId> => [
   ...new Set(
     content.parts.flatMap((part) => [...part.media, ...(part.overrides ?? []).flatMap((override) => override.media ?? [])]),
   ),
 ];
 
-/** Every account an override of any part names. */
-export const overriddenAccounts = (content: Content): ReadonlyArray<ChannelId> => [
-  ...new Set(content.parts.flatMap((part) => (part.overrides ?? []).map((override) => override.accountId))),
+/** Every social account an override of any part names. */
+export const overriddenSocialAccounts = (content: Content): ReadonlyArray<SocialAccountId> => [
+  ...new Set(content.parts.flatMap((part) => (part.overrides ?? []).map((override) => override.socialAccountId))),
 ];

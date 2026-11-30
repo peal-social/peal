@@ -18,7 +18,7 @@ export const CustomerState = Schema.Struct({
   freeTier: Schema.Boolean,
   /** By the subscription's id at the payment provider. */
   subscriptions: Schema.Record(Schema.String, Subscription),
-  /** The subscriptions found beside another per-account one, already told to end. */
+  /** The subscriptions found beside another per-social-account one, already told to end. */
   duplicates: Schema.Array(Schema.String),
   /** The spend caps it set, in cents; null keeps the rate card's. */
   spendCaps: Schema.Struct({ assistant: Schema.NullOr(Cents), x: Schema.NullOr(Cents) }),
@@ -28,7 +28,7 @@ export const CustomerState = Schema.Struct({
   unpaid: Cents,
   /** The last period whose charge was carried. */
   carriedThrough: Schema.NullOr(CalendarMonth),
-  /** The places its connected accounts hold, by reservation (`account:<id>`), across the workspaces it pays for. */
+  /** The places its connected social accounts hold, by reservation (`social-account:<id>`), across the workspaces it pays for. */
   places: Schema.Array(Schema.String),
 });
 export type CustomerState = typeof CustomerState.Type;

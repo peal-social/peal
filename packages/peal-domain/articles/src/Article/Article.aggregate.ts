@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { memberWith, type Permission } from "peal-domain-shared/Permission";
-import { SiteAccount } from "../Clearance/SiteAccount.context.ts";
+import { SiteSocialAccount } from "../Clearance/SiteSocialAccount.context.ts";
 import { ArticleUnpublished, ArticleUpdated, ChangeFailed, EndChange } from "../Change/EndChange.command.ts";
 import { UnpublishArticle, UnpublishRequested } from "../Change/UnpublishArticle.command.ts";
 import { UpdateArticle, UpdateRequested } from "../Change/UpdateArticle.command.ts";
@@ -88,16 +88,16 @@ export class Article extends Domain.Aggregate(
       CreateArticle: Effect.fn(function* (s, cmd) {
         const actor = yield* memberWith(createArticles, cmd.workspaceId);
         if (s._tag !== "Absent") return yield* new ArticleExists({ articleId: cmd.articleId });
-        const site = yield* SiteAccount;
+        const site = yield* SiteSocialAccount;
         if (site._tag !== "Found" || site.workspaceId !== cmd.workspaceId) {
-          return yield* new SiteNotFound({ accountId: cmd.accountId });
+          return yield* new SiteNotFound({ socialAccountId: cmd.socialAccountId });
         }
         // An application's article has no author: no person wrote it.
         const person = actor.via === undefined || actor.via._tag === "Session";
         return [
           new ArticleCreated({
             workspaceId: cmd.workspaceId,
-            accountId: cmd.accountId,
+            socialAccountId: cmd.socialAccountId,
             platform: site.platform,
             authorId: person ? actor.userId : null,
             content: cmd.content,

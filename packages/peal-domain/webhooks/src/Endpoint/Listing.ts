@@ -1,8 +1,8 @@
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { SubscribableType } from "../Event/Catalogue.ts";
 import type { EventType } from "../Event/Catalogue.ts";
-import { maxAccountFilter, maxDescriptionLength } from "../Limits.ts";
+import { maxSocialAccountFilter, maxDescriptionLength } from "../Limits.ts";
 import { EndpointId } from "./Endpoint.id.ts";
 import { Url } from "./Url.ts";
 
@@ -27,11 +27,11 @@ export const Description = Schema.String.check(Schema.isMaxLength(maxDescription
 export const EventTypes = Schema.NonEmptyArray(SubscribableType);
 
 /**
- * The accounts an endpoint listens to: none means every one. Checked for
- * shape only: an id that names no account of the workspace matches
- * nothing, and the filter outlives the accounts it names.
+ * The social accounts an endpoint listens to: none means every one. Checked for
+ * shape only: an id that names no social account of the workspace matches
+ * nothing, and the filter outlives the social accounts it names.
  */
-export const AccountFilter = Schema.Array(ChannelId).check(Schema.isMaxLength(maxAccountFilter));
+export const SocialAccountFilter = Schema.Array(SocialAccountId).check(Schema.isMaxLength(maxSocialAccountFilter));
 
 /**
  * An endpoint as its workspace's members see it: never its secret, nor a
@@ -42,7 +42,7 @@ export const Listing = Schema.Struct({
   url: Url,
   description: Schema.String,
   eventTypes: Schema.Array(SubscribableType),
-  accountIds: Schema.Array(ChannelId),
+  socialAccountIds: Schema.Array(SocialAccountId),
   headerNames: Schema.Array(Schema.String),
   status: Status,
   createdAt: Schema.DateTimeUtc,
@@ -59,19 +59,19 @@ export const once = <A>(values: ReadonlyArray<A>): ReadonlyArray<A> => [...new S
 
 /**
  * Whether an endpoint is sent an event: while it is enabled, those of the
- * types it subscribes to and, when it names accounts, about one of them.
- * An event about no account (`concerns` null: a file, a boost) passes the
- * account filter. A test goes to the endpoint it was asked for, whatever
+ * types it subscribes to and, when it names social accounts, about one of them.
+ * An event about no social account (`concerns` null: a file, a boost) passes the
+ * social account filter. A test goes to the endpoint it was asked for, whatever
  * it subscribes to, and is never published to the others.
  */
 export const wants = (
-  listing: Pick<Listing, "status" | "eventTypes" | "accountIds">,
+  listing: Pick<Listing, "status" | "eventTypes" | "socialAccountIds">,
   type: EventType,
   concerns: ReadonlyArray<string> | null,
 ): boolean =>
   listing.status._tag === "Enabled" &&
   type !== "webhook.test" &&
   listing.eventTypes.includes(type) &&
-  (listing.accountIds.length === 0 ||
+  (listing.socialAccountIds.length === 0 ||
     concerns === null ||
-    concerns.some((accountId) => listing.accountIds.some((listened) => listened === accountId)));
+    concerns.some((socialAccountId) => listing.socialAccountIds.some((listened) => listened === socialAccountId)));

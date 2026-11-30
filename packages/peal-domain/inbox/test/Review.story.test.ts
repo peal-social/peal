@@ -1,11 +1,11 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
-import { AccountGone, ForgetAccount } from "../src/Account/ForgetAccount.command.ts";
-import { Account } from "../src/Account/Account.aggregate.ts";
+import { SocialAccountGone, ForgetSocialAccount } from "../src/SocialAccount/ForgetSocialAccount.command.ts";
+import { SocialAccount } from "../src/SocialAccount/SocialAccount.aggregate.ts";
 import { replyIdOf } from "../src/Comment/Reply.id.ts";
 import { ReplyEmpty } from "../src/Comment/ReplyEmpty.rejection.ts";
 import { Gate, ReplyRefused } from "../src/Gate.external.ts";
@@ -29,7 +29,7 @@ import { answerer, as, at, makeStory, otherWs, reader, userId, ws } from "./fixt
 
 const { story } = makeStory();
 const noon = "2026-11-30T12:00:00Z";
-const location = ChannelId.make("account-location");
+const location = SocialAccountId.make("social-account-location");
 const reviewId = ReviewId.make("review-1");
 const review = Review.ref(reviewId);
 const rr1 = replyIdOf(reviewId, 1);
@@ -38,10 +38,10 @@ const text = "Thank you for your kind words!";
 const inPerson = { _tag: "Session" as const, secondFactor: false };
 
 const shown = (overrides: Partial<Extract<ReviewFactsValue, { _tag: "Known" }>> = {}) =>
-  Story.provide(ReviewFacts, { _tag: "Known", workspaceId: ws, accountId: location, shown: true, replying: "available", ...overrides });
+  Story.provide(ReviewFacts, { _tag: "Known", workspaceId: ws, socialAccountId: location, shown: true, replying: "available", ...overrides });
 
-const written = () => new ReviewReplyWritten({ replyId: rr1, workspaceId: ws, accountId: location, text, authorId: userId });
-const args = (startedAt = noon) => ({ accountId: location, reviewId, replyId: rr1, startedAt: at(startedAt) });
+const written = () => new ReviewReplyWritten({ replyId: rr1, workspaceId: ws, socialAccountId: location, text, authorId: userId });
+const args = (startedAt = noon) => ({ socialAccountId: location, reviewId, replyId: rr1, startedAt: at(startedAt) });
 
 const reply = [
   Story.clock(noon),
@@ -118,7 +118,7 @@ describe("a reply to a review is refused", () => {
     ),
   );
 
-  it.effect("for a review Google no longer shows, or an account that cannot reply", () =>
+  it.effect("for a review Google no longer shows, or a social account that cannot reply", () =>
     story(
       as(answerer, inPerson),
       shown({ shown: false }),
@@ -227,12 +227,12 @@ describe("a reply in doubt is settled by a read of its location", () => {
   );
 });
 
-describe("a location's account leaves", () => {
+describe("a location's social account leaves", () => {
   it.effect("its reviews are deleted from the store at once", () => {
     const { story, reviewCalls } = makeStory();
     return story(
-      Story.when(new ForgetAccount({ accountId: location })),
-      Story.then(Account.ref(location), new AccountGone({ platform: null, threads: [], automations: [] })),
-    ).pipe(Effect.tap(() => Effect.sync(() => expect(reviewCalls).toEqual([`forgetAccount:${location}`]))));
+      Story.when(new ForgetSocialAccount({ socialAccountId: location })),
+      Story.then(SocialAccount.ref(location), new SocialAccountGone({ platform: null, threads: [], automations: [] })),
+    ).pipe(Effect.tap(() => Effect.sync(() => expect(reviewCalls).toEqual([`forgetSocialAccount:${location}`]))));
   });
 });

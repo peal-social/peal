@@ -1,5 +1,5 @@
 import type * as Domain from "@alchemy.run/domain";
-import { AccountIndex } from "peal-domain-accounts/Account/AccountIndex";
+import { AccountIndex as SocialAccountIndex } from "peal-domain-social-accounts/Account/AccountIndex";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { AssetIndex } from "peal-domain-media/Asset/AssetIndex";
 import { Allowance } from "peal-domain-media/Storage/Allowance.middleware";
@@ -16,7 +16,7 @@ const workspaceOf = Schema.decodeUnknownOption(Named);
 
 /**
  * The media model's `Allowance` middleware: what the workspace's pool may
- * store, from billing's `Limits` (which grows with the accounts the pool
+ * store, from billing's `Limits` (which grows with the social accounts the pool
  * connects), and what the pool's other workspaces count, from the media
  * index. A server that does not bill, or a command that names no
  * workspace, is unlimited. The other workspaces' count is the index's, a
@@ -27,13 +27,13 @@ export const MediaAllowanceLive = Layer.effect(
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
     const assets = yield* AssetIndex;
-    const accounts = yield* AccountIndex;
+    const socialAccounts = yield* SocialAccountIndex;
     const context = yield* Effect.context<Domain.Api.ClientKey<"billing-internal">>();
     const allowanceOf = (workspaceId: WorkspaceId) =>
       Effect.gen(function* () {
         const { workspaces } = yield* poolOf(workspaceId);
-        const connected = yield* accounts.connected(workspaces, null);
-        const limits = yield* billing.Limits({ workspaceId, accounts: connected }).pipe(Effect.orDie);
+        const connected = yield* socialAccounts.connected(workspaces, null);
+        const limits = yield* billing.Limits({ workspaceId, socialAccounts: connected }).pipe(Effect.orDie);
         if (limits.limits.mediaStorage === null) return unlimited;
         const pooled = yield* assets.bytes(workspaces.filter((other: WorkspaceId) => other !== workspaceId));
         return { bytes: limits.limits.mediaStorage, pooled };

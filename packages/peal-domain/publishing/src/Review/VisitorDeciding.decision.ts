@@ -21,7 +21,7 @@ import { WorkspaceOverPlan } from "./WorkspaceOverPlan.rejection.ts";
  * link, the post, the thread that says why changes are asked, and the
  * visitor's two windows. The post is released or sent back as a member's
  * decision would: `PostApproved` or `PostRejected`, which name the member
- * who made the link, since the visitor has no account, and
+ * who made the link, since the visitor has no social account, and
  * `DecidedThroughLink` on the link, the record of who decided under which
  * name. An approval past the post's time sends it back to draft, still
  * approved, and gives back its slot and its month.

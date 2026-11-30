@@ -12,7 +12,7 @@ export class FirstInvoicePaid extends Domain.Event("FirstInvoicePaid", {
  * Report an invoice the payment provider says was paid, sent with the
  * provider's event id as the command id. One that took something (`amount`
  * above zero, a credit balance included) lifts the threshold and the cap on
- * accounts; one of nothing changes nothing, and so does any after the
+ * social accounts; one of nothing changes nothing, and so does any after the
  * first. Never refused.
  */
 export class RecordPayment extends Domain.Command(
@@ -23,6 +23,6 @@ export class RecordPayment extends Domain.Command(
   },
   {
     description:
-      "Records an invoice the payment provider says was paid. The first that took something lifts the threshold and the cap on accounts. Never refused.",
+      "Records an invoice the payment provider says was paid. The first that took something lifts the threshold and the cap on social accounts. Never refused.",
   },
 ) {}

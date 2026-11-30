@@ -19,8 +19,8 @@ import { Variants } from "./Variant.ts";
  * Why a rule ended: it made every occurrence it was asked for
  * (`completed`), a member stopped it (`stopped`), or the next one could
  * not be made: its source is gone (`sourceGone`), whoever started it can
- * no longer schedule (`starterGone`), none of its accounts is left
- * (`noChannels`), the platforms refuse what it would say
+ * no longer schedule (`starterGone`), none of its social accounts is left
+ * (`noSocialAccounts`), the platforms refuse what it would say
  * (`contentRejected`), the month has no room in the plan (`planLimit`),
  * its queue was removed (`queueGone`) or has no free time (`queueFull`),
  * or its source was cancelled or taken back to draft (`sourceWithdrawn`).
@@ -31,7 +31,7 @@ export const EndReason = Schema.Literals([
   "stopped",
   "sourceGone",
   "starterGone",
-  "noChannels",
+  "noSocialAccounts",
   "contentRejected",
   "planLimit",
   "queueGone",
@@ -43,7 +43,7 @@ export type EndReason = typeof EndReason.Type;
 /** The reasons a rule may be resumed after: what a member can put right without starting over. */
 export const resumableReasons: ReadonlyArray<EndReason> = [
   "contentRejected",
-  "noChannels",
+  "noSocialAccounts",
   "planLimit",
   "queueFull",
   "sourceWithdrawn",

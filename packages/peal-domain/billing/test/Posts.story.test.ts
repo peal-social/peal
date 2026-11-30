@@ -42,7 +42,7 @@ describe("the posts of a month", () => {
     ),
   );
 
-  it.effect("per-account pricing counts posts and reports none to the provider", () =>
+  it.effect("per-social-account pricing counts posts and reports none to the provider", () =>
     story(
       ...enrolled,
       Story.given(customer, subscription("active")),

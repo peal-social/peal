@@ -1,36 +1,36 @@
-import { InternalApi as AccountsInternalApi } from "peal-domain-accounts/InternalApi.api";
-import { Gate } from "peal-domain-accounts/Gate";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { Gate } from "peal-domain-social-accounts/Gate";
 import { Responder } from "peal-domain-publishing/FollowUps/Responder.external";
 import { ownRefusalCodes } from "peal-domain-publishing/Send/RefusalCodes";
 import { BadRequest } from "peal-domain-publishing/Send/BadRequest.rejection";
 import { Platform } from "peal-domain-publishing/Send/Platform.external";
 import { PlatformUnavailable } from "peal-domain-publishing/Send/PlatformUnavailable.rejection";
 import { TokenExpired } from "peal-domain-publishing/Send/TokenExpired.rejection";
-import type { ChannelId } from "peal-domain-shared/Channel.id";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { type PlatformAdapter, PlatformAdapters, type Refusal } from "../Accounts/PlatformAdapters.ts";
-import type { Secret } from "../Accounts/TokenVault.ts";
-import { TokenVault } from "../Accounts/TokenVault.ts";
+import { type PlatformAdapter, PlatformAdapters, type Refusal } from "../SocialAccounts/PlatformAdapters.ts";
+import type { Secret } from "../SocialAccounts/TokenVault.ts";
+import { TokenVault } from "../SocialAccounts/TokenVault.ts";
 import { OutgoingReader } from "./OutgoingReader.ts";
 
-/** The account's adapter and token in force, inside its gate. */
+/** The social account's adapter and token in force, inside its gate. */
 interface Granted {
   readonly adapter: PlatformAdapter;
   readonly secret: Secret;
 }
 
 /**
- * The accounts' gate, as the publishing model's ports call platforms: one
- * call at a time per account. Inside it, the call reads the account's
+ * The social accounts' gate, as the publishing model's ports call platforms: one
+ * call at a time per social account. Inside it, the call reads the social account's
  * `Access` (whose it is, whether it may be used) and the token in force,
  * and hands them to the platform's adapter. Peal's own refusals come
  * first, before any platform is asked, with the codes the old server
- * stored: an account gone or never admitted is `channelDisconnected`, one
- * turned off `channelDisabled`, one waiting for a reconnect a refused
- * token. A platform without an adapter, an account with no token set, or
+ * stored: a social account gone or never admitted is `socialAccountDisconnected`, one
+ * turned off `socialAccountDisabled`, one waiting for a reconnect a refused
+ * token. A platform without an adapter, a social account with no token set, or
  * a gate that did not take the call is unavailable: nothing was sent. A
  * call the gate lost after taking it is a defect, which each caller reads
  * as a call that may have reached the platform.
@@ -39,7 +39,7 @@ export class PlatformGate extends Context.Service<
   PlatformGate,
   {
     readonly through: <A>(
-      accountId: ChannelId,
+      socialAccountId: SocialAccountId,
       call: (granted: Granted) => Effect.Effect<A, Refusal>,
     ) => Effect.Effect<A, Refusal>;
   }
@@ -49,24 +49,24 @@ export const PlatformGateLive = Layer.effect(
   PlatformGate,
   Effect.gen(function* () {
     const gate = yield* Gate;
-    const accounts = yield* AccountsInternalApi.Client;
+    const socialAccounts = yield* SocialAccountsInternalApi.Client;
     const adapters = yield* PlatformAdapters;
     const vault = yield* TokenVault;
     return PlatformGate.of({
-      through: (accountId, call) =>
+      through: (socialAccountId, call) =>
         gate
           .serial(
-            accountId,
+            socialAccountId,
             Effect.gen(function* () {
-              const access = yield* accounts.Access.get(accountId, { atLeast: [] }).pipe(Effect.orDie);
+              const access = yield* socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(Effect.orDie);
               if (access === null || access._tag !== "Connected") {
-                return yield* new BadRequest({ code: ownRefusalCodes.channelDisconnected });
+                return yield* new BadRequest({ code: ownRefusalCodes.socialAccountDisconnected });
               }
-              if (access.disabled) return yield* new BadRequest({ code: ownRefusalCodes.channelDisabled });
+              if (access.disabled) return yield* new BadRequest({ code: ownRefusalCodes.socialAccountDisabled });
               if (access.reconnectNeeded) return yield* new TokenExpired();
               const adapter = adapters.of(access.platform);
               if (adapter === undefined) return yield* new PlatformUnavailable({ code: "noAdapter" });
-              const set = yield* vault.current(accountId);
+              const set = yield* vault.current(socialAccountId);
               if (Option.isNone(set)) return yield* new PlatformUnavailable({ code: "noToken" });
               return yield* call({ adapter, secret: set.value.secret });
             }),
@@ -104,13 +104,13 @@ export const PlatformLive = Platform.toLayer(
       run: (adapter: PlatformAdapter, call: Parameters<PlatformAdapter["publish"]>[0]) => ReturnType<PlatformAdapter["publish"]>,
     ) =>
       gate
-        .through(args.accountId, ({ adapter, secret }) =>
+        .through(args.socialAccountId, ({ adapter, secret }) =>
           Effect.gen(function* () {
             const post = yield* outgoing.read(args.postId);
             const part = post._tag === "Created" ? post.content.parts[args.part] : undefined;
             if (part === undefined) return yield* new BadRequest({ code: "partNotFound" });
             return yield* run(adapter, {
-              accountId: args.accountId,
+              socialAccountId: args.socialAccountId,
               secret,
               part,
               index: args.part,
@@ -129,8 +129,8 @@ export const PlatformLive = Platform.toLayer(
       publish: (args) => publishing(args, (adapter, call) => adapter.publish(call)),
       resume: (args) => neverRefusedOnResume(publishing(args, (adapter, call) => adapter.resume(call))),
       remove: (args) =>
-        gate.through(args.accountId, ({ adapter, secret }) =>
-          adapter.remove({ accountId: args.accountId, secret, platformPostId: args.platformPostId, text: null, resumed: args.resumed }),
+        gate.through(args.socialAccountId, ({ adapter, secret }) =>
+          adapter.remove({ socialAccountId: args.socialAccountId, secret, platformPostId: args.platformPostId, text: null, resumed: args.resumed }),
         ).pipe(
           // Found gone on a call made again: it may be the first call that deleted it.
           Effect.map(({ alreadyGone }) => ({ alreadyGone: alreadyGone && !args.resumed })),
@@ -139,8 +139,8 @@ export const PlatformLive = Platform.toLayer(
         Effect.gen(function* () {
           const text = yield* textOf(args);
           if (text === null) return yield* new BadRequest({ code: "noPendingEdit" });
-          yield* gate.through(args.accountId, ({ adapter, secret }) =>
-            adapter.edit({ accountId: args.accountId, secret, platformPostId: args.platformPostId, text, resumed: args.resumed }),
+          yield* gate.through(args.socialAccountId, ({ adapter, secret }) =>
+            adapter.edit({ socialAccountId: args.socialAccountId, secret, platformPostId: args.platformPostId, text, resumed: args.resumed }),
           );
           return {};
         }),
@@ -162,13 +162,13 @@ export const ResponderLive = Responder.toLayer(
       run: (adapter: PlatformAdapter, call: Parameters<PlatformAdapter["reply"]>[0]) => ReturnType<PlatformAdapter["reply"]>,
     ) =>
       gate
-        .through(args.accountId, ({ adapter, secret }) =>
+        .through(args.socialAccountId, ({ adapter, secret }) =>
           Effect.gen(function* () {
             const rule = yield* outgoing.rule(args.ruleId);
             const text = rule._tag === "Kept" ? rule.comment : null;
             if (args.kind === "comment" && text === null) return yield* new BadRequest({ code: "noComment" });
             return yield* run(adapter, {
-              accountId: args.accountId,
+              socialAccountId: args.socialAccountId,
               secret,
               platformPostId: args.platformPostId,
               kind: args.kind,

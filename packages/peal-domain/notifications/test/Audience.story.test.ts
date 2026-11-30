@@ -12,7 +12,7 @@ import { NoticeQueued } from "../src/Email/QueueNotice.command.ts";
 import { AddressNotice } from "../src/Notice/AddressNotice.command.ts";
 import { NoticeResolved, ResolveNotice } from "../src/Notice/ResolveNotice.command.ts";
 import {
-  accountId,
+  socialAccountId,
   addressed,
   as,
   at,
@@ -99,12 +99,12 @@ describe("who is told", () => {
     ),
   );
 
-  it.effect("an account to reconnect is told to every member who may connect accounts", () =>
+  it.effect("a social account to reconnect is told to every member who may connect social accounts", () =>
     story(
       Story.clock("2026-11-30T09:00:00Z"),
       Story.when(issue(reconnect, nobodyNamed)),
       Story.then(notice, issued("2026-11-30T09:00:00Z", reconnect, nobodyNamed)),
-      Story.call(Members.list, { workspaceId: ws, permissions: ["accounts:connect"] }),
+      Story.call(Members.list, { workspaceId: ws, permissions: ["social-accounts:connect"] }),
       Story.succeed(Members.list, holding()),
       Story.then(notice, addressed()),
     ),
@@ -164,13 +164,13 @@ describe("who is told", () => {
 });
 
 describe("who is emailed when told", () => {
-  it.effect("a post that awaits a reconnection is not emailed to a reader who gets the account's reconnect email", () =>
+  it.effect("a post that awaits a reconnection is not emailed to a reader who gets the social account's reconnect email", () =>
     story(
       Story.clock("2026-11-30T09:00:00Z"),
       Story.when(issue(tokenExpired)),
       Story.then(notice, issued("2026-11-30T09:00:00Z", tokenExpired)),
-      Story.call(Members.list, { workspaceId: ws, permissions: ["post:read", "post:schedule", "accounts:connect"] }),
-      Story.succeed(Members.list, holding([author, ["post:read", "post:schedule", "accounts:connect"]])),
+      Story.call(Members.list, { workspaceId: ws, permissions: ["post:read", "post:schedule", "social-accounts:connect"] }),
+      Story.succeed(Members.list, holding([author, ["post:read", "post:schedule", "social-accounts:connect"]])),
       Story.then(notice, addressed({ userId: author, email: false })),
     ),
   );
@@ -212,7 +212,7 @@ describe("who is emailed when told", () => {
   it.effect("a workspace where nobody may act tells nobody, and resolving it still says it was dealt with", () =>
     story(
       Story.clock("2026-11-30T09:00:00Z"),
-      Story.given(notice, issued("2026-11-30T09:00:00Z", { _tag: "MessagesTurnedOff", accountId }, nobodyNamed)),
+      Story.given(notice, issued("2026-11-30T09:00:00Z", { _tag: "MessagesTurnedOff", socialAccountId }, nobodyNamed)),
       Story.when(new AddressNotice({ noticeId: notice.id, members: [] })),
       Story.then(notice, addressed()),
       Story.when(new ResolveNotice({ noticeId: notice.id })),

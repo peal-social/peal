@@ -1,8 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
-import { Account } from "./Account/Account.aggregate.ts";
-import { Departure, DepartureLive } from "./Account/Departure.policy.ts";
-import { DropAccount } from "./Account/DropAccount.rewrite.ts";
+import { SocialAccount } from "./SocialAccount/SocialAccount.aggregate.ts";
+import { Departure, DepartureLive } from "./SocialAccount/Departure.policy.ts";
+import { DropSocialAccount } from "./SocialAccount/DropSocialAccount.rewrite.ts";
 import { Answering } from "./Automation/Answering.decision.ts";
 import { Automation } from "./Automation/Automation.aggregate.ts";
 import { Details, DetailsLive } from "./Automation/Details.view.ts";
@@ -48,14 +48,14 @@ import { ReviewRetention, ReviewRetentionLive } from "./Review/ReviewRetention.p
 export class Inbox extends Domain.Model(
   "Inbox",
   {
-    aggregates: [Thread, Comment, Automation, Account, Workspace, Review],
+    aggregates: [Thread, Comment, Automation, SocialAccount, Workspace, Review],
     decisions: [Following, Starting, Stopping, Ending, Answering],
     views: [Handling, Outgoing, Details, ReviewOutgoing],
     policies: [Deadlines, Forgetting, Removal, Dispatch, Refund, Triggering, Departure, Erasing, ReviewDispatch, ReviewRetention],
     projections: [Schedule],
     sagas: [Delivery, Erasure, ReviewDelivery, ReviewCheck],
     queries: [Due],
-    rewrites: [DropComment, DropThread, DropAccount, DropAutomation, DropReview],
+    rewrites: [DropComment, DropThread, DropSocialAccount, DropAutomation, DropReview],
   },
   {
     description:

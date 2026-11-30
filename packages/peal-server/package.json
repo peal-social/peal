@@ -36,7 +36,7 @@
     "effect": "4.1.5",
     "peal-contract": "workspace:*",
     "peal-domain-access": "workspace:*",
-    "peal-domain-accounts": "workspace:*",
+    "peal-domain-social-accounts": "workspace:*",
     "peal-domain-audit-logs": "workspace:*",
     "peal-domain-billing": "workspace:*",
     "peal-domain-media": "workspace:*",

@@ -15,7 +15,7 @@ export class ChangeCallEnded extends Domain.Event("ChangeCallEnded", {
 }) {}
 
 /**
- * The post is off the account's platform, every part of it. It stays
+ * The post is off the social account's platform, every part of it. It stays
  * published in Peal, removed there: what it counted stays counted.
  * `alreadyGone` when the platform had none of it, someone deleted it there
  * before.
@@ -26,7 +26,7 @@ export class TargetRemoved extends Domain.Event("TargetRemoved", {
   alreadyGone: Schema.Boolean,
 }) {}
 
-/** The platform shows the edit: `text` is now the part's own text on the account. */
+/** The platform shows the edit: `text` is now the part's own text on the social account. */
 export class TargetEdited extends Domain.Event("TargetEdited", {
   targetId: PostTargetId,
   changeId: ChangeId,

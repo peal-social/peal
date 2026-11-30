@@ -53,7 +53,7 @@ export class Details extends Domain.View(
   },
   {
     description:
-      "A post: what it says, its time, where it stands on each account, and the approval it waits for (its request id and subject hash, which approving names). Needs post:read.",
+      "A post: what it says, its time, where it stands on each social account, and the approval it waits for (its request id and subject hash, which approving names). Needs post:read.",
   },
 ) {}
 

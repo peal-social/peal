@@ -1,5 +1,5 @@
 import { type CalendarDay, calendarDayOf, instantOf } from "peal-domain-shared/CalendarDay";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { type ClickRange, clickRangeOf, daysIn } from "peal-domain-short-links/Clicks/ClickRange";
 import type { ListedLink } from "peal-domain-short-links/Clicks/LinkIndex";
@@ -63,7 +63,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
     });
     const shortUrl = (code: string) => Option.getOrNull(Option.map(base, (url) => shortUrlOf(url, code)));
     const linkView = (row: Omit<ListedLink, "clicks">, clicks: number): ShortLinkView => ({
-      channelId: row.channelId,
+      socialAccountId: row.socialAccountId,
       clicks,
       createdAt: row.createdAt,
       destination: row.destination,
@@ -108,7 +108,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
           const page = yield* links
             .List(
               {
-                ...(query.channelId === undefined ? {} : { channelId: ChannelId.make(query.channelId) }),
+                ...(query.socialAccountId === undefined ? {} : { socialAccountId: SocialAccountId.make(query.socialAccountId) }),
                 ...(query.postId === undefined ? {} : { postId: PostId.make(query.postId) }),
                 ...(query.from === undefined ? {} : { from: query.from }),
                 ...(query.to === undefined ? {} : { to: query.to }),
@@ -151,7 +151,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
           if (
             link === null ||
             link.workspaceId === null ||
-            link.channelId === null ||
+            link.socialAccountId === null ||
             link.postId === null ||
             link.targetId === null ||
             link.part === null ||
@@ -167,7 +167,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
           const row = {
             code,
             workspaceId: link.workspaceId,
-            channelId: link.channelId,
+            socialAccountId: link.socialAccountId,
             postId: link.postId,
             targetId: link.targetId,
             part: link.part,

@@ -1,7 +1,7 @@
 /**
  * One person's flow against a served server, over HTTP only, as test/Flow
  * proves it in process: sign up, open a workspace, issue a key, connect an
- * account on the fake platform, upload an image to its signed address,
+ * social account on the fake platform, upload an image to its signed address,
  * schedule a post with it, see it published once, read the month's usage
  * and the audit log; then the same with the fake platform losing its
  * answer, which must leave the target unconfirmed and send nothing twice.
@@ -23,7 +23,7 @@ import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api
 import { monthOf } from "peal-domain-publishing/Schedule/Schedule";
 import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
 import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
@@ -81,8 +81,8 @@ const flow = async (name: string, mode: unknown) => {
   const workspaceId = WorkspaceId.make(`ws-${run}`);
   const owner = await openWorkspace(url, `owner-${run}`, workspaceId);
   const key = await issueKey(url, owner, "Flow", [
-    "accounts:read",
-    "accounts:connect",
+    "social-accounts:read",
+    "social-accounts:connect",
     "media:read",
     "media:upload",
     "post:read",
@@ -103,8 +103,8 @@ const flow = async (name: string, mode: unknown) => {
     platformAccountId: run,
     handle: `@${run}@fake.invalid`,
   });
-  check(`${name}: an account connects on the fake platform`, connected.status === 200, connected);
-  const accountId = ChannelId.make(connected.body.accountId);
+  check(`${name}: a social account connects on the fake platform`, connected.status === 200, connected);
+  const socialAccountId = SocialAccountId.make(connected.body.socialAccountId);
 
   return Effect.runPromise(
     Effect.gen(function* () {
@@ -132,7 +132,7 @@ const flow = async (name: string, mode: unknown) => {
           postId,
           workspaceId,
           content: { parts: [{ text: "Hello from a synthetic flow", media: [assetId], delaySeconds: 0 }] },
-          targets: [{ targetId: PostTargetId.make(`target-${run}`), accountId }],
+          targets: [{ targetId: PostTargetId.make(`target-${run}`), socialAccountId }],
           when: { _tag: "Instant", at, timeZone: TimeZone.make("Europe/Paris") },
           queueId: null,
           allowDuplicate: false,
@@ -155,14 +155,14 @@ const flow = async (name: string, mode: unknown) => {
         (book) => (book?.meters.posts.used ?? 0) > 0,
       );
       const auditLogs = yield* AuditLogsApi.Client;
-      const actions = ["accounts.connectAccount", "media.createUpload", "media.completeUpload", "publishing.sendPost"];
+      const actions = ["socialAccounts.connectAccount", "media.createUpload", "media.completeUpload", "publishing.sendPost"];
       const log = yield* waitFor(auditLogs.List({}, { headers }), (page) =>
         actions.every((action) => page.entries.some((entry) => entry.action === action && entry.result === "success")),
       );
       return {
         workspaceId,
         headers,
-        accountId,
+        socialAccountId,
         postId,
         targetId: PostTargetId.make(`target-${run}`),
         finished,
@@ -215,7 +215,7 @@ check(
 const queued = await Effect.runPromise(
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
-    const { headers, accountId, workspaceId } = answered;
+    const { headers, socialAccountId, workspaceId } = answered;
     const queueId = QueueId.make(`queue-${Date.now()}`);
     const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
     yield* publishing.CreateQueue(
@@ -226,7 +226,7 @@ const queued = await Effect.runPromise(
         name: "Every day",
         week: days.map((day) => ({ day, time: { hour: 9, minute: 0 } })),
         timeZone: TimeZone.make("UTC"),
-        accountIds: [accountId],
+        socialAccountIds: [socialAccountId],
       },
       { headers, consistency: "strong" },
     );
@@ -238,7 +238,7 @@ const queued = await Effect.runPromise(
           postId,
           workspaceId,
           content: { parts: [{ text: `Queued ${n}`, media: [], delaySeconds: 0 }] },
-          targets: [{ targetId: PostTargetId.make(`target-queued-${n}-${queueId}`), accountId }],
+          targets: [{ targetId: PostTargetId.make(`target-queued-${n}-${queueId}`), socialAccountId }],
           when: { _tag: "NextSlot" },
           queueId,
           allowDuplicate: false,

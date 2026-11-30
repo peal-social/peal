@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { Live, Unknown } from "../Post/Target.ts";
@@ -17,7 +17,7 @@ import { TokenExpired } from "./TokenExpired.rejection.ts";
  * `idempotencyKey` and `startedAt`, which every run of the call shares.
  */
 const CallArgs = {
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   postId: PostId,
   targetId: PostTargetId,
   // The part to send: 0 for the post itself.
@@ -37,7 +37,7 @@ const Refusals = [PlatformUnavailable, RateLimited, TokenExpired, MediaRejected,
  * `alreadyGone`.
  */
 const ChangeArgs = {
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   postId: PostId,
   targetId: PostTargetId,
   changeId: Schema.String,
@@ -48,8 +48,8 @@ const ChangeArgs = {
 };
 
 /**
- * The platforms, reached through the connected-accounts model's gate, one
- * call at a time per account. The server implements it with that model's
+ * The platforms, reached through the social accounts model's gate, one
+ * call at a time per social account. The server implements it with that model's
  * Api; the platform adapters live behind the gate.
  *
  * - `publish` makes the call: the post goes live (`Live`, with the
@@ -62,7 +62,7 @@ const ChangeArgs = {
  *   idempotency key, and answers `Unknown` otherwise.
  * - `remove` deletes one live part from the platform; a post the platform
  *   no longer has is deleted (`alreadyGone`, unless `resumed`). A platform
- *   that deletes nothing, or an id it cannot tell is the account's, is
+ *   that deletes nothing, or an id it cannot tell is the social account's, is
  *   refused before any call (`BadRequest` with `notSupported` or
  *   `invalidPlatformId`).
  * - `edit` replaces one live part's text with the pending change's; the
@@ -77,5 +77,5 @@ export class Platform extends Domain.ExternalSystem(
     remove: { args: ChangeArgs, success: Schema.Struct({ alreadyGone: Schema.Boolean }), error: Refusals },
     edit: { args: ChangeArgs, success: Schema.Struct({}), error: Refusals },
   },
-  { description: "The social platforms, through the connected accounts' gate: publish one part, or find out what became of a call." },
+  { description: "The social platforms, through the connected social accounts' gate: publish one part, or find out what became of a call." },
 ) {}

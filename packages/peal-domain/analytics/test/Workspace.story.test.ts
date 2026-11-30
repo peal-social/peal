@@ -1,10 +1,10 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { assert, describe, it } from "@effect/vitest";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
-import { AccountNotFound, AccountSnapshots } from "../src/Account/AccountSnapshots.query.ts";
-import { AccountRefreshed } from "../src/Account/RecordAccountRefresh.command.ts";
-import { AccountRefreshDue } from "../src/Account/RefreshAccount.command.ts";
-import { AccountTracked, ClaimTaken, TrackAccount } from "../src/Account/TrackAccount.command.ts";
+import { SocialAccountNotFound, SocialAccountSnapshots } from "../src/SocialAccount/SocialAccountSnapshots.query.ts";
+import { SocialAccountRefreshed } from "../src/SocialAccount/RecordSocialAccountRefresh.command.ts";
+import { SocialAccountRefreshDue } from "../src/SocialAccount/RefreshSocialAccount.command.ts";
+import { SocialAccountTracked, ClaimTaken, TrackSocialAccount } from "../src/SocialAccount/TrackSocialAccount.command.ts";
 import { PostNotFound, PostSnapshots } from "../src/Post/PostSnapshots.query.ts";
 import { PostRefreshed } from "../src/Post/RecordRefresh.command.ts";
 import { PostRefreshDue, RefreshPost } from "../src/Post/RefreshPost.command.ts";
@@ -14,7 +14,7 @@ import { EraseWorkspace, WorkspaceErased } from "../src/Workspace/EraseWorkspace
 import { Summary } from "../src/Workspace/Summary.query.ts";
 import {
   a1,
-  account1,
+  socialAccount1,
   asked,
   claim1,
   held1,
@@ -38,33 +38,33 @@ const day = (iso: string) => CalendarDay.make(iso);
 const refreshDue = (targetId: typeof t1) =>
   new PostRefreshDue({
     workspaceId: ws,
-    accountId: a1,
+    socialAccountId: a1,
     platform: "mastodon",
     platformPostId: `status-${targetId}`,
     due: time("2026-11-20T11:00:00Z"),
   });
 const counted = new PostRefreshed({ due: time("2026-11-20T11:00:00Z"), result: "counted", next: time("2026-11-20T12:00:00Z") });
 
-/** An account and two of its posts, both read once at 11:00; the account itself at 10:30. */
+/** A social account and two of its posts, both read once at 11:00; the social account itself at 10:30. */
 const twoPostsRead = [
   Story.clock("2026-11-20T10:15:00Z"),
-  Story.when(new TrackAccount({ accountId: a1, workspaceId: ws, platform: "mastodon", claim: claim1 })),
+  Story.when(new TrackSocialAccount({ socialAccountId: a1, workspaceId: ws, platform: "mastodon", claim: claim1 })),
   Story.then(
-    account1,
-    new AccountTracked({ workspaceId: ws, platform: "mastodon", claim: claim1, next: time("2026-11-20T10:30:00Z"), from: null }),
+    socialAccount1,
+    new SocialAccountTracked({ workspaceId: ws, platform: "mastodon", claim: claim1, next: time("2026-11-20T10:30:00Z"), from: null }),
   ),
-  Story.then(held1, new ClaimTaken({ accountId: a1 })),
+  Story.then(held1, new ClaimTaken({ socialAccountId: a1 })),
   Story.when(track()),
   Story.then(post1, tracked("2026-11-20T11:00:00Z")),
   Story.when(track({ targetId: t2, postId: p2 })),
   Story.then(post2, tracked("2026-11-20T11:00:00Z", { targetId: t2, postId: p2 })),
   Story.clock("2026-11-20T10:30:00Z"),
-  Story.then(account1, new AccountRefreshDue({ workspaceId: ws, platform: "mastodon", due: time("2026-11-20T10:30:00Z") })),
-  Story.call(Reader.account, { accountId: a1, workspaceId: ws, platform: "mastodon" }),
-  Story.succeed(Reader.account, { counters: { followers: 120, following: 5, posts: null }, days: [] }),
+  Story.then(socialAccount1, new SocialAccountRefreshDue({ workspaceId: ws, platform: "mastodon", due: time("2026-11-20T10:30:00Z") })),
+  Story.call(Reader.socialAccount, { socialAccountId: a1, workspaceId: ws, platform: "mastodon" }),
+  Story.succeed(Reader.socialAccount, { counters: { followers: 120, following: 5, posts: null }, days: [] }),
   Story.then(
-    account1,
-    new AccountRefreshed({ due: time("2026-11-20T10:30:00Z"), result: "counted", next: time("2026-11-21T10:30:00Z") }),
+    socialAccount1,
+    new SocialAccountRefreshed({ due: time("2026-11-20T10:30:00Z"), result: "counted", next: time("2026-11-21T10:30:00Z") }),
   ),
   Story.clock("2026-11-20T11:00:00Z"),
   Story.then(post1, refreshDue(t1)),
@@ -95,7 +95,7 @@ describe("the workspace's summary", () => {
           saves: null,
         });
         assert.deepStrictEqual(
-          summary.accounts.map((line) => [line.accountId, line.followers, line.totals.posts]),
+          summary.socialAccounts.map((line) => [line.socialAccountId, line.followers, line.totals.posts]),
           [[a1, 120, 2]],
         );
       }),
@@ -115,19 +115,19 @@ describe("the workspace's summary", () => {
 });
 
 describe("erasing a workspace", () => {
-  it.effect("removes its posts, its accounts and every snapshot, and tracks nothing of it again", () =>
+  it.effect("removes its posts, its social accounts and every snapshot, and tracks nothing of it again", () =>
     story(
       ...twoPostsRead,
       Story.when(new EraseWorkspace({ workspaceId: ws })),
       Story.then(workspace, new WorkspaceErased()),
       Story.state(post1, { _tag: "Absent" }),
       Story.state(post2, { _tag: "Absent" }),
-      Story.state(account1, { _tag: "Absent" }),
+      Story.state(socialAccount1, { _tag: "Absent" }),
       reader(),
       Story.query(PostSnapshots, { targetId: t1 }),
       Story.rejected(new PostNotFound({ targetId: t1 })),
-      Story.query(AccountSnapshots, { accountId: a1, from: day("2026-11-20"), to: day("2026-11-20") }),
-      Story.rejected(new AccountNotFound({ accountId: a1 })),
+      Story.query(SocialAccountSnapshots, { socialAccountId: a1, from: day("2026-11-20"), to: day("2026-11-20") }),
+      Story.rejected(new SocialAccountNotFound({ socialAccountId: a1 })),
       // Publishing's late news of a post of the erased workspace tracks nothing.
       Story.when(track()),
       Story.then(post1),

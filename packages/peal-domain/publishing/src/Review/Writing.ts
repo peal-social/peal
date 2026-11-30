@@ -9,7 +9,7 @@ import type { ThreadState } from "./Thread.aggregate.ts";
 
 /**
  * The comment a reviewer writes in a thread of the post, as plain text:
- * the thread's first, about the whole post or an account it goes to and
+ * the thread's first, about the whole post or a social account it goes to and
  * some of its words, or an answer in the thread, which is about nothing
  * else. What anyone types is kept without control characters.
  */
@@ -30,7 +30,7 @@ export const writing = Effect.fn(function* (
     return new CommentAdded({ author, text });
   }
   if (anchor === null) return new ThreadStarted({ workspaceId: post.workspaceId, postId, anchor: null, author, text });
-  if (!post.targets.some((target) => target.accountId === anchor.accountId)) {
+  if (!post.targets.some((target) => target.socialAccountId === anchor.socialAccountId)) {
     return yield* new CommentRejected({ problem: "anchor" });
   }
   if (anchor.selection === null) {
@@ -41,7 +41,7 @@ export const writing = Effect.fn(function* (
   return new ThreadStarted({
     workspaceId: post.workspaceId,
     postId,
-    anchor: { accountId: anchor.accountId, selection: { quote, start: anchor.selection.start } },
+    anchor: { socialAccountId: anchor.socialAccountId, selection: { quote, start: anchor.selection.start } },
     author,
     text,
   });

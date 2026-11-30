@@ -1,6 +1,6 @@
 import type * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -18,7 +18,7 @@ import { Kind } from "./Terms.ts";
  * Why a follow-up waits, or why its window passed without it going out:
  * the post had not reached the threshold (`belowThreshold`), it had while
  * the rule was paused (`paused`) or waited for an approval
- * (`notApproved`), the account's day was full (`dailyLimit`), or the
+ * (`notApproved`), the social account's day was full (`dailyLimit`), or the
  * platform put it off (`windowEnded`). Stored: add a name, never rename
  * or remove one.
  */
@@ -27,19 +27,19 @@ export type Hold = typeof Hold.Type;
 
 /**
  * Why a follow-up was given up before it went out: its rule ended
- * (`ruleEnded`), or its account's platform carries no such follow-up
+ * (`ruleEnded`), or its social account's platform carries no such follow-up
  * (`unavailable`). Stored: add a name, never rename or remove one.
  */
 export const CancelReason = Schema.Literals(["ruleEnded", "postGone", "unavailable", "notAsked"]);
 export type CancelReason = typeof CancelReason.Type;
 
-/** What a follow-up is about: the rule, the post on one account, and when it went live there. */
+/** What a follow-up is about: the rule, the post on one social account, and when it went live there. */
 export const Facts = {
   workspaceId: WorkspaceId,
   ruleId: FollowUpRuleId,
   postId: PostId,
   targetId: PostTargetId,
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   // The post on the platform, which the comment answers or the repost repeats.
   platformPostId: Schema.String,
   kind: Kind,
@@ -104,7 +104,7 @@ export const followUpFold = {
     ruleId: e.ruleId,
     postId: e.postId,
     targetId: e.targetId,
-    accountId: e.accountId,
+    socialAccountId: e.socialAccountId,
     platformPostId: e.platformPostId,
     kind: e.kind,
     liveAt: e.liveAt,

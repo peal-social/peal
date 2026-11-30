@@ -13,7 +13,7 @@ import { PostSettled, SettlePost } from "./SettlePost.command.ts";
 import { fieldsOf, isHeld, PostState } from "./PostState.ts";
 
 /**
- * One post Peal tracks on one account, keyed by its target: when it went
+ * One post Peal tracks on one social account, keyed by its target: when it went
  * live, when it is refreshed next, or why it no longer is. Its metrics are
  * facts, kept in the `Snapshots` store, never here. It is a short life:
  * about 48 hourly turns and 28 daily ones, then untracked, then removed
@@ -35,7 +35,7 @@ export class Post extends Domain.Aggregate(
         return [
           new PostRefreshDue({
             workspaceId: s.workspaceId,
-            accountId: s.accountId,
+            socialAccountId: s.socialAccountId,
             platform: s.platform,
             platformPostId: s.platformPostId,
             due: cmd.due,
@@ -53,7 +53,7 @@ export class Post extends Domain.Aggregate(
           case "putOff":
             return [new PostRefreshed({ due, result, next: putOff(due) })];
           default: {
-            const next = nextPostRefresh(s.publishedAt, due, s.accountId);
+            const next = nextPostRefresh(s.publishedAt, due, s.socialAccountId);
             return next === null
               ? [new PostRefreshed({ due, result, next: null }), new PostUntracked({ reason: "window" })]
               : [new PostRefreshed({ due, result, next })];
@@ -67,14 +67,14 @@ export class Post extends Domain.Aggregate(
       ExpirePost: (s) => (isHeld(s) ? [new PostExpired()] : []),
       SettlePost: (s) => (s._tag === "Untracked" ? [new PostSettled()] : []),
       MovePost: (s, cmd, { now }) => {
-        if (!isHeld(s) || s.accountId !== cmd.from) return [];
-        const minute = postMinuteOf(cmd.accountId);
+        if (!isHeld(s) || s.socialAccountId !== cmd.from) return [];
+        const minute = postMinuteOf(cmd.socialAccountId);
         if (s._tag === "Tracked") {
-          return [new PostMoved({ accountId: cmd.accountId, next: slotAtOrAfter(s.next, minute) })];
+          return [new PostMoved({ socialAccountId: cmd.socialAccountId, next: slotAtOrAfter(s.next, minute) })];
         }
-        // Untracked while its account was gone: tracked again if its window is still open.
+        // Untracked while its social account was gone: tracked again if its window is still open.
         const resumes = s.reason === "disconnected" && DateTime.isLessThan(now, windowEnd(s.publishedAt));
-        return [new PostMoved({ accountId: cmd.accountId, next: resumes ? slotAtOrAfter(now, minute) : null })];
+        return [new PostMoved({ socialAccountId: cmd.socialAccountId, next: resumes ? slotAtOrAfter(now, minute) : null })];
       },
     },
     evolve: {
@@ -82,7 +82,7 @@ export class Post extends Domain.Aggregate(
         _tag: "Tracked" as const,
         workspaceId: e.workspaceId,
         postId: e.postId,
-        accountId: e.accountId,
+        socialAccountId: e.socialAccountId,
         platform: e.platform,
         platformPostId: e.platformPostId,
         permalink: e.permalink,
@@ -101,8 +101,8 @@ export class Post extends Domain.Aggregate(
       PostSettled: (s) => s,
       PostMoved: (s, e) => {
         if (!isHeld(s)) return s;
-        if (e.next === null) return { ...s, accountId: e.accountId };
-        return { _tag: "Tracked" as const, ...fieldsOf(s), accountId: e.accountId, next: e.next };
+        if (e.next === null) return { ...s, socialAccountId: e.socialAccountId };
+        return { _tag: "Tracked" as const, ...fieldsOf(s), socialAccountId: e.socialAccountId, next: e.next };
       },
     },
     reply: {

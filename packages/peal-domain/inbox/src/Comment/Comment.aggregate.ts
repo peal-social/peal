@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { memberActing } from "../Acting.ts";
 import { replyInInbox } from "../Permissions.ts";
@@ -33,7 +33,7 @@ export const CommentState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Known", {
     workspaceId: WorkspaceId,
-    accountId: ChannelId,
+    socialAccountId: SocialAccountId,
     threadId: ThreadId,
     archived: Schema.Boolean,
     replies: Schema.Array(Reply),
@@ -92,7 +92,7 @@ export const fold = {
       : {
           _tag: "Known",
           workspaceId: e.workspaceId,
-          accountId: e.accountId,
+          socialAccountId: e.socialAccountId,
           threadId: e.threadId,
           archived: false,
           replies: [reply],
@@ -113,7 +113,7 @@ export const fold = {
   CommentArchived: (s: CommentState, e: CommentArchived): CommentState =>
     s._tag === "Known"
       ? { ...s, archived: true }
-      : { _tag: "Known", workspaceId: e.workspaceId, accountId: e.accountId, threadId: e.threadId, archived: true, replies: [] },
+      : { _tag: "Known", workspaceId: e.workspaceId, socialAccountId: e.socialAccountId, threadId: e.threadId, archived: true, replies: [] },
   CommentOpened: (s: CommentState): CommentState => (s._tag === "Known" ? { ...s, archived: false } : s),
 };
 
@@ -152,7 +152,7 @@ export class Comment extends Domain.Aggregate(
           new ReplyWritten({
             replyId: replyIdOf(cmd.commentId, s._tag === "Known" ? s.replies.length + 1 : 1),
             workspaceId: facts.workspaceId,
-            accountId: facts.accountId,
+            socialAccountId: facts.socialAccountId,
             threadId: facts.threadId,
             text: cmd.text,
             authorId: actor.via?._tag === "ApiKey" ? null : actor.userId,
@@ -202,12 +202,12 @@ export class Comment extends Domain.Aggregate(
       ArchiveComment: Effect.fn(function* (s, cmd) {
         const facts = yield* Facts;
         yield* memberActing(replyInInbox);
-        const where: Pick<Known, "workspaceId" | "accountId" | "threadId"> | undefined =
+        const where: Pick<Known, "workspaceId" | "socialAccountId" | "threadId"> | undefined =
           s._tag === "Known" ? s : facts._tag === "Known" ? facts : undefined;
         if (where === undefined) return yield* new CommentNotFound({ commentId: cmd.commentId });
         yield* ownComment(where.workspaceId, cmd.commentId);
         if (s._tag === "Known" && s.archived) return [];
-        return [new CommentArchived({ workspaceId: where.workspaceId, accountId: where.accountId, threadId: where.threadId })];
+        return [new CommentArchived({ workspaceId: where.workspaceId, socialAccountId: where.socialAccountId, threadId: where.threadId })];
       }),
       OpenComment: Effect.fn(function* (s, cmd) {
         const facts = yield* Facts;
@@ -238,7 +238,7 @@ export class Comment extends Domain.Aggregate(
         return {
           call:
             s._tag === "Known" && reply !== undefined && reply.status._tag === "Pending" && reply.status.attemptedAt !== null
-              ? { _tag: "Send" as const, accountId: s.accountId, startedAt: reply.status.attemptedAt }
+              ? { _tag: "Send" as const, socialAccountId: s.socialAccountId, startedAt: reply.status.attemptedAt }
               : { _tag: "Stop" as const },
         };
       },

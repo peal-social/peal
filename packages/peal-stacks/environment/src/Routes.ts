@@ -21,7 +21,7 @@ export interface Route {
  * The paths that outside services call on an environment behind Access
  * throughout, which the Bypass policy opens: Bluesky reads the OAuth client
  * metadata, Stripe posts its events and its meter error events, Meta its
- * data deletion requests and its events about accounts' messages. The
+ * data deletion requests and its events about social accounts' messages. The
  * server checks each (a signature, or the events' handshake by the verify
  * token).
  */

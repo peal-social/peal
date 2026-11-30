@@ -8,8 +8,8 @@ import { PostTargetId } from "peal-domain-shared/PostTarget.id";
  *
  * - `window`: it is 30 days old and its metrics move no more, or its
  *   refreshes were put off a day past that.
- * - `disconnected`: its account left the workspace.
- * - `unsupported`: Peal reads no metrics on its platform or account.
+ * - `disconnected`: its social account left the workspace.
+ * - `unsupported`: Peal reads no metrics on its platform or social account.
  * - `removed`: Peal deleted it from its platform at a member's request.
  */
 export const UntrackReason = Schema.Literals(["window", "disconnected", "unsupported", "removed"]);

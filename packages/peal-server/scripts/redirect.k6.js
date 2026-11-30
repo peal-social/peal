@@ -39,7 +39,7 @@ export function setup() {
     const destinations = Array.from({ length: 10 }, (_, i) => `https://example.com/${run}/${batch}/${i}`);
     const response = http.post(
       `${url}/test/create`,
-      JSON.stringify({ workspaceId, channelId: "ch-load", postId: `post-${batch}`, targetId: `target-${run}-${batch}`, part: 0, destinations }),
+      JSON.stringify({ workspaceId, socialAccountId: "ch-load", postId: `post-${batch}`, targetId: `target-${run}-${batch}`, part: 0, destinations }),
       { headers: { "content-type": "application/json" }, timeout: "60s" },
     );
     if (response.status !== 200) throw new Error(`create failed: ${response.status} ${response.body}`);

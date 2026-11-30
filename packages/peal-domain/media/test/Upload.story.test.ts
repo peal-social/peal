@@ -231,7 +231,7 @@ describe("declaring a file", () => {
 });
 
 describe("storage", () => {
-  it.effect("counts pending files, pooled with the billing account's other workspaces, and refuses past the allowance", () =>
+  it.effect("counts pending files, pooled with the customer's other workspaces, and refuses past the allowance", () =>
     story(
       Story.clock(at),
       as(),

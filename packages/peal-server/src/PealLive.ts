@@ -2,10 +2,10 @@ import * as Domain from "@alchemy.run/domain";
 import { Access, AccessHandlers } from "peal-domain-access/Access.model";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
-import { type AccountIndex, MemoryAccountIndex } from "peal-domain-accounts/Account/AccountIndex";
-import { Accounts, AccountsHandlers } from "peal-domain-accounts/Accounts.model";
-import { InternalApi as AccountsInternalApi } from "peal-domain-accounts/InternalApi.api";
-import { MemberApi as AccountsApi } from "peal-domain-accounts/MemberApi.api";
+import { type AccountIndex as SocialAccountIndex, MemoryAccountIndex as MemorySocialAccountIndex } from "peal-domain-social-accounts/Account/AccountIndex";
+import { SocialAccounts, SocialAccountsHandlers } from "peal-domain-social-accounts/SocialAccounts.model";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
 import { type EntryIndex, MemoryEntryIndex } from "peal-domain-audit-logs/EntryIndex";
 import { AuditLogs, AuditLogsHandlers } from "peal-domain-audit-logs/AuditLogs.model";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
@@ -33,10 +33,10 @@ import * as Option from "effect/Option";
 import { type AuthMail, MemoryAuthMail } from "./Auth/AuthMail.ts";
 import { AuthMailLive } from "./Mail/AuthMailLive.ts";
 import { MailerLive } from "./Mail/MailerLive.ts";
-import { AccountsAllowanceLive } from "./Accounts/AllowanceLive.ts";
-import { MemoryTokenRows, type TokenRows } from "./Accounts/TokenRows.ts";
-import { TokensLive } from "./Accounts/TokensLive.ts";
-import { TokenVaultLive } from "./Accounts/TokenVault.ts";
+import { SocialAccountsAllowanceLive } from "./SocialAccounts/AllowanceLive.ts";
+import { MemoryTokenRows, type TokenRows } from "./SocialAccounts/TokenRows.ts";
+import { TokensLive } from "./SocialAccounts/TokensLive.ts";
+import { TokenVaultLive } from "./SocialAccounts/TokenVault.ts";
 import { AuditedLive } from "./AuditLogs/AuditedLive.ts";
 import { type Auth, AuthLive, inMemorySecret } from "./Auth/Auth.ts";
 import { AuthenticatorLive } from "./Auth/Authenticator.ts";
@@ -63,7 +63,7 @@ const shortLinksModel = ShortLinks.layer(ShortLinksHandlers);
 const auditLogsModel = AuditLogs.layer(AuditLogsHandlers);
 const accessModel = Access.layer(AccessHandlers);
 const billingModel = Billing.layer(BillingHandlers);
-const accountsModel = Accounts.layer(AccountsHandlers);
+const socialAccountsModel = SocialAccounts.layer(SocialAccountsHandlers);
 const mediaModel = Media.layer(MediaHandlers);
 const publishingModel = Publishing.layer(PublishingHandlers);
 
@@ -77,14 +77,14 @@ export const servedApis = [
   AuditLogsApi,
   AccessApi,
   BillingApi,
-  AccountsApi,
-  AccountsInternalApi,
+  SocialAccountsApi,
+  SocialAccountsInternalApi,
   MediaApi,
   PublishingApi,
 ] as const;
 
 /** Every store the models' projections write and the server's adapters keep. */
-export type Stores = LinkIndex | EntryIndex | AccountIndex | AssetIndex | PostIndex | TokenRows | ClaimLedger;
+export type Stores = LinkIndex | EntryIndex | SocialAccountIndex | AssetIndex | PostIndex | TokenRows | ClaimLedger;
 
 /**
  * Every model on one platform, kept apart. A model's Layer provides
@@ -101,8 +101,8 @@ export type Stores = LinkIndex | EntryIndex | AccountIndex | AssetIndex | PostIn
  *
  * What one model asks of another is a port the server implements with the
  * other model's in-process internal client, so the hosts are built in the
- * order they need each other: billing, then accounts and media (over
- * billing), then publishing (over billing, accounts and media). Billing's
+ * order they need each other: billing, then social accounts and media (over
+ * billing), then publishing (over billing, social accounts and media). Billing's
  * internal commands carry no session: the ports act as the system.
  *
  * `auth` is Better Auth over where it keeps accounts and sessions:
@@ -142,14 +142,14 @@ export const hostPeal = <P, EP, RP, ES, RS, EA>(
   // The access model's room asks billing, which is hosted after it: handed its client once billing is up.
   const roomFill = fillBillingForRoom.pipe(Layer.provide(billingClient), Layer.provide(BillingForRoomSlot));
 
-  // The accounts' tokens, one vault for the accounts' renewals and publishing's gate.
+  // The social accounts' tokens, one vault for their renewals and publishing's gate.
   const vault = TokenVaultLive.pipe(Layer.provide(shared));
-  const accounts = member.pipe(
-    Layer.provideMerge(accountsModel),
-    Layer.provide(Layer.mergeAll(AccountsAllowanceLive.pipe(Layer.provide(billingClient)), TokensLive.pipe(Layer.provide(vault)))),
+  const socialAccounts = member.pipe(
+    Layer.provideMerge(socialAccountsModel),
+    Layer.provide(Layer.mergeAll(SocialAccountsAllowanceLive.pipe(Layer.provide(billingClient)), TokensLive.pipe(Layer.provide(vault)))),
     Layer.provide(shared),
   );
-  const accountsClient = AccountsInternalApi.layerClientInProcess.pipe(Layer.provide(accounts));
+  const socialAccountsClient = SocialAccountsInternalApi.layerClientInProcess.pipe(Layer.provide(socialAccounts));
 
   const media = Layer.mergeAll(member, MediaAllowanceLive.pipe(Layer.provide(billingClient))).pipe(
     Layer.provideMerge(mediaModel),
@@ -160,10 +160,10 @@ export const hostPeal = <P, EP, RP, ES, RS, EA>(
 
   const claims = PostClaimsLive.pipe(Layer.provide(billingClient), Layer.provide(shared));
   const allowance = PublishingAllowanceLive.pipe(Layer.provide(claims));
-  // What the accounts and media models know of what a post names, for the platforms' rules.
-  const facts = PostFactsLive.pipe(Layer.provide(Layer.mergeAll(accountsClient, mediaClient)));
-  // The platforms, through the accounts' gate, for posts, their changes and their follow-ups.
-  const platformGate = PlatformGateLive.pipe(Layer.provide(Layer.mergeAll(accountsClient, vault)), Layer.provide(shared));
+  // What the social accounts and media models know of what a post names, for the platforms' rules.
+  const facts = PostFactsLive.pipe(Layer.provide(Layer.mergeAll(socialAccountsClient, mediaClient)));
+  // The platforms, through the social accounts' gate, for posts, their changes and their follow-ups.
+  const platformGate = PlatformGateLive.pipe(Layer.provide(Layer.mergeAll(socialAccountsClient, vault)), Layer.provide(shared));
   const publishingCore = Layer.mergeAll(
     member,
     MonthlyAllowanceLive.pipe(Layer.provide(claims)),
@@ -208,7 +208,7 @@ export const hostPeal = <P, EP, RP, ES, RS, EA>(
     ),
     Layer.mergeAll(AccessInternalApi.layerClientInProcess, AccessApi.layerClientInProcess).pipe(Layer.provide(access)),
     Layer.mergeAll(billingClient, BillingApi.layerClientInProcess.pipe(Layer.provide(billing))),
-    Layer.mergeAll(accountsClient, AccountsApi.layerClientInProcess.pipe(Layer.provide(accounts))),
+    Layer.mergeAll(socialAccountsClient, SocialAccountsApi.layerClientInProcess.pipe(Layer.provide(socialAccounts))),
     Layer.mergeAll(mediaClient, MediaApi.layerClientInProcess.pipe(Layer.provide(media))),
     Layer.mergeAll(PublishingInternalApi.layerClientInProcess, PublishingApi.layerClientInProcess).pipe(
       Layer.provide(publishing),
@@ -221,15 +221,15 @@ export const hostPeal = <P, EP, RP, ES, RS, EA>(
   /** The access model's host, with billing's client handed to its room. */
   const accessWithRoom = Layer.merge(access, roomFill);
   /** Every model, hosted: what a runner of the pool loads. */
-  const models = Layer.mergeAll(shortLinks, auditLogs, accessWithRoom, billing, accounts, media, publishing);
-  return { shortLinks, auditLogs, access: accessWithRoom, billing, accounts, media, publishing, clients, models };
+  const models = Layer.mergeAll(shortLinks, auditLogs, accessWithRoom, billing, socialAccounts, media, publishing);
+  return { shortLinks, auditLogs, access: accessWithRoom, billing, socialAccounts, media, publishing, clients, models };
 };
 
 /** Every store in memory. */
 export const MemoryStores = Layer.mergeAll(
   MemoryLinkIndex,
   MemoryEntryIndex,
-  MemoryAccountIndex,
+  MemorySocialAccountIndex,
   MemoryAssetIndex,
   MemoryPostIndex,
   MemoryTokenRows,

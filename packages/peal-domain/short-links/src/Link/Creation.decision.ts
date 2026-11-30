@@ -22,7 +22,7 @@ export class Creation extends Domain.Decision(CreateLink, {
             link.record(
               new LinkCreated({
                 workspaceId: cmd.workspaceId,
-                channelId: cmd.channelId,
+                socialAccountId: cmd.socialAccountId,
                 postId: cmd.postId,
                 targetId: cmd.targetId,
                 part: cmd.part,

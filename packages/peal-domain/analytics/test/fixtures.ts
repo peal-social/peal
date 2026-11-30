@@ -2,14 +2,14 @@ import { Story } from "@alchemy.run/domain/Story";
 import * as DateTime from "effect/DateTime";
 import * as Layer from "effect/Layer";
 import { member } from "peal-domain-shared/Actor";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { Account } from "../src/Account/Account.aggregate.ts";
-import { Claim } from "../src/Account/Claim.aggregate.ts";
-import { ClaimKey } from "../src/Account/Claim.id.ts";
+import { SocialAccount } from "../src/SocialAccount/SocialAccount.aggregate.ts";
+import { Claim } from "../src/SocialAccount/Claim.aggregate.ts";
+import { ClaimKey } from "../src/SocialAccount/Claim.id.ts";
 import { Analytics, AnalyticsHandlers } from "../src/Analytics.model.ts";
 import type { PostMetrics } from "../src/Metrics.ts";
 import type { Platform } from "../src/Platform.ts";
@@ -24,9 +24,9 @@ import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
 // minute 0 and their own at minute 30; `acc-27` at minutes 2 and 32.
 export const ws = WorkspaceId.make("ws-1");
 export const otherWs = WorkspaceId.make("ws-2");
-export const a1 = ChannelId.make("acc-21");
-export const a2 = ChannelId.make("acc-30");
-export const a3 = ChannelId.make("acc-27");
+export const a1 = SocialAccountId.make("acc-21");
+export const a2 = SocialAccountId.make("acc-30");
+export const a3 = SocialAccountId.make("acc-27");
 export const t1 = PostTargetId.make("target-1");
 export const t2 = PostTargetId.make("target-2");
 export const p1 = PostId.make("post-1");
@@ -35,9 +35,9 @@ export const claim1 = ClaimKey.make("1".repeat(64));
 
 export const post1 = Post.ref(t1);
 export const post2 = Post.ref(t2);
-export const account1 = Account.ref(a1);
-export const account2 = Account.ref(a2);
-export const account3 = Account.ref(a3);
+export const socialAccount1 = SocialAccount.ref(a1);
+export const socialAccount2 = SocialAccount.ref(a2);
+export const socialAccount3 = SocialAccount.ref(a3);
 export const held1 = Claim.ref(claim1);
 export const workspace = Workspace.ref(ws);
 
@@ -66,7 +66,7 @@ export const metrics = (likes: number, over: Partial<PostMetrics> = {}): PostMet
 interface Live {
   readonly targetId?: PostTargetId;
   readonly postId?: PostId;
-  readonly accountId?: ChannelId;
+  readonly socialAccountId?: SocialAccountId;
   readonly workspaceId?: WorkspaceId;
   readonly platform?: Platform;
   readonly publishedAt?: string;
@@ -75,7 +75,7 @@ interface Live {
 const liveOf = (over: Live) => ({
   postId: over.postId ?? p1,
   workspaceId: over.workspaceId ?? ws,
-  accountId: over.accountId ?? a1,
+  socialAccountId: over.socialAccountId ?? a1,
   platform: over.platform ?? "mastodon",
   platformPostId: `status-${over.targetId ?? t1}`,
   permalink: null,
@@ -88,7 +88,7 @@ export const tracked = (next: string, over: Live = {}) => new PostTracked({ ...l
 
 /** What `Reader.post` is asked for a post. */
 export const asked = (over: Live = {}) => ({
-  accountId: over.accountId ?? a1,
+  socialAccountId: over.socialAccountId ?? a1,
   workspaceId: over.workspaceId ?? ws,
   platform: over.platform ?? "mastodon",
   targetId: over.targetId ?? t1,

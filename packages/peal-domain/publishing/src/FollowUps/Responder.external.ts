@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { Live, Unknown } from "../Post/Target.ts";
@@ -20,7 +20,7 @@ import { Kind } from "./Terms.ts";
  * `idempotencyKey` and `startedAt`, which every run of the call shares.
  */
 const CallArgs = {
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   followUpId: FollowUpId,
   ruleId: FollowUpRuleId,
   kind: Kind,
@@ -33,8 +33,8 @@ const CallArgs = {
 };
 
 /**
- * The platforms, through the connected-accounts model's gate, as a
- * follow-up reaches them: the account's own reply under its post (as a
+ * The platforms, through the social accounts model's gate, as a
+ * follow-up reaches them: the social account's own reply under its post (as a
  * thread's next part), or its repost (Bluesky's repost record, Mastodon's
  * reblog). The server implements it with that model's Api.
  *
@@ -42,7 +42,7 @@ const CallArgs = {
  *   the repost), may be live (`Unknown`), or refused, nothing having gone.
  * - `resume` is asked for a call a run began and never saw end. It never
  *   sends blindly: it looks the comment or repost up where the platform
- *   allows (a key chosen before the call, the account's recent posts),
+ *   allows (a key chosen before the call, the social account's recent posts),
  *   sends again only where the platform keeps the key, and answers
  *   `Unknown` otherwise.
  */
@@ -60,5 +60,5 @@ export class Responder extends Domain.ExternalSystem(
       error: [PlatformUnavailable, RateLimited, TokenExpired, MediaRejected, BadRequest],
     },
   },
-  { description: "The platforms, through the connected accounts' gate: a follow-up's comment or repost, or what became of one." },
+  { description: "The platforms, through the connected social accounts' gate: a follow-up's comment or repost, or what became of one." },
 ) {}

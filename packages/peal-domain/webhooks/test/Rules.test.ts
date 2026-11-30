@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { statusAfter } from "../src/Delivery/Attempt.ts";
 import { areAllowed, isAllowedName } from "../src/Endpoint/Headers.ts";
@@ -94,14 +94,14 @@ describe("the catalogue", () => {
     expect(Subscribable.map((schema) => schema.fields.type.literal)).toEqual(SubscribableType.literals);
   });
 
-  it("keeps the names of the old catalogue, with `account.*` for what it called `channel.*`", () => {
-    expect(SubscribableType.literals.filter((type) => type.startsWith("account."))).toEqual([
-      "account.connected",
-      "account.disconnected",
-      "account.reconnect_needed",
-      "account.disabled",
-      "account.enabled",
-      "account.expiring",
+  it("keeps the names of the old catalogue, with `social_account.*` for what it called `channel.*`", () => {
+    expect(SubscribableType.literals.filter((type) => type.startsWith("social_account."))).toEqual([
+      "social_account.connected",
+      "social_account.disconnected",
+      "social_account.reconnect_needed",
+      "social_account.disabled",
+      "social_account.enabled",
+      "social_account.expiring",
     ]);
     expect(SubscribableType.literals).toHaveLength(38);
   });
@@ -114,8 +114,8 @@ describe("the catalogue", () => {
     }
   });
 
-  it("an endpoint hears what it subscribes to, about its accounts, while enabled; never a test", () => {
-    const enabled = { status: { _tag: "Enabled" as const }, eventTypes: ["post.failed" as const], accountIds: [ChannelId.make("a-1")] };
+  it("an endpoint hears what it subscribes to, about its social accounts, while enabled; never a test", () => {
+    const enabled = { status: { _tag: "Enabled" as const }, eventTypes: ["post.failed" as const], socialAccountIds: [SocialAccountId.make("a-1")] };
     expect(wants(enabled, "post.failed", ["a-1", "a-2"])).toBe(true);
     expect(wants(enabled, "post.failed", null)).toBe(true);
     expect(wants(enabled, "post.failed", [])).toBe(false);

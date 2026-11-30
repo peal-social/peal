@@ -43,7 +43,7 @@ export const threadFold = {
 
 /**
  * A thread of comments on a post: the comment that started it, about the
- * whole post or some of its words on one account, and the answers to it,
+ * whole post or some of its words on one social account, and the answers to it,
  * written by members or by visitors through a link. Only the thread as a
  * whole is resolved, and reopened.
  */

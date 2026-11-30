@@ -16,7 +16,7 @@ export type ChangeId = typeof ChangeId.Type;
 export const changeIdOf = (targetId: PostTargetId, n: number): ChangeId => ChangeId.make(`${targetId}/change/${n}`);
 
 /**
- * What a change does to a post live on an account: `unpublish` deletes it
+ * What a change does to a post live on a social account: `unpublish` deletes it
  * from the platform, every part of it, the last first; `edit` replaces the
  * text of one of its parts, nothing else. Stored: add, never rename.
  */
@@ -63,12 +63,12 @@ export const ChangeCall = Schema.Struct({
 export type ChangeCall = typeof ChangeCall.Type;
 
 /**
- * A change asked of a target live on its account, and where it stands:
+ * A change asked of a target live on its social account, and where it stands:
  * `pending` while its run changes the parts left, `done` once it is
  * through, `failed` when it gave up (`failureCode`), after which a member
  * may ask again, and the new change takes up the parts left. An edit holds
  * its text only while it is pending; once done, the text is the part's own
- * on the account.
+ * on the social account.
  */
 export const Change = Schema.Struct({
   changeId: ChangeId,
@@ -86,7 +86,7 @@ export type Change = typeof Change.Type;
 
 /**
  * Why a target cannot be changed now (the old server's reasons, those the
- * model can tell; a platform that deletes nothing, an account that must be
+ * model can tell; a platform that deletes nothing, a social account that must be
  * reconnected, or a deletion window passed, end the change with the
  * platform's code instead):
  *
@@ -110,7 +110,7 @@ export type ChangeRefusal = typeof ChangeRefusal.Type;
 
 /** The codes a change fails with when Peal gives up, beside the platforms'. */
 export const changeFailureCodes = {
-  channelUnavailable: "channelUnavailable",
+  socialAccountUnavailable: "socialAccountUnavailable",
   rateLimited: "rateLimited",
   unavailable: "unavailable",
 } as const;
@@ -145,7 +145,7 @@ export interface Earlier {
  * publishing policy waits for an outage, and, while the platform asks to
  * wait, as long as it says within the policy's bounds. A refusal no retry
  * changes ends the change with its code: the platform's, or Peal's own
- * when the account cannot be used. An edit refused as the same text, after
+ * when the social account cannot be used. An edit refused as the same text, after
  * a try that may have reached the platform, is the edit applied.
  */
 export const decideChange = (outcome: ChangeOutcome, earlier: Earlier): Decided => {
@@ -163,10 +163,10 @@ export const decideChange = (outcome: ChangeOutcome, earlier: Earlier): Decided 
       if (code === editRefusedOrSame && earlier.reached > 0) return { _tag: "Edited" };
       return {
         _tag: "Failed",
-        code: code === "channelDisconnected" || code === "channelDisabled" ? changeFailureCodes.channelUnavailable : (code ?? "badRequest"),
+        code: code === "socialAccountDisconnected" || code === "socialAccountDisabled" ? changeFailureCodes.socialAccountUnavailable : (code ?? "badRequest"),
       };
     case "TokenExpired":
-      return { _tag: "Failed", code: changeFailureCodes.channelUnavailable };
+      return { _tag: "Failed", code: changeFailureCodes.socialAccountUnavailable };
     case "MediaRejected":
       return { _tag: "Failed", code: code ?? "mediaRejected" };
     case "PlatformUnavailable": {

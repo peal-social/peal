@@ -1,7 +1,7 @@
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { DrizzleAccountIndex, DrizzleTokenRows } from "./Accounts/DrizzleStores.ts";
+import { DrizzleSocialAccountIndex, DrizzleTokenRows } from "./SocialAccounts/DrizzleStores.ts";
 import { DrizzleEntryIndex } from "./AuditLogs/DrizzleEntryIndex.ts";
 import { DrizzleAssetIndex } from "./Media/DrizzleAssetIndex.ts";
 import { DrizzleClaimLedger, DrizzlePostIndex } from "./Publishing/DrizzleStores.ts";
@@ -26,7 +26,7 @@ export const indexDatabaseUrl = Config.Redacted("INDEX_DATABASE_URL").pipe(
 export const DrizzleStores = Layer.mergeAll(
   DrizzleLinkIndex(indexDatabaseUrl),
   DrizzleEntryIndex(indexDatabaseUrl),
-  DrizzleAccountIndex(indexDatabaseUrl),
+  DrizzleSocialAccountIndex(indexDatabaseUrl),
   DrizzleTokenRows(indexDatabaseUrl),
   DrizzleAssetIndex(indexDatabaseUrl),
   DrizzlePostIndex(indexDatabaseUrl),

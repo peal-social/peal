@@ -260,7 +260,7 @@ export const localSecrets = (stage: string): Readonly<Record<string, string>> =>
 /**
  * The secret settings a server's stage must be given (the operator's
  * environment or `.env`), the same for the Api and every runner:
- * `PEAL_TOKEN_KEYS` seals the connected accounts' tokens, `keyId:base64 of
+ * `PEAL_TOKEN_KEYS` seals the connected social accounts' tokens, `keyId:base64 of
  * 32 bytes`, newest first; `PEAL_VISITOR_SALT` keys the hash a visitor's
  * address is kept as, so every process counts visitors alike.
  */

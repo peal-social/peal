@@ -15,7 +15,7 @@ export class PostLedger extends Domain.Projection(
 
 /**
  * Writes each post once (a replay writes the same row), keeps why it is no
- * longer refreshed and which account it is on, and forgets it when the
+ * longer refreshed and which social account it is on, and forgets it when the
  * post is removed: `DropPost` reaches this projection.
  */
 export const PostLedgerLive = PostLedger.toLayer(
@@ -30,7 +30,7 @@ export const PostLedgerLive = PostLedger.toLayer(
                 targetId: key.id,
                 postId: event.postId,
                 workspaceId: event.workspaceId,
-                accountId: event.accountId,
+                socialAccountId: event.socialAccountId,
                 platform: event.platform,
                 platformPostId: event.platformPostId,
                 permalink: event.permalink,
@@ -41,7 +41,7 @@ export const PostLedgerLive = PostLedger.toLayer(
               yield* snapshots.untrackPost(key.id, event.reason);
               break;
             case "PostMoved":
-              yield* snapshots.movePost(key.id, event.accountId);
+              yield* snapshots.movePost(key.id, event.socialAccountId);
               break;
           }
         }

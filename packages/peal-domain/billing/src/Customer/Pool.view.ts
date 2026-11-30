@@ -5,7 +5,7 @@ import { Customer } from "./Customer.aggregate.ts";
 
 /**
  * The workspaces a customer pays for, whose limits it pools: what another
- * model's port reads to count what the pool holds (its accounts, its
+ * model's port reads to count what the pool holds (its social accounts, its
  * stored bytes) before it asks for room. Internal: no middleware, so only
  * the in-process InternalApi serves it.
  */

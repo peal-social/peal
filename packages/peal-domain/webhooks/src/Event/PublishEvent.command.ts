@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { EndpointId } from "../Endpoint/Endpoint.id.ts";
 import { Payload, Told } from "./Catalogue.ts";
@@ -30,18 +30,18 @@ export class EventPublished extends Domain.Event("EventPublished", {
  *   (`webhook:<eventId>`). Told twice, it is published once.
  * - `workspaceId`: the workspace it happened in.
  * - `occurredAt`: when it happened, the told event's commit time.
- * - `resourceId`: the id of what it is about (the post, the account, the
+ * - `resourceId`: the id of what it is about (the post, the social account, the
  *   file, the article, the thread, the boost), for the delivery log.
- * - `accountIds`: the connected accounts it concerns, for the endpoints
- *   that listen to some accounts only; null for an event about none (a
- *   file, a boost), which every account filter passes. A whole-post event
- *   whose data names no account (`post.unscheduled`, `post.approved`)
- *   still passes the post's accounts here.
+ * - `socialAccountIds`: the connected social accounts it concerns, for the endpoints
+ *   that listen to some social accounts only; null for an event about none (a
+ *   file, a boost), which every social account filter passes. A whole-post event
+ *   whose data names no social account (`post.unscheduled`, `post.approved`)
+ *   still passes the post's social accounts here.
  * - `payload`: its `type` and its public `data`, as the catalogue says,
  *   without the workspace's id, which the body adds.
  *
  * Never refused. Published only to endpoints that are enabled, subscribe
- * to the type and listen to one of its accounts at this instant; a
+ * to the type and listen to one of its social accounts at this instant; a
  * workspace where none does keeps nothing.
  */
 export class PublishEvent extends Domain.Command(
@@ -52,7 +52,7 @@ export class PublishEvent extends Domain.Command(
       workspaceId: WorkspaceId,
       occurredAt: Schema.DateTimeUtc,
       resourceId: Schema.String,
-      accountIds: Schema.NullOr(Schema.Array(ChannelId)),
+      socialAccountIds: Schema.NullOr(Schema.Array(SocialAccountId)),
       payload: Told,
     },
     events: [EventPublished],

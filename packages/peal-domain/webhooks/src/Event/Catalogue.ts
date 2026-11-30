@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
@@ -18,19 +18,19 @@ import { EndpointId } from "../Endpoint/Endpoint.id.ts";
 
 const instant = Schema.DateTimeUtc;
 
-/** A post on one of its accounts. `platform` is null once the account was disconnected. */
+/** A post on one of its social accounts. `platform` is null once the social account was disconnected. */
 export const Target = Schema.Struct({
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   platform: Schema.NullOr(Schema.String),
   targetId: PostTargetId,
 });
 
-/** How many parts a post has on one account, and how many of them are live. */
+/** How many parts a post has on one social account, and how many of them are live. */
 const Parts = Schema.Struct({ count: Schema.Int, live: Schema.Int });
 
-const onAccount = { postId: PostId, ...Target.fields, parts: Parts, round: Schema.Int };
+const onSocialAccount = { postId: PostId, ...Target.fields, parts: Parts, round: Schema.Int };
 
-/** A post's result on one of its accounts, once it has one. */
+/** A post's result on one of its social accounts, once it has one. */
 export const FinishedTarget = Schema.Struct({
   ...Target.fields,
   status: Schema.Literals(["published", "failed", "unconfirmed", "cancelled"]),
@@ -41,15 +41,15 @@ export const FinishedTarget = Schema.Struct({
 /** Who decided on an approval, by kind only. */
 const Party = Schema.Literals(["member", "visitor", "application"]);
 
-const account = { accountId: ChannelId, platform: Schema.String };
+const socialAccount = { socialAccountId: SocialAccountId, platform: Schema.String };
 
-const comment = { postId: PostId, accountId: ChannelId, commentId: Schema.String, threadId: Schema.String };
+const comment = { postId: PostId, socialAccountId: SocialAccountId, commentId: Schema.String, threadId: Schema.String };
 
-const review = { accountId: ChannelId, reviewId: Schema.String, threadId: Schema.String };
+const review = { socialAccountId: SocialAccountId, reviewId: Schema.String, threadId: Schema.String };
 
-const conversation = { accountId: ChannelId, conversationId: Schema.String, messageId: Schema.String };
+const conversation = { socialAccountId: SocialAccountId, conversationId: Schema.String, messageId: Schema.String };
 
-const article = { articleId: Schema.String, accountId: ChannelId, platform: Schema.NullOr(Schema.String) };
+const article = { articleId: Schema.String, socialAccountId: SocialAccountId, platform: Schema.NullOr(Schema.String) };
 
 /** What every boost event tells. Never who it is shown to. */
 const Boost = Schema.Struct({
@@ -78,9 +78,9 @@ const boost = <Type extends string>(type: Type) =>
 export const Subscribable = [
   event("post.scheduled", { postId: PostId, scheduledAt: instant, timeZone: Schema.String, targets: Schema.Array(Target) }),
   event("post.unscheduled", { postId: PostId }),
-  event("post.published", { ...onAccount, permalink: Schema.NullOr(Schema.String), publishedAt: instant }),
-  event("post.failed", { ...onAccount, failedAt: instant, reason: Schema.String }),
-  event("post.unconfirmed", { ...onAccount, attemptedAt: instant, reason: Schema.String }),
+  event("post.published", { ...onSocialAccount, permalink: Schema.NullOr(Schema.String), publishedAt: instant }),
+  event("post.failed", { ...onSocialAccount, failedAt: instant, reason: Schema.String }),
+  event("post.unconfirmed", { ...onSocialAccount, attemptedAt: instant, reason: Schema.String }),
   event("post.cancelled", {
     postId: PostId,
     cancelledAt: instant,
@@ -101,12 +101,12 @@ export const Subscribable = [
   event("post.approval_requested", { postId: PostId, scheduledAt: instant }),
   event("post.approved", { postId: PostId, by: Party, late: Schema.Boolean }),
   event("post.changes_requested", { postId: PostId, by: Party }),
-  event("account.connected", { ...account, reconnected: Schema.Boolean }),
-  event("account.disconnected", account),
-  event("account.reconnect_needed", account),
-  event("account.disabled", account),
-  event("account.enabled", account),
-  event("account.expiring", { ...account, expiresAt: instant }),
+  event("social_account.connected", { ...socialAccount, reconnected: Schema.Boolean }),
+  event("social_account.disconnected", socialAccount),
+  event("social_account.reconnect_needed", socialAccount),
+  event("social_account.disabled", socialAccount),
+  event("social_account.enabled", socialAccount),
+  event("social_account.expiring", { ...socialAccount, expiresAt: instant }),
   event("media.ready", { mediaId: MediaAssetId, contentType: Schema.String }),
   event("media.failed", { mediaId: MediaAssetId, reason: Schema.String }),
   event("comment.received", { ...comment, receivedAt: instant }),
@@ -165,12 +165,12 @@ export const SubscribableType = Schema.Literals([
   "post.approval_requested",
   "post.approved",
   "post.changes_requested",
-  "account.connected",
-  "account.disconnected",
-  "account.reconnect_needed",
-  "account.disabled",
-  "account.enabled",
-  "account.expiring",
+  "social_account.connected",
+  "social_account.disconnected",
+  "social_account.reconnect_needed",
+  "social_account.disabled",
+  "social_account.enabled",
+  "social_account.expiring",
   "media.ready",
   "media.failed",
   "comment.received",

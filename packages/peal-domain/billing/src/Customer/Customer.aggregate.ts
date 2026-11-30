@@ -27,7 +27,7 @@ const millis = DateTime.toEpochMillis;
 const behind = (held: Subscription, at: DateTime.Utc, status: Subscription["status"]): boolean =>
   millis(at) < millis(held.at) || (millis(at) === millis(held.at) && stageOf(status) < stageOf(held.status));
 
-/** The order two per-account subscriptions started in; the earlier is kept. */
+/** The order two per-social-account subscriptions started in; the earlier is kept. */
 const startOf = (s: Subscription): number => (s.startedAt === null ? millis(s.at) : millis(s.startedAt));
 
 /**
@@ -109,9 +109,9 @@ export class Customer extends Domain.Aggregate(
         const { plan, standing } = entitlementOf(s);
         if (cmd.billedPerUse && standing !== "payAsYouGo") return yield* new PaymentRequired();
         const held = s.places.length + 1;
-        const { accounts } = limitsOf(terms.card, plan, s.freeTier, held);
-        // Per-account pricing holds any number, but no more than this until a first invoice is paid.
-        const limit = accounts === null && plan === "payAsYouGo" && !s.paid ? terms.card.accountsUntilPaid : accounts;
+        const { socialAccounts } = limitsOf(terms.card, plan, s.freeTier, held);
+        // Per-social-account pricing holds any number, but no more than this until a first invoice is paid.
+        const limit = socialAccounts === null && plan === "payAsYouGo" && !s.paid ? terms.card.socialAccountsUntilPaid : socialAccounts;
         if (limit !== null && held > limit) return yield* new NoPlace({ limit });
         return [new PlaceReserved({ reservation: cmd.reservation })];
       }),

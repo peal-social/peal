@@ -15,7 +15,7 @@ export const ErasingLive = Erasing.toLayer(
   Effect.gen(function* () {
     const erasures = yield* Erasure;
     return Effect.fn(function* ({ source, event }) {
-      yield* erasures.start(source.id, { accounts: event.accounts, automations: event.automations });
+      yield* erasures.start(source.id, { socialAccounts: event.socialAccounts, automations: event.automations });
     });
   }),
 );

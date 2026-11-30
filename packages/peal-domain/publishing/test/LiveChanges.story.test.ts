@@ -322,7 +322,7 @@ describe("a boost's hold", () => {
 describe("editing a live post", () => {
   const edit = (text: string) => new EditTarget({ postId, workspaceId: ws, targetId: t1, part: 0, text });
 
-  it.effect("the part's text is replaced there, and becomes its own on that account", () =>
+  it.effect("the part's text is replaced there, and becomes its own on that social account", () =>
     story(
       Story.clock("2026-11-30T13:00:00Z"),
       Story.given(post, ...onePart),
@@ -348,7 +348,7 @@ describe("editing a live post", () => {
       Story.when(edit("a".repeat(501))),
       Story.rejected(
         new ContentRejected({
-          violations: [{ _tag: "textTooLong", accountId: created().targets[0]!.accountId, platform: "mastodon", length: 501, maximum: 500, unit: "codePoints" }],
+          violations: [{ _tag: "textTooLong", socialAccountId: created().targets[0]!.socialAccountId, platform: "mastodon", length: 501, maximum: 500, unit: "codePoints" }],
         }),
       ),
     ),

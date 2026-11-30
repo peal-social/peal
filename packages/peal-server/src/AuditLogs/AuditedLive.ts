@@ -6,8 +6,8 @@ import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
-import { InternalApi as AccountsInternalApi } from "peal-domain-accounts/InternalApi.api";
-import { MemberApi as AccountsApi } from "peal-domain-accounts/MemberApi.api";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
@@ -35,9 +35,9 @@ const audited: ReadonlyArray<readonly [Domain.Api.Any, string]> = [
   [ShortLinksApi, ShortLinksApi.apiName],
   [AccessApi, AccessApi.apiName],
   [BillingApi, BillingApi.apiName],
-  [AccountsApi, AccountsApi.apiName],
-  // The commands only the server's sign-in routes send (`ConnectAccount`), named as the accounts' own.
-  [AccountsInternalApi, AccountsApi.apiName],
+  [SocialAccountsApi, SocialAccountsApi.apiName],
+  // The commands only the server's sign-in routes send (`ConnectAccount`), named as the social social accounts' own.
+  [SocialAccountsInternalApi, SocialAccountsApi.apiName],
   [MediaApi, MediaApi.apiName],
   [PublishingApi, PublishingApi.apiName],
 ];

@@ -1,7 +1,7 @@
 import { Story } from "@alchemy.run/domain/Story";
 import * as DateTime from "effect/DateTime";
 import { member } from "peal-domain-shared/Actor";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { Credential } from "peal-domain-shared/Credential";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
@@ -17,7 +17,7 @@ import { PublishingStarted } from "../src/Article/StartPublishing.command.ts";
 import { Articles, ArticlesHandlers } from "../src/Articles.model.ts";
 import { type ClearanceAnswer, CurrentClearance, type HeldFile } from "../src/Clearance/Clearance.context.ts";
 import { Media } from "../src/Clearance/Media.external.ts";
-import { SiteAccount } from "../src/Clearance/SiteAccount.context.ts";
+import { SiteSocialAccount } from "../src/Clearance/SiteSocialAccount.context.ts";
 import type { Schedule } from "../src/Schedule/Schedule.ts";
 import { TimeZone } from "../src/Schedule/TimeZone.ts";
 import { Plan } from "../src/Send/Plan.external.ts";
@@ -35,7 +35,7 @@ export const article = Article.ref(articleId);
 export const otherId = ArticleId.make("article-2");
 export const other = Article.ref(otherId);
 export const author = UserId.make("user-of-ws-1");
-export const blog = ChannelId.make("account-blog");
+export const blog = SocialAccountId.make("social-account-blog");
 export const paris = TimeZone.make("Europe/Paris");
 
 export const cover = MediaAssetId.make("asset-cover");
@@ -73,7 +73,7 @@ export const as = (permissions: ReadonlyArray<string> = writer, userId = "user-o
   Story.provide(CurrentActor, member(ws, permissions, userId, via));
 
 export const site = (platform: SitePlatform = "wordpress", workspaceId = ws) =>
-  Story.provide(SiteAccount, { _tag: "Found", workspaceId, platform });
+  Story.provide(SiteSocialAccount, { _tag: "Found", workspaceId, platform });
 
 export const images = (...assetIds: ReadonlyArray<MediaAssetId>): ReadonlyArray<HeldFile> =>
   assetIds.map((assetId) => ({ assetId, answer: "image" }));
@@ -82,7 +82,7 @@ export const cleared = (answer: Partial<ClearanceAnswer> = {}) =>
   Story.provide(CurrentClearance, { approvalRequired: false, overPlan: false, files: [], ...answer });
 
 export const created = (content: Content = hello, platform: SitePlatform = "wordpress") =>
-  new ArticleCreated({ workspaceId: ws, accountId: blog, platform, authorId: author, content });
+  new ArticleCreated({ workspaceId: ws, socialAccountId: blog, platform, authorId: author, content });
 
 export const scheduled = (iso: string, revision = 1, round = 0, held: ReadonlyArray<MediaAssetId> = []) =>
   new ArticleScheduled({ schedule: scheduleAt(iso), sendAt: at(iso), revision, round, held });

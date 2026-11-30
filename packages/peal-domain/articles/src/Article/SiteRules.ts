@@ -8,8 +8,8 @@ import type { Content } from "./Content.ts";
 // article.ts (`articleViolations`) on main.
 
 /**
- * The websites an account is connected on, whose accounts take articles. A
- * copy of the accounts model's `SitePlatform`, which belongs in
+ * The websites a social account is connected on, whose social accounts take articles. A
+ * copy of the social accounts model's `SitePlatform`, which belongs in
  * `peal-domain-shared`: keep the two equal until it moves.
  */
 export const SitePlatform = Schema.Literals(["wordpress", "devto", "hashnode", "wordpressCom"]);

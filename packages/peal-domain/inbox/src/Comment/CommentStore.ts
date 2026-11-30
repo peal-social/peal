@@ -3,7 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ThreadId } from "../Thread/Thread.id.ts";
 import { CommentId } from "./Comment.id.ts";
@@ -25,21 +25,21 @@ export type Author = typeof Author.Type;
  * is empty and `author` null once the platform no longer shows it
  * (`shown: false`) or Peal forgot it for the platform's bound
  * (`expiredAt`). `authorKey` is a keyed digest of the author's id on the
- * platform, stable per account, which the model may compare and keep (one
+ * platform, stable per social account, which the model may compare and keep (one
  * person answered once by an automation) without holding who they are.
  */
 export const CommentFact = Schema.Struct({
   commentId: CommentId,
   threadId: ThreadId,
   workspaceId: WorkspaceId,
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   platformCommentId: Schema.String,
   /** The comment it answers on the platform; null when it answers the post. */
   parentId: Schema.NullOr(Schema.String),
   author: Schema.NullOr(Author),
   authorKey: Schema.NullOr(Schema.String),
-  /** Whether the account itself wrote it: never kept as a comment, it marks the one it answers. */
-  fromAccount: Schema.Boolean,
+  /** Whether the social account itself wrote it: never kept as a comment, it marks the one it answers. */
+  fromSocialAccount: Schema.Boolean,
   text: Schema.String,
   permalink: Schema.NullOr(Schema.String),
   writtenAt: Schema.DateTimeUtc,
@@ -61,7 +61,7 @@ export interface Read {
 
 /**
  * The comments as the platforms gave them, outside the model. The server's
- * comments sweep writes it through the accounts' gate; the `Lookup`
+ * comments sweep writes it through the social accounts' gate; the `Lookup`
  * middleware, the `Answering` policy and the inbox's queries read it.
  * Production keeps it in Postgres; stories in memory.
  *
@@ -77,8 +77,8 @@ export interface Read {
  * - **Retention differs by platform.** `expire` forgets the text and
  *   authors of a thread's comments that no complete read reached since the
  *   bound (YouTube's 29 days, LinkedIn's day), marking them `expiredAt`; a
- *   later complete read writes them back. `forgetAccount` does it at once
- *   for an account that left, on the platforms that bound keeping, and
+ *   later complete read writes them back. `forgetSocialAccount` does it at once
+ *   for a social account that left, on the platforms that bound keeping, and
  *   leaves the others to their thread's retention. `removeThread` and
  *   `removeWorkspace` delete everything they name.
  * - **A read the model did not keep is taken back.** When `RecordRead`
@@ -94,7 +94,7 @@ export class CommentStore extends Context.Service<
     readonly retract: (threadId: ThreadId, at: DateTime.Utc) => Effect.Effect<void>;
     readonly facts: (commentIds: ReadonlyArray<CommentId>) => Effect.Effect<ReadonlyArray<CommentFact>>;
     readonly expire: (threadId: ThreadId, at: DateTime.Utc) => Effect.Effect<void>;
-    readonly forgetAccount: (accountId: ChannelId, boundsKeeping: boolean) => Effect.Effect<void>;
+    readonly forgetSocialAccount: (socialAccountId: SocialAccountId, boundsKeeping: boolean) => Effect.Effect<void>;
     readonly removeThread: (threadId: ThreadId) => Effect.Effect<void>;
     readonly removeWorkspace: (workspaceId: WorkspaceId) => Effect.Effect<void>;
   }
@@ -149,10 +149,10 @@ export const memoryCommentStore = () => {
           if (row.threadId === threadId && row.shown && row.expiredAt === null) rows.set(id, forgotten(row, at));
         }
       }),
-    forgetAccount: (accountId, boundsKeeping) =>
+    forgetSocialAccount: (socialAccountId, boundsKeeping) =>
       Effect.sync(() => {
         if (!boundsKeeping) return;
-        for (const [id, row] of rows) if (row.accountId === accountId && row.shown) rows.set(id, forgotten(row, null));
+        for (const [id, row] of rows) if (row.socialAccountId === socialAccountId && row.shown) rows.set(id, forgotten(row, null));
       }),
     removeThread: (threadId) =>
       Effect.sync(() => {

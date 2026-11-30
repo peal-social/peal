@@ -10,7 +10,7 @@ import { Notice } from "./Notice.aggregate.ts";
 /**
  * Whenever a notice is asked for, ask the members' directory who may read
  * what it is about, who may act on it, and, for a post that awaits a
- * reconnection, who may reconnect its account; then address the notice.
+ * reconnection, who may reconnect its social account; then address the notice.
  * The command id names the notice, so a policy run twice addresses once.
  */
 export class Recipients extends Domain.Policy(

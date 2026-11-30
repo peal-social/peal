@@ -66,7 +66,7 @@ come from the operator's environment only:
   server's SSH address through the tunnel; without it, the Servers stack's
   address. Never in Git;
 - `PEAL_TOKEN_KEYS` (a server's stage, required): the key the connected
-  accounts' tokens are sealed with, the same for the Api and every runner.
+  social accounts' tokens are sealed with, the same for the Api and every runner.
   A developer's stage derives a synthetic one from its name
   (`localSecrets`);
 - `PEAL_VISITOR_SALT` (a server's stage, required): the key a visitor's

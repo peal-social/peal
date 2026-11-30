@@ -20,7 +20,7 @@ export type Told = typeof Told.Type;
  * The model names the person by id; the adapter reads their address and
  * name from the account system as it sends, writes the email from
  * `peal-emails` with what the other models hold then (a workspace's name, an
- * account's handle, a post's link), and sends it through the transport
+ * social account's handle, a post's link), and sends it through the transport
  * (Resend's API, or SMTP) with `idempotencyKey`, the same on every try, so a
  * transport that keeps keys sends it once. Nothing it reads is returned.
  */

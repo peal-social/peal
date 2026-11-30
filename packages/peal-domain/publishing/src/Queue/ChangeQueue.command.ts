@@ -21,7 +21,7 @@ export class QueueChanged extends Domain.Event("QueueChanged", {
   freedName: Schema.NullOr(NameKey),
 }) {}
 
-/** Replace a queue's name, week, zone and accounts, and make it the default or not. */
+/** Replace a queue's name, week, zone and social accounts, and make it the default or not. */
 export class ChangeQueue extends Domain.Command(
   "ChangeQueue",
   {
@@ -33,6 +33,6 @@ export class ChangeQueue extends Domain.Command(
   },
   {
     description:
-      "Replaces a queue's name, times, time zone and accounts. The posts it placed keep their times. `isDefault` makes it the queue a post added to no queue in particular takes, or stops it being one. Needs post:update.",
+      "Replaces a queue's name, times, time zone and social accounts. The posts it placed keep their times. `isDefault` makes it the queue a post added to no queue in particular takes, or stops it being one. Needs post:update.",
   },
 ) {}

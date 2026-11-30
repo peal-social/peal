@@ -32,7 +32,7 @@ export class ChangingQueue extends Domain.Decision(ChangeQueue, {
           name: cmd.name,
           week: cmd.week,
           timeZone: cmd.timeZone,
-          accountIds: cmd.accountIds,
+          socialAccountIds: cmd.socialAccountIds,
           freedName: before === after ? null : before,
         }),
       ),

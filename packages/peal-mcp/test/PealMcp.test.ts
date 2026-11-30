@@ -7,8 +7,6 @@ describe("the MCP tools", () => {
     assert.deepStrictEqual(
       tools.map((tool) => tool.name).sort(),
       [
-        "accounts_Details_get",
-        "accounts_Roster_get",
         "audit-logs_List_ask",
         "billing_Standing_get",
         "billing_Usage_get",
@@ -18,13 +16,13 @@ describe("the MCP tools", () => {
         "media_Usage_get",
         "publishing_Approvals_get",
         "publishing_CancelPost_send",
-        "publishing_ChangeAccountSet_send",
         "publishing_ChangeQueue_send",
         "publishing_ChangeSignature_send",
-        "publishing_CreateAccountSet_send",
+        "publishing_ChangeSocialAccountSet_send",
         "publishing_CreatePost_send",
         "publishing_CreateQueue_send",
         "publishing_CreateSignature_send",
+        "publishing_CreateSocialAccountSet_send",
         "publishing_CreateTag_send",
         "publishing_Details_get",
         "publishing_EditPost_send",
@@ -43,6 +41,8 @@ describe("the MCP tools", () => {
         "short-links_Clicks_get",
         "short-links_Default_get",
         "short-links_List_ask",
+        "social-accounts_Details_get",
+        "social-accounts_Roster_get",
       ],
     );
   });

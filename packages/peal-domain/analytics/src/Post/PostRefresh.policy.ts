@@ -17,7 +17,7 @@ import { PostRefreshDue } from "./RefreshPost.command.ts";
  * 2. On a platform that bills reads, claim the read first; refused, the
  *    turn ends `paused` (the workspace does not read the platform) or
  *    `unpaid` (no room today), and nothing is asked of the platform.
- * 3. Read through the account's gate (`Reader.post`).
+ * 3. Read through the social account's gate (`Reader.post`).
  * 4. Record the turn (`RecordRefresh`), then save the metrics only if the
  *    post's reply says this turn counted and the post was not removed
  *    meanwhile: the store's own contract keeps nothing for a post erased.
@@ -41,7 +41,7 @@ export const PostRefreshLive = PostRefresh.toLayer(
     const snapshots = yield* Snapshots;
     return Effect.fn(function* ({ source, event }) {
       const targetId = source.id;
-      const { workspaceId, accountId, platform, platformPostId, due } = event;
+      const { workspaceId, socialAccountId, platform, platformPostId, due } = event;
       const record = (result: RefreshResult) => posts.send(new RecordRefresh({ targetId, due, result }));
 
       const workspace = yield* workspaces.get(workspaceId);
@@ -66,7 +66,7 @@ export const PostRefreshLive = PostRefresh.toLayer(
         fresh = claimed.fresh;
       }
 
-      const found = yield* reader.post({ accountId, workspaceId, platform, targetId, platformPostId }).pipe(
+      const found = yield* reader.post({ socialAccountId, workspaceId, platform, targetId, platformPostId }).pipe(
         Effect.map((found) => {
           switch (found._tag) {
             case "Counted":

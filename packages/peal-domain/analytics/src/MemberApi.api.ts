@@ -3,8 +3,8 @@ import { Analytics } from "./Analytics.model.ts";
 
 /**
  * What a workspace's members read: a post's metrics over time, an
- * account's, and the workspace's summary over a range. Members send no
- * command: tracking follows what publishing and the accounts model
+ * social account's, and the workspace's summary over a range. Members send no
+ * command: tracking follows what publishing and the social accounts model
  * announce.
  */
 export class MemberApi extends Domain.Api(
@@ -14,10 +14,10 @@ export class MemberApi extends Domain.Api(
     commands: [],
     views: [],
     streams: [],
-    queries: ["PostSnapshots", "AccountSnapshots", "Summary"],
+    queries: ["PostSnapshots", "SocialAccountSnapshots", "Summary"],
   },
   {
     description:
-      "The metrics Peal reads back from the platforms: each post's over time, each connected account's followers and daily views, and the workspace's summary over a range of days.",
+      "The metrics Peal reads back from the platforms: each post's over time, each connected social account's followers and daily views, and the workspace's summary over a range of days.",
   },
 ) {}

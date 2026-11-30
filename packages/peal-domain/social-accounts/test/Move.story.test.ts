@@ -1,0 +1,170 @@
+import { Story } from "@alchemy.run/domain/Story";
+import { assert, describe, it } from "@effect/vitest";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { Access } from "../src/Account/Access.view.ts";
+import { AccountNotFound } from "../src/Account/AccountNotFound.rejection.ts";
+import { AccountConnected } from "../src/Account/AdmitAccount.command.ts";
+import { ClaimKey } from "../src/Account/Claim.id.ts";
+import { AccountIdTaken, AlreadyConnected, ClaimTaken } from "../src/Account/ConnectAccount.command.ts";
+import { AccountDisconnected } from "../src/Account/DisconnectAccount.command.ts";
+import { AccountMovedIn, AlreadyThere, MoveAccount } from "../src/Account/MoveAccount.command.ts";
+import { ClaimReleased } from "../src/Account/ReleaseClaim.command.ts";
+import { AccountRenamed, RenameAccount } from "../src/Account/RenameAccount.command.ts";
+import { Roster } from "../src/Account/Roster.view.ts";
+import { Allowance } from "../src/Allowance.external.ts";
+import { TokenExpired } from "../src/Token/ExpireToken.command.ts";
+import type { TokenLifetime } from "../src/Token/TokenLifetime.ts";
+import { ExpiryApproaching } from "../src/Token/WarnExpiry.command.ts";
+import { Tokens } from "../src/Tokens.external.ts";
+import {
+  a1,
+  a2,
+  account1,
+  account2,
+  at,
+  claim1,
+  claim2,
+  connectNow,
+  givenConnected,
+  held1,
+  held2,
+  otherWs,
+  profile,
+  story,
+  time,
+  ws,
+} from "./fixtures.ts";
+
+const a3 = SocialAccountId.make("acc-3");
+const a9 = SocialAccountId.make("acc-9");
+const claim3 = ClaimKey.make("3".repeat(64));
+
+const sixtyDays: TokenLifetime = { _tag: "Expiring", issuedAt: time(at), expiresAt: time("2027-01-19T10:00:00Z") };
+
+const move = (over: Partial<{ to: typeof ws; newAccountId: typeof a1; newClaim: typeof claim1 }> = {}) =>
+  new MoveAccount({
+    accountId: a1,
+    to: over.to ?? otherWs,
+    newAccountId: over.newAccountId ?? a2,
+    newClaim: over.newClaim ?? claim2,
+  });
+
+const movedIn = (lifetime: TokenLifetime) =>
+  new AccountMovedIn({
+    from: a1,
+    workspaceId: otherWs,
+    platform: "mastodon",
+    login: null,
+    claim: claim2,
+    platformAccountId: "109876",
+    ...profile,
+    label: null,
+    generation: 1,
+    lifetime,
+    scopes: ["write:statuses"],
+    signedInAt: time(at),
+    disabled: false,
+    reconnectNeeded: false,
+  });
+
+// What `Departure` does for an account that moved: its claim goes, its tokens and place follow.
+const follows = [
+  Story.then(held1, new ClaimReleased({ accountId: a1 })),
+  Story.call(Tokens.rebind, { from: a1, to: a2 }),
+  Story.succeed(Tokens.rebind, {}),
+  Story.call(Allowance.transfer, { from: "social-account:acc-1", to: "social-account:acc-2", workspaceId: otherWs }),
+  Story.succeed(Allowance.transfer, {}),
+] as const;
+
+describe("moving an account to another workspace of its plan", () => {
+  it.effect("it leaves one workspace and arrives in the other, with its token and standing, without its name", () =>
+    story(
+      Story.clock(at),
+      ...connectNow(),
+      Story.when(new RenameAccount({ accountId: a1, label: "Main" })),
+      Story.then(account1, new AccountRenamed({ label: "Main" })),
+      Story.when(move()),
+      Story.then(
+        account1,
+        new AccountDisconnected({
+          workspaceId: ws,
+          platform: "mastodon",
+          claim: claim1,
+          cause: "moved",
+          movedTo: { accountId: a2, workspaceId: otherWs },
+        }),
+      ),
+      Story.then(
+        account2,
+        movedIn({ _tag: "Lasting" }),
+        new AccountConnected({ workspaceId: otherWs, platform: "mastodon", login: null, claim: claim2 }),
+      ),
+      Story.then(held2, new ClaimTaken({ accountId: a2 })),
+      Story.replied({ accountId: a2 }),
+      ...follows,
+      Story.view(Roster, ws, { accounts: {} }),
+      Story.view(Roster, otherWs, (roster) => assert.deepInclude(roster.accounts[a2], { status: "active", label: null })),
+      Story.view(Access, account2, { _tag: "Connected", workspaceId: otherWs, generation: 1 }),
+      // Sent again, it records nothing and answers the same account.
+      Story.when(move()),
+      Story.then(account1),
+      Story.then(account2),
+      Story.replied({ accountId: a2 }),
+      // The account it was is forgotten a day later; the new one stays.
+      Story.advance("1 day"),
+      Story.then(account1),
+      Story.state(account1, { _tag: "Absent" }),
+      Story.state(account2, { _tag: "Connected", workspaceId: otherWs }),
+    ),
+  );
+
+  it.effect("its token's deadlines move with it", () =>
+    story(
+      Story.clock(at),
+      ...connectNow({ lifetime: sixtyDays }),
+      Story.when(move()),
+      Story.then(
+        account1,
+        new AccountDisconnected({
+          workspaceId: ws,
+          platform: "mastodon",
+          claim: claim1,
+          cause: "moved",
+          movedTo: { accountId: a2, workspaceId: otherWs },
+        }),
+      ),
+      Story.then(
+        account2,
+        movedIn(sixtyDays),
+        new AccountConnected({ workspaceId: otherWs, platform: "mastodon", login: null, claim: claim2 }),
+      ),
+      Story.then(held2, new ClaimTaken({ accountId: a2 })),
+      ...follows,
+      Story.clock("2027-01-12T10:00:00Z"),
+      Story.then(account1),
+      Story.then(
+        account2,
+        new ExpiryApproaching({ workspaceId: otherWs, platform: "mastodon", expiresAt: time("2027-01-19T10:00:00Z") }),
+      ),
+      Story.clock("2027-01-19T10:00:00Z"),
+      Story.then(account2, new TokenExpired({ workspaceId: otherWs, platform: "mastodon", generation: 1, disabled: false })),
+    ),
+  );
+
+  it.effect("it is refused where it is already, where the other workspace has it, and when it is not connected", () =>
+    story(
+      ...givenConnected(),
+      ...givenConnected({ accountId: a2, claim: claim2, workspaceId: otherWs }),
+      Story.when(move({ to: ws, newAccountId: a3 })),
+      Story.rejected(new AlreadyThere({ accountId: a1 })),
+      Story.when(move({ newAccountId: a3 })),
+      Story.rejected(new AlreadyConnected({ accountId: a2 })),
+      Story.when(move({ newClaim: claim3 })),
+      Story.rejected(new AccountIdTaken({ accountId: a2 })),
+      Story.when(new MoveAccount({ accountId: a9, to: otherWs, newAccountId: a3, newClaim: claim1 })),
+      Story.rejected(new AccountNotFound({ accountId: a9 })),
+      Story.then(account1),
+      Story.then(account2),
+    ),
+  );
+});

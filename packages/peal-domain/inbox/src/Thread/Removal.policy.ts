@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
-import { Account } from "../Account/Account.aggregate.ts";
-import { ReleaseThread } from "../Account/ReleaseThread.command.ts";
+import { SocialAccount } from "../SocialAccount/SocialAccount.aggregate.ts";
+import { ReleaseThread } from "../SocialAccount/ReleaseThread.command.ts";
 import { Comment } from "../Comment/Comment.aggregate.ts";
 import { CommentStore } from "../Comment/CommentStore.ts";
 import { DropComment } from "../Comment/DropComment.rewrite.ts";
@@ -12,7 +12,7 @@ import { Thread } from "./Thread.aggregate.ts";
 /**
  * Whenever a thread's retention ends, remove it all: the comments from the
  * store, each comment's history (its replies and their texts), the
- * thread's own history, and the thread from its account. Each rewrite id
+ * thread's own history, and the thread from its social account. Each rewrite id
  * names what it removes, so a redelivered event removes it once.
  */
 export class Removal extends Domain.Policy(
@@ -25,7 +25,7 @@ export const RemovalLive = Removal.toLayer(
   Effect.gen(function* () {
     const threads = yield* Thread;
     const comments = yield* Comment;
-    const accounts = yield* Account;
+    const socialAccounts = yield* SocialAccount;
     const store = yield* CommentStore;
     return Effect.fn(function* ({ source, event }) {
       yield* store.removeThread(source.id);
@@ -33,7 +33,7 @@ export const RemovalLive = Removal.toLayer(
         yield* comments.rewrite(commentId, new DropComment(), { rewriteId: `drop:${commentId}` }).pipe(Effect.orDie);
       }
       yield* threads.rewrite(source, new DropThread(), { rewriteId: `drop:${source.id}` }).pipe(Effect.orDie);
-      yield* accounts.send(new ReleaseThread({ accountId: event.accountId, threadId: source.id }));
+      yield* socialAccounts.send(new ReleaseThread({ socialAccountId: event.socialAccountId, threadId: source.id }));
     });
   }),
 );

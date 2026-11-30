@@ -1,22 +1,22 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, it } from "@effect/vitest";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import type { Content, Part } from "../src/Post/Content.ts";
 import { CreatePost } from "../src/Post/CreatePost.command.ts";
 import { SendPost } from "../src/Post/SendPost.command.ts";
 import type { Destination } from "../src/Post/Target.ts";
 import { ContentRejected } from "../src/Rules/ContentRejected.rejection.ts";
-import type { KnownAccount } from "../src/Rules/Known.context.ts";
+import type { KnownSocialAccount } from "../src/Rules/Known.context.ts";
 import type { TargetOptions } from "../src/Rules/TargetOptions.ts";
-import { UnknownAccounts } from "../src/Rules/UnknownAccounts.rejection.ts";
+import { UnknownSocialAccounts } from "../src/Rules/UnknownSocialAccounts.rejection.ts";
 import { UnknownMedia } from "../src/Rules/UnknownMedia.rejection.ts";
 import type { Violation } from "../src/Rules/Violation.ts";
 import { digestOf } from "../src/Duplicates/Digest.ts";
 import { FingerprintKept } from "../src/Duplicates/FingerprintKept.event.ts";
 import { Fingerprints } from "../src/Duplicates/Fingerprints.aggregate.ts";
 import {
-  accounts,
+  socialAccounts,
   as,
   at,
   bluesky,
@@ -38,28 +38,28 @@ import {
 
 // Synthetic ids and text only.
 
-const youtube = ChannelId.make("account-youtube");
-const linkedin = ChannelId.make("account-linkedin");
-const x = ChannelId.make("account-x");
-const instagram = ChannelId.make("account-instagram");
-const tiktok = ChannelId.make("account-tiktok");
-const more: ReadonlyArray<KnownAccount> = [
-  ...accounts,
-  { accountId: youtube, platform: "youtube", login: null },
-  { accountId: linkedin, platform: "linkedin", login: "linkedinProfile" },
-  { accountId: x, platform: "x", login: null },
-  { accountId: instagram, platform: "instagram", login: "instagramLogin" },
-  { accountId: tiktok, platform: "tiktok", login: null },
+const youtube = SocialAccountId.make("social-account-youtube");
+const linkedin = SocialAccountId.make("social-account-linkedin");
+const x = SocialAccountId.make("social-account-x");
+const instagram = SocialAccountId.make("social-account-instagram");
+const tiktok = SocialAccountId.make("social-account-tiktok");
+const more: ReadonlyArray<KnownSocialAccount> = [
+  ...socialAccounts,
+  { socialAccountId: youtube, platform: "youtube", login: null },
+  { socialAccountId: linkedin, platform: "linkedin", login: "linkedinProfile" },
+  { socialAccountId: x, platform: "x", login: null },
+  { socialAccountId: instagram, platform: "instagram", login: "instagramLogin" },
+  { socialAccountId: tiktok, platform: "tiktok", login: null },
 ];
-const page: ReadonlyArray<KnownAccount> = [{ accountId: linkedin, platform: "linkedin", login: "linkedinPage" }];
+const page: ReadonlyArray<KnownSocialAccount> = [{ socialAccountId: linkedin, platform: "linkedin", login: "linkedinPage" }];
 
 const photo = MediaAssetId.make("asset-photo");
 const clip = MediaAssetId.make("asset-clip");
 
 const part = (text: string, over: Partial<Part> = {}): Part => ({ text, media: [], delaySeconds: 0, ...over });
-const on = (accountId: ChannelId, options?: TargetOptions): Destination => ({
+const on = (socialAccountId: SocialAccountId, options?: TargetOptions): Destination => ({
   targetId: t1,
-  accountId,
+  socialAccountId,
   ...(options === undefined ? {} : { options }),
 });
 
@@ -74,8 +74,8 @@ const send = (content: Content, targets: ReadonlyArray<Destination> = [on(mastod
     allowDuplicate: false,
   });
 
-const kept = (accountId: ChannelId, content: Content) =>
-  Story.then(Fingerprints.ref(accountId), new FingerprintKept({ postId, digest: digestOf(content), at: at("2026-11-30T10:00:00Z") }));
+const kept = (socialAccountId: SocialAccountId, content: Content) =>
+  Story.then(Fingerprints.ref(socialAccountId), new FingerprintKept({ postId, digest: digestOf(content), at: at("2026-11-30T10:00:00Z") }));
 
 const rejects = (...violations: ReadonlyArray<Violation>) => Story.rejected(new ContentRejected({ violations }));
 
@@ -86,31 +86,31 @@ describe("the text each platform takes", () => {
   it.effect("a text longer than the platform takes is refused at scheduling, counted in its unit", () =>
     story(
       ...sending({ parts: [part("a".repeat(501))] }),
-      rejects({ _tag: "textTooLong", accountId: mastodon, platform: "mastodon", length: 501, maximum: 500, unit: "codePoints" }),
+      rejects({ _tag: "textTooLong", socialAccountId: mastodon, platform: "mastodon", length: 501, maximum: 500, unit: "codePoints" }),
       Story.then(post),
     ),
   );
 
-  it.effect("each account is checked on what it receives: an override's text there", () =>
+  it.effect("each social account is checked on what it receives: an override's text there", () =>
     story(
       ...sending(
-        { parts: [part("Short enough", { overrides: [{ accountId: bluesky, text: "é".repeat(301) }] })] },
-        [on(mastodon), { targetId: t2, accountId: bluesky }],
+        { parts: [part("Short enough", { overrides: [{ socialAccountId: bluesky, text: "é".repeat(301) }] })] },
+        [on(mastodon), { targetId: t2, socialAccountId: bluesky }],
       ),
-      rejects({ _tag: "textTooLong", accountId: bluesky, platform: "bluesky", length: 301, maximum: 300, unit: "graphemes" }),
+      rejects({ _tag: "textTooLong", socialAccountId: bluesky, platform: "bluesky", length: 301, maximum: 300, unit: "graphemes" }),
     ),
   );
 
   it.effect("a content warning counts with the text on Mastodon", () =>
     story(
       ...sending({ parts: [part("a".repeat(480))] }, [on(mastodon, { platform: "mastodon", contentWarning: "b".repeat(30) })]),
-      rejects({ _tag: "textTooLong", accountId: mastodon, platform: "mastodon", length: 510, maximum: 500, unit: "codePoints" }),
+      rejects({ _tag: "textTooLong", socialAccountId: mastodon, platform: "mastodon", length: 510, maximum: 500, unit: "codePoints" }),
     ),
   );
 
   it.effect("X counts a link as 23, whatever its length, and refuses more than 280", () =>
     story(
-      ...sending({ parts: [part(`${"a".repeat(256)} https://peal.social/${"b".repeat(80)}`)] }, [on(x)], { accounts: more }),
+      ...sending({ parts: [part(`${"a".repeat(256)} https://peal.social/${"b".repeat(80)}`)] }, [on(x)], { socialAccounts: more }),
       Story.then(post, created({ parts: [part(`${"a".repeat(256)} https://peal.social/${"b".repeat(80)}`)] }, [on(x)]), scheduled("2026-11-30T10:00:00Z")),
       kept(x, { parts: [part(`${"a".repeat(256)} https://peal.social/${"b".repeat(80)}`)] }),
     ),
@@ -124,37 +124,37 @@ describe("the text each platform takes", () => {
     ),
   );
 
-  it.effect("an override for an account the post does not go to is refused, even on a draft", () =>
+  it.effect("an override for a social account the post does not go to is refused, even on a draft", () =>
     story(
       as(scheduler),
       Story.when(
         new CreatePost({
           postId,
           workspaceId: ws,
-          content: { parts: [part("Hello", { overrides: [{ accountId: bluesky, text: "Hi" }] })] },
+          content: { parts: [part("Hello", { overrides: [{ socialAccountId: bluesky, text: "Hi" }] })] },
           targets: [on(mastodon)],
         }),
       ),
-      rejects({ _tag: "overrideWithoutChannel", accountId: bluesky }),
+      rejects({ _tag: "overrideWithoutSocialAccount", socialAccountId: bluesky }),
     ),
   );
 
   it.effect("Instagram refuses more than 30 hashtags, and a post without a file", () =>
     story(
-      ...sending({ parts: [part(Array.from({ length: 31 }, (_, n) => `#tag${n}`).join(" "))] }, [on(instagram)], { accounts: more }),
+      ...sending({ parts: [part(Array.from({ length: 31 }, (_, n) => `#tag${n}`).join(" "))] }, [on(instagram)], { socialAccounts: more }),
       rejects(
-        { _tag: "mediaRequired", accountId: instagram, platform: "instagram" },
-        { _tag: "tooManyHashtags", accountId: instagram, platform: "instagram", count: 31, maximum: 30 },
+        { _tag: "mediaRequired", socialAccountId: instagram, platform: "instagram" },
+        { _tag: "tooManyHashtags", socialAccountId: instagram, platform: "instagram", count: 31, maximum: 30 },
       ),
     ),
   );
 });
 
-describe("the accounts and files a post names", () => {
-  it.effect("an account the workspace has not connected is refused", () =>
+describe("the social accounts and files a post names", () => {
+  it.effect("a social account the workspace has not connected is refused", () =>
     story(
-      ...sending({ parts: [part("Hello")] }, [on(ChannelId.make("account-gone"))]),
-      Story.rejected(new UnknownAccounts({ accountIds: [ChannelId.make("account-gone")] })),
+      ...sending({ parts: [part("Hello")] }, [on(SocialAccountId.make("social-account-gone"))]),
+      Story.rejected(new UnknownSocialAccounts({ socialAccountIds: [SocialAccountId.make("social-account-gone")] })),
     ),
   );
 
@@ -171,13 +171,13 @@ describe("the files each platform takes", () => {
     story(
       ...sending(
         { parts: [part("Watch", { media: [photo, clip] })] },
-        [on(x), { targetId: t2, accountId: mastodon }],
-        { accounts: more, files: [file("asset-photo"), file("asset-clip", { type: "video/mp4", durationMs: 150_000 })] },
+        [on(x), { targetId: t2, socialAccountId: mastodon }],
+        { socialAccounts: more, files: [file("asset-photo"), file("asset-clip", { type: "video/mp4", durationMs: 150_000 })] },
       ),
       rejects(
-        { _tag: "videoTooLong", accountId: x, platform: "x", assetId: clip, durationMs: 150_000, maximumMs: 140_000 },
-        { _tag: "mixedMedia", accountId: x, platform: "x" },
-        { _tag: "mixedMedia", accountId: mastodon, platform: "mastodon" },
+        { _tag: "videoTooLong", socialAccountId: x, platform: "x", assetId: clip, durationMs: 150_000, maximumMs: 140_000 },
+        { _tag: "mixedMedia", socialAccountId: x, platform: "x" },
+        { _tag: "mixedMedia", socialAccountId: mastodon, platform: "mastodon" },
       ),
     ),
   );
@@ -189,7 +189,7 @@ describe("the files each platform takes", () => {
         undefined,
         { files: [file("asset-photo")] },
       ),
-      rejects({ _tag: "altTextTooLong", accountId: mastodon, platform: "mastodon", assetId: photo, length: 1501, maximum: 1500 }),
+      rejects({ _tag: "altTextTooLong", socialAccountId: mastodon, platform: "mastodon", assetId: photo, length: 1501, maximum: 1500 }),
     ),
   );
 });
@@ -209,13 +209,13 @@ describe("polls", () => {
     story(
       ...sending(
         { parts: [part("Which one?", { media: [photo] })], poll: { ...poll, choices: ["Only"] } },
-        [on(mastodon), { targetId: t2, accountId: bluesky }],
+        [on(mastodon), { targetId: t2, socialAccountId: bluesky }],
         { files: [file("asset-photo")] },
       ),
       rejects(
-        { _tag: "pollChoiceCount", accountId: mastodon, platform: "mastodon", count: 1, maximum: 4, minimum: 2 },
-        { _tag: "pollWithMedia", accountId: mastodon, platform: "mastodon" },
-        { _tag: "pollNotSupported", accountId: bluesky, platform: "bluesky" },
+        { _tag: "pollChoiceCount", socialAccountId: mastodon, platform: "mastodon", count: 1, maximum: 4, minimum: 2 },
+        { _tag: "pollWithMedia", socialAccountId: mastodon, platform: "mastodon" },
+        { _tag: "pollNotSupported", socialAccountId: bluesky, platform: "bluesky" },
       ),
     ),
   );
@@ -226,9 +226,9 @@ describe("the parts after the first", () => {
 
   it.effect("a LinkedIn profile takes a post alone; a company page takes a first comment", () =>
     story(
-      ...sending(firstComment, [on(linkedin)], { accounts: more }),
-      rejects({ _tag: "tooManyParts", accountId: linkedin, platform: "linkedin", count: 2, maximum: 1 }),
-      known({ accounts: page }),
+      ...sending(firstComment, [on(linkedin)], { socialAccounts: more }),
+      rejects({ _tag: "tooManyParts", socialAccountId: linkedin, platform: "linkedin", count: 2, maximum: 1 }),
+      known({ socialAccounts: page }),
       Story.when(send(firstComment, [on(linkedin)])),
       Story.then(post, created(firstComment, [on(linkedin)]), scheduled("2026-11-30T10:00:00Z")),
       kept(linkedin, firstComment),
@@ -240,16 +240,16 @@ describe("the parts after the first", () => {
       ...sending(
         { parts: [part("The video", { media: [clip] }), part("A comment")] },
         [on(youtube, { platform: "youtube", title: "A title", madeForKids: true })],
-        { accounts: more, files: [file("asset-clip", { type: "video/mp4", durationMs: 60_000 })] },
+        { socialAccounts: more, files: [file("asset-clip", { type: "video/mp4", durationMs: 60_000 })] },
       ),
-      rejects({ _tag: "commentsTurnedOff", accountId: youtube, platform: "youtube", field: "madeForKids", part: 1 }),
+      rejects({ _tag: "commentsTurnedOff", socialAccountId: youtube, platform: "youtube", field: "madeForKids", part: 1 }),
     ),
   );
 
   it.effect("a reply in a thread is held to the platform's limits, named by its place", () =>
     story(
       ...sending({ parts: [part("First"), part("b".repeat(501), { delaySeconds: 60 })] }),
-      rejects({ _tag: "textTooLong", accountId: mastodon, platform: "mastodon", part: 1, length: 501, maximum: 500, unit: "codePoints" }),
+      rejects({ _tag: "textTooLong", socialAccountId: mastodon, platform: "mastodon", part: 1, length: 501, maximum: 500, unit: "codePoints" }),
     ),
   );
 });
@@ -257,11 +257,11 @@ describe("the parts after the first", () => {
 describe("the options each platform takes", () => {
   it.effect("YouTube needs a title and to know whether the video is made for kids, and a video", () =>
     story(
-      ...sending({ parts: [part("A description")] }, [on(youtube)], { accounts: more }),
+      ...sending({ parts: [part("A description")] }, [on(youtube)], { socialAccounts: more }),
       rejects(
-        { _tag: "mediaRequired", accountId: youtube, platform: "youtube" },
-        { _tag: "optionMissing", accountId: youtube, platform: "youtube", field: "title" },
-        { _tag: "optionMissing", accountId: youtube, platform: "youtube", field: "madeForKids" },
+        { _tag: "mediaRequired", socialAccountId: youtube, platform: "youtube" },
+        { _tag: "optionMissing", socialAccountId: youtube, platform: "youtube", field: "title" },
+        { _tag: "optionMissing", socialAccountId: youtube, platform: "youtube", field: "madeForKids" },
       ),
     ),
   );
@@ -269,7 +269,7 @@ describe("the options each platform takes", () => {
   it.effect("options of another platform are refused as such", () =>
     story(
       ...sending({ parts: [part("Hello")] }, [on(mastodon, { platform: "bluesky" })]),
-      rejects({ _tag: "optionsForOtherPlatform", accountId: mastodon, platform: "mastodon", optionsPlatform: "bluesky" }),
+      rejects({ _tag: "optionsForOtherPlatform", socialAccountId: mastodon, platform: "mastodon", optionsPlatform: "bluesky" }),
     ),
   );
 
@@ -278,9 +278,9 @@ describe("the options each platform takes", () => {
       ...sending(
         { parts: [part("A video", { media: [clip] })] },
         [on(tiktok, { platform: "tiktok", privacyLevel: "PUBLIC_TO_EVERYONE", commercialContent: true })],
-        { accounts: more, files: [file("asset-clip", { type: "video/mp4", durationMs: 30_000, width: 1080, height: 1920 })] },
+        { socialAccounts: more, files: [file("asset-clip", { type: "video/mp4", durationMs: 30_000, width: 1080, height: 1920 })] },
       ),
-      rejects({ _tag: "optionInvalid", accountId: tiktok, platform: "tiktok", field: "commercialContent" }),
+      rejects({ _tag: "optionInvalid", socialAccountId: tiktok, platform: "tiktok", field: "commercialContent" }),
     ),
   );
 
@@ -290,18 +290,18 @@ describe("the options each platform takes", () => {
         { parts: [part("A video", { media: [clip] })] },
         [on(youtube, { platform: "youtube", title: "A title", madeForKids: false, thumbnailMediaId: photo })],
         {
-          accounts: more,
+          socialAccounts: more,
           files: [file("asset-clip", { type: "video/mp4", durationMs: 60_000 }), file("asset-photo", { type: "image/webp" })],
         },
       ),
-      rejects({ _tag: "optionInvalid", accountId: youtube, platform: "youtube", field: "thumbnailMediaId" }),
+      rejects({ _tag: "optionInvalid", socialAccountId: youtube, platform: "youtube", field: "thumbnailMediaId" }),
     ),
   );
 
   it.effect("a LinkedIn company page refuses a post for connections only", () =>
     story(
-      ...sending({ parts: [part("Hello")] }, [on(linkedin, { platform: "linkedin", visibility: "connections" })], { accounts: page }),
-      rejects({ _tag: "optionInvalid", accountId: linkedin, platform: "linkedin", field: "visibility" }),
+      ...sending({ parts: [part("Hello")] }, [on(linkedin, { platform: "linkedin", visibility: "connections" })], { socialAccounts: page }),
+      rejects({ _tag: "optionInvalid", socialAccountId: linkedin, platform: "linkedin", field: "visibility" }),
     ),
   );
 });

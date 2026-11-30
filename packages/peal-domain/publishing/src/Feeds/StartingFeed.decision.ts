@@ -32,7 +32,7 @@ export class StartingFeed extends Domain.Decision(CreateFeed, {
           workspaceId: cmd.workspaceId,
           address: keptAddress(cmd.address),
           mode: cmd.mode,
-          accounts: cmd.accounts,
+          socialAccounts: cmd.socialAccounts,
           template: keptTemplate(cmd.template),
           starter: starterOf(actor),
         }),

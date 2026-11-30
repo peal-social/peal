@@ -6,7 +6,7 @@ import { PlatformName as PlatformSchema } from "./PlatformName.ts";
 import type { PlatformName as Platform } from "./PlatformName.ts";
 import { maxPostTextLength, measureText } from "./PostText.ts";
 
-// What a post says on one of its accounts that only the account's platform
+// What a post says on one of its social accounts that only the social account's platform
 // knows, tagged by `platform`. A draft may hold them unfinished: the
 // platform's rules apply when the post is scheduled (`OptionProblems.ts`),
 // and their violations name the option (`field`) they are about.
@@ -152,7 +152,7 @@ export const TikTokPrivacyLevelSchema = Schema.Literals([
   "SELF_ONLY",
 ]).annotate({
   description:
-    "Who can see a TikTok post: everyone, the creator's mutual followers, their followers, or the creator alone. The account may offer fewer, as the `tiktokCreator` lookup says.",
+    "Who can see a TikTok post: everyone, the creator's mutual followers, their followers, or the creator alone. The social account may offer fewer, as the `tiktokCreator` lookup says.",
   identifier: "TikTokPrivacyLevel",
 });
 
@@ -216,7 +216,7 @@ export const TikTokOptionsSchema = Schema.Struct({
   }),
 }).annotate({
   description:
-    "How a post goes out on a TikTok account. Scheduling needs `privacyLevel`; `videoCoverTimestampMs` is for a video, `photoTitle`, `autoAddMusic` and `photoCoverIndex` for photos.",
+    "How a post goes out on a TikTok social account. Scheduling needs `privacyLevel`; `videoCoverTimestampMs` is for a video, `photoTitle`, `autoAddMusic` and `photoCoverIndex` for photos.",
   identifier: "TikTokOptions",
 });
 
@@ -256,7 +256,7 @@ export const PinterestOptionsSchema = Schema.Struct({
   }),
 }).annotate({
   description:
-    "How a post goes out on a Pinterest account, as a Pin: its description is the post's text, and its alt text the first file's. Scheduling needs `boardId`.",
+    "How a post goes out on a Pinterest social account, as a Pin: its description is the post's text, and its alt text the first file's. Scheduling needs `boardId`.",
   identifier: "PinterestOptions",
 });
 
@@ -448,7 +448,7 @@ export const MastodonVisibilitySchema = Schema.Literals([
   "private",
 ]).annotate({
   description:
-    "Who sees a Mastodon post. `public`: everyone, on the public timelines. `unlisted`: everyone, off the public timelines. `private`: the account's followers. A private mention (`direct`) is not offered.",
+    "Who sees a Mastodon post. `public`: everyone, on the public timelines. `unlisted`: everyone, off the public timelines. `private`: the social account's followers. A private mention (`direct`) is not offered.",
   identifier: "MastodonVisibility",
 });
 
@@ -460,7 +460,7 @@ export const MastodonQuotePolicySchema = Schema.Literals([
   "nobody",
 ]).annotate({
   description:
-    "Who may quote a Mastodon post: anyone, the account's followers, or nobody.",
+    "Who may quote a Mastodon post: anyone, the social account's followers, or nobody.",
   identifier: "MastodonQuotePolicy",
 });
 
@@ -472,23 +472,23 @@ export const MastodonOptionsSchema = Schema.Struct({
   }),
   language: Schema.optionalKey(OptionTextSchema).annotateKey({
     description:
-      'The language of the text: an ISO 639-1 code, two or three lower-case letters, as "fr". The account\'s default posting language when left out.',
+      'The language of the text: an ISO 639-1 code, two or three lower-case letters, as "fr". The social account\'s default posting language when left out.',
   }),
   platform: platformTag("mastodon"),
   quotePolicy: Schema.optionalKey(MastodonQuotePolicySchema).annotateKey({
     description:
-      "Who may quote the post, taken only with `visibility` `public` or `unlisted`. The account's own default when left out. Servers before Mastodon 4.5 ignore it.",
+      "Who may quote the post, taken only with `visibility` `public` or `unlisted`. The social account's own default when left out. Servers before Mastodon 4.5 ignore it.",
   }),
   sensitive: Schema.optionalKey(Schema.Boolean).annotateKey({
     description:
-      "Marks the post and its media as sensitive. The account's default when left out; a content warning marks it sensitive whatever this says.",
+      "Marks the post and its media as sensitive. The social account's default when left out; a content warning marks it sensitive whatever this says.",
   }),
   visibility: Schema.optionalKey(MastodonVisibilitySchema).annotateKey({
-    description: "Who sees the post. The account's own default when left out.",
+    description: "Who sees the post. The social account's own default when left out.",
   }),
 }).annotate({
   description:
-    "How a post goes out on a Mastodon account, on every part of a thread: its status is the post's text. Scheduling needs none of them; a content warning counts in the text's limit.",
+    "How a post goes out on a Mastodon social account, on every part of a thread: its status is the post's text. Scheduling needs none of them; a content warning counts in the text's limit.",
   identifier: "MastodonOptions",
 });
 
@@ -528,7 +528,7 @@ export const BlueskyOptionsSchema = Schema.Struct({
   }),
   disableQuotes: Schema.optionalKey(Schema.Boolean).annotateKey({
     description:
-      "Keeps each part from being quoted. False when left out. Needs the channel to have granted its scope.",
+      "Keeps each part from being quoted. False when left out. Needs the social account to have granted its scope.",
   }),
   languages: Schema.optionalKey(
     Schema.Array(OptionTextSchema).check(
@@ -540,22 +540,22 @@ export const BlueskyOptionsSchema = Schema.Struct({
   platform: platformTag("bluesky"),
   replies: Schema.optionalKey(BlueskyRepliesSchema).annotateKey({
     description:
-      "Who may reply to the thread. `everyone` when left out; any other value needs the channel to have granted its scope.",
+      "Who may reply to the thread. `everyone` when left out; any other value needs the social account to have granted its scope.",
   }),
   replyFollowers: Schema.optionalKey(Schema.Boolean).annotateKey({
     description: "With `replies` `limited`: the author's followers may reply.",
   }),
   replyFollowing: Schema.optionalKey(Schema.Boolean).annotateKey({
     description:
-      "With `replies` `limited`: the accounts the author follows may reply.",
+      "With `replies` `limited`: the social accounts the author follows may reply.",
   }),
   replyMentioned: Schema.optionalKey(Schema.Boolean).annotateKey({
     description:
-      "With `replies` `limited`: the accounts the post mentions may reply.",
+      "With `replies` `limited`: the social accounts the post mentions may reply.",
   }),
 }).annotate({
   description:
-    "How a post goes out on a Bluesky account: its record's text is the post's text. Who may reply is the thread's; the others apply to every part. Scheduling needs none of them; `replies` `limited` needs one of `replyFollowers`, `replyFollowing` and `replyMentioned`, and the two gates (`replies`, `disableQuotes`) a channel connected since Peal asks for their scopes.",
+    "How a post goes out on a Bluesky account: its record's text is the post's text. Who may reply is the thread's; the others apply to every part. Scheduling needs none of them; `replies` `limited` needs one of `replyFollowers`, `replyFollowing` and `replyMentioned`, and the two gates (`replies`, `disableQuotes`) a social account connected since Peal asks for their scopes.",
   identifier: "BlueskyOptions",
 });
 
@@ -578,7 +578,7 @@ export const ThreadsReplyControlSchema = Schema.Literals([
   "followers_only",
 ]).annotate({
   description:
-    "Who may reply to a Threads post: everyone, the accounts the author follows, the accounts the post mentions, the author of the post replied to, or the author's followers.",
+    "Who may reply to a Threads post: everyone, the social accounts the author follows, the social accounts the post mentions, the author of the post replied to, or the author's followers.",
   identifier: "ThreadsReplyControl",
 });
 
@@ -597,7 +597,7 @@ export const ThreadsOptionsSchema = Schema.Struct({
   }),
 }).annotate({
   description:
-    "How a post goes out on a Threads account. Scheduling needs none of them; `linkAttachment` is for a post without media.",
+    "How a post goes out on a Threads social account. Scheduling needs none of them; `linkAttachment` is for a post without media.",
   identifier: "ThreadsOptions",
 });
 
@@ -610,7 +610,7 @@ export const XReplySettingsSchema = Schema.Literals([
   "verified",
 ]).annotate({
   description:
-    "Who may reply to an X post besides its author: the accounts it follows, the accounts the post mentions, its subscribers, or verified accounts.",
+    "Who may reply to an X post besides its author: the social accounts it follows, the social accounts the post mentions, its subscribers, or verified social accounts.",
   identifier: "XReplySettings",
 });
 
@@ -640,7 +640,7 @@ export const XOptionsSchema = Schema.Struct({
   }),
 }).annotate({
   description:
-    "How a post goes out on an X account. Who may reply, the community and the sharing go with a thread's first post. Scheduling needs none of them; `shareWithFollowers` needs `communityId`.",
+    "How a post goes out on an X social account. Who may reply, the community and the sharing go with a thread's first post. Scheduling needs none of them; `shareWithFollowers` needs `communityId`.",
   identifier: "XOptions",
 });
 
@@ -663,7 +663,7 @@ export const InstagramTrialReelSchema = Schema.Literals([
   "performance",
 ]).annotate({
   description:
-    "How an Instagram trial reel graduates to the account's followers: by hand (`manual`), or by its performance.",
+    "How an Instagram trial reel graduates to the social account's followers: by hand (`manual`), or by its performance.",
   identifier: "InstagramTrialReel",
 });
 
@@ -689,7 +689,7 @@ export const InstagramOptionsSchema = Schema.Struct({
       Schema.isMaxLength(maxInstagramCollaborators)
     )
   ).annotateKey({
-    description: `The usernames of other accounts invited to co-author the post, ${String(maxInstagramCollaborators)} at most. Each receives an invitation, so set it only for accounts the user named.`,
+    description: `The usernames of other social accounts invited to co-author the post, ${String(maxInstagramCollaborators)} at most. Each receives an invitation, so set it only for social accounts the user named.`,
   }),
   coverMediaId: Schema.optionalKey(MediaIdSchema).annotateKey({
     description: `For a reel: the id of a JPEG of the workspace's library, ${String(maxInstagramCoverByteSize)} bytes at most, as its cover. It wins over \`thumbOffsetMs\`.`,
@@ -754,7 +754,7 @@ export const FacebookOptionsSchema = Schema.Struct({
 export type FacebookOptions = typeof FacebookOptionsSchema.Type;
 
 /**
- * The text a platform's character limit counts on a channel, with the
+ * The text a platform's character limit counts on a social account, with the
  * options the post has there: the text itself, but on Mastodon, which
  * counts a content warning with it, the warning then the text, on every
  * part.
@@ -856,7 +856,7 @@ export const TargetOptionsSchema = Schema.Union([
   SnapchatOptionsSchema,
 ]).annotate({
   description:
-    "What a post says on a channel that only its platform knows, tagged by `platform`. Platforms without options take none.",
+    "What a post says on a social account that only its platform knows, tagged by `platform`. Platforms without options take none.",
   identifier: "TargetOptions",
 });
 

@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { CommentId } from "../Comment/Comment.id.ts";
@@ -27,7 +27,7 @@ export const ThreadState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Followed", {
     workspaceId: WorkspaceId,
-    accountId: ChannelId,
+    socialAccountId: SocialAccountId,
     postId: PostId,
     platform: Platform,
     publishedAt: Schema.DateTimeUtc,
@@ -51,7 +51,7 @@ const ended = (s: Followed, now: DateTime.Utc, reason: EndReason): Followed => (
 });
 
 /**
- * The comments under one post as it went out on one account, and the
+ * The comments under one post as it went out on one social account, and the
  * schedule they are read on. What the comments say lives in the comments'
  * store, never here: a thread knows only their ids, when it was read, and
  * whether the read was whole.
@@ -102,14 +102,14 @@ export class Thread extends Domain.Aggregate(
           : [],
       RemoveThread: (s) =>
         s._tag === "Followed" && s.reading._tag === "Ended"
-          ? [new ThreadRemoved({ accountId: s.accountId, comments: s.comments })]
+          ? [new ThreadRemoved({ socialAccountId: s.socialAccountId, comments: s.comments })]
           : [],
     },
     evolve: {
       ThreadFollowed: (_, e) => ({
         _tag: "Followed" as const,
         workspaceId: e.workspaceId,
-        accountId: e.accountId,
+        socialAccountId: e.socialAccountId,
         postId: e.postId,
         platform: e.platform,
         publishedAt: e.publishedAt,

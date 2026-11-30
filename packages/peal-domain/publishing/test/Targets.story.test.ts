@@ -45,7 +45,7 @@ import {
 
 const noon = "2026-11-30T12:00:00Z";
 
-describe("taking an account off a post that waits", () => {
+describe("taking a social account off a post that waits", () => {
   it.effect("the target is dropped, its fingerprint goes, and the post goes out on the others", () =>
     story(
       Story.clock("2026-11-30T09:00:00Z"),
@@ -59,7 +59,7 @@ describe("taking an account off a post that waits", () => {
     ),
   );
 
-  it.effect("the last account left is refused: cancel the post instead", () =>
+  it.effect("the last social account left is refused: cancel the post instead", () =>
     story(
       Story.given(post, created(), scheduled(noon)),
       as(scheduler),
@@ -68,7 +68,7 @@ describe("taking an account off a post that waits", () => {
     ),
   );
 
-  it.effect("a draft has no account to drop, nor a post already going out", () =>
+  it.effect("a draft has no social account to drop, nor a post already going out", () =>
     story(
       Story.given(post, created(undefined, twoTargets)),
       as(scheduler),
@@ -77,7 +77,7 @@ describe("taking an account off a post that waits", () => {
     ),
   );
 
-  it.effect("a dropped account counts for nothing in the post's result", () =>
+  it.effect("a dropped social account counts for nothing in the post's result", () =>
     story(
       Story.clock(noon),
       Story.given(post, created(undefined, twoTargets), scheduled(noon), new TargetDropped({ targetId: t2 })),

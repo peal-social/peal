@@ -1,6 +1,6 @@
 import type * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -71,7 +71,7 @@ export type Change = typeof Change.Type;
  */
 export const Written = Schema.TaggedStruct("Created", {
   workspaceId: WorkspaceId,
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   platform: SitePlatform,
   authorId: Schema.NullOr(UserId),
   content: Content,
@@ -114,7 +114,7 @@ export const fold = {
       : {
           _tag: "Created",
           workspaceId: e.workspaceId,
-          accountId: e.accountId,
+          socialAccountId: e.socialAccountId,
           platform: e.platform,
           authorId: e.authorId,
           content: e.content,

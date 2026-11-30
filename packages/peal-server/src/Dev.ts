@@ -2,7 +2,7 @@ import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
 import * as BunRuntime from "@effect/platform-bun/BunRuntime";
 import * as Layer from "effect/Layer";
 import { servePeal } from "./Http.ts";
-import { ProductAnalyticsLive } from "./Analytics/ProductAnalyticsLive.ts";
+import { ProductAnalyticsLive } from "./ProductAnalytics/ProductAnalyticsLive.ts";
 import { LocalMail, pealInMemory } from "./PealLive.ts";
 import { Ports } from "./Ports.ts";
 import { ProcessTelemetry, UntracedRedirect } from "./Telemetry.ts";

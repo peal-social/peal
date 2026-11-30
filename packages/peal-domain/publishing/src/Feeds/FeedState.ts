@@ -5,7 +5,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Starter } from "../Post/Behalf.ts";
 import { FeedAddress } from "./Address.ts";
 import type { FeedChanged } from "./ChangeFeed.command.ts";
-import { FeedAccount, type FeedStarted, Mode } from "./CreateFeed.command.ts";
+import { FeedSocialAccount, type FeedStarted, Mode } from "./CreateFeed.command.ts";
 import { type Entry, ReadFailure, type ReadFailure as Failure, StopReason } from "./Entry.ts";
 import type { FeedMoved } from "./MoveFeed.command.ts";
 import type { FeedPaused } from "./PauseFeed.command.ts";
@@ -53,7 +53,7 @@ export const Following = Schema.TaggedStruct("Following", {
   // What the feed calls itself, as its last read said.
   title: Schema.NullOr(Schema.String),
   mode: Mode,
-  accounts: Schema.Array(FeedAccount),
+  socialAccounts: Schema.Array(FeedSocialAccount),
   template: Schema.String,
   starter: Starter,
   status: Status,
@@ -187,7 +187,7 @@ export const fold = {
     address: e.address,
     title: null,
     mode: e.mode,
-    accounts: e.accounts,
+    socialAccounts: e.socialAccounts,
     template: e.template,
     starter: e.starter,
     status: { _tag: "Active" },
@@ -204,7 +204,7 @@ export const fold = {
     today: { day: dayOf(at), made: 0 },
   }),
   FeedChanged: (s: FeedState, e: FeedChanged): FeedState =>
-    following(s, (feed) => ({ ...feed, mode: e.mode, accounts: e.accounts, template: e.template })),
+    following(s, (feed) => ({ ...feed, mode: e.mode, socialAccounts: e.socialAccounts, template: e.template })),
   FeedMoved: (s: FeedState, e: FeedMoved, at: DateTime.Utc): FeedState =>
     following(s, (feed) => {
       const moved = { ...feed, address: e.address, title: null, etag: null, lastModified: null };

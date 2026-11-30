@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import { Publishing } from "./Publishing.model.ts";
 
 /**
- * What someone without an account reaches through a review link: the link
+ * What someone without a social account reaches through a review link: the link
  * itself, and comments and decisions on its post. No session: the link's
  * token, sent as its digest, is the credential, and `VisitorCheck` stands
  * in front of every write.

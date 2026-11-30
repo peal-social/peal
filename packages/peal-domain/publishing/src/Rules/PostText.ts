@@ -182,7 +182,7 @@ const mentions = /(?<![\p{L}\p{N}_@])@[\p{L}\p{N}_.]*[\p{L}\p{N}_]/gu;
 export const countHashtags = (text: string): number =>
   [...text.matchAll(hashtags)].length;
 
-/** How many accounts the text mentions, such as "@peal_example". */
+/** How many social accounts the text mentions, such as "@peal_example". */
 export const countMentions = (text: string): number =>
   [...text.matchAll(mentions)].length;
 
@@ -257,7 +257,7 @@ export type FollowUpKind = "comment" | "thread";
  */
 export interface CommentRules {
   /**
-   * Who on the account may comment, where the platform restricts it: on a
+   * Who on the social account may comment, where the platform restricts it: on a
    * LinkedIn page, an administrator (the Comments API lists no content
    * administrator among the roles that comment, while one posts).
    */
@@ -538,7 +538,7 @@ const thread: FollowUpRules = { kind: "thread", maximum: maxFollowUps };
 // A poll's choices on X and Threads: 1 to 25 characters each.
 const shortChoices = { maximum: 25, unit: "codePoints" } as const;
 
-// A first comment, which the account posts under its own post once it is
+// A first comment, which the social account posts under its own post once it is
 // live, held to the platform's limits on a post's text (no platform's
 // page states one for a comment), with no file.
 const firstComment = (
@@ -920,7 +920,7 @@ export const textLimitsOf = (
 
 /**
  * The rules a part after the first follows on the platform, with the
- * channel's options: a post's (`rulesFor`) in a thread, a comment's where
+ * social account's options: a post's (`rulesFor`) in a thread, a comment's where
  * the parts are comments (its text's limits, no file).
  */
 export const partRulesFor = (
@@ -979,7 +979,7 @@ export const keepsLinksAsWritten = (platform: Platform): boolean =>
 
 /**
  * The hosts of each platform's own pages: a link to one is left as
- * written on a channel of that platform, which shows it natively (a post
+ * written on a social account of that platform, which shows it natively (a post
  * of X quoted, a video of YouTube played), where a short address would
  * hide it. Mastodon's servers are many, and Google Business Profile's
  * local posts link out: neither has hosts here.

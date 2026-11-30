@@ -96,7 +96,7 @@ describe(renderNoticeEmail, () => {
 
   it("tells a rule that stopped by itself, why, in both languages", async () => {
     const english = await render(
-      { _tag: "FollowUpRuleStopped", reason: "channelGone", ruleId },
+      { _tag: "FollowUpRuleStopped", reason: "socialAccountGone", ruleId },
       "en"
     );
 
@@ -538,7 +538,7 @@ describe(renderNoticeEmail, () => {
       _tag: "PostFailed",
       channel: mastodon,
       postId,
-      reason: "channelDisabled",
+      reason: "socialAccountDisabled",
     };
 
     await expect(textOf(render(event, "en"))).resolves.toContain(

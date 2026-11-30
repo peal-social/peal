@@ -173,9 +173,9 @@ export const english: EmailCatalog = {
       "the platform refused this Peal server’s app until its account with the platform is paid for (on X: its credits ran out or it reached its spending cap). Your post is not at fault: once the server’s operator has fixed it, post it again.",
     appNotAudited:
       "the platform takes only private posts from this server’s app until it approves the app. Make the account private and the post visible to its owner only, or ask the server’s operator.",
-    channelDisabled:
+    socialAccountDisabled:
       "its channel was turned off before it went out. Turn the channel back on, then schedule it in a new post.",
-    channelDisconnected:
+    socialAccountDisconnected:
       "its channel was disconnected from the workspace before it went out.",
     contentRejected: "the platform refused its text or its format.",
     mediaRejected: "the platform refused one of its images or videos.",
@@ -203,7 +203,7 @@ export const english: EmailCatalog = {
       "it would have passed the billing account's monthly ceiling for X, or what it may be billed before its first invoice is paid. Nothing was sent. Raise the ceiling on the billing page, or post it again next month.",
     paymentFailed:
       "X bills each post, which Peal passes on at X's rates, and the billing account's last payment failed: nothing past what is included goes out until it is paid. Nothing was sent. Update the payment method from the billing page, then post it again.",
-    perAccountPricingRequired:
+    perSocialAccountPricingRequired:
       "X bills each post, which Peal passes on at X's rates, and the workspace's plan is one from before per-account pricing, which bills no use of X. Nothing was sent. Move to per-account pricing on the billing page, then post it again.",
     forumThreadNameRequired:
       "the channel is a forum, whose posts need a title, and the post had none. Copy the post, give it a forum post title in its Discord options, then schedule it.",
@@ -273,7 +273,7 @@ export const english: EmailCatalog = {
     subject: "A follow-up rule stopped",
   },
   followUpRuleStopReasons: {
-    channelGone: "its channel was disconnected.",
+    socialAccountGone: "its channel was disconnected.",
     starterGone: "whoever started it can no longer publish there.",
   },
   commentRuleStopped: {
@@ -284,7 +284,7 @@ export const english: EmailCatalog = {
     subject: "A comment reply rule stopped",
   },
   commentRuleStopReasons: {
-    channelGone: "its channel was disconnected.",
+    socialAccountGone: "its channel was disconnected.",
     starterGone: "whoever started it can no longer answer comments there.",
   },
   videoGenerated: {
@@ -473,7 +473,7 @@ export const english: EmailCatalog = {
   },
   recyclingEndReasons: {
     contentRejected: "a platform refuses what the next post would say.",
-    noChannels: "none of its channels is connected any more.",
+    noSocialAccounts: "none of its channels is connected any more.",
     planLimit: "the plan has no room left for posts that month.",
     queueFull: "its queue has no free slot.",
     queueGone: "its queue was deleted.",

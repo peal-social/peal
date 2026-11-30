@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { CommentId } from "./Comment/Comment.id.ts";
 import { FailureReason } from "./Comment/Reply.ts";
 import { ReplyId } from "./Comment/Reply.id.ts";
@@ -19,7 +19,7 @@ export class ReplyRefused extends Domain.Rejection("ReplyRefused", { reason: Fai
  * key comes from both).
  */
 const CallArgs = {
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   commentId: CommentId,
   replyId: ReplyId,
   startedAt: Schema.DateTimeUtc,
@@ -27,7 +27,7 @@ const CallArgs = {
 
 /** One call about one reply to a review: ids only, the gate reads the text from `ReviewOutgoing`. */
 const ReviewCallArgs = {
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   reviewId: ReviewId,
   replyId: ReplyId,
   startedAt: Schema.DateTimeUtc,
@@ -39,8 +39,8 @@ const Unconfirmed = Schema.TaggedStruct("Unconfirmed", {
 });
 
 /**
- * The social platforms, reached through the accounts model's gate, one call
- * at a time per account. The server implements it with the gate and the
+ * The social platforms, reached through the social accounts model's gate, one call
+ * at a time per social account. The server implements it with the gate and the
  * platform adapters.
  *
  * - `reply` sends a reply under the comment: `Sent`, `Unconfirmed` when the
@@ -51,11 +51,11 @@ const Unconfirmed = Schema.TaggedStruct("Unconfirmed", {
  *   no request for one that is not.
  * - `findReply` is asked for a call a run began and never saw end. It must
  *   never send blindly: it looks the reply up (by a key the call was made
- *   under, or among the account's replies under the comment since
+ *   under, or among the social account's replies under the comment since
  *   `startedAt` less a minute, with its text, exactly one, not one another
  *   reply holds), sends only where the platform keeps the key it was sent
  *   under and proves the first never landed, and answers `ReplyRefused` only
- *   on an answer that proves nothing was made. Anything else, the account
+ *   on an answer that proves nothing was made. Anything else, the social account
  *   or the store unreadable included, is `Unconfirmed`.
  * - `replyToReview` puts the location's reply on a review (Google keeps one
  *   a review, and a new one replaces it, so sending again is safe), only
@@ -84,5 +84,5 @@ export class Gate extends Domain.ExternalSystem(
       ]),
     },
   },
-  { description: "The social platforms, through the connected accounts' gate: send a reply, or find out what became of one." },
+  { description: "The social platforms, through the connected social accounts' gate: send a reply, or find out what became of one." },
 ) {}

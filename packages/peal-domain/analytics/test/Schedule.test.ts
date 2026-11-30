@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import {
-  accountMinuteOf,
+  socialAccountMinuteOf,
   firstPostRefresh,
   isOverdue,
   nextPostRefresh,
@@ -14,17 +14,17 @@ const time = (iso: string) => DateTime.makeUnsafe(iso);
 const iso = (instant: DateTime.Utc | null) => (instant === null ? null : DateTime.formatIso(instant));
 
 describe("the refresh schedule", () => {
-  it("an account's posts and the account itself never share a minute", () => {
+  it("a social account's posts and the social account itself never share a minute", () => {
     for (let i = 0; i < 500; i++) {
-      const id = `account-${i}`;
+      const id = `social-account-${i}`;
       expect(postMinuteOf(id)).toBeGreaterThanOrEqual(0);
       expect(postMinuteOf(id)).toBeLessThan(30);
-      expect(accountMinuteOf(id) - postMinuteOf(id)).toBe(30);
+      expect(socialAccountMinuteOf(id) - postMinuteOf(id)).toBe(30);
     }
   });
 
-  it("spreads accounts over the half hour", () => {
-    const minutes = new Set(Array.from({ length: 300 }, (_, i) => postMinuteOf(`account-${i}`)));
+  it("spreads social accounts over the half hour", () => {
+    const minutes = new Set(Array.from({ length: 300 }, (_, i) => postMinuteOf(`social-account-${i}`)));
     expect(minutes.size).toBe(30);
   });
 
@@ -35,13 +35,13 @@ describe("the refresh schedule", () => {
   });
 
   it("a post is read about 48 times hourly, then daily to its 30th day, then no more", () => {
-    const accountId = "acc-21";
+    const socialAccountId = "acc-21";
     const publishedAt = time("2026-11-20T10:15:00Z");
-    let due: DateTime.Utc | null = firstPostRefresh(publishedAt, accountId);
+    let due: DateTime.Utc | null = firstPostRefresh(publishedAt, socialAccountId);
     let turns = 0;
     let hourly = 0;
     while (due !== null) {
-      const next = nextPostRefresh(publishedAt, due, accountId);
+      const next = nextPostRefresh(publishedAt, due, socialAccountId);
       if (next !== null && DateTime.toEpochMillis(next) - DateTime.toEpochMillis(due) === 3_600_000) hourly++;
       turns++;
       due = next;

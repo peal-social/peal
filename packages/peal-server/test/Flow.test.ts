@@ -4,8 +4,8 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
-import { InternalApi as AccountsInternalApi } from "peal-domain-accounts/InternalApi.api";
-import { MemberApi as AccountsApi } from "peal-domain-accounts/MemberApi.api";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
 import { CalendarMonth, periodId } from "peal-domain-billing/Period/Period.id";
@@ -15,7 +15,7 @@ import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api
 import { monthOf } from "peal-domain-publishing/Schedule/Schedule";
 import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
 import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
@@ -28,7 +28,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
-import { type FakeMode, FakePlatform } from "../src/Accounts/FakePlatform.ts";
+import { type FakeMode, FakePlatform } from "../src/SocialAccounts/FakePlatform.ts";
 import { AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { DrizzleStores } from "../src/DrizzleStores.ts";
 import { servePeal } from "../src/Http.ts";
@@ -41,7 +41,7 @@ import { ports } from "./support.ts";
 
 // One person's whole flow, through the server's own routes and its
 // in-process clients with the person's API key: sign up, create a
-// workspace, issue a key, connect an account on the fake platform, upload
+// workspace, issue a key, connect a social account on the fake platform, upload
 // an image, schedule a post with it, see it published once, its month's
 // usage and the audit log. Synthetic ids and text only.
 
@@ -83,7 +83,7 @@ const served = (where: keyof typeof stores, billing = true) => {
   );
 };
 
-const Connected = Schema.Struct({ accountId: ChannelId });
+const Connected = Schema.Struct({ socialAccountId: SocialAccountId });
 
 /** Calls a test route with the headers given, and reads its JSON answer. */
 const post = (path: string, headers: Record<string, string>, body: unknown) =>
@@ -104,8 +104,8 @@ const opened = (name: string) =>
       )
       .pipe(Effect.orDie);
     const key = yield* secretOf(owner, workspaceId, [
-      "accounts:read",
-      "accounts:connect",
+      "social-accounts:read",
+      "social-accounts:connect",
       "media:read",
       "media:upload",
       "post:read",
@@ -120,7 +120,7 @@ const opened = (name: string) =>
   });
 
 /**
- * Up to a published post: the account connected and admitted, the image
+ * Up to a published post: the social account connected and admitted, the image
  * stored and probed, the post sent with the fake platform answering as
  * `mode` says, and the post finished.
  */
@@ -130,7 +130,7 @@ const publishOnce = (name: string, mode: FakeMode) =>
     const fake = yield* FakePlatform;
     yield* fake.set(mode);
 
-    // Connect an account on the fake platform: billing finds it a place.
+    // Connect a social account on the fake platform: billing finds it a place.
     const answer = yield* post("/test/connect", headers, {
       workspaceId,
       platform: "mastodon",
@@ -138,9 +138,9 @@ const publishOnce = (name: string, mode: FakeMode) =>
       handle: `@${name}@fake.invalid`,
     });
     assert.strictEqual(answer.status, 200);
-    const { accountId } = yield* Schema.decodeUnknownEffect(Connected)(yield* answer.json).pipe(Effect.orDie);
-    const accounts = yield* AccountsInternalApi.Client;
-    yield* waitFor(accounts.Access.get(accountId), (access) => access?._tag === "Connected");
+    const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(yield* answer.json).pipe(Effect.orDie);
+    const socialAccounts = yield* SocialAccountsInternalApi.Client;
+    yield* waitFor(socialAccounts.Access.get(socialAccountId), (access) => access?._tag === "Connected");
 
     // Upload an image: declare it, send its bytes where the bucket takes them, complete it.
     const media = yield* MediaApi.Client;
@@ -163,7 +163,7 @@ const publishOnce = (name: string, mode: FakeMode) =>
         postId,
         workspaceId,
         content: { parts: [{ text: "Hello from a synthetic flow", media: [assetId], delaySeconds: 0 }] },
-        targets: [{ targetId: PostTargetId.make(`target-${name}`), accountId }],
+        targets: [{ targetId: PostTargetId.make(`target-${name}`), socialAccountId }],
         when: { _tag: "Instant", at, timeZone: TimeZone.make("Europe/Paris") },
         queueId: null,
         allowDuplicate: false,
@@ -230,7 +230,7 @@ for (const where of ["memory", "postgres"] as const) {
           // Every command the key sent, in the audit log.
           const auditLogs = yield* AuditLogsApi.Client;
           const actions = [
-            "accounts.connectAccount",
+            "socialAccounts.connectAccount",
             "media.createUpload",
             "media.completeUpload",
             "publishing.sendPost",
@@ -267,19 +267,19 @@ for (const where of ["memory", "postgres"] as const) {
   });
 }
 
-/** Connects an account of `platform` on the fake platform for the key's workspace, and says how billing answered. */
+/** Connects a social account of `platform` on the fake platform for the key's workspace, and says how billing answered. */
 const connect = (workspaceId: WorkspaceId, headers: Record<string, string>, platformAccountId: string, platform = "mastodon") =>
   Effect.gen(function* () {
     const answer = yield* post("/test/connect", headers, { workspaceId, platform, platformAccountId, handle: `@${platformAccountId}` });
-    const { accountId } = yield* Schema.decodeUnknownEffect(Connected)(yield* answer.json).pipe(Effect.orDie);
-    const accounts = yield* AccountsInternalApi.Client;
-    const access = yield* waitFor(accounts.Access.get(accountId), (state) => state?._tag === "Connected" || state?._tag === "Gone");
-    return { accountId, admitted: access?._tag === "Connected" };
+    const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(yield* answer.json).pipe(Effect.orDie);
+    const socialAccounts = yield* SocialAccountsInternalApi.Client;
+    const access = yield* waitFor(socialAccounts.Access.get(socialAccountId), (state) => state?._tag === "Connected" || state?._tag === "Gone");
+    return { socialAccountId, admitted: access?._tag === "Connected" };
   });
 
 describe("what the models ask of each other", () => {
   it.live(
-    "billing finds a place for the free tier's two accounts and refuses a third; X needs a paying plan",
+    "billing finds a place for the free tier's two social accounts and refuses a third; X needs a paying plan",
     () =>
       Effect.gen(function* () {
         const { workspaceId, headers } = yield* opened("places");
@@ -293,12 +293,12 @@ describe("what the models ask of each other", () => {
   );
 
   it.live(
-    "a server that does not bill connects any number of accounts and counts no post",
+    "a server that does not bill connects any number of social accounts and counts no post",
     () =>
       Effect.gen(function* () {
         const { workspaceId, headers } = yield* opened("unbilled");
         for (const n of [1, 2, 3]) assert.isTrue((yield* connect(workspaceId, headers, `unbilled-${n}`)).admitted);
-        const { accountId } = yield* connect(workspaceId, headers, "unbilled-1");
+        const { socialAccountId } = yield* connect(workspaceId, headers, "unbilled-1");
         const publishing = yield* PublishingApi.Client;
         const at = yield* DateTime.now;
         const sent = yield* publishing.SendPost(
@@ -306,7 +306,7 @@ describe("what the models ask of each other", () => {
             postId: PostId.make("post-unbilled"),
             workspaceId,
             content: { parts: [{ text: "Synthetic", media: [], delaySeconds: 0 }] },
-            targets: [{ targetId: PostTargetId.make("target-unbilled"), accountId }],
+            targets: [{ targetId: PostTargetId.make("target-unbilled"), socialAccountId }],
             when: { _tag: "Now", timeZone: TimeZone.make("UTC") },
             queueId: null,
             allowDuplicate: false,
@@ -322,11 +322,11 @@ describe("what the models ask of each other", () => {
   );
 
   it.live(
-    "an account disconnected before its post's time is refused by Peal before any platform is called",
+    "a social account disconnected before its post's time is refused by Peal before any platform is called",
     () =>
       Effect.gen(function* () {
         const { workspaceId, headers } = yield* opened("leaves");
-        const { accountId } = yield* connect(workspaceId, headers, "leaves-1");
+        const { socialAccountId } = yield* connect(workspaceId, headers, "leaves-1");
         const publishing = yield* PublishingApi.Client;
         const postId = PostId.make("post-leaves");
         yield* publishing.SendPost(
@@ -334,22 +334,22 @@ describe("what the models ask of each other", () => {
             postId,
             workspaceId,
             content: { parts: [{ text: "Synthetic", media: [], delaySeconds: 0 }] },
-            targets: [{ targetId: PostTargetId.make("target-leaves"), accountId }],
+            targets: [{ targetId: PostTargetId.make("target-leaves"), socialAccountId }],
             when: { _tag: "Instant", at: DateTime.add(yield* DateTime.now, { seconds: 2 }), timeZone: TimeZone.make("UTC") },
             queueId: null,
             allowDuplicate: false,
           },
           { headers, consistency: "strong" },
         );
-        const accounts = yield* AccountsApi.Client;
-        yield* accounts.DisconnectAccount({ accountId }, { headers, consistency: "strong" });
+        const socialAccounts = yield* SocialAccountsApi.Client;
+        yield* socialAccounts.DisconnectAccount({ accountId: socialAccountId }, { headers, consistency: "strong" });
         const finished = yield* waitFor(
           publishing.Details.get(postId, { headers }),
           (state) => state?._tag === "Created" && state.status._tag === "Finished",
         );
         const target = (finished as { readonly targets: ReadonlyArray<{ readonly status: { readonly _tag: string; readonly reason?: string } }> })
           .targets[0];
-        assert.deepInclude(target?.status, { _tag: "Failed", reason: "channelDisconnected" });
+        assert.deepInclude(target?.status, { _tag: "Failed", reason: "socialAccountDisconnected" });
         assert.strictEqual(yield* (yield* FakePlatform).calls, 0);
       }).pipe(Effect.provide(served("memory"))),
     60_000,
@@ -367,7 +367,7 @@ describe("queues and live changes", () => {
     () =>
       Effect.gen(function* () {
         const { workspaceId, headers } = yield* opened("queue");
-        const { accountId } = yield* connect(workspaceId, headers, "queue-1");
+        const { socialAccountId } = yield* connect(workspaceId, headers, "queue-1");
         const publishing = yield* PublishingApi.Client;
         const queueId = QueueId.make("queue-daily");
         const every = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
@@ -379,7 +379,7 @@ describe("queues and live changes", () => {
             name: "Every day",
             week: every.map((day) => ({ day, time: { hour: 9, minute: 0 } })),
             timeZone: TimeZone.make("UTC"),
-            accountIds: [accountId],
+            socialAccountIds: [socialAccountId],
           },
           { headers, consistency: "strong" },
         );
@@ -389,7 +389,7 @@ describe("queues and live changes", () => {
               postId: PostId.make(`post-queued-${n}`),
               workspaceId,
               content: { parts: [{ text: `Queued ${n}`, media: [], delaySeconds: 0 }] },
-              targets: [{ targetId: PostTargetId.make(`target-queued-${n}`), accountId }],
+              targets: [{ targetId: PostTargetId.make(`target-queued-${n}`), socialAccountId }],
               when: { _tag: "NextSlot" },
               queueId,
               allowDuplicate: false,

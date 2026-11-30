@@ -25,17 +25,17 @@ import type { FailureReason, Outcome, Refused, UnconfirmedReason } from "./Call.
 /** Codes of Peal's own refusals, which decide a failure's reason. Stored in events: never change one. */
 export const refusalCodes = {
   // BadRequest: the website is turned off.
-  channelDisabled: "channelDisabled",
+  socialAccountDisabled: "socialAccountDisabled",
   // BadRequest: the website is no longer connected to the workspace.
-  channelDisconnected: "channelDisconnected",
+  socialAccountDisconnected: "socialAccountDisconnected",
   // MediaRejected: a file was deleted, or is no longer ready. The posts' own code.
   mediaRemoved: "mediaUnavailable",
   // BadRequest: the workspace's plan has no room when the article is due.
   planLimit: "planLimit",
-  // BadRequest: the site's API refuses the account until its plan is paid
+  // BadRequest: the site's API refuses the social account until its plan is paid
   // for (Hashnode's Pro plan). Failed as contentRejected, with this code.
   sitePlanRequired: "sitePlanRequired",
-  // PlatformUnavailable: the account's gate was busy with another call.
+  // PlatformUnavailable: the social account's gate was busy with another call.
   siteBusy: "siteBusy",
 } as const;
 
@@ -79,10 +79,10 @@ const failed = (reason: FailureReason, code: string | null): Next => ({ _tag: "F
 
 const badRequestReason = (code: string | null): FailureReason => {
   switch (code) {
-    case refusalCodes.channelDisconnected:
-      return "channelDisconnected";
-    case refusalCodes.channelDisabled:
-      return "channelDisabled";
+    case refusalCodes.socialAccountDisconnected:
+      return "socialAccountDisconnected";
+    case refusalCodes.socialAccountDisabled:
+      return "socialAccountDisabled";
     case refusalCodes.planLimit:
       return "planLimit";
     default:

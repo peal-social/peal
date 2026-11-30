@@ -1,5 +1,5 @@
 import type * as DateTime from "effect/DateTime";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
@@ -10,15 +10,15 @@ import type { Payload, SubscribableType } from "./Catalogue.ts";
 // acts on one. Typed so a new type does not compile until it has a sample.
 
 const postId = PostId.make("00000000-0000-4000-8000-000000000001");
-const accountId = ChannelId.make("00000000-0000-4000-8000-000000000002");
+const socialAccountId = SocialAccountId.make("00000000-0000-4000-8000-000000000002");
 const targetId = PostTargetId.make("00000000-0000-4000-8000-000000000003");
-const target = { accountId, platform: "mastodon", targetId };
-const onAccount = { postId, ...target, parts: { count: 1, live: 1 }, round: 1 };
-const account = { accountId, platform: "mastodon" };
-const comment = { postId, accountId, commentId: "00000000-0000-4000-8000-000000000004", threadId: "00000000-0000-4000-8000-000000000005" };
-const review = { accountId, reviewId: "00000000-0000-4000-8000-000000000006", threadId: "00000000-0000-4000-8000-000000000005" };
-const conversation = { accountId, conversationId: "00000000-0000-4000-8000-000000000007", messageId: "00000000-0000-4000-8000-000000000008" };
-const article = { articleId: "00000000-0000-4000-8000-000000000009", accountId, platform: "wordpress" };
+const target = { socialAccountId, platform: "mastodon", targetId };
+const onSocialAccount = { postId, ...target, parts: { count: 1, live: 1 }, round: 1 };
+const socialAccount = { socialAccountId, platform: "mastodon" };
+const comment = { postId, socialAccountId, commentId: "00000000-0000-4000-8000-000000000004", threadId: "00000000-0000-4000-8000-000000000005" };
+const review = { socialAccountId, reviewId: "00000000-0000-4000-8000-000000000006", threadId: "00000000-0000-4000-8000-000000000005" };
+const conversation = { socialAccountId, conversationId: "00000000-0000-4000-8000-000000000007", messageId: "00000000-0000-4000-8000-000000000008" };
+const article = { articleId: "00000000-0000-4000-8000-000000000009", socialAccountId, platform: "wordpress" };
 const mediaId = MediaAssetId.make("00000000-0000-4000-8000-00000000000a");
 
 type Of<T extends SubscribableType> = Extract<Payload, { readonly type: T }>;
@@ -46,10 +46,10 @@ const samples: { readonly [T in SubscribableType]: (at: DateTime.Utc) => Of<T> }
   "post.unscheduled": () => ({ type: "post.unscheduled", data: { postId } }),
   "post.published": (at) => ({
     type: "post.published",
-    data: { ...onAccount, permalink: "https://social.example/@peal/1", publishedAt: at },
+    data: { ...onSocialAccount, permalink: "https://social.example/@peal/1", publishedAt: at },
   }),
-  "post.failed": (at) => ({ type: "post.failed", data: { ...onAccount, failedAt: at, reason: "mediaRejected" } }),
-  "post.unconfirmed": (at) => ({ type: "post.unconfirmed", data: { ...onAccount, attemptedAt: at, reason: "noResponse" } }),
+  "post.failed": (at) => ({ type: "post.failed", data: { ...onSocialAccount, failedAt: at, reason: "mediaRejected" } }),
+  "post.unconfirmed": (at) => ({ type: "post.unconfirmed", data: { ...onSocialAccount, attemptedAt: at, reason: "noResponse" } }),
   "post.cancelled": (at) => ({ type: "post.cancelled", data: { postId, cancelledAt: at, scope: "post", targets: [target] } }),
   "post.finished": (at) => ({
     type: "post.finished",
@@ -68,12 +68,12 @@ const samples: { readonly [T in SubscribableType]: (at: DateTime.Utc) => Of<T> }
   "post.approval_requested": (at) => ({ type: "post.approval_requested", data: { postId, scheduledAt: at } }),
   "post.approved": () => ({ type: "post.approved", data: { postId, by: "member", late: false } }),
   "post.changes_requested": () => ({ type: "post.changes_requested", data: { postId, by: "member" } }),
-  "account.connected": () => ({ type: "account.connected", data: { ...account, reconnected: false } }),
-  "account.disconnected": () => ({ type: "account.disconnected", data: account }),
-  "account.reconnect_needed": () => ({ type: "account.reconnect_needed", data: account }),
-  "account.disabled": () => ({ type: "account.disabled", data: account }),
-  "account.enabled": () => ({ type: "account.enabled", data: account }),
-  "account.expiring": (at) => ({ type: "account.expiring", data: { ...account, expiresAt: at } }),
+  "social_account.connected": () => ({ type: "social_account.connected", data: { ...socialAccount, reconnected: false } }),
+  "social_account.disconnected": () => ({ type: "social_account.disconnected", data: socialAccount }),
+  "social_account.reconnect_needed": () => ({ type: "social_account.reconnect_needed", data: socialAccount }),
+  "social_account.disabled": () => ({ type: "social_account.disabled", data: socialAccount }),
+  "social_account.enabled": () => ({ type: "social_account.enabled", data: socialAccount }),
+  "social_account.expiring": (at) => ({ type: "social_account.expiring", data: { ...socialAccount, expiresAt: at } }),
   "media.ready": () => ({ type: "media.ready", data: { mediaId, contentType: "image/png" } }),
   "media.failed": () => ({ type: "media.failed", data: { mediaId, reason: "unreadable" } }),
   "comment.received": (at) => ({ type: "comment.received", data: { ...comment, receivedAt: at } }),

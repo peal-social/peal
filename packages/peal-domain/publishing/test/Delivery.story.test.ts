@@ -117,7 +117,7 @@ describe("one call, recorded before it leaves and when it ends", () => {
     ),
   );
 
-  it.effect("a refused token fails the target at once: the account must be reconnected", () =>
+  it.effect("a refused token fails the target at once: the social account must be reconnected", () =>
     story(
       ...due,
       runAgain,
@@ -139,11 +139,11 @@ describe("one call, recorded before it leaves and when it ends", () => {
       runAgain,
       Story.then(post, callStarted()),
       Story.call(Platform.publish, {}),
-      Story.fail(Platform.publish, new BadRequest({ code: "channelDisconnected" })),
+      Story.fail(Platform.publish, new BadRequest({ code: "socialAccountDisconnected" })),
       Story.then(
         post,
-        callEnded(refusedAs("BadRequest", "channelDisconnected"), { _tag: "Stop" }),
-        settled({ _tag: "Failed", reason: "channelDisconnected", code: "channelDisconnected" }),
+        callEnded(refusedAs("BadRequest", "socialAccountDisconnected"), { _tag: "Stop" }),
+        settled({ _tag: "Failed", reason: "socialAccountDisconnected", code: "socialAccountDisconnected" }),
         new PostFinished({ result: "failed" }),
       ),
     ),
@@ -461,16 +461,16 @@ describe("what a person does about a target that did not go out", () => {
   );
 });
 
-describe("several accounts", () => {
-  it.effect("each account settles on its own, and the post adds them up", () =>
+describe("several social accounts", () => {
+  it.effect("each social account settles on its own, and the post adds them up", () =>
     story(
       Story.clock(noon),
       Story.given(post, created(undefined, twoTargets), scheduled(noon), started()),
       Story.start(SendTarget, round(t1), { postId, targetId: t1, round: 1 }),
       Story.start(SendTarget, round(t2), { postId, targetId: t2, round: 1 }),
       Story.then(post, Story.anyOrder(callStarted(0, 1, t1), callStarted(0, 1, t2))),
-      Story.call("m", Platform.publish, { accountId: mastodon }),
-      Story.call("b", Platform.publish, { accountId: bluesky }),
+      Story.call("m", Platform.publish, { socialAccountId: mastodon }),
+      Story.call("b", Platform.publish, { socialAccountId: bluesky }),
       Story.succeed("m", Platform.publish, live("m-1")),
       Story.then(post, callEnded(live("m-1"), { _tag: "Stop" }), published(noon, "m-1")),
       Story.fail("b", Platform.publish, new BadRequest({ code: "contentRejected" })),

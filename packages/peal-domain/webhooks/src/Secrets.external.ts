@@ -3,7 +3,7 @@ import { EndpointId } from "./Endpoint/Endpoint.id.ts";
 
 /**
  * Where endpoints' signing secrets and header values live, encrypted with
- * the same keyring as connected accounts' tokens, out of every event. The
+ * the same keyring as connected social accounts' tokens, out of every event. The
  * issuer (the server, before it sends a command) seals into it:
  *
  * - a secret, bound to `webhook:<endpointId>`, under a `SecretId`;

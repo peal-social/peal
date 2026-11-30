@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { destinationOf } from "peal-domain-short-links/Destination";
-import type { ChannelId } from "peal-domain-shared/Channel.id";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { PostId } from "peal-domain-shared/Post.id";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -14,9 +14,9 @@ import { ShortLinkBase, shortUrlOf } from "./ShortLinkBase.ts";
 /** How many codes `create` draws for one link before it gives up. */
 export const maxCodeDraws = 5;
 
-/** The links a part of a post on one channel asks short addresses for. */
+/** The links a part of a post on one social account asks short addresses for. */
 export interface CreateRequest {
-  readonly channelId: ChannelId;
+  readonly socialAccountId: SocialAccountId;
   /** The addresses, in the order the text holds them. */
   readonly destinations: ReadonlyArray<string>;
   readonly part: number;

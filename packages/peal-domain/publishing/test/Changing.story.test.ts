@@ -6,7 +6,7 @@ import { Allowance } from "../src/Allowance/Allowance.external.ts";
 import { Fingerprints } from "../src/Duplicates/Fingerprints.aggregate.ts";
 import { CancelPost, PostCancelled } from "../src/Post/CancelPost.command.ts";
 import { ConfirmTarget } from "../src/Post/ConfirmTarget.command.ts";
-import { CreatePost, DuplicateAccount, PostExists } from "../src/Post/CreatePost.command.ts";
+import { CreatePost, DuplicateSocialAccount, PostExists } from "../src/Post/CreatePost.command.ts";
 import { DeletePost, PostDeleted } from "../src/Post/DeletePost.command.ts";
 import { Details } from "../src/Post/Details.view.ts";
 import { EditPost, PostEdited } from "../src/Post/EditPost.command.ts";
@@ -48,7 +48,7 @@ const waitingAtTen = [Story.clock("2026-11-30T09:00:00Z"), Story.given(post, cre
 const freedMonth = { slot: null, month: november };
 
 describe("writing a draft", () => {
-  it.effect("a member writes one target per account", () =>
+  it.effect("a member writes one target per social account", () =>
     story(
       as(contributor),
       Story.when(new CreatePost({ postId, workspaceId: ws, content: hello, targets: twoTargets })),
@@ -58,7 +58,7 @@ describe("writing a draft", () => {
     ),
   );
 
-  it.effect("an id already used, an account named twice, or no post:create is refused", () =>
+  it.effect("an id already used, a social account named twice, or no post:create is refused", () =>
     story(
       Story.given(post, created()),
       as(contributor),
@@ -70,7 +70,7 @@ describe("writing a draft", () => {
     ),
   );
 
-  it.effect("an account named twice is refused", () =>
+  it.effect("a social account named twice is refused", () =>
     story(
       as(contributor),
       Story.when(
@@ -79,12 +79,12 @@ describe("writing a draft", () => {
           workspaceId: ws,
           content: hello,
           targets: [
-            { targetId: t1, accountId: mastodon },
-            { targetId: PostTargetId.make("target-9"), accountId: mastodon },
+            { targetId: t1, socialAccountId: mastodon },
+            { targetId: PostTargetId.make("target-9"), socialAccountId: mastodon },
           ],
         }),
       ),
-      Story.rejected(new DuplicateAccount()),
+      Story.rejected(new DuplicateSocialAccount()),
     ),
   );
 
@@ -92,8 +92,8 @@ describe("writing a draft", () => {
     story(
       Story.given(post, created()),
       as(contributor),
-      Story.when(new EditPost({ postId, content: text("Changed"), targets: [{ targetId: t1, accountId: bluesky }] })),
-      Story.then(post, new PostEdited({ content: text("Changed"), targets: [{ targetId: t1, accountId: bluesky }] })),
+      Story.when(new EditPost({ postId, content: text("Changed"), targets: [{ targetId: t1, socialAccountId: bluesky }] })),
+      Story.then(post, new PostEdited({ content: text("Changed"), targets: [{ targetId: t1, socialAccountId: bluesky }] })),
       Story.given(post, scheduled(ten)),
       Story.when(new EditPost({ postId, content: hello, targets: oneTarget })),
       Story.rejected(new InvalidTransition({ status: "Scheduled", action: "edit" })),

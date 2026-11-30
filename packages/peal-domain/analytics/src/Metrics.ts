@@ -23,7 +23,7 @@ export const Given = Schema.NullOr(Count);
  * A post's metrics on its platform at one moment. Likes are Mastodon's
  * favourites and Bluesky's likes, shares its boosts and reposts, comments
  * its replies; quotes where the platform counts them, impressions where it
- * tells them, clicks (on the post or its link), reach (accounts that saw
+ * tells them, clicks (on the post or its link), reach (social accounts that saw
  * it) and saves (bookmarks) on the few that tell them. A count added later
  * joins as nullable, so stored snapshots still decode.
  */
@@ -40,28 +40,28 @@ export const PostMetrics = Schema.Struct({
 export type PostMetrics = typeof PostMetrics.Type;
 
 /**
- * An account's counters as its platform shows them now: its followers
- * (subscribers on YouTube), the accounts it follows, the posts it has.
+ * A social account's counters as its platform shows them now: its followers
+ * (subscribers on YouTube), the social accounts it follows, the posts it has.
  * Null where the platform gives none or hides it.
  */
-export const AccountCounters = Schema.Struct({ followers: Given, following: Given, posts: Given });
-export type AccountCounters = typeof AccountCounters.Type;
+export const SocialAccountCounters = Schema.Struct({ followers: Given, following: Given, posts: Given });
+export type SocialAccountCounters = typeof SocialAccountCounters.Type;
 
 /**
- * What an account's platform counted for one UTC day, which a later
+ * What a social account's platform counted for one UTC day, which a later
  * refresh may revise: its views and its reach, where it tells them. Only
  * days the platform dates itself are kept.
  */
-export const AccountDay = Schema.Struct({ day: CalendarDay, views: Given, reach: Given });
-export type AccountDay = typeof AccountDay.Type;
+export const SocialAccountDay = Schema.Struct({ day: CalendarDay, views: Given, reach: Given });
+export type SocialAccountDay = typeof SocialAccountDay.Type;
 
-/** What refreshing an account found: its counters now, and the days counted since, 31 at most. */
-export const AccountMetrics = Schema.Struct({
-  counters: AccountCounters,
-  days: Schema.Array(AccountDay).check(Schema.isMaxLength(31)),
+/** What refreshing a social account found: its counters now, and the days counted since, 31 at most. */
+export const SocialAccountMetrics = Schema.Struct({
+  counters: SocialAccountCounters,
+  days: Schema.Array(SocialAccountDay).check(Schema.isMaxLength(31)),
 });
-export type AccountMetrics = typeof AccountMetrics.Type;
+export type SocialAccountMetrics = typeof SocialAccountMetrics.Type;
 
-/** Whether an account's metrics tell anything at all: one that tells nothing keeps no empty day. */
-export const tellsSomething = ({ counters, days }: AccountMetrics): boolean =>
+/** Whether a social account's metrics tell anything at all: one that tells nothing keeps no empty day. */
+export const tellsSomething = ({ counters, days }: SocialAccountMetrics): boolean =>
   counters.followers !== null || counters.following !== null || counters.posts !== null || days.length > 0;

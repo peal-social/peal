@@ -2,7 +2,7 @@ import * as Context from "effect/Context";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type { ChannelId } from "peal-domain-shared/Channel.id";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
 /**
@@ -10,7 +10,7 @@ import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
  * (stars, text, times, the reviewer's shown name or none when anonymous, a
  * photo count, never the photos; the location's reply as Google shows it),
  * outside the model: facts, not decisions. The server's reviews sweep
- * writes it through the accounts' gate (hourly while a review changed in
+ * writes it through the social accounts' gate (hourly while a review changed in
  * the last week, six-hourly otherwise; Google's 429 puts a location off as
  * long as `Retry-After` says, an hour at least); the `ReviewLookup`
  * middleware and the inbox's queries read it.
@@ -27,7 +27,7 @@ import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
  * - **A read settles replies in doubt.** A read that began after a reply
  *   was left in doubt sends `SettleReviewReply` for it, by whether the
  *   location's reply is its text, trimmed.
- * - **Departures delete at once.** `forgetAccount` (a location's account
+ * - **Departures delete at once.** `forgetSocialAccount` (a location's social account
  *   left) and `removeWorkspace` delete everything they name.
  * - **Nothing here reaches a log, a trace, an event or a payload**: never
  *   stars nor text, as an event outlives the 29 days.
@@ -36,7 +36,7 @@ export class ReviewStore extends Context.Service<
   ReviewStore,
   {
     readonly purge: (now: DateTime.Utc) => Effect.Effect<void>;
-    readonly forgetAccount: (accountId: ChannelId) => Effect.Effect<void>;
+    readonly forgetSocialAccount: (socialAccountId: SocialAccountId) => Effect.Effect<void>;
     readonly removeWorkspace: (workspaceId: WorkspaceId) => Effect.Effect<void>;
   }
 >()("Peal/Inbox/ReviewStore") {}
@@ -46,7 +46,7 @@ export const memoryReviewStore = () => {
   const calls: Array<string> = [];
   const layer = Layer.succeed(ReviewStore, {
     purge: () => Effect.void,
-    forgetAccount: (accountId) => Effect.sync(() => void calls.push(`forgetAccount:${accountId}`)),
+    forgetSocialAccount: (socialAccountId) => Effect.sync(() => void calls.push(`forgetSocialAccount:${socialAccountId}`)),
     removeWorkspace: (workspaceId) => Effect.sync(() => void calls.push(`removeWorkspace:${workspaceId}`)),
   });
   return { layer, calls };

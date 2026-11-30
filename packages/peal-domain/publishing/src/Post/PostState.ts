@@ -1,6 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
-import type { ChannelId } from "peal-domain-shared/Channel.id";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import type { Change } from "../Change/Change.ts";
 import type { ChangeCallEnded, ChangeFailed, TargetEdited, TargetRemoved } from "../Change/EndChangeCall.command.ts";
@@ -31,7 +31,7 @@ import { type Destination, type Settlement, type Status as TargetStatus, Target 
 import type { TargetSettled } from "./TargetSettled.event.ts";
 import type { PostUnscheduled } from "./UnschedulePost.command.ts";
 
-/** Where a post stands. What happened on each account is its target's status. */
+/** Where a post stands. What happened on each social account is its target's status. */
 export const Status = Schema.Union([
   Schema.TaggedStruct("Draft", {}),
   // Waiting for an approval, for its time: no deadline is armed.
@@ -91,7 +91,7 @@ const written = (s: PostState, f: (post: Written) => PostState): PostState => (s
 
 const pendingTarget = (destination: Destination): Target => ({
   targetId: destination.targetId,
-  accountId: destination.accountId,
+  socialAccountId: destination.socialAccountId,
   ...(destination.options === undefined ? {} : { options: destination.options }),
   round: 1,
   liveParts: [],
@@ -311,19 +311,19 @@ export const fold = {
 const withChange = (post: Written, targetId: PostTargetId, f: (change: Change, target: Target) => Partial<Target>): Written =>
   withTarget(post, targetId, (target) => (target.change === undefined ? target : { ...target, ...f(target.change, target) }));
 
-// The part's own text on the account, as an edit leaves it.
-export const editedContent = (content: Content, accountId: ChannelId, part: number, text: string): Content => ({
+// The part's own text on the social account, as an edit leaves it.
+export const editedContent = (content: Content, socialAccountId: SocialAccountId, part: number, text: string): Content => ({
   ...content,
   parts: content.parts.map((each, index) => {
     if (index !== part) return each;
     const overrides = each.overrides ?? [];
-    const kept = overrides.find((override) => override.accountId === accountId);
+    const kept = overrides.find((override) => override.socialAccountId === socialAccountId);
     return {
       ...each,
       overrides:
         kept === undefined
-          ? [...overrides, { accountId, text }]
-          : overrides.map((override) => (override.accountId === accountId ? { ...override, text } : override)),
+          ? [...overrides, { socialAccountId, text }]
+          : overrides.map((override) => (override.socialAccountId === socialAccountId ? { ...override, text } : override)),
     };
   }),
 });
@@ -381,7 +381,7 @@ export const liveFold = {
         change: { ...change, status: "done", text: null, partsLeft: [] },
         editedAt: at,
       }));
-      return target === undefined ? changed : { ...changed, content: editedContent(post.content, target.accountId, e.part, e.text) };
+      return target === undefined ? changed : { ...changed, content: editedContent(post.content, target.socialAccountId, e.part, e.text) };
     }),
   ChangeFailed: (s: PostState, e: ChangeFailed): PostState =>
     written(s, (post) => withChange(post, e.targetId, (change) => ({ change: { ...change, status: "failed", text: null, failureCode: e.code } }))),
@@ -396,7 +396,7 @@ export const liveFold = {
         status: { _tag: "Cancelled" as const, cancelledAt: at, dropped: true },
       }));
       const target = post.targets.find((each) => each.targetId === e.targetId);
-      // What the parts had of their own there goes with the account.
+      // What the parts had of their own there goes with the social account.
       return target === undefined
         ? dropped
         : {
@@ -406,7 +406,7 @@ export const liveFold = {
               parts: post.content.parts.map((part) =>
                 part.overrides === undefined
                   ? part
-                  : { ...part, overrides: part.overrides.filter((override) => override.accountId !== target.accountId) },
+                  : { ...part, overrides: part.overrides.filter((override) => override.socialAccountId !== target.socialAccountId) },
               ),
             },
           };

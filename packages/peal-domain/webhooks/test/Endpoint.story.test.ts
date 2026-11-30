@@ -44,7 +44,7 @@ const create = (overrides: Partial<ConstructorParameters<typeof CreateEndpoint>[
     url: "https://receiver.example/hooks?token=synthetic#ignored",
     description: "Synthetic receiver",
     eventTypes: ["post.failed", "post.published", "post.failed"],
-    accountIds: [mastodon, mastodon],
+    socialAccountIds: [mastodon, mastodon],
     enabled: true,
     secretId: secret1,
     headers: null,
@@ -52,7 +52,7 @@ const create = (overrides: Partial<ConstructorParameters<typeof CreateEndpoint>[
   });
 
 describe("registering an endpoint", () => {
-  it.effect("an endpoint is created and listed, its address without fragment, each type and account once", () =>
+  it.effect("an endpoint is created and listed, its address without fragment, each type and social account once", () =>
     story(
       Story.clock(t0),
       as(manager),
@@ -61,15 +61,15 @@ describe("registering an endpoint", () => {
         endpoint1,
         new EndpointCreated({
           workspaceId: ws,
-          listing: listing({ accountIds: [mastodon] }),
+          listing: listing({ socialAccountIds: [mastodon] }),
           secret: { current: secret1, previous: null },
           headers: null,
         }),
       ),
-      Story.then(roster, new EndpointListed({ endpointId: ep1, listing: listing({ accountIds: [mastodon] }) })),
-      Story.replied({ endpoint: listing({ accountIds: [mastodon] }) }),
+      Story.then(roster, new EndpointListed({ endpointId: ep1, listing: listing({ socialAccountIds: [mastodon] }) })),
+      Story.replied({ endpoint: listing({ socialAccountIds: [mastodon] }) }),
       as(reader),
-      Story.view(Endpoints, ws, { endpoints: { [ep1]: listing({ accountIds: [mastodon] }) } }),
+      Story.view(Endpoints, ws, { endpoints: { [ep1]: listing({ socialAccountIds: [mastodon] }) } }),
     ),
   );
 
@@ -77,7 +77,7 @@ describe("registering an endpoint", () => {
     story(
       Story.clock(t0),
       as(manager),
-      Story.when(create({ enabled: false, accountIds: [] })),
+      Story.when(create({ enabled: false, socialAccountIds: [] })),
       Story.then(
         endpoint1,
         new EndpointCreated({
@@ -98,7 +98,7 @@ describe("registering an endpoint", () => {
     story(
       Story.clock(t0),
       as(manager),
-      Story.when(create({ accountIds: [], headers: { setId: headers1, names: ["X-Gateway-Token"] } })),
+      Story.when(create({ socialAccountIds: [], headers: { setId: headers1, names: ["X-Gateway-Token"] } })),
       Story.then(
         endpoint1,
         new EndpointCreated({
@@ -162,20 +162,20 @@ describe("changing an endpoint", () => {
       ...registered(),
       Story.clock(later),
       as(manager),
-      Story.when(new UpdateEndpoint({ endpointId: ep1, workspaceId: ws, description: "Renamed", accountIds: [bluesky] })),
+      Story.when(new UpdateEndpoint({ endpointId: ep1, workspaceId: ws, description: "Renamed", socialAccountIds: [bluesky] })),
       Story.then(
         endpoint1,
         new EndpointUpdated({
-          listing: listing({ description: "Renamed", accountIds: [bluesky], updatedAt: at(later) }),
+          listing: listing({ description: "Renamed", socialAccountIds: [bluesky], updatedAt: at(later) }),
           headers: null,
           failingSince: null,
         }),
       ),
       Story.then(
         roster,
-        new EndpointListed({ endpointId: ep1, listing: listing({ description: "Renamed", accountIds: [bluesky], updatedAt: at(later) }) }),
+        new EndpointListed({ endpointId: ep1, listing: listing({ description: "Renamed", socialAccountIds: [bluesky], updatedAt: at(later) }) }),
       ),
-      Story.replied({ endpoint: listing({ description: "Renamed", accountIds: [bluesky], updatedAt: at(later) }) }),
+      Story.replied({ endpoint: listing({ description: "Renamed", socialAccountIds: [bluesky], updatedAt: at(later) }) }),
     ),
   );
 

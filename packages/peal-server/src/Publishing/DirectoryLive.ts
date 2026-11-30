@@ -1,6 +1,6 @@
 import type * as Domain from "@alchemy.run/domain";
-import { InternalApi as AccountsInternalApi } from "peal-domain-accounts/InternalApi.api";
-import { isSocial } from "peal-domain-accounts/Platform";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { isSocial } from "peal-domain-social-accounts/Platform";
 import { InternalApi as MediaInternalApi } from "peal-domain-media/InternalApi.api";
 import { Content } from "peal-domain-publishing/Post/Content";
 import { Destinations } from "peal-domain-publishing/Post/CreatePost.command";
@@ -8,7 +8,7 @@ import { namedBy } from "peal-domain-publishing/Rules/Check";
 import { Directory } from "peal-domain-publishing/Rules/Directory.external";
 import { type Facts, Known } from "peal-domain-publishing/Rules/Known.context";
 import { LookUp } from "peal-domain-publishing/Rules/LookUp.middleware";
-import type { ChannelId } from "peal-domain-shared/Channel.id";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -21,13 +21,13 @@ import { OutgoingReader } from "./OutgoingReader.ts";
 
 interface LookUpArgs {
   readonly workspaceId: WorkspaceId;
-  readonly accountIds: ReadonlyArray<ChannelId>;
+  readonly socialAccountIds: ReadonlyArray<SocialAccountId>;
   readonly assetIds: ReadonlyArray<MediaAssetId>;
 }
 
 /**
- * What the accounts and media models know of the accounts and files a
- * post names, read through their internal Apis: an account of the
+ * What the social accounts and media models know of the social accounts and files a
+ * post names, read through their internal Apis: a social account of the
  * workspace that is connected and takes posts (`Access`), and a file of
  * the workspace that is ready and not audio (`Delivery`). One left out is
  * not the workspace's, is gone, or is not ready. It only reads.
@@ -39,20 +39,20 @@ export class PostFacts extends Context.Service<PostFacts, { readonly lookUp: (ar
 export const PostFactsLive = Layer.effect(
   PostFacts,
   Effect.gen(function* () {
-    const accounts = yield* AccountsInternalApi.Client;
+    const socialAccounts = yield* SocialAccountsInternalApi.Client;
     const media = yield* MediaInternalApi.Client;
     const context = yield* Effect.context<
-      Domain.Api.ClientKey<"accounts-internal"> | Domain.Api.ClientKey<"media-internal">
+      Domain.Api.ClientKey<"social-accounts-internal"> | Domain.Api.ClientKey<"media-internal">
     >();
     return PostFacts.of({
-      lookUp: ({ workspaceId, accountIds, assetIds }) =>
+      lookUp: ({ workspaceId, socialAccountIds, assetIds }) =>
         Effect.gen(function* () {
-          const known = yield* Effect.forEach(accountIds, (accountId) =>
-            accounts.Access.get(accountId, { atLeast: [] }).pipe(
+          const known = yield* Effect.forEach(socialAccountIds, (socialAccountId) =>
+            socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(
               Effect.orDie,
               Effect.map((access) =>
                 access !== null && access._tag === "Connected" && access.workspaceId === workspaceId && isSocial(access.platform)
-                  ? [{ accountId, platform: access.platform, login: access.login }]
+                  ? [{ socialAccountId, platform: access.platform, login: access.login }]
                   : [],
               ),
             ),
@@ -73,7 +73,7 @@ export const PostFactsLive = Layer.effect(
               Effect.orDie,
             ),
           );
-          return { accounts: known.flat(), files: files.flat() };
+          return { socialAccounts: known.flat(), files: files.flat() };
         }).pipe(Effect.provide(context)),
     });
   }),
@@ -99,7 +99,7 @@ const namedOf = Schema.decodeUnknownOption(Named);
 
 /**
  * The `LookUp` middleware, as the model's documentation lays it out: the
- * accounts and files of the command's `targets` and `content`, or, for a
+ * social accounts and files of the command's `targets` and `content`, or, for a
  * command that names only a post (`SchedulePost`), those of the post as its
  * `Outgoing` view reads it; then what the two models know of them, as the
  * `Known` the decision checks.
@@ -118,7 +118,7 @@ export const LookUpLive = Layer.effect(
           content !== undefined && targets !== undefined
             ? namedBy(content, targets)
             : yield* Effect.map(outgoing.read(postId), (post) =>
-                post._tag === "Created" ? namedBy(post.content, post.targets) : { accountIds: [], assetIds: [] },
+                post._tag === "Created" ? namedBy(post.content, post.targets) : { socialAccountIds: [], assetIds: [] },
               );
         const known = yield* facts.lookUp({ workspaceId, ...named });
         return yield* Effect.provideService(effect, Known, known);

@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PostId } from "peal-domain-shared/Post.id";
 import { Session } from "peal-domain-shared/Session.middleware";
@@ -18,8 +18,8 @@ import { ThreadId } from "./Thread.id.ts";
  */
 export const Selection = Schema.Struct({ quote: Schema.String, start: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)) });
 
-/** What a thread is about, when not the whole post: the post on one account, and maybe some of its words. */
-export const Anchor = Schema.Struct({ accountId: ChannelId, selection: Schema.NullOr(Selection) });
+/** What a thread is about, when not the whole post: the post on one social account, and maybe some of its words. */
+export const Anchor = Schema.Struct({ socialAccountId: SocialAccountId, selection: Schema.NullOr(Selection) });
 export type Anchor = typeof Anchor.Type;
 
 /** Someone started a thread on a post, about the whole post or what `anchor` says. Its text is plain text. */
@@ -36,7 +36,7 @@ export class CommentAdded extends Domain.Event("CommentAdded", { author: Reviewe
 
 /**
  * What is wrong with a comment: its `text` is empty or too long, the
- * visitor's `name` is, the `quote` is, or the `anchor` names an account the
+ * visitor's `name` is, the `quote` is, or the `anchor` names a social account the
  * post does not go to, or is given for an answer.
  */
 export class CommentRejected extends Domain.Rejection(
@@ -54,7 +54,7 @@ export class ThreadNotFound extends Domain.Rejection(
 
 /**
  * Comment on a post: start a thread under `threadId`, or answer in the one
- * it names. A thread's first comment may be about the post on one account,
+ * it names. A thread's first comment may be about the post on one social account,
  * and some of its words.
  */
 export class AddComment extends Domain.Command(
@@ -68,6 +68,6 @@ export class AddComment extends Domain.Command(
   },
   {
     description:
-      "Comments on a post that may still be reviewed: starts a thread under its id, or answers in it. A first comment may be about the post on one account, and some of its words. Kept as plain text. Needs post:create or post:approve; staff acting as a member never comment.",
+      "Comments on a post that may still be reviewed: starts a thread under its id, or answers in it. A first comment may be about the post on one social account, and some of its words. Kept as plain text. Needs post:create or post:approve; staff acting as a member never comment.",
   },
 ) {}

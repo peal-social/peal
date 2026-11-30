@@ -21,7 +21,7 @@ const saved = Saved.ref(ws);
 const name = (text: string) => Name.ref(nameKeyOf(ws, "signature", text));
 const everywhere: Scope = { _tag: "workspace" };
 const onMastodon: Scope = { _tag: "platform", platform: "mastodon" };
-const onAccount: Scope = { _tag: "account", accountId: mastodon };
+const onSocialAccount: Scope = { _tag: "socialAccount", socialAccountId: mastodon };
 const text = "Written by the synthetic team";
 const kept = (scope: Scope = everywhere) =>
   new SignatureCreated({ workspaceId: ws, name: "Sign-off", text, scope });
@@ -92,12 +92,12 @@ describe("a scope's default", () => {
       Story.given(name("sign-off"), new NameTaken({ itemId: signatureId })),
       Story.given(saved, new DefaultSignatureChosen({ scope: "workspace", signatureId })),
       as(scheduler),
-      Story.when(change({ isDefault: true, scope: onAccount })),
-      Story.then(signature, new SignatureChanged({ name: "Sign-off", text, scope: onAccount, freedName: null })),
+      Story.when(change({ isDefault: true, scope: onSocialAccount })),
+      Story.then(signature, new SignatureChanged({ name: "Sign-off", text, scope: onSocialAccount, freedName: null })),
       Story.then(
         saved,
         new DefaultSignatureChosen({ scope: "workspace", signatureId: null }),
-        new DefaultSignatureChosen({ scope: "account:account-mastodon", signatureId }),
+        new DefaultSignatureChosen({ scope: "social-account:social-account-mastodon", signatureId }),
       ),
     ),
   );

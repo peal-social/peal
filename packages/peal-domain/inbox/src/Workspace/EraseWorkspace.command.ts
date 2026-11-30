@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AutomationId } from "../Automation/Automation.id.ts";
 
@@ -10,7 +10,7 @@ import { AutomationId } from "../Automation/Automation.id.ts";
  * look, ids only.
  */
 export class WorkspaceErased extends Domain.Event("WorkspaceErased", {
-  accounts: Schema.Array(ChannelId),
+  socialAccounts: Schema.Array(SocialAccountId),
   automations: Schema.Array(AutomationId),
 }) {}
 

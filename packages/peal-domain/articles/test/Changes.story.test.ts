@@ -57,7 +57,7 @@ describe("a post on the site is taken off it", () => {
       Story.when(new UnpublishArticle({ articleId })),
       Story.then(article, new UnpublishRequested({ change: 1 })),
       standing("Published", 1),
-      Story.call(Site.unpublish, { accountId: blog, articleId, platformPostId: "101", change: 1 }),
+      Story.call(Site.unpublish, { socialAccountId: blog, articleId, platformPostId: "101", change: 1 }),
       Story.succeed(Site.unpublish, undefined),
       Story.then(article, new ArticleUnpublished({ change: 1 })),
       Story.saga(ChangeArticle, changeIdOf(articleId, 1), { _tag: "Completed", result: undefined }),

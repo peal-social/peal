@@ -1,8 +1,8 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, it } from "@effect/vitest";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
-import { AccountReplied } from "../src/Account/AccountReplied.event.ts";
-import { AutomationAttached } from "../src/Account/AutomationAttached.event.ts";
+import { SocialAccountReplied } from "../src/SocialAccount/SocialAccountReplied.event.ts";
+import { AutomationAttached } from "../src/SocialAccount/AutomationAttached.event.ts";
 import { AutomationSkipped, AutomationTriggered } from "../src/Automation/AnswerComment.command.ts";
 import { AutomationEnded } from "../src/Automation/AutomationEnded.event.ts";
 import { AutomationNotFound } from "../src/Automation/AutomationNotFound.rejection.ts";
@@ -36,7 +36,7 @@ import { maxAutomations } from "../src/Workspace/Workspace.aggregate.ts";
 import {
   a1,
   a2,
-  account,
+  socialAccount,
   answerer,
   as,
   at,
@@ -90,15 +90,15 @@ describe("starting an automation", () => {
     ),
   );
 
-  it.effect("one on every post of an account is attached to the account, whose departure ends it", () =>
+  it.effect("one on every post of a social account is attached to the social account, whose departure ends it", () =>
     story(
       Story.clock(started),
       ...followed(),
       as(answerer),
-      Story.when(start({ _tag: "Account", accountId: mastodon })),
-      Story.then(automation, automationStarted({ _tag: "Account", accountId: mastodon })),
+      Story.when(start({ _tag: "SocialAccount", socialAccountId: mastodon })),
+      Story.then(automation, automationStarted({ _tag: "SocialAccount", socialAccountId: mastodon })),
       Story.then(workspace, new AutomationListed({ automationId: a1 })),
-      Story.then(account, new AutomationAttached({ automationId: a1 })),
+      Story.then(socialAccount, new AutomationAttached({ automationId: a1 })),
     ),
   );
 
@@ -117,7 +117,7 @@ describe("starting an automation", () => {
       Story.clock(started),
       ...followed("bluesky", bluesky),
       as(answerer),
-      Story.when(start({ _tag: "Account", accountId: bluesky })),
+      Story.when(start({ _tag: "SocialAccount", socialAccountId: bluesky })),
       Story.rejected(new AutomationNotPossible({ platform: "bluesky" })),
     ),
   );
@@ -236,7 +236,7 @@ const writtenFor = (commentId: CommentId) =>
   new ReplyWritten({
     replyId: replyIdOf(commentId, 1),
     workspaceId: ws,
-    accountId: mastodon,
+    socialAccountId: mastodon,
     threadId,
     text: "See the link in our bio!",
     authorId: userId,
@@ -245,14 +245,14 @@ const writtenFor = (commentId: CommentId) =>
 
 describe("an automation answers the comments that hold its keywords", () => {
   it.effect("a matching comment is answered once, through the inbox's own replies; another is left alone", () => {
-    const { story } = makeStory([fact(c1, "What's the PRICE?"), fact(c2, "Lovely colours"), fact(c3, "Our own note", { fromAccount: true })]);
+    const { story } = makeStory([fact(c1, "What's the PRICE?"), fact(c2, "Lovely colours"), fact(c3, "Our own note", { fromSocialAccount: true })]);
     return story(
       ...running(),
       ...readAt("2026-11-30T12:10:00Z", [c1, c2, c3]),
       Story.then(thread, new ThreadRead({ complete: true, received: [c1, c2, c3], nextReadAt: at("2026-11-30T12:20:00Z"), refreshBy: null })),
       Story.then(comment, writtenFor(c1)),
       Story.then(automation, triggered(c1, 1)),
-      Story.then(account, new AccountReplied({ day: "2026-11-30", repliesToday: 1 })),
+      Story.then(socialAccount, new SocialAccountReplied({ day: "2026-11-30", repliesToday: 1 })),
       Story.call(Allowance.claim, { claimId: `reply:${r1}` }),
       Story.succeed(Allowance.claim, {}),
       Story.then(comment, new ReplyAttempted({ replyId: r1 })),
@@ -303,7 +303,7 @@ describe("an automation answers the comments that hold its keywords", () => {
       ...running(),
       Story.given(
         comment,
-        new ReplyWritten({ replyId: r1, workspaceId: ws, accountId: mastodon, threadId, text: "Hi", authorId: userId, automationId: null }),
+        new ReplyWritten({ replyId: r1, workspaceId: ws, socialAccountId: mastodon, threadId, text: "Hi", authorId: userId, automationId: null }),
       ),
       ...readAt("2026-11-30T12:10:00Z", [c1]),
       Story.then(thread, new ThreadRead({ complete: true, received: [c1], nextReadAt: at("2026-11-30T12:20:00Z"), refreshBy: null })),
@@ -337,14 +337,14 @@ describe("an automation answers the comments that hold its keywords", () => {
     );
   });
 
-  it.effect("at most 100 a day on one account, every automation together", () => {
+  it.effect("at most 100 a day on one social account, every automation together", () => {
     const { story } = makeStory([fact(c1, "price?")]);
     return story(
       ...running(),
-      Story.given(account, new AccountReplied({ day: "2026-11-30", repliesToday: 100 })),
+      Story.given(socialAccount, new SocialAccountReplied({ day: "2026-11-30", repliesToday: 100 })),
       ...readAt("2026-11-30T12:10:00Z", [c1]),
       Story.then(thread, new ThreadRead({ complete: true, received: [c1], nextReadAt: at("2026-11-30T12:20:00Z"), refreshBy: null })),
-      Story.then(automation, new AutomationSkipped({ commentId: c1, reason: "accountLimit" })),
+      Story.then(automation, new AutomationSkipped({ commentId: c1, reason: "socialAccountLimit" })),
     );
   });
 
@@ -352,7 +352,7 @@ describe("an automation answers the comments that hold its keywords", () => {
     const { story } = makeStory([fact(c1, "price?")]);
     return story(
       ...running(),
-      Story.given(account, new AccountReplied({ day: "2026-11-29", repliesToday: 100 })),
+      Story.given(socialAccount, new SocialAccountReplied({ day: "2026-11-29", repliesToday: 100 })),
       Story.given(
         automation,
         new AutomationTriggered({ commentId: CommentId.make("comment-0"), replyId: replyIdOf(CommentId.make("comment-0"), 1), authorKey: null, day: "2026-11-29", repliesToday: 25 }),
@@ -361,7 +361,7 @@ describe("an automation answers the comments that hold its keywords", () => {
       Story.then(thread, new ThreadRead({ complete: true, received: [c1], nextReadAt: at("2026-11-30T12:20:00Z"), refreshBy: null })),
       Story.then(comment, writtenFor(c1)),
       Story.then(automation, triggered(c1, 1)),
-      Story.then(account, new AccountReplied({ day: "2026-11-30", repliesToday: 1 })),
+      Story.then(socialAccount, new SocialAccountReplied({ day: "2026-11-30", repliesToday: 1 })),
       // Billing has no room: the reply fails, and nothing went out.
       Story.call(Allowance.claim, {}),
       Story.fail(Allowance.claim, new LimitReached({ reason: "spendCapReached" })),
@@ -372,7 +372,7 @@ describe("an automation answers the comments that hold its keywords", () => {
   });
 
   it.effect("never on a platform whose rules forbid it, even on a post's automation", () => {
-    const { story } = makeStory([fact(c1, "price?", { accountId: bluesky })]);
+    const { story } = makeStory([fact(c1, "price?", { socialAccountId: bluesky })]);
     return story(
       Story.clock(published),
       ...followed("bluesky", bluesky),

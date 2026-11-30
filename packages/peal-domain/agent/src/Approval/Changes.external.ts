@@ -19,7 +19,7 @@ export class ChangeRefused extends Domain.Rejection("ChangeRefused", { reason: S
  * implements it with the other models' Apis, in process:
  *
  * - `show` reads what the change acts on as the person may read it (the
- *   post whole: its text, files, accounts and options) and answers all of
+ *   post whole: its text, files, social accounts and options) and answers all of
  *   what the change does, as text the page shows, never the agent's
  *   words, with the SHA-256 of that text. What cannot be shown whole is
  *   `Unshowable`.

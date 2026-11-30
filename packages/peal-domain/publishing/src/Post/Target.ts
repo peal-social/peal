@@ -1,21 +1,21 @@
 import * as Schema from "effect/Schema";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { Change } from "../Change/Change.ts";
 import { TargetOptionsSchema } from "../Rules/TargetOptions.ts";
 
 /**
- * Why a post did not go out on an account. Stored in events: add a name,
+ * Why a post did not go out on a social account. Stored in events: add a name,
  * never rename or remove one. These are the old server's 24, with their
  * stored spellings.
  */
 export const FailureReason = Schema.Literals([
   // The platform refused the post as sent.
   "contentRejected",
-  // The account was disconnected before the post went out: nothing was sent.
-  "channelDisconnected",
-  // The account was turned off before the post went out: nothing was sent.
-  "channelDisabled",
+  // The social account was disconnected before the post went out: nothing was sent.
+  "socialAccountDisconnected",
+  // The social account was turned off before the post went out: nothing was sent.
+  "socialAccountDisabled",
   // A file was deleted, or is no longer ready: nothing was sent.
   "mediaRemoved",
   // The platform refused an image or a video.
@@ -28,7 +28,7 @@ export const FailureReason = Schema.Literals([
   "rateLimited",
   // A daily allowance stayed spent until the attempt gave up.
   "quotaExceeded",
-  // The account's token expired or was revoked: reconnect it.
+  // The social account's token expired or was revoked: reconnect it.
   "tokenExpired",
   // The platform could not be reached, and nothing was sent.
   "unavailable",
@@ -42,19 +42,19 @@ export const FailureReason = Schema.Literals([
   "partsNotSent",
   // The platform does not let this server's app post later parts as replies.
   "repliesNotAllowed",
-  // A platform billed per post, and the billing account has no payment method.
+  // A platform billed per post, and the customer has no payment method.
   "paymentMethodRequired",
-  // The billing account's monthly ceiling for that platform was reached.
+  // The customer's monthly ceiling for that platform was reached.
   "xCeilingReached",
-  // The billing account's last payment failed.
+  // The customer's last payment failed.
   "paymentFailed",
-  // The billing account is on a plan from before per-account pricing.
-  "perAccountPricingRequired",
+  // The customer is on a plan from before per-social-account pricing.
+  "perSocialAccountPricingRequired",
   // A thread was cut: its first parts are live, the meter refused the next.
   "xThreadCut",
-  // The account is a forum whose posts need a title the post has none of.
+  // The social account is a forum whose posts need a title the post has none of.
   "forumThreadNameRequired",
-  // The chat moved to a new id, which the account does not reach.
+  // The chat moved to a new id, which the social account does not reach.
   "chatMigrated",
   // The app may not post in the chat's channel.
   "cannotPost",
@@ -130,7 +130,7 @@ export const After = Schema.Union([
 ]);
 export type After = typeof After.Type;
 
-/** A part that went live on the account. A part found by hand may have no id. */
+/** A part that went live on the social account. A part found by hand may have no id. */
 export const LivePart = Schema.Struct({
   index: Schema.Int,
   round: Schema.Int,
@@ -156,7 +156,7 @@ export const Call = Schema.Struct({
 });
 export type Call = typeof Call.Type;
 
-/** Where a post stands on one account. */
+/** Where a post stands on one social account. */
 export const Status = Schema.Union([
   // Waiting for the post's time.
   Schema.TaggedStruct("Pending", {}),
@@ -180,7 +180,7 @@ export const Status = Schema.Union([
   }),
   // It may be live: a member checks the platform, then confirms or retries.
   Schema.TaggedStruct("Unconfirmed", { attemptedAt: Schema.DateTimeUtc, reason: UnconfirmedReason }),
-  // `dropped`: a member took the account off the post before it went out.
+  // `dropped`: a member took the social account off the post before it went out.
   Schema.TaggedStruct("Cancelled", { cancelledAt: Schema.DateTimeUtc, dropped: Schema.optionalKey(Schema.Boolean) }),
 ]);
 export type Status = typeof Status.Type;
@@ -192,8 +192,8 @@ export type Status = typeof Status.Type;
  */
 export const Target = Schema.Struct({
   targetId: PostTargetId,
-  accountId: ChannelId,
-  // What only the account's platform knows: a video's title, a board.
+  socialAccountId: SocialAccountId,
+  // What only the social account's platform knows: a video's title, a board.
   options: Schema.optionalKey(TargetOptionsSchema),
   round: Schema.Int,
   liveParts: Schema.Array(LivePart),
@@ -210,13 +210,13 @@ export const Target = Schema.Struct({
 export type Target = typeof Target.Type;
 
 /**
- * Which account a post goes to, the id of its target there, and the options
- * it has there: what only the account's platform knows (a video's title, a
+ * Which social account a post goes to, the id of its target there, and the options
+ * it has there: what only the social account's platform knows (a video's title, a
  * board), checked by the platform's rules when the post gets its time.
  */
 export const Destination = Schema.Struct({
   targetId: PostTargetId,
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   options: Schema.optionalKey(TargetOptionsSchema),
 });
 export type Destination = typeof Destination.Type;
@@ -237,11 +237,11 @@ export const Settlement = Schema.Union([
 ]);
 export type Settlement = typeof Settlement.Type;
 
-/** How a post ended across its accounts. */
+/** How a post ended across its social accounts. */
 export const Result = Schema.Literals(["published", "partiallyPublished", "unconfirmed", "failed", "cancelled"]);
 export type Result = typeof Result.Type;
 
-/** Whether a member took the account off the post before it went out. */
+/** Whether a member took the social account off the post before it went out. */
 export const isDropped = (target: Target): boolean => target.status._tag === "Cancelled" && target.status.dropped === true;
 
 /** Whether a target's round is over, one way or another. */
@@ -257,12 +257,12 @@ export const hasCallInFlight = (target: Target): boolean => target.calls.some((c
 
 /**
  * How a post ended, from its settled targets: unconfirmed as soon as one
- * may be live (a member has to check), published when every account has
+ * may be live (a member has to check), published when every social account has
  * it whole, partially when some do or some parts are live somewhere,
  * cancelled when every target was, failed otherwise.
  */
 export const resultOf = (all: ReadonlyArray<Target>): Result => {
-  // An account taken off the post before it went out counts for nothing.
+  // A social account taken off the post before it went out counts for nothing.
   const kept = all.filter((target) => !isDropped(target));
   const targets = kept.length === 0 ? all : kept;
   const statuses = targets.map((target) => target.status._tag);

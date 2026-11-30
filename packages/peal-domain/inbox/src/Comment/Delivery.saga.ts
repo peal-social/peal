@@ -3,7 +3,7 @@ import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Activity } from "effect/workflow";
-import type { ChannelId } from "peal-domain-shared/Channel.id";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Allowance } from "./Allowance.external.ts";
 import { Comment, replyOf } from "./Comment.aggregate.ts";
@@ -97,8 +97,8 @@ export const DeliveryLive = Delivery.toLayer(
         return;
       }
 
-      const ask = (lookUp: boolean, accountId: ChannelId, startedAt: DateTime.Utc) =>
-        (lookUp ? gate.findReply : gate.reply)({ accountId, commentId, replyId, startedAt }).pipe(
+      const ask = (lookUp: boolean, socialAccountId: SocialAccountId, startedAt: DateTime.Utc) =>
+        (lookUp ? gate.findReply : gate.reply)({ socialAccountId, commentId, replyId, startedAt }).pipe(
           Effect.map((answer): Called => ({ _tag: "Called", outcome: answer })),
           Effect.catchTag("ReplyRefused", (refused) =>
             Effect.succeed<Called>({ _tag: "Called", outcome: { _tag: "Failed", reason: refused.reason } }),
@@ -118,10 +118,10 @@ export const DeliveryLive = Delivery.toLayer(
           if (s._tag !== "Known" || reply === undefined || reply.status._tag !== "Pending") {
             return { _tag: "Stopped" } as Called;
           }
-          if (reply.status.attemptedAt !== null) return yield* ask(true, s.accountId, reply.status.attemptedAt);
+          if (reply.status.attemptedAt !== null) return yield* ask(true, s.socialAccountId, reply.status.attemptedAt);
           const { reply: started } = yield* comments.send(new StartReply({ commentId, replyId }));
           return started.call._tag === "Send"
-            ? yield* ask(false, started.call.accountId, started.call.startedAt)
+            ? yield* ask(false, started.call.socialAccountId, started.call.startedAt)
             : ({ _tag: "Stopped" } as Called);
         }),
       });

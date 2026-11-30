@@ -15,7 +15,7 @@ import { ChangeId, ChangeKind, ChangeRefusal, PartToChange } from "./Change.ts";
 export class NotChangeable extends Domain.Rejection(
   "NotChangeable",
   { reason: ChangeRefusal },
-  { httpApiStatus: 409, description: "The post cannot be changed on this account now: the reason says why." },
+  { httpApiStatus: 409, description: "The post cannot be changed on this social account now: the reason says why." },
 ) {}
 
 /**
@@ -50,6 +50,6 @@ export class UnpublishTarget extends Domain.Command(
   },
   {
     description:
-      "Deletes a published post from one account's platform, every part of it, the last first. Refused while a boost shows the post or another change of it is under way. A failed removal may be asked again: it takes up the parts left. Needs post:publish.",
+      "Deletes a published post from one social account's platform, every part of it, the last first. Refused while a boost shows the post or another change of it is under way. A failed removal may be asked again: it takes up the parts left. Needs post:publish.",
   },
 ) {}

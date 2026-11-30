@@ -1,7 +1,7 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { UserId } from "peal-domain-shared/User.id";
 import { Allowance } from "../src/Allowance/Allowance.external.ts";
@@ -256,7 +256,7 @@ describe("members' comments", () => {
         new AddComment({
           threadId,
           postId,
-          anchor: { accountId: mastodon, selection: { quote: "Hello", start: 0 } },
+          anchor: { socialAccountId: mastodon, selection: { quote: "Hello", start: 0 } },
           text: "  Say hi‮ instead?  ",
         }),
       ),
@@ -265,7 +265,7 @@ describe("members' comments", () => {
         new ThreadStarted({
           workspaceId: ws,
           postId,
-          anchor: { accountId: mastodon, selection: { quote: "Hello", start: 0 } },
+          anchor: { socialAccountId: mastodon, selection: { quote: "Hello", start: 0 } },
           author: { _tag: "Member", userId: maker },
           text: "Say hi instead?",
         }),
@@ -274,14 +274,14 @@ describe("members' comments", () => {
     ),
   );
 
-  it.effect("an answer is about nothing else; an empty text, or an account the post does not go to, is refused", () =>
+  it.effect("an answer is about nothing else; an empty text, or a social account the post does not go to, is refused", () =>
     story(
       Story.given(post, created(), requested),
       Story.given(thread, new ThreadStarted({ workspaceId: ws, postId, anchor: null, author: { _tag: "Member", userId: maker }, text: "First" })),
       as(contributor),
       Story.when(new AddComment({ threadId, postId, anchor: null, text: "Agreed" })),
       Story.then(thread, new CommentAdded({ author: { _tag: "Member", userId: maker }, text: "Agreed" })),
-      Story.when(new AddComment({ threadId, postId, anchor: { accountId: mastodon, selection: null }, text: "Here" })),
+      Story.when(new AddComment({ threadId, postId, anchor: { socialAccountId: mastodon, selection: null }, text: "Here" })),
       Story.rejected(new CommentRejected({ problem: "anchor" })),
       Story.when(new AddComment({ threadId, postId, anchor: null, text: " \u0007 " })),
       Story.rejected(new CommentRejected({ problem: "text" })),
@@ -289,7 +289,7 @@ describe("members' comments", () => {
         new AddComment({
           threadId: ThreadId.make("thread-2"),
           postId,
-          anchor: { accountId: ChannelId.make("account-elsewhere"), selection: null },
+          anchor: { socialAccountId: SocialAccountId.make("social-account-elsewhere"), selection: null },
           text: "There",
         }),
       ),

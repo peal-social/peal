@@ -5,7 +5,7 @@ import { type Subscription, entitles } from "./Subscription.ts";
 
 /**
  * Where a customer stands for its meters: no payment method (`free`),
- * per-account pricing (`payAsYouGo`, billed past what is included), the
+ * per-social-account pricing (`payAsYouGo`, billed past what is included), the
  * same with a payment failing (`pastDue`: what is included with a payment
  * method, nothing past it while the provider retries), or a legacy plan,
  * which pays but prices no meter (`legacy`: what is included, nothing past).
@@ -20,7 +20,7 @@ export interface Entitlement {
   /** The subscription that gives the plan, by its id; undefined on `free`. */
   readonly subscriptionId: string | undefined;
   /**
-   * The customer's id at the payment provider while per-account pricing
+   * The customer's id at the payment provider while per-social-account pricing
    * bills it (`payAsYouGo` or `pastDue`): usage is reported to it.
    */
   readonly billedAs: string | undefined;

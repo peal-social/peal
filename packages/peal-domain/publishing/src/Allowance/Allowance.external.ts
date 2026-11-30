@@ -18,7 +18,7 @@ const ClaimArgs = { claimId: Schema.String, workspaceId: WorkspaceId, month: Mon
  *   (`fresh: false`) and is never refused `monthFull`, since the unit is
  *   held, but is refused `overPlan` when the workspace is over its plan now
  *   (an approval asks again: one in a workspace over its plan is refused
- *   whole). A workspace over its plan (more accounts or members than it
+ *   whole). A workspace over its plan (more social accounts or members than it
  *   pays for) is refused `overPlan`; a full month `monthFull`. Billing off
  *   (a self-hosted server without Stripe) grants everything.
  * - `release` gives a claim back. Releasing one already given back, or

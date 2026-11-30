@@ -33,7 +33,7 @@ export class RuleDetails extends Domain.View(
   },
   {
     description:
-      "A follow-up rule: the post or account it follows, its comment, whether it reposts, its trigger, its approval and whether it acts. Needs post:read.",
+      "A follow-up rule: the post or social account it follows, its comment, whether it reposts, its trigger, its approval and whether it acts. Needs post:read.",
   },
 ) {}
 

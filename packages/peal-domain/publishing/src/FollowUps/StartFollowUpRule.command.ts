@@ -32,7 +32,7 @@ export class FollowUpRuleExists extends Domain.Rejection(
   { httpApiStatus: 409, description: "A follow-up rule already has this id." },
 ) {}
 
-/** Another rule that has not ended follows this post, or this account. */
+/** Another rule that has not ended follows this post, or this social account. */
 export class AlreadyFollowedUp extends Domain.Rejection(
   "AlreadyFollowedUp",
   { ruleId: FollowUpRuleId },
@@ -54,7 +54,7 @@ export class NothingToFollowUp extends Domain.Rejection(
 ) {}
 
 /**
- * Start a rule that follows a post, or every post an account publishes from
+ * Start a rule that follows a post, or every post a social account publishes from
  * now on, with a comment under it, a repost of it, or both, once it has
  * enough likes or a while after it went live. It acts as whoever started
  * it, as they are when it acts.
@@ -70,6 +70,6 @@ export class StartFollowUpRule extends Domain.Command(
   },
   {
     description:
-      "Starts a follow-up rule on a post, or on every post an account publishes from now on: a comment under the post, a repost of it, or both, once it has `likes` likes as analytics last counted them, or `minutes` after it went live, within 7 days, 10 a day per account. Where the workspace holds its starter's posts for an approval, it waits for one. Needs post:schedule, or post:create where posts wait.",
+      "Starts a follow-up rule on a post, or on every post a social account publishes from now on: a comment under the post, a repost of it, or both, once it has `likes` likes as analytics last counted them, or `minutes` after it went live, within 7 days, 10 a day per social account. Where the workspace holds its starter's posts for an approval, it waits for one. Needs post:schedule, or post:create where posts wait.",
   },
 ) {}

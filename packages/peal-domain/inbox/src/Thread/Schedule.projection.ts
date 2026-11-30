@@ -30,7 +30,7 @@ export const ScheduleLive = Schedule.toLayer(
               yield* index.follow({
                 threadId: key.id,
                 workspaceId: event.workspaceId,
-                accountId: event.accountId,
+                socialAccountId: event.socialAccountId,
                 platform: event.platform,
                 nextReadAt: event.nextReadAt,
               });

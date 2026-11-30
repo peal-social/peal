@@ -29,7 +29,7 @@ export class Choices extends Domain.View(
   },
   {
     description:
-      "Your notification choices: which notices you also get by email, the weekly digest, and whether you hear of every post. None until you first choose, which means the defaults: email for failed, unconfirmed and reviewed posts, accounts to reconnect, stopped rules and feeds, and failing webhooks; not for published posts, comments or the digest. Yours alone.",
+      "Your notification choices: which notices you also get by email, the weekly digest, and whether you hear of every post. None until you first choose, which means the defaults: email for failed, unconfirmed and reviewed posts, social accounts to reconnect, stopped rules and feeds, and failing webhooks; not for published posts, comments or the digest. Yours alone.",
   },
 ) {}
 

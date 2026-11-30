@@ -27,7 +27,7 @@ export class SignatureCard extends Domain.View(
       SignatureRemoved: (s, e) => signatureFold.SignatureRemoved(s, e),
     },
   },
-  { description: "A signature: its name, its text and the accounts it is meant for. Needs post:read." },
+  { description: "A signature: its name, its text and the social accounts it is meant for. Needs post:read." },
 ) {}
 
 /** A member of the signature's workspace with post:read; one removed or never saved is not found. */

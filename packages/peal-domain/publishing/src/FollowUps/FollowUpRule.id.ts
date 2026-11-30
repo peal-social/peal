@@ -8,10 +8,10 @@ export type FollowUpRuleId = typeof FollowUpRuleId.Type;
 
 /**
  * What a rule follows, `<workspaceId>/post:<postId>` or
- * `<workspaceId>/account:<accountId>`: the value kept to one non-ended rule.
+ * `<workspaceId>/social-account:<socialAccountId>`: the value kept to one non-ended rule.
  */
 export const ScopeKey = Schema.String.pipe(Schema.brand("ScopeKey"));
 export type ScopeKey = typeof ScopeKey.Type;
 
 export const scopeKeyOf = (workspaceId: WorkspaceId, scope: Scope): ScopeKey =>
-  ScopeKey.make(scope._tag === "Post" ? `${workspaceId}/post:${scope.postId}` : `${workspaceId}/account:${scope.accountId}`);
+  ScopeKey.make(scope._tag === "Post" ? `${workspaceId}/post:${scope.postId}` : `${workspaceId}/social-account:${scope.socialAccountId}`);

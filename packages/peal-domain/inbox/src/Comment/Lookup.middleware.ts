@@ -8,7 +8,7 @@ import { Facts } from "./Facts.context.ts";
  *
  * 1. Read the command's `commentId` from its input, and the comment from
  *    the `CommentStore` (`facts`).
- * 2. Ask the accounts model's `Access` view for the account's platform,
+ * 2. Ask the social accounts model's `Access` view for the social account's platform,
  *    scopes and whether it is turned off, and the server's switches for the
  *    platform, to work out `replying`.
  * 3. Take the platform's limit on a reply (publishing's text rules for the

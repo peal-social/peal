@@ -1,4 +1,4 @@
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -9,7 +9,7 @@ import { partLinksId } from "../src/Link/PartLinks.id.ts";
 // Synthetic ids only.
 export const ws = WorkspaceId.make("ws-1");
 export const otherWs = WorkspaceId.make("ws-2");
-export const channel = ChannelId.make("ch-1");
+export const socialAccount = SocialAccountId.make("sa-1");
 export const post = PostId.make("post-1");
 export const target = PostTargetId.make("target-1");
 
@@ -22,22 +22,22 @@ export const part0 = partLinksId(target, 0);
 
 export const create = (
   code: ShortCode,
-  over: Partial<{ destination: string; part: number; postId: PostId; channelId: ChannelId; workspaceId: WorkspaceId; targetId: PostTargetId }> = {},
+  over: Partial<{ destination: string; part: number; postId: PostId; socialAccountId: SocialAccountId; workspaceId: WorkspaceId; targetId: PostTargetId }> = {},
 ) =>
   new CreateLink({
     code,
     workspaceId: over.workspaceId ?? ws,
-    channelId: over.channelId ?? channel,
+    socialAccountId: over.socialAccountId ?? socialAccount,
     postId: over.postId ?? post,
     targetId: over.targetId ?? target,
     part: over.part ?? 0,
     destination: over.destination ?? destination,
   });
 
-export const created = (over: Partial<{ destination: string; part: number; postId: PostId; channelId: ChannelId; workspaceId: WorkspaceId }> = {}) =>
+export const created = (over: Partial<{ destination: string; part: number; postId: PostId; socialAccountId: SocialAccountId; workspaceId: WorkspaceId }> = {}) =>
   new LinkCreated({
     workspaceId: over.workspaceId ?? ws,
-    channelId: over.channelId ?? channel,
+    socialAccountId: over.socialAccountId ?? socialAccount,
     postId: over.postId ?? post,
     targetId: target,
     part: over.part ?? 0,

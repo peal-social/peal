@@ -26,7 +26,7 @@ import { countsAsRateLimited, countsAsUnavailable, nextAfter } from "../Send/Ret
 import { CallStarted, idempotencyKeyOf, StartCall } from "../Send/StartCall.command.ts";
 import { CancelPost, PostCancelled } from "./CancelPost.command.ts";
 import { ConfirmTarget } from "./ConfirmTarget.command.ts";
-import { CreatePost, DuplicateAccount, PostCreated, PostExists, repeats } from "./CreatePost.command.ts";
+import { CreatePost, DuplicateSocialAccount, PostCreated, PostExists, repeats } from "./CreatePost.command.ts";
 import { CallInFlight, DeletePost, PostDeleted } from "./DeletePost.command.ts";
 import { EditPost, PostEdited } from "./EditPost.command.ts";
 import { type Freed, nothingFreed } from "./Freed.ts";
@@ -123,7 +123,7 @@ const replyOf = (s: PostState) => ({
 });
 
 /**
- * A post and its targets, one on each connected account it goes to. Every
+ * A post and its targets, one on each connected social account it goes to. Every
  * rule that spans them holds here, one command at a time: a cancel against
  * a call in flight, a deletion refused while one is, the result the
  * targets add up to, a retry that reopens the post. Each call to a
@@ -176,7 +176,7 @@ export class Post extends Domain.Aggregate(
       CreatePost: Effect.fn(function* (s, cmd) {
         const actor = yield* memberWith(createPosts, cmd.workspaceId);
         if (s._tag !== "Absent") return yield* new PostExists({ postId: cmd.postId });
-        if (repeats(cmd.targets)) return yield* new DuplicateAccount();
+        if (repeats(cmd.targets)) return yield* new DuplicateSocialAccount();
         const violations = draftViolations(cmd.content, cmd.targets);
         if (violations.length > 0) return yield* new ContentRejected({ violations });
         return [
@@ -193,7 +193,7 @@ export class Post extends Domain.Aggregate(
         if (post._tag !== "Created") return yield* post;
         yield* memberOf(post, updatePosts);
         if (post.status._tag !== "Draft") return yield* invalid(post, "edit");
-        if (repeats(cmd.targets)) return yield* new DuplicateAccount();
+        if (repeats(cmd.targets)) return yield* new DuplicateSocialAccount();
         const violations = draftViolations(cmd.content, cmd.targets);
         if (violations.length > 0) return yield* new ContentRejected({ violations });
         return [new PostEdited({ content: cmd.content, targets: cmd.targets })];

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { sha256 } from "../src/Post/Sha256.ts";
 import { isRetryable, resultOf, type Target } from "../src/Post/Target.ts";
@@ -128,7 +128,7 @@ describe("targets", () => {
   const at = DateTime.makeUnsafe("2026-11-30T09:00:00Z");
   const target = (status: Target["status"], liveParts: Target["liveParts"] = []): Target => ({
     targetId: PostTargetId.make("t"),
-    accountId: ChannelId.make("a"),
+    socialAccountId: SocialAccountId.make("a"),
     round: 1,
     liveParts,
     calls: [],

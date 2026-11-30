@@ -12,7 +12,7 @@ import { ThreadId } from "./Thread.id.ts";
  *   the platform's bound on keeping what it gave without reading it again
  *   (`refreshBy`: YouTube's 29 days, LinkedIn's day; null where there is
  *   none). The comments themselves are already in the comments' store.
- * - `PutOff`: the platform was down or slowed the account; nothing was read.
+ * - `PutOff`: the platform was down or slowed the social account; nothing was read.
  * - `Missing`: the platform no longer has the post.
  * - `Unsupported`: this server does not read the platform.
  */
@@ -51,7 +51,7 @@ export class ReadPutOff extends Domain.Event("ReadPutOff", { nextReadAt: Schema.
  * Record what a read found. Sent by the server's comments sweep, after it
  * wrote what it read to the comments' store, with the command id
  * `read:<threadId>:<read's instant>`. Never refused: a thread that ended
- * meanwhile (its account left, its post removed) records nothing, and the
+ * meanwhile (its social account left, its post removed) records nothing, and the
  * reply says `kept: false`, so the collector takes back what that read
  * wrote (`CommentStore.retract`).
  */

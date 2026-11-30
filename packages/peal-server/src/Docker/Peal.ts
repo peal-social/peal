@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import { AuthLive, inMemorySecret } from "../Auth/Auth.ts";
 import { MemoryAuthDatabase, PostgresAuthDatabase } from "../Auth/AuthDatabase.ts";
 import { DrizzleStores, indexDatabaseUrl } from "../DrizzleStores.ts";
-import { ProductAnalyticsLive } from "../Analytics/ProductAnalyticsLive.ts";
+import { ProductAnalyticsLive } from "../ProductAnalytics/ProductAnalyticsLive.ts";
 import { AuthMailLive } from "../Mail/AuthMailLive.ts";
 import { MailerLive } from "../Mail/MailerLive.ts";
 import { hostPeal, MemoryStores } from "../PealLive.ts";

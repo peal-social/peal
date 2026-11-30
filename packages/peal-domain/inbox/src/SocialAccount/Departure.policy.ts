@@ -1,0 +1,52 @@
+import * as Domain from "@alchemy.run/domain";
+import * as Effect from "effect/Effect";
+import { Automation } from "../Automation/Automation.aggregate.ts";
+import { EndAutomation } from "../Automation/EndAutomation.command.ts";
+import { Ending } from "../Automation/Ending.decision.ts";
+import { CommentStore } from "../Comment/CommentStore.ts";
+import { boundsKeeping } from "../Platform.ts";
+import { ReviewStore } from "../Review/ReviewStore.ts";
+import { EndThread } from "../Thread/EndThread.command.ts";
+import { Thread } from "../Thread/Thread.aggregate.ts";
+import { SocialAccount } from "./SocialAccount.aggregate.ts";
+import { SocialAccountGone } from "./ForgetSocialAccount.command.ts";
+
+/**
+ * Whenever a social account leaves, end what the inbox did on it: each thread
+ * ends `disconnected` (read no more; kept its 30 days, then removed), each
+ * automation that answers every post of it ends `socialAccountGone`, and, on a
+ * platform that bounds keeping, the store forgets at once what its
+ * comments say. Replies on their way are refused by the gate, the social account
+ * being gone. Every step is safe to run twice.
+ */
+export class Departure extends Domain.Policy(
+  "Departure",
+  { from: SocialAccount, on: [SocialAccountGone] },
+  { description: "Ends the threads and automations of a social account that left, and forgets what its platform bounds." },
+) {}
+
+export const DepartureLive = Departure.toLayer(
+  Effect.gen(function* () {
+    const threads = yield* Thread;
+    const automations = yield* Automation;
+    const ending = yield* Ending;
+    const store = yield* CommentStore;
+    const reviewStore = yield* ReviewStore;
+    return Effect.fn(function* ({ source, event }) {
+      for (const threadId of event.threads) {
+        yield* threads.send(new EndThread({ threadId, reason: "disconnected" }));
+      }
+      for (const automationId of event.automations) {
+        const automation = yield* automations.get(automationId);
+        if (automation._tag !== "Live") continue;
+        yield* ending.send(
+          new EndAutomation({ automationId, workspaceId: automation.workspaceId, reason: "socialAccountGone" }),
+          { commandId: `social-account-gone:${automationId}` },
+        );
+      }
+      if (event.platform !== null) yield* store.forgetSocialAccount(source.id, boundsKeeping(event.platform));
+      // A location's reviews go at once, whichever platform the inbox knew it by.
+      yield* reviewStore.forgetSocialAccount(source.id);
+    });
+  }),
+);

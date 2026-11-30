@@ -8,7 +8,7 @@ export type WorkspaceState = typeof WorkspaceState.Type;
 
 /**
  * Whether a workspace's analytics were erased: every decision that starts
- * tracking reads it, so a post or an account can never be tracked after
+ * tracking reads it, so a post or a social account can never be tracked after
  * its workspace's erasure began. It replaces the old advisory lock and the
  * `erased_workspaces` tombstone; it holds no more than that flag.
  */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { dueAt, isWithinEnding, nextDueAfter } from "../src/Recycling/Interval.ts";
 import { saying, variantFor } from "../src/Recycling/Variant.ts";
 import { TimeZone } from "../src/Schedule/TimeZone.ts";
@@ -55,17 +55,17 @@ describe("variants take turns with the source's text", () => {
     expect(variantFor(variants, 4)).toBeUndefined();
   });
 
-  it("a variant replaces the first part's text and keeps an account's own files under its text", () => {
-    const mastodon = ChannelId.make("account-mastodon");
+  it("a variant replaces the first part's text and keeps a social account's own files under its text", () => {
+    const mastodon = SocialAccountId.make("social-account-mastodon");
     const content = {
       parts: [
-        { text: "Source", media: [], delaySeconds: 0, overrides: [{ accountId: mastodon, text: "Own", media: [] }] },
+        { text: "Source", media: [], delaySeconds: 0, overrides: [{ socialAccountId: mastodon, text: "Own", media: [] }] },
         { text: "Reply", media: [], delaySeconds: 60 },
       ],
     };
     const said = saying(content as never, { text: "Variant", overrides: [] });
     expect(said.parts[0]?.text).toBe("Variant");
-    expect(said.parts[0]?.overrides).toEqual([{ accountId: mastodon, text: "Variant", media: [] }]);
+    expect(said.parts[0]?.overrides).toEqual([{ socialAccountId: mastodon, text: "Variant", media: [] }]);
     expect(said.parts[1]?.text).toBe("Reply");
   });
 });

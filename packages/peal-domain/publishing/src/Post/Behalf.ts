@@ -32,7 +32,7 @@ export type Starter = typeof Starter.Type;
  * Send a post as the request's own actor (`CurrentActor`, provided by the
  * caller) the way a request through the Api goes: the month's room claimed
  * of billing (`Allowance`, given back when the post is refused and the
- * claim was new), the accounts and files looked up (`Directory`), then
+ * claim was new), the social accounts and files looked up (`Directory`), then
  * `SendPost` under `commandId`, which the caller derives from what it
  * sends, so a second run answers the first post and makes no other. What
  * a batch, an import, a feed and a recycling rule send through.

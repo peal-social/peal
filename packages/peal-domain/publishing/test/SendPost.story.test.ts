@@ -1,12 +1,12 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, it } from "@effect/vitest";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { digestOf } from "../src/Duplicates/Digest.ts";
 import { FingerprintKept } from "../src/Duplicates/FingerprintKept.event.ts";
 import { Fingerprints } from "../src/Duplicates/Fingerprints.aggregate.ts";
-import { DuplicateAccount, PostExists } from "../src/Post/CreatePost.command.ts";
+import { DuplicateSocialAccount, PostExists } from "../src/Post/CreatePost.command.ts";
 import { Post } from "../src/Post/Post.aggregate.ts";
 import { DuplicatePost, SendPost } from "../src/Post/SendPost.command.ts";
 import type { Destination } from "../src/Post/Target.ts";
@@ -27,7 +27,7 @@ const send = (
     postId: over.postId ?? postId,
     workspaceId: ws,
     content: hello,
-    targets: over.targets ?? [{ targetId: t1, accountId: mastodon }],
+    targets: over.targets ?? [{ targetId: t1, socialAccountId: mastodon }],
     when: over.when ?? instant("2026-11-30T10:00:00Z"),
     queueId: null,
     allowDuplicate: over.allowDuplicate ?? false,
@@ -36,7 +36,7 @@ const send = (
 const kept = (iso: string, id = postId) => new FingerprintKept({ postId: id, digest: digestOf(hello), at: at(iso) });
 
 describe("writing and scheduling in one call", () => {
-  it.effect("the post, its time and each account's fingerprint commit together", () =>
+  it.effect("the post, its time and each social account's fingerprint commit together", () =>
     story(
       Story.clock("2026-11-30T09:00:00Z"),
       as(scheduler),
@@ -76,7 +76,7 @@ describe("writing and scheduling in one call", () => {
     ),
   );
 
-  it.effect("an account named twice is refused", () =>
+  it.effect("a social account named twice is refused", () =>
     story(
       as(scheduler),
       granted(),
@@ -84,12 +84,12 @@ describe("writing and scheduling in one call", () => {
       Story.when(
         send({
           targets: [
-            { targetId: t1, accountId: mastodon },
-            { targetId: PostTargetId.make("target-9"), accountId: mastodon },
+            { targetId: t1, socialAccountId: mastodon },
+            { targetId: PostTargetId.make("target-9"), socialAccountId: mastodon },
           ],
         }),
       ),
-      Story.rejected(new DuplicateAccount()),
+      Story.rejected(new DuplicateSocialAccount()),
     ),
   );
 });
@@ -105,11 +105,11 @@ describe("the duplicate refusal", () => {
     Story.then(fingerprints, kept("2026-11-30T10:00:00Z")),
   ] as const;
 
-  it.effect("the same content to the same account within 23 hours is refused, and nothing is recorded", () =>
+  it.effect("the same content to the same social account within 23 hours is refused, and nothing is recorded", () =>
     story(
       ...firstSent,
       Story.when(send({ postId: second, when: instant("2026-11-30T20:00:00Z") })),
-      Story.rejected(new DuplicatePost({ accountId: mastodon, postId })),
+      Story.rejected(new DuplicatePost({ socialAccountId: mastodon, postId })),
       Story.then(secondPost),
       Story.then(fingerprints),
     ),
@@ -134,29 +134,29 @@ describe("the duplicate refusal", () => {
       Story.then(post, created(), scheduled("2026-11-10T09:00:00Z")),
       Story.then(fingerprints, kept("2026-11-10T09:00:00Z")),
       Story.when(send({ postId: second, when: instant("2026-11-11T07:59:00Z") })),
-      Story.rejected(new DuplicatePost({ accountId: mastodon, postId })),
+      Story.rejected(new DuplicatePost({ socialAccountId: mastodon, postId })),
       Story.when(send({ postId: second, when: instant("2026-11-11T08:00:00Z") })),
       Story.then(secondPost, created(), scheduled("2026-11-11T08:00:00Z")),
       Story.then(fingerprints, kept("2026-11-11T08:00:00Z", second)),
     ),
   );
 
-  it.effect("another account takes it", () =>
+  it.effect("another social account takes it", () =>
     story(
       ...firstSent,
       Story.when(
         send({
           postId: second,
           when: instant("2026-11-30T11:00:00Z"),
-          targets: [{ targetId: PostTargetId.make("target-9"), accountId: ChannelId.make("account-other") }],
+          targets: [{ targetId: PostTargetId.make("target-9"), socialAccountId: SocialAccountId.make("social-account-other") }],
         }),
       ),
       Story.then(
         secondPost,
-        created(undefined, [{ targetId: PostTargetId.make("target-9"), accountId: ChannelId.make("account-other") }]),
+        created(undefined, [{ targetId: PostTargetId.make("target-9"), socialAccountId: SocialAccountId.make("social-account-other") }]),
         scheduled("2026-11-30T11:00:00Z"),
       ),
-      Story.then(Fingerprints.ref(ChannelId.make("account-other")), kept("2026-11-30T11:00:00Z", second)),
+      Story.then(Fingerprints.ref(SocialAccountId.make("social-account-other")), kept("2026-11-30T11:00:00Z", second)),
     ),
   );
 });

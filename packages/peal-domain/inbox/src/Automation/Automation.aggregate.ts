@@ -98,7 +98,7 @@ const own = Effect.fn(function* (s: AutomationState, automationId: AutomationId)
  * A rule that answers comments by itself: its keywords, its reply, where
  * it answers, and what it did today. Started, stopped and ended by
  * decisions with its workspace (`Starting`, `Stopping`, `Ending`), and it
- * answers through `Answering`, with the comment and the account.
+ * answers through `Answering`, with the comment and the social account.
  */
 export class Automation extends Domain.Aggregate(
   "Automation",

@@ -19,7 +19,7 @@ import { PostUnscheduled } from "./UnschedulePost.command.ts";
 /**
  * Whenever a post's time changes, bring what it holds in step: give back
  * the queue's slot and the month it no longer holds (`freed`), and keep
- * each account's fingerprint of a post that goes or went out, or drop it
+ * each social account's fingerprint of a post that goes or went out, or drop it
  * for a draft or a cancelled post, from the post as it now stands. Each step is safe to
  * run twice: a slot another post holds stays its, a released claim stays
  * released, and fingerprints converge on the post's state.
@@ -43,10 +43,10 @@ export const ReleaseLive = Release.toLayer(
       const post = yield* posts.get(source);
       if (post._tag !== "Created") return;
       if (event._tag === "TargetDropped") {
-        // An account taken off the post holds no fingerprint of it.
+        // A social account taken off the post holds no fingerprint of it.
         const dropped = post.targets.find((target) => target.targetId === event.targetId);
         if (dropped !== undefined) {
-          yield* fingerprints.send(new DropFingerprint({ accountId: dropped.accountId, postId: source.id }));
+          yield* fingerprints.send(new DropFingerprint({ socialAccountId: dropped.socialAccountId, postId: source.id }));
         }
         return;
       }
@@ -67,10 +67,10 @@ export const ReleaseLive = Release.toLayer(
         if (isDropped(target)) continue;
         if (status._tag !== "Draft" && status._tag !== "Cancelled") {
           yield* fingerprints.send(
-            new KeepFingerprint({ accountId: target.accountId, postId: source.id, digest, at: status.schedule.at }),
+            new KeepFingerprint({ socialAccountId: target.socialAccountId, postId: source.id, digest, at: status.schedule.at }),
           );
         } else if (status._tag === "Draft" || status._tag === "Cancelled") {
-          yield* fingerprints.send(new DropFingerprint({ accountId: target.accountId, postId: source.id }));
+          yield* fingerprints.send(new DropFingerprint({ socialAccountId: target.socialAccountId, postId: source.id }));
         }
       }
     });

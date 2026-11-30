@@ -4,7 +4,7 @@ import type { Content } from "../Post/Content.ts";
 import { sha256 } from "../Post/Sha256.ts";
 
 /**
- * How close two posts of the same content on one account must be, by the
+ * How close two posts of the same content on one social account must be, by the
  * times they go out, for the second to be taken for a mistake: less than
  * 23 hours, the shortest day a zone has, so a post that repeats every day
  * at the same local time is never one.
@@ -12,7 +12,7 @@ import { sha256 } from "../Post/Sha256.ts";
 export const duplicateWindow = Duration.hours(23);
 
 /**
- * What an account receives of a post, the same whenever its public would
+ * What a social account receives of a post, the same whenever its public would
  * see the same post: each part's text without the spaces around it and in
  * one Unicode form, and its files, in order. Its SHA-256, never the text.
  */

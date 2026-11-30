@@ -3,7 +3,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Activity, DurableClock } from "effect/workflow";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { Post } from "../Post/Post.aggregate.ts";
@@ -14,9 +14,9 @@ import { Platform } from "./Platform.external.ts";
 import { RoundId } from "./Round.id.ts";
 import { idempotencyKeyOf, StartCall } from "./StartCall.command.ts";
 
-/** What a round sends: the account, and each part left, from the one after the last live. */
+/** What a round sends: the social account, and each part left, from the one after the last live. */
 const Plan = Schema.Struct({
-  accountId: Schema.NullOr(ChannelId),
+  socialAccountId: Schema.NullOr(SocialAccountId),
   parts: Schema.Array(Schema.Struct({ index: Schema.Int, delaySeconds: Schema.Int })),
 });
 
@@ -37,10 +37,10 @@ const targetOf = (s: PostState, targetId: PostTargetId): Target | undefined =>
 const planOf = (s: PostState, targetId: PostTargetId, round: number): typeof Plan.Type => {
   const target = targetOf(s, targetId);
   if (s._tag !== "Created" || target === undefined || target.round !== round || target.status._tag !== "Publishing") {
-    return { accountId: null, parts: [] };
+    return { socialAccountId: null, parts: [] };
   }
   return {
-    accountId: target.accountId,
+    socialAccountId: target.socialAccountId,
     parts: s.content.parts
       .map((part, index) => ({ index, delaySeconds: part.delaySeconds }))
       .slice(target.liveParts.length),
@@ -71,7 +71,7 @@ export class SendTarget extends Domain.Saga(
     key: RoundId,
     input: { postId: PostId, targetId: PostTargetId, round: Schema.Int },
   },
-  { description: "Sends one round of a post's target on its account, part by part, each call once." },
+  { description: "Sends one round of a post's target on its social account, part by part, each call once." },
 ) {}
 
 export const SendTargetLive = SendTarget.toLayer(
@@ -85,11 +85,11 @@ export const SendTargetLive = SendTarget.toLayer(
         success: Plan,
         execute: posts.get(postId).pipe(Effect.map((s) => planOf(s, targetId, round))),
       });
-      const accountId = plan.accountId;
-      if (accountId === null) return;
+      const socialAccountId = plan.socialAccountId;
+      if (socialAccountId === null) return;
 
       const ask = (part: number, call: Pick<Call, "startedAt">, key: string, resume: boolean) => {
-        const args = { accountId, postId, targetId, part, idempotencyKey: key, startedAt: call.startedAt };
+        const args = { socialAccountId, postId, targetId, part, idempotencyKey: key, startedAt: call.startedAt };
         return (resume ? platform.resume(args) : platform.publish(args)).pipe(
           Effect.map((outcome): Called => ({ _tag: "Called", outcome })),
           Effect.catch((refusal) =>

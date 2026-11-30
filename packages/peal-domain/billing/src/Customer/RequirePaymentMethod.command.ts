@@ -10,7 +10,7 @@ export class PaymentMethodRequired extends Domain.Event("PaymentMethodRequired",
 
 /**
  * Take a customer's free tier away after abuse: without a payment method it
- * connects no account and nothing is included. Staff only. One already
+ * connects no social account and nothing is included. Staff only. One already
  * without stays so, and nothing is recorded.
  */
 export class RequirePaymentMethod extends Domain.Command(
@@ -24,6 +24,6 @@ export class RequirePaymentMethod extends Domain.Command(
   },
   {
     description:
-      "Takes a customer's free tier away: without a payment method it connects no account and nothing is included. Staff only.",
+      "Takes a customer's free tier away: without a payment method it connects no social account and nothing is included. Staff only.",
   },
 ) {}

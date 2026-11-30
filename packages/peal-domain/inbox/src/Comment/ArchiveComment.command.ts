@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import { Audited } from "peal-domain-shared/Audit.middleware";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -16,7 +16,7 @@ import { Lookup } from "./Lookup.middleware.ts";
  */
 export class CommentArchived extends Domain.Event("CommentArchived", {
   workspaceId: WorkspaceId,
-  accountId: ChannelId,
+  socialAccountId: SocialAccountId,
   threadId: ThreadId,
 }) {}
 

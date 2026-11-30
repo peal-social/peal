@@ -32,7 +32,7 @@ import { ClaimLedger } from "./ClaimLedger.ts";
  * `monthFull`. A server that does not bill grants everything, and counts
  * nothing.
  *
- * `overPlan` (more accounts or members than the plan pays for) is never
+ * `overPlan` (more social accounts or members than the plan pays for) is never
  * answered: billing does not compare what a customer holds with its plan
  * yet.
  */

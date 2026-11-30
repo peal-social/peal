@@ -3,7 +3,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Activity, DurableClock } from "effect/workflow";
-import { ChannelId } from "peal-domain-shared/Channel.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { Post } from "../Post/Post.aggregate.ts";
@@ -14,9 +14,9 @@ import { ChangeAfter, type ChangeCall, ChangeId, ChangeKind, ChangeOutcome, Part
 import { EndChangeCall } from "./EndChangeCall.command.ts";
 import { StartChangeCall } from "./StartChangeCall.command.ts";
 
-/** What a change does: the account, its kind, and each part left, in order. */
+/** What a change does: the social account, its kind, and each part left, in order. */
 const Plan = Schema.Struct({
-  accountId: Schema.NullOr(ChannelId),
+  socialAccountId: Schema.NullOr(SocialAccountId),
   kind: ChangeKind,
   parts: Schema.Array(PartToChange),
 });
@@ -35,9 +35,9 @@ const planOf = (s: PostState, targetId: PostTargetId, changeId: ChangeId): typeo
   const target = targetOf(s, targetId);
   const change = target?.change;
   if (target === undefined || change === undefined || change.changeId !== changeId || change.status !== "pending") {
-    return { accountId: null, kind: "unpublish", parts: [] };
+    return { socialAccountId: null, kind: "unpublish", parts: [] };
   }
-  return { accountId: target.accountId, kind: change.kind, parts: change.partsLeft };
+  return { socialAccountId: target.socialAccountId, kind: change.kind, parts: change.partsLeft };
 };
 
 const callOf = (target: Target | undefined, changeId: ChangeId, part: number, attempt: number): ChangeCall | undefined =>
@@ -46,7 +46,7 @@ const callOf = (target: Target | undefined, changeId: ChangeId, part: number, at
     : undefined;
 
 /**
- * Changes one target live on its account, part by part, each call recorded
+ * Changes one target live on its social account, part by part, each call recorded
  * before it leaves, as `SendTarget` sends:
  *
  * 1. `call/<part>/<n>` reads the post. A call of this attempt already ended
@@ -66,7 +66,7 @@ export class ChangeTarget extends Domain.Saga(
     key: ChangeId,
     input: { postId: PostId, targetId: PostTargetId, changeId: ChangeId },
   },
-  { description: "Deletes a live post from one account's platform, or edits one of its parts, each call once." },
+  { description: "Deletes a live post from one social account's platform, or edits one of its parts, each call once." },
 ) {}
 
 export const ChangeTargetLive = ChangeTarget.toLayer(
@@ -80,12 +80,12 @@ export const ChangeTargetLive = ChangeTarget.toLayer(
         success: Plan,
         execute: posts.get(postId).pipe(Effect.map((s) => planOf(s, targetId, changeId))),
       });
-      const accountId = plan.accountId;
-      if (accountId === null) return;
+      const socialAccountId = plan.socialAccountId;
+      if (socialAccountId === null) return;
 
       const ask = (part: (typeof plan.parts)[number], attempt: number, resumed: boolean) => {
         const args = {
-          accountId,
+          socialAccountId,
           postId,
           targetId,
           changeId,

@@ -20,7 +20,7 @@ export class DefaultQueueChosen extends Domain.Event("DefaultQueueChosen", { que
 
 /**
  * The default signature of a scope (`workspace`, `platform:<name>`,
- * `account:<id>`), added to new posts that ask for defaults; null for none.
+ * `social-account:<id>`), added to new posts that ask for defaults; null for none.
  */
 export class DefaultSignatureChosen extends Domain.Event("DefaultSignatureChosen", {
   scope: Schema.String,

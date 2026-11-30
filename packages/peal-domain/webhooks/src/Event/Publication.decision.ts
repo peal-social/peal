@@ -16,7 +16,7 @@ export class Publication extends Domain.Decision(PublishEvent, {
   decide: ({ event, roster }, cmd) => {
     if (event.state._tag !== "Absent") return [];
     const endpointIds = Object.values(roster.state.endpoints)
-      .filter((listing) => wants(listing, cmd.payload.type, cmd.accountIds))
+      .filter((listing) => wants(listing, cmd.payload.type, cmd.socialAccountIds))
       .map((listing) => listing.endpointId);
     if (endpointIds.length === 0) return [];
     return [

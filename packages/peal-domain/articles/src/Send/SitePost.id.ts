@@ -1,9 +1,9 @@
 import * as Schema from "effect/Schema";
-import type { ChannelId } from "peal-domain-shared/Channel.id";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 
-/** A post on one website: `<accountId>/<platformPostId>`, the site's own id for it. */
+/** A post on one website: `<socialAccountId>/<platformPostId>`, the site's own id for it. */
 export const SitePostId = Schema.String.pipe(Schema.brand("SitePostId"));
 export type SitePostId = typeof SitePostId.Type;
 
-export const sitePostIdOf = (accountId: ChannelId, platformPostId: string): SitePostId =>
-  SitePostId.make(`${accountId}/${platformPostId}`);
+export const sitePostIdOf = (socialAccountId: SocialAccountId, platformPostId: string): SitePostId =>
+  SitePostId.make(`${socialAccountId}/${platformPostId}`);

@@ -1,8 +1,8 @@
-import type { ChannelId } from "peal-domain-shared/Channel.id";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
-import { type Content, overriddenAccounts, partsOn, type Sent, shownMedia } from "../Post/Content.ts";
+import { type Content, overriddenSocialAccounts, partsOn, type Sent, shownMedia } from "../Post/Content.ts";
 import type { Destination } from "../Post/Target.ts";
-import type { Facts, KnownAccount, KnownFile } from "./Known.context.ts";
+import type { Facts, KnownSocialAccount, KnownFile } from "./Known.context.ts";
 import { kindOf } from "./MediaType.ts";
 import { filesNamedBy, instagramReelFields, type OptionProblem, optionProblems, pageProblems } from "./OptionProblems.ts";
 import type { Login, PlatformName } from "./PlatformName.ts";
@@ -23,47 +23,47 @@ import type { Violation } from "./Violation.ts";
 
 // From packages/peal-server/src/publishing/domain/content-rules.ts on main:
 // what each platform would refuse in a post, checked when the post gets its
-// time, never on a draft. Each account is checked on what it receives: the
+// time, never on a draft. Each social account is checked on what it receives: the
 // text and files an override gives it, or the part's own.
 
-/** Where a violation stands: the account, its platform, and the part, left out for the first. */
+/** Where a violation stands: the social account, its platform, and the part, left out for the first. */
 interface On {
-  readonly accountId: ChannelId;
+  readonly socialAccountId: SocialAccountId;
   readonly platform: PlatformName;
   readonly part?: number;
 }
 
 const at = (on: On, part: number): On => (part === 0 ? on : { ...on, part });
 
-/** The accounts and files the post names: what `LookUp` asks `Directory` for. */
+/** The social accounts and files the post names: what `LookUp` asks `Directory` for. */
 export const namedBy = (
   content: Content,
   targets: ReadonlyArray<Destination>,
-): { readonly accountIds: ReadonlyArray<ChannelId>; readonly assetIds: ReadonlyArray<MediaAssetId> } => ({
-  accountIds: targets.map((target) => target.accountId),
+): { readonly socialAccountIds: ReadonlyArray<SocialAccountId>; readonly assetIds: ReadonlyArray<MediaAssetId> } => ({
+  socialAccountIds: targets.map((target) => target.socialAccountId),
   assetIds: [
     ...new Set([...shownMedia(content), ...targets.flatMap((target) => filesNamedBy(target.options).map((file) => file.assetId))]),
   ],
 });
 
-/** The accounts and files the post names that the workspace does not have, or that are not ready. */
+/** The social accounts and files the post names that the workspace does not have, or that are not ready. */
 export const unknownIn = (content: Content, targets: ReadonlyArray<Destination>, facts: Facts) => {
   const named = namedBy(content, targets);
   return {
-    accountIds: named.accountIds.filter((id) => !facts.accounts.some((account) => account.accountId === id)),
+    socialAccountIds: named.socialAccountIds.filter((id) => !facts.socialAccounts.some((socialAccount) => socialAccount.socialAccountId === id)),
     assetIds: named.assetIds.filter((id) => !facts.files.some((file) => file.assetId === id)),
   };
 };
 
 /**
- * What a draft must hold: overrides for its accounts only. The platforms'
+ * What a draft must hold: overrides for its social accounts only. The platforms'
  * rules wait until it gets its time, so a draft can be longer than they
  * take, or lack options they need, while someone works on it.
  */
 export const draftViolations = (content: Content, targets: ReadonlyArray<Destination>): ReadonlyArray<Violation> =>
-  overriddenAccounts(content)
-    .filter((accountId) => !targets.some((target) => target.accountId === accountId))
-    .map((accountId) => ({ _tag: "overrideWithoutChannel" as const, accountId }));
+  overriddenSocialAccounts(content)
+    .filter((socialAccountId) => !targets.some((target) => target.socialAccountId === socialAccountId))
+    .map((socialAccountId) => ({ _tag: "overrideWithoutSocialAccount" as const, socialAccountId }));
 
 const atMost = (
   tag: "tooManyHashtags" | "tooManyLinks" | "tooManyMedia" | "tooManyMentions" | "tooManyVideos",
@@ -260,7 +260,7 @@ const pollViolations = (
 };
 
 /**
- * The parts a platform takes after the first, by the way in the account
+ * The parts a platform takes after the first, by the way in the social account
  * came: a LinkedIn profile takes none (only a company page comments).
  */
 export const followUpsThrough = (
@@ -278,11 +278,11 @@ export const followUpsThrough = (
 const partViolations = (
   parts: ReadonlyArray<Sent>,
   on: On,
-  account: KnownAccount,
+  socialAccount: KnownSocialAccount,
   options: TargetOptions | undefined,
   files: ReadonlyArray<KnownFile>,
 ): ReadonlyArray<Violation> => {
-  const followUps = followUpsThrough(account.platform, account.login, options);
+  const followUps = followUpsThrough(socialAccount.platform, socialAccount.login, options);
   const after = parts.slice(1);
   if (after.length === 0) return [];
   const taken = followUps?.maximum ?? 0;
@@ -292,10 +292,10 @@ const partViolations = (
   if (followUps?.kind === "comment" && options?.platform === "youtube" && options.madeForKids === true) {
     return [{ _tag: "commentsTurnedOff", ...on, field: "madeForKids", part: 1 }];
   }
-  const rules = partRulesFor(account.platform, options);
+  const rules = partRulesFor(socialAccount.platform, options);
   return after.flatMap((part) => [
     ...textViolations(part, at(on, part.index), options, rules),
-    ...(followUps?.kind === "comment" ? [] : mediaViolations(part, at(on, part.index), account.platform, options, files)),
+    ...(followUps?.kind === "comment" ? [] : mediaViolations(part, at(on, part.index), socialAccount.platform, options, files)),
   ]);
 };
 
@@ -377,37 +377,37 @@ const mediaOptionViolations = (
 };
 
 /**
- * What the accounts' platforms would refuse in the post, account by
- * account, on what each receives: the first part's text and files, its
+ * What the social accounts' platforms would refuse in the post, social account by
+ * social account, on what each receives: the first part's text and files, its
  * poll, the parts after it, then the options it has there (another
  * platform's, those it needs and lacks or refuses, those its files rule
  * out, those a company page refuses). Empty when every platform takes it.
- * An account `facts` does not know is `unknownIn`'s to refuse.
+ * A social account `facts` does not know is `unknownIn`'s to refuse.
  */
 export const violationsOf = (content: Content, targets: ReadonlyArray<Destination>, facts: Facts): ReadonlyArray<Violation> => [
   ...draftViolations(content, targets),
   ...targets.flatMap((target) => {
-    const account = facts.accounts.find((each) => each.accountId === target.accountId);
-    if (account === undefined) return [];
-    const on: On = { accountId: target.accountId, platform: account.platform };
+    const socialAccount = facts.socialAccounts.find((each) => each.socialAccountId === target.socialAccountId);
+    if (socialAccount === undefined) return [];
+    const on: On = { socialAccountId: target.socialAccountId, platform: socialAccount.platform };
     const options = target.options;
-    const parts = partsOn(content, target.accountId);
+    const parts = partsOn(content, target.socialAccountId);
     const [first] = parts;
     if (first === undefined) return [];
     const mismatched =
-      options !== undefined && options.platform !== account.platform
+      options !== undefined && options.platform !== socialAccount.platform
         ? [{ _tag: "optionsForOtherPlatform" as const, ...on, optionsPlatform: options.platform }]
         : [];
     // Options of another platform are refused as such, and checked no further.
     const own = mismatched.length > 0 ? undefined : options;
     return [
-      ...textViolations(first, on, own, rulesFor(account.platform, own)),
-      ...mediaViolations(first, on, account.platform, own, facts.files),
-      ...pollViolations(content, first, on, account.platform, own),
-      ...partViolations(parts, on, account, own, facts.files),
-      ...(mismatched.length > 0 ? mismatched : optionProblems(account.platform, own).map((problem) => optionViolation(on, problem))),
+      ...textViolations(first, on, own, rulesFor(socialAccount.platform, own)),
+      ...mediaViolations(first, on, socialAccount.platform, own, facts.files),
+      ...pollViolations(content, first, on, socialAccount.platform, own),
+      ...partViolations(parts, on, socialAccount, own, facts.files),
+      ...(mismatched.length > 0 ? mismatched : optionProblems(socialAccount.platform, own).map((problem) => optionViolation(on, problem))),
       ...mediaOptionViolations(first, on, own, facts.files),
-      ...(account.login === "linkedinPage" ? pageProblems(own).map((problem) => optionViolation(on, problem)) : []),
+      ...(socialAccount.login === "linkedinPage" ? pageProblems(own).map((problem) => optionViolation(on, problem)) : []),
     ];
   }),
 ];

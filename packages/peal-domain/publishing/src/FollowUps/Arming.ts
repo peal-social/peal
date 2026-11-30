@@ -1,6 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import type { ChannelId } from "peal-domain-shared/Channel.id";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { PostId } from "peal-domain-shared/Post.id";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -17,7 +17,7 @@ export interface LiveTarget {
   readonly workspaceId: WorkspaceId;
   readonly postId: PostId;
   readonly targetId: PostTargetId;
-  readonly accountId: ChannelId;
+  readonly socialAccountId: SocialAccountId;
   readonly platformPostId: string;
   readonly liveAt: DateTime.Utc;
 }
@@ -34,8 +34,8 @@ export const firstDueOf = (rule: Kept, liveAt: DateTime.Utc): DateTime.Utc =>
 
 /**
  * Arm the rule's follow-ups on a target that went live, one per kind the
- * rule asks for and the account's platform carries, each keyed by target
- * and kind. An account the workspace no longer has, or a target whose
+ * rule asks for and the social account's platform carries, each keyed by target
+ * and kind. A social account the workspace no longer has, or a target whose
  * window passed, gets none. Built once, with the services it reads.
  */
 export const Armer = Effect.gen(function* () {
@@ -44,11 +44,11 @@ export const Armer = Effect.gen(function* () {
   return Effect.fn(function* (ruleId: FollowUpRuleId, rule: Kept, target: LiveTarget, now: DateTime.Utc) {
   const until = DateTime.addDuration(target.liveAt, window);
   if (DateTime.isGreaterThan(now, until)) return;
-  const facts = yield* directory.lookUp({ workspaceId: target.workspaceId, accountIds: [target.accountId], assetIds: [] });
-  const account = facts.accounts.find((each) => each.accountId === target.accountId);
-  if (account === undefined) return;
+  const facts = yield* directory.lookUp({ workspaceId: target.workspaceId, socialAccountIds: [target.socialAccountId], assetIds: [] });
+  const socialAccount = facts.socialAccounts.find((each) => each.socialAccountId === target.socialAccountId);
+  if (socialAccount === undefined) return;
   for (const kind of kindsOf(rule)) {
-    if (!carries(account.platform, kind)) continue;
+    if (!carries(socialAccount.platform, kind)) continue;
     yield* followUps.send(
       new ArmFollowUp({
         followUpId: followUpIdOf(target.targetId, kind),
@@ -56,7 +56,7 @@ export const Armer = Effect.gen(function* () {
         ruleId,
         postId: target.postId,
         targetId: target.targetId,
-        accountId: target.accountId,
+        socialAccountId: target.socialAccountId,
         platformPostId: target.platformPostId,
         kind,
         liveAt: target.liveAt,

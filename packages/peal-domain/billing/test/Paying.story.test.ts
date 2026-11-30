@@ -44,7 +44,7 @@ const counted = (meter: Meter, units: number, usedAfter: number, billedAfter: nu
 const refused = (meter: Meter, allowed: number, usedSoFar: number, reason: LimitReached["reason"]) =>
   new LimitReached({ meter, allowed, used: usedSoFar, reason, resetsAt: endOf(november) });
 
-describe("per-account pricing", () => {
+describe("per-social-account pricing", () => {
   it.effect("units past what is included are billed and reported to the provider once, under their identifier", () =>
     story(
       ...paying,

@@ -1,5 +1,5 @@
 import * as DomainAi from "@alchemy.run/domain/Ai";
-import { MemberApi as AccountsApi } from "peal-domain-accounts/MemberApi.api";
+import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
@@ -43,8 +43,8 @@ export const billingTools = ["Standing.get", "Usage.get"] as const satisfies Rea
  * to know where a post can go. Disconnecting, turning off and connect links
  * are a person's.
  */
-export const accountsTools = ["Roster.get", "Details.get"] as const satisfies ReadonlyArray<
-  DomainAi.Exposable<typeof AccountsApi>
+export const socialAccountsTools = ["Roster.get", "Details.get"] as const satisfies ReadonlyArray<
+  DomainAi.Exposable<typeof SocialAccountsApi>
 >;
 
 /**
@@ -59,7 +59,7 @@ export const mediaTools = ["List", "Details.get", "Usage.get", "DescribeAsset"] 
 /**
  * What an agent gets of publishing: writing, scheduling, taking back and
  * cancelling posts, retrying a target that failed, the list and a post's
- * details; saving queues, tags, signatures and account sets, and tagging
+ * details; saving queues, tags, signatures and social account sets, and tagging
  * posts. Deleting, approving and rejecting, choosing which posts wait for
  * an approval, confirming what became of an unconfirmed target, changing
  * or deleting a live post on its platform, and removing what a workspace
@@ -79,8 +79,8 @@ export const publishingTools = [
   "TagPost",
   "CreateSignature",
   "ChangeSignature",
-  "CreateAccountSet",
-  "ChangeAccountSet",
+  "CreateSocialAccountSet",
+  "ChangeSocialAccountSet",
   "List",
   "Details.get",
   "Approvals.get",
@@ -112,7 +112,7 @@ const headers = Effect.map(Effect.serviceOption(HttpServerRequest), (request) =>
 export const ShortLinksTools = DomainAi.toMcp(ShortLinksApi, { expose: shortLinksTools, headers });
 export const AuditLogsTools = DomainAi.toMcp(AuditLogsApi, { expose: auditLogsTools, headers });
 export const BillingTools = DomainAi.toMcp(BillingApi, { expose: billingTools, headers });
-export const AccountsTools = DomainAi.toMcp(AccountsApi, { expose: accountsTools, headers });
+export const SocialAccountsTools = DomainAi.toMcp(SocialAccountsApi, { expose: socialAccountsTools, headers });
 export const MediaTools = DomainAi.toMcp(MediaApi, { expose: mediaTools, headers });
 export const PublishingTools = DomainAi.toMcp(PublishingApi, { expose: publishingTools, headers });
 
@@ -122,7 +122,7 @@ export const listing = () =>
     DomainAi.toToolkit(ShortLinksApi, { expose: shortLinksTools }).toolkit,
     DomainAi.toToolkit(AuditLogsApi, { expose: auditLogsTools }).toolkit,
     DomainAi.toToolkit(BillingApi, { expose: billingTools }).toolkit,
-    DomainAi.toToolkit(AccountsApi, { expose: accountsTools }).toolkit,
+    DomainAi.toToolkit(SocialAccountsApi, { expose: socialAccountsTools }).toolkit,
     DomainAi.toToolkit(MediaApi, { expose: mediaTools }).toolkit,
     DomainAi.toToolkit(PublishingApi, { expose: publishingTools }).toolkit,
   ].flatMap((toolkit) =>
@@ -161,7 +161,7 @@ export const layerHttp = <S, ES, RS, A, EA, RA>(
     readonly shortLinks: Layer.Layer<S, ES, RS>;
     readonly auditLogs: Layer.Layer<A, EA, RA>;
     readonly billing?: Host;
-    readonly accounts?: Host;
+    readonly socialAccounts?: Host;
     readonly media?: Host;
     readonly publishing?: Host;
   },
@@ -171,7 +171,7 @@ export const layerHttp = <S, ES, RS, A, EA, RA>(
     ShortLinksTools.pipe(Layer.provide(hosts.shortLinks)),
     AuditLogsTools.pipe(Layer.provide(hosts.auditLogs)),
     whenHosted(hosts.billing, BillingTools),
-    whenHosted(hosts.accounts, AccountsTools),
+    whenHosted(hosts.socialAccounts, SocialAccountsTools),
     whenHosted(hosts.media, MediaTools),
     whenHosted(hosts.publishing, PublishingTools),
   ).pipe(Layer.provide(transport(path)));

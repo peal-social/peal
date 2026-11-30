@@ -18,7 +18,7 @@ export interface Bound {
 
 /**
  * The most units of `meter` the customer may use this period: what is
- * included, and for per-account pricing those past it that what bounds it
+ * included, and for per-social-account pricing those past it that what bounds it
  * pays for: the group's spend cap (its other meters counted), and until a
  * first invoice is paid the threshold across every meter and the closed
  * periods not paid yet. Undefined for no end (messages and ads, once paid).
@@ -73,6 +73,6 @@ export const reasonOf = (bound: Bound, standing: Standing): LimitReason =>
           ? "paymentFailed"
           : "spendCapReached";
 
-/** Units past what is included with a payment method: what per-account pricing bills. */
+/** Units past what is included with a payment method: what per-social-account pricing bills. */
 export const billableOf = (card: RateCard, meter: Meter, used: number): number =>
   isBilled(meter) ? Math.max(0, used - card.meters[meter].included) : 0;

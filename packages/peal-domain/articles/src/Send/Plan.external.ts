@@ -4,7 +4,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
 /**
  * The billing model, as articles need it when one is due: whether the
- * workspace holds more accounts or members than its plan allows. Articles
+ * workspace holds more social accounts or members than its plan allows. Articles
  * count in no month's posts. The server implements it with billing's
  * `Limits` query; billing off grants everything (`Within`).
  */
