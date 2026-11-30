@@ -55,6 +55,7 @@ export const DrizzleEntryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                   .onConflictDoNothing({ target: logs.id }),
               ).pipe(Effect.asVoid),
         removeDay: (day) => run(db.delete(logs).where(eq(logs.day, day))).pipe(Effect.asVoid),
+        removeWorkspace: (workspaceId) => run(db.delete(logs).where(eq(logs.workspaceId, workspaceId))).pipe(Effect.asVoid),
         page: (workspaceId, filter, page) =>
           Effect.gen(function* () {
             const rows = yield* run(

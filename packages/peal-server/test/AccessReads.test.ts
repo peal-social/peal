@@ -1,3 +1,4 @@
+import { NoErasure } from "../src/Access/ErasureLive.ts";
 import * as Domain from "@alchemy.run/domain";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
@@ -47,7 +48,7 @@ const rpcPath = "/rpc/access";
  */
 const served = () => {
   const accessHost = Access.layer(AccessHandlers).pipe(
-    Layer.provide(Layer.mergeAll(Domain.InMemory, InvitationMailLive.pipe(Layer.provide(AuthHandleLive)))),
+    Layer.provide(Layer.mergeAll(Domain.InMemory, InvitationMailLive.pipe(Layer.provide(AuthHandleLive)), NoErasure)),
     Layer.provideMerge(RoomLive.pipe(Layer.provide(BillingForRoomSlot))),
   );
   const accessReads = AccessInternalApi.layerClientInProcess.pipe(Layer.provide(accessHost));

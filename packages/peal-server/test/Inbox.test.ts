@@ -1,3 +1,4 @@
+import { Announcements as InboxAnnouncements } from "peal-domain-inbox/Announcements";
 import * as Domain from "@alchemy.run/domain";
 import { assert, describe, it } from "@effect/vitest";
 import { createHmac } from "node:crypto";
@@ -64,7 +65,12 @@ const worldOf = (stores: Layer.Layer<Stores>) => {
     Layer.provideMerge(adapters),
     Layer.provideMerge(FakeInboxLive),
   );
-  const inbox = hostInbox(Layer.mergeAll(actingAs(system("inbox-test")), PassThrough)).pipe(Layer.provide(deps));
+  // What the inbox tells the webhooks and notifications: nothing here (the reactions' own test hears it).
+  const quiet = Layer.succeed(InboxAnnouncements, InboxAnnouncements.of({ announce: () => Effect.void }));
+  const inbox = hostInbox(Layer.mergeAll(actingAs(system("inbox-test")), PassThrough)).pipe(
+    Layer.provide(deps),
+    Layer.provide(quiet),
+  );
   // Each model's Layer provides the one `Model.Internals` in scope: the
   // social accounts' come last, for `connect`; the inbox's protocol is
   // given its own host (built once, shared by the world's memo map).

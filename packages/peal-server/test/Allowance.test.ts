@@ -38,6 +38,7 @@ const world = (pending?: Month) => {
     read: () => Effect.succeed(post as unknown as PostState),
     rule: () => Effect.die(new Error("not read here")),
     timetable: () => Effect.die(new Error("not read here")),
+    dispatch: () => Effect.die(new Error("not dispatched here")),
     fill: () => Effect.void,
   });
   return { claimed, layer: MonthlyAllowanceLive.pipe(Layer.provide(Layer.merge(claims, reader))) };

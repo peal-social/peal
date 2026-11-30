@@ -47,6 +47,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { type AdsStores, hostAds, MemoryAdsStores } from "./Ads/AdsHost.ts";
 import { PostsLive as AdsPostsLive } from "./Ads/PostsLive.ts";
+import { AnnouncementsLive as AdsAnnouncementsLive } from "./Ads/Announcements.ts";
 import { agentApis, hostAgent, ServerHarness } from "./Agent/Host.ts";
 import { hostAnalytics, MemoryAnalyticsStores } from "./Analytics/AnalyticsHost.ts";
 import type { ReadClaims } from "./Analytics/ReadClaims.ts";
@@ -65,9 +66,13 @@ import { type Memberships, MembershipsLive } from "./Auth/Memberships.ts";
 import { BillingForRoomSlot, fillBillingForRoom, RoomLive } from "./Auth/RoomLive.ts";
 import { SessionLive } from "./Auth/SessionLive.ts";
 import { PricingLive } from "./Billing/PricingLive.ts";
+import { AnnouncementsLive as BillingAnnouncementsLive } from "./Billing/Announcements.ts";
+import { Announcements as BillingAnnouncements } from "peal-domain-billing/Announcements";
 import { hostBlogs } from "./Blogs/Host.ts";
+import { AnnouncementsLive as BlogsAnnouncementsLive } from "./Blogs/Announcements.ts";
 import { MemorySiteFiles, type SiteFiles } from "./Blogs/SiteFiles.ts";
 import { hostInbox, inboxClients, MemoryInboxStores } from "./Inbox/Host.ts";
+import { AnnouncementsLive as InboxAnnouncementsLive } from "./Inbox/Announcements.ts";
 import { JournalDaysLive } from "./Legal/JournalDays.ts";
 import { journaling, publishingContent } from "./Legal/Journaling.ts";
 import { hostLegal } from "./Legal/LegalLive.ts";
@@ -77,7 +82,9 @@ import type { Mailer } from "./Mail/Mailer.ts";
 import { MailerLive } from "./Mail/MailerLive.ts";
 import { MemoryMailer } from "./Mail/MemoryMailer.ts";
 import { MediaAllowanceLive } from "./Media/AllowanceLive.ts";
-import { AttachmentsLive } from "./Media/AttachmentsLive.ts";
+import { attachmentsSlot } from "./Media/AttachmentsLive.ts";
+import { AnnouncementsLive as MediaAnnouncementsLive } from "./Media/Announcements.ts";
+import { Announcements as MediaAnnouncements } from "peal-domain-media/Announcements";
 import { NewAccountsSlot } from "./Notifications/NewAccounts.ts";
 import { hostNotifications } from "./Notifications/NotificationsHost.ts";
 import { PeopleLive } from "./Notifications/People.ts";
@@ -94,6 +101,7 @@ import { FilesLive } from "./Publishing/FilesLive.ts";
 import { fillOutgoing, OutgoingReaderSlot } from "./Publishing/OutgoingReader.ts";
 import { PlatformLive, ResponderLive } from "./Publishing/PlatformLive.ts";
 import { NoticesLive, WatchingLive, WebhooksLive } from "./Publishing/Reactions.ts";
+import { AnnouncementsLive as PublishingAnnouncementsLive } from "./Publishing/Announcements.ts";
 import { MembersLive } from "./Publishing/RulePorts.ts";
 import { VisitorCheckLive } from "./Publishing/VisitorCheckLive.ts";
 import { PlatformCallsLive } from "./Platforms/Calls.ts";
@@ -102,8 +110,14 @@ import { MemoryTokenRows, type TokenRows } from "./SocialAccounts/TokenRows.ts";
 import { TokensLive } from "./SocialAccounts/TokensLive.ts";
 import { TokenVaultLive } from "./SocialAccounts/TokenVault.ts";
 import { WebhooksMemoryStores, type WebhooksStores } from "./Webhooks/Stores.ts";
+import { announcingSlot } from "./Announcing.ts";
+import { erasureSlot } from "./Access/ErasureLive.ts";
+import { Announcements as SocialAccountsAnnouncements } from "peal-domain-social-accounts/Announcements";
+import { AnnouncementsLive as SocialAccountsAnnouncementsLive } from "./SocialAccounts/Announcements.ts";
 import { WebhookVault } from "./Webhooks/WebhookVault.ts";
 import { hostWebhooks, webhooksApis } from "./Webhooks/WebhooksLive.ts";
+import { AnnouncementsLive as WebhooksAnnouncementsLive } from "./Webhooks/Announcements.ts";
+import { Announcements as WebhooksAnnouncements } from "peal-domain-webhooks/Announcements";
 import { InboxGate } from "./Inbox/GateLive.ts";
 import type * as Context from "effect/Context";
 
@@ -240,8 +254,10 @@ export const hostPeal = <RP = never, RS = never>(
   // The access model alone, for the session's own reads of it.
   // Its invitations are emailed through sign-in's mail, which is built
   // after it (AuthHandle), and it asks billing for the plan's room (Room).
+  // Its erasures reach every model hosted after it: handed their implementation once those are up (`fills`).
+  const erasure = erasureSlot();
   const accessHost = accessModel.pipe(
-    Layer.provide(Layer.mergeAll(shared, InvitationMailLive.pipe(Layer.provide(AuthHandleLive)))),
+    Layer.provide(Layer.mergeAll(shared, InvitationMailLive.pipe(Layer.provide(AuthHandleLive)), erasure.layer)),
     Layer.provideMerge(RoomLive.pipe(Layer.provide(BillingForRoomSlot))),
   );
   const accessReads = AccessInternalApi.layerClientInProcess.pipe(Layer.provide(accessHost));
@@ -266,31 +282,50 @@ export const hostPeal = <RP = never, RS = never>(
   const shortLinks = member.pipe(Layer.provideMerge(shortLinksModel), Layer.provide(shared));
   const access = member.pipe(Layer.provideMerge(accessHost));
 
-  const billing = Layer.mergeAll(member, PricingLive).pipe(Layer.provideMerge(billingModel), Layer.provide(shared));
+  // Billing tells the notifications (hosted after it) of a month's thresholds (`fills` below).
+  const billingTelling = announcingSlot(BillingAnnouncements, "Billing");
+  const billing = Layer.mergeAll(member, PricingLive).pipe(
+    Layer.provideMerge(billingModel),
+    Layer.provide(billingTelling.port),
+    Layer.provide(shared),
+  );
   const billingClient = BillingInternalApi.layerClientInProcess.pipe(Layer.provide(billing));
   // The access model's room asks billing, which is hosted after it: handed its client once billing is up.
   const roomFill = fillBillingForRoom.pipe(Layer.provide(billingClient), Layer.provide(BillingForRoomSlot));
 
   // The social accounts' tokens, one vault for their renewals, the gate's calls and the ads' connections.
   const vault = TokenVaultLive.pipe(Layer.provide(shared));
+  // What the social accounts tell the models hosted after them (webhooks, notifications, the inbox,
+  // analytics): handed its implementation once those are up (`fills` below).
+  const socialAccountsTelling = announcingSlot(SocialAccountsAnnouncements, "SocialAccounts");
   const socialAccounts = member.pipe(
     Layer.provideMerge(socialAccountsModel),
     Layer.provide(
-      Layer.mergeAll(SocialAccountsAllowanceLive.pipe(Layer.provide(billingClient)), TokensLive.pipe(Layer.provide(vault))),
+      Layer.mergeAll(
+        SocialAccountsAllowanceLive.pipe(Layer.provide(billingClient)),
+        TokensLive.pipe(Layer.provide(vault)),
+        socialAccountsTelling.port,
+      ),
     ),
     Layer.provide(shared),
   );
   const socialAccountsClient = SocialAccountsInternalApi.layerClientInProcess.pipe(Layer.provide(socialAccounts));
 
+  // Media tells the webhooks (hosted after it) of its uploads, and the articles (hosted after it) of
+  // its deletions: both handed their implementations once those are up (`fills` below).
+  const mediaTelling = announcingSlot(MediaAnnouncements, "Media");
+  const attachments = attachmentsSlot();
   const media = Layer.mergeAll(member, MediaAllowanceLive.pipe(Layer.provide(billingClient))).pipe(
     Layer.provideMerge(mediaModel),
-    Layer.provide(AttachmentsLive),
+    Layer.provide(Layer.mergeAll(attachments.layer, mediaTelling.port)),
     Layer.provide(shared),
   );
   const mediaClient = MediaInternalApi.layerClientInProcess.pipe(Layer.provide(media));
 
   // Webhooks: their endpoints, secrets and deliveries, over the guarded public client in `outside`.
-  const webhooks = hostWebhooks(member, shared, shared);
+  // The webhooks tell the notifications (hosted after them) of an endpoint's trouble (`fills` below).
+  const webhooksTelling = announcingSlot(WebhooksAnnouncements, "Webhooks");
+  const webhooks = hostWebhooks(member, shared, Layer.mergeAll(shared, webhooksTelling.port));
   const webhooksClient = webhooksApis.internal.layerClientInProcess.pipe(Layer.provide(webhooks));
 
   // Notifications: told by the other models; reads people from Better Auth, mails through the outside's mailer.
@@ -313,7 +348,16 @@ export const hostPeal = <RP = never, RS = never>(
 
   // The inbox: comments, reviews and messages, through the social accounts' gate.
   const inbox = hostInbox(member).pipe(
-    Layer.provide(Layer.mergeAll(shared, billingClient, socialAccountsClient, accessReads, vault)),
+    Layer.provide(
+      Layer.mergeAll(
+        shared,
+        billingClient,
+        socialAccountsClient,
+        accessReads,
+        vault,
+        InboxAnnouncementsLive.pipe(Layer.provide(Layer.mergeAll(webhooksClient, notificationsClient))),
+      ),
+    ),
   );
   const inboxClient = inboxClients(inbox);
 
@@ -329,6 +373,11 @@ export const hostPeal = <RP = never, RS = never>(
     NoticesLive.pipe(Layer.provide(notificationsClient)),
     WatchingLive.pipe(
       Layer.provide(Layer.mergeAll(inboxClient, analyticsHost.clients, socialAccountsClient)),
+    ),
+    PublishingAnnouncementsLive.pipe(
+      Layer.provide(
+        Layer.mergeAll(webhooksClient, notificationsClient, inboxClient, analyticsHost.clients, socialAccountsClient),
+      ),
     ),
   );
   const publishingCore = Layer.mergeAll(
@@ -371,7 +420,14 @@ export const hostPeal = <RP = never, RS = never>(
   // Blogs: articles on the workspace's sites, through the same gate, read as publishing reads approvals.
   const blogsHost = hostBlogs({
     platform: shared,
-    services: Layer.mergeAll(billingClient, socialAccountsClient, mediaClient, accessReads, vault),
+    services: Layer.mergeAll(
+      billingClient,
+      socialAccountsClient,
+      mediaClient,
+      accessReads,
+      vault,
+      BlogsAnnouncementsLive.pipe(Layer.provide(webhooksClient)),
+    ),
     member,
     publishing,
   });
@@ -380,7 +436,11 @@ export const hostPeal = <RP = never, RS = never>(
   const adsHost = hostAds({
     shared,
     member,
-    posts: AdsPostsLive.pipe(Layer.provide(Layer.mergeAll(publishingInternal, socialAccountsClient))),
+    // Its posts through publishing; what became of a boost told to the webhooks and notifications.
+    posts: Layer.mergeAll(
+      AdsPostsLive.pipe(Layer.provide(Layer.mergeAll(publishingInternal, socialAccountsClient))),
+      AdsAnnouncementsLive.pipe(Layer.provide(Layer.mergeAll(webhooksClient, notificationsClient))),
+    ),
     vault,
     adapters: shared,
     modes: shared,
@@ -400,6 +460,41 @@ export const hostPeal = <RP = never, RS = never>(
   // The agent: its sessions draft and ask, and a person approves, through publishing as them.
   const agentHost = hostAgent(member, shared, accessReads, publishing, aiNeeds(harness));
   const agent = aiNeeds(agentHost.agent);
+
+  /**
+   * The ports of models hosted before the models they tell, handed their
+   * implementations now that every model is up. Built with the models and
+   * with the clients: a policy that tells waits until then.
+   */
+  const fills = Layer.mergeAll(
+    erasure.fill.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            shared,
+            publishingInternal,
+            inboxClient,
+            webhooksClient,
+            mediaClient,
+            notificationsClient,
+            socialAccountsClient,
+            legalClient,
+            analyticsHost.clients,
+            blogsHost.clients,
+            adsHost.tokens,
+            AuthHandleLive,
+          ),
+        ),
+    ),
+    webhooksTelling.fill(WebhooksAnnouncementsLive.pipe(Layer.provide(notificationsClient))),
+    billingTelling.fill(BillingAnnouncementsLive.pipe(Layer.provide(notificationsClient))),
+    mediaTelling.fill(MediaAnnouncementsLive.pipe(Layer.provide(webhooksClient))),
+    attachments.fill.pipe(Layer.provide(Layer.mergeAll(shared, blogsHost.clients))),
+    socialAccountsTelling.fill(
+      SocialAccountsAnnouncementsLive.pipe(
+        Layer.provide(Layer.mergeAll(webhooksClient, notificationsClient, inboxClient, analyticsHost.clients)),
+      ),
+    ),
+  );
 
   const clients = Layer.mergeAll(
     Layer.mergeAll(ShortLinksInternalApi.layerClientInProcess, ShortLinksApi.layerClientInProcess).pipe(
@@ -440,6 +535,7 @@ export const hostPeal = <RP = never, RS = never>(
     vault,
     outside,
     roomFill,
+    fills,
   );
   /**
    * What the routes beside the Domain protocol run with: the platforms'
@@ -478,6 +574,7 @@ export const hostPeal = <RP = never, RS = never>(
     legal,
     assistant.assistant,
     agent,
+    fills,
   );
   return {
     shortLinks: outward(shortLinks),

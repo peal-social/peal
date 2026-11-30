@@ -67,6 +67,9 @@ const asTarget = (outcome: Outcome): Live | Unknown =>
     ? { _tag: "Live", platformPostId: outcome.platformPostId, permalink: outcome.permalink, keptPrivate: false, thumbnailNotSet: false }
     : { _tag: "Unknown", reason: outcome.reason };
 
+/** A call that never took its turn: nothing left, so it is tried again as a new attempt. */
+const notSent = new PlatformUnavailable({ code: ownRefusalCodes.notSent });
+
 /** What a call may have done but never answered: unknown, never sent again. */
 const unknown = (reason: "adapterFailure" | "interrupted"): Unknown => ({ _tag: "Unknown", reason });
 
@@ -126,15 +129,45 @@ export const PlatformLive = Platform.toLayer(
         return call;
       });
 
-    const publishing = (args: Args, run: (adapter: PlatformAdapter, call: PublishCall) => Effect.Effect<Outcome, Failed>) =>
+    /**
+     * Inside the turn, before anything leaves: the call is recorded as
+     * dispatched. Told not to go, it sends nothing: refused `notSent`, unless
+     * another run dispatched it meanwhile, when it may have left (unknown).
+     */
+    const dispatching = (args: Args) =>
+      Effect.gen(function* () {
+        if (yield* outgoing.dispatch(args)) return null;
+        const post = yield* outgoing.read(args.postId);
+        const target = post._tag === "Created" ? post.targets.find((each) => each.targetId === args.targetId) : undefined;
+        const call = target?.calls.find(
+          (each) => each.round === args.round && each.part === args.part && each.attempt === args.attempt,
+        );
+        return call?.dispatched === true ? unknown("interrupted") : notSent;
+      });
+
+    const publishing = (
+      args: Args,
+      run: (adapter: PlatformAdapter, call: PublishCall) => Effect.Effect<Outcome, Failed>,
+      dispatch: boolean,
+    ) =>
       calls
         .through(args.socialAccountId, (adapter, grant) =>
-          callOf(args, grant).pipe(Effect.flatMap((call) => run(adapter, call))),
+          callOf(args, grant).pipe(
+            Effect.flatMap((call) =>
+              Effect.gen(function* () {
+                const stopped = dispatch ? yield* dispatching(args) : null;
+                if (stopped === null) return asTarget(yield* run(adapter, call));
+                if (stopped._tag === "Unknown") return stopped;
+                return yield* stopped;
+              }),
+            ),
+          ),
         )
         .pipe(
-          Effect.map(asTarget),
           Effect.catchTag("Lost", () => Effect.succeed(unknown("interrupted"))),
-          Effect.mapError((failure) => (failure._tag === "BadRequest" ? failure : asRefusal(failure))),
+          Effect.mapError((failure) =>
+            failure._tag === "BadRequest" || failure._tag === "PlatformUnavailable" ? failure : asRefusal(failure),
+          ),
           Effect.catchDefect(() => Effect.succeed(unknown("adapterFailure"))),
         );
 
@@ -153,10 +186,10 @@ export const PlatformLive = Platform.toLayer(
     const notSupported = new BadRequest({ code: "notSupported" });
 
     return {
-      publish: (args) => publishing(args, (adapter, call) => adapter.publish(call)),
+      publish: (args) => publishing(args, (adapter, call) => adapter.publish(call), true),
       // A call that may have gone live is never refused for what Peal checks first: it is unknown.
       resume: (args) =>
-        publishing(args, (adapter, call) => adapter.resume(call)).pipe(
+        publishing(args, (adapter, call) => adapter.resume(call), false).pipe(
           Effect.catchTag(["BadRequest", "TokenExpired"], () => Effect.succeed(unknown("interrupted"))),
         ),
       remove: (args) =>

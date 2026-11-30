@@ -1,3 +1,4 @@
+import { Announcements as WebhooksAnnouncements } from "peal-domain-webhooks/Announcements";
 import { createHmac } from "node:crypto";
 import * as Domain from "@alchemy.run/domain";
 import { assert, describe, it } from "@effect/vitest";
@@ -105,7 +106,11 @@ const world = () => {
   const shared = Layer.mergeAll(Domain.InMemory, WebhooksMemoryStores, tokenCipherOf(keyring()).pipe(Layer.orDie));
   // Every command passes `Audited` as recorded: the audit log is the audit logs' own tests' to prove.
   const recorded = Layer.succeed(Audited, (effect) => effect);
-  const host = hostWebhooks(recorded, shared, outbound);
+  const host = hostWebhooks(
+    recorded,
+    shared,
+    Layer.mergeAll(outbound, Layer.succeed(WebhooksAnnouncements, WebhooksAnnouncements.of({ announce: () => Effect.void }))),
+  );
   return Layer.mergeAll(host, InternalApi.layerClientInProcess.pipe(Layer.provide(host))).pipe(
     Layer.provideMerge(Layer.mergeAll(shared, outbound)),
   );

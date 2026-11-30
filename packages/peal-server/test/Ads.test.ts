@@ -1,3 +1,4 @@
+import { Announcements as AdsAnnouncements } from "peal-domain-ads/Announcements";
 import * as Domain from "@alchemy.run/domain";
 import { assert, describe, it } from "@effect/vitest";
 import { adAccountIdOf } from "peal-domain-ads/AdAccount/AdAccount.id";
@@ -95,7 +96,10 @@ const world = (where: keyof typeof stores, modes: Modes = spendMeta) => {
   const host = hostAds({
     shared: Layer.mergeAll(Domain.InMemory, stores[where]),
     member: Layer.mergeAll(actingAs(system("ads-test")), PassThrough),
-    posts: FakePosts.pipe(Layer.provide(held)),
+    posts: Layer.mergeAll(
+      FakePosts.pipe(Layer.provide(held)),
+      Layer.succeed(AdsAnnouncements, AdsAnnouncements.of({ announce: () => Effect.void })),
+    ),
     vault: TokenVaultLive.pipe(Layer.provide(Layer.mergeAll(MemoryTokenRows, tokenCipherOf(keyring)))),
     adapters,
     modes: fixedModes(modes),

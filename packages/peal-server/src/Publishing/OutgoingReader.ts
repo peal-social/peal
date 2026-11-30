@@ -6,6 +6,7 @@ import type { PostState } from "peal-domain-publishing/Post/PostState";
 import type { QueueState } from "peal-domain-publishing/Queue/Queue.aggregate";
 import type { QueueId } from "peal-domain-publishing/Queue/Slot.id";
 import type { PostId } from "peal-domain-shared/Post.id";
+import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -13,6 +14,15 @@ import type * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 
 type Internal = typeof PublishingInternalApi.Client.Service;
+
+/** One call of a target, as `DispatchCall` names it. */
+export interface CallKey {
+  readonly postId: PostId;
+  readonly targetId: PostTargetId;
+  readonly round: number;
+  readonly part: number;
+  readonly attempt: number;
+}
 type Member = typeof PublishingApi.Client.Service;
 
 /**
@@ -30,6 +40,11 @@ export class OutgoingReader extends Context.Service<
     readonly read: (postId: PostId) => Effect.Effect<PostState>;
     readonly rule: (ruleId: string) => Effect.Effect<RuleState>;
     readonly timetable: (queueId: QueueId, headers: Headers.Headers) => Effect.Effect<QueueState>;
+    /**
+     * Records that a started call's request leaves now (`DispatchCall`), under
+     * a command id made from the call: `true` when it may leave.
+     */
+    readonly dispatch: (call: CallKey) => Effect.Effect<boolean>;
     readonly fill: (internal: Internal, member: Member) => Effect.Effect<void>;
   }
 >()("Peal/Publishing/OutgoingReader") {}
@@ -60,6 +75,17 @@ export const OutgoingReaderSlot = Layer.effect(
             ),
           ),
           Effect.map((state): QueueState => state ?? { _tag: "Absent" }),
+        ),
+      dispatch: (call) =>
+        Deferred.await(clients).pipe(
+          Effect.flatMap(({ internal }) =>
+            internal
+              .DispatchCall(call, {
+                commandId: `dispatch:${call.targetId}/${call.round}/${call.part}/${call.attempt}`,
+              })
+              .pipe(Effect.orDie),
+          ),
+          Effect.map(({ reply }) => reply.go),
         ),
       fill: (internal, member) => Deferred.succeed(clients, { internal, member }).pipe(Effect.asVoid),
     }),

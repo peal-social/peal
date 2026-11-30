@@ -303,7 +303,7 @@ const wave = async () => {
 
   const endpoint = await json("POST", "/api/webhooks/endpoints", headers, {
     url: "https://receiver.fake.invalid/hooks",
-    eventTypes: ["post.published"],
+    eventTypes: ["post.published", "post.scheduled", "social_account.connected"],
   });
   check("wave: a webhook endpoint is created, its secret shown once", endpoint.status === 201, endpoint.status);
   const secret = String(endpoint.body?.secret ?? "");
@@ -364,12 +364,17 @@ const wave = async () => {
   // The endpoint got `post.published` once, signed with its secret.
   const receivedOf = async () =>
     ((await json("GET", "/test/receivers", {})).body as { received: Array<{ headers: Record<string, string>; body: string }> }).received.filter(
-      (each) => each.body.includes(postId),
+      (each) => each.body.includes(postId) && each.body.includes('"post.published"'),
     );
   for (let attempt = 0; attempt < 100 && (await receivedOf()).length === 0; attempt++) await new Promise((done) => setTimeout(done, 100));
   await new Promise((done) => setTimeout(done, 1000));
   const delivered = await receivedOf();
   check("wave: the webhook received post.published once", delivered.length === 1 && delivered[0]!.body.includes("post.published"), delivered.length);
+  // What the models tell each other, told once each: the social account connected, the post scheduled.
+  const all = ((await json("GET", "/test/receivers", {})).body as { received: Array<{ body: string }> }).received;
+  const toldOnce = (type: string, id: string) => all.filter((each) => each.body.includes(`"${type}"`) && each.body.includes(id)).length === 1;
+  check("wave: the webhook heard the social account connected, once", toldOnce("social_account.connected", socialAccountId));
+  check("wave: the webhook heard the post scheduled, once", toldOnce("post.scheduled", postId));
   const signature = delivered[0];
   const mac =
     signature === undefined

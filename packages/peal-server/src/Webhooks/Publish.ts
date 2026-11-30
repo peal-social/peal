@@ -1,0 +1,51 @@
+import type * as Domain from "@alchemy.run/domain";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { EventId } from "peal-domain-webhooks/Event/Event.id";
+import { Told } from "peal-domain-webhooks/Event/Catalogue";
+import { InternalApi as WebhooksInternalApi } from "peal-domain-webhooks/InternalApi.api";
+import type * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+/** What another model tells the workspace's endpoints: the catalogue's `type` and `data`, before they are checked. */
+export interface Telling {
+  /** The told event's `<stream>:<seq>`, made by the model that announced it. */
+  readonly eventId: string;
+  readonly workspaceId: WorkspaceId;
+  readonly occurredAt: DateTime.Utc;
+  readonly resourceId: string;
+  readonly socialAccountIds: ReadonlyArray<SocialAccountId> | null;
+  readonly type: string;
+  readonly data: Record<string, unknown>;
+}
+
+const decodeTold = Schema.decodeUnknownEffect(Told);
+
+/**
+ * The webhooks model's `PublishEvent` for another model's fact, under
+ * `webhook:<eventId>`: told twice, it is published once. The payload is
+ * checked against the catalogue first; one that does not match it is a
+ * defect of the server's mapping, never sent.
+ */
+export const publishEvent = Effect.fn("Webhooks.publishEvent")(function* (telling: Telling) {
+  const webhooks = yield* WebhooksInternalApi.Client;
+  const payload = yield* decodeTold({ type: telling.type, data: telling.data }).pipe(Effect.orDie);
+  const eventId = EventId.make(telling.eventId);
+  yield* webhooks
+    .PublishEvent(
+      {
+        eventId,
+        workspaceId: telling.workspaceId,
+        occurredAt: telling.occurredAt,
+        resourceId: telling.resourceId,
+        socialAccountIds: telling.socialAccountIds,
+        payload,
+      },
+      { commandId: `webhook:${eventId}` },
+    )
+    .pipe(Effect.orDie);
+});
+
+/** What `publishEvent` needs: the webhooks model's internal client. */
+export type Publishing = Domain.Api.ClientKey<"webhooks-internal"> | typeof WebhooksInternalApi.Client.Identifier;
