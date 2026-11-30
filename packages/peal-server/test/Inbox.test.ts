@@ -17,7 +17,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { AccountDirectory } from "../src/Inbox/AccountDirectory.ts";
 import { DrizzleInboxStores } from "../src/Inbox/DrizzleStores.ts";
-import { FakeInbox, FakeInboxLive } from "../src/Inbox/FakeInbox.ts";
+import { FakeInbox, FakeInboxLive, plantComments, plantConversation, plantReview } from "../src/Inbox/FakeInbox.ts";
 import { InboxPlatforms } from "../src/Inbox/InboxPlatforms.ts";
 import { hostInbox, InboxApi, InboxInternalApi, inboxClients, MemoryInboxStores } from "../src/Inbox/Host.ts";
 import { inboxSettingsFor } from "../src/Inbox/InboxSettings.ts";
@@ -146,20 +146,26 @@ for (const [where, [store, available]] of Object.entries(stores)) {
           const fake = yield* FakeInbox;
           const post = `status-${name}`;
           const writtenAt = DateTime.makeUnsafe(Date.now() - 60_000);
-          fake.state.comments.set(post, [
+          yield* fake.change(plantComments(post, [
             { platformCommentId: `c1-${name}`, parentId: null, author: { platformId: "person-1", handle: "@one", displayName: null }, fromSocialAccount: false, text: "First!", permalink: null, writtenAt },
             { platformCommentId: `c2-${name}`, parentId: null, author: { platformId: "person-2", handle: "@two", displayName: null }, fromSocialAccount: false, text: "Second", permalink: null, writtenAt },
-          ]);
+          ]));
 
           // Publishing's policy follows the post: here the system sends it.
           const inbox = yield* InboxInternalApi.Client;
           const threadId = ThreadId.make(`target-${name}`);
-          yield* inbox.FollowThread(
+          const followed = yield* inbox.FollowThread(
             { threadId, workspaceId: ws, socialAccountId: accountId, postId: PostId.make(`post-${name}`), platformPostId: post, platform: "mastodon", publishedAt: DateTime.makeUnsafe(Date.now() - 120_000) },
-            { commandId: `follow:${threadId}`, consistency: "strong" },
+            { commandId: `follow:${threadId}` },
           );
-          yield* sweepComments(yield* DateTime.now);
-          assert.deepStrictEqual(fake.state.reads, ["comments"]);
+          // The sweep reads what the `Schedule` projection says is due, and a
+          // command's `strong` waits for views only: wait until the projection
+          // has the thread, as the cron's next run would find it.
+          const now = yield* DateTime.now;
+          const due = yield* inbox.Due({ before: now, limit: 1_000 }, { atLeast: followed.commits }).pipe(Effect.orDie);
+          assert.isTrue(due.some((row) => row.threadId === threadId));
+          yield* sweepComments(now);
+          assert.deepStrictEqual((yield* fake.state).reads, ["comments"]);
 
           const members = yield* world.asActor(member(ws, answerer));
           const threads = yield* eventually(
@@ -177,7 +183,7 @@ for (const [where, [store, available]] of Object.entries(stores)) {
             s?._tag === "Known" && s.replies[0]?.status._tag === "Sent",
           );
           assert.strictEqual(sent?._tag === "Known" ? sent.replies[0]?.status._tag : null, "Sent");
-          assert.deepStrictEqual(fake.state.sent.map((each) => [each.kind, each.key, each.text]), [["reply", replyId, "Thanks!"]]);
+          assert.deepStrictEqual((yield* fake.state).sent.map((each) => [each.kind, each.key, each.text]), [["reply", replyId, "Thanks!"]]);
 
           // The platform takes the next one and the answer is lost: in doubt, never sent again.
           yield* fake.set({ _tag: "lose" });
@@ -186,14 +192,14 @@ for (const [where, [store, available]] of Object.entries(stores)) {
             s?._tag === "Known" && s.replies[0]?.status._tag === "Unconfirmed",
           );
           assert.strictEqual(doubt?._tag === "Known" ? doubt.replies[0]?.status._tag : null, "Unconfirmed");
-          assert.strictEqual(fake.state.sent.length, 2);
+          assert.strictEqual((yield* fake.state).sent.length, 2);
           yield* fake.set({ _tag: "answer" });
           yield* members
             .ConfirmReply({ commentId: second!.commentId, replyId: doubt!._tag === "Known" ? doubt!.replies[0]!.replyId : replyId, found: true })
             .pipe(Effect.orDie);
           const settled = yield* eventually(members.Threads({}, { atLeast: [] }).pipe(Effect.orDie), (page) => page.entries[0]?.unanswered === 0);
           assert.strictEqual(settled.entries[0]?.unanswered, 0);
-          assert.strictEqual(fake.state.sent.length, 2);
+          assert.strictEqual((yield* fake.state).sent.length, 2);
         }).pipe(Effect.scoped, Effect.provide(world.layer));
         }),
       60_000,
@@ -217,7 +223,7 @@ for (const [where, [store, available]] of Object.entries(stores)) {
           yield* owner.TurnOnMessages({ socialAccountId: accountId, workspaceId: ws }).pipe(Effect.orDie);
 
           const now = yield* DateTime.now;
-          fake.state.conversations.set(`dm-${name}`, {
+          yield* fake.change(plantConversation({
             platformConversationId: `dm-${name}`,
             participants: [{ platformId: "person-1", handle: "@one", displayName: null }],
             request: false,
@@ -225,8 +231,11 @@ for (const [where, [store, available]] of Object.entries(stores)) {
             complete: true,
             messages: [{ platformMessageId: `m1-${name}`, fromSocialAccount: false, senderId: "person-1", text: "Hello there", sentAt: now, files: 0 }],
             deleted: [],
-          });
-          yield* eventually(Effect.suspend(() => sweepMessages(DateTime.makeUnsafe(Date.now() + 1000)).pipe(Effect.as(fake.state.reads.length))), (n) => n > 0);
+          }));
+          yield* eventually(
+            Effect.suspend(() => sweepMessages(DateTime.makeUnsafe(Date.now() + 1000)).pipe(Effect.andThen(fake.state), Effect.map((state) => state.reads.length))),
+            (n) => n > 0,
+          );
 
           const listed = yield* eventually(owner.Conversations({}, { atLeast: [] }).pipe(Effect.orDie), (page) => page.entries.length === 1);
           const conversationId = listed.entries[0]!.conversationId;
@@ -239,7 +248,7 @@ for (const [where, [store, available]] of Object.entries(stores)) {
             s?._tag === "Known" && s.messages[0]?.status._tag === "Sent",
           );
           assert.strictEqual(outbox?._tag === "Known" ? outbox.messages[0]?.status._tag : null, "Sent");
-          assert.deepStrictEqual(fake.state.sent.map((each) => [each.kind, each.key]), [["message", messageId]]);
+          assert.deepStrictEqual((yield* fake.state).sent.map((each) => [each.kind, each.key]), [["message", messageId]]);
 
           yield* owner.MarkConversationRead({ conversationId }).pipe(Effect.orDie);
           const read = yield* eventually(owner.Conversations({}, { atLeast: [] }).pipe(Effect.orDie), (page) => page.entries[0]?.unread === false);
@@ -280,7 +289,7 @@ for (const [where, [store, available]] of Object.entries(stores)) {
           const name = unique();
           const accountId = yield* connect(ws, "googleBusiness", name);
           const fake = yield* FakeInbox;
-          fake.state.reviews.push({
+          yield* fake.change(plantReview({
             platformReviewId: `rv-${name}`,
             reviewer: null,
             stars: 4,
@@ -288,7 +297,7 @@ for (const [where, [store, available]] of Object.entries(stores)) {
             photos: 0,
             updatedAt: DateTime.makeUnsafe(Date.now() - 60_000),
             locationReply: null,
-          });
+          }));
           const locations = yield* ReviewLocations;
           yield* locations.follow(accountId, ws, DateTime.makeUnsafe(Date.now() - 1000));
           yield* sweepReviews(yield* DateTime.now);
@@ -312,7 +321,7 @@ for (const [where, [store, available]] of Object.entries(stores)) {
             (rows) => rows.length === 0,
           );
           assert.deepStrictEqual(settled, []);
-          assert.strictEqual(fake.state.sent.filter((each) => each.key === replyId).length, 1);
+          assert.strictEqual((yield* fake.state).sent.filter((each) => each.key === replyId).length, 1);
         }).pipe(Effect.scoped, Effect.provide(world.layer));
         }),
       60_000,
