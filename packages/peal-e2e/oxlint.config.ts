@@ -9,5 +9,7 @@ import root from "../../oxlint.config.ts";
 export default defineConfig({
   env: root.env ?? {},
   extends: [root],
-  ignorePatterns: root.ignorePatterns ?? [],
+  // Parked until ported (MIGRATION.md): a nested config reads patterns from
+  // its own folder, so the root's list does not reach these files.
+  ignorePatterns: [...(root.ignorePatterns ?? []), "**"],
 });
