@@ -46,8 +46,8 @@ pick when you sign in, with what you allow on Peal's consent page.
 
 ## Licence
 
-The plugin and the skills are under the Apache License 2.0, unlike most of
-the repository: each skill has its own `LICENSE`, so anyone may install,
+The plugin and the skills are under the Apache License 2.0, like the rest
+of the repository: each skill has its own `LICENSE`, so anyone may install,
 change and share them.
 
 ## Keeping them true

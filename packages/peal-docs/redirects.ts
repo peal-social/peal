@@ -31,7 +31,7 @@ export const movedPages: [string, string][] = [
   ["/staff", "/self-hosting/staff"],
   [
     "/deployment",
-    "https://github.com/peal-social/peal/blob/main/packages/peal-infra/DEPLOYMENT.md",
+    "https://github.com/peal-social/peal/blob/main/packages/peal-stacks/DEPLOYMENT.md",
   ],
 ];
 

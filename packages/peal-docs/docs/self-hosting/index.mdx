@@ -142,7 +142,7 @@ docker compose … exec --user postgres postgres pgbackrest stanza-create
 docker compose … exec --user postgres postgres pgbackrest backup --type=full
 ```
 
-Peal's own servers do this with the Ansible in `packages/peal-infra/ansible`, whose README and restore runbook show every command. [Environment variables](/self-hosting/environment-variables#compose) lists the stack's settings.
+Peal's own servers do this with the Ansible in `packages/peal-stacks/ansible`, whose README and restore runbook show every command. [Environment variables](/self-hosting/environment-variables#compose) lists the stack's settings.
 
 <Callout
   type="warning"

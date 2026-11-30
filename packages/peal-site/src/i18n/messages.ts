@@ -166,11 +166,11 @@ const en = {
           text: "Social networks, chats and blogs, from one composer and one API.",
         },
         repository: {
-          label: "Fair source",
-          lead: "Apache 2.0 after two years.",
+          label: "Open source",
+          lead: "Apache 2.0.",
           pulls: "merged lately",
           stars: "stars",
-          text: "The source is under the Functional Source License, and each release becomes Apache 2.0 two years after it ships.",
+          text: "The source is under the Apache License 2.0: read it, change it and run it for anything.",
         },
         sdks: {
           label: "SDKs",
@@ -337,12 +337,12 @@ const en = {
             },
             {
               answer:
-                "The Functional Source License (FSL-1.1-ALv2). You can use the code, change it and run it for anything except a competing service. Each release becomes Apache 2.0 two years after it ships.",
+                "The Apache License 2.0. You can use the code, change it, share it and run it for anything.",
               question: "Under which licence is the source?",
             },
             {
               answer:
-                "The SDKs, in eight languages, are under the Apache License 2.0, as is the API contract they're generated from.",
+                "Yes. The SDKs, in eight languages, are under the Apache License 2.0, like the API contract they're generated from and the rest of the source.",
               question: "Are the SDKs under the same licence?",
             },
             {
@@ -802,11 +802,11 @@ const fr: Messages = {
           text: "Réseaux sociaux, messageries et blogs, depuis un seul éditeur et une seule API.",
         },
         repository: {
-          label: "Fair source",
-          lead: "Apache 2.0 après deux ans.",
+          label: "Open source",
+          lead: "Apache 2.0.",
           pulls: "fusionnées récemment",
           stars: "étoiles",
-          text: "Le code est sous Functional Source License, et chaque version passe sous licence Apache 2.0 deux ans après sa sortie.",
+          text: "Le code est sous licence Apache 2.0 : lisez-le, modifiez-le et faites-le tourner pour tout usage.",
         },
         sdks: {
           label: "SDK",
@@ -981,12 +981,12 @@ const fr: Messages = {
             },
             {
               answer:
-                "La Functional Source License (FSL-1.1-ALv2). Vous pouvez utiliser le code, le modifier et le faire tourner pour tout usage sauf un service concurrent. Chaque version passe sous licence Apache 2.0 deux ans après sa sortie.",
+                "La licence Apache 2.0. Vous pouvez utiliser le code, le modifier, le partager et le faire tourner pour tout usage.",
               question: "Sous quelle licence est le code ?",
             },
             {
               answer:
-                "Les SDK, dans huit langages, sont sous licence Apache 2.0, comme le contrat d’API dont ils sont générés.",
+                "Oui. Les SDK, dans huit langages, sont sous licence Apache 2.0, comme le contrat d’API dont ils sont générés et le reste du code.",
               question: "Les SDK sont-ils sous la même licence ?",
             },
             {

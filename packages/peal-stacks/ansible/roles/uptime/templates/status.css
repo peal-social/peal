@@ -1,4 +1,4 @@
-/* Managed by Ansible (peal-infra): the status page in Peal's design
+/* Managed by Ansible (peal-stacks): the status page in Peal's design
    (DESIGN.md at the repository's root), over Gatus's own stylesheet. Gatus
    serves it as /css/custom.css, before its own, so each rule here is one
    step more specific than the rule it replaces. Peal is light only: Caddy

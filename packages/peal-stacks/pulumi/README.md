@@ -216,7 +216,7 @@ Sign `pass-cli` in once with `pass-cli login`. Without the passphrase, the
 stacks' secrets cannot be read: Proton Pass is where it is kept.
 
 ```sh
-cd packages/peal-infra/pulumi
+cd packages/peal-stacks/pulumi
 bun scripts/pulumi.ts account preview --stack peal --diff
 bun scripts/pulumi.ts account up --stack peal
 bun scripts/pulumi.ts environment preview --stack sandbox --diff

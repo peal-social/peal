@@ -6,7 +6,7 @@ environment stacks, `backupCopy`), so that whoever holds the server, and
 with it the one key that can delete every backup, cannot take the last
 copies too.
 
-Managed by Ansible (peal-infra, the peal_backup role), which installs it as
+Managed by Ansible (peal-stacks, the peal_backup role), which installs it as
 peal-backup-copy and runs it after each backup that succeeded and from a
 daily timer, under the backups' lock. Standard library only.
 

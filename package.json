@@ -3,7 +3,7 @@
   "private": true,
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "FSL-1.1-ALv2",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git"
@@ -11,7 +11,7 @@
   "workspaces": [
     "packages/*",
     "packages/peal-domain/*",
-    "packages/peal-infra/pulumi"
+    "packages/peal-stacks/*"
   ],
   "type": "module",
   "scripts": {

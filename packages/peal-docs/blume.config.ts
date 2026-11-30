@@ -80,7 +80,7 @@ export default defineConfig({
   agents: {
     llmsTxt: {
       details:
-        "Peal is a fair-source social media scheduling platform: teams write a post once, schedule it across platforms and see how it performs. It can be self-hosted with Postgres and an S3-compatible store. The API reference lists every HTTP endpoint.",
+        "Peal is an open-source social media scheduling platform: teams write a post once, schedule it across platforms and see how it performs. It can be self-hosted with Postgres and an S3-compatible store. The API reference lists every HTTP endpoint.",
       enabled: true,
     },
   },

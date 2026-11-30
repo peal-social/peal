@@ -442,7 +442,7 @@ def test_matching_agrees_with_cloudflared(rendered: Path, environment: str) -> N
 
 
 # Short links: the edge rewrites /<code> to /api/l/<code> on the short-link
-# domain (packages/peal-infra/pulumi, src/link-domain.ts), and the tunnel
+# domain (packages/peal-stacks/pulumi, src/link-domain.ts), and the tunnel
 # serves that path alone, to the server. Nothing else on the host reaches
 # the stack: not the admin, not the API, however its path is written.
 SHORT_CODE = "/api/l/Ab3dE9z"

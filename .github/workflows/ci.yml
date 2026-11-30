@@ -144,7 +144,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nx-cache: test
-      - run: bun nx run-many --target=test --exclude=peal-infra-ansible,tag:parked
+      - run: bun nx run-many --target=test --exclude=peal-stacks-ansible,tag:parked
       # Only main saves Nx's cache, which every branch restores: a branch's
       # copy would be readable by that branch alone, and push main's out of
       # the repository's 10 GB.
@@ -182,7 +182,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           uv: "true"
-      - run: bun nx run "peal-infra-ansible:$TARGET"
+      - run: bun nx run "peal-stacks-ansible:$TARGET"
         env:
           PEAL_PYTEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           TARGET: ${{ matrix.target }}

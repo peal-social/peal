@@ -2,10 +2,10 @@
 # `uv sync --locked` installs it in .venv, with the test suite's own
 # packages (the dev group).
 [project]
-name = "peal-infra"
+name = "peal-stacks"
 version = "0.0.0"
 description = "Ansible for the servers that run Peal."
-license = "FSL-1.1-ALv2"
+license = "Apache-2.0"
 requires-python = ">=3.14"
 dependencies = ["ansible-core==2.22.0", "ansible-lint==26.11.0"]
 

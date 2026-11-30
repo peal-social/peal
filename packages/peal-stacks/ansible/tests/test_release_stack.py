@@ -57,7 +57,7 @@ def _docker_runs() -> bool:
 def test_the_old_shared_network_goes_once() -> None:
     """A stack started before its services had networks of their own leaves
     Compose's default network: the release removes it, then finds none."""
-    project = f"peal-infra-test-{secrets.token_hex(4)}"
+    project = f"peal-stacks-test-{secrets.token_hex(4)}"
     found = task("peal_release", "Remove the stack's old shared network")
     script = render(found["ansible.builtin.shell"], peal_compose_project=project)
     subprocess.run(["docker", "network", "create", f"{project}_default"], capture_output=True, check=True)

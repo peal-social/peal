@@ -1,17 +1,14 @@
 # Peal
 
 Peal is a social media scheduling platform: teams write posts once, schedule
-them across platforms, and see how they perform, at [peal.social](https://peal.social). The
-source is public under the Functional Source License (FSL-1.1-ALv2, in
-[`LICENSE.md`](LICENSE.md)), with Peal as its licensor: anyone may self-host
-it, and each release becomes Apache-2.0 two years after it ships. Call it
-"fair source", not open source. The SDKs (`peal-sdk`) are
-Apache-2.0, as `peal-contract` is, which they are generated from, each
-with its own `LICENSE` and a `NOTICE` (Copyright 2026 Peal): keep anything an SDK user installs or generates from free of FSL
-code, so an SDK never depends on another workspace package but the contract.
-Every `package.json` names its licence (SPDX), the repository
+them across platforms, and see how they perform, at [peal.social](https://peal.social). It
+is open source under the Apache License 2.0 (in [`LICENSE.md`](LICENSE.md),
+with the root `NOTICE`: Copyright 2026 Peal), every package included:
+anyone may use, change and self-host it. A package that is installed or
+copied on its own (`peal-contract`, the skills) keeps its own `LICENSE` and
+`NOTICE`. Every `package.json` names its licence (SPDX, `Apache-2.0`), the repository
 (https://github.com/peal-social/peal, with its folder), its homepage and where
-issues go; README.md's "Licensing" says which part is under which.
+issues go; README.md's "Licensing" says the same for readers.
 
 ## Migration to Alchemy
 
@@ -30,23 +27,27 @@ one `acme` left is Caddy's ACME certificate issuer, a protocol, in the uptime
 role's `Caddyfile.j2`.
 
 Nx projects live directly under `packages/`, but for the domain models, one
-per model under `packages/peal-domain/`, and the infrastructure, which has
-one per tool under `packages/peal-infra/`:
+per model under `packages/peal-domain/`, and the stacks, which have
+one per stack or tool under `packages/peal-stacks/`:
 
 - `peal-domain`: the domain models on `@alchemy.run/domain`, one Nx project
-  each (`peal-domain-short-links`, `peal-domain-audit-logs`), and what more
-  than one of them names (`peal-domain-shared`). Its
-  [README](packages/peal-domain/README.md) gives the layout and the
-  dependency rule of every package built on them.
+  each: `peal-domain-short-links`, `peal-domain-audit-logs` and
+  `peal-domain-access` (workspaces, members, roles and API keys), hosted
+  by the server; `peal-domain-billing`, `peal-domain-accounts`,
+  `peal-domain-media` and `peal-domain-publishing`, first slices not
+  hosted yet; and what more than one of them names
+  (`peal-domain-shared`). Its [README](packages/peal-domain/README.md)
+  gives the layout and the dependency rule of every package built on them.
 - `peal-contract`: the public HTTP API over the domain models (Effect
   `HttpApi` groups, their schemas and errors) and its OpenAPI document,
   `out/openapi.json` (`nx run peal-contract:generate`), which the docs
   render. It also carries the former contract's plain value modules the
   site, the docs and peal-ui read, by path (`peal-contract/rate-card`,
-  `peal-contract/post-text`, `peal-contract/platform`). Apache-2.0.
+  `peal-contract/post-text`, `peal-contract/platform`).
 - `peal-server`: hosts every domain model on Effect Cluster: the Drizzle
   stores and their migrations, the public API's handlers, the redirect, the
-  staff routes, MCP, a local entry and its deployment (`alchemy.run.ts`).
+  staff routes, MCP, Better Auth, a local entry and the runtime classes
+  the App stack deploys (`src/Docker/`).
 - `peal-mcp`: the MCP tools over the domain models' Apis, with its own lists
   of what an agent gets, which the server serves at `/mcp`.
 - `peal-emails`: the emails the server sends, with React Email: their words
@@ -78,10 +79,15 @@ one per tool under `packages/peal-infra/`:
   build itself (`scripts/serve.ts`).
 - `peal-load`: load tests by hand, never in CI: k6 against the server on a
   `…scale` database, publishing to a fake Mastodon instance.
-- `peal-infra`: Peal's own infrastructure, one Nx project per tool:
-  `pulumi` (`peal-infra-pulumi`) keeps what Peal has at Cloudflare as code,
-  and `ansible` (`peal-infra-ansible`) configures Peal's servers, production
-  and the sandbox, and releases to them. Python, managed with uv.
+- `peal-stacks`: Peal's stacks, what runs its own instance, one Nx project
+  per folder. On Alchemy: `app` (`peal-stacks-app`), the server on a
+  Docker swarm with its Postgres and telemetry; `account`
+  (`peal-stacks-account`) and `environment` (`peal-stacks-environment`),
+  what Peal has at Cloudflare, written but not applied yet. Until they
+  replace them: `pulumi` (`peal-stacks-pulumi`), which keeps what Peal has
+  at Cloudflare as code, and `ansible` (`peal-stacks-ansible`), which
+  configures Peal's servers, production and the sandbox, and releases to
+  them (Python, managed with uv).
 - The SDKs (`peal-sdk`) are gone from this branch until they are generated
   again from the new contract; `main` keeps the former ones.
 
@@ -116,9 +122,9 @@ several:
   its settings, and the paths it must never route.
 - [`packages/peal-docker/AGENTS.md`](packages/peal-docker/AGENTS.md): the
   compose files, telemetry and alerting.
-- [`packages/peal-infra/AGENTS.md`](packages/peal-infra/AGENTS.md): the
-  infrastructure's layers, and
-  [`packages/peal-infra/ansible/AGENTS.md`](packages/peal-infra/ansible/AGENTS.md):
+- [`packages/peal-stacks/AGENTS.md`](packages/peal-stacks/AGENTS.md): the
+  stacks and their layers, and
+  [`packages/peal-stacks/ansible/AGENTS.md`](packages/peal-stacks/ansible/AGENTS.md):
   the servers.
 
 ## Work and verify
@@ -192,7 +198,7 @@ several:
   Compile through a script that deletes it, like
   `packages/peal-cli/scripts/build.ts`.
 - Pin every dependency to the exact latest release, and commit `bun.lock` with
-  dependency changes, `packages/peal-infra/ansible/uv.lock` with Python ones. The
+  dependency changes, `packages/peal-stacks/ansible/uv.lock` with Python ones. The
   SDKs' manifests are the exception (see `packages/peal-sdk/AGENTS.md` on `main`).
   Dependabot (`.github/dependabot.yml`) proposes the upgrades weekly, grouped;
   a new package joins its group there.
@@ -201,7 +207,7 @@ several:
   fails while they are stale.
 - `bun run test` also runs ansible-lint (production profile),
   `ansible-playbook --syntax-check` and the pytest suite in `tests/` on
-  `packages/peal-infra/ansible`, through uv (`nx run peal-infra-ansible:test`). Its release
+  `packages/peal-stacks/ansible`, through uv (`nx run peal-stacks-ansible:test`). Its release
   and uptime tests run images in Docker (Postgres's base image, Gatus, Caddy,
   BusyBox), and skip without Docker. Each of its commands reads stdin from
   `/dev/null`: Nx gives every task the same stdin, a Node task reading it
@@ -443,16 +449,16 @@ self-hoster needs only Postgres and an S3-compatible store:
 ## Infrastructure
 
 The servers' other rules are in
-[`packages/peal-infra/ansible/AGENTS.md`](packages/peal-infra/ansible/AGENTS.md).
+[`packages/peal-stacks/ansible/AGENTS.md`](packages/peal-stacks/ansible/AGENTS.md).
 
-- Change the servers only through the playbooks in `packages/peal-infra/ansible`; SSH
+- Change the servers only through the playbooks in `packages/peal-stacks/ansible`; SSH
   is for reading (`sudo peal-compose ps`). Run `site.yml` with `--check
   --diff` before applying it, and keep every task idempotent: a second run
   reports no change. The inventory holds placeholders that `peal_preflight`
   refuses; nothing has been applied yet.
 - Secrets are generated on the server and stay there. Do not copy them (the
   one exception, a planned move, is in
-  [`packages/peal-infra/AGENTS.md`](packages/peal-infra/AGENTS.md)), print
+  [`packages/peal-stacks/AGENTS.md`](packages/peal-stacks/AGENTS.md)), print
   them, or give the server's credentials to other systems, GitHub included:
   `release.yml` builds the images on the machine running Ansible and uploads
   them. Credentials outside services issue come from a Git-ignored vault or

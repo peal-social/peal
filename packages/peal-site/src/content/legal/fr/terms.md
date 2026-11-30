@@ -23,7 +23,7 @@ Ce résumé vous aide à lire les conditions. Il n’en fait pas partie, et ce s
 
 Ces conditions encadrent l’utilisation du service Peal hébergé à l’adresse app.peal.social, fourni par Peal SAS (« nous »), 15 rue Paul Verlaine, 85710 La Garnache, France, immatriculée au registre du commerce et des sociétés de La Roche-sur-Yon sous le numéro 133 102 822. Vous acceptez ces conditions en créant un compte, puis de nouveau en passant commande.
 
-Elles ne couvrent pas le code source de Peal. Le code source fait l’objet d’une licence distincte, la Functional Source License, Version 1.1, ALv2 Future License (FSL-1.1-ALv2), qui encadre son auto-hébergement, sa modification et sa redistribution, à l’exception des SDK et du contrat de l’API à partir duquel ils sont générés, qui relèvent de la licence Apache, version 2.0.
+Elles ne couvrent pas le code source de Peal. Le code source, SDK et contrat de l’API compris, fait l’objet d’une licence distincte, la licence Apache, version 2.0, qui encadre son auto-hébergement, sa modification et sa redistribution.
 
 <aside>
 

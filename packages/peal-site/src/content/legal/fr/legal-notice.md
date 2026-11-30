@@ -39,7 +39,7 @@ Les [conditions d’utilisation](/fr/terms/#droit-applicable-et-litiges) précis
 
 Le nom et le logo de Peal, ainsi que les textes et les images de ces sites, appartiennent à Peal SAS. Les noms et logos des plateformes sur lesquelles Peal publie appartiennent à leurs titulaires.
 
-Le code source de Peal est publié sous la Functional Source License, Version 1.1, ALv2 Future License, et ses SDK et le contrat de son API sous la licence Apache, version 2.0. Ces licences, dans le [dépôt](https://github.com/peal-social/peal), indiquent ce que vous pouvez faire du code.
+Le code source de Peal, ses SDK et le contrat de son API compris, est publié sous la licence Apache, version 2.0. Cette licence, dans le [dépôt](https://github.com/peal-social/peal), indique ce que vous pouvez faire du code.
 
 ## Données personnelles
 

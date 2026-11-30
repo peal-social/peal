@@ -235,7 +235,7 @@ describe("compose.production.yaml", () => {
   });
 
   // Peal's own images are built from this repository, and tagged with the
-  // release (peal-infra) or `local`; Postgres's changes only with its image.
+  // release (peal-stacks) or `local`; Postgres's changes only with its image.
   it.each(production)(
     "%s builds its image here or pins it by digest",
     (name, service) => {

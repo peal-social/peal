@@ -1,14 +1,14 @@
 {
-  "name": "peal-infra-pulumi",
+  "name": "peal-stacks-pulumi",
   "version": "0.0.0",
   "private": true,
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "FSL-1.1-ALv2",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git",
-    "directory": "packages/peal-infra/pulumi"
+    "directory": "packages/peal-stacks/pulumi"
   },
   "type": "module",
   "dependencies": {

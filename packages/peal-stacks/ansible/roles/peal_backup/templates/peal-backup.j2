@@ -1,5 +1,5 @@
 #!/bin/sh
-# Managed by Ansible (peal-infra). Backs the database up to the bucket with
+# Managed by Ansible (peal-stacks). Backs the database up to the bucket with
 # pgBackRest, in the Postgres container: `peal-backup full`, `diff` or `incr`.
 # The timers run it; run it by hand with `sudo systemctl start
 # peal-backup@full`. It then tells the collector when the backup finished,

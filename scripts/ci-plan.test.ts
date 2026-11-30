@@ -13,8 +13,8 @@ const roots = [
   "packages/peal-domain/short-links",
   "packages/peal-e2e",
   "packages/peal-emails",
-  "packages/peal-infra/ansible",
-  "packages/peal-infra/pulumi",
+  "packages/peal-stacks/ansible",
+  "packages/peal-stacks/pulumi",
   "packages/peal-load",
   "packages/peal-mcp",
   "packages/peal-server",
@@ -179,7 +179,7 @@ describe("the CI plan", () => {
         files: [
           "AGENTS.md",
           ".github/CONTRIBUTING.md",
-          "packages/peal-infra/DEPLOYMENT.md",
+          "packages/peal-stacks/DEPLOYMENT.md",
         ],
         roots,
       })

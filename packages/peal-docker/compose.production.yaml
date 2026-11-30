@@ -1,7 +1,7 @@
 # The production stack: Postgres with pgBackRest, the server, the web app, the
 # static site and docs, the docs server for their assistant, Peal's blog, and the
 # telemetry stack (the OpenTelemetry Collector,
-# Loki, Tempo, Prometheus and Grafana with its alerts). peal-infra runs it on
+# Loki, Tempo, Prometheus and Grafana with its alerts). peal-stacks runs it on
 # Peal's servers behind a Cloudflare Tunnel; self-hosters add Caddy in front
 # with compose.self-host.yaml.
 #
@@ -65,7 +65,7 @@ x-healthcheck: &healthcheck
 services:
   # Postgres with pgBackRest. PEAL_POSTGRES_ARCHIVE_MODE=on archives the
   # write-ahead log to the bucket the PGBACKREST_REPO1_* settings name;
-  # backups run from the host (peal-infra's peal_backup role). Its image has
+  # backups run from the host (peal-stacks's peal_backup role). Its image has
   # a tag of its own, which changes only with postgres.Dockerfile, so a
   # release restarts Postgres only when its image or its settings change.
   postgres:
@@ -157,7 +157,7 @@ services:
     environment:
       # As PEAL_DATABASE_USER, with PEAL_DATABASE_PASSWORD, when both are
       # set: a role that owns the database and is no superuser, as Peal's
-      # servers sign in (peal-infra's release makes it). Otherwise as the
+      # servers sign in (peal-stacks's release makes it). Otherwise as the
       # superuser POSTGRES_PASSWORD signs in. Keep both URL-safe.
       DATABASE_URL: postgres://${PEAL_DATABASE_USER:-peal}:${PEAL_DATABASE_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}}@postgres:5432/peal
       PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL, the address people open Peal at}
@@ -511,7 +511,7 @@ services:
       # EmDash's SMTP, for invitations and magic links; unset, no mail.
       # Peal's servers send through Resend's SMTP relay, whose password is
       # a Resend key of the blog's own, PEAL_BLOG_RESEND_API_KEY, handed
-      # over only where the blog mails (PEAL_BLOG_MAIL, which peal-infra
+      # over only where the blog mails (PEAL_BLOG_MAIL, which peal-stacks
       # sets). Never the server's RESEND_API_KEY: the blog is a CMS of
       # someone else's making, and a key it leaks must not send as Peal.
       EMAIL_SMTP_HOST:

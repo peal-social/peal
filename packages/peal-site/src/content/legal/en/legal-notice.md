@@ -39,7 +39,7 @@ The [terms of service](/terms/#governing-law-and-disputes) say when a request ca
 
 The Peal name and logo, and the text and pictures of these websites, belong to Peal SAS. The names and logos of the platforms Peal publishes to belong to their owners.
 
-Peal's source code is published under the Functional Source License, Version 1.1, ALv2 Future License, and its SDKs and API contract under the Apache License, Version 2.0. Those licences, in the [repository](https://github.com/peal-social/peal), say what you may do with the code.
+Peal's source code, its SDKs and its API contract included, is published under the Apache License, Version 2.0. That licence, in the [repository](https://github.com/peal-social/peal), says what you may do with the code.
 
 ## Personal data
 

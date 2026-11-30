@@ -69,7 +69,7 @@ def _run(command: list[str]) -> subprocess.CompletedProcess[str]:
 @pytest.fixture(scope="module")
 def endpoint() -> Iterator[str]:
     """SeaweedFS's S3 gateway, on a port of the host Docker picks."""
-    name = f"peal-infra-test-{secrets.token_hex(4)}-seaweedfs"
+    name = f"peal-stacks-test-{secrets.token_hex(4)}-seaweedfs"
     # Its data in memory, whatever Docker's disk has left, in small
     # volumes and enough of them for each of the tests' buckets: it sizes
     # their number by the free space otherwise.

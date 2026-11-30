@@ -22,21 +22,26 @@ resources but its options were not read against Peal's need.
 
 ## Decisions taken
 
-| Date       | Decision                                                                                                                                                                                              |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-11-29 | The server moves to `@alchemy.run/domain` on Effect Cluster. Alchemy being in beta is not an objection: general availability is planned for early January 2027 and the API may break until then.      |
-| 2026-11-29 | The public HTTP API stays a hand-shaped `HttpApi` whose handlers call the domain in process. Only the TypeScript SDK (maybe Python later) is generated, from its OpenAPI document. The other SDKs go. |
-| 2026-11-29 | The command line and the MCP server are built on the Domain Apis with `toCli` and `toMcp`, each with its own `expose` lists. Their calls are recorded in the audit log.                               |
-| 2026-11-29 | Projection stores are Drizzle on Effect Postgres (`@alchemy.run/drizzle/Postgres`), with committed drizzle-kit migrations.                                                                            |
-| 2026-11-30 | A declaration never repeats its model's name. Names follow what established APIs in the field use. The public path of short links is `/api/v1/links`.                                                 |
-| 2026-11-30 | The web app calls the Domain Apis directly. The public contract shrinks to what outside developers use.                                                                                               |
-| 2026-11-30 | No parallel `-next` packages: the new packages take the old names on this branch, and the old code is deleted now. `main` is the reference to port from.                                              |
-| 2026-11-30 | Everything Alchemy core offers is used: Postgres, networks, volumes, the telemetry containers, Cloudflare, secrets and CI settings become resources of Alchemy stacks.                                |
+| Date       | Decision                                                                                                                                                                                                                                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-11-29 | The server moves to `@alchemy.run/domain` on Effect Cluster. Alchemy being in beta is not an objection: general availability is planned for early January 2027 and the API may break until then.                                                                                                                          |
+| 2026-11-29 | The public HTTP API stays a hand-shaped `HttpApi` whose handlers call the domain in process. Only the TypeScript SDK (maybe Python later) is generated, from its OpenAPI document. The other SDKs go.                                                                                                                     |
+| 2026-11-29 | The command line and the MCP server are built on the Domain Apis with `toCli` and `toMcp`, each with its own `expose` lists. Their calls are recorded in the audit log.                                                                                                                                                   |
+| 2026-11-29 | Projection stores are Drizzle on Effect Postgres (`@alchemy.run/drizzle/Postgres`), with committed drizzle-kit migrations.                                                                                                                                                                                                |
+| 2026-11-30 | A declaration never repeats its model's name. Names follow what established APIs in the field use. The public path of short links is `/api/v1/links`.                                                                                                                                                                     |
+| 2026-11-30 | The web app calls the Domain Apis directly. The public contract shrinks to what outside developers use.                                                                                                                                                                                                                   |
+| 2026-11-30 | No parallel `-next` packages: the new packages take the old names on this branch, and the old code is deleted now. `main` is the reference to port from.                                                                                                                                                                  |
+| 2026-11-30 | Everything Alchemy core offers is used: Postgres, networks, volumes, the telemetry containers, Cloudflare, secrets and CI settings become resources of Alchemy stacks.                                                                                                                                                    |
+| 2026-11-30 | Apache-2.0 everywhere. The Functional Source License is dropped, for every package.                                                                                                                                                                                                                                       |
+| 2026-11-30 | `packages/peal-infra` is `packages/peal-stacks`: one package per Alchemy stack, beside the Pulumi and Ansible projects until they are replaced.                                                                                                                                                                           |
+| 2026-11-30 | Outside services are reached through the `@distilled.cloud` SDKs where one exists (the hosting company, Grafana, PostHog, Stripe, Resend, Cloudflare), at deploy time as resources and at run time as clients. They install from `https://pkg.distilled.cloud/@distilled.cloud/<name>/branch:main` until they are on npm. |
+| 2026-11-30 | The proposals of this map are accepted as the starting point, to refine as the work shows: the models of the table below, and the proposals marked in "Starting points".                                                                                                                                                  |
+| 2026-11-30 | Names come from the field: before a model's concepts are named, the public APIs of the established products are compared and the most common word is taken. No product's name is written in the repository.                                                                                                               |
+| 2026-11-30 | Later: SDKs of Peal's own for the social platforms, generated from each platform's API description the way the `@distilled.cloud` SDKs are, to replace the hand-written platform clients.                                                                                                                                 |
 
 ## The target
 
 ```text
-alchemy.run.ts files       one per stack (see "Stacks")
 packages/
   peal-domain/
     shared/                what several models name: ids, the actor, Session
@@ -45,11 +50,12 @@ packages/
     <model>/               one per bounded context, as each is ported
   peal-contract/           the public HttpApi, its schemas, openapi.json
   peal-server/             hosts every model: platform, stores, adapters,
-                           public handlers, the cluster's pool, the stacks
+                           public handlers, the services the stacks deploy
   peal-mcp/                the MCP server, toMcp over the models' Apis
   peal-cli/                `peal`, toCli over the models' Apis
   peal-web/                the Next.js app, a client of the Domain Apis
-  peal-infra/              the stacks for the account and each environment
+  peal-stacks/             one package per stack: account, environment,
+                           app, uptime, each with its alchemy.run.ts
 ```
 
 A model package imports `@alchemy.run/domain`, `effect` and `shared` only.
@@ -66,12 +72,13 @@ Pulumi already has the shape Alchemy recommends when lifecycles differ
 (`alchemy.run/project-structure/monorepo`): one project for the account and
 one for each environment. The server's deployment becomes a third.
 
-| Stack         | Stages                                                      | Holds                                                                                                                                             | Replaces                                                                              |
-| ------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `Account`     | one                                                         | Both zones and their settings, rulesets, DNSSEC, Email Routing, the Access identity providers, the repository's settings                          | Pulumi's `account` project (34 resources)                                             |
-| `Environment` | `sandbox`, `production`                                     | The tunnel and its ingress, DNS records, Access applications, the buckets, Stripe's catalogue and webhook endpoint, Turnstile                     | Pulumi's `environment` project (26 and 23 resources), dashboard work                  |
-| `App`         | `sandbox`, `production`, one per developer and per worktree | The Docker context, the swarm, Postgres, the cluster's pool, the Api service, the web app, the site, the docs, the blog, the telemetry containers | `compose.production.yaml`, the `peal_release`, `peal_runtime` and `cloudflared` roles |
-| `Uptime`      | one                                                         | Gatus, the status page and Caddy on the uptime server                                                                                             | The `uptime` role                                                                     |
+| Stack         | Stages                                                      | Holds                                                                                                                                                                            | Replaces                                                                              |
+| ------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `Account`     | one                                                         | Both zones and their settings, rulesets, DNSSEC, Email Routing, the Access identity providers, the repository's settings                                                         | Pulumi's `account` project (34 resources)                                             |
+| `Environment` | `sandbox`, `production`                                     | The tunnel and its ingress, DNS records, Access applications, the buckets, Stripe's catalogue and webhook endpoint, Turnstile                                                    | Pulumi's `environment` project (26 and 23 resources), dashboard work                  |
+| `Servers`     | `sandbox`, `production`, `uptime`                           | The server itself at the hosting company: the instance, its address, its security group, its volumes, and the first-boot script that sets up accounts, sshd, upgrades and Docker | Servers made by hand; the roles `system`, `ssh`, `docker`, `firewall`                 |
+| `App`         | `sandbox`, `production`, one per developer and per worktree | The Docker context, the swarm, Postgres, the cluster's pool, the Api service, the web app, the site, the docs, the blog, the telemetry containers                                | `compose.production.yaml`, the `peal_release`, `peal_runtime` and `cloudflared` roles |
+| `Uptime`      | one                                                         | Gatus, the status page and Caddy on the uptime server                                                                                                                            | The `uptime` role                                                                     |
 
 Each later stack reads the earlier one through a typed handle
 (`class Environment extends Alchemy.Stack<Environment, {...}>()("Environment")`,
@@ -110,9 +117,9 @@ goes through the tunnel, so no port opens.
 | The server image (`server.Dockerfile`: Bun, sharp's runtime, a static ffprobe)   | `Docker.Service` with `main: import.meta.url` on a base image that carries sharp's libraries and ffprobe                                                                                                                               | Alchemy bundles the program and builds the image, tagged by a hash of the bundle, so an unchanged deploy builds nothing (`alchemy.run/docker/effectful-services`). The Dockerfile shrinks to the base image                                                                                                     |
 | One server process running every job (`SingleRunner`)                            | `ClusterDocker.SwarmPool` of runners, and the Api service beside it                                                                                                                                                                    | The Api reaches the pool through its gateway and needs no database access (`alchemy.run/cluster/pools`)                                                                                                                                                                                                         |
 | `web` (Next standalone), `blog`, `docs` server                                   | `Docker.Image` from each Dockerfile, `Docker.Service`                                                                                                                                                                                  |                                                                                                                                                                                                                                                                                                                 |
-| `static` (site and docs on nginx)                                                | `Docker.Service`, or `Cloudflare.Website.StaticSite` / `Website.Astro`                                                                                                                                                                 | Serving the static sites from Cloudflare removes the nginx container and one of the three places HSTS is kept. Open decision 6                                                                                                                                                                                  |
+| `static` (site and docs on nginx)                                                | `Docker.Service`, or `Cloudflare.Website.StaticSite` / `Website.Astro`                                                                                                                                                                 | Serving the static sites from Cloudflare removes the nginx container and one of the three places HSTS is kept. See "Still open"                                                                                                                                                                                 |
 | `cloudflared` as a systemd unit, its role                                        | `Docker.Service` running cloudflared with the tunnel's token as an output of `Cloudflare.Tunnel`                                                                                                                                       | The token no longer travels through a script                                                                                                                                                                                                                                                                    |
-| Images built on the operator's machine, `docker save`, copy, `docker load`       | Built on the server's engine by default; or `Docker.Image` pushed to a registry                                                                                                                                                        | Open decision 2                                                                                                                                                                                                                                                                                                 |
+| Images built on the operator's machine, `docker save`, copy, `docker load`       | Built on the server's engine by default; or `Docker.Image` pushed to a registry                                                                                                                                                        | See "Still open"                                                                                                                                                                                                                                                                                                |
 | Migrations applied at start under an advisory lock                               | Unchanged for the projections (the cluster's Postgres is not reachable at deploy time). `@alchemy.run/sql/Migrations` applies them at deploy where the database is reachable                                                           |                                                                                                                                                                                                                                                                                                                 |
 | `stop_grace_period`, read-only root, no new privileges, digests                  | `stopGracePeriod`, `readOnlyRootFs`, the security options of `alchemy.run/docker/limits-and-security`, `Docker.RemoteImage` pinned by digest                                                                                           |                                                                                                                                                                                                                                                                                                                 |
 
@@ -133,14 +140,17 @@ end is declared in the same stack (`alchemy.run/testing/observability`).
 
 ### Secrets, settings and credentials
 
-| Today                                                                                             | With Alchemy                                                                                                                                     | Note                                                                                                                                               |
-| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 141 names in the server's `environment:` block, `secrets.env`, `credentials.env`                  | `Config` read while a service is constructed is bound into it at deploy, always as a secret (`alchemy.run/environments/secrets`)                 | A `Config` read only inside a request handler is never bound: read it in the outer `Effect.gen`                                                    |
-| Secrets generated on the server by `peal_runtime`                                                 | `Alchemy.makeRandom`, generated once and kept in the stack's encrypted state                                                                     | This contradicts today's rule that secrets never leave the server. Open decision 3                                                                 |
-| Credentials from an Ansible vault                                                                 | The stack's `secrets` list: `.env` files, the process environment, or a secrets manager, per stage (`alchemy.run/environments/secret-providers`) | Alchemy has providers for three managers, none for the one Peal uses. The process environment, filled from the password manager's CLI, works today |
-| Stripe's products, prices, meters, portal, tax settings, webhook endpoint (dashboard and scripts) | `Stripe.Product`, `Price`, `BillingMeter`, `BillingPortalConfiguration`, `TaxSettings`, `WebhookEndpoint`, `CreditGrant`, `PromotionCode`        | The sandbox stage uses Stripe's sandbox. `Stripe.consumeEvents` verifies each event and hands it to a handler that sends a command                 |
-| GitHub's ruleset, environments, Actions secrets and variables (by hand)                           | `@alchemy.run/github`: repository settings, Actions secrets and variables, environments (`alchemy.run/github`)                                   |                                                                                                                                                    |
-| Resend, PostHog, Slack, the servers themselves (by hand)                                          | No Alchemy package. `alchemy-run/distilled` has Effect SDKs for each, so a provider of Peal's own is possible                                    | Open decision 10 for the servers                                                                                                                   |
+| Today                                                                                                             | With Alchemy                                                                                                                                                           | Note                                                                                                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 141 names in the server's `environment:` block, `secrets.env`, `credentials.env`                                  | `Config` read while a service is constructed is bound into it at deploy, always as a secret (`alchemy.run/environments/secrets`)                                       | A `Config` read only inside a request handler is never bound: read it in the outer `Effect.gen`                                                                         |
+| Secrets generated on the server by `peal_runtime`                                                                 | `Alchemy.makeRandom`, generated once and kept in the stack's encrypted state                                                                                           | This contradicts today's rule that secrets never leave the server. See "Starting points"                                                                                |
+| Credentials from an Ansible vault                                                                                 | The stack's `secrets` list: `.env` files, the process environment, or a secrets manager, per stage (`alchemy.run/environments/secret-providers`)                       | Alchemy has providers for three managers, none for the one Peal uses. The process environment, filled from the password manager's CLI, works today                      |
+| Stripe's products, prices, meters, portal, tax settings, webhook endpoint (dashboard and scripts)                 | `Stripe.Product`, `Price`, `BillingMeter`, `BillingPortalConfiguration`, `TaxSettings`, `WebhookEndpoint`, `CreditGrant`, `PromotionCode`                              | The sandbox stage uses Stripe's sandbox. `Stripe.consumeEvents` verifies each event and hands it to a handler that sends a command                                      |
+| GitHub's ruleset, environments, Actions secrets and variables (by hand)                                           | `@alchemy.run/github`: repository settings, Actions secrets and variables, environments (`alchemy.run/github`)                                                         |                                                                                                                                                                         |
+| The servers at the hosting company (made by hand)                                                                 | A provider of Peal's own over `@distilled.cloud/scaleway`: `createServer`, `setServerUserData` for the first boot, security groups and their rules, addresses, volumes | The SDK is generated from the company's published API descriptions and is not on npm yet. Creating a server is a paid resource: it needs the owner's approval each time |
+| Grafana's dashboards, alert rules, contact points and data sources (files)                                        | A provider over `@distilled.cloud/grafana`                                                                                                                             | Dashboards become resources reviewed in a pull request                                                                                                                  |
+| PostHog: the project's settings, its dashboards and insights (by hand); the server's hand-written delivery client | `@distilled.cloud/posthog`: resources for what is configured, and the run-time client for the events the server sends                                                  | Events stay ids, enums and counts only                                                                                                                                  |
+| Resend's domain and key, Slack's webhooks (by hand); the server's hand-written clients for Stripe and Resend      | `@distilled.cloud/resend`, `@distilled.cloud/slack`, `@distilled.cloud/stripe`                                                                                         | The same SDK serves the stack and the running server                                                                                                                    |
 
 ### Development, tests and CI
 
@@ -196,8 +206,8 @@ Three things have no building block and need care:
 - **Facts collected from platforms.** Analytics snapshots, inbox comments,
   messages and reviews, and ad reads are not decisions, and they are the
   largest tables. Recording each as an event costs rows: about 6 in
-  `alchemy_domain_objects` per counted click, measured on this branch. Open
-  decision 8.
+  `alchemy_domain_objects` per counted click, measured on this branch. The
+  starting point is a plain table behind a port (see "Starting points").
 - **The rate limit.** One upsert per request. It stays a plain store behind
   a middleware.
 
@@ -216,12 +226,12 @@ model; activity splits into the audit logs and a rate-limit store.
 | `shortlinks`                                                       | `ShortLinks` (done)               | 3 tables, 2 crons                                              | The redirect is the hot path: a pool of its own later                                                                                                                                                                                                                  |
 | `activity` (log)                                                   | `AuditLogs` (done)                | 3 tables                                                       | Staff commands, reads and sign-ins are not recorded yet                                                                                                                                                                                                                |
 | `activity` (rate limit)                                            | none: a store behind a middleware | One upsert per request                                         | Needs billing's standing for the free tier                                                                                                                                                                                                                             |
-| `workspace`                                                        | `Workspaces`                      | 14 lifecycles, 27 tables of which 20 are Better Auth's         | Better Auth owns most transitions on its own pool; membership, bans and two-step are read fresh on every request                                                                                                                                                       |
+| `workspace`                                                        | `Access` (first slice)            | 14 lifecycles, 27 tables of which 20 are Better Auth's         | Better Auth owns most transitions on its own pool; membership, bans and two-step are read fresh on every request                                                                                                                                                       |
 | `staff`                                                            | none: `StaffApi` on each model    | The console's reads and actions, 1 table                       | Its audit event is written before the action                                                                                                                                                                                                                           |
-| `billing`                                                          | `Billing`                         | 12 lifecycles, 20 tables, 7 crons                              | Entitlements come only from Stripe's events, ordered by event time; allowances are pooled per billing account                                                                                                                                                          |
-| `channels`                                                         | `Channels`                        | 4 lifecycles, 6 tables, 4 crons, the gate (25 calls)           | Rotating refresh tokens work once: renewal cannot be interrupted between the platform's answer and the save. Adding or removing a channel moves billing's count and other models' data                                                                                 |
-| `media`                                                            | `Media`                           | 1 lifecycle, 4 tables, 4 crons                                 | The bucket is a second store outside any commit; the sweeps delete only while a marker matches the database                                                                                                                                                            |
-| `publishing` with `feeds`, `follow-ups`, `recycling`, and `review` | `Publishing`                      | 14 lifecycles, 5 workflows, 6 crons, 23 tables                 | Scheduling is one transaction in a fixed lock order: key, queue slot, approval, allowance, post, fingerprint, job, webhook event. Nothing is ever sent twice: an unanswered call ends unconfirmed, never resent. 24 failure reasons and every stored name are contract |
+| `billing`                                                          | `Billing` (first slice)           | 12 lifecycles, 20 tables, 7 crons                              | Entitlements come only from Stripe's events, ordered by event time; allowances are pooled per billing account                                                                                                                                                          |
+| `channels`                                                         | `Accounts` (first slice)          | 4 lifecycles, 6 tables, 4 crons, the gate (25 calls)           | Rotating refresh tokens work once: renewal cannot be interrupted between the platform's answer and the save. Adding or removing a channel moves billing's count and other models' data                                                                                 |
+| `media`                                                            | `Media` (first slice)             | 1 lifecycle, 4 tables, 4 crons                                 | The bucket is a second store outside any commit; the sweeps delete only while a marker matches the database                                                                                                                                                            |
+| `publishing` with `feeds`, `follow-ups`, `recycling`, and `review` | `Publishing` (core)               | 14 lifecycles, 5 workflows, 6 crons, 23 tables                 | Scheduling is one transaction in a fixed lock order: key, queue slot, approval, allowance, post, fingerprint, job, webhook event. Nothing is ever sent twice: an unanswered call ends unconfirmed, never resent. 24 failure reasons and every stored name are contract |
 | `articles`                                                         | `Articles`                        | 2 lifecycles, 1 workflow, 3 tables                             | Its own call journal and lock; a lost answer is searched for on the site                                                                                                                                                                                               |
 | `engagement`                                                       | `Inbox`                           | 13 lifecycles, 5 workflows, 7 crons, 16 tables                 | Sending once rests on a journal row, a meter claim and a job in one transaction. Retention differs by platform, and only a complete read may delete. Other people's text never enters a job's payload                                                                  |
 | `analytics`                                                        | `Analytics`                       | 2 lifecycles, 3 crons, 6 tables                                | Progress is a column and a cursor in memory; a reading and its snapshot are one statement                                                                                                                                                                              |
@@ -239,13 +249,16 @@ with an id derived from the event so it applies once. The inventory counts
 about ten emitters of webhook events, ten callers of notifications, 17
 records ports for erasure, six callers of the meters and three models that
 react to a channel changing hands. One `Peal` model would make each of these
-a policy or a decision inside it. Open decision 1 says how to settle it.
+a policy or a decision inside it. The fifteen are the starting point (see "Starting points").
 
 ### What stays hand-written in the server
 
 - The platform adapters (fifteen platforms for posts, the ad networks, the
   sites): each becomes the Layer of an external system. This is the largest
-  body of code, and it ports nearly as it is.
+  body of code, and it ports nearly as it is. Later they sit on SDKs of
+  Peal's own, generated from each platform's API description as the
+  `@distilled.cloud` SDKs are, so an adapter stops carrying a hand-written
+  client.
 - The public API's answers: request ids, the version and deprecation
   headers, body limits, refused path spellings, the error envelope.
 - Media probing (sharp, ffprobe, the PDF parser) and presigned uploads.
@@ -265,14 +278,15 @@ a policy or a decision inside it. Open decision 1 says how to settle it.
 
 ## What Alchemy does not cover
 
-- **The server's operating system.** Accounts, sshd, unattended upgrades,
-  the firewall, Docker's own installation, disks and the nightly reboot
-  stay in Ansible (`system`, `ssh`, `docker`, `firewall`, `peal_disks`,
-  `peal_preflight`). Alchemy has no resource for a host's configuration and
-  no provider for Peal's hosting company.
-- **Backups.** pgBackRest, its timers, the copy and the restore runbooks
-  stay as they are (`peal_backup`). They move into a container of the stack
-  only if someone writes that.
+- **Inside the server's operating system, after its first boot.** The
+  hosting company's API makes the server, its firewall rules and its disks,
+  and runs a script at first boot. What changes on a running host later
+  (a package upgrade policy, a new administrator's key, a failed disk) has
+  no resource: either the server is replaced by a new one made from the new
+  script, or a small Ansible project stays for it.
+- **Backups.** pgBackRest, its schedule, the copy and the restore runbooks
+  have no resource. They stay as they are until they move into a container
+  of the `App` stack.
 - **Product code.** The platform adapters, the emails, the web app's pages.
 
 ## What is deleted
@@ -287,69 +301,66 @@ Done on this branch:
 
 When the stacks exist:
 
-- `packages/peal-infra/pulumi`, its state bucket and passphrase.
+- `packages/peal-stacks/pulumi`, its state bucket and passphrase.
 - `compose.production.yaml`, `compose.yaml`, the `peal-compose` wrapper and
   the release folders on the servers.
 - The roles `peal_release`, `peal_runtime`, `cloudflared` and `uptime`, and
-  `release.yml`.
+  `release.yml`; then `system`, `ssh`, `docker` and `firewall`, once the
+  servers are made by the `Servers` stack.
 - `server.Dockerfile` as a release image.
 - The three hand-kept copies of the tunnel's path lists.
 
 ## Rules of `AGENTS.md` to rewrite
 
-| Rule today                                                   | What changes                                                                                                                          |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Servers change only through the playbooks                    | Containers change through `alchemy deploy`; the playbooks keep the operating system                                                   |
-| Secrets are generated on the server and never copied         | Alchemy generates them and keeps them in its encrypted state, or the rule stays and the stack reads them from the server (decision 3) |
-| Cloudflare changes only through Pulumi, with a preview first | Through the stacks, with `alchemy plan` first                                                                                         |
-| The server's layers, containers and `#context/layer` imports | Package boundaries: a model imports only the domain framework, Effect and `shared`                                                    |
-| Workflow tags and cron names are persisted contract          | Event, command and model names are                                                                                                    |
-| A contract change regenerates eight SDKs                     | One generated SDK                                                                                                                     |
-| Self-hosters run two compose files                           | Decision 9                                                                                                                            |
+| Rule today                                                   | What changes                                                                                            |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| Servers change only through the playbooks                    | Containers change through `alchemy deploy`; the playbooks keep the operating system                     |
+| Secrets are generated on the server and never copied         | Alchemy generates them and keeps them in its encrypted state, the starting point accepted on 2026-11-30 |
+| Cloudflare changes only through Pulumi, with a preview first | Through the stacks, with `alchemy plan` first                                                           |
+| The server's layers, containers and `#context/layer` imports | Package boundaries: a model imports only the domain framework, Effect and `shared`                      |
+| Workflow tags and cron names are persisted contract          | Event, command and model names are                                                                      |
+| A contract change regenerates eight SDKs                     | One generated SDK                                                                                       |
+| Self-hosters run two compose files                           | `alchemy deploy` to the self-hoster's Docker engine                                                     |
 
 ## Open decisions
 
-1. **How many models.** The table above proposes about fifteen. One `Peal`
-   model removes every cross-model reaction but needs unique names for
-   several hundred declarations, shares one pool, and cannot be split
-   without renaming its objects, which starts them empty. Before porting
-   `publishing`, measure what TypeScript does with one model of that size
-   (a generated model of 150 aggregates is an hour's work). If it holds,
-   the choice is about names and isolation; if it does not, it is made.
-2. **Where images are built.** On the server's engine, which Alchemy does by
+### Starting points
+
+Accepted on 2026-11-30 as where the work starts, to refine as it shows.
+
+| Subject                        | Starting point                                                    | What would change it                                                                                                                                                                   |
+| ------------------------------ | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| How many models                | About fifteen, as the table in "Models"                           | The cost of reactions that cross models, once two or three models are wired together; one model would remove them but needs unique names for several hundred declarations and one pool |
+| Where secrets are born         | In Alchemy's state: `Alchemy.makeRandom`, bound into the services | A requirement that a secret never leaves the server                                                                                                                                    |
+| Postgres                       | Its own container with pgBackRest, declared as resources          | Load, or the wish to stop running backups: a managed database, which is a paid resource                                                                                                |
+| Tokens of connected accounts   | Out of the event log, in an encrypted store behind a port         |                                                                                                                                                                                        |
+| Facts collected from platforms | A plain table behind a port, written by the collector             | A need to replay them into new views                                                                                                                                                   |
+| The servers                    | Resources, through a provider over the hosting company's SDK      |                                                                                                                                                                                        |
+| Self-hosting                   | `alchemy deploy` to the self-hoster's Docker engine               | Demand for a compose file                                                                                                                                                              |
+| Licence                        | Apache-2.0 everywhere                                             |                                                                                                                                                                                        |
+
+### Still open
+
+1. **Where images are built.** On the server's engine, which Alchemy does by
    default on a one-node swarm and which loads the production server during
    a deploy; or on the operator's machine, pushed to a registry the server
-   pulls from, which gives the server a registry credential unless the
-   images are public.
-3. **Where secrets are born.** In Alchemy's state, or on the server as today.
-4. **Postgres.** Its own container with pgBackRest, declared as resources
-   (the default here), or a managed database, which is a paid resource.
-5. **Tokens of connected accounts.** Out of the event log, in an encrypted
-   store behind a port (proposed), or sealed values in the events.
-6. **The static sites.** The nginx container, or Cloudflare's static assets.
-7. **Lint for the new packages.** They follow Alchemy's conventions and are
-   outside Peal's lint and format rules today, so nothing checks them.
-8. **Collected facts.** A plain table behind a port, written by the
-   collector (proposed), or an aggregate per channel and period.
-9. **Self-hosting.** `alchemy deploy` to the self-hoster's Docker engine
-   replaces the compose files, or a compose file is still published.
-10. **The servers themselves.** Made by hand as today, or a provider of
-    Peal's own over the hosting company's API.
-11. **The licence of `peal-domain/shared`.** `peal-contract` is Apache-2.0,
-    as the SDK generated from it must be, and it imports the ids of
-    `peal-domain-shared`, which is under the Functional Source License.
-    Either `shared` becomes Apache-2.0 too, or the contract declares its own
-    ids. The generated SDK contains neither: it is made from the OpenAPI
-    document.
+   pulls from.
+2. **The static sites.** The nginx container, or Cloudflare's static assets.
+3. **Lint for the packages built on Alchemy.** They are outside Peal's lint
+   and format rules, so nothing checks their style. Alchemy's own
+   repository has a lint and format configuration that could be taken as it
+   is.
+4. **A running host after its first boot.** Replace the server, or keep a
+   small Ansible project (see "What Alchemy does not cover").
 
 ## Order of work
 
 1. This replacement, and CI green for what remains.
 2. The local `App` stack: Postgres, the pool, the Api, telemetry, mail and
    storage with `alchemy dev`, so every later step runs on it.
-3. `Workspaces` with Better Auth and the real `Session`, replacing the
+3. `Access` with Better Auth and the real `Session`, replacing the
    header that names the actor.
-4. `Billing`, then `Channels` and `Media`, then `Publishing`, with the web
+4. `Billing`, then `Accounts` and `Media`, then `Publishing`, with the web
    app's pages following each model.
 5. `Inbox`, `Analytics`, `Ads`, `Articles`, then `Webhooks`,
    `Notifications`, `Legal`, `Assistant` and the agent.
@@ -360,10 +371,85 @@ When the stacks exist:
 
 ## State of the branch
 
-Ported: `ShortLinks` and `AuditLogs`, with the public API, the server, the
-MCP server and the command line over them. Not ported: everything else in
-"Models". The cluster target was last deployed before the Drizzle stores,
-and has not been deployed since.
+Hosted by the server, with the public API, the MCP server and the command
+line over them: `ShortLinks`, `AuditLogs` and `Access`. A request is
+authenticated for real: Better Auth for accounts and sessions, the `Access`
+model for workspaces, members, roles and API keys, and no route trusts a
+header that names the actor.
+
+Written as pure domain packages, covered by stories in memory, and not
+hosted yet (no stores, no adapters, no public API, no command line or MCP
+entries):
+
+| Model        | Package                  | What its first slice covers                                                                                                                         | Stories |
+| ------------ | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `Access`     | `peal-domain/access`     | Workspaces, members and roles, the two-step policy, API keys with their digest and one-time reveal                                                  | 25      |
+| `Billing`    | `peal-domain/billing`    | The customer and its standing from the payment provider's events, the month's book, claims, returns and forgiveness of usage, limits, usage reports | 34      |
+| `Accounts`   | `peal-domain/accounts`   | The connected account and its token outcomes and deadlines, sign-ins and choices, connect links, moves between workspaces                           | 50      |
+| `Media`      | `peal-domain/media`      | The upload lifecycle with storage room and expiry, holds and deletion, folder erasure                                                               | 40      |
+| `Publishing` | `peal-domain/publishing` | The post and its targets, scheduling as one decision, the call journal and the saga that sends once, changing and cancelling, approvals             | 93      |
+
+What each model asks of another is a port it declares; none is implemented
+yet. The wiring to do in the server:
+
+- `Accounts` and `Media` ask billing for a place and for the storage
+  allowance; `Publishing` asks for the month's allowance. Billing's internal
+  Api has `ClaimUsage`, `ReturnUsage`, `ForgiveUsage` and the `Limits` query.
+- `Publishing` sends through a `Platform` port, which the accounts' gate and
+  the platform adapters implement; it holds files through `Media`'s
+  `HoldAsset` and `ReleaseAsset`.
+- `Media` needs the bucket, the probe and the signer; `Accounts` needs the
+  token store; `Billing` needs the payment provider and its pricing.
+- The role table in the server must hold the permissions each model names.
+
+Deployed and destroyed on a developer's Docker engine, not on a server: the
+`App` stack (`peal-stacks/app`, with the services it deploys in
+`peal-server/src/Docker`). It declares 31 resources: the swarm, Postgres
+(its image with pgBackRest, a volume, a generated password, an overlay
+network), the cluster's pool of two runners, the Api service, and the
+collector, Tempo, Loki, Prometheus and Grafana on an internal network, with
+no fixed name or port. What was checked on it:
+
+- A first deploy takes about 100 seconds once the images exist; a deploy
+  with no change builds nothing and takes 6 seconds.
+- The drive script, a command of the command line and an MCP tool call pass
+  against it.
+- One command through the public API is one trace in Tempo with the Api's
+  and the runners' spans, its log line is in Loki with the trace id, the
+  domain's metrics are in Prometheus and the dashboard is provisioned in
+  Grafana. Nine runner subtrees of that trace point to a parent span that
+  was never exported.
+- A killed runner is replaced within about 15 seconds. One call caught while
+  its shard moved failed; the next run passed.
+- At rest the stack holds about 1.2 GiB of memory.
+
+What building it showed:
+
+- **One database.** A runner is given one database URL, so the cluster's
+  tables, the models' objects and the projections' schemas share one
+  Postgres database, apart by schema. The Api also needs a URL, to read the
+  projections.
+- **Where the code lives.** Alchemy evaluates a service's properties again
+  inside the container, so what the Api and the pool reach (Postgres, the
+  swarm, the network) is declared in `peal-server`; the stack package
+  composes it and adds the telemetry backends.
+- **Runners' telemetry** needs two halves: the binding given to the pool at
+  deploy, and the exporters given to the module the runners load.
+- **What Alchemy's Docker resources lack today:** a service's health check
+  always runs through a shell, so images without one get a static one
+  copied in; there is no resource for Swarm secrets, so a password travels
+  in a service's environment; a service takes no memory limit; a rebuilt
+  image under a fixed tag does not roll its service, so each image is tagged
+  by its content; the plan lists images and services as updates when
+  nothing changes; replaced images are not removed.
+- **Not done:** the runtime image is plain Node, without the libraries and
+  tools media probing needs; the telemetry configuration is development's;
+  `alchemy dev` was not run.
+
+Written and tested without reaching Cloudflare, not applied: the `Account`
+and `Environment` stacks (`peal-stacks/account`, `peal-stacks/environment`),
+which declare every resource the Pulumi project makes, pinned by tests that
+run Alchemy's engine against recorded providers.
 
 `peal-contract` also carries plain value modules of the former contract,
 unchanged, because the site, the docs and the design system read them:
@@ -371,6 +457,34 @@ unchanged, because the site, the docs and the design system read them:
 `platform`, `target-options`, `x-links` and `post-text`, plus
 `media-content-type` and `ad-network`, each cut out of a group of the old
 API. Each moves to the model that owns it when that model is ported.
+
+### To confirm
+
+Choices the agents made that are the owner's to confirm. Each is recorded
+with its reasons in the reports kept beside the inventories.
+
+- **Names.** The workspace model is `Access` (so its aggregate can be
+  `Workspace`); "workspace" is kept although most APIs compared say
+  "organization"; who pays is a `Customer`; a spending limit is a "spend
+  cap"; the connected account is an `Account`, and the shared `ChannelId`
+  should become `AccountId`.
+- **Better Auth.** Its organization and API key plugins are dropped: the
+  model owns members, roles and keys. Its tables are in the Postgres schema
+  `auth`, migrated when a process starts.
+- **Things that became asynchronous.** An account is pending until billing
+  reserves its place; an upload is checked and probed after `CompleteUpload`
+  answers; a freed queue slot frees a moment after the move.
+- **Small differences from the old behaviour.** A non-member gets 403, not
+  404; a scheduled post must be unscheduled before it is edited; several
+  accounts picked in one choice are admitted one by one; a pooled storage
+  allowance can be overshot by one upload per workspace uploading at the
+  same instant; a returned claim lowers the month it was counted on.
+- **Legal pages.** Four sentences that named the old licence now name
+  Apache-2.0, in both languages; their dates are unchanged.
+- **The Cloudflare adoption.** The buckets' keys cannot be adopted and are
+  made again; the owner's address and the uptime addresses are plain values
+  in Alchemy's encrypted state; moving the tunnel to remote configuration
+  cannot be undone.
 
 ### Parked
 
@@ -383,7 +497,7 @@ thing it needs exists again.
 | Lint and format of those three                                                                      | `parked` in `oxfmt.config.ts` for the format, and `"**"` in each package's own `oxlint.config.ts` for the lint, since a nested lint config does not inherit the root's paths | Same                                                        | Same                                                                                          |
 | CI's end-to-end job                                                                                 | `parked` in `scripts/ci-plan.ts`                                                                                                                                             | Needs the web app and a server that serves it               | `peal-web` and `peal-e2e` ported                                                              |
 | `peal-docker`: the test that `server.Dockerfile` ships every package the server depends on          | `parked` in `packages/peal-docker/vitest.config.ts`                                                                                                                          | The Dockerfile builds the old server                        | The `App` stack replacing the Dockerfile                                                      |
-| Ansible: the test that the sandbox lets through every address the platforms call                    | `--deselect` in `packages/peal-infra/ansible/pyproject.toml`                                                                                                                 | It runs a script of the old server                          | The platforms' callbacks ported                                                               |
+| Ansible: the test that the sandbox lets through every address the platforms call                    | `--deselect` in `packages/peal-stacks/ansible/pyproject.toml`                                                                                                                | It runs a script of the old server                          | The platforms' callbacks ported                                                               |
 | Ansible: the test that the tunnel takes the codes the server issues                                 | Same file                                                                                                                                                                    | It reads the old server's short-code file                   | Pointing it at `peal-domain/short-links/src/Link/Link.id.ts`, or the release moved to Alchemy |
 | Ansible: the two tests that the release migrates the server's database                              | Same file                                                                                                                                                                    | They apply the old server's migrations                      | The release moved to Alchemy                                                                  |
 | `peal-ui`: two tests of the properties the site sends                                               | `parked` in `packages/peal-ui/vitest.config.ts`                                                                                                                              | They read the old server's list of product events           | Product events ported                                                                         |

@@ -56,12 +56,12 @@ export const rules: Readonly<Record<Job, Rule>> = {
       "packages/peal-emails/src/assets/",
       "packages/peal-server/",
       "packages/peal-web/",
-      "packages/peal-infra/pulumi/",
+      "packages/peal-stacks/pulumi/",
       "packages/peal-site/scripts/changelog.ts",
       "packages/peal-site/src/changelog/",
       "packages/peal-site/src/content/legal/",
     ],
-    project: named("peal-infra-ansible"),
+    project: named("peal-stacks-ansible"),
   },
   // The blog's smoke test builds it and runs it against Postgres and the
   // S3 store the compose file starts.

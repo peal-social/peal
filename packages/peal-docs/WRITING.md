@@ -228,9 +228,8 @@ and limits come from the rate card, never typed.
 
 > **Run it yourself**
 >
-> The source is public under the Functional Source License. You can read
-> it, change it and run it for anything except a competing service, and
-> each release becomes Apache 2.0 two years after it ships. A server of
+> Peal is open source under the Apache License 2.0. You can read it,
+> change it, share it and run it for anything. A server of
 > your own needs Postgres and an S3-compatible store. Everything else is
 > optional.
 

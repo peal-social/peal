@@ -1,6 +1,6 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
-  "name": "peal-infra-pulumi",
+  "name": "peal-stacks-pulumi",
   "projectType": "application",
   "targets": {
     "typecheck": {

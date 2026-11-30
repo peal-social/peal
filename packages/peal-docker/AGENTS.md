@@ -54,7 +54,7 @@ under Development stack.
   `social.peal.config-hash: ${PEAL_<SERVICE>_CONFIG_HASH:-}`, and no other
   service does: Compose compares definitions, not mounted files, and the
   release sets each hash so that a changed file recreates its service
-  (`packages/peal-infra/ansible/tests/test_release_config.py` checks the
+  (`packages/peal-stacks/ansible/tests/test_release_config.py` checks the
   labels).
 - The docs are static files in the `static` image unless
   `DOCS_ASSISTANT_MODEL` is set: their assistant then needs a server, the
@@ -118,7 +118,7 @@ under Development stack.
   `peal-raid-degraded`, `peal-disk-failing` and `peal-backup-failed` take
   no data as `OK` (`peal-backup-stale` does not: a server that never backed
   up alerts), and read the names the roles' scripts post, which
-  `packages/peal-infra/ansible/tests/test_disks.py` and `test_backup.py` tie
+  `packages/peal-stacks/ansible/tests/test_disks.py` and `test_backup.py` tie
   to the rules; `test_backup.py` also runs the failure rule in promtool.
 - Telemetry keeps logs 31 days (Loki), traces 14 days
   (`config/production/tempo.yaml`, whose `block_retention` is set for both

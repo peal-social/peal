@@ -43,5 +43,5 @@ vault.yml
 *.key
 *.p12
 .local/
-# A host's settings that stay on the machine running Ansible (peal-infra README)
-packages/peal-infra/ansible/inventory/host_vars/*/local.yml
+# A host's settings that stay on the machine running Ansible (peal-stacks README)
+packages/peal-stacks/ansible/inventory/host_vars/*/local.yml

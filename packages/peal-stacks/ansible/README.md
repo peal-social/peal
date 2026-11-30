@@ -293,7 +293,7 @@ that needs what an earlier one would make, such as Docker's configuration
 before Docker is installed, skips when that one reports a change, and the
 next run shows it. It reads the server's package lists, which refresh daily.
 
-`bun nx run peal-infra-ansible:test` runs ansible-lint with the production profile,
+`bun nx run peal-stacks-ansible:test` runs ansible-lint with the production profile,
 `ansible-playbook --syntax-check` on every playbook, and the tests in
 [`tests/`](tests) (`uv run pytest`), which read what Ansible renders for each
 server:

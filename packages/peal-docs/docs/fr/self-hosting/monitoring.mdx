@@ -35,7 +35,7 @@ Si les requêtes cessent, Grafana, Prometheus ou la sortie vers Internet est en 
 
 Avec [Gatus](https://github.com/TwiN/gatus), faites du battement un point de terminaison externe avec un intervalle de battement de 15 minutes. Donnez à `PEAL_HEARTBEAT_URL` son adresse d’envoi, `https://<gatus>/api/v1/endpoints/<group>_<name>/external?success=true`. [Variables d’environnement](/self-hosting/environment-variables#compose) liste ces réglages.
 
-Les serveurs de Peal sont surveillés ainsi. [Déploiement](https://github.com/peal-social/peal/blob/main/packages/peal-infra/DEPLOYMENT.md#uptime) décrit le serveur de disponibilité, et son Ansible et sa configuration de Gatus sont dans `packages/peal-infra/ansible`.
+Les serveurs de Peal sont surveillés ainsi. [Déploiement](https://github.com/peal-social/peal/blob/main/packages/peal-stacks/DEPLOYMENT.md#uptime) décrit le serveur de disponibilité, et son Ansible et sa configuration de Gatus sont dans `packages/peal-stacks/ansible`.
 
 ## Exporter la télémétrie [#telemetry]
 

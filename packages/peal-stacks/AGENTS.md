@@ -1,16 +1,28 @@
-# Infrastructure
+# Stacks
 
-Peal's own infrastructure: one Nx project per tool, in a folder of its own
-here, each with its own guide. Read the guide of the project a change
-touches:
+Peal's stacks: what runs Peal's own instance, one Nx project per folder,
+each with its own guide. Alchemy stacks are being added here, one package
+per stack, beside the Pulumi and Ansible projects they will replace; the
+root [`MIGRATION.md`](../../MIGRATION.md) says what replaces what. Read the
+guide of the project a change touches:
 
-- [`pulumi/AGENTS.md`](pulumi/AGENTS.md): what Peal keeps at Cloudflare,
-  as code.
-- [`ansible/AGENTS.md`](ansible/AGENTS.md): the servers, configured and
-  released with Ansible.
+- [`app/AGENTS.md`](app/AGENTS.md) (`peal-stacks-app`): the App stack,
+  Peal's server on a Docker swarm with its Postgres, the cluster's runners
+  and the telemetry stack.
+- [`account/AGENTS.md`](account/AGENTS.md) (`peal-stacks-account`): what
+  Peal's Cloudflare account holds once, on Alchemy: the zones, Access
+  policies and Email Routing. Not applied yet: Pulumi still owns them.
+- [`environment/AGENTS.md`](environment/AGENTS.md)
+  (`peal-stacks-environment`): what each environment, sandbox and
+  production, has at Cloudflare, on Alchemy: the tunnel, Access
+  applications and R2 buckets. Not applied yet: Pulumi still owns them.
+- [`pulumi/AGENTS.md`](pulumi/AGENTS.md) (`peal-stacks-pulumi`): what Peal
+  keeps at Cloudflare, as code, today.
+- [`ansible/AGENTS.md`](ansible/AGENTS.md) (`peal-stacks-ansible`): the
+  servers, configured and released with Ansible.
 
-A new tool gets a folder and an Nx project of its own (`peal-infra-<tool>`),
-not a subfolder of another tool's project.
+A new stack or tool gets a folder and an Nx project of its own
+(`peal-stacks-<name>`), not a subfolder of another project.
 
 Secrets stay on the server that generated them (the root `AGENTS.md`), with
 one exception: in a planned move from one of Peal's servers to its

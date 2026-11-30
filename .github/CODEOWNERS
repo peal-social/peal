@@ -11,7 +11,7 @@
 /packages/peal-contract/            @maximebrmd
 
 # Infrastructure, images, releases and CI.
-/packages/peal-infra/               @maximebrmd
+/packages/peal-stacks/              @maximebrmd
 /packages/peal-docker/              @maximebrmd
 /.github/                           @maximebrmd
 

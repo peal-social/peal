@@ -31,7 +31,7 @@
   ansible.builtin.copy:
     dest: "{{ system_cloud_init_dir }}/cloud.cfg.d/zz-peal.cfg"
     content: |
-      # Managed by Ansible (peal-infra). The hosts file and the host name
+      # Managed by Ansible (peal-stacks). The hosts file and the host name
       # are the system role's: cloud-init leaves them as they are at boot.
       manage_etc_hosts: false
       preserve_hostname: true

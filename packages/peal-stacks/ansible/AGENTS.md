@@ -4,7 +4,7 @@ How servers are changed, where secrets stay and what needs the owner's
 approval are in the root [`AGENTS.md`](../../../AGENTS.md), under Infrastructure.
 
 - Production runs on a server at a European provider, managed with Ansible
-  from `peal-infra`, reachable only through a Cloudflare Tunnel: no inbound
+  from `peal-stacks`, reachable only through a Cloudflare Tunnel: no inbound
   ports, SSH included. Each group's `hosting_provider` and
   `hosting_location` (a city) say where its server is: production's are set
   (a dedicated server in Paris), the sandbox's and the uptime server's are
@@ -225,7 +225,7 @@ approval are in the root [`AGENTS.md`](../../../AGENTS.md), under Infrastructure
   its Cloudflare values from it: `scripts/cloudflare_from_pulumi.py` writes
   `group_vars/<environment>/cloudflare.yml` (generated, committed, never
   edited by hand) and the tunnel's token and buckets' keys into the vault.
-  Change them in `packages/peal-infra/pulumi`, then run the script. The
+  Change them in `packages/peal-stacks/pulumi`, then run the script. The
   script maps each stack's audience tags onto the inventory's
   (`AUD_NAMES`): production's `admin` application covers
   `peal_access_paths`, so a path added there is added to the Pulumi

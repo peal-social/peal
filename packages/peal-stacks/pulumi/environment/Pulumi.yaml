@@ -1,5 +1,5 @@
 name: peal-environment
-description: Peal's environment at Cloudflare (packages/peal-infra/pulumi/README.md).
+description: Peal's environment at Cloudflare (packages/peal-stacks/pulumi/README.md).
 runtime: bun
 main: index.ts
 backend:

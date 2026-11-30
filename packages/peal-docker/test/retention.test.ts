@@ -49,7 +49,7 @@ describe("the production stack's retention", () => {
     ).toStrictEqual([`${retentionPeriods.metrics.days}d`]);
   });
 
-  // peal-infra takes a full backup each week. With four kept, the oldest
+  // peal-stacks takes a full backup each week. With four kept, the oldest
   // goes when the fifth is made: deleted data stays 5 weeks at most.
   it("keeps deleted data in backups no longer than the registry says", () => {
     expect(

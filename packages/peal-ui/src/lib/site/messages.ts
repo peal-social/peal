@@ -168,9 +168,9 @@ const en = {
     resourcesGroup: "Learn and get help",
     signIn: "Log in",
     star: {
-      caption: "fair source",
+      caption: "open source",
       description:
-        "Peal is fair source: read the code, run it yourself, and watch every change land.",
+        "Peal is open source: read the code, run it yourself, and watch every change land.",
       title: "The source is public",
     },
     stars: "stars",
@@ -344,9 +344,9 @@ const fr: ChromeMessages = {
     resourcesGroup: "Apprendre et trouver de l’aide",
     signIn: "Se connecter",
     star: {
-      caption: "fair source",
+      caption: "open source",
       description:
-        "Peal est fair source : lisez le code, hébergez-le vous-même et voyez arriver chaque changement.",
+        "Peal est open source : lisez le code, hébergez-le vous-même et voyez arriver chaque changement.",
       title: "Le code est public",
     },
     stars: "étoiles",

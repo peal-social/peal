@@ -391,7 +391,7 @@ groups:
         noDataState: OK
         execErrState: Error
         annotations:
-          summary: The last database backup failed. Read `journalctl --unit 'peal-backup@*'` on the server; pgBackRest's error 028 means the database was started over (packages/peal-infra/ansible/runbooks/restore-database.md, "Starting a server's database over").
+          summary: The last database backup failed. Read `journalctl --unit 'peal-backup@*'` on the server; pgBackRest's error 028 means the database was started over (packages/peal-stacks/ansible/runbooks/restore-database.md, "Starting a server's database over").
         labels:
           severity: critical
         data:
@@ -417,7 +417,7 @@ groups:
                     type: gt
                     params: [0]
 
-      # The backup copy (peal-infra's peal_backup role, peal_backup_copy)
+      # The backup copy (peal-stacks's peal_backup role, peal_backup_copy)
       # copies each backup into the locked bucket and reports when it
       # matched the backups, or failed. A server without the copy reports
       # neither: no data is OK.
@@ -428,7 +428,7 @@ groups:
         noDataState: OK
         execErrState: Error
         annotations:
-          summary: The last copy of the backups into the locked bucket failed. Read `journalctl --unit peal-backup-copy` on the server (packages/peal-infra/ansible/runbooks/restore-database.md, "The backup copy").
+          summary: The last copy of the backups into the locked bucket failed. Read `journalctl --unit peal-backup-copy` on the server (packages/peal-stacks/ansible/runbooks/restore-database.md, "The backup copy").
         labels:
           severity: critical
         data:
@@ -466,7 +466,7 @@ groups:
         noDataState: OK
         execErrState: Error
         annotations:
-          summary: A backup finished more than 6 hours after the last copy into the locked bucket, or no copy has succeeded since the copy was turned on. Read `journalctl --unit peal-backup-copy` on the server (packages/peal-infra/ansible/runbooks/restore-database.md, "The backup copy").
+          summary: A backup finished more than 6 hours after the last copy into the locked bucket, or no copy has succeeded since the copy was turned on. Read `journalctl --unit peal-backup-copy` on the server (packages/peal-stacks/ansible/runbooks/restore-database.md, "The backup copy").
         labels:
           severity: critical
         data:
@@ -1147,7 +1147,7 @@ groups:
         noDataState: OK
         execErrState: Error
         annotations:
-          summary: A sweep of the media store deleted nothing on purpose (peal.media.sweep.refusals, by sweep and reason). foreign - the media folder's owner marker (media/.owner) names another database; unmarked - this database wrote the marker and it is gone; restored - the marker names another Postgres cluster or timeline, as after a restore, a failover, pg_upgrade or a database loaded from a dump; rewound - the marker counts more owned runs than the database, which went back in time; contended - the marker changed while a run moved it on; breaker - a page of the bucket held more files the database does not know of, or more workspaces held uploads never completed, than a sound database leaves; the claim does not clear it - once the database is known sound, raise PEAL_MEDIA_SWEEP_ORPHANS_LIMIT or PEAL_MEDIA_SWEEP_PENDING_LIMIT for a run and restart the server. This database may not be the bucket's newest truth. Set PEAL_MEDIA_SWEEPS=off if in doubt, and for the other reasons, once the database is meant to own the folder, hand it over as packages/peal-infra/ansible/runbooks/restore-database.md step 7 says - sudo peal-compose run --rm --no-deps server packages/peal-server/src/claim-media-folder.ts, which shows what it would write, then again with --yes.
+          summary: A sweep of the media store deleted nothing on purpose (peal.media.sweep.refusals, by sweep and reason). foreign - the media folder's owner marker (media/.owner) names another database; unmarked - this database wrote the marker and it is gone; restored - the marker names another Postgres cluster or timeline, as after a restore, a failover, pg_upgrade or a database loaded from a dump; rewound - the marker counts more owned runs than the database, which went back in time; contended - the marker changed while a run moved it on; breaker - a page of the bucket held more files the database does not know of, or more workspaces held uploads never completed, than a sound database leaves; the claim does not clear it - once the database is known sound, raise PEAL_MEDIA_SWEEP_ORPHANS_LIMIT or PEAL_MEDIA_SWEEP_PENDING_LIMIT for a run and restart the server. This database may not be the bucket's newest truth. Set PEAL_MEDIA_SWEEPS=off if in doubt, and for the other reasons, once the database is meant to own the folder, hand it over as packages/peal-stacks/ansible/runbooks/restore-database.md step 7 says - sudo peal-compose run --rm --no-deps server packages/peal-server/src/claim-media-folder.ts, which shows what it would write, then again with --yes.
         labels:
           severity: critical
         data:
@@ -1313,7 +1313,7 @@ groups:
         noDataState: OK
         execErrState: Error
         annotations:
-          summary: The server started on a Stripe account whose per-account pricing catalogue is not the rate card's (peal.billing.stripe_catalogue.problems above 0); it starts all the same while nothing sells per-account pricing. The server's start log lists what differs. Give Stripe the catalogue with the release's image (sudo peal-compose run --rm --no-deps server packages/peal-server/scripts/stripe-catalogue.ts, peal-infra's README, "Stripe catalogue"), then restart the server.
+          summary: The server started on a Stripe account whose per-account pricing catalogue is not the rate card's (peal.billing.stripe_catalogue.problems above 0); it starts all the same while nothing sells per-account pricing. The server's start log lists what differs. Give Stripe the catalogue with the release's image (sudo peal-compose run --rm --no-deps server packages/peal-server/scripts/stripe-catalogue.ts, peal-stacks's README, "Stripe catalogue"), then restart the server.
         labels:
           severity: warning
         data:

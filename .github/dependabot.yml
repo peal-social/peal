@@ -158,7 +158,7 @@ updates:
   # The Ansible toolchain and its tests, with uv.lock. The project pins each
   # package with ==, and increase keeps it that way.
   - package-ecosystem: uv
-    directory: /packages/peal-infra/ansible
+    directory: /packages/peal-stacks/ansible
     schedule:
       interval: weekly
       day: monday

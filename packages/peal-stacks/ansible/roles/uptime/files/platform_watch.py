@@ -2,7 +2,7 @@
 """Watches the platforms' changelog pages and feeds, and posts what changed
 to a Slack channel through an incoming webhook.
 
-Managed by Ansible (peal-infra, the uptime role), which installs it as
+Managed by Ansible (peal-stacks, the uptime role), which installs it as
 peal-platform-watch and runs it from a systemd timer, as the gatus user.
 Standard library only: the uptime server installs nothing for it.
 

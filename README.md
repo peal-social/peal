@@ -8,7 +8,7 @@
 
 <p align="center">
   Schedule social posts with your team.<br />
-  Peal is fair source, so you can also run it yourself.
+  Peal is open source, so you can also run it yourself.
 </p>
 
 <p align="center">
@@ -26,8 +26,7 @@
 
 <p align="center">
   <a href="https://github.com/peal-social/peal/actions/workflows/ci.yml"><img src="https://github.com/peal-social/peal/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
-  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-blue" alt="Licence: FSL-1.1-ALv2" /></a>
-  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk"><img src="https://img.shields.io/badge/SDKs-Apache--2.0-green" alt="SDKs: Apache-2.0" /></a>
+  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Licence: Apache-2.0" /></a>
   <a href="https://www.npmjs.com/package/@peal-social/sdk"><img src="https://img.shields.io/npm/v/@peal-social/sdk?label=@peal-social/sdk" alt="@peal-social/sdk on npm" /></a>
 </p>
 
@@ -213,7 +212,7 @@ Here's the rest of what you can do, grouped by the job it helps with:
 ## Official Peal SDKs
 
 The SDKs are generated from the API contract and published to each
-language's registry. They're under Apache-2.0, unlike the rest of the
+language's registry. They're under Apache-2.0, like the rest of the
 repository. Pick yours:
 
 <p align="center">
@@ -299,19 +298,14 @@ Here's where to read more, ask for help or report a problem:
 
 ## Licensing
 
-Peal is the licensor. The repository has two licences, and this table says
-which part is under which:
-
-| Part                                                                                               | Licence                                                                                                  |
-| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Everything, unless a folder below has a `LICENSE` of its own                                       | [FSL-1.1-ALv2](LICENSE.md): any use but a competing service, and Apache-2.0 two years after each release |
-| [`peal-contract`](packages/peal-contract), the API contract                                        | [Apache-2.0](packages/peal-contract/LICENSE)                                                             |
-| [`peal-sdk`](https://github.com/peal-social/peal/tree/main/packages/peal-sdk), the SDKs, on `main` | [Apache-2.0](https://github.com/peal-social/peal/blob/main/packages/peal-sdk/LICENSE)                    |
-| [`peal-skills`](packages/peal-skills), the plugin and skill                                        | [Apache-2.0](packages/peal-skills/LICENSE)                                                               |
-
-Peal is fair source, not open source. You can use, change and self-host it
-for anything except offering it to others as a competing service. Each
-release becomes Apache-2.0 two years after it ships.
+Peal is open source under the [Apache License 2.0](LICENSE.md), with a
+[`NOTICE`](NOTICE) naming Peal as its copyright holder. Every part of the
+repository is under it: the server, the web app, the API contract, the SDKs
+on `main`, and the plugin and skill. You can use, change, self-host and
+share it for anything, as the licence says. A folder that is installed or
+copied on its own, such as [`peal-contract`](packages/peal-contract) and
+[`peal-skills`](packages/peal-skills), carries its own copy of the
+`LICENSE` and a `NOTICE`.
 
 The web app's video editor runs on Shotstack's Studio SDK
 (`@shotstack/shotstack-studio`), which is not Peal's and comes under its
@@ -324,7 +318,4 @@ competes with Shotstack's, and a self-hoster who runs the editor takes them
 on too. The editor renders every video through the workspace's own Shotstack
 account, never in the browser.
 
-The SDKs are generated from the contract's OpenAPI document, so the contract
-is Apache-2.0 too. What an SDK user installs, and the API description it
-comes from, carry no FSL terms. Each `package.json` names its licence, and
-each Apache-2.0 package has a `NOTICE` naming Peal as its copyright holder.
+Each `package.json` names its licence, `Apache-2.0`.

@@ -2,9 +2,11 @@
 
 How Peal's own servers run: production and the sandbox behind Cloudflare,
 their releases, backups and alerts, and the uptime server that watches them
-from outside. Self-hosters need none of it.
+from outside. Self-hosters need none of it. This is how they run today,
+with Pulumi and Ansible; the Alchemy stacks that will replace both are
+described in [`MIGRATION.md`](../../MIGRATION.md).
 
-Peal's own instance runs the stack a [self-hosted](https://docs.peal.social/self-hosting) one runs, on servers that the Ansible in `packages/peal-infra/ansible` sets up and changes: nothing else does. [Its README](ansible/README.md) is the runbook, with every command.
+Peal's own instance runs the stack a [self-hosted](https://docs.peal.social/self-hosting) one runs, on servers that the Ansible in `packages/peal-stacks/ansible` sets up and changes: nothing else does. [Its README](ansible/README.md) is the runbook, with every command.
 
 > **Before the first release.** These servers are being prepared, and nothing runs on them yet: their inventory holds placeholders, and every playbook refuses to run until they are replaced.
 

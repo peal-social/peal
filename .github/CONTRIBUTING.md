@@ -82,7 +82,7 @@ you change before you change it. The ones contributors meet first:
   package reads is listed on the environment variables page, in both
   languages.
 - **Dependencies are pinned** to the exact latest release, and `bun.lock` (or
-  `packages/peal-infra/ansible/uv.lock`) is committed with them. Dependabot
+  `packages/peal-stacks/ansible/uv.lock`) is committed with them. Dependabot
   (`.github/dependabot.yml`) opens grouped pull requests each Monday for the
   Bun workspace, the Ansible toolchain (uv), the workflows' actions, the
   Dockerfiles and the compose files, a release three days after it ships;
@@ -117,7 +117,7 @@ you change before you change it. The ones contributors meet first:
 Titles follow [Conventional Commits](https://www.conventionalcommits.org):
 `feat:`, `fix:`, `perf:`, `security:`, `docs:`, `test:`, `style:`,
 `refactor:`, `chore:`, with a scope where it helps (`fix(sdk): …`,
-`test(infra): …`) and a `!` for a breaking change (`feat(sdk)!: …`). Write
+`test(stacks): …`) and a `!` for a breaking change (`feat(sdk)!: …`). Write
 the title as what the change does, in plain words: "fix: keep a post's time
 zone when it moves on the calendar". Pull requests are squash-merged, so the
 title becomes the commit on `main`, and the release notes: each production
@@ -152,11 +152,10 @@ does.
 
 ## Licence of contributions
 
-Peal is under the [Functional Source License](../LICENSE.md)
-(FSL-1.1-ALv2), and the contract, the SDKs and the agent skill under
-Apache-2.0 ([Licensing](../README.md#licensing)). Peal, the licensor, has to
-be able to ship your contribution under those licences, to turn each release
-into Apache-2.0 two years after it ships, and to change the terms of future
+Peal is open source under the [Apache License 2.0](../LICENSE.md), every
+package included ([Licensing](../README.md#licensing)). Peal, the copyright
+holder named in the [`NOTICE`](../NOTICE), has to be able to ship your
+contribution under that licence and to change the terms of future
 releases. There is no contributor licence agreement to sign: instead, each
 pull request carries a short legal notice, from the
 [pull request template](PULL_REQUEST_TEMPLATE.md):
@@ -176,22 +175,22 @@ An [Nx](https://nx.dev) monorepo on Bun, written in TypeScript with
 server implements it, and the web app, the command line, the MCP tools and the
 SDKs derive their clients from it.
 
-| Package                                      | What it is                                                                 |
-| -------------------------------------------- | -------------------------------------------------------------------------- |
-| [`peal-domain`](../packages/peal-domain)     | The domain models on Alchemy's domain library, one package each            |
-| [`peal-contract`](../packages/peal-contract) | The public HTTP API over the models (Effect `HttpApi`) and its OpenAPI     |
-| [`peal-server`](../packages/peal-server)     | Hosts every model on Effect Cluster: stores, public API, MCP, deployment   |
-| [`peal-mcp`](../packages/peal-mcp)           | The MCP tools over the models' Apis                                        |
-| [`peal-web`](../packages/peal-web)           | The web app: Next.js App Router, next-intl, Tiptap                         |
-| [`peal-ui`](../packages/peal-ui)             | The design system: shadcn/ui's look on ui-sdk, Tailwind CSS v4, as sources |
-| [`peal-emails`](../packages/peal-emails)     | The emails the server sends, their words and previews, with React Email    |
-| [`peal-cli`](../packages/peal-cli)           | The `peal` command line over the models' Apis                              |
-| [`peal-docs`](../packages/peal-docs)         | The documentation, with the API reference from the contract's OpenAPI      |
-| [`peal-site`](../packages/peal-site)         | The marketing site (Astro), with the legal pages                           |
-| [`peal-docker`](../packages/peal-docker)     | The development, production and self-hosting stacks, and the images        |
-| [`peal-e2e`](../packages/peal-e2e)           | End-to-end browser tests against the server and the web app's build        |
-| [`peal-load`](../packages/peal-load)         | Load tests with k6, run by hand: the API's rate and a burst of posts       |
-| [`peal-infra`](../packages/peal-infra)       | Peal's own infrastructure: Pulumi for Cloudflare, Ansible for its servers  |
+| Package                                      | What it is                                                                   |
+| -------------------------------------------- | ---------------------------------------------------------------------------- |
+| [`peal-domain`](../packages/peal-domain)     | The domain models on Alchemy's domain library, one package each              |
+| [`peal-contract`](../packages/peal-contract) | The public HTTP API over the models (Effect `HttpApi`) and its OpenAPI       |
+| [`peal-server`](../packages/peal-server)     | Hosts every model on Effect Cluster: stores, public API, MCP, deployment     |
+| [`peal-mcp`](../packages/peal-mcp)           | The MCP tools over the models' Apis                                          |
+| [`peal-web`](../packages/peal-web)           | The web app: Next.js App Router, next-intl, Tiptap                           |
+| [`peal-ui`](../packages/peal-ui)             | The design system: shadcn/ui's look on ui-sdk, Tailwind CSS v4, as sources   |
+| [`peal-emails`](../packages/peal-emails)     | The emails the server sends, their words and previews, with React Email      |
+| [`peal-cli`](../packages/peal-cli)           | The `peal` command line over the models' Apis                                |
+| [`peal-docs`](../packages/peal-docs)         | The documentation, with the API reference from the contract's OpenAPI        |
+| [`peal-site`](../packages/peal-site)         | The marketing site (Astro), with the legal pages                             |
+| [`peal-docker`](../packages/peal-docker)     | The development, production and self-hosting stacks, and the images          |
+| [`peal-e2e`](../packages/peal-e2e)           | End-to-end browser tests against the server and the web app's build          |
+| [`peal-load`](../packages/peal-load)         | Load tests with k6, run by hand: the API's rate and a burst of posts         |
+| [`peal-stacks`](../packages/peal-stacks)     | Peal's stacks: Pulumi for Cloudflare, Ansible for its servers, and Alchemy's |
 
 The data lives in Postgres, one schema per bounded context, with Drizzle;
 media in any S3 API; and logs, metrics and traces go out over OpenTelemetry.
@@ -237,7 +236,7 @@ the checks, and say in the pull request when an agent wrote a large part of it.
 
 You need Git, Bun (the version in [`.bun-version`](../.bun-version)), Node 26.13
 or later, Docker (Engine 28 or later with Compose 2.35 or later), and [uv](https://docs.astral.sh/uv/), which installs
-the Ansible toolchain that `bun run test` checks `packages/peal-infra/ansible` with.
+the Ansible toolchain that `bun run test` checks `packages/peal-stacks/ansible` with.
 
 ```sh
 bun install --frozen-lockfile
@@ -787,18 +786,18 @@ server, linked to neither, at another provider and in another city, checks
 their public endpoints from outside with
 Gatus, alerts when production's Grafana stops sending its heartbeat, and
 serves the public status page, [status.peal.social](https://status.peal.social).
-Ansible in [`packages/peal-infra/ansible`](../packages/peal-infra/ansible/README.md) sets the
+Ansible in [`packages/peal-stacks/ansible`](../packages/peal-stacks/ansible/README.md) sets the
 servers up and releases a commit: it builds the images on the machine running
 it, uploads them over SSH, and starts the new server, which migrates the
 database. Each production release then publishes a GitHub release of the
 app, `vYYYY.MM.DD` (`.2` for a second that day), with the operator's `gh`,
 and posts its changelog entries on Peal's own accounts
-([The changelog](../packages/peal-infra/ansible/README.md#the-changelog)).
+([The changelog](../packages/peal-stacks/ansible/README.md#the-changelog)).
 `bun packages/peal-site/scripts/changelog.ts notes` shows what the next one
 would hold.
 
 ```sh
-cd packages/peal-infra/ansible
+cd packages/peal-stacks/ansible
 uv sync --locked
 uv run ansible-galaxy collection install --requirements-file requirements.yml
 uv run ansible-playbook playbooks/site.yml --limit sandbox --check --diff
@@ -809,7 +808,7 @@ uv run ansible-playbook playbooks/uptime.yml --check --diff
 Nothing has been applied yet: the inventory holds placeholders, and every
 playbook stops until they are replaced. Its README says what to set up at
 Cloudflare first, and
-[`runbooks/restore-database.md`](../packages/peal-infra/ansible/runbooks/restore-database.md)
+[`runbooks/restore-database.md`](../packages/peal-stacks/ansible/runbooks/restore-database.md)
 how to restore the database.
 
 ### Self-hosting, behind Caddy

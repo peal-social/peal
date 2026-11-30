@@ -9,4 +9,4 @@ export const firstReleaseSummary = `Peal's first public release: write a post on
 - Review before publishing: drafts go to a reviewer, who approves them or asks for changes.
 - An inbox for the comments, replies and messages your accounts receive, and analytics on how each post did.
 - An HTTP API, webhooks, a command line, an MCP server for AI agents, and SDKs in eight languages.
-- Self-hosting with Postgres and an S3-compatible store, under the Functional Source License.`;
+- Self-hosting with Postgres and an S3-compatible store, under the Apache License 2.0.`;

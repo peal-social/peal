@@ -60,7 +60,7 @@ COPY packages/peal-server/src packages/peal-server/src
 # The migrations the server applies when it starts.
 COPY packages/peal-server/drizzle packages/peal-server/drizzle
 # Prints a new key for the Bluesky client, so a deployment can create
-# BLUESKY_CLIENT_KEYS on its own host: peal-infra does.
+# BLUESKY_CLIENT_KEYS on its own host: peal-stacks does.
 COPY packages/peal-server/scripts/bluesky-key.ts packages/peal-server/scripts/
 # Prints the addresses to register with each platform's app for the
 # server's PUBLIC_URL, so operators read them from the server they run.

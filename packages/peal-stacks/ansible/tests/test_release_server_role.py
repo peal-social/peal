@@ -128,7 +128,7 @@ def _signs_in(postgres: Postgres, user: str, password: str, database: str = "pea
 
 @contextmanager
 def _postgres() -> Iterator[Postgres]:
-    project = f"peal-infra-test-{secrets.token_hex(4)}"
+    project = f"peal-stacks-test-{secrets.token_hex(4)}"
     stack = Postgres(project, f"{project}_database", f"{project}-postgres-1")
     _run(["docker", "network", "create", stack.network]).check_returncode()
     try:

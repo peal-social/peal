@@ -631,7 +631,7 @@
   ansible.builtin.copy:
     dest: "{{ peal_root }}/release.env"
     content: |
-      # Managed by Ansible (peal-infra): the images compose.production.yaml
+      # Managed by Ansible (peal-stacks): the images compose.production.yaml
       # runs, and a hash of the files each service mounts from the release.
       PEAL_VERSION={{ peal_release_tag }}
       PEAL_POSTGRES_VERSION={{ peal_release_postgres_tag }}

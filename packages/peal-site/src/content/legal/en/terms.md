@@ -23,7 +23,7 @@ This summary is here to help you read the terms. It is not part of them, and the
 
 These terms govern the use of the hosted Peal service at app.peal.social, provided by Peal SAS ("we"), 15 rue Paul Verlaine, 85710 La Garnache, France, registered with the La Roche-sur-Yon trade and companies register under number 133 102 822. You accept these terms when you create an account, and again when you order.
 
-They do not cover the Peal source code. The source code is licensed separately under the Functional Source License, Version 1.1, ALv2 Future License (FSL-1.1-ALv2), which governs self-hosting, modifying and redistributing it, except for the SDKs and the API contract they are generated from, which are licensed under the Apache License, Version 2.0.
+They do not cover the Peal source code. The source code, the SDKs and the API contract included, is licensed separately under the Apache License, Version 2.0, which governs self-hosting, modifying and redistributing it.
 
 <aside>
 

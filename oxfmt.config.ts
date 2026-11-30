@@ -9,6 +9,9 @@ export const generated = [
   "packages/peal-blog/emdash-env.d.ts",
   ".local/**",
   ".trail/**",
+  // The Apache License's text, word for word and laid out as the Apache
+  // Software Foundation publishes it, so GitHub recognises it.
+  "LICENSE.md",
 ];
 
 // The domain models and the packages over them, written to Alchemy's and
@@ -19,6 +22,9 @@ export const alchemyPackages = [
   "packages/peal-server/**",
   "packages/peal-mcp/**",
   "packages/peal-cli/**",
+  "packages/peal-stacks/account/**",
+  "packages/peal-stacks/environment/**",
+  "packages/peal-stacks/app/**",
 ];
 
 // The packages that need the old server, parked until they are ported to

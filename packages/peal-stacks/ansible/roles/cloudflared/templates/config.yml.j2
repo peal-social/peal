@@ -1,4 +1,4 @@
-# Managed by Ansible (peal-infra). The tunnel's routes, read in order: the
+# Managed by Ansible (peal-stacks). The tunnel's routes, read in order: the
 # first rule whose host name and path match a request serves it. cloudflared
 # matches paths after resolving dot segments and repeated slashes.
 #
@@ -79,7 +79,7 @@ ingress:
 {% if peal_short_link_hostname %}
 
   # Short links: Cloudflare's edge rewrites /<code> to /api/l/<code>
-  # (packages/peal-infra/pulumi, src/link-domain.ts). The server gets that
+  # (packages/peal-stacks/pulumi, src/link-domain.ts). The server gets that
   # path alone, seven letters and digits, and the host answers 404 to
   # anything else, so no path on it reaches the rest of the stack.
   - {hostname: {{ peal_short_link_hostname }}, path: "^/api/l/[0-9A-Za-z]{7}$", service: "{{ server }}"{{ everything }}}

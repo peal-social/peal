@@ -1682,7 +1682,7 @@ height.
 
 **Captions.** Small Geist Mono text just under the lower rail, inside the
 vertical ones: Captions are white at 60%, lowercase, `0.04em`, 12 px. One
-on each side at most, such as "peal.social" and "fair source ·
+on each side at most, such as "peal.social" and "open source ·
 self-hostable".
 
 ## Docs

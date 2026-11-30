@@ -35,7 +35,7 @@ If the posts stop, Grafana, Prometheus or the way out is down, and the other ale
 
 With [Gatus](https://github.com/TwiN/gatus), make the heartbeat an external endpoint with a heartbeat interval of 15 minutes. Set `PEAL_HEARTBEAT_URL` to its push address, `https://<gatus>/api/v1/endpoints/<group>_<name>/external?success=true`. [Environment variables](/self-hosting/environment-variables#compose) lists these settings.
 
-Peal's own servers are watched this way. [Deployment](https://github.com/peal-social/peal/blob/main/packages/peal-infra/DEPLOYMENT.md#uptime) describes the uptime server, and its Ansible and Gatus configuration are in `packages/peal-infra/ansible`.
+Peal's own servers are watched this way. [Deployment](https://github.com/peal-social/peal/blob/main/packages/peal-stacks/DEPLOYMENT.md#uptime) describes the uptime server, and its Ansible and Gatus configuration are in `packages/peal-stacks/ansible`.
 
 ## Export telemetry [#telemetry]
 

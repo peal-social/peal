@@ -64,7 +64,7 @@ def _psql(postgres: Postgres, statement: str) -> None:
 
 @pytest.fixture(scope="module")
 def postgres() -> Iterator[Postgres]:
-    project = f"peal-infra-test-{secrets.token_hex(4)}"
+    project = f"peal-stacks-test-{secrets.token_hex(4)}"
     stack = Postgres(project, f"{project}_default", f"{project}-postgres-1")
     _run(["docker", "network", "create", stack.network]).check_returncode()
     try:
