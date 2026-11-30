@@ -35,3 +35,35 @@ Turnstile widget in production. It replaces the Pulumi project's
   stack's `Recording.ts`, and `test/sandbox-resources.ts` and
   `test/production-resources.ts` pin every resource each stage makes.
   Change a pin only with a change that stage is meant to take.
+
+## Deploying
+
+Both stages were adopted from Pulumi on 2026-11-30: Alchemy's state owns
+their resources now, and Pulumi's `sandbox` and `production` stacks still
+list them (left in place, never `up` again).
+
+- **Profile and state** are the Account stack's (its guide,
+  "Deploying"): the Alchemy profile `peal` and the account's
+  `alchemy-state-store`. This stack reads no secret of its own; it reads
+  the Account stack's `peal` stage from the state.
+- **Commands**, from this folder, each with `--profile peal`:
+  `bunx alchemy plan --stage sandbox` (or `production`), then
+  `bunx alchemy deploy --stage …`, then `bunx alchemy drift --stage …`.
+  An adoption plan that shows dependents as creations: the Account
+  stack's guide, "Adopting what exists".
+- **Outputs.** `deploy` prints the stack's outputs, the tunnel's token
+  and the bucket keys among them, some in clear: send its output to a file
+  you keep out of the repository, or cut those lines. Read them back with
+  `bunx alchemy state read Environment/<stage>/output --profile peal`.
+- **Bucket keys.** The adoption minted new keys, the account tokens named
+  `peal-<environment>-<bucket>-key` issued on 2026-11-30, beside Pulumi's
+  of the same names, which the servers still use. The servers move to the
+  new ones through the Ansible project's vault; the old tokens are deleted
+  in the dashboard only after that.
+- **Drift on the tunnel.** `drift` reports `Tunnel` as an update, and
+  exits 2, until the tunnel is migrated to remote configuration: the code
+  declares `configSrc: "cloudflare"`, its target, and Cloudflare still
+  says `local`. The reconcile writes no configuration while `tunnelIngress`
+  is `local` (it has no routes to write), so the connector is untouched.
+  Read the rest of the report: any other resource it names is real drift.
+  Do not repair the tunnel's: the repair cannot change `configSrc`.

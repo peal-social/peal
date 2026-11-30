@@ -1,6 +1,6 @@
 import * as Docker from "@alchemy.run/docker";
 import * as Effect from "effect/Effect";
-import { onEngine, Swarm } from "peal-server/Docker/Engine";
+import { Engine, Swarm } from "peal-server/Docker/Engine";
 import { ConfigImage } from "./ConfigImage.ts";
 import { Observability } from "./Observability.ts";
 
@@ -25,7 +25,8 @@ export const Store = (id: string, props: StoreProps) =>
     const swarm = yield* Swarm;
     const network = yield* Observability;
     const image = yield* ConfigImage(`${id}Image`, props.image);
-    const data = yield* Docker.Volume(`${id}Data`, onEngine);
+    const engine = yield* Engine;
+    const data = yield* Docker.Volume(`${id}Data`, engine);
     return yield* Docker.Service(id, {
       context: swarm,
       image: image.imageRef,
@@ -33,6 +34,8 @@ export const Store = (id: string, props: StoreProps) =>
       volumes: [{ hostPath: data.name, containerPath: props.data }],
       networks: [{ name: network.name, aliases: [props.alias] }],
       placement: { constraints: ["node.role==manager"] },
+      // It writes to its volume alone.
+      readOnlyRootFs: true,
       healthcheck: { cmd: ["CMD", ...props.healthcheck], interval: "10s", timeout: "5s", retries: 5, startPeriod: "60s" },
     });
   });

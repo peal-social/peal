@@ -1,48 +1,73 @@
+import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Docker from "@alchemy.run/docker";
 import * as Cluster from "@alchemy.run/effect-cluster";
 import * as Alchemy from "alchemy";
-import * as Output from "alchemy/Output";
+import { Stage } from "alchemy/Stage";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import PealApi from "peal-server/Docker/PealApi";
-import { Postgres } from "peal-server/Docker/Postgres";
-import { Collector } from "./src/Collector.ts";
-import { Grafana } from "./src/Grafana.ts";
-import { Loki } from "./src/Loki.ts";
-import { Prometheus } from "./src/Prometheus.ts";
+import * as Output from "alchemy/Output";
+import * as Redacted from "effect/Redacted";
+import { ServerHost } from "peal-server/Docker/Engine";
+import { ServerPlatform } from "peal-server/Docker/Postgres";
+import { kindOf } from "peal-server/Docker/Settings";
+import * as Grafana from "peal-stacks-providers/Grafana/Providers";
+import { Environment } from "peal-stacks-environment/Stack";
+import { Servers } from "peal-stacks-servers/Stack";
+import { app } from "./src/App.ts";
+import { StageSettings } from "./src/Secrets.ts";
 import { App } from "./src/Stack.ts";
-import { Tempo } from "./src/Tempo.ts";
-
-/** Where a service's published port is reached from this machine. */
-const published = (ports: ReadonlyArray<{ readonly external?: number | undefined }>) =>
-  `http://localhost:${ports[0]?.external ?? "unpublished"}`;
 
 /**
- * The App stack: Peal's server on a one-node Docker swarm. Postgres, the
- * cluster's two runners hosting both models, the Api service in front of
- * them, and the telemetry stack they export to (the collector, Tempo, Loki,
- * Prometheus, Grafana). Run it through the package's Nx targets, which give
- * each checkout its own stage (README.md).
+ * A server's stage keeps its state where the stacks before it keep theirs,
+ * in Cloudflare's encrypted state store, which is also where it reads their
+ * outputs; a developer's stage keeps it in `.alchemy/` here.
+ */
+const state = Layer.unwrap(
+  Effect.gen(function* () {
+    const stage = yield* Stage;
+    return kindOf(stage) === "local" ? Alchemy.localState() : Cloudflare.state();
+  }),
+);
+
+/**
+ * The App stack: Peal's server on a one-node Docker swarm, one program for
+ * every kind of stage (`src/App.ts`), its differences in the stage's
+ * settings (`peal-server/Docker/Settings`). Run it through the package's
+ * Nx targets, which give each checkout its own stage, or with
+ * `--stage sandbox` / `--stage production` from the operator's machine
+ * (AGENTS.md).
  */
 export default App.make(
   {
-    providers: Layer.mergeAll(Docker.providers(), Cluster.providers()),
-    state: Alchemy.localState(),
+    providers: Layer.mergeAll(Docker.providers(), Cluster.providers(), Grafana.providers()),
+    state,
+    secrets: [StageSettings, Alchemy.Secrets.DotEnv(), Alchemy.Secrets.ProcessEnv()],
   },
   Effect.gen(function* () {
-    const postgres = yield* Postgres;
-    yield* Collector;
-    yield* Tempo;
-    yield* Loki;
-    yield* Prometheus;
-    const grafana = yield* Grafana;
-    const api = yield* PealApi;
-    return {
-      // The ports the swarm actually published, as it reports them.
-      url: api.ports.pipe(Output.map(published)),
-      grafana: grafana.ports.pipe(Output.map(published)),
-      api: api.name,
-      postgres: postgres.service.name,
-    };
+    const { stage } = yield* Alchemy.Stack;
+    const kind = kindOf(stage);
+    if (kind === "local") return yield* app(undefined);
+    const server = yield* Servers.stage[kind];
+    const environment = yield* Environment.stage[kind];
+    return yield* app(environment).pipe(
+      // The engine at the server's address, unless PEAL_DOCKER_HOST names
+      // the tunnel's SSH host instead.
+      Effect.provideService(
+        ServerHost,
+        server.address.pipe(Output.map((address) => `ssh://ops@${Redacted.value(address)}`)),
+      ),
+      // PostgreSQL restores a backup only on the architecture it was taken
+      // on: Postgres's image is built for the server's, which must be amd64.
+      Effect.provideService(
+        ServerPlatform,
+        server.architecture.pipe(
+          Output.mapEffect((architecture) =>
+            architecture === "amd64"
+              ? Effect.succeed("linux/amd64")
+              : Effect.die(new Error(`The ${kind} server is ${architecture}; Peal's backups are amd64.`)),
+          ),
+        ),
+      ),
+    );
   }),
 );

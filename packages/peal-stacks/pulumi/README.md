@@ -1,6 +1,9 @@
 # Pulumi
 
-What Peal keeps at Cloudflare, as code: the Zero Trust Access policies and
+Frozen: the Alchemy stacks `account` and `environment` adopted everything
+below and own it now. Never run `pulumi up` again.
+
+What Peal kept at Cloudflare, as code: the Zero Trust Access policies and
 applications, each environment's tunnel and the host names that point to
 it, its R2 buckets with their lifecycle and CORS rules, the addresses
 Email Routing forwards, the short-link domain, peal.link, and the uptime

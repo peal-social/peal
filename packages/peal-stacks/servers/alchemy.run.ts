@@ -1,0 +1,31 @@
+import * as Cloudflare from "@alchemy.run/cloudflare";
+import * as Alchemy from "alchemy";
+import * as Effect from "effect/Effect";
+import { providers } from "./src/Dedibox/Providers.ts";
+import { servers } from "./src/Servers.ts";
+import { isServerStage, serverSettings, serverStages } from "./src/Settings.ts";
+import { Servers } from "./src/Stack.ts";
+
+/**
+ * The Servers stack: one stage per server, `sandbox` and `production`,
+ * which differ by their settings alone (src/Settings.ts). Its state is in
+ * Cloudflare's encrypted store, beside the Environment stack's, where the
+ * App stack reads it. Any other stage is refused, so a deploy without
+ * `--stage` touches nothing.
+ */
+export default Servers.make(
+  {
+    providers: providers(),
+    state: Cloudflare.state(),
+    secrets: [Alchemy.Secrets.DotEnv(), Alchemy.Secrets.ProcessEnv()],
+  },
+  Effect.gen(function* () {
+    const { stage } = yield* Alchemy.Stack;
+    if (!isServerStage(stage)) {
+      return yield* Effect.die(
+        new Error(`The Servers stack has the stages ${serverStages.join(" and ")}, not "${stage}": pass --stage.`),
+      );
+    }
+    return yield* servers(serverSettings[stage]);
+  }),
+);

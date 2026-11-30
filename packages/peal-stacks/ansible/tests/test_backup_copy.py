@@ -93,7 +93,7 @@ def endpoint() -> Iterator[str]:
             pytest.fail("SeaweedFS did not start")
         yield url
     finally:
-        _run(["docker", "rm", "--force", name])
+        _run(["docker", "rm", "--force", "--volumes", name])
 
 
 def _bucket(endpoint: str) -> Any:

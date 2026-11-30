@@ -8,7 +8,9 @@ FROM busybox:1.38.0-musl@sha256:80e38f9a1b39188b8bdb28879178edb322a4402b081a9aed
 
 FROM grafana/loki:3.7.10@sha256:b43c257ccfc925d4a50b8717cac61a3b51df8c48d01847936057e5c4075a24a7
 COPY --from=busybox /bin/busybox /bin/sh
-COPY loki.yaml /etc/loki/config.yaml
+# CONFIG: development's files (.) or production's (production), by the stage (src/ConfigImage.ts).
+ARG CONFIG=.
+COPY ${CONFIG}/loki.yaml /etc/loki/config.yaml
 # Loki throttles writes once the disk under its WAL is 90% full, which on a
 # developer's engine is the shared disk of every image and volume there:
 # here it waits until 99%.

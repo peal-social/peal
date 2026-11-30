@@ -1,0 +1,37 @@
+{
+  "name": "peal-stacks-providers",
+  "private": true,
+  "description": "Alchemy providers of Peal's own for the outside services Alchemy has no package for: Grafana, PostHog and Resend, each over its @distilled.cloud SDK.",
+  "homepage": "https://peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/peal-stacks/providers"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@distilled.cloud/grafana": "https://pkg.distilled.cloud/@distilled.cloud/grafana/b62da67",
+    "@distilled.cloud/posthog": "https://pkg.distilled.cloud/@distilled.cloud/posthog/b62da67",
+    "@distilled.cloud/resend": "https://pkg.distilled.cloud/@distilled.cloud/resend/b62da67",
+    "alchemy": "https://pkg.alchemy.run/alchemy/449ba5c",
+    "effect": "4.1.5"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.1.5",
+    "@types/node": "26.6.6",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  },
+  "alchemy": {
+    "contributes": [
+      "peal-stacks-providers/PostHog/Contributions",
+      "peal-stacks-providers/Resend/Contributions"
+    ]
+  }
+}

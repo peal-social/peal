@@ -82,7 +82,7 @@ def postgres() -> Iterator[Postgres]:
             pytest.fail("Postgres did not start")
         yield stack
     finally:
-        _run(["docker", "rm", "--force", stack.container])
+        _run(["docker", "rm", "--force", "--volumes", stack.container])
         _run(["docker", "network", "rm", stack.network])
 
 

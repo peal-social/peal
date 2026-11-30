@@ -56,7 +56,7 @@ describe("the Account stack", () => {
       const { output } = yield* record();
 
       assert.deepStrictEqual(output, {
-        zoneId: "lookup-zone-id",
+        zoneId: "lookup-Zone-peal.social-zone-id",
         linkZoneId: "LinkZone-zone-id",
         ownerPolicyId: "OwnerOnly-id",
         publicCallbacksPolicyId: "PublicCallbacks-id",
@@ -134,7 +134,7 @@ describe("the Account stack", () => {
             {
               ttl: 1,
               comment: "",
-              zoneId: "lookup-zone-id",
+              zoneId: "lookup-Zone-peal.social-zone-id",
               name: "peal.social",
               type: "TXT",
               content: '"example-site-verification=synthetic"',

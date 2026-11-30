@@ -1,0 +1,94 @@
+import * as Output from "alchemy/Output";
+import * as Effect from "effect/Effect";
+import { edgeOrigins, type EdgeNetworkId } from "peal-server/Docker/Edge";
+import PealApi from "peal-server/Docker/PealApi";
+import { Postgres } from "peal-server/Docker/Postgres";
+import { requiredServerSecrets, Settings } from "peal-server/Docker/Settings";
+import * as Config from "effect/Config";
+import { Blog } from "./Blog.ts";
+import { Collector } from "./Collector.ts";
+import { DevServices } from "./DevServices.ts";
+import { DocsServer } from "./DocsServer.ts";
+import { Grafana } from "./Grafana.ts";
+import type { AppInputs } from "./Inputs.ts";
+import { Loki } from "./Loki.ts";
+import { Prometheus } from "./Prometheus.ts";
+import { Site } from "./Site.ts";
+import { Tempo } from "./Tempo.ts";
+import { Tunnel } from "./Tunnel.ts";
+import { Web } from "./Web.ts";
+
+/** A port the swarm or Docker published on this machine, as an address. */
+const local = (port: number | undefined) => (port === undefined ? "unpublished" : `http://localhost:${port}`);
+
+/** A container's published port for `internal`, from its `ports` attribute (`"1025/tcp": 49153`). */
+const portOf = (ports: Readonly<Record<string, number>>, internal: number) => ports[`${internal}/tcp`];
+
+/**
+ * The App stack's program, one code path for every kind of stage; what
+ * differs is the stage's settings (`peal-server/Docker/Settings`):
+ *
+ * - every stage: the swarm, Postgres, the cluster's runners, the Api and the
+ *   telemetry stack;
+ * - a developer's stage: the development services beside them (Mailpit,
+ *   the S3 store, the payment provider's mock), and the Api and Grafana on
+ *   ports of this machine;
+ * - a server's stage: the tunnel's connector, the site and the docs, the
+ *   docs server, the blog and the web app, each where its settings want it,
+ *   with nothing published. `inputs` are the Environment stack's outputs it
+ *   needs; a server's stage without them is refused.
+ */
+export const app = (inputs: AppInputs | undefined) =>
+  Effect.gen(function* () {
+    const settings = yield* Settings;
+    // A server's secret settings, checked before anything is declared.
+    if (settings.kind !== "local") {
+      for (const name of requiredServerSecrets) yield* Config.Redacted(name);
+    }
+    const postgres = yield* Postgres;
+    yield* Collector;
+    yield* Tempo;
+    yield* Loki;
+    yield* Prometheus;
+    const grafana = yield* Grafana;
+    const api = yield* PealApi;
+    const dev = settings.devServices ? yield* DevServices : undefined;
+
+    const edge: Array<EdgeNetworkId> = [edgeOrigins.api.network, edgeOrigins.grafana.network];
+    if (settings.site) {
+      yield* Site;
+      edge.push(edgeOrigins.site.network);
+    }
+    if (settings.web) yield* Web;
+    if (settings.blog || settings.tunnel || settings.docs === "server") {
+      if (inputs === undefined) {
+        return yield* Effect.die(
+          new Error(`The ${settings.kind} stage needs the Environment stack's outputs (the tunnel, the blog's bucket).`),
+        );
+      }
+      if (settings.docs === "server") {
+        yield* DocsServer(inputs.docsTurnstile);
+        edge.push(edgeOrigins.docsServer.network);
+      }
+      if (settings.blog) {
+        yield* Blog(inputs);
+        edge.push(edgeOrigins.blog.network);
+      }
+      if (settings.tunnel) yield* Tunnel(inputs.tunnelToken, edge);
+    }
+
+    return {
+      url: settings.publicUrl,
+      grafana: grafana.ports.pipe(Output.map((ports) => local(ports[0]?.external))),
+      api: api.name,
+      postgres: postgres.service.name,
+      ...(dev === undefined
+        ? {}
+        : {
+            mailpit: dev.mailpit.ports.pipe(Output.map((ports) => local(portOf(ports, 8025)))),
+            smtp: dev.mailpit.ports.pipe(Output.map((ports) => `smtp://localhost:${portOf(ports, 1025)}`)),
+            storage: dev.storage.ports.pipe(Output.map((ports) => local(portOf(ports, 8333)))),
+            paymentMock: dev.paymentMock.ports.pipe(Output.map((ports) => local(portOf(ports, 12111)))),
+          }),
+    };
+  });

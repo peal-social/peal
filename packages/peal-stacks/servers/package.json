@@ -1,0 +1,30 @@
+{
+  "name": "peal-stacks-servers",
+  "private": true,
+  "description": "The Servers stack: Peal's dedicated servers at the hosting company, looked up, never created, with what their API changes without a reinstall: tags and reverse DNS.",
+  "homepage": "https://peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/peal-stacks/servers"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "https://pkg.alchemy.run/@alchemy.run/cloudflare/449ba5c",
+    "@distilled.cloud/scaleway": "https://pkg.distilled.cloud/@distilled.cloud/scaleway/b62da67",
+    "alchemy": "https://pkg.alchemy.run/alchemy/449ba5c",
+    "effect": "4.1.5"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.1.5",
+    "@types/node": "26.6.6",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}

@@ -1,0 +1,102 @@
+import * as Dedibox from "@distilled.cloud/scaleway/dedibox_v1";
+import * as Provider from "alchemy/Provider";
+import { Resource } from "alchemy/Resource";
+import type { Providers } from "./Providers.ts";
+import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
+import * as Stream from "effect/Stream";
+import { ServerNotCreated } from "./ServerNotCreated.ts";
+
+/** A dedicated server's CPU architecture, as its installed system reports it. */
+export type Architecture = "amd64" | "arm64" | "x86" | "arm" | "unknown";
+
+/** What the stacks read of a dedicated server. */
+export interface ServerAttributes {
+  /** The hosting company's id of the server. */
+  readonly serverId: number;
+  readonly hostname: string;
+  readonly zone: string;
+  /** The server's public IPv4 address: kept `Redacted`, as no server's address is in Git or in logs. */
+  readonly ipv4: Redacted.Redacted<string>;
+  /** The id of that address, which its reverse DNS is set on. */
+  readonly ipv4Id: number;
+  /** The architecture of the installed system, which Postgres's backups are bound to. */
+  readonly architecture: Architecture;
+  readonly datacenter: string | undefined;
+  /** The server's tags at the hosting company, as observed. */
+  readonly tags: ReadonlyArray<string>;
+}
+
+/** How a server is found: its host name at the hosting company, in its zone. */
+export interface ServerLookup {
+  readonly hostname: string;
+  readonly zone: string;
+}
+
+/**
+ * A dedicated server at the hosting company (its Dedibox offer). Peal's
+ * servers are made by hand: this resource is only ever looked up
+ * (`Server.lookup({ hostname, zone })`), which reads, binds like a declared
+ * resource and writes no state. Declaring one is refused: creating a
+ * server is a paid order, and installing one wipes its disks.
+ *
+ * @resource
+ */
+export interface Server extends Resource<"Peal.Dedibox.Server", ServerLookup, ServerAttributes, never, Providers, ServerLookup> {}
+
+export const Server = Resource<Server>("Peal.Dedibox.Server");
+
+const architectureOf = (arch: string | undefined): Architecture =>
+  arch === "amd64" || arch === "arm64" || arch === "x86" || arch === "arm" ? arch : "unknown";
+
+/** The server's own public IPv4 address, among its interfaces' addresses. */
+const publicIpv4Of = (server: Dedibox.Server) =>
+  (server.interfaces ?? [])
+    .filter((card) => card.type === "normal")
+    .flatMap((card) => card.ips ?? [])
+    .find((ip) => ip.version === "ipv4");
+
+/** A server's attributes, from the hosting company's answer. */
+export const attributesOf = (server: Dedibox.Server, zone: string): ServerAttributes | undefined => {
+  const ip = publicIpv4Of(server);
+  if (server.id === undefined || ip?.address === undefined || ip.ip_id === undefined) return undefined;
+  return {
+    serverId: server.id,
+    hostname: server.hostname ?? "",
+    zone,
+    ipv4: Redacted.make(ip.address),
+    ipv4Id: ip.ip_id,
+    architecture: architectureOf(server.os?.arch),
+    datacenter: server.location?.datacenter_name,
+    tags: server.tags ?? [],
+  };
+};
+
+/**
+ * Finds the one server with this exact host name. The search the API offers
+ * matches parts of names, so the exact name is checked here; two servers of
+ * the same name are refused rather than one picked.
+ */
+export const findServer = Effect.fn(function* ({ hostname, zone }: ServerLookup) {
+  const summaries = yield* Dedibox.listServers.items({ zone, search: hostname }).pipe(Stream.runCollect);
+  const matches = Array.from(summaries).filter((summary) => summary.hostname === hostname);
+  if (matches.length > 1) {
+    return yield* Effect.die(new Error(`More than one server is named ${hostname} in ${zone}.`));
+  }
+  const id = matches[0]?.id;
+  if (id === undefined) return undefined;
+  return attributesOf(yield* Dedibox.getServer({ zone, server_id: id }), zone);
+});
+
+export const ServerProvider = () =>
+  Provider.succeed(
+    Server,
+    Server.Provider.of({
+      lookup: findServer,
+      list: () => Effect.succeed([]),
+      read: () => Effect.undefined,
+      reconcile: ({ news }) => Effect.fail(new ServerNotCreated({ hostname: news.hostname })),
+      // Never created, so never deleted: a server leaves the stack and stays.
+      delete: () => Effect.void,
+    }),
+  );

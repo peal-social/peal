@@ -101,7 +101,14 @@ const attributesOf = (type: string, id: string, props: Props): Props => ({
 const recordingProvider = (type: string) => ({
   list: () => Effect.succeed([]),
   read: () => Effect.undefined,
-  lookup: (props: Props) => Effect.succeed(attributesOf(type, "lookup", props)),
+  lookup: (props: Props) =>
+    Effect.succeed(
+      attributesOf(
+        type,
+        `lookup-${type.split(".").at(-1)}-${String(props["name"])}`,
+        props
+      )
+    ),
   reconcile: ({ id, news }: { readonly id: string; readonly news: Props }) =>
     Effect.succeed(attributesOf(type, id, news)),
   delete: () => Effect.void,

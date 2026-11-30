@@ -1,5 +1,11 @@
 # Pulumi
 
+Frozen. The Alchemy stacks [`account`](../account/AGENTS.md) and
+[`environment`](../environment/AGENTS.md) adopted everything this project
+made, and own it now. Never run `pulumi up` again: two owners would undo
+each other. The rules below describe the code as it stands until the owner
+retires its stacks.
+
 Read the [README](README.md) first: the projects, the state, the
 credentials and how to adopt what exists.
 

@@ -13,7 +13,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     type: "Cloudflare.Zone.Setting",
     id: "ZoneSetting-always_use_https",
     props: {
-      zoneId: "lookup-zone-id",
+      zoneId: "lookup-Zone-peal.social-zone-id",
       settingId: "always_use_https",
       value: "on",
     },
@@ -23,7 +23,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     type: "Cloudflare.Zone.Setting",
     id: "ZoneSetting-min_tls_version",
     props: {
-      zoneId: "lookup-zone-id",
+      zoneId: "lookup-Zone-peal.social-zone-id",
       settingId: "min_tls_version",
       value: "1.2",
     },
@@ -33,7 +33,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     type: "Cloudflare.Zone.Setting",
     id: "ZoneSetting-security_header",
     props: {
-      zoneId: "lookup-zone-id",
+      zoneId: "lookup-Zone-peal.social-zone-id",
       settingId: "security_header",
       value: {
         strict_transport_security: {
@@ -51,7 +51,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     type: "Cloudflare.UrlNormalization.UrlNormalization",
     id: "UrlNormalization",
     props: {
-      zoneId: "lookup-zone-id",
+      zoneId: "lookup-Zone-peal.social-zone-id",
       scope: "incoming",
       type: "cloudflare",
     },
@@ -63,7 +63,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     props: {
       ttl: 1,
       comment: "",
-      zoneId: "lookup-zone-id",
+      zoneId: "lookup-Zone-peal.social-zone-id",
       name: "uptime.peal.social",
       type: "A",
       content: "192.0.2.10",
@@ -77,7 +77,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     props: {
       ttl: 1,
       comment: "",
-      zoneId: "lookup-zone-id",
+      zoneId: "lookup-Zone-peal.social-zone-id",
       name: "uptime.peal.social",
       type: "AAAA",
       content: "2001:db8::10",
@@ -91,7 +91,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     props: {
       ttl: 1,
       comment: "",
-      zoneId: "lookup-zone-id",
+      zoneId: "lookup-Zone-peal.social-zone-id",
       name: "status.peal.social",
       type: "CNAME",
       content: "uptime.peal.social",
@@ -105,7 +105,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     props: {
       ttl: 1,
       comment: "",
-      zoneId: "lookup-zone-id",
+      zoneId: "lookup-Zone-peal.social-zone-id",
       name: "_atproto.peal.social",
       type: "TXT",
       content: '"did=did:plc:jttprfxjasemw7ebuk7g4pp4"',
@@ -119,7 +119,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     props: {
       ttl: 1,
       comment: "",
-      zoneId: "lookup-zone-id",
+      zoneId: "lookup-Zone-peal.social-zone-id",
       name: "peal.social",
       type: "TXT",
       content:
@@ -134,7 +134,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     props: {
       ttl: 1,
       comment: "",
-      zoneId: "lookup-zone-id",
+      zoneId: "lookup-Zone-peal.social-zone-id",
       name: "peal.social",
       type: "TXT",
       content:
@@ -149,7 +149,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     props: {
       ttl: 1,
       comment: "",
-      zoneId: "lookup-zone-id",
+      zoneId: "lookup-Zone-peal.social-zone-id",
       name: "blog.peal.social",
       type: "AAAA",
       content: "100::",
@@ -163,7 +163,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     props: {
       zone: {
         name: "peal.social",
-        zoneId: "lookup-zone-id",
+        zoneId: "lookup-Zone-peal.social-zone-id",
         accountId: "account-synthetic",
       },
       phase: "http_request_dynamic_redirect",
@@ -195,7 +195,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     props: {
       zone: {
         name: "peal.social",
-        zoneId: "lookup-zone-id",
+        zoneId: "lookup-Zone-peal.social-zone-id",
         accountId: "account-synthetic",
       },
       phase: "http_request_cache_settings",
@@ -453,7 +453,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     id: "Forward-developers",
     props: {
       zone: {
-        zoneId: "lookup-zone-id",
+        zoneId: "lookup-Zone-peal.social-zone-id",
       },
       name: "developers",
       enabled: true,
@@ -478,7 +478,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     id: "Forward-hello",
     props: {
       zone: {
-        zoneId: "lookup-zone-id",
+        zoneId: "lookup-Zone-peal.social-zone-id",
       },
       name: "hello",
       enabled: true,
@@ -503,7 +503,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     id: "Forward-maxime",
     props: {
       zone: {
-        zoneId: "lookup-zone-id",
+        zoneId: "lookup-Zone-peal.social-zone-id",
       },
       name: "maxime",
       enabled: true,
@@ -528,7 +528,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     id: "Forward-notifications",
     props: {
       zone: {
-        zoneId: "lookup-zone-id",
+        zoneId: "lookup-Zone-peal.social-zone-id",
       },
       name: "notifications",
       enabled: true,
@@ -553,7 +553,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     id: "Forward-sandbox",
     props: {
       zone: {
-        zoneId: "lookup-zone-id",
+        zoneId: "lookup-Zone-peal.social-zone-id",
       },
       name: "sandbox",
       enabled: true,
@@ -578,7 +578,7 @@ export const accountResources: ReadonlyArray<Recorded> = [
     id: "Forward-security",
     props: {
       zone: {
-        zoneId: "lookup-zone-id",
+        zoneId: "lookup-Zone-peal.social-zone-id",
       },
       name: "security",
       enabled: true,

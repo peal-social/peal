@@ -8,5 +8,7 @@ FROM busybox:1.38.0-musl@sha256:80e38f9a1b39188b8bdb28879178edb322a4402b081a9aed
 
 FROM grafana/tempo:3.1.1@sha256:64e2fbd56d9c2b3412a4b430a58ea59e91a670b1e75f920a0c702213ad145044
 COPY --from=busybox /bin/busybox /bin/sh
-COPY tempo.yaml /etc/tempo/config.yaml
+# CONFIG: development's files (.) or production's (production), by the stage (src/ConfigImage.ts).
+ARG CONFIG=.
+COPY ${CONFIG}/tempo.yaml /etc/tempo/config.yaml
 CMD ["-target=all", "-config.file=/etc/tempo/config.yaml"]

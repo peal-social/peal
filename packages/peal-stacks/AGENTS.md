@@ -1,23 +1,32 @@
 # Stacks
 
 Peal's stacks: what runs Peal's own instance, one Nx project per folder,
-each with its own guide. Alchemy stacks are being added here, one package
-per stack, beside the Pulumi and Ansible projects they will replace; the
-root [`MIGRATION.md`](../../MIGRATION.md) says what replaces what. Read the
-guide of the project a change touches:
+each with its own guide. Five Alchemy projects, one package per stack or
+tool, have replaced the Pulumi project and will replace the Ansible one;
+the root [`MIGRATION.md`](../../MIGRATION.md) says what replaces what.
+Read the guide of the project a change touches:
 
 - [`app/AGENTS.md`](app/AGENTS.md) (`peal-stacks-app`): the App stack,
-  Peal's server on a Docker swarm with its Postgres, the cluster's runners
-  and the telemetry stack.
+  Peal's server on Docker with its Postgres, the cluster's runners and the
+  telemetry stack, on a developer's machine or on one of Peal's servers.
 - [`account/AGENTS.md`](account/AGENTS.md) (`peal-stacks-account`): what
-  Peal's Cloudflare account holds once, on Alchemy: the zones, Access
-  policies and Email Routing. Not applied yet: Pulumi still owns them.
+  Peal's Cloudflare account holds once: the zones, Access policies and
+  Email Routing. Applied (stage `peal`, Alchemy profile `peal`): Alchemy's
+  state owns what Pulumi made.
 - [`environment/AGENTS.md`](environment/AGENTS.md)
   (`peal-stacks-environment`): what each environment, sandbox and
-  production, has at Cloudflare, on Alchemy: the tunnel, Access
-  applications and R2 buckets. Not applied yet: Pulumi still owns them.
-- [`pulumi/AGENTS.md`](pulumi/AGENTS.md) (`peal-stacks-pulumi`): what Peal
-  keeps at Cloudflare, as code, today.
+  production, has at Cloudflare: the tunnel, Access applications and R2
+  buckets. Applied (stages `sandbox` and `production`, profile `peal`).
+- [`servers/AGENTS.md`](servers/AGENTS.md) (`peal-stacks-servers`): Peal's
+  two dedicated servers at the hosting company, looked up by host name,
+  with their tags and reverse DNS.
+- [`providers/AGENTS.md`](providers/AGENTS.md) (`peal-stacks-providers`):
+  Peal's own Alchemy providers for Grafana, PostHog and Resend, over the
+  `@distilled.cloud` SDKs.
+- [`pulumi/AGENTS.md`](pulumi/AGENTS.md) (`peal-stacks-pulumi`): frozen.
+  The Account and Environment stacks adopted everything it made: never run
+  `pulumi up` again, or the two owners undo each other. Its stacks stay
+  until the owner retires them.
 - [`ansible/AGENTS.md`](ansible/AGENTS.md) (`peal-stacks-ansible`): the
   servers, configured and released with Ansible.
 

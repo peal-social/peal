@@ -552,7 +552,7 @@ def stack(rendered: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterator[
             pytest.fail("\n".join(f"{name}:\n{log.stdout}{log.stderr}" for name, log in logs.items()))
         yield stack
     finally:
-        _run(["docker", "rm", "--force", stack.gatus, stack.status, stack.caddy])
+        _run(["docker", "rm", "--force", "--volumes", stack.gatus, stack.status, stack.caddy])
         _run(["docker", "network", "rm", stack.network])
 
 
@@ -871,4 +871,4 @@ def test_gatus_loads_the_configuration_with_slack(rendered_slack: Path, tmp_path
         assert running == "true", output
         assert re.search(r"configuredProviders=\[(slack telegram|telegram slack)\]", output), output
     finally:
-        _run(["docker", "rm", "--force", name])
+        _run(["docker", "rm", "--force", "--volumes", name])
