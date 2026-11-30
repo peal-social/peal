@@ -1,0 +1,295 @@
+import * as Domain from "@alchemy.run/domain";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import { assert, describe, it } from "@effect/vitest";
+import { RuntimeContext } from "alchemy";
+import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { InvitationId } from "peal-domain-access/Invitation/Invitation.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as Effect from "effect/Effect";
+import * as Cookies from "effect/http/Cookies";
+import * as Headers from "effect/http/Headers";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as Layer from "effect/Layer";
+import * as Schedule from "effect/Schedule";
+import { Auth, AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
+import { MemoryAuthDatabase } from "../src/Auth/AuthDatabase.ts";
+import { type AuthMessage, MemoryAuthMail, Outbox } from "../src/Auth/AuthMail.ts";
+import { disabledPaths } from "../src/Auth/AuthOptions.ts";
+import { servePeal } from "../src/Http.ts";
+import { outsideInMemory } from "../src/Outside.ts";
+import { hostPeal, MemoryStores } from "../src/PealLive.ts";
+import { browser, openWorkspace, origin, signUp } from "./accounts.ts";
+import { unique } from "./stores/support.ts";
+import { ports } from "./support.ts";
+
+// Sign-in as a browser and the command line meet it, on a real HTTP server
+// with Better Auth in memory, each test under the settings it names (in
+// place of the environment), its emails kept in an outbox it reads.
+const served = (settings: Record<string, string> = {}) => {
+  const mail = MemoryAuthMail;
+  const host = hostPeal(
+    Domain.InMemory,
+    MemoryStores,
+    AuthLive(MemoryAuthDatabase, { secret: inMemorySecret, mail, requireEmailVerification: false, rateLimit: false }),
+    outsideInMemory(),
+  );
+  return servePeal(host).pipe(
+    Layer.provideMerge(NodeHttpServer.layerTest),
+    Layer.provideMerge(Layer.mergeAll(host.clients, ports([]), mail)),
+    Layer.provide(Layer.succeed(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown(settings))),
+  );
+};
+
+const call = (request: HttpClientRequest.HttpClientRequest, headers: Record<string, string> = {}) =>
+  HttpClient.execute(HttpClientRequest.setHeaders(request, headers)).pipe(
+    Effect.flatMap((response) =>
+      Effect.map(Effect.orElseSucceed(response.json, () => null), (body) => ({
+        status: response.status,
+        body: body as any,
+        cookie: Cookies.toCookieHeader(response.cookies),
+      })),
+    ),
+  );
+
+const postJson = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+  call(HttpClientRequest.post(path).pipe(HttpClientRequest.bodyJsonUnsafe(body)), { origin, ...headers });
+
+const postForm = (path: string, form: Record<string, string>) =>
+  call(HttpClientRequest.post(path).pipe(HttpClientRequest.bodyUrlParams(form)));
+
+const password = "synthetic-password-for-tests";
+
+/** The messages sent so far, of one kind. */
+const sent = <T extends AuthMessage["_tag"]>(tag: T) =>
+  Effect.flatMap(Outbox, (outbox) => outbox.messages).pipe(
+    Effect.map((all) => all.filter((m): m is Extract<AuthMessage, { _tag: T }> => m._tag === tag)),
+  );
+
+/** The token in the link of an email. */
+const tokenOf = (url: string) => new URL(url).searchParams.get("token") ?? "";
+
+/** Mail goes out in the background: waits for the message to `to`. */
+const mailTo = <T extends AuthMessage["_tag"]>(tag: T, to: string) =>
+  sent(tag).pipe(
+    Effect.map((all) => all.find((m) => m.to === to)),
+    Effect.flatMap((found) => (found === undefined ? Effect.fail("not yet" as const) : Effect.succeed(found))),
+    Effect.retry({ times: 100, schedule: Schedule.spaced("20 millis") }),
+  );
+
+describe("signing up and in with a password", () => {
+  it.live("an address is confirmed before the first sign-in, by posting the link's token; opening the link does nothing", () =>
+    Effect.gen(function* () {
+      const email = `confirm-${unique()}@example.test`;
+      const signedUp = yield* postJson("/api/auth/sign-up/email", { name: "Synthetic", email, password });
+      assert.strictEqual(signedUp.status, 200);
+      const early = yield* postJson("/api/auth/sign-in/email", { email, password });
+      assert.strictEqual(early.status, 403);
+      const message = yield* mailTo("ConfirmEmail", email);
+      assert.match(message.url, /^http:\/\/localhost:8787\/confirm-email\?token=/u);
+      const token = tokenOf(message.url);
+      const opened = yield* call(HttpClientRequest.get(`/api/auth/verify-email?token=${encodeURIComponent(token)}`));
+      assert.strictEqual(opened.status, 404);
+      const confirmed = yield* postJson("/api/auth/confirm-email", { token });
+      assert.strictEqual(confirmed.status, 200);
+      const signedIn = yield* postJson("/api/auth/sign-in/email", { email, password });
+      assert.strictEqual(signedIn.status, 200);
+      assert.include(signedIn.cookie, "peal.session_token=");
+    }).pipe(Effect.provide(served({ AUTH_REQUIRE_EMAIL_VERIFICATION: "true" }))),
+  );
+
+  it.live("a password reset is mailed as a link to the web app's page, and never says whether the address has an account", () =>
+    Effect.gen(function* () {
+      const address = `reset-known-${unique()}@example.test`;
+      yield* postJson("/api/auth/sign-up/email", { name: "Synthetic", email: address, password });
+      const asked = yield* postJson("/api/auth/request-password-reset", { email: address });
+      const unknown = yield* postJson("/api/auth/request-password-reset", { email: `nobody-${unique()}@example.test` });
+      assert.strictEqual(asked.status, 200);
+      assert.strictEqual(unknown.status, asked.status);
+      assert.deepStrictEqual(unknown.body, asked.body);
+      const message = yield* mailTo("ResetPassword", address);
+      assert.match(message.url, /^http:\/\/localhost:8787\/reset-password\?token=/u);
+    }).pipe(Effect.provide(served())),
+  );
+
+  it.live("Better Auth's routes Peal does not serve answer 404, and each names a route it has", () =>
+    Effect.gen(function* () {
+      const auth = yield* Auth;
+      const instance = yield* auth.auth.pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped);
+      const served = new Set(
+        Object.values(instance.api as Record<string, { readonly path?: string }>).map((endpoint) => endpoint.path),
+      );
+      for (const path of disabledPaths) {
+        assert.isTrue(served.has(path), `${path} is not a route of Better Auth's`);
+        const answer = yield* postJson(`/api/auth${path}`, {});
+        assert.strictEqual(answer.status, 404, path);
+      }
+    }).pipe(Effect.provide(served())),
+  );
+
+  it.live("sign-in attempts from one address are limited, through the shared storage", () =>
+    Effect.gen(function* () {
+      const email = `limited-${unique()}@example.test`;
+      const from = { "x-forwarded-for": "198.51.100.7" };
+      const statuses: Array<number> = [];
+      for (let attempt = 0; attempt < 5; attempt++) {
+        statuses.push((yield* postJson("/api/auth/sign-in/email", { email, password: "wrong-password-synthetic" }, from)).status);
+      }
+      assert.include(statuses, 429);
+      // Another address is not held back.
+      const other = yield* postJson("/api/auth/sign-in/email", { email, password: "wrong-password-synthetic" }, { "x-forwarded-for": "198.51.100.8" });
+      assert.notStrictEqual(other.status, 429);
+    }).pipe(Effect.provide(served({ AUTH_RATE_LIMIT: "true" }))),
+  );
+
+  it.live("with a captcha key, signing up and in needs the captcha's answer", () =>
+    Effect.gen(function* () {
+      const email = `captcha-${unique()}@example.test`;
+      const up = yield* postJson("/api/auth/sign-up/email", { name: "Synthetic", email, password });
+      assert.strictEqual(up.status, 400);
+      const inn = yield* postJson("/api/auth/sign-in/email", { email, password });
+      assert.strictEqual(inn.status, 400);
+    }).pipe(
+      Effect.provide(
+        served({ TURNSTILE_SECRET_KEY: "synthetic-turnstile-secret", TURNSTILE_VERIFY_URL: "http://127.0.0.1:9/siteverify" }),
+      ),
+    ),
+  );
+});
+
+describe("sign-up by invitation", () => {
+  it.live("the first account is admitted, then only someone an invitation went to, who joins by accepting it", () =>
+    Effect.gen(function* () {
+      const workspace = `ws-${unique()}`;
+      // The server's first account: admitted.
+      const owner = yield* openWorkspace(workspace, `first-${unique()}`);
+      const invitee = `invited-${unique()}@example.test`;
+      const refused = yield* postJson("/api/auth/sign-up/email", { name: "Synthetic", email: invitee, password });
+      assert.strictEqual(refused.status, 403);
+      assert.strictEqual(refused.body.code, "SIGN_UP_BY_INVITATION");
+
+      const access = yield* AccessApi.Client;
+      const invitationId = InvitationId.make(`inv_${unique()}${unique()}`);
+      yield* access.Invite(
+        { workspaceId: WorkspaceId.make(workspace), invitationId, email: invitee, role: "editor" },
+        { headers: Headers.fromInput(browser(owner, workspace)), consistency: "strong" },
+      );
+      const message = yield* mailTo("Invitation", invitee);
+      assert.strictEqual(message.url, `http://localhost:8787/invitations/${invitationId}`);
+      assert.strictEqual(message.workspaceName, `Workspace ${workspace}`);
+
+      // Another invitation id, or another address, is refused the same.
+      const wrong = yield* postJson(
+        "/api/auth/sign-up/email",
+        { name: "Synthetic", email: `other-${unique()}@example.test`, password },
+        { "peal-invitation": invitationId },
+      );
+      assert.strictEqual(wrong.status, 403);
+      const joined = yield* postJson(
+        "/api/auth/sign-up/email",
+        { name: "Synthetic", email: invitee, password },
+        { "peal-invitation": invitationId },
+      );
+      assert.strictEqual(joined.status, 200);
+      // Unconfirmed, the address may not accept yet: the same answer as no invitation.
+      const unconfirmed = yield* postJson(`/api/invitations/${invitationId}/accept`, {}, { cookie: joined.cookie });
+      assert.strictEqual(unconfirmed.status, 404);
+      const confirmed = yield* postJson("/api/auth/confirm-email", { token: tokenOf((yield* mailTo("ConfirmEmail", invitee)).url) });
+      assert.strictEqual(confirmed.status, 200);
+      const accepted = yield* postJson(`/api/invitations/${invitationId}/accept`, {}, { cookie: confirmed.cookie });
+      assert.strictEqual(accepted.status, 200, JSON.stringify(accepted.body));
+      const members = yield* access.Members.get(WorkspaceId.make(workspace), {
+        headers: Headers.fromInput(browser(owner, workspace)),
+      });
+      assert.strictEqual(Object.values(members?.members ?? {}).filter((role) => role === "editor").length, 1);
+      // Accepted once: its link no longer works.
+      const again = yield* postJson(`/api/invitations/${invitationId}/accept`, {}, { cookie: confirmed.cookie });
+      assert.strictEqual(again.status, 404);
+    }).pipe(Effect.provide(served({ PEAL_SIGN_UP: "invitation" }))),
+  );
+});
+
+describe("the command line's sign-in and OAuth discovery", () => {
+  it.live("the discovery documents name the issuer, the device endpoint and the API's resource", () =>
+    Effect.gen(function* () {
+      const server = yield* call(HttpClientRequest.get("/.well-known/oauth-authorization-server/api/auth"));
+      assert.strictEqual(server.status, 200);
+      assert.strictEqual(server.body.issuer, "http://localhost:8787/api/auth");
+      assert.strictEqual(server.body.device_authorization_endpoint, "http://localhost:8787/api/auth/device/code");
+      const api = yield* call(HttpClientRequest.get("/.well-known/oauth-protected-resource/api"));
+      assert.deepInclude(api.body, { resource: "http://localhost:8787/api", authorization_servers: ["http://localhost:8787/api/auth"] });
+      const mcp = yield* call(HttpClientRequest.get("/.well-known/oauth-protected-resource/mcp"));
+      assert.strictEqual(mcp.body.resource, "http://localhost:8787/mcp");
+    }).pipe(Effect.provide(served())),
+  );
+
+  it.live("the device grant: the terminal's code, approved in the browser, gives a token that acts in the workspace named", () =>
+    Effect.gen(function* () {
+      const workspace = `ws-${unique()}`;
+      const owner = yield* openWorkspace(workspace, `cli-${unique()}`);
+      const resource = "http://localhost:8787/api";
+      const scope = "offline_access workspace:read workspace:write workspace:publish workspace:ads";
+      const started = yield* postForm("/api/auth/device/code", { client_id: "peal-cli", scope, resource });
+      assert.strictEqual(started.status, 200, JSON.stringify(started.body));
+      const grant = { grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: started.body.device_code, client_id: "peal-cli", resource };
+      const verifying = yield* call(
+        HttpClientRequest.get(`/api/auth/device?user_code=${encodeURIComponent(started.body.user_code)}`),
+        { cookie: owner.cookie, origin },
+      );
+      assert.strictEqual(verifying.status, 200, JSON.stringify(verifying.body));
+      const approved = yield* postJson("/api/auth/device/approve", { userCode: started.body.user_code }, { cookie: owner.cookie });
+      assert.strictEqual(approved.status, 200, JSON.stringify(approved.body));
+      const tokens = yield* postForm("/api/auth/oauth2/token", grant);
+      assert.strictEqual(tokens.status, 200, JSON.stringify(tokens.body));
+      assert.isString(tokens.body.refresh_token);
+      const bearer = { authorization: `Bearer ${tokens.body.access_token}` };
+      assert.strictEqual((yield* call(HttpClientRequest.get("/api/v1/links/status"), { ...bearer, "peal-workspace": workspace })).status, 200);
+      // Its person is not in another workspace: not found, as for anyone.
+      assert.strictEqual((yield* call(HttpClientRequest.get("/api/v1/links/status"), { ...bearer, "peal-workspace": `ws-${unique()}` })).status, 403);
+      // A forged token is refused.
+      assert.strictEqual(
+        (yield* call(HttpClientRequest.get("/api/v1/links/status"), { authorization: "Bearer synthetic.not.a-token", "peal-workspace": workspace })).status,
+        401,
+      );
+      // It renews.
+      const renewed = yield* postForm("/api/auth/oauth2/token", {
+        grant_type: "refresh_token",
+        refresh_token: tokens.body.refresh_token,
+        client_id: "peal-cli",
+        resource,
+      });
+      assert.strictEqual(renewed.status, 200);
+    }).pipe(Effect.provide(served())),
+  );
+
+  it.live("the MCP endpoint refuses a request from a browser page before reading its credential", () =>
+    Effect.gen(function* () {
+      const refused = yield* call(
+        HttpClientRequest.post("/mcp").pipe(HttpClientRequest.bodyJsonUnsafe({ jsonrpc: "2.0", id: 1, method: "tools/list" })),
+        { origin: "https://elsewhere.example" },
+      );
+      assert.strictEqual(refused.status, 403);
+      assert.strictEqual(refused.body.error.code, -32000);
+    }).pipe(Effect.provide(served())),
+  );
+});
+
+describe("staff", () => {
+  it.live("with PEAL_STAFF_TWO_STEP, staff without a second step are told to turn it on", () =>
+    Effect.gen(function* () {
+      const desk = yield* signUp(`staff-${unique()}`);
+      const auth = yield* Auth;
+      const instance = yield* auth.auth.pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped);
+      const context = yield* Effect.promise(() => instance.$context);
+      yield* Effect.promise(() => context.internalAdapter.updateUser(desk.userId, { role: "admin" }));
+      const refused = yield* call(
+        HttpClientRequest.post("/staff/short-links/DisableLink").pipe(HttpClientRequest.bodyJsonUnsafe({ input: { code: "Abc1234" } })),
+        browser(desk),
+      );
+      assert.strictEqual(refused.status, 403);
+      assert.strictEqual(refused.body._tag, "SecondStepRequired");
+    }).pipe(Effect.provide(served({ PEAL_STAFF_TWO_STEP: "true" }))),
+  );
+});
+

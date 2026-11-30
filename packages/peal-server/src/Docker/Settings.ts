@@ -1,0 +1,267 @@
+import { createHash } from "node:crypto";
+import { Stack } from "alchemy/Stack";
+import * as Effect from "effect/Effect";
+
+/**
+ * The three kinds of stage the App stack runs as. `local` is any stage on a
+ * developer's engine (one per checkout, `scripts/stage.sh`); `sandbox` and
+ * `production` each run on a server of their own.
+ */
+export type StageKind = "local" | "sandbox" | "production";
+
+/** The stages that run on a server of their own, each a kind of its own. */
+export const serverStages = ["sandbox", "production"] as const;
+
+export const kindOf = (stage: string): StageKind =>
+  (serverStages as ReadonlyArray<string>).includes(stage) ? (stage as StageKind) : "local";
+
+/** How the docs are served: the static image's nginx, the docs server (the assistant), or not at all. */
+export type DocsMode = "off" | "static" | "server";
+
+/**
+ * Everything one kind of stage does differently from another. One code path
+ * reads it; nothing below says `if (stage === …)`. It is all public: no
+ * secret and no server address belongs here. A secret a stage needs is a
+ * `Config` read at deploy (`PEAL_DOCKER_HOST`, the tunnel's token through
+ * the Environment stack).
+ */
+export interface AppSettings {
+  readonly kind: StageKind;
+  /**
+   * Where the engine is: this machine's current Docker context, or a
+   * server's, reached over SSH at the address the secret setting
+   * `PEAL_DOCKER_HOST` names (`ssh://ops@…`).
+   */
+  readonly engine: "current" | "ssh";
+  /** The address people reach the app at: `PUBLIC_URL`. */
+  readonly publicUrl: string;
+  /** What a short link's address starts with: `SHORT_LINK_BASE`. */
+  readonly shortLinkBase: string;
+  /** The marketing site's and the docs' addresses, which their images are built with. */
+  readonly siteUrl: string;
+  readonly docsUrl: string;
+  /** Who mail leaves from: `MAIL_FROM`, and the blog's `EMAIL_SMTP_FROM`. */
+  readonly mailFrom: string;
+  /**
+   * The Api's port on this machine, published through the swarm's routing
+   * mesh. On a server nothing is published: the tunnel's connector reaches
+   * every service by its alias on a network of its own, and a port the
+   * swarm publishes listens on every address, past the host's firewall.
+   */
+  readonly apiPort: number | undefined;
+  /**
+   * The development S3 store's port on this machine (the Api's minus 10000),
+   * which the URLs the server signs name: a client on this machine uploads
+   * there, while the server reaches the store as `seaweedfs`.
+   */
+  readonly storagePort: number | undefined;
+  /** Publish Grafana on a port the swarm picks, for a developer's browser. */
+  readonly publishGrafana: boolean;
+  /** The telemetry stack's configuration: development's files, or production's (retention, host metrics). */
+  readonly telemetry: "development" | "production";
+  /** Mailpit, the S3 store with its bucket, and the payment provider's mock, beside the stack. */
+  readonly devServices: boolean;
+  /** cloudflared, fed by the Environment stack's tunnel token. */
+  readonly tunnel: boolean;
+  /** The marketing site, as static files. */
+  readonly site: boolean;
+  readonly docs: DocsMode;
+  /** Peal's own blog, its database on the stack's Postgres and its own bucket. */
+  readonly blog: boolean;
+  /** The web app; parked while `packages/peal-web` does not build (`web` below). */
+  readonly web: boolean;
+  /** Keep Postgres's volume when the stack is destroyed. */
+  readonly keepData: boolean;
+  /** The short links' test routes, which create links as publishing would. */
+  readonly testRoutes: boolean;
+  /**
+   * Whether a new account must confirm its address before it signs in
+   * (`AUTH_REQUIRE_EMAIL_VERIFICATION`). Off on a developer's stage while
+   * the server sends no mail there: the scripts that drive it sign people
+   * up and act at once.
+   */
+  readonly emailVerification: boolean;
+}
+
+/**
+ * A local stage's Api port: 20000 to 29999, from a hash of the stage's
+ * name, so each checkout has its own and keeps it from one deploy to the
+ * next, below the 30000 to 32767 the swarm picks from. The public address
+ * and the short-link base, which the server must know before it starts,
+ * are built from it.
+ */
+export const localApiPort = (stage: string): number =>
+  20000 + (createHash("sha256").update(stage).digest().readUInt32BE(0) % 10000);
+
+const local = (stage: string): AppSettings => {
+  const port = localApiPort(stage);
+  const publicUrl = `http://localhost:${port}`;
+  return {
+    kind: "local",
+    engine: "current",
+    publicUrl,
+    shortLinkBase: `${publicUrl}/l/`,
+    siteUrl: publicUrl,
+    docsUrl: publicUrl,
+    mailFrom: "Peal Local <notifications@peal.test>",
+    apiPort: port,
+    storagePort: port - 10000,
+    publishGrafana: true,
+    telemetry: "development",
+    devServices: true,
+    tunnel: false,
+    site: false,
+    docs: "off",
+    blog: false,
+    web: true,
+    keepData: false,
+    testRoutes: true,
+    emailVerification: false,
+  };
+};
+
+/**
+ * The server stages. Their host names are the Environment stack's
+ * (`packages/peal-stacks/environment/src/Settings.ts`, which this package
+ * cannot import: the stacks import the server, not the reverse): change
+ * them in both places.
+ */
+const server: Readonly<Record<"sandbox" | "production", AppSettings>> = {
+  sandbox: {
+    kind: "sandbox",
+    engine: "ssh",
+    publicUrl: "https://sandbox.peal.social",
+    shortLinkBase: "https://sandbox.peal.link/",
+    siteUrl: "https://sandbox-site.peal.social",
+    docsUrl: "https://sandbox-docs.peal.social",
+    mailFrom: "Peal Sandbox <notifications@peal.social>",
+    apiPort: undefined,
+    storagePort: undefined,
+    publishGrafana: false,
+    telemetry: "production",
+    devServices: false,
+    tunnel: true,
+    site: true,
+    docs: "static",
+    blog: true,
+    web: true,
+    keepData: true,
+    emailVerification: true,
+    testRoutes: false,
+  },
+  production: {
+    kind: "production",
+    engine: "ssh",
+    publicUrl: "https://app.peal.social",
+    shortLinkBase: "https://peal.link/",
+    siteUrl: "https://peal.social",
+    docsUrl: "https://docs.peal.social",
+    mailFrom: "Peal <notifications@peal.social>",
+    apiPort: undefined,
+    storagePort: undefined,
+    publishGrafana: false,
+    telemetry: "production",
+    devServices: false,
+    tunnel: true,
+    site: true,
+    docs: "server",
+    blog: true,
+    web: true,
+    keepData: true,
+    emailVerification: true,
+    testRoutes: false,
+  },
+};
+
+/** The settings of a stage, by its name. */
+export const settingsOf = (stage: string): AppSettings => {
+  const kind = kindOf(stage);
+  return kind === "local" ? local(stage) : server[kind];
+};
+
+/** The current stage's settings. */
+export const Settings = Effect.gen(function* () {
+  const stack = yield* Stack;
+  return settingsOf(stack.stage);
+});
+
+/** Whether the current stage runs on a server of its own. */
+export const onServer = Effect.map(Settings, (settings) => settings.kind !== "local");
+
+/**
+ * What the development services are reached by, on the network the server
+ * shares with them. The credentials are synthetic: these services exist on
+ * a developer's engine alone.
+ */
+export const devServices = {
+  smtpUrl: "smtp://mailpit:1025",
+  s3Endpoint: "http://seaweedfs:8333",
+  s3Bucket: "peal-media",
+  s3AccessKeyId: "peal",
+  s3SecretAccessKey: "peal-development-secret-synthetic",
+  stripeApiUrl: "http://stripe-mock:12111",
+} as const;
+
+/**
+ * The plain settings the server reads, as its environment names them, for a
+ * stage's deploy: the App stack gives them to Alchemy as a source of
+ * `Config`, so a `Config` the Api reads while it is constructed is bound
+ * into its service (`alchemy.run/environments/secrets`). The process
+ * environment still overrides each, as it does every setting.
+ */
+export const serverEnvironment = (settings: AppSettings): Readonly<Record<string, string>> => ({
+  PUBLIC_URL: settings.publicUrl,
+  SHORT_LINK_BASE: settings.shortLinkBase,
+  MAIL_FROM: settings.mailFrom,
+  AUTH_REQUIRE_EMAIL_VERIFICATION: settings.emailVerification ? "true" : "false",
+  // Behind the tunnel, the reader's address is in the edge's header.
+  ...(settings.tunnel ? { AUTH_IP_HEADERS: "cf-connecting-ip" } : {}),
+  // The routes and the platform that let scripts drive a stage end to end:
+  // a developer's stage only, never a server reaching real platforms.
+  SHORT_LINKS_TEST_ROUTES: settings.testRoutes ? "on" : "off",
+  PEAL_TEST_ROUTES: settings.testRoutes ? "on" : "off",
+  PEAL_FAKE_PLATFORM: settings.testRoutes ? "on" : "off",
+  ...(settings.devServices
+    ? {
+        SMTP_URL: devServices.smtpUrl,
+        PEAL_S3_ENDPOINT: devServices.s3Endpoint,
+        ...(settings.storagePort === undefined
+          ? {}
+          : { PEAL_S3_PUBLIC_ENDPOINT: `http://127.0.0.1:${settings.storagePort}` }),
+        PEAL_S3_BUCKET: devServices.s3Bucket,
+        PEAL_S3_REGION: "us-east-1",
+        PEAL_S3_ACCESS_KEY_ID: devServices.s3AccessKeyId,
+        PEAL_S3_SECRET_ACCESS_KEY: devServices.s3SecretAccessKey,
+        // The stage's store is its own: one database, one folder.
+        PEAL_S3_KEY_PREFIX: "",
+        STRIPE_API_URL: devServices.stripeApiUrl,
+      }
+    : {}),
+});
+
+/**
+ * The secrets a developer's stage derives from its own name instead of
+ * asking for them: synthetic, good for a throwaway database on one machine,
+ * and the same on every deploy of the stage, so the Api and the runners
+ * agree. A server's stage takes each from the operator's environment, and
+ * its deploy stops without them (`requiredServerSecrets`).
+ */
+export const localSecrets = (stage: string): Readonly<Record<string, string>> => {
+  const derive = (purpose: string) => createHash("sha256").update(`synthetic:${stage}:${purpose}`).digest();
+  return {
+    PEAL_TOKEN_KEYS: `local:${derive("token-keys").toString("base64")}`,
+    PEAL_VISITOR_SALT: `synthetic-${derive("visitor-salt").toString("hex")}`,
+    // Billing on, against the payment provider's mock (`STRIPE_API_URL`),
+    // so usage counts as the flow script expects. Never a real key.
+    STRIPE_SECRET_KEY: "sk_test_synthetic_local_stage",
+  };
+};
+
+/**
+ * The secret settings a server's stage must be given (the operator's
+ * environment or `.env`), the same for the Api and every runner:
+ * `PEAL_TOKEN_KEYS` seals the connected accounts' tokens, `keyId:base64 of
+ * 32 bytes`, newest first; `PEAL_VISITOR_SALT` keys the hash a visitor's
+ * address is kept as, so every process counts visitors alike.
+ */
+export const requiredServerSecrets = ["PEAL_TOKEN_KEYS", "PEAL_VISITOR_SALT"] as const;

@@ -13,8 +13,42 @@ GLOBAL FLAGS
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
 SUBCOMMANDS
+  login          Signs this terminal in to the server PEAL_URL names: it shows a code to enter in the web app.
+  logout         Forgets this terminal's sign-in to the server PEAL_URL names.
   short-links    The short links a workspace's posts went out with: the workspace's default for new posts, each link's clicks by day, and the list of its links with their clicks.
   audit-logs     A workspace's audit logs: every command its members sent, who sent it, through which surface and how it ended, kept 90 days.
+  billing        A paying workspace's billing: its plan and standing, its usage of each month meter by meter, and the spend caps of the writing assistant and of X.
+  accounts       The social accounts, chats and websites a workspace connected: the list, each account's details, and naming, turning off and on, and disconnecting them; and connect links, which let someone without a Peal account connect theirs.
+  media          A workspace's files: declare one, send its bytes straight to the bucket with the signed requests, complete it, follow it until it is ready, describe it, delete it, and read what the workspace's files count against its storage.
+  publishing     A workspace's posts: write them, give them a time or send them now, take them back, cancel or delete them, retry or confirm what did not go out, and approve what waits.
+
+$ peal login --help
+DESCRIPTION
+  Signs this terminal in to the server PEAL_URL names: it shows a code to enter in the web app.
+
+USAGE
+  peal login [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal logout --help
+DESCRIPTION
+  Forgets this terminal's sign-in to the server PEAL_URL names.
+
+USAGE
+  peal logout [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
 $ peal short-links --help
 DESCRIPTION
@@ -186,6 +220,1677 @@ FLAGS
   --at-least json    A JSON value.
   --after string     
   --take number      
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal billing --help
+DESCRIPTION
+  A paying workspace's billing: its plan and standing, its usage of each month meter by meter, and the spend caps of the writing assistant and of X.
+
+USAGE
+  peal billing <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  set-spend-cap    Sets what the writing assistant (`assistant`) or X (`x`) may spend past what is included each period, in US dollar cents, across every workspace the customer pays for. Sent on the workspace that pays. Needs billing:manage.
+  standing         Where the customer paying as this workspace stands: its plan, its standing for the meters (`free`, `payAsYouGo`, `pastDue`, `legacy`), whether it keeps its free tier, whether an invoice was paid, and its spend caps. Needs billing:read.
+  usage            A customer's usage of one month (`<customer>.<YYYY-MM>`), meter by meter: units used, units billed past what is included, and what they cost in US dollar cents. Needs billing:read in the workspace that pays.
+
+$ peal billing set-spend-cap --help
+DESCRIPTION
+  Sets what the writing assistant (`assistant`) or X (`x`) may spend past what is included each period, in US dollar cents, across every workspace the customer pays for. Sent on the workspace that pays. Needs billing:manage.
+
+USAGE
+  peal billing set-spend-cap [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --customer-id string    Required.
+  --group choice          Required. (choices: assistant, x)
+  --cents number          Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal billing standing --help
+DESCRIPTION
+  Where the customer paying as this workspace stands: its plan, its standing for the meters (`free`, `payAsYouGo`, `pastDue`, `legacy`), whether it keeps its free tier, whether an invoice was paid, and its spend caps. Needs billing:read.
+
+USAGE
+  peal billing standing <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal billing standing get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal billing standing get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal billing usage --help
+DESCRIPTION
+  A customer's usage of one month (`<customer>.<YYYY-MM>`), meter by meter: units used, units billed past what is included, and what they cost in US dollar cents. Needs billing:read in the workspace that pays.
+
+USAGE
+  peal billing usage <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal billing usage get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal billing usage get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal accounts --help
+DESCRIPTION
+  The social accounts, chats and websites a workspace connected: the list, each account's details, and naming, turning off and on, and disconnecting them; and connect links, which let someone without a Peal account connect theirs.
+
+USAGE
+  peal accounts <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  rename-account      Gives an account the name the workspace calls it by, shown beside the platform's handle and never sent anywhere, or takes it back with null. Needs accounts:connect.
+  disable-account     Turns an account off: nothing is posted, read or warned about through it until it is turned back on, and it still counts in the plan. One already off records nothing. Needs accounts:connect.
+  enable-account      Turns an account that was turned off back on. One whose token stopped working or ran out meanwhile then asks to be reconnected. One already on records nothing. Needs accounts:connect.
+  disconnect-account  Disconnects an account from the workspace: its token is deleted, it leaves the plan, and what other parts of Peal read through it goes with it. Connecting the same platform account later makes a new account. Needs accounts:connect.
+  create-link         Makes a connect link: whoever holds its address connects an account of each platform named, or connects one account again, to the workspace without a Peal account, for 1 to 720 hours (a week unless told). A workspace has 100 links waiting at most. Needs accounts:connect.
+  revoke-link         Takes a connect link back, so its address connects nothing more. One used up, run out or taken back already records nothing. Needs accounts:connect.
+  details             One account of the workspace: its platform, its handle, display name and picture, the name the workspace gave it, where it stands (pending, active, reconnectNeeded or disabled), what it allows and when its token runs out. Needs accounts:read.
+  roster              The workspace's accounts by id, each with its platform, handle, display name, picture, the name the workspace gave it and where it stands. Needs accounts:read.
+  link-status         A connect link: pending, completed, revoked or expired, the platforms it waits on and those done, the accounts it connected, when it runs out and how many sign-ins it started. Needs accounts:connect.
+
+$ peal accounts rename-account --help
+DESCRIPTION
+  Gives an account the name the workspace calls it by, shown beside the platform's handle and never sent anywhere, or takes it back with null. Needs accounts:connect.
+
+USAGE
+  peal accounts rename-account [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --account-id string     Required.
+  --label json            A JSON value. Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal accounts disable-account --help
+DESCRIPTION
+  Turns an account off: nothing is posted, read or warned about through it until it is turned back on, and it still counts in the plan. One already off records nothing. Needs accounts:connect.
+
+USAGE
+  peal accounts disable-account [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --account-id string     Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal accounts enable-account --help
+DESCRIPTION
+  Turns an account that was turned off back on. One whose token stopped working or ran out meanwhile then asks to be reconnected. One already on records nothing. Needs accounts:connect.
+
+USAGE
+  peal accounts enable-account [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --account-id string     Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal accounts disconnect-account --help
+DESCRIPTION
+  Disconnects an account from the workspace: its token is deleted, it leaves the plan, and what other parts of Peal read through it goes with it. Connecting the same platform account later makes a new account. Needs accounts:connect.
+
+USAGE
+  peal accounts disconnect-account [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --account-id string     Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal accounts create-link --help
+DESCRIPTION
+  Makes a connect link: whoever holds its address connects an account of each platform named, or connects one account again, to the workspace without a Peal account, for 1 to 720 hours (a week unless told). A workspace has 100 links waiting at most. Needs accounts:connect.
+
+USAGE
+  peal accounts create-link [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --link-id string         Required.
+  --workspace-id string    Required.
+  --platforms json         A JSON value. Required.
+  --account-id json        A JSON value. Required.
+  --login json             A JSON value. Required.
+  --hours number           Required.
+  --return-url json        A JSON value. Required.
+  --locale json            A JSON value. Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal accounts revoke-link --help
+DESCRIPTION
+  Takes a connect link back, so its address connects nothing more. One used up, run out or taken back already records nothing. Needs accounts:connect.
+
+USAGE
+  peal accounts revoke-link [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --link-id string        Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal accounts roster --help
+DESCRIPTION
+  The workspace's accounts by id, each with its platform, handle, display name, picture, the name the workspace gave it and where it stands. Needs accounts:read.
+
+USAGE
+  peal accounts roster <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal accounts roster get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal accounts roster get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal accounts details --help
+DESCRIPTION
+  One account of the workspace: its platform, its handle, display name and picture, the name the workspace gave it, where it stands (pending, active, reconnectNeeded or disabled), what it allows and when its token runs out. Needs accounts:read.
+
+USAGE
+  peal accounts details <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal accounts details get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal accounts details get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal accounts link-status --help
+DESCRIPTION
+  A connect link: pending, completed, revoked or expired, the platforms it waits on and those done, the accounts it connected, when it runs out and how many sign-ins it started. Needs accounts:connect.
+
+USAGE
+  peal accounts link-status <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal accounts link-status get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal accounts link-status get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal media --help
+DESCRIPTION
+  A workspace's files: declare one, send its bytes straight to the bucket with the signed requests, complete it, follow it until it is ready, describe it, delete it, and read what the workspace's files count against its storage.
+
+USAGE
+  peal media <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  create-upload      Declares a file before sending it: its content type, its exact size in bytes, its name and its description, under an id the caller draws. Checks the type, the size limit of its kind and the room in the workspace's storage, which every file of the billing account's workspaces shares. Answers how to send the bytes (one request, or parts) and until when; the signed requests come from the upload target. Needs media:upload.
+  complete-upload    Says the file's bytes are sent. Peal checks that the bucket holds the declared size and type, then probes the file: its status goes from checking to uploaded to ready. Safe to send again; a file whose probe failed for a reason that may pass is probed again. Needs media:upload.
+  describe-asset     Sets what a file shows, for people who cannot see it: the alternative text platforms attach to it, at most 2,000 characters. Empty text clears it. Needs media:upload.
+  delete-asset       Deletes a file and its bytes. Refused while a post scheduled or publishing, or an article on its way, shows it; drafts that show it lose it. Needs media:delete.
+  details            One file of the workspace: its status (pending, checking, uploaded, ready or rejected), type, kind, size, name, description, what the probe read or why it could not, and the posts and articles on their way with it. Needs media:read.
+  usage              The bytes a workspace's files count against its storage, uploads not finished yet included. Needs media:read.
+  target             Signs the requests that send a pending file's bytes straight to the bucket: one PUT, or one PUT per part, each with its exact size, and until when each can start. Ask again for fresh ones. A large file's parts can be signed a moment after it is declared. Needs media:upload.
+  list               Lists the caller's workspace's files, newest first: each file's id, content type, size, status (`pending`, `uploaded`, `ready`, `rejected`) and when it was declared. A file that expired or was deleted is not listed. Needs media:read.
+
+$ peal media create-upload --help
+DESCRIPTION
+  Declares a file before sending it: its content type, its exact size in bytes, its name and its description, under an id the caller draws. Checks the type, the size limit of its kind and the room in the workspace's storage, which every file of the billing account's workspaces shares. Answers how to send the bytes (one request, or parts) and until when; the signed requests come from the upload target. Needs media:upload.
+
+USAGE
+  peal media create-upload [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --asset-id string        Required.
+  --workspace-id string    Required.
+  --content-type string    Required.
+  --byte-size number       Required.
+  --file-name string       
+  --alt-text string        
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal media target --help
+DESCRIPTION
+  Signs the requests that send a pending file's bytes straight to the bucket: one PUT, or one PUT per part, each with its exact size, and until when each can start. Ask again for fresh ones. A large file's parts can be signed a moment after it is declared. Needs media:upload.
+
+USAGE
+  peal media target [flags]
+
+FLAGS
+  --json json          The flags as one JSON object. Flags given as well override its fields.
+  --asset-id string    Required.
+  --at-least json      A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal media complete-upload --help
+DESCRIPTION
+  Says the file's bytes are sent. Peal checks that the bucket holds the declared size and type, then probes the file: its status goes from checking to uploaded to ready. Safe to send again; a file whose probe failed for a reason that may pass is probed again. Needs media:upload.
+
+USAGE
+  peal media complete-upload [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --asset-id string        Required.
+  --workspace-id string    Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal media describe-asset --help
+DESCRIPTION
+  Sets what a file shows, for people who cannot see it: the alternative text platforms attach to it, at most 2,000 characters. Empty text clears it. Needs media:upload.
+
+USAGE
+  peal media describe-asset [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --asset-id string        Required.
+  --workspace-id string    Required.
+  --alt-text string        Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal media delete-asset --help
+DESCRIPTION
+  Deletes a file and its bytes. Refused while a post scheduled or publishing, or an article on its way, shows it; drafts that show it lose it. Needs media:delete.
+
+USAGE
+  peal media delete-asset [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --asset-id string        Required.
+  --workspace-id string    Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal media list --help
+DESCRIPTION
+  Lists the caller's workspace's files, newest first: each file's id, content type, size, status (`pending`, `uploaded`, `ready`, `rejected`) and when it was declared. A file that expired or was deleted is not listed. Needs media:read.
+
+USAGE
+  peal media list [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --status choice    (choices: pending, uploaded, ready, rejected)
+  --at-least json    A JSON value.
+  --after string     
+  --take number      
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal media details --help
+DESCRIPTION
+  One file of the workspace: its status (pending, checking, uploaded, ready or rejected), type, kind, size, name, description, what the probe read or why it could not, and the posts and articles on their way with it. Needs media:read.
+
+USAGE
+  peal media details <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal media details get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal media details get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal media usage --help
+DESCRIPTION
+  The bytes a workspace's files count against its storage, uploads not finished yet included. Needs media:read.
+
+USAGE
+  peal media usage <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal media usage get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal media usage get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing --help
+DESCRIPTION
+  A workspace's posts: write them, give them a time or send them now, take them back, cancel or delete them, retry or confirm what did not go out, and approve what waits.
+
+USAGE
+  peal publishing <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  create-post         Writes a draft for some of the workspace's accounts, one target each. A draft is checked only when it gets a time. Needs post:create.
+  edit-post           Replaces what a draft says and the accounts it goes to. Only a draft changes: take a post with a time back to draft first. Needs post:update.
+  schedule-post       Gives a draft its time, or moves a post waiting for its time or for an approval. Where the workspace holds such posts, it waits for an approval instead. A time up to a minute ago means now. Needs post:schedule, or post:create where posts wait.
+  send-post           Writes a post and gives it its time in one call; `Now` sends it at once. Refused when another post sends the same content to one of its accounts within 23 hours, unless allowDuplicate. Sent again with the same command id, it answers the first post. Needs post:schedule, or post:create where posts wait for an approval.
+  unschedule-post     Takes a post that waits for its time, or for an approval, back to draft: nothing sends it. A draft stays a draft. Needs post:schedule, or post:create for a post that waits for an approval.
+  cancel-post         Cancels a draft, a post waiting for its time or for an approval, or what of a publishing post has not gone out. A call already made to a platform still ends and counts. Needs post:schedule, or post:update for a draft.
+  delete-post         Deletes a post from Peal only: what is live stays on the platforms. A post waiting for its time or an approval is cancelled first; a publishing one is refused only while a call to a platform is under way, and its sending stops at its next step. Needs post:delete, or post:update for a draft's author.
+  retry-target        Sends a failed or unconfirmed target again, now, from the part after the last one live. Refused for a target whose every round would stop where this one did. Needs post:schedule.
+  confirm-target      Records what a member found on the platform for an unconfirmed target: live, or not there. The post's result is revised. Needs post:schedule.
+  approve-post        Approves a post that waits for an approval, naming the request and the subject the reviewer was shown. It gets its time, or goes back to draft, still approved, if its time passed meanwhile. A workspace now over its plan (more accounts or members than it pays for) approves nothing that would go out. An application approves only what a member asked for in person; staff acting as a member never approve. Needs post:approve.
+  reject-post         Sends a post that waits for an approval back to draft for changes, naming the request and the subject the reviewer was shown. Needs post:approve.
+  choose-approvals    Sets which of the workspace's posts wait for an approval before they get their time: never, those of contributors and applications, or always. Posts already waiting keep waiting. Needs organization:update.
+  unpublish-target    Deletes a published post from one account's platform, every part of it, the last first. Refused while a boost shows the post or another change of it is under way. A failed removal may be asked again: it takes up the parts left. Needs post:publish.
+  edit-target         Replaces the text of one part of a published post on one account's platform, checked as scheduling checks it. Refused where the member's posts wait for an approval, while a boost shows the post or another change of it is under way. Needs post:publish.
+  drop-target         Takes one account off a post that waits for its time or for an approval: it goes out on the others. The last account left is refused: cancel the post instead. Needs post:schedule.
+  leave-out-rest      Gives up the parts after the first that did not go out on one account: the target counts as published, as the parts that are live, noted partsLeftOut. Only for a failed or unconfirmed target whose first part is live. Needs post:schedule.
+  create-queue        Saves a queue: the times of the week its posts go out at, in a time zone, for some accounts. A post added to it takes its next free time. Its name is the workspace's only queue of that name, whatever its case; a workspace keeps 20 queues. Needs post:update.
+  change-queue        Replaces a queue's name, times, time zone and accounts. The posts it placed keep their times. `isDefault` makes it the queue a post added to no queue in particular takes, or stops it being one. Needs post:update.
+  remove-queue        Removes a queue. The posts it placed keep their times and go out as planned; none can be added to it again. Needs post:update.
+  create-tag          Saves a tag: a name and a colour to label posts with. Its name is the workspace's only tag of that name, whatever its case; a workspace keeps 100 tags. Needs post:update.
+  change-tag          Gives a tag another name or colour. The posts that have it keep it. Needs post:update.
+  remove-tag          Removes a tag. Posts no longer show it, and none can be given it again. Needs post:update.
+  tag-post            Gives a post its tags, in place of those it had: 10 at most, each once, each a tag of the workspace. An empty list takes them all off. Needs post:update.
+  create-signature    Saves a signature: text to end posts with, for the whole workspace, one platform or one account. `isDefault` makes it its scope's default, in place of another. Its name is the workspace's only signature of that name, whatever its case; a workspace keeps 50. Needs post:update.
+  change-signature    Replaces a signature's name, text and scope. `isDefault` makes it its scope's default, in place of another, or stops it being one. Posts already signed keep their text. Needs post:update.
+  remove-signature    Removes a signature. Posts it signed keep their text. Needs post:update.
+  create-account-set  Saves an account set: 1 to 50 of the workspace's accounts under a name, with the options posts take on some of them, which may name no file of the library. Its name is the workspace's only set of that name, whatever its case; a workspace keeps 50. Needs post:update.
+  change-account-set  Replaces an account set's name, accounts and options. Posts started from it keep what they took. Needs post:update.
+  remove-account-set  Removes an account set. Posts started from it keep what they took. Needs post:update.
+  set-defaults        Keeps the options new posts take on an account when they ask for its defaults, in place of any before. They may name no file of the library. Needs post:update.
+  clear-defaults      Leaves an account without default options. Needs post:update.
+  details             A post: what it says, its time, where it stands on each account, and the approval it waits for (its request id and subject hash, which approving names). Needs post:read.
+  approvals           Which of the workspace's posts wait for an approval; never until it chooses. Needs post:read.
+  timetable           A queue: its name, the times of the week its posts go out at, its time zone, its accounts, and the times posts hold from now on. Needs post:read.
+  tag-card            A tag: its name and colour. A removed tag is not found. Needs post:read.
+  post-tag-list       A post's tags, by id. A tag removed since may be listed: show only those that exist. Needs post:read.
+  signature-card      A signature: its name, its text and the accounts it is meant for. Needs post:read.
+  set-card            An account set: its name, its accounts and the options posts take on some. Needs post:read.
+  default-options     The options new posts take on an account when they ask for its defaults. Needs post:read.
+  list                Lists the caller's workspace's posts, newest first: each post's id, its status (`draft`, `pendingApproval`, `scheduled`, `publishing`, `finished`, `cancelled`), how a finished one ended, and when it goes or went out. A deleted post is not listed; read a post's content and targets with its details. Needs post:read.
+
+$ peal publishing create-post --help
+DESCRIPTION
+  Writes a draft for some of the workspace's accounts, one target each. A draft is checked only when it gets a time. Needs post:create.
+
+USAGE
+  peal publishing create-post [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --post-id string         Required.
+  --workspace-id string    Required.
+  --content json           A JSON value. Required.
+  --targets json           A JSON value. Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing edit-post --help
+DESCRIPTION
+  Replaces what a draft says and the accounts it goes to. Only a draft changes: take a post with a time back to draft first. Needs post:update.
+
+USAGE
+  peal publishing edit-post [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --post-id string        Required.
+  --content json          A JSON value. Required.
+  --targets json          A JSON value. Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing schedule-post --help
+DESCRIPTION
+  Gives a draft its time, or moves a post waiting for its time or for an approval. Where the workspace holds such posts, it waits for an approval instead. A time up to a minute ago means now. Needs post:schedule, or post:create where posts wait.
+
+USAGE
+  peal publishing schedule-post [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --post-id string         Required.
+  --workspace-id string    Required.
+  --when json              A JSON value. Required.
+  --queue-id json          A JSON value. Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing send-post --help
+DESCRIPTION
+  Writes a post and gives it its time in one call; `Now` sends it at once. Refused when another post sends the same content to one of its accounts within 23 hours, unless allowDuplicate. Sent again with the same command id, it answers the first post. Needs post:schedule, or post:create where posts wait for an approval.
+
+USAGE
+  peal publishing send-post [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --post-id string         Required.
+  --workspace-id string    Required.
+  --content json           A JSON value. Required.
+  --targets json           A JSON value. Required.
+  --when json              A JSON value. Required.
+  --queue-id json          A JSON value. Required.
+  --allow-duplicate        Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing unschedule-post --help
+DESCRIPTION
+  Takes a post that waits for its time, or for an approval, back to draft: nothing sends it. A draft stays a draft. Needs post:schedule, or post:create for a post that waits for an approval.
+
+USAGE
+  peal publishing unschedule-post [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --post-id string        Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing cancel-post --help
+DESCRIPTION
+  Cancels a draft, a post waiting for its time or for an approval, or what of a publishing post has not gone out. A call already made to a platform still ends and counts. Needs post:schedule, or post:update for a draft.
+
+USAGE
+  peal publishing cancel-post [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --post-id string        Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing delete-post --help
+DESCRIPTION
+  Deletes a post from Peal only: what is live stays on the platforms. A post waiting for its time or an approval is cancelled first; a publishing one is refused only while a call to a platform is under way, and its sending stops at its next step. Needs post:delete, or post:update for a draft's author.
+
+USAGE
+  peal publishing delete-post [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --post-id string        Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing retry-target --help
+DESCRIPTION
+  Sends a failed or unconfirmed target again, now, from the part after the last one live. Refused for a target whose every round would stop where this one did. Needs post:schedule.
+
+USAGE
+  peal publishing retry-target [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --post-id string        Required.
+  --target-id string      Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing confirm-target --help
+DESCRIPTION
+  Records what a member found on the platform for an unconfirmed target: live, or not there. The post's result is revised. Needs post:schedule.
+
+USAGE
+  peal publishing confirm-target [flags]
+
+FLAGS
+  --json json                The flags as one JSON object. Flags given as well override its fields.
+  --command-id string        
+  --post-id string           Required.
+  --target-id string         Required.
+  --found                    Required.
+  --platform-post-id json    A JSON value. Required.
+  --permalink json           A JSON value. Required.
+  --consistency choice       (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing approve-post --help
+DESCRIPTION
+  Approves a post that waits for an approval, naming the request and the subject the reviewer was shown. It gets its time, or goes back to draft, still approved, if its time passed meanwhile. A workspace now over its plan (more accounts or members than it pays for) approves nothing that would go out. An application approves only what a member asked for in person; staff acting as a member never approve. Needs post:approve.
+
+USAGE
+  peal publishing approve-post [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --post-id string         Required.
+  --request-id string      Required.
+  --subject-hash string    Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing reject-post --help
+DESCRIPTION
+  Sends a post that waits for an approval back to draft for changes, naming the request and the subject the reviewer was shown. Needs post:approve.
+
+USAGE
+  peal publishing reject-post [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --post-id string         Required.
+  --request-id string      Required.
+  --subject-hash string    Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing choose-approvals --help
+DESCRIPTION
+  Sets which of the workspace's posts wait for an approval before they get their time: never, those of contributors and applications, or always. Posts already waiting keep waiting. Needs organization:update.
+
+USAGE
+  peal publishing choose-approvals [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --workspace-id string    Required.
+  --approvals choice       Required. (choices: never, contributorsAndApplications, always)
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing edit-target --help
+DESCRIPTION
+  Replaces the text of one part of a published post on one account's platform, checked as scheduling checks it. Refused where the member's posts wait for an approval, while a boost shows the post or another change of it is under way. Needs post:publish.
+
+USAGE
+  peal publishing edit-target [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --post-id string         Required.
+  --workspace-id string    Required.
+  --target-id string       Required.
+  --part number            Required.
+  --text string            Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing unpublish-target --help
+DESCRIPTION
+  Deletes a published post from one account's platform, every part of it, the last first. Refused while a boost shows the post or another change of it is under way. A failed removal may be asked again: it takes up the parts left. Needs post:publish.
+
+USAGE
+  peal publishing unpublish-target [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --post-id string        Required.
+  --target-id string      Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing drop-target --help
+DESCRIPTION
+  Takes one account off a post that waits for its time or for an approval: it goes out on the others. The last account left is refused: cancel the post instead. Needs post:schedule.
+
+USAGE
+  peal publishing drop-target [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --post-id string        Required.
+  --target-id string      Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing leave-out-rest --help
+DESCRIPTION
+  Gives up the parts after the first that did not go out on one account: the target counts as published, as the parts that are live, noted partsLeftOut. Only for a failed or unconfirmed target whose first part is live. Needs post:schedule.
+
+USAGE
+  peal publishing leave-out-rest [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --post-id string        Required.
+  --target-id string      Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing create-queue --help
+DESCRIPTION
+  Saves a queue: the times of the week its posts go out at, in a time zone, for some accounts. A post added to it takes its next free time. Its name is the workspace's only queue of that name, whatever its case; a workspace keeps 20 queues. Needs post:update.
+
+USAGE
+  peal publishing create-queue [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --queue-id string        Required.
+  --workspace-id string    Required.
+  --is-default             Required.
+  --name string            Required.
+  --week json              A JSON value. Required.
+  --time-zone string       Required.
+  --account-ids json       A JSON value. Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing change-queue --help
+DESCRIPTION
+  Replaces a queue's name, times, time zone and accounts. The posts it placed keep their times. `isDefault` makes it the queue a post added to no queue in particular takes, or stops it being one. Needs post:update.
+
+USAGE
+  peal publishing change-queue [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --queue-id string        Required.
+  --workspace-id string    Required.
+  --is-default             Required.
+  --name string            Required.
+  --week json              A JSON value. Required.
+  --time-zone string       Required.
+  --account-ids json       A JSON value. Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing remove-queue --help
+DESCRIPTION
+  Removes a queue. The posts it placed keep their times and go out as planned; none can be added to it again. Needs post:update.
+
+USAGE
+  peal publishing remove-queue [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --queue-id string       Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing create-tag --help
+DESCRIPTION
+  Saves a tag: a name and a colour to label posts with. Its name is the workspace's only tag of that name, whatever its case; a workspace keeps 100 tags. Needs post:update.
+
+USAGE
+  peal publishing create-tag [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --tag-id string          Required.
+  --workspace-id string    Required.
+  --name string            Required.
+  --colour choice          Required. (choices: gray, red, orange, amber, green, teal, blue, purple, pink)
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing change-tag --help
+DESCRIPTION
+  Gives a tag another name or colour. The posts that have it keep it. Needs post:update.
+
+USAGE
+  peal publishing change-tag [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --tag-id string          Required.
+  --workspace-id string    Required.
+  --name string            Required.
+  --colour choice          Required. (choices: gray, red, orange, amber, green, teal, blue, purple, pink)
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing remove-tag --help
+DESCRIPTION
+  Removes a tag. Posts no longer show it, and none can be given it again. Needs post:update.
+
+USAGE
+  peal publishing remove-tag [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --tag-id string         Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing tag-post --help
+DESCRIPTION
+  Gives a post its tags, in place of those it had: 10 at most, each once, each a tag of the workspace. An empty list takes them all off. Needs post:update.
+
+USAGE
+  peal publishing tag-post [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --post-id string         Required.
+  --workspace-id string    Required.
+  --tag-ids json           A JSON value. Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing create-signature --help
+DESCRIPTION
+  Saves a signature: text to end posts with, for the whole workspace, one platform or one account. `isDefault` makes it its scope's default, in place of another. Its name is the workspace's only signature of that name, whatever its case; a workspace keeps 50. Needs post:update.
+
+USAGE
+  peal publishing create-signature [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --signature-id string    Required.
+  --workspace-id string    Required.
+  --is-default             Required.
+  --name string            Required.
+  --text string            Required.
+  --scope json             A JSON value. Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing change-signature --help
+DESCRIPTION
+  Replaces a signature's name, text and scope. `isDefault` makes it its scope's default, in place of another, or stops it being one. Posts already signed keep their text. Needs post:update.
+
+USAGE
+  peal publishing change-signature [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --signature-id string    Required.
+  --workspace-id string    Required.
+  --is-default             Required.
+  --name string            Required.
+  --text string            Required.
+  --scope json             A JSON value. Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing remove-signature --help
+DESCRIPTION
+  Removes a signature. Posts it signed keep their text. Needs post:update.
+
+USAGE
+  peal publishing remove-signature [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --signature-id string    Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing create-account-set --help
+DESCRIPTION
+  Saves an account set: 1 to 50 of the workspace's accounts under a name, with the options posts take on some of them, which may name no file of the library. Its name is the workspace's only set of that name, whatever its case; a workspace keeps 50. Needs post:update.
+
+USAGE
+  peal publishing create-account-set [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --set-id string          Required.
+  --workspace-id string    Required.
+  --name string            Required.
+  --account-ids json       A JSON value. Required.
+  --options json           A JSON value. Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing change-account-set --help
+DESCRIPTION
+  Replaces an account set's name, accounts and options. Posts started from it keep what they took. Needs post:update.
+
+USAGE
+  peal publishing change-account-set [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --set-id string          Required.
+  --workspace-id string    Required.
+  --name string            Required.
+  --account-ids json       A JSON value. Required.
+  --options json           A JSON value. Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing remove-account-set --help
+DESCRIPTION
+  Removes an account set. Posts started from it keep what they took. Needs post:update.
+
+USAGE
+  peal publishing remove-account-set [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --set-id string         Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing set-defaults --help
+DESCRIPTION
+  Keeps the options new posts take on an account when they ask for its defaults, in place of any before. They may name no file of the library. Needs post:update.
+
+USAGE
+  peal publishing set-defaults [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --account-id string      Required.
+  --workspace-id string    Required.
+  --options json           What a post says on a channel that only its platform knows, tagged by `platform`. Platforms without options take none. A JSON value. Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing clear-defaults --help
+DESCRIPTION
+  Leaves an account without default options. Needs post:update.
+
+USAGE
+  peal publishing clear-defaults [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --account-id string      Required.
+  --workspace-id string    Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing list --help
+DESCRIPTION
+  Lists the caller's workspace's posts, newest first: each post's id, its status (`draft`, `pendingApproval`, `scheduled`, `publishing`, `finished`, `cancelled`), how a finished one ended, and when it goes or went out. A deleted post is not listed; read a post's content and targets with its details. Needs post:read.
+
+USAGE
+  peal publishing list [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --status choice    (choices: draft, pendingApproval, scheduled, publishing, finished, cancelled)
+  --at-least json    A JSON value.
+  --after string     
+  --take number      
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing details --help
+DESCRIPTION
+  A post: what it says, its time, where it stands on each account, and the approval it waits for (its request id and subject hash, which approving names). Needs post:read.
+
+USAGE
+  peal publishing details <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal publishing details get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal publishing details get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing approvals --help
+DESCRIPTION
+  Which of the workspace's posts wait for an approval; never until it chooses. Needs post:read.
+
+USAGE
+  peal publishing approvals <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal publishing approvals get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal publishing approvals get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing timetable --help
+DESCRIPTION
+  A queue: its name, the times of the week its posts go out at, its time zone, its accounts, and the times posts hold from now on. Needs post:read.
+
+USAGE
+  peal publishing timetable <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal publishing timetable get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal publishing timetable get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing tag-card --help
+DESCRIPTION
+  A tag: its name and colour. A removed tag is not found. Needs post:read.
+
+USAGE
+  peal publishing tag-card <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal publishing tag-card get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal publishing tag-card get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing post-tag-list --help
+DESCRIPTION
+  A post's tags, by id. A tag removed since may be listed: show only those that exist. Needs post:read.
+
+USAGE
+  peal publishing post-tag-list <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal publishing post-tag-list get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal publishing post-tag-list get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing signature-card --help
+DESCRIPTION
+  A signature: its name, its text and the accounts it is meant for. Needs post:read.
+
+USAGE
+  peal publishing signature-card <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal publishing signature-card get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal publishing signature-card get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing set-card --help
+DESCRIPTION
+  An account set: its name, its accounts and the options posts take on some. Needs post:read.
+
+USAGE
+  peal publishing set-card <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal publishing set-card get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal publishing set-card get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing default-options --help
+DESCRIPTION
+  The options new posts take on an account when they ask for its defaults. Needs post:read.
+
+USAGE
+  peal publishing default-options <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal publishing default-options get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal publishing default-options get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information

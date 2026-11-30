@@ -1,6 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as AuditLogs from "peal-contract/AuditLogsGroup";
+import { retentionPeriods } from "peal-contract/data-processing";
 import * as ShortLinks from "peal-contract/ShortLinksGroup";
+import * as AnalyticsRetention from "peal-domain-analytics/Retention";
+import * as LegalRetention from "peal-domain-legal/Retention";
 import { EntryActor, Surface } from "peal-domain-audit-logs/Entry";
 import * as AuditLogList from "peal-domain-audit-logs/List.query";
 import { retentionDays } from "peal-domain-audit-logs/Retention";
@@ -40,6 +43,35 @@ describe("the contract keeps the models' promises", () => {
       auditLogRetentionDays: retentionDays,
       maxActorFilterLength: AuditLogList.maxActorFilterLength,
       maxActionFilterLength: AuditLogList.maxActionFilterLength,
+    });
+  });
+
+  it("the legal model's retention periods are the registry's", () => {
+    const { registryEntry, retention } = LegalRetention;
+    expect({
+      [registryEntry.identity]: retention.identity,
+      [registryEntry.account]: retention.account,
+      [registryEntry.connections]: retention.connections,
+      [registryEntry.requests]: retention.requests,
+    }).toStrictEqual({
+      legalIdentity: retentionPeriods.legalIdentity,
+      legalAccount: retentionPeriods.legalAccount,
+      legalConnections: retentionPeriods.legalConnections,
+      legalDisclosures: retentionPeriods.legalDisclosures,
+    });
+  });
+
+  it("the analytics model's retention is the registry's", () => {
+    expect({
+      analytics: AnalyticsRetention.keptForDays,
+      analyticsLinkedIn: AnalyticsRetention.capDays.linkedin,
+      analyticsPinterest: AnalyticsRetention.capDays.pinterest,
+      analyticsGoogleBusiness: AnalyticsRetention.capDays.googleBusiness,
+    }).toStrictEqual({
+      analytics: retentionPeriods.analytics.days,
+      analyticsLinkedIn: retentionPeriods.analyticsLinkedIn.days,
+      analyticsPinterest: retentionPeriods.analyticsPinterest.days,
+      analyticsGoogleBusiness: retentionPeriods.analyticsGoogleBusiness.days,
     });
   });
 

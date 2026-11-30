@@ -30,8 +30,20 @@
         "cwd": "{projectRoot}"
       }
     },
+    "auth:generate": {
+      "command": "bun scripts/auth-schema.ts",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    },
     "drive": {
       "command": "bun scripts/drive.ts",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    },
+    "flow": {
+      "command": "bun scripts/flow.ts",
       "options": {
         "cwd": "{projectRoot}"
       }

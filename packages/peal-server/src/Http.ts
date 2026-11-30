@@ -1,6 +1,11 @@
 import type * as Domain from "@alchemy.run/domain";
 import * as DomainHttp from "@alchemy.run/domain/Http";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { MemberApi as AccountsApi } from "peal-domain-accounts/MemberApi.api";
+import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
+import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
+import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import { VisitorApi } from "peal-domain-publishing/VisitorApi.api";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
 import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import { ChannelId } from "peal-domain-shared/Channel.id";
@@ -28,11 +33,13 @@ import { AuditLogsGroupLive } from "./Public/AuditLogsGroupLive.ts";
 import { PublicApi } from "peal-contract/PublicApi";
 import { ShortLinksGroupLive } from "./Public/ShortLinksGroupLive.ts";
 import { AuthRoutes, KeyRoutes } from "./Auth/Routes.ts";
+import { EmailAssetRoutes } from "./Mail/EmailAssets.ts";
 import { follow } from "./ShortLinks/Follow.ts";
 import { create } from "./ShortLinks/Create.ts";
 import { LinkStanding } from "./ShortLinks/LinkStanding.ts";
 import { ShortCodes } from "./ShortLinks/ShortCodes.ts";
 import { ShortLinkBase } from "./ShortLinks/ShortLinkBase.ts";
+import { TestRoutes } from "./TestRoutes.ts";
 
 /** `GET /l/{code}`: the redirect, what every short address is. */
 class RedirectGroup extends HttpApiGroup.make("redirect").add(
@@ -119,7 +126,35 @@ export class StaffServerApi extends HttpApi.make("PealStaff")
  * `peal short-links` at `/rpc/short-links`, `peal audit-logs` at
  * `/rpc/audit-logs` and `peal access` at `/rpc/access`.
  */
-export const rpcPaths = { "short-links": "/rpc/short-links", "audit-logs": "/rpc/audit-logs", access: "/rpc/access" } as const;
+export const rpcPaths = {
+  "short-links": "/rpc/short-links",
+  "audit-logs": "/rpc/audit-logs",
+  access: "/rpc/access",
+  billing: "/rpc/billing",
+  accounts: "/rpc/accounts",
+  media: "/rpc/media",
+  publishing: "/rpc/publishing",
+  /** A review link's visitors: no session, the link's token is the credential (`VisitorCheck`). */
+  "publishing-visitor": "/rpc/publishing-visitor",
+} as const;
+
+/**
+ * The hosts of the models added this wave. Each is optional, so a caller
+ * that hosts only the first three (the App stack's Api, until it passes
+ * them) still builds: a model whose host is missing has no route.
+ */
+// oxlint-disable-next-line typescript/no-explicit-any -- a host's services are whatever its model provides
+type Host = Layer.Layer<any, any, never>;
+export interface Hosts {
+  readonly billing?: Host;
+  readonly accounts?: Host;
+  readonly media?: Host;
+  readonly publishing?: Host;
+}
+
+/** A route over a model's host, when that model is hosted. */
+const whenHosted = <A, E, R>(host: Host | undefined, route: Layer.Layer<A, E, R>) =>
+  host === undefined ? Layer.empty : route.pipe(Layer.provide(host));
 
 /**
  * One NDJSON line of the Domain protocol, with the `rpc` surface set on its
@@ -171,7 +206,7 @@ export const routesOf = <CS, ES, RS, CA, EA, RA, CX, EX, RX, CC, EC, RC>(host: {
   readonly auditLogs: Layer.Layer<CA, EA, RA>;
   readonly access: Layer.Layer<CX, EX, RX>;
   readonly clients: Layer.Layer<CC, EC, RC>;
-}) =>
+} & Hosts) =>
   Layer.mergeAll(
     HttpApiBuilder.layer(PublicApi, { openapiPath: "/api/v1/openapi.json" }).pipe(
       Layer.provide(Layer.mergeAll(ShortLinksGroupLive, AuditLogsGroupLive)),
@@ -194,8 +229,30 @@ export const routesOf = <CS, ES, RS, CA, EA, RA, CX, EX, RX, CC, EC, RC>(host: {
     Layer.unwrap(Effect.map(AccessApi, (api) => HttpRouter.add("*", rpcPaths.access, atRpc(api.fetch)))).pipe(
       Layer.provide(host.access),
     ),
+    whenHosted(
+      host.billing,
+      Layer.unwrap(Effect.map(BillingApi, (api) => HttpRouter.add("*", rpcPaths.billing, atRpc(api.fetch)))),
+    ),
+    whenHosted(
+      host.accounts,
+      Layer.unwrap(Effect.map(AccountsApi, (api) => HttpRouter.add("*", rpcPaths.accounts, atRpc(api.fetch)))),
+    ),
+    whenHosted(
+      host.media,
+      Layer.unwrap(Effect.map(MediaApi, (api) => HttpRouter.add("*", rpcPaths.media, atRpc(api.fetch)))),
+    ),
+    whenHosted(
+      host.publishing,
+      Layer.unwrap(Effect.map(PublishingApi, (api) => HttpRouter.add("*", rpcPaths.publishing, atRpc(api.fetch)))),
+    ),
+    whenHosted(
+      host.publishing,
+      Layer.unwrap(Effect.map(VisitorApi, (api) => HttpRouter.add("*", rpcPaths["publishing-visitor"], atRpc(api.fetch)))),
+    ),
+    TestRoutes,
     AuthRoutes,
     KeyRoutes,
+    EmailAssetRoutes,
     PealMcp.layerHttp(host, "/mcp"),
   ).pipe(Layer.provide(host.clients));
 
@@ -207,7 +264,7 @@ export const servePeal = <CS, ES, RS, CA, EA, RA, CX, EX, RX, CC, EC, RC>(host: 
   readonly auditLogs: Layer.Layer<CA, EA, RA>;
   readonly access: Layer.Layer<CX, EX, RX>;
   readonly clients: Layer.Layer<CC, EC, RC>;
-}) =>
+} & Hosts) =>
   HttpRouter.serve(routesOf(host)).pipe(
     Layer.provide(host.clients),
   );

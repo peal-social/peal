@@ -90,6 +90,39 @@ describe("peal", () => {
     }).pipe(Effect.provide(served().pipe(Layer.provideMerge(NodeServices.layer)))),
   );
 
+  it.live("peal publishing, media and accounts call their models' Apis on the server", () =>
+    Effect.gen(function* () {
+      const person = yield* openWorkspace("ws-1");
+      const key = yield* secretOf(person, "ws-1", ["post:read", "post:create", "media:read", "accounts:read"]);
+      const created = yield* peal$(
+        [
+          "publishing",
+          "create-post",
+          "--post-id",
+          "post-cli",
+          "--workspace-id",
+          "ws-1",
+          "--content",
+          JSON.stringify({ parts: [{ text: "Synthetic draft", media: [], delaySeconds: 0 }] }),
+          "--targets",
+          JSON.stringify([{ targetId: "target-cli", accountId: "account-cli" }]),
+        ],
+        key,
+      );
+      assert.isTrue(Exit.isSuccess(created.exit), created.err);
+      let listed = yield* peal$(["publishing", "list"], key);
+      for (let tries = 0; tries < 50 && JSON.parse(listed.out || "{}").entries?.length !== 1; tries++) {
+        yield* Effect.sleep("20 millis");
+        listed = yield* peal$(["publishing", "list"], key);
+      }
+      assert.deepInclude(JSON.parse(listed.out).entries[0], { postId: "post-cli", status: "draft" });
+      const files = yield* peal$(["media", "list"], key);
+      assert.deepStrictEqual(JSON.parse(files.out), { entries: [], cursor: null });
+      const roster = yield* peal$(["accounts", "roster", "get", "--key", "ws-1"], key);
+      assert.isTrue(Exit.isSuccess(roster.exit), roster.err);
+    }).pipe(Effect.provide(served().pipe(Layer.provideMerge(NodeServices.layer)))),
+  );
+
   it.live("an invalid flag is refused before anything is sent", () =>
     Effect.gen(function* () {
       const { owner } = yield* keys;

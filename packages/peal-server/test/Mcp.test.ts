@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
+import { listing } from "peal-mcp/PealMcp";
 import { servePeal } from "../src/Http.ts";
 import { pealInMemory } from "../src/PealLive.ts";
 import { keyOf, openWorkspace } from "./accounts.ts";
@@ -82,13 +83,9 @@ describe("the MCP endpoint", () => {
 
       const listed = yield* rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" }, as);
       const names = (listed.message?.["result"]?.tools as ReadonlyArray<{ name: string }>).map((tool) => tool.name).sort();
-      assert.deepStrictEqual(names, [
-        "audit-logs_List_ask",
-        "short-links_ChooseDefault_send",
-        "short-links_Clicks_get",
-        "short-links_Default_get",
-        "short-links_List_ask",
-      ]);
+      // Every tool peal-mcp lists, each model's over its own host.
+      assert.deepStrictEqual(names, listing().map((tool) => tool.name).sort());
+      assert.include(names, "publishing_SendPost_send");
 
       const chose = yield* rpc(
         {

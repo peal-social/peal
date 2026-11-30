@@ -1,0 +1,95 @@
+import { assert, describe, it, layer } from "@effect/vitest";
+import { ChannelId } from "peal-domain-shared/Channel.id";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import { DrizzleTokenRows } from "../../src/Accounts/DrizzleStores.ts";
+import { TokenCipher, tokenCipherOf } from "../../src/Accounts/TokenCipher.ts";
+import { MemoryTokenRows, TokenRows } from "../../src/Accounts/TokenRows.ts";
+import { TokenVault, TokenVaultLive } from "../../src/Accounts/TokenVault.ts";
+import { databaseMissing, databaseUrl, Migrated, unique, url } from "./support.ts";
+
+// Made-up keys of 32 bytes: never a real keyring.
+const synthetic = (fill: number) => Buffer.alloc(32, fill).toString("base64");
+const keyring = `k2:${synthetic(2)},k1:${synthetic(1)}`;
+
+const implementations: ReadonlyArray<readonly [string, Layer.Layer<TokenRows>, boolean]> = [
+  ["memory", MemoryTokenRows, true],
+  ["drizzle", DrizzleTokenRows(url).pipe(Layer.provide(Migrated)), databaseUrl !== ""],
+];
+
+const theCipher = Effect.gen(function* () {
+  return yield* TokenCipher;
+});
+
+const secret = (n: number) => ({ accessToken: `synthetic-access-${n}`, refreshToken: `synthetic-refresh-${n}` });
+
+describe("TokenCipher", () => {
+  it.effect("seals with the first key, opens with any, bound to its context", () =>
+    Effect.gen(function* () {
+      const older = yield* Effect.provide(theCipher, tokenCipherOf(`k1:${synthetic(1)}`));
+      const current = yield* Effect.provide(theCipher, tokenCipherOf(keyring));
+      const sealed = yield* older.seal("synthetic-plain", "acc-1");
+      assert.match(sealed, /^k1\.[\w-]+\.[\w-]+$/u);
+      assert.notInclude(sealed, "synthetic-plain");
+      // A rotated keyring still opens what the old key sealed, and seals with the new one.
+      assert.strictEqual(yield* current.open(sealed, "acc-1"), "synthetic-plain");
+      assert.match(yield* current.seal("synthetic-plain", "acc-1"), /^k2\./u);
+      // Bound to the account: another context does not open it.
+      assert.isTrue(Exit.isFailure(yield* Effect.exit(current.open(sealed, "acc-2"))));
+    }),
+  );
+
+  it.effect("a malformed keyring stops the server", () =>
+    Effect.gen(function* () {
+      const exit = yield* Effect.exit(Effect.provide(theCipher, tokenCipherOf("k1:short")));
+      assert.isTrue(Exit.hasDies(exit));
+    }),
+  );
+});
+
+for (const [name, rows, available] of implementations) {
+  describe.skipIf(!available)(`TokenVault: ${name}${available ? "" : ` (${databaseMissing})`}`, () => {
+    layer(TokenVaultLive.pipe(Layer.provide(Layer.mergeAll(rows, tokenCipherOf(keyring)))).pipe(Layer.provideMerge(rows)))((it) => {
+      it.effect("numbers each set it keeps, opens the newest, and keeps only ciphertext", () =>
+        Effect.gen(function* () {
+          const vault = yield* TokenVault;
+          const stored = yield* TokenRows;
+          const account = ChannelId.make(`acc-${unique()}`);
+          assert.isTrue(Option.isNone(yield* vault.current(account)));
+          assert.strictEqual(yield* vault.save(account, "mastodon", secret(1), "signIn"), 1);
+          assert.strictEqual(yield* vault.save(account, "mastodon", secret(2), "renewal"), 2);
+          const current = yield* vault.current(account);
+          assert.deepInclude(Option.getOrUndefined(current), { generation: 2, platform: "mastodon", source: "renewal", secret: secret(2) });
+          for (const row of yield* stored.all(account)) assert.notInclude(row.sealed, "synthetic-access");
+        }),
+      );
+
+      it.effect("a generation taken already is not kept twice", () =>
+        Effect.gen(function* () {
+          const stored = yield* TokenRows;
+          const account = ChannelId.make(`acc-${unique()}`);
+          const row = { accountId: account, generation: 1, platform: "x" as const, sealed: "k2.a.b", keyId: "k2", source: "signIn" as const, savedAt: new Date() };
+          assert.isTrue(yield* stored.insert(row));
+          assert.isFalse(yield* stored.insert({ ...row, sealed: "k2.c.d" }));
+        }),
+      );
+
+      it.effect("hands every set to the account it became, sealed for it, and forgets the old one", () =>
+        Effect.gen(function* () {
+          const vault = yield* TokenVault;
+          const [from, to] = [ChannelId.make(`acc-${unique()}`), ChannelId.make(`acc-${unique()}`)];
+          yield* vault.save(from, "bluesky", secret(1), "signIn");
+          yield* vault.save(from, "bluesky", secret(2), "renewal");
+          yield* vault.rebind(from, to);
+          yield* vault.rebind(from, to);
+          assert.isTrue(Option.isNone(yield* vault.current(from)));
+          assert.deepInclude(Option.getOrUndefined(yield* vault.current(to)), { generation: 2, secret: secret(2) });
+          yield* vault.discard(to);
+          assert.isTrue(Option.isNone(yield* vault.current(to)));
+        }),
+      );
+    });
+  });
+}

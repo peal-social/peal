@@ -13,6 +13,20 @@ import { Forbidden, InvalidDateRange, ShortLinkNotFound, Unauthenticated } from 
  * the server's fault, as a database error is today: a defect.
  */
 export const Unauthorized = () => Effect.fail(new Unauthenticated({ code: "unauthenticated" }));
+/**
+ * A workspace the request names that does not exist, or that the caller is
+ * not in: the same answer for both. The contract has no 404 for it yet, so
+ * it is the contract's `wrongWorkspace`.
+ */
+export const WorkspaceNotFound = () => Effect.fail(new Forbidden({ code: "forbidden", reason: "wrongWorkspace" }));
+/** The workspace requires two-step verification the caller's account lacks; said in the message. */
+export const SecondStepRequired = () =>
+  Effect.fail(
+    new Forbidden({
+      code: "second_step_required",
+      message: "This workspace requires two-step verification: turn it on for your account, then sign in again.",
+    }),
+  );
 export const MissingPermission = ({ permission }: { readonly permission: string }) =>
   Effect.fail(new Forbidden({ code: "forbidden", reason: "missingPermission", permission }));
 export const InvalidClickRange = ({ maxDays }: { readonly maxDays: number }) =>
@@ -37,7 +51,7 @@ export const workspaceOf = Effect.fn(function* (headers: Headers.Headers, asked:
   const authenticator = yield* Authenticator;
   const actor = yield* authenticator
     .authenticate(headers, { write: false })
-    .pipe(Effect.catchTag("Unauthorized", () => Effect.fail(new Unauthenticated({ code: "unauthenticated" }))));
+    .pipe(Effect.catchTags({ Unauthorized, WorkspaceNotFound, SecondStepRequired }));
   const workspaceId = Option.fromUndefinedOr(asked).pipe(
     Option.orElse(() => (actor._tag === "Member" ? Option.some(actor.workspaceId) : Option.none())),
   );

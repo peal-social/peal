@@ -10,6 +10,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { pealInMemory } from "../src/PealLive.ts";
+import { slugOf } from "./accounts.ts";
 import { actingAs } from "./support.ts";
 
 // The access model's guarded reads, through its Api in process, as each
@@ -32,7 +33,7 @@ const as = (actor: Actor) =>
 
 const setUp = Effect.gen(function* () {
   const founder = yield* as(person(owner, { _tag: "Session", secondFactor: false }));
-  yield* founder.CreateWorkspace({ workspaceId: ws }, { consistency: "strong" });
+  yield* founder.CreateWorkspace({ workspaceId: ws, name: "Synthetic", slug: slugOf(ws) }, { consistency: "strong" });
   const internal = yield* AccessInternalApi.Client;
   yield* internal.AddMember({ workspaceId: ws, userId: viewer, role: "viewer" }, { consistency: "strong" });
 });

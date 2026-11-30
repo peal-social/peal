@@ -6,6 +6,11 @@ import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
+import { InternalApi as AccountsInternalApi } from "peal-domain-accounts/InternalApi.api";
+import { MemberApi as AccountsApi } from "peal-domain-accounts/MemberApi.api";
+import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
+import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
+import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -26,10 +31,19 @@ import * as Schema from "effect/Schema";
  * model only, so two models may each have a `ChooseDefault`, and each is
  * named after its own Api.
  */
-const audited: ReadonlyArray<Domain.Api.Any> = [ShortLinksApi, AccessApi];
+const audited: ReadonlyArray<readonly [Domain.Api.Any, string]> = [
+  [ShortLinksApi, ShortLinksApi.apiName],
+  [AccessApi, AccessApi.apiName],
+  [BillingApi, BillingApi.apiName],
+  [AccountsApi, AccountsApi.apiName],
+  // The commands only the server's sign-in routes send (`ConnectAccount`), named as the accounts' own.
+  [AccountsInternalApi, AccountsApi.apiName],
+  [MediaApi, MediaApi.apiName],
+  [PublishingApi, PublishingApi.apiName],
+];
 
 const actions = new Map<unknown, string>(
-  audited.flatMap((api) => api.commands.map((command) => [command.rpc, actionOf(api.apiName, command.tag)] as const)),
+  audited.flatMap(([api, name]) => api.commands.map((command) => [command.rpc, actionOf(name, command.tag)] as const)),
 );
 
 const decodeSurface = Schema.decodeUnknownOption(Surface);

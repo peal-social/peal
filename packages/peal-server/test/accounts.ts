@@ -4,6 +4,7 @@ import type { Role } from "peal-domain-shared/Role";
 import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import * as Effect from "effect/Effect";
 import * as Cookies from "effect/http/Cookies";
 import * as Headers from "effect/http/Headers";
@@ -51,13 +52,25 @@ export const browser = (person: Person, workspaceId?: string): Record<string, st
   ...(workspaceId === undefined ? {} : { [workspaceHeader]: workspaceId }),
 });
 
+/** A slug made from any id: lower case, other characters as hyphens, 48 at most. */
+export const slugOf = (id: string) =>
+  Slug.make(
+    id
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/gu, "-")
+      .replace(/^-+|-+$/gu, "")
+      .slice(0, 48)
+      .replace(/-+$/u, "")
+      .padEnd(2, "0"),
+  );
+
 /** A workspace created by a new person, its owner. */
 export const openWorkspace = (workspaceId: string, ownerName = `owner-${workspaceId}`) =>
   Effect.gen(function* () {
     const owner = yield* signUp(ownerName);
     const access = yield* AccessApi.Client;
     yield* access.CreateWorkspace(
-      { workspaceId: WorkspaceId.make(workspaceId) },
+      { workspaceId: WorkspaceId.make(workspaceId), name: `Workspace ${workspaceId}`, slug: slugOf(workspaceId) },
       { headers: browser(owner), consistency: "strong" },
     );
     return owner;

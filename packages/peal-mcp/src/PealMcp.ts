@@ -1,5 +1,9 @@
 import * as DomainAi from "@alchemy.run/domain/Ai";
+import { MemberApi as AccountsApi } from "peal-domain-accounts/MemberApi.api";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
+import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
+import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
+import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import * as McpProtocol from "effect/ai/McpProtocol";
 import * as Tool from "effect/ai/Tool";
@@ -29,6 +33,64 @@ export const shortLinksTools = [
 /** What an agent gets of the audit logs: the list. */
 export const auditLogsTools = ["List"] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof AuditLogsApi>>;
 
+/** What an agent gets of billing: where the customer stands and a month's usage. Spend caps are a person's to set. */
+export const billingTools = ["Standing.get", "Usage.get"] as const satisfies ReadonlyArray<
+  DomainAi.Exposable<typeof BillingApi>
+>;
+
+/**
+ * What an agent gets of the accounts: the list and each account's details,
+ * to know where a post can go. Disconnecting, turning off and connect links
+ * are a person's.
+ */
+export const accountsTools = ["Roster.get", "Details.get"] as const satisfies ReadonlyArray<
+  DomainAi.Exposable<typeof AccountsApi>
+>;
+
+/**
+ * What an agent gets of the media: the list, a file's details, the
+ * workspace's storage, and describing a file. Uploading sends bytes, which
+ * an agent's tool call does not carry; deleting is a person's.
+ */
+export const mediaTools = ["List", "Details.get", "Usage.get", "DescribeAsset"] as const satisfies ReadonlyArray<
+  DomainAi.Exposable<typeof MediaApi>
+>;
+
+/**
+ * What an agent gets of publishing: writing, scheduling, taking back and
+ * cancelling posts, retrying a target that failed, the list and a post's
+ * details; saving queues, tags, signatures and account sets, and tagging
+ * posts. Deleting, approving and rejecting, choosing which posts wait for
+ * an approval, confirming what became of an unconfirmed target, changing
+ * or deleting a live post on its platform, and removing what a workspace
+ * saved are a person's.
+ */
+export const publishingTools = [
+  "CreatePost",
+  "EditPost",
+  "SchedulePost",
+  "SendPost",
+  "UnschedulePost",
+  "CancelPost",
+  "RetryTarget",
+  "CreateQueue",
+  "ChangeQueue",
+  "CreateTag",
+  "TagPost",
+  "CreateSignature",
+  "ChangeSignature",
+  "CreateAccountSet",
+  "ChangeAccountSet",
+  "List",
+  "Details.get",
+  "Approvals.get",
+  "Timetable.get",
+  "TagCard.get",
+  "PostTagList.get",
+  "SignatureCard.get",
+  "SetCard.get",
+] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof PublishingApi>>;
+
 /**
  * The headers each tool call carries to the model: the MCP request's, so an
  * agent signs in as any other client does, with the `mcp` surface set
@@ -49,12 +111,20 @@ const headers = Effect.map(Effect.serviceOption(HttpServerRequest), (request) =>
  */
 export const ShortLinksTools = DomainAi.toMcp(ShortLinksApi, { expose: shortLinksTools, headers });
 export const AuditLogsTools = DomainAi.toMcp(AuditLogsApi, { expose: auditLogsTools, headers });
+export const BillingTools = DomainAi.toMcp(BillingApi, { expose: billingTools, headers });
+export const AccountsTools = DomainAi.toMcp(AccountsApi, { expose: accountsTools, headers });
+export const MediaTools = DomainAi.toMcp(MediaApi, { expose: mediaTools, headers });
+export const PublishingTools = DomainAi.toMcp(PublishingApi, { expose: publishingTools, headers });
 
 /** What `tools/list` shows of every tool: name, description, hints and schemas. */
 export const listing = () =>
   [
     DomainAi.toToolkit(ShortLinksApi, { expose: shortLinksTools }).toolkit,
     DomainAi.toToolkit(AuditLogsApi, { expose: auditLogsTools }).toolkit,
+    DomainAi.toToolkit(BillingApi, { expose: billingTools }).toolkit,
+    DomainAi.toToolkit(AccountsApi, { expose: accountsTools }).toolkit,
+    DomainAi.toToolkit(MediaApi, { expose: mediaTools }).toolkit,
+    DomainAi.toToolkit(PublishingApi, { expose: publishingTools }).toolkit,
   ].flatMap((toolkit) =>
     Object.values(toolkit.tools).map((tool) => ({
       name: tool.name,
@@ -74,15 +144,34 @@ export const listing = () =>
 export const transport = (path: `/${string}` = "/mcp") =>
   McpServer.layerHttp({ name: "peal", version: "0.0.0", path, protocols: [McpProtocol.v2025_11_25] });
 
-/** Both domains' tools on one MCP server, each over the Layer that hosts its model. */
+// oxlint-disable-next-line typescript/no-explicit-any -- a host's services are whatever its model provides
+type Host = Layer.Layer<any, any, never>;
+
+/** A domain's tools over its host, when that model is hosted. */
+const whenHosted = <A, E, R>(host: Host | undefined, tools: Layer.Layer<A, E, R>) =>
+  host === undefined ? Layer.empty : tools.pipe(Layer.provide(host));
+
+/**
+ * Every domain's tools on one MCP server, each over the Layer that hosts
+ * its model. The models added this wave are optional: a server that hosts
+ * only the first ones still serves theirs.
+ */
 export const layerHttp = <S, ES, RS, A, EA, RA>(
   hosts: {
     readonly shortLinks: Layer.Layer<S, ES, RS>;
     readonly auditLogs: Layer.Layer<A, EA, RA>;
+    readonly billing?: Host;
+    readonly accounts?: Host;
+    readonly media?: Host;
+    readonly publishing?: Host;
   },
   path: `/${string}` = "/mcp",
 ) =>
   Layer.mergeAll(
     ShortLinksTools.pipe(Layer.provide(hosts.shortLinks)),
     AuditLogsTools.pipe(Layer.provide(hosts.auditLogs)),
+    whenHosted(hosts.billing, BillingTools),
+    whenHosted(hosts.accounts, AccountsTools),
+    whenHosted(hosts.media, MediaTools),
+    whenHosted(hosts.publishing, PublishingTools),
   ).pipe(Layer.provide(transport(path)));

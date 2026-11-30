@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpMiddleware from "effect/http/HttpMiddleware";
 import * as Layer from "effect/Layer";
+import * as Tracer from "effect/Tracer";
 
 /** The `service.name` every process of the server exports under, unless `OTEL_SERVICE_NAME` says otherwise. */
 export const serviceName = "peal-server";
@@ -57,8 +58,34 @@ export const ExportToCollector = (name: string): Layer.Layer<never> =>
  */
 export const RunnerTelemetry = (name: string): Layer.Layer<never> => ExportToCollector(name);
 
-/** See `RunnerTelemetry`: the exporters themselves, on a runner only. */
-export const RunnerExporters: Layer.Layer<never> = globalThis.__ALCHEMY_RUNTIME__ ? ProcessTelemetry : Layer.empty;
+/**
+ * Makes the process's tracer of last resort export: every span started
+ * where no tracer was provided goes to `tracer` instead of staying in
+ * memory.
+ *
+ * A runner serves the gateway the Api calls through from its bootstrap's
+ * root, where no tracer is provided (`@alchemy.run/effect-cluster`'s
+ * runner never calls `provideProcessTelemetry`, as Alchemy's other
+ * runtimes do). The gateway's HTTP and RPC server spans were then native,
+ * never exported, and every command arriving through it started a subtree
+ * whose parent Tempo never saw. Effect starts a span on the tracer in its
+ * fiber's context or, failing one, on `Tracer.nativeTracer`; this sends
+ * that one's spans to the exporting tracer. The fix belongs in the
+ * runner's bootstrap; until it is there, this is called on runners only,
+ * once their exporters are built.
+ */
+const exportOrphanSpans = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const tracer = yield* Tracer.Tracer;
+    if (tracer === Tracer.nativeTracer) return;
+    Tracer.nativeTracer.span = (options) => tracer.span(options);
+  }),
+);
+
+/** See `RunnerTelemetry`: the exporters themselves, on a runner only, the gateway's spans included. */
+export const RunnerExporters: Layer.Layer<never> = globalThis.__ALCHEMY_RUNTIME__
+  ? Layer.provideMerge(exportOrphanSpans, ProcessTelemetry)
+  : Layer.empty;
 
 /**
  * Whether the HTTP tracer leaves a request out. A short link's redirect

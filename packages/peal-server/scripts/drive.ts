@@ -10,7 +10,7 @@
  * session's cookie, and are skipped otherwise. Exits 1 if a check failed.
  * Synthetic ids and made-up accounts only.
  */
-import { issueKey, openWorkspace, origin } from "./accounts.ts";
+import { issueKey, openWorkspace, originOf } from "./accounts.ts";
 
 // Bun runs it; the package carries no Node or Bun types.
 declare const process: {
@@ -157,7 +157,7 @@ check("a member may not turn a link off", memberTries.status === 403 && memberTr
 if (staffCookie === undefined) {
   console.log("skip staff turning the link off and on: PEAL_STAFF_COOKIE is unset");
 } else {
-  const staff = { cookie: staffCookie, origin };
+  const staff = { cookie: staffCookie, origin: originOf(url) };
   const off = await call("POST", "/staff/short-links/DisableLink", staff, { input: { code }, consistency: "strong" });
   check("staff turn it off", off.status === 200, off);
   check("a link turned off is 410", (await call("GET", `/l/${code}`, browser)).status === 410);

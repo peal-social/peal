@@ -1,5 +1,4 @@
 import * as Domain from "@alchemy.run/domain";
-import { Memory } from "@alchemy.run/better-auth/Memory";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
 import { RuntimeContext } from "alchemy";
@@ -13,26 +12,30 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { Auth, AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
-import { PostgresAuthDatabase } from "../src/Auth/AuthDatabase.ts";
+import { MemoryAuthDatabase, PostgresAuthDatabase } from "../src/Auth/AuthDatabase.ts";
+import type { Memberships } from "../src/Auth/Memberships.ts";
 import { servePeal } from "../src/Http.ts";
 import { hostPeal, MemoryStores } from "../src/PealLive.ts";
-import { browser, join, keyOf, openWorkspace, type Person, signUp } from "./accounts.ts";
+import { outsideInMemory } from "../src/Outside.ts";
+import { browser, join, keyOf, openWorkspace, origin, type Person, signUp } from "./accounts.ts";
 import { databaseMissing, databaseUrl, unique } from "./stores/support.ts";
 import { ports } from "./support.ts";
 
 // The session's rules, on a real HTTP server, with Better Auth's records in
 // memory and on Postgres: the same suite against both, so they cannot part.
-const auths: ReadonlyArray<readonly [string, () => Layer.Layer<Auth, unknown>, boolean]> = [
-  ["memory", () => AuthLive(Memory(), { secret: inMemorySecret }), true],
+// Addresses are not confirmed here, as in the in-memory entry: SignIn.test.ts confirms them.
+const options = { secret: inMemorySecret, requireEmailVerification: false, rateLimit: false };
+const auths: ReadonlyArray<readonly [string, () => Layer.Layer<Auth, never, Memberships>, boolean]> = [
+  ["memory", () => AuthLive(MemoryAuthDatabase, options), true],
   [
     "postgres",
-    () => AuthLive(PostgresAuthDatabase(Effect.succeed(Redacted.make(databaseUrl))), { secret: inMemorySecret }),
+    () => AuthLive(PostgresAuthDatabase(Effect.succeed(Redacted.make(databaseUrl))), options),
     databaseUrl !== "",
   ],
 ];
 
-const served = (auth: Layer.Layer<Auth, unknown>) => {
-  const host = hostPeal(Domain.InMemory, MemoryStores, auth);
+const served = (auth: Layer.Layer<Auth, never, Memberships>) => {
+  const host = hostPeal(Domain.InMemory, MemoryStores, auth, outsideInMemory());
   return servePeal(host).pipe(
     Layer.provideMerge(NodeHttpServer.layerTest),
     Layer.provideMerge(Layer.mergeAll(host.clients, ports([]))),
@@ -55,6 +58,37 @@ const updateUser = (userId: string, data: Record<string, unknown>) =>
     const instance = yield* auth.auth;
     const context = yield* Effect.promise(() => instance.$context);
     yield* Effect.promise(() => context.internalAdapter.updateUser(userId, data));
+  }).pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped);
+
+/** Staff acting as someone, as the admin plugin starts it: the session cookie it sets. */
+const impersonate = (desk: Person, userId: string) =>
+  Effect.gen(function* () {
+    const auth = yield* Auth;
+    const instance = yield* auth.auth;
+    const response = yield* Effect.promise(() =>
+      instance.api.impersonateUser({
+        body: { userId },
+        // Without the five-minute copy of the session, which predates their staff role.
+        headers: new globalThis.Headers({
+          cookie: desk.cookie
+            .split("; ")
+            .filter((pair) => !pair.startsWith("peal.session_data"))
+            .join("; "),
+          origin,
+        }),
+        asResponse: true,
+      }),
+    );
+    if (!response.ok) return yield* Effect.die(new Error(`impersonating answered ${response.status}: ${yield* Effect.promise(() => response.text())}`));
+    // The last value each cookie is set to; one cleared is left out.
+    const jar = new Map<string, string>();
+    for (const line of response.headers.getSetCookie()) {
+      const [pair = ""] = line.split(";");
+      const [name = "", value = ""] = pair.split("=", 2);
+      if (value === "") jar.delete(name);
+      else jar.set(name, pair);
+    }
+    return [...jar.values()].join("; ");
   }).pipe(Effect.provide(RuntimeContext.phantom), Effect.scoped);
 
 const access = (person: Person, workspaceId?: string) =>
@@ -103,14 +137,43 @@ for (const [name, auth, available] of auths) {
       }).pipe(Effect.provide(served(auth()))),
     );
 
-    it.live("the workspace is the header's: a person who names none, or one they are not in, holds nothing", () =>
+    it.live("the workspace is the header's: one the person is not in answers as one that does not exist", () =>
       Effect.gen(function* () {
         const workspace = ws();
         const owner = yield* openWorkspace(workspace, `owner-${unique()}`);
         const stranger = yield* signUp(`stranger-${unique()}`);
-        assert.strictEqual((yield* choose(browser(stranger, workspace))).status, 403);
+        const notMember = yield* choose(browser(stranger, workspace));
+        const missing = yield* choose(browser(stranger, ws()));
+        assert.strictEqual(notMember.status, 403);
+        assert.deepStrictEqual(notMember.body, missing.body);
+        assert.strictEqual(missing.status, 403);
+        // On the Domain protocol, both are WorkspaceNotFound (404).
+        const rpc = yield* AccessApi.Client;
+        const asked = (id: string) =>
+          rpc.Members.get(WorkspaceId.make(id), { headers: Headers.fromInput(browser(stranger, id)) }).pipe(Effect.flip);
+        assert.strictEqual((yield* asked(workspace))._tag, "WorkspaceNotFound");
+        assert.strictEqual((yield* asked(ws()))._tag, "WorkspaceNotFound");
         // Without the header a browser names no workspace at all.
         assert.strictEqual((yield* choose(browser(owner))).status, 403);
+      }).pipe(Effect.provide(served(auth()))),
+    );
+
+    it.live("staff acting as someone lose the withheld permissions: what the person may still do, no keys", () =>
+      Effect.gen(function* () {
+        const workspace = ws();
+        const owner = yield* openWorkspace(workspace, `owner-${unique()}`);
+        const desk = yield* signUp(`staff-${unique()}`);
+        yield* updateUser(desk.userId, { role: "admin" });
+        const actingAsOwner = yield* impersonate(desk, owner.userId);
+        const headers = { cookie: actingAsOwner, origin, "peal-workspace": workspace };
+        // organization:update stays theirs; apiKey:create is withheld.
+        assert.strictEqual((yield* choose(headers)).status, 200);
+        const keys = yield* call(
+          HttpClientRequest.post("/api/keys").pipe(HttpClientRequest.bodyJsonUnsafe({ name: "Script", permissions: ["post:read"] })),
+          headers,
+        );
+        assert.strictEqual(keys.status, 403);
+        assert.deepInclude(keys.body, { _tag: "MissingPermission", permission: "apiKey:create" });
       }).pipe(Effect.provide(served(auth()))),
     );
 
@@ -137,7 +200,7 @@ for (const [name, auth, available] of auths) {
         const key = yield* keyOf(admin, workspace, ["post:read", "organization:update"]);
         assert.strictEqual((yield* choose(key)).status, 200);
         // Another workspace named beside it: refused, never another's.
-        assert.strictEqual((yield* status({ ...key, "peal-workspace": ws() })).status, 401);
+        assert.strictEqual((yield* status({ ...key, "peal-workspace": ws() })).status, 403);
         // Its maker becomes a viewer: the key no longer holds organization:update.
         const { client, headers } = yield* access(owner, workspace);
         yield* client.ChangeRole(
@@ -146,12 +209,15 @@ for (const [name, auth, available] of auths) {
         );
         assert.strictEqual((yield* status(key)).status, 200);
         assert.strictEqual((yield* choose(key)).status, 403);
-        // Its maker leaves: the key acts for no one.
+        // Its maker leaves: the key acts for no one, and is revoked.
         yield* client.RemoveMember(
           { workspaceId: WorkspaceId.make(workspace), userId: admin.userId },
           { headers, consistency: "strong" },
         );
         assert.strictEqual((yield* status(key)).status, 401);
+        const afterLeaving = yield* client.Keys.get(WorkspaceId.make(workspace), { headers });
+        const adminsKey = Object.values(afterLeaving?.keys ?? {}).find((k) => k.makerId === admin.userId);
+        assert.isNotNull(adminsKey?.revokedAt ?? null);
 
         const ownersKey = yield* keyOf(owner, workspace, ["post:read"]);
         const listed = yield* client.Keys.get(WorkspaceId.make(workspace), { headers });
@@ -190,7 +256,9 @@ for (const [name, auth, available] of auths) {
           { workspaceId: WorkspaceId.make(workspace), required: true },
           { headers, consistency: "strong" },
         );
-        assert.strictEqual((yield* status(browser(viewer, workspace))).status, 403);
+        const refused = yield* status(browser(viewer, workspace));
+        assert.strictEqual(refused.status, 403);
+        assert.strictEqual(refused.body.code, "second_step_required");
         assert.strictEqual((yield* status(browser(owner, workspace))).status, 200);
         assert.strictEqual((yield* status(key)).status, 200);
       }).pipe(Effect.provide(served(auth()))),

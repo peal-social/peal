@@ -4,6 +4,28 @@ The server that hosts every domain model: the Drizzle stores and their migration
 
 The layout, the dependency rule and how to run and test it are in [`packages/peal-domain/README.md`](../peal-domain/README.md).
 
+## What one model asks of another
+
+Billing, accounts, media and publishing are hosted beside short links, audit logs and access (`src/PealLive.ts`), each over the one platform and kept apart, and each member Api at `/rpc/<api>`. What one model declares it needs is implemented here with the other model's in-process internal client:
+
+| Port | Model | Implemented by | Today |
+| --- | --- | --- | --- |
+| `Pricing` | billing | `Billing/PricingLive.ts`: `peal-contract`'s rate card; billing off without `STRIPE_SECRET_KEY` | real |
+| `Payments` | billing | `Billing/MemoryPayments.ts` | memory |
+| `Allowance` | accounts | `Accounts/AllowanceLive.ts`: billing's `ReservePlace`, `ReleasePlace`, `TransferPlace` | real |
+| `Tokens` | accounts | `Accounts/TokensLive.ts` over `TokenVault` (AES-256-GCM, `PEAL_TOKEN_KEYS`, `accounts.tokens`) | real; renewals only through an adapter |
+| `Gate` | accounts | `MemoryGate`, one process | simple |
+| `Allowance` (middleware) | media | `Media/AllowanceLive.ts`: billing's `Limits` and the media index | real |
+| `Bucket`, `Signer` | media | `Media/S3Bucket.ts` (`@distilled.cloud/s3`) when `PEAL_S3_ENDPOINT` is set, else `MemoryBucket` and `LocalSigner` | real or memory |
+| `Probe` | media | `Media/MemoryProbe.ts`: PNG sizes only | simple |
+| `Attachments` | media | `Media/AttachmentsLive.ts`: logs only | simple |
+| `MonthlyAllowance`, `Allowance` | publishing | `Publishing/AllowanceLive.ts`: billing's `posts` meter and `publishing.claims` | real |
+| `Platform` | publishing | `Publishing/PlatformLive.ts`: the gate, accounts' `Access`, the vault and the platform adapters (only the fake one exists) | real, no platform |
+| `Files` | publishing | `Publishing/FilesLive.ts`: media's `HoldAsset` and `ReleaseAsset` | real |
+| `LookUp`, `Directory` | publishing | `Publishing/DirectoryLive.ts`: accounts' `Access` and media's `Delivery` | real |
+
+With `PEAL_TEST_ROUTES=on`, `/test/connect`, `/test/platform` and `PUT /test/bucket/<key>` stand in for a platform's sign-in, the fake platform's controls and the in-memory bucket (`src/TestRoutes.ts`). `bun scripts/flow.ts <url>` drives one person's whole flow against such a server (`test/Flow.test.ts` proves it in process, in memory and on Postgres).
+
 ## Deploy
 
 The server runs on Docker swarm through the App stack, `packages/peal-stacks/app` ([its guide](../peal-stacks/app/AGENTS.md)): `bun nx run peal-stacks-app:deploy` deploys this checkout's own stage, and prints the Api's address as `url`. What the stack runs lives here, in `src/Docker/`:

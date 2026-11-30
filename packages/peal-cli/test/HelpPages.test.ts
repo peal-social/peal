@@ -17,10 +17,32 @@ layer(NodeServices.layer)("peal --help", (it) => {
   it.effect("names the commands each domain exposes, and no other", () =>
     Effect.gen(function* () {
       const pages = yield* helpPages;
-      for (const command of ["choose-default", "list", "default", "clicks", "list"]) {
+      for (const command of [
+        "choose-default",
+        "list",
+        "default",
+        "clicks",
+        "$ peal billing usage get",
+        "$ peal accounts roster get",
+        "$ peal accounts disconnect-account",
+        "$ peal media create-upload",
+        "$ peal media target",
+        "$ peal publishing send-post",
+        "$ peal publishing list",
+      ]) {
         assert.include(pages, command);
       }
-      for (const left of ["disable-link", "record-click", "create-link", "record-entry"]) {
+      // Never the staff's or the server's own calls.
+      for (const left of [
+        "disable-link",
+        "record-click",
+        "record-entry",
+        "claim-usage",
+        "$ peal accounts connect-account",
+        "hold-asset",
+        "require-payment-method",
+        "outgoing",
+      ]) {
         assert.notInclude(pages, left);
       }
     }),

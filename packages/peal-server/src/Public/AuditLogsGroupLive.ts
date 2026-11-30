@@ -8,7 +8,9 @@ import {
   InvalidCursor,
   MissingPermission,
   RpcClientError,
+  SecondStepRequired,
   Unauthorized,
+  WorkspaceNotFound,
   workspaceOf,
 } from "./Domain.ts";
 import { PublicApi } from "peal-contract/PublicApi";
@@ -34,7 +36,7 @@ export const AuditLogsGroupLive = HttpApiBuilder.group(PublicApi, "auditLogs", (
               ...(query.cursor === undefined ? {} : { after: query.cursor }),
             },
           )
-          .pipe(Effect.catchTags({ Unauthorized, MissingPermission, InvalidCursor, RpcClientError, ConsistencyTimeout }));
+          .pipe(Effect.catchTags({ Unauthorized, WorkspaceNotFound, SecondStepRequired, MissingPermission, InvalidCursor, RpcClientError, ConsistencyTimeout }));
         return {
           items: page.entries.map(({ workspaceId: _, day: __, ...log }) => log),
           nextCursor: page.cursor,

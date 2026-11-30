@@ -6,15 +6,22 @@ import * as Layer from "effect/Layer";
 import { AuthLive, inMemorySecret } from "../Auth/Auth.ts";
 import { MemoryAuthDatabase, PostgresAuthDatabase } from "../Auth/AuthDatabase.ts";
 import { DrizzleStores, indexDatabaseUrl } from "../DrizzleStores.ts";
+import { ProductAnalyticsLive } from "../Analytics/ProductAnalyticsLive.ts";
+import { AuthMailLive } from "../Mail/AuthMailLive.ts";
+import { MailerLive } from "../Mail/MailerLive.ts";
 import { hostPeal, MemoryStores } from "../PealLive.ts";
 import { RunnerExporters, RunnerTelemetry } from "../Telemetry.ts";
-import { onEngine } from "./Engine.ts";
+import { Stack } from "alchemy/Stack";
+import { contextNameOf, Engine } from "./Engine.ts";
 import { Database, Network } from "./Postgres.ts";
+import { RunnerSettings } from "./RunnerSettings.ts";
+import { runnerDockerfile } from "./Runtime.ts";
 
 /**
- * Two runners on the swarm, for both models, on Postgres's network. Each
- * runner holds two pools of `databaseConnections` to Postgres (the cluster's
- * and the models' storage), and both runners hold theirs during a rollout.
+ * Two runners on the swarm, for both models, on Postgres's network, on the
+ * server's base image (`Runtime.ts`). Each runner holds two pools of
+ * `databaseConnections` to Postgres (the cluster's and the models'
+ * storage), and both runners hold theirs during a rollout.
  */
 export const Pool = Layer.unwrap(
   Effect.gen(function* () {
@@ -22,9 +29,33 @@ export const Pool = Layer.unwrap(
     if (globalThis.__ALCHEMY_RUNTIME__) {
       return ClusterDocker.SwarmPool("Runners", options);
     }
-    return ClusterDocker.SwarmPool("Runners", { ...options, ...onEngine, network: Network });
+    const engine = yield* Engine;
+    return ClusterDocker.SwarmPool("Runners", {
+      ...options,
+      // The pool takes the context by its name, which `Engine` fixes
+      // (`peal-<stage>`); nothing orders the runners' build after the
+      // context, made in the first seconds of a deploy.
+      ...(engine.context === undefined ? {} : { context: contextNameOf(yield* Stack) }),
+      // The pool takes no failure: a missing `PEAL_DOCKER_HOST` has
+      // already stopped the deploy at the swarm.
+      network: Network.pipe(Effect.orDie),
+      dockerfile: runnerDockerfile(),
+    });
   }),
-).pipe(Layer.provide(Database), Layer.provide(RunnerTelemetry("peal-runner")), Layer.orDie);
+).pipe(
+  Layer.provide(Database),
+  Layer.provide(RunnerTelemetry("peal-runner")),
+  // The server's settings, bound onto the runners as the Api has them.
+  Layer.provide(RunnerSettings),
+  Layer.orDie,
+);
+
+/**
+ * Sign-in's and the invitations' mail, through the mailer the settings
+ * name: Resend with `RESEND_API_KEY`, the SMTP server `SMTP_URL` names
+ * otherwise (the stage's Mailpit on a developer's stage).
+ */
+const Mail = AuthMailLive.pipe(Layer.provide(MailerLive), Layer.orDie);
 
 /**
  * The indexes: Postgres in the runners and the Api's container, which the
@@ -51,7 +82,9 @@ export const Platform = DomainCluster.layerEntities().pipe(
 export const ApiHost = hostPeal(
   Platform,
   Stores,
-  globalThis.__ALCHEMY_RUNTIME__ ? AuthLive(PostgresAuthDatabase(indexDatabaseUrl).pipe(Layer.orDie)) : AuthLive(MemoryAuthDatabase),
+  globalThis.__ALCHEMY_RUNTIME__
+    ? AuthLive(PostgresAuthDatabase(indexDatabaseUrl).pipe(Layer.orDie), { mail: Mail })
+    : AuthLive(MemoryAuthDatabase, { mail: Mail }),
 );
 
 /**
@@ -59,9 +92,15 @@ export const ApiHost = hostPeal(
  * Better Auth (which every model's session is built over) signs nothing
  * and keeps nothing: memory, with the made-up in-memory secret.
  */
-export const RunnerHost = hostPeal(Platform, Stores, AuthLive(MemoryAuthDatabase, { secret: inMemorySecret }));
-
-/** What the runners load from `main`: every model, hosted, exporting its telemetry. */
-export default Layer.mergeAll(RunnerHost.shortLinks, RunnerHost.auditLogs, RunnerHost.access).pipe(
-  Layer.provide(RunnerExporters),
+export const RunnerHost = hostPeal(
+  Platform,
+  Stores,
+  AuthLive(MemoryAuthDatabase, { secret: inMemorySecret, mail: Mail }),
 );
+
+/**
+ * What the runners load from `main`: every model the server hosts, with
+ * product analytics beneath them (built first, so released after the work
+ * that captures into it), exporting their telemetry.
+ */
+export default RunnerHost.models.pipe(Layer.provideMerge(ProductAnalyticsLive), Layer.provide(RunnerExporters));

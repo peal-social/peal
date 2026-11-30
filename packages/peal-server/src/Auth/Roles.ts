@@ -1,4 +1,8 @@
 import { grants as accessGrants, personOnly as accessPersonOnly } from "peal-domain-access/Grants";
+import { grants as accountsGrants } from "peal-domain-accounts/Grants";
+import { grants as billingGrants } from "peal-domain-billing/Grants";
+import { grants as mediaGrants } from "peal-domain-media/Grants";
+import { grants as publishingGrants } from "peal-domain-publishing/Grants";
 import { type Grants, joinGrants } from "peal-domain-shared/Grants";
 
 /**
@@ -42,7 +46,7 @@ const notYetPorted: Grants = {
  * Each role's permissions across every model: the table the session reads
  * on every request. A model's `grants` joins it here when it is ported.
  */
-export const roleTable = joinGrants(accessGrants, notYetPorted);
+export const roleTable = joinGrants(accessGrants, billingGrants, accountsGrants, mediaGrants, publishingGrants, notYetPorted);
 
 /**
  * What only a person in their own session may use, across every model: the
@@ -59,7 +63,7 @@ export const personOnlyPermissions: ReadonlySet<string> = new Set([...accessPers
 export const withheldWhileImpersonating: ReadonlySet<string> = new Set([
   ...personOnlyPermissions,
   "ads:authorize", "ads:manage", "ads:spend", "apiKey:create", "apiKey:delete", "apiKey:read", "apiKey:update",
-  "assistant:configure", "billing:manage", "channel:connect", "engagement:message", "engagement:read",
+  "assistant:configure", "billing:manage", "channel:connect", "accounts:connect", "engagement:message", "engagement:read",
   "engagement:readMessages", "engagement:reply", "organization:delete", "organization:secure", "partner:manage",
   "post:approve", "post:publish", "post:schedule", "webhook:manage",
 ]);

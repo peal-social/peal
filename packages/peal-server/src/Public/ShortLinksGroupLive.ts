@@ -18,7 +18,9 @@ import {
   MissingPermission,
   NotFound,
   RpcClientError,
+  SecondStepRequired,
   Unauthorized,
+  WorkspaceNotFound,
   atSurface,
   workspaceOf,
 } from "./Domain.ts";
@@ -79,7 +81,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
         Effect.fn(function* ({ headers, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const state = yield* links.Default.get(workspaceId, { headers: atSurface("api", request.headers) }).pipe(
-            Effect.catchTags({ Unauthorized, MissingPermission, RpcClientError, ConsistencyTimeout }),
+            Effect.catchTags({ Unauthorized, WorkspaceNotFound, SecondStepRequired, MissingPermission, RpcClientError, ConsistencyTimeout }),
           );
           return statusOf(state?.byDefault ?? false);
         }),
@@ -94,7 +96,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
               { workspaceId, byDefault: payload.byDefault },
               { headers: atSurface("api", request.headers), consistency: "strong" },
             )
-            .pipe(Effect.catchTags({ Unauthorized, MissingPermission, RpcClientError, ConsistencyTimeout }));
+            .pipe(Effect.catchTags({ Unauthorized, WorkspaceNotFound, SecondStepRequired, MissingPermission, RpcClientError, ConsistencyTimeout }));
           return statusOf(receipt.reply.byDefault);
         }),
       )
@@ -120,6 +122,8 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
             .pipe(
               Effect.catchTags({
                 Unauthorized,
+                WorkspaceNotFound,
+                SecondStepRequired,
                 MissingPermission,
                 InvalidClickRange,
                 InvalidCursor,
@@ -142,7 +146,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
           );
           const range = yield* rangeAsked(query).pipe(Effect.catchTags({ InvalidClickRange }));
           const link = yield* links.Clicks.get(code, { headers: atSurface("api", request.headers) }).pipe(
-            Effect.catchTags({ Unauthorized, MissingPermission, LinkNotFound: NotFound, RpcClientError, ConsistencyTimeout }),
+            Effect.catchTags({ Unauthorized, WorkspaceNotFound, SecondStepRequired, MissingPermission, LinkNotFound: NotFound, RpcClientError, ConsistencyTimeout }),
           );
           if (
             link === null ||

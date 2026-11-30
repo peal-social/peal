@@ -5,11 +5,13 @@ import * as Cluster from "@alchemy.run/effect-cluster";
 import { makeRandom } from "alchemy";
 import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { contentTag } from "./ContentTag.ts";
-import { onEngine, onServer, Swarm } from "./Engine.ts";
+import { Engine, Swarm } from "./Engine.ts";
+import { Settings } from "./Settings.ts";
 
 /** The role and the database Peal's processes use. */
 const user = "peal";
@@ -19,18 +21,59 @@ const database = "peal";
 export const alias = "postgres";
 
 /** Production's Postgres image, with pgBackRest: built from `packages/peal-docker/postgres.Dockerfile`. */
-const dockerfile = fileURLToPath(new URL("../../../peal-docker/postgres.Dockerfile", import.meta.url));
+export const dockerfile = fileURLToPath(new URL("../../../peal-docker/postgres.Dockerfile", import.meta.url));
 
 /**
  * The overlay network of Peal's processes: Postgres, the cluster's runners,
  * the Api service, and the telemetry collector they export to. A runner of
  * `ClusterDocker.SwarmPool` joins one network only, so everything a runner
- * reaches is on this one.
+ * reaches is on this one. Where the stage runs the development services
+ * (plain containers, `DevServices.ts`), it is attachable, so they join it.
  */
 export const Network = Effect.gen(function* () {
   const swarm = yield* Swarm;
-  return yield* Docker.Network("Network", { driver: "overlay", context: swarm });
+  const settings = yield* Settings;
+  return yield* Docker.Network("Network", {
+    driver: "overlay",
+    context: swarm,
+    ...(settings.devServices ? { attachable: true } : {}),
+  });
 });
+
+/**
+ * The blog's way to Postgres, and nobody else's: Postgres and the blog
+ * (and the one-shot container that makes the blog's role and database).
+ * Attachable, for that container.
+ */
+export const BlogDatabaseNetwork = Effect.gen(function* () {
+  const swarm = yield* Swarm;
+  return yield* Docker.Network("BlogDatabaseNetwork", { driver: "overlay", attachable: true, context: swarm });
+});
+
+/**
+ * The platform Postgres's image is built for on a server, which the App
+ * stack derives from the Servers stack's architecture, failing the deploy
+ * for any but the one Peal's backups were taken on. Unset on a developer's
+ * engine: its own.
+ */
+export const ServerPlatform = Context.Reference<Output.Output<string> | undefined>("peal/Docker/ServerPlatform", {
+  defaultValue: () => undefined,
+});
+
+/** Postgres's image, built once on the stage's engine; the blog's setup runs `psql` from it too. */
+export const PostgresImage = Effect.gen(function* () {
+  const engine = yield* Engine;
+  const platform = yield* ServerPlatform;
+  return yield* Docker.Image("PostgresImage", {
+    ...engine,
+    tag: contentTag(dockerfile),
+    // It copies nothing in: its folder is the context.
+    build: { context: dirname(dockerfile), dockerfile, ...(platform === undefined ? {} : { platform }) },
+  });
+});
+
+/** The superuser's password, generated once and kept in the stack's state. */
+export const PostgresPassword = makeRandom("PostgresPassword", { bytes: 24 });
 
 /**
  * Postgres, declared piece by piece rather than with
@@ -44,20 +87,18 @@ export const Network = Effect.gen(function* () {
  * `CLUSTER_DATABASE_URL`, and the projections' own schemas (`short_links`,
  * `audit_logs`, Drizzle's migrations), which the runners' projections write
  * and the Api's queries read. A second database would need a second URL on
- * the runners, and a pool gives them only `CLUSTER_DATABASE_URL`.
+ * the runners, and a pool gives them only `CLUSTER_DATABASE_URL`. The blog
+ * has a database and a role of its own on the same server (`Blog.ts`).
  */
 export const Postgres = Effect.gen(function* () {
+  const engine = yield* Engine;
   const swarm = yield* Swarm;
+  const settings = yield* Settings;
   const network = yield* Network;
-  const keep = yield* onServer;
-  const password = yield* makeRandom("PostgresPassword", { bytes: 24 });
-  const image = yield* Docker.Image("PostgresImage", {
-    ...onEngine,
-    tag: contentTag(dockerfile),
-    // It copies nothing in: its folder is the context.
-    build: { context: dirname(dockerfile), dockerfile },
-  });
-  const data = yield* Docker.Volume("PostgresData", onEngine).pipe(RemovalPolicy.retain(keep));
+  const blogNetwork = settings.blog ? yield* BlogDatabaseNetwork : undefined;
+  const password = yield* PostgresPassword;
+  const image = yield* PostgresImage;
+  const data = yield* Docker.Volume("PostgresData", engine).pipe(RemovalPolicy.retain(settings.keepData));
   const service = yield* Docker.Service("Postgres", {
     context: swarm,
     image: image.imageRef,
@@ -65,7 +106,10 @@ export const Postgres = Effect.gen(function* () {
     environment: { POSTGRES_USER: user, POSTGRES_DB: database, POSTGRES_PASSWORD: password },
     // Postgres 18 keeps PGDATA in a versioned folder below this one.
     volumes: [{ hostPath: data.name, containerPath: "/var/lib/postgresql" }],
-    networks: [{ name: network.name, aliases: [alias] }],
+    networks: [
+      { name: network.name, aliases: [alias] },
+      ...(blogNetwork === undefined ? [] : [{ name: blogNetwork.name, aliases: [alias] }]),
+    ],
     // Its volume is on one node.
     placement: { constraints: ["node.role==manager"] },
     // Over TCP: while the image initialises a new database it runs a
@@ -86,7 +130,7 @@ export const Postgres = Effect.gen(function* () {
       Redacted.make(`postgres://${user}:${Redacted.value(text)}@${alias}:5432/${database}`),
     ),
   );
-  return { network, url, service };
+  return { network, blogNetwork, url, service, password, image };
 });
 
 /**
