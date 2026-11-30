@@ -27,6 +27,15 @@ export interface AccountPolicies {
 export const uptimeTokenDuration = "8760h";
 
 /**
+ * The uptime token's secret's version: Cloudflare shows a secret only to
+ * whoever creates or rotates the token, so one adopted from Pulumi had
+ * none in this stack's state. Version 2 rotated it on 2026-11-30, when the
+ * uptime monitor moved into a stack of its own (peal-stacks-uptime), which
+ * reads it from this stack's outputs. Bump it to rotate the secret again.
+ */
+export const uptimeTokenVersion = 2;
+
+/**
  * An environment's Access applications. An application's domain is how an
  * existing one is found and adopted, keeping its audience tag; Access
  * applies the application with the longer path, and the policies in their
@@ -85,6 +94,7 @@ export const accessApplications = (
       const uptimeToken = yield* Cloudflare.Access.ServiceToken("UptimeToken", {
         name: `${title} uptime checks`,
         duration: uptimeTokenDuration,
+        clientSecretVersion: uptimeTokenVersion,
       });
       const uptimePolicy = yield* Cloudflare.Access.Policy(
         "UptimeServiceAuth",

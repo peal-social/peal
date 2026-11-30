@@ -17,6 +17,7 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import { Providers as HetznerProviders } from "@alchemy.run/hetzner/Providers";
 import { Providers } from "../src/Dedibox/Providers.ts";
 import type { ServerAttributes } from "../src/Dedibox/Server.ts";
 
@@ -52,7 +53,14 @@ const recordingProvider = (type: string) => ({
   read: () => Effect.undefined,
   lookup: (props: Props) =>
     Effect.succeed(type === "Peal.Dedibox.Server" ? syntheticServer(String(props["hostname"])) : undefined),
-  reconcile: ({ news }: { readonly news: Props }) => Effect.succeed(news),
+  reconcile: ({ news }: { readonly news: Props }) =>
+    Effect.succeed(
+      type === "Hetzner.Server"
+        ? { ...news, id: 3003, serverId: 3003, ipv4: "192.0.2.20", firewallIds: [], labels: news["labels"] }
+        : type === "Hetzner.Firewall" || type === "Hetzner.SshKey"
+          ? { ...news, id: type === "Hetzner.Firewall" ? 4004 : 5005 }
+          : news,
+    ),
   delete: () => Effect.void,
 });
 
@@ -65,7 +73,10 @@ const recordingCollection: ProviderCollectionService = {
   providers: {},
 };
 
-const recordingProviders = Layer.succeed(Providers, recordingCollection);
+const recordingProviders = Layer.mergeAll(
+  Layer.succeed(Providers, recordingCollection),
+  Layer.succeed(HetznerProviders, recordingCollection),
+);
 
 const toRecorded = (row: ResourceState): Recorded => ({
   type: row.resourceType,

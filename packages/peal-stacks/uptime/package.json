@@ -1,0 +1,32 @@
+{
+  "name": "peal-stacks-uptime",
+  "private": true,
+  "description": "The Uptime stack: Gatus checking Peal's public endpoints from outside, the public status page and Caddy serving both over HTTPS, on the sandbox's server.",
+  "homepage": "https://peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/peal-stacks/uptime"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "https://pkg.alchemy.run/@alchemy.run/cloudflare/449ba5c",
+    "@alchemy.run/docker": "https://pkg.alchemy.run/@alchemy.run/docker/449ba5c",
+    "alchemy": "https://pkg.alchemy.run/alchemy/449ba5c",
+    "effect": "4.1.7",
+    "peal-stacks-environment": "workspace:*",
+    "peal-stacks-servers": "workspace:*"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.1.7",
+    "@types/node": "26.6.6",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}

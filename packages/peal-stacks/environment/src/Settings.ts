@@ -25,9 +25,9 @@ export const hostnameKeys = [
 ] as const satisfies ReadonlyArray<keyof Hostnames>;
 
 /**
- * Where the tunnel's connector reaches each service. Every service listens
- * on the server's loopback (compose.production.yaml); the App stack moves
- * them, and these with them.
+ * Where the tunnel's connector reaches each service: the server's loopback
+ * where Compose runs it (compose.production.yaml, production today), or an
+ * App stack's edge network (`edge` below).
  */
 export interface Origins {
   readonly server: string;
@@ -97,6 +97,26 @@ const loopback: Origins = {
   ssh: "ssh://127.0.0.1:22",
 };
 
+/**
+ * Where the App stack's connector reaches each service on a server's stage:
+ * by its alias on the edge network the connector and that service share
+ * (`peal-server/src/Docker/Edge.ts`, which this package cannot import: the
+ * stacks import the server, not the reverse; change them in both places).
+ * SSH is not carried: the App stack deploys over SSH, which reaches the
+ * server directly (the Servers stack's firewall), so the SSH name answers
+ * 404.
+ */
+const edge: Origins = {
+  server: "http://api:3000",
+  web: "http://web:3001",
+  site: "http://site:8080",
+  docs: "http://site:8081",
+  docsServer: "http://docs:4323",
+  blog: "http://blog:4324",
+  grafana: "http://grafana:3000",
+  ssh: "http_status:404",
+};
+
 /** Each stage's settings: what the Pulumi stacks' files and the Ansible inventory said. */
 export const environmentSettings: Readonly<
   Record<EnvironmentStage, EnvironmentSettings>
@@ -118,9 +138,11 @@ export const environmentSettings: Readonly<
     siteMeasurement: false,
     docsServer: false,
     docsWidget: undefined,
-    tunnelIngress: "local",
+    // The App stack's sandbox stage runs the connector from the token
+    // alone, since 2026-11-30: the routes are this stack's.
+    tunnelIngress: "remote",
     backupCopy: false,
-    origins: loopback,
+    origins: edge,
   },
   production: {
     environment: "production",

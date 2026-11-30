@@ -1,7 +1,9 @@
 import * as Alchemy from "alchemy";
 import type * as Redacted from "effect/Redacted";
-import type { Architecture } from "./Dedibox/Server.ts";
 import type { ServerStage } from "./Settings.ts";
+
+/** A server's CPU architecture, which Postgres's backups are bound to. */
+export type Architecture = "amd64" | "arm64" | "x86" | "arm" | "unknown";
 
 /**
  * What a Servers stage gives the stacks after it (the App stack): the

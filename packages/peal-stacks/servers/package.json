@@ -1,7 +1,7 @@
 {
   "name": "peal-stacks-servers",
   "private": true,
-  "description": "The Servers stack: Peal's dedicated servers at the hosting company, looked up, never created, with what their API changes without a reinstall: tags and reverse DNS.",
+  "description": "The Servers stack: Peal's servers at their hosting companies: the sandbox's Hetzner Cloud server, declared with its first boot, SSH key and firewall; production's dedicated server, looked up, with its tags and reverse DNS.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "Apache-2.0",
@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "https://pkg.alchemy.run/@alchemy.run/cloudflare/449ba5c",
+    "@alchemy.run/hetzner": "https://pkg.alchemy.run/@alchemy.run/hetzner/449ba5c",
     "@distilled.cloud/scaleway": "https://pkg.distilled.cloud/@distilled.cloud/scaleway/5e629df",
     "alchemy": "https://pkg.alchemy.run/alchemy/449ba5c",
     "effect": "4.1.7"

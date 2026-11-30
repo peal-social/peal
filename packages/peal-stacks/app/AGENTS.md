@@ -39,7 +39,9 @@ name), and Grafana and the development services on ports Docker picks;
 the deploy prints them.
 
 A server's stage adds, each where its settings want it: the tunnel's
-connector (`src/Tunnel.ts`), the site and the docs as static files
+connector (`src/Tunnel.ts`), the mail catcher (Mailpit, `MailCatcher` in
+`src/DevServices.ts`, while the stage has no `RESEND_API_KEY`), the operators'
+door (`src/Door.ts`), the site and the docs as static files
 (`Site.ts`), the docs server (`DocsServer.ts`), the blog with its database
 and role on the stack's Postgres (`Blog.ts`), and the web app (`Web.ts`),
 skipped with a warning while `packages/peal-web` is parked. Nothing is
@@ -49,6 +51,40 @@ name those addresses (`originUrl`). The stage reads the Environment
 stack's outputs (the tunnel's token, the blog's bucket, the docs'
 Turnstile keys) and the Servers stack's (the architecture, which must be
 amd64).
+
+## The sandbox
+
+The `sandbox` stage runs on the Servers stack's `sandbox` server (Hetzner
+Cloud, 2 shared vCPUs, 4 GB; its guide), beside the Uptime stack. It
+differs from production by its settings record:
+
+- **Mail stays on the server.** The sandbox has no mail credential, so
+  its mail goes to the mail catcher, Mailpit, as `SMTP_URL`, and reaches no
+  one; read it through the door. Email confirmation stays required, as in
+  production. Setting `RESEND_API_KEY` sends through Resend instead
+  (`MailSettings`: Resend wins over SMTP).
+- **The operators' door.** Nothing is published to the world, so the
+  door, one Caddy container on the server's loopback, gives an SSH port
+  forward the Api (13000, answering as at `https://sandbox.peal.social`:
+  host, scheme and origin), Grafana (13001) and the mail catcher (13002):
+  `ssh -N -L 13000:127.0.0.1:13000 -L 13001:127.0.0.1:13001 -L
+  13002:127.0.0.1:13002 ops@<server>`. Its networks are attachable for it:
+  only a process on the server can join them.
+- **Media** goes to the sandbox's R2 bucket under the prefix
+  `app-stack-sandbox/` (`PEAL_S3_KEY_PREFIX`), with the bucket key the
+  Environment stack made at its adoption.
+- **The fake platform and the test routes stay off**, as on every server.
+
+## The tunnel's connector
+
+On a server's stage the connector runs as the service `Tunnel`, from the
+Environment stack's token alone, and reads its routes from the tunnel's
+configuration at Cloudflare (the Environment stack's `TunnelRoutes`,
+`tunnelIngress: "remote"`). `PEAL_TUNNEL_CONNECTOR=off` at deploy leaves it
+out: a stage deployed beside another server that still serves the tunnel,
+or before the Environment stack's routes name this stage's origins. Two
+connectors of one tunnel share its traffic, so never run this one beside
+another still serving the same tunnel.
 
 ## Settings
 
@@ -76,7 +112,17 @@ come from the operator's environment only:
   secret, kept in the stack's state;
 - `DOCS_ASSISTANT_MODEL`, `DOCS_ANTHROPIC_API_KEY` (production, the docs
   server);
-- `PEAL_BLOG_RESEND_API_KEY` (optional: the blog mails with it).
+- `PEAL_BLOG_RESEND_API_KEY` (optional: the blog mails with it);
+- `PEAL_S3_ENDPOINT`, `PEAL_S3_BUCKET`, `PEAL_S3_REGION` (`auto` for R2),
+  `PEAL_S3_ACCESS_KEY_ID`, `PEAL_S3_SECRET_ACCESS_KEY`, `PEAL_S3_KEY_PREFIX`
+  (a server's stage): the media bucket, from the Environment stack's
+  outputs (`alchemy state read Environment/<stage>/output --reveal`), bound
+  onto the Api and the runners (`RunnerSettings`);
+- `PEAL_TUNNEL_CONNECTOR` (optional, `on` by default): above.
+
+The sandbox's are kept in a file of mode 600 outside the repository on the
+operator's machine and exported into the deploy's environment; its random
+ones (`PEAL_TOKEN_KEYS`, `PEAL_VISITOR_SALT`) were generated there once.
 
 ## Stages
 

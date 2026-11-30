@@ -7,8 +7,9 @@ import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 import { ServerNotCreated } from "./ServerNotCreated.ts";
 
-/** A dedicated server's CPU architecture, as its installed system reports it. */
-export type Architecture = "amd64" | "arm64" | "x86" | "arm" | "unknown";
+import type { Architecture } from "../Stack.ts";
+
+export type { Architecture };
 
 /** What the stacks read of a dedicated server. */
 export interface ServerAttributes {

@@ -29,20 +29,16 @@ const timing = { interval: "10 seconds", timeout: "5 seconds", retries: 5, start
 const loopback = (internal: number) => ({ external: "127.0.0.1:0", internal });
 
 /**
- * The development services, beside the server on a developer's engine, as
- * `packages/peal-docker/compose.yaml` runs them: Mailpit, the S3 store
- * (SeaweedFS) with its bucket, and the payment provider's mock. Plain
- * containers, not swarm services: a container publishes on the loopback
- * address alone, and takes the hardening options a service does not. They
- * join the server's network (attachable on these stages), where the server
- * reaches them by the aliases `Settings.devServices` names.
+ * Mailpit, the SMTP server a stage's mail goes to when it must reach no
+ * one: a developer's stage, and a server's stage without a mail credential
+ * (`Settings.mailCatcher`). A plain container on the server's network, as
+ * `mailpit`, its ports on this engine's loopback alone: on a server, read
+ * through an SSH port forward or the operators' door.
  */
-export const DevServices = Effect.gen(function* () {
+export const MailCatcher = Effect.gen(function* () {
   const engine = yield* Engine;
-  const settings = yield* Settings;
   const network = yield* Network;
   const on = (alias: string) => [{ name: network.name, aliases: [alias] }];
-
   const mailData = yield* Docker.Volume("MailpitData", engine);
   const mailpit = yield* Docker.Container("Mailpit", {
     ...engine,
@@ -61,6 +57,25 @@ export const DevServices = Effect.gen(function* () {
     ports: [loopback(1025), loopback(8025)],
     healthcheck: { cmd: ["CMD", "/mailpit", "readyz"], ...timing },
   });
+  return mailpit;
+});
+
+/**
+ * The development services, beside the server on a developer's engine, as
+ * `packages/peal-docker/compose.yaml` runs them: Mailpit, the S3 store
+ * (SeaweedFS) with its bucket, and the payment provider's mock. Plain
+ * containers, not swarm services: a container publishes on the loopback
+ * address alone, and takes the hardening options a service does not. They
+ * join the server's network (attachable on these stages), where the server
+ * reaches them by the aliases `Settings.devServices` names.
+ */
+export const DevServices = Effect.gen(function* () {
+  const engine = yield* Engine;
+  const settings = yield* Settings;
+  const network = yield* Network;
+  const on = (alias: string) => [{ name: network.name, aliases: [alias] }];
+
+  const mailpit = yield* MailCatcher;
 
   // Master, volume server, filer and S3 gateway in one process; the key
   // pair becomes an admin identity, and the bucket is made at start.

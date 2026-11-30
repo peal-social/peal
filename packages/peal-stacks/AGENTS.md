@@ -18,8 +18,12 @@ Read the guide of the project a change touches:
   production, has at Cloudflare: the tunnel, Access applications and R2
   buckets. Applied (stages `sandbox` and `production`, profile `peal`).
 - [`servers/AGENTS.md`](servers/AGENTS.md) (`peal-stacks-servers`): Peal's
-  two dedicated servers at the hosting company, looked up by host name,
-  with their tags and reverse DNS.
+  two servers: the sandbox's Hetzner Cloud server, declared with its first
+  boot, SSH key and firewall; production's dedicated server, looked up by
+  host name, with its tags and reverse DNS.
+- [`uptime/AGENTS.md`](uptime/AGENTS.md) (`peal-stacks-uptime`): the uptime
+  monitor and the public status page, on the sandbox's server, watching
+  production and the sandbox from outside. Replaces the `uptime` role.
 - [`providers/AGENTS.md`](providers/AGENTS.md) (`peal-stacks-providers`):
   Peal's own Alchemy providers for Grafana, PostHog and Resend, over the
   `@distilled.cloud` SDKs.

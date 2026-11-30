@@ -1,21 +1,107 @@
 import { assert, describe, it } from "@effect/vitest";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import { attributesOf } from "../src/Dedibox/Server.ts";
 import { desiredTags } from "../src/Dedibox/ServerTags.ts";
+import { firstBoot, publicKeysOf } from "../src/Hetzner/FirstBoot.ts";
 import { servers } from "../src/Servers.ts";
 import { type ServerSettings, serverSettings } from "../src/Settings.ts";
+import type { ServersOutputs } from "../src/Stack.ts";
 import { recordStack } from "./Recording.ts";
 
-const record = (settings: ServerSettings, stage: string) => recordStack(servers(settings), { stack: "Servers", stage });
+/** A synthetic administrator's key, of an OpenSSH key's shape but no real one. */
+const syntheticKey = "ssh-ed25519 AAAAsyntheticTestKeyNotARealKey000000000000000000 synthetic@test";
 
-describe("the Servers stack", () => {
-  it.effect("looks the server up and declares only its tags, never the server", () =>
+/**
+ * Records a stage's program. The two kinds of server answer the same
+ * outputs, one through a lookup's `Output`s and one through declared
+ * resources', which the engine resolves alike: read back as the handle's.
+ */
+const record = (settings: ServerSettings, stage: string) => {
+  // SAFETY: both programs resolve to ServersOutputs once applied; their
+  // providers are the recording collection.
+  const program = servers(settings) as unknown as Effect.Effect<ServersOutputs, unknown, never>;
+  return recordStack(
+    program.pipe(
+      Effect.provideService(
+        ConfigProvider.ConfigProvider,
+        ConfigProvider.fromUnknown({ PEAL_ADMIN_SSH_PUBLIC_KEYS: syntheticKey }),
+      ),
+    ),
+    { stack: "Servers", stage },
+  );
+};
+
+describe("the sandbox's Hetzner server", () => {
+  it.effect("declares the administrators' key, a firewall and the server with its first boot, protected", () =>
     Effect.gen(function* () {
       const { recorded } = yield* record(serverSettings.sandbox, "sandbox");
       assert.deepStrictEqual(
+        recorded.map(({ type, id }) => `${type}/${id}`).toSorted(),
+        ["Hetzner.Firewall/Firewall", "Hetzner.Server/Server", "Hetzner.SshKey/AdminKey"],
+      );
+      const server = recorded.find((resource) => resource.type === "Hetzner.Server")?.props as Record<string, unknown>;
+      assert.strictEqual(server["name"], "peal-sandbox");
+      assert.strictEqual(server["serverType"], "cx23");
+      assert.strictEqual(server["image"], "ubuntu-24.04");
+      assert.strictEqual(server["location"], "nbg1");
+      assert.strictEqual(server["bootstrap"], false);
+      assert.strictEqual(server["deleteProtection"], true);
+      assert.include(String(server["userData"]), `      - "${syntheticKey}"`);
+    }),
+  );
+
+  it.effect("lets in SSH, HTTPS and ping, and nothing else", () =>
+    Effect.gen(function* () {
+      const { recorded } = yield* record(serverSettings.sandbox, "sandbox");
+      const firewall = recorded.find((resource) => resource.type === "Hetzner.Firewall")?.props as {
+        readonly rules: ReadonlyArray<{ readonly direction: string; readonly protocol: string; readonly port?: string }>;
+      };
+      assert.deepStrictEqual(
+        firewall.rules.map((rule) => `${rule.direction} ${rule.protocol} ${rule.port ?? ""}`.trim()),
+        ["in tcp 22", "in tcp 443", "in icmp"],
+      );
+    }),
+  );
+
+  it.effect("gives the App stack its address, kept redacted, and amd64", () =>
+    Effect.gen(function* () {
+      const { output } = yield* record(serverSettings.sandbox, "sandbox");
+      assert.isTrue(Redacted.isRedacted(output.address));
+      assert.strictEqual(Redacted.value(output.address), "192.0.2.20");
+      assert.strictEqual(output.architecture, "amd64");
+    }),
+  );
+});
+
+describe("the first-boot script", () => {
+  it("lists each administrator's key, and keeps the rest as written", () => {
+    const script = firstBoot([syntheticKey, "ssh-ed25519 AAAAsyntheticSecondKey other@test"]);
+    assert.include(script, `ssh_authorized_keys:\n      - "${syntheticKey}"\n      - "ssh-ed25519 AAAAsyntheticSecondKey other@test"\n`);
+    assert.include(script, "PermitRootLogin no");
+    assert.include(script, "PasswordAuthentication no");
+    // A deploy opens dozens of SSH sessions at once: sized above it.
+    assert.include(script, "      MaxSessions 100\n");
+    assert.include(script, "      MaxStartups 100:30:200\n");
+    assert.notInclude(script, '"live-restore"');
+    assert.isTrue(script.startsWith("#cloud-config\n"));
+  });
+
+  it("refuses a setting that names no key, or a line that is not one", () => {
+    assert.throws(() => publicKeysOf("\n"), /names no key/);
+    assert.throws(() => publicKeysOf('ssh-ed25519 AAAA" injected'), /not an OpenSSH public key/);
+    assert.deepStrictEqual(publicKeysOf(`${syntheticKey}\n\n`), [syntheticKey]);
+  });
+});
+
+describe("production's dedicated server", () => {
+  it.effect("looks the server up and declares only its tags, never the server", () =>
+    Effect.gen(function* () {
+      const { recorded } = yield* record(serverSettings.production, "production");
+      assert.deepStrictEqual(
         recorded.map(({ type, id, props }) => ({ type, id, props })),
-        [{ type: "Peal.Dedibox.ServerTags", id: "Tags", props: { serverId: 1002, zone: "fr-par-1", tags: ["peal", "peal-sandbox"] } }],
+        [{ type: "Peal.Dedibox.ServerTags", id: "Tags", props: { serverId: 1001, zone: "fr-par-1", tags: ["peal", "peal-production"] } }],
       );
     }),
   );
@@ -33,7 +119,9 @@ describe("the Servers stack", () => {
 
   it.effect("sets the address's reverse DNS when the settings name one", () =>
     Effect.gen(function* () {
-      const { recorded } = yield* record({ ...serverSettings.production, reverse: "production.example.test" }, "production");
+      const production = serverSettings.production;
+      if (production.hosting !== "dedibox") return assert.fail("production is a Dedibox");
+      const { recorded } = yield* record({ ...production, reverse: "production.example.test" }, "production");
       const reverse = recorded.find((resource) => resource.type === "Peal.Dedibox.ReverseDns");
       assert.deepStrictEqual(reverse?.props, {
         serverId: 1001,
@@ -62,12 +150,12 @@ describe("the tags a server is given", () => {
   });
 });
 
-describe("a server as the hosting company describes it", () => {
+describe("a dedicated server as the hosting company describes it", () => {
   it("takes its public IPv4 address and the installed system's architecture", () => {
     const attributes = attributesOf(
       {
         id: 7,
-        hostname: "peal-sandbox",
+        hostname: "peal-production",
         os: { arch: "amd64" },
         location: { datacenter_name: "DC-synthetic" },
         interfaces: [

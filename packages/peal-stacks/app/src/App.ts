@@ -1,13 +1,15 @@
 import * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
 import { edgeOrigins, type EdgeNetworkId } from "peal-server/Docker/Edge";
+import { deployCrons } from "peal-server/Docker/Crons";
 import PealApi from "peal-server/Docker/PealApi";
 import { Postgres } from "peal-server/Docker/Postgres";
 import { requiredServerSecrets, Settings } from "peal-server/Docker/Settings";
 import * as Config from "effect/Config";
 import { Blog } from "./Blog.ts";
 import { Collector } from "./Collector.ts";
-import { DevServices } from "./DevServices.ts";
+import { DevServices, MailCatcher } from "./DevServices.ts";
+import { Door } from "./Door.ts";
 import { DocsServer } from "./DocsServer.ts";
 import { Grafana } from "./Grafana.ts";
 import type { AppInputs } from "./Inputs.ts";
@@ -52,7 +54,11 @@ export const app = (inputs: AppInputs | undefined) =>
     yield* Prometheus;
     const grafana = yield* Grafana;
     const api = yield* PealApi;
+    // The server's scheduled jobs, on the runners' pool beside the models.
+    yield* deployCrons;
     const dev = settings.devServices ? yield* DevServices : undefined;
+    if (settings.mailCatcher) yield* MailCatcher;
+    if (settings.operatorDoor) yield* Door;
 
     const edge: Array<EdgeNetworkId> = [edgeOrigins.api.network, edgeOrigins.grafana.network];
     if (settings.site) {
@@ -74,7 +80,11 @@ export const app = (inputs: AppInputs | undefined) =>
         yield* Blog(inputs);
         edge.push(edgeOrigins.blog.network);
       }
-      if (settings.tunnel) yield* Tunnel(inputs.tunnelToken, edge);
+      // The connector, unless PEAL_TUNNEL_CONNECTOR=off: a stage deployed
+      // beside another that still serves the tunnel, or before its routes
+      // name this stage's origins (AGENTS.md, "The tunnel's connector").
+      const connector = yield* Config.String("PEAL_TUNNEL_CONNECTOR").pipe(Config.withDefault("on"));
+      if (settings.tunnel && connector !== "off") yield* Tunnel(inputs.tunnelToken, edge);
     }
 
     return {

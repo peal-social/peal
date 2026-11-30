@@ -48,59 +48,59 @@ describe("the sandbox's routes", () => {
       [
         "sandbox-grafana.peal.social",
         "*",
-        "http://127.0.0.1:13000",
+        "http://grafana:3000",
         "grafana-aud",
       ],
-      ["sandbox-ssh.peal.social", "*", "ssh://127.0.0.1:22", "ssh-aud"],
+      ["sandbox-ssh.peal.social", "*", "http_status:404", "ssh-aud"],
       [
         "sandbox.peal.social",
         "^/+api/+channels/+oauth/",
-        "http://127.0.0.1:3000",
+        "http://api:3000",
         "-",
       ],
       [
         "sandbox.peal.social",
         "^/+api/+auth/+stripe/+webhook/*$",
-        "http://127.0.0.1:3000",
+        "http://api:3000",
         "-",
       ],
       [
         "sandbox.peal.social",
         "^/+api/+stripe/+meter-errors/*$",
-        "http://127.0.0.1:3000",
+        "http://api:3000",
         "-",
       ],
       [
         "sandbox.peal.social",
         "^/+api/+data-deletion/+(facebook|instagram|threads)(/+deauthorize)?/*$",
-        "http://127.0.0.1:3000",
+        "http://api:3000",
         "-",
       ],
       [
         "sandbox.peal.social",
         "^/+api/+platform-events/+meta/+(facebook|instagram)/*$",
-        "http://127.0.0.1:3000",
+        "http://api:3000",
         "-",
       ],
       [
         "sandbox.peal.social",
         "^/+api/+client-errors/*$",
-        "http://127.0.0.1:3000",
+        "http://api:3000",
         "-",
       ],
       [
         "sandbox.peal.social",
         String.raw`^/+api/+email-assets/+[a-z0-9-]+\.(gif|png)$`,
-        "http://127.0.0.1:3000",
+        "http://api:3000",
         "-",
       ],
       [
         "sandbox.peal.social",
         String.raw`^/+(api/|\.well-known/oauth-)`,
-        "http://127.0.0.1:3000",
+        "http://api:3000",
         "app-aud",
       ],
-      ["sandbox.peal.social", "*", "http://127.0.0.1:3001", "app-aud"],
+      ["sandbox.peal.social", "*", "http://web:3001", "app-aud"],
       [
         "sandbox-site.peal.social",
         "(?i)^/+blog/+_emdash",
@@ -110,27 +110,27 @@ describe("the sandbox's routes", () => {
       [
         "sandbox-site.peal.social",
         "^/+_emdash/+api/+media/+file/",
-        "http://127.0.0.1:4324",
+        "http://blog:4324",
         "app-aud",
       ],
       [
         "sandbox-site.peal.social",
         "(?i)^/+_emdash(/|$)",
-        "http://127.0.0.1:4324",
+        "http://blog:4324",
         "app-aud",
       ],
       [
         "sandbox-site.peal.social",
         "^/+blog(/|$)",
-        "http://127.0.0.1:4324",
+        "http://blog:4324",
         "app-aud",
       ],
-      ["sandbox-site.peal.social", "*", "http://127.0.0.1:4321", "app-aud"],
-      ["sandbox-docs.peal.social", "*", "http://127.0.0.1:4322", "app-aud"],
+      ["sandbox-site.peal.social", "*", "http://site:8080", "app-aud"],
+      ["sandbox-docs.peal.social", "*", "http://site:8081", "app-aud"],
       [
         "sandbox.peal.link",
         "^/api/l/[0-9A-Za-z]{7}$",
-        "http://127.0.0.1:3000",
+        "http://api:3000",
         "app-aud",
       ],
       ["sandbox.peal.link", "*", "http_status:404", "-"],
@@ -275,7 +275,7 @@ describe("the routes Access treats apart", () => {
 describe("the tunnel's routes at Cloudflare", () => {
   it.effect("are written only once the stage reads them remotely", () =>
     Effect.gen(function* () {
-      const local = yield* recordStack(environment(sandbox, synthetic), {
+      const local = yield* recordStack(environment({ ...sandbox, tunnelIngress: "local" }, synthetic), {
         stack: "Environment",
         stage: "sandbox",
       });
@@ -301,6 +301,28 @@ describe("the tunnel's routes at Cloudflare", () => {
       });
     })
   );
+});
+
+describe("the sandbox's routes at the App stack", () => {
+  it("reach the App stack's services by their aliases on its edge networks", () => {
+    const rules = ingressRules(sandbox, { app: "app-aud", grafana: "grafana-aud", ssh: "ssh-aud" });
+    const serviceOf = (hostname: string, path?: string) =>
+      rules.find((rule) => rule.hostname === hostname && rule.path === path)?.service;
+    assert.strictEqual(sandbox.tunnelIngress, "remote");
+    assert.strictEqual(serviceOf("sandbox.peal.social", String.raw`^/+(api/|\.well-known/oauth-)`), "http://api:3000");
+    assert.strictEqual(serviceOf("sandbox.peal.social"), "http://web:3001");
+    assert.strictEqual(serviceOf("sandbox-site.peal.social"), "http://site:8080");
+    assert.strictEqual(serviceOf("sandbox-docs.peal.social"), "http://site:8081");
+    assert.strictEqual(serviceOf("sandbox-site.peal.social", "^/+blog(/|$)"), "http://blog:4324");
+    assert.strictEqual(serviceOf("sandbox-grafana.peal.social"), "http://grafana:3000");
+    // SSH reaches the server directly now, not through the tunnel.
+    assert.strictEqual(serviceOf("sandbox-ssh.peal.social"), "http_status:404");
+  });
+
+  it("keep production's on the loopback, untouched", () => {
+    assert.strictEqual(production.tunnelIngress, "local");
+    assert.strictEqual(production.origins.server, "http://127.0.0.1:3000");
+  });
 });
 
 const synthetic = {

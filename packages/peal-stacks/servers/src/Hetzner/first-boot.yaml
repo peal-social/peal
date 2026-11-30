@@ -1,0 +1,164 @@
+#cloud-config
+# Peal's sandbox server, first boot (cloud-init), as the Servers stack sends
+# it (src/Hetzner/Sandbox.ts). What the Ansible roles system, ssh, docker and
+# firewall did, to the extent a first boot can. It runs once: a new
+# administrator's key, a package policy change or a Docker bump is a change
+# to this file, and the answer is to rebuild the server from it (AGENTS.md).
+# No secret in it: {{ADMIN_SSH_PUBLIC_KEYS}} becomes the public keys the
+# setting PEAL_ADMIN_SSH_PUBLIC_KEYS names at deploy.
+# Image: ubuntu-24.04 (Docker's pins below carry its suffix, ~noble).
+
+hostname: peal-sandbox
+preserve_hostname: false
+manage_etc_hosts: true
+timezone: Etc/UTC
+
+disable_root: true
+ssh_pwauth: false
+users:
+  - name: ops
+    shell: /bin/bash
+    groups: [sudo]
+    lock_passwd: true
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys:
+{{ADMIN_SSH_PUBLIC_KEYS}}
+
+package_update: true
+package_upgrade: true
+packages: [unattended-upgrades, ca-certificates, curl, chrony]
+
+write_files:
+  - path: /etc/ssh/sshd_config.d/000-peal.conf
+    permissions: "0644"
+    content: |
+      # Peal (first boot). sshd keeps the first value it reads.
+      PermitRootLogin no
+      PubkeyAuthentication yes
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      AuthenticationMethods publickey
+      AllowUsers ops
+      MaxAuthTries 3
+      # A deploy runs dozens of Docker commands at once, each an SSH
+      # session: sshd's defaults (10 sessions on a connection, throttling
+      # from 10 unauthenticated connections) dropped some. One user, keys
+      # only, 20 s to sign in and 3 tries bound what a higher limit costs.
+      MaxSessions 100
+      MaxStartups 100:30:200
+      LoginGraceTime 20
+      ClientAliveInterval 300
+      ClientAliveCountMax 2
+      X11Forwarding no
+      AllowAgentForwarding no
+      AllowStreamLocalForwarding no
+      AllowTcpForwarding local
+      PermitOpen 127.0.0.1:*
+      PermitTunnel no
+  - path: /etc/apt/apt.conf.d/52unattended-upgrades-local
+    permissions: "0644"
+    content: |
+      Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+      Unattended-Upgrade::Remove-Unused-Dependencies "true";
+      Unattended-Upgrade::Automatic-Reboot "false";
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    permissions: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      APT::Periodic::AutocleanInterval "7";
+  - path: /usr/local/sbin/peal-reboot
+    permissions: "0750"
+    content: |
+      #!/bin/sh
+      # Reboots when an update asked for it (a cloud server has no md array).
+      set -eu
+      [ -e /var/run/reboot-required ] || exit 0
+      echo "peal-reboot: rebooting, as an update asked"
+      exec /usr/bin/systemctl reboot
+  - path: /etc/systemd/system/peal-reboot.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Reboot if an update asked for it
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/sbin/peal-reboot
+  - path: /etc/systemd/system/peal-reboot.timer
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Reboot at 03:30 UTC if an update asked for it
+      [Timer]
+      OnCalendar=*-*-* 03:30:00 UTC
+      Persistent=false
+      [Install]
+      WantedBy=timers.target
+  - path: /etc/systemd/journald.conf.d/50-size.conf
+    permissions: "0644"
+    content: |
+      [Journal]
+      SystemMaxUse=500M
+  - path: /etc/sysctl.d/60-swap.conf
+    permissions: "0644"
+    content: |
+      vm.swappiness = 10
+  - path: /etc/apt/preferences.d/docker
+    permissions: "0644"
+    content: |
+      # Docker's packages stay at these versions (the docker role's pins).
+      Package: containerd.io
+      Pin: version 2.4.2-3~ubuntu.24.04~noble
+      Pin-Priority: 1001
+
+      Package: docker-buildx-plugin
+      Pin: version 0.38.1-1~ubuntu.24.04~noble
+      Pin-Priority: 1001
+
+      Package: docker-ce
+      Pin: version 5:29.9.3-1~ubuntu.24.04~noble
+      Pin-Priority: 1001
+
+      Package: docker-ce-cli
+      Pin: version 5:29.9.3-1~ubuntu.24.04~noble
+      Pin-Priority: 1001
+
+      Package: docker-ce-rootless-extras
+      Pin: version 5:29.9.3-1~ubuntu.24.04~noble
+      Pin-Priority: 1001
+
+      Package: docker-compose-plugin
+      Pin: version 5.7.0-1~ubuntu.24.04~noble
+      Pin-Priority: 1001
+  # Docker's repository, which runcmd moves into place once its key is
+  # checked: apt would refuse a source whose key is missing.
+  - path: /etc/apt/docker.sources.pending
+    permissions: "0644"
+    content: |
+      Types: deb
+      URIs: https://download.docker.com/linux/ubuntu
+      Suites: noble
+      Components: stable
+      Signed-By: /etc/apt/keyrings/docker.asc
+  # live-restore is left out: Docker refuses it in swarm mode, which the App
+  # stack uses.
+  - path: /etc/docker/daemon.json
+    permissions: "0644"
+    content: |
+      {
+        "log-driver": "local",
+        "log-opts": { "max-size": "10m", "max-file": "3" }
+      }
+
+runcmd:
+  - [systemctl, enable, --now, chrony.service]
+  - [sh, -euc, "install -d -m 0755 /etc/apt/keyrings && curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc && echo '1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570  /etc/apt/keyrings/docker.asc' | sha256sum -c - && mv /etc/apt/docker.sources.pending /etc/apt/sources.list.d/docker.sources"]
+  - [sh, -euc, "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades docker-ce=5:29.9.3-1~ubuntu.24.04~noble docker-ce-cli=5:29.9.3-1~ubuntu.24.04~noble docker-ce-rootless-extras=5:29.9.3-1~ubuntu.24.04~noble containerd.io=2.4.2-3~ubuntu.24.04~noble docker-buildx-plugin=0.38.1-1~ubuntu.24.04~noble docker-compose-plugin=5.7.0-1~ubuntu.24.04~noble"]
+  - [systemctl, enable, --now, docker.service]
+  - [usermod, -aG, docker, ops]
+  - [sh, -euc, "[ -e /swapfile ] || { umask 077; fallocate -l 2048M /swapfile.new; mkswap /swapfile.new; mv /swapfile.new /swapfile; }; swapon --show=NAME --noheadings | grep -qx /swapfile || swapon /swapfile; grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab"]
+  - [sysctl, --system]
+  - [systemctl, restart, systemd-journald]
+  - [systemctl, daemon-reload]
+  - [systemctl, enable, --now, peal-reboot.timer]
+  - [sh, -euc, "install -d -m 0755 /run/sshd && sshd -t && systemctl restart ssh"]

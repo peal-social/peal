@@ -17,8 +17,10 @@
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "https://pkg.alchemy.run/@alchemy.run/cloudflare/449ba5c",
+    "@alchemy.run/stripe": "https://pkg.alchemy.run/@alchemy.run/stripe/449ba5c",
     "alchemy": "https://pkg.alchemy.run/alchemy/449ba5c",
     "effect": "4.1.7",
+    "peal-contract": "workspace:*",
     "peal-stacks-account": "workspace:*"
   },
   "devDependencies": {

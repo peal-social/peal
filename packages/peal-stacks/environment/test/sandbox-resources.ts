@@ -1,4 +1,6 @@
 import type { Recorded } from "peal-stacks-account/Recording";
+import { ingressRules } from "../src/Routes.ts";
+import { environmentSettings } from "../src/Settings.ts";
 
 /**
  * Every resource the sandbox's stage makes, as the engine records it for
@@ -61,6 +63,7 @@ export const sandboxResources: ReadonlyArray<Recorded> = [
     props: {
       name: "Peal sandbox uptime checks",
       duration: "8760h",
+      clientSecretVersion: 2,
     },
     removalPolicy: "destroy",
   },
@@ -296,6 +299,22 @@ export const sandboxResources: ReadonlyArray<Recorded> = [
       comment: "",
     },
     removalPolicy: "protect",
+  },
+  // The tunnel's routes, at Cloudflare since 2026-11-30 (`tunnelIngress`
+  // remote): the App stack's edge origins, which test/Routes.test.ts pins.
+  {
+    type: "Cloudflare.Tunnel.Configuration",
+    id: "TunnelRoutes",
+    props: {
+      tunnelId: "Tunnel-id",
+      ingress: ingressRules(environmentSettings.sandbox, {
+        app: "AccessApp-aud",
+        grafana: "AccessGrafana-aud",
+        ssh: "AccessSsh-aud",
+      }),
+      catchAllService: "http_status:404",
+    },
+    removalPolicy: "destroy",
   },
   {
     type: "Cloudflare.R2.Bucket",
