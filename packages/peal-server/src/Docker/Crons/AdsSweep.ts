@@ -1,8 +1,7 @@
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { AdsSweep } from "../../Ads/AdsCrons.ts";
-import { cronJobOf, jobs } from "../../Jobs.ts";
-import { Pool, RunnerHost } from "../Peal.ts";
+import { jobs } from "../../Jobs.ts";
+import { cronJob } from "../Peal.ts";
 
 /**
  * What the ad networks hold of each connected ad account, every ten minutes. Once per scheduled time across
@@ -12,5 +11,5 @@ import { Pool, RunnerHost } from "../Peal.ts";
  */
 export default AdsSweep.make(
   { main: import.meta.url, cron: jobs.adsSweep.cron, skipIfOlderThan: jobs.adsSweep.skipIfOlderThan },
-  cronJobOf("adsSweep", jobs.adsSweep).pipe(Effect.provide(Layer.merge(RunnerHost.jobs, Pool)), Effect.orDie),
+  cronJob("adsSweep", jobs.adsSweep).pipe(Effect.orDie),
 );

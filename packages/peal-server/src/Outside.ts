@@ -19,7 +19,8 @@ import { InboxPlatforms, NoInboxPlatforms } from "./Inbox/InboxPlatforms.ts";
 import { inboxSettingsFor, InboxSettingsLive } from "./Inbox/InboxSettings.ts";
 import { mediaOutside } from "./Media/MediaOutside.ts";
 import { s3Settings } from "./Media/S3Bucket.ts";
-import { NoFakeReceivers, PublicHttpWithFakeReceivers } from "./Outbound/FakeReceivers.ts";
+import { NoFakeReceivers, PublicHttpWithFakeReceivers, publicHttpWithFakeReceivers, ReceivedList } from "./Outbound/FakeReceivers.ts";
+import { fakeStateOnPostgres } from "./SharedFakeState.ts";
 import type { Mailer } from "./Mail/Mailer.ts";
 import { MailerLive } from "./Mail/MailerLive.ts";
 import { MemoryMailer, SentMail } from "./Mail/MemoryMailer.ts";
@@ -30,7 +31,8 @@ import { MemoryMastodonApps } from "./Platforms/Mastodon/MastodonApps.ts";
 import { BucketBytes, MediaFilesSlot, MemoryBytes } from "./Platforms/MediaFiles.ts";
 import { PlatformHttpLive } from "./Platforms/PlatformHttp.ts";
 import { DrizzleMastodonApps } from "./SocialAccounts/DrizzleStores.ts";
-import { fakePlatform } from "./SocialAccounts/FakePlatform.ts";
+import { fakePlatform, fakePlatformOver } from "./SocialAccounts/FakePlatform.ts";
+import { fakeStoreOnPostgres } from "./SocialAccounts/FakeStoreOnPostgres.ts";
 import { TokenCipherLive } from "./SocialAccounts/TokenCipher.ts";
 
 /** The inbox's adapters: the fake inbox's for every platform, with the fake itself for the test routes. */
@@ -124,6 +126,31 @@ const readiness = Layer.unwrap(
   ),
 );
 
+/**
+ * The fake platform where the fakes are on: its state in the index
+ * database where the server has one (a developer's stage, whose Api sets
+ * the fake's mode and reads its calls while the runners make them), in
+ * memory otherwise.
+ */
+const sharedFakePlatform = Layer.unwrap(
+  Effect.map(Config.option(indexDatabaseUrl), (url) =>
+    Option.isSome(url) ? fakePlatformOver(true, fakeStoreOnPostgres(Effect.succeed(url.value))) : fakePlatform(true),
+  ),
+);
+
+/**
+ * The guarded client where the fakes are on, with the made-up receiver
+ * host kept in the index database where the server has one (a developer's
+ * stage: the runners deliver, the Api's test route reads what arrived).
+ */
+const sharedFakeReceivers = Layer.unwrap(
+  Effect.map(Config.option(indexDatabaseUrl), (url) =>
+    Option.isSome(url)
+      ? publicHttpWithFakeReceivers(fakeStateOnPostgres(Effect.succeed(url.value), "receivers", ReceivedList, []))
+      : PublicHttpWithFakeReceivers,
+  ),
+);
+
 /** From the server's settings: see {@link inMemory}. */
 export const OutsideFromConfig: Layer.Layer<OutsideServices> = Layer.unwrap(
   Effect.gen(function* () {
@@ -143,7 +170,7 @@ export const OutsideFromConfig: Layer.Layer<OutsideServices> = Layer.unwrap(
       PaymentsLive,
       SocialAccountGateLive,
       TokenCipherLive,
-      fake ? fakePlatform(true) : Layer.mergeAll(fakePlatform(false), real),
+      fake ? sharedFakePlatform : Layer.mergeAll(fakePlatform(false), real),
       files,
       bytes,
       fakeSite(fake),
@@ -152,8 +179,7 @@ export const OutsideFromConfig: Layer.Layer<OutsideServices> = Layer.unwrap(
       fakeMetrics(fake),
       fake ? fakeNetwork : Layer.merge(noNetworks, FakeNetworkLive),
       AdsModesFromConfig,
-      outbound,
-      NoFakeReceivers,
+      fake ? sharedFakeReceivers : Layer.merge(outbound, NoFakeReceivers),
       mastodonApps,
       MailerLive.pipe(Layer.orDie),
       Layer.succeed(SentMail, SentMail.of({ sent: Effect.succeed([]) })),

@@ -131,7 +131,10 @@ const local = (stage: string): AppSettings => {
     site: false,
     docs: "off",
     blog: false,
-    web: true,
+    // The web app reaches the Api through the tunnel's edge network, which a
+    // developer's stage has not, and nothing publishes it here: run it with
+    // `nx run peal-web:dev` against the stage's Api instead.
+    web: false,
     keepData: false,
     testRoutes: true,
     emailVerification: false,
@@ -248,6 +251,8 @@ export const serverEnvironment = (settings: AppSettings): Readonly<Record<string
   SHORT_LINKS_TEST_ROUTES: settings.testRoutes ? "on" : "off",
   PEAL_TEST_ROUTES: settings.testRoutes ? "on" : "off",
   PEAL_FAKE_PLATFORM: settings.testRoutes ? "on" : "off",
+  // Ads on the fake network, which spends nothing: what the flow's boost reaches.
+  ...(settings.testRoutes ? { PEAL_ADS: "spend", PEAL_ADS_NETWORKS: "meta" } : {}),
   ...(settings.mailCatcher ? { SMTP_URL: devServices.smtpUrl } : {}),
   ...(settings.devServices
     ? {

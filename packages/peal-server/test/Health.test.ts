@@ -1,5 +1,7 @@
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
+import * as Drizzle from "@alchemy.run/drizzle/Postgres";
+import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -77,5 +79,29 @@ describe.skipIf(databaseUrl === "")(`the readiness on Postgres${databaseUrl === 
       const [, ready] = yield* answers(PostgresReadiness(url, { runners: true }));
       assert.strictEqual(ready.status, 503);
     }),
+  );
+
+  it.live("on the cluster, counts only a runner whose heartbeat is recent: a stopped one stays marked healthy", () =>
+    Effect.gen(function* () {
+      // Effect Cluster's own table, as its Postgres storage makes it; a runner
+      // that stops (killed, scaled away, replaced) keeps its row and its
+      // `healthy` flag until another registers at its address.
+      const db = yield* Drizzle.Postgres(url);
+      const address = `synthetic-readiness-${Date.now()}:34431`;
+      yield* db.execute(sql`CREATE TABLE IF NOT EXISTS cluster_runners (
+        address VARCHAR(255) PRIMARY KEY, runner TEXT NOT NULL,
+        healthy BOOLEAN NOT NULL DEFAULT TRUE, last_heartbeat TIMESTAMP NOT NULL DEFAULT NOW())`);
+      const stale = Effect.acquireRelease(
+        db.execute(sql`INSERT INTO cluster_runners (address, runner, healthy, last_heartbeat)
+          VALUES (${address}, 'synthetic', true, NOW() - INTERVAL '5 minutes')`),
+        () => db.execute(sql`DELETE FROM cluster_runners WHERE address = ${address}`).pipe(Effect.orDie),
+      );
+      yield* stale;
+      const [, before] = yield* answers(PostgresReadiness(url, { runners: true }));
+      assert.strictEqual(before.status, 503);
+      yield* db.execute(sql`UPDATE cluster_runners SET last_heartbeat = NOW() WHERE address = ${address}`);
+      const [, after] = yield* answers(PostgresReadiness(url, { runners: true }));
+      assert.strictEqual(after.status, 204);
+    }).pipe(Effect.scoped),
   );
 });

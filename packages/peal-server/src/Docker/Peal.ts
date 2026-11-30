@@ -13,6 +13,8 @@ import { hostPeal, MemoryStores } from "../PealLive.ts";
 import { RunnerExporters, RunnerTelemetry } from "../Telemetry.ts";
 import { Stack } from "alchemy/Stack";
 import { contextNameOf, Engine } from "./Engine.ts";
+import { cronJobOf, cronRun, type Job } from "../Jobs.ts";
+import { oncePerProcess } from "./OncePerProcess.ts";
 import { Database, Network } from "./Postgres.ts";
 import { RunnerSettings } from "./RunnerSettings.ts";
 import { runnerDockerfile } from "./Runtime.ts";
@@ -99,8 +101,36 @@ export const RunnerHost = hostPeal(
 );
 
 /**
- * What the runners load from `main`: every model the server hosts, with
- * product analytics beneath them (built first, so released after the work
- * that captures into it), exporting their telemetry.
+ * Everything a runner process holds: every model the server hosts and the
+ * services the crons' jobs read, with product analytics beneath them
+ * (built first, so released after the work that captures into it),
+ * exporting their telemetry. On a runner it is built once, whichever of
+ * its modules (this one, a cron's) the runner builds first
+ * (`oncePerProcess`).
  */
-export default RunnerHost.models.pipe(Layer.provideMerge(ProductAnalyticsLive), Layer.provide(RunnerExporters));
+const RunnerProcess = Layer.mergeAll(RunnerHost.models, RunnerHost.jobs).pipe(
+  Layer.provideMerge(ProductAnalyticsLive),
+  Layer.provide(RunnerExporters),
+);
+
+/**
+ * A cron's Construction phase over a job (`Docker/Crons/`). While the
+ * stack deploys, it builds the jobs' services and the pool, which declare
+ * the cron's resources. On a runner it builds nothing: each run borrows the
+ * runner's one build of the models, which this module's default export
+ * holds for as long as the runner runs. A cron that built them in its
+ * Construction phase would release them when that phase ends, under every
+ * entity and workflow they host.
+ */
+export const cronJob = <R extends Layer.Success<typeof RunnerProcess>>(name: string, definition: Job<R>) =>
+  globalThis.__ALCHEMY_RUNTIME__
+    ? // What the build reads from its Construction phase (the stack, the providers), kept for each run.
+      Effect.map(Effect.context<Layer.Services<typeof RunnerProcess>>(), (construction) =>
+        cronRun(name, definition).pipe(Effect.provide(oncePerProcess(RunnerProcess)), Effect.provide(construction)),
+      )
+    : cronJobOf(name, definition).pipe(Effect.provide(Layer.merge(RunnerHost.jobs, Pool)));
+
+/** What the runners load from `main`: the runner's one build of the models. */
+export default globalThis.__ALCHEMY_RUNTIME__
+  ? oncePerProcess(RunnerProcess)
+  : RunnerHost.models.pipe(Layer.provideMerge(ProductAnalyticsLive), Layer.provide(RunnerExporters));

@@ -1,8 +1,7 @@
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { InboxRetention } from "../../Inbox/Sweeps.ts";
-import { cronJobOf, jobs } from "../../Jobs.ts";
-import { Pool, RunnerHost } from "../Peal.ts";
+import { jobs } from "../../Jobs.ts";
+import { cronJob } from "../Peal.ts";
 
 /**
  * The inbox's retention: what passed its 30 days, hourly. Once per scheduled time across
@@ -12,5 +11,5 @@ import { Pool, RunnerHost } from "../Peal.ts";
  */
 export default InboxRetention.make(
   { main: import.meta.url, cron: jobs.inboxRetention.cron, skipIfOlderThan: jobs.inboxRetention.skipIfOlderThan },
-  cronJobOf("inboxRetention", jobs.inboxRetention).pipe(Effect.provide(Layer.merge(RunnerHost.jobs, Pool)), Effect.orDie),
+  cronJob("inboxRetention", jobs.inboxRetention).pipe(Effect.orDie),
 );

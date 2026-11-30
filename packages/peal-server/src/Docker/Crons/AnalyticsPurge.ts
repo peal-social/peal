@@ -1,8 +1,7 @@
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { AnalyticsPurge } from "../../Analytics/Purge.ts";
-import { cronJobOf, jobs } from "../../Jobs.ts";
-import { Pool, RunnerHost } from "../Peal.ts";
+import { jobs } from "../../Jobs.ts";
+import { cronJob } from "../Peal.ts";
 
 /**
  * Analytics' retention: the snapshots and days past each platform's period, daily. Once per scheduled time across
@@ -12,5 +11,5 @@ import { Pool, RunnerHost } from "../Peal.ts";
  */
 export default AnalyticsPurge.make(
   { main: import.meta.url, cron: jobs.analyticsPurge.cron, skipIfOlderThan: jobs.analyticsPurge.skipIfOlderThan },
-  cronJobOf("analyticsPurge", jobs.analyticsPurge).pipe(Effect.provide(Layer.merge(RunnerHost.jobs, Pool)), Effect.orDie),
+  cronJob("analyticsPurge", jobs.analyticsPurge).pipe(Effect.orDie),
 );

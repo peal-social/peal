@@ -26,6 +26,13 @@ export const MemoryReadiness = Layer.succeed(Readiness, Readiness.of({ ready: Ef
 /** How long a readiness check may take before it counts as not ready: under the uptime monitor's second. */
 const checkTimeout = Duration.millis(800);
 
+/**
+ * How recent a runner's heartbeat must be for it to count: Effect Cluster's
+ * default `shardLockExpiration`, past which the cluster itself stops
+ * counting the runner and its shards move.
+ */
+const runnerHeartbeatWindowSeconds = 35;
+
 const Answer = Schema.Struct({ rows: Schema.Tuple([Schema.Struct({ ready: Schema.Boolean })]) });
 const decodeAnswer = Schema.decodeUnknownOption(Answer);
 
@@ -45,8 +52,12 @@ export const PostgresReadiness = <E, R>(
     Effect.gen(function* () {
       const db = yield* Drizzle.Postgres(url);
       const scope = yield* Effect.scope;
+      // A runner that stopped keeps its row, marked healthy, until another
+      // registers at its address: the cluster counts only a runner whose
+      // heartbeat is younger than its shard lock's expiry (35 s, Effect
+      // Cluster's `shardLockExpiration`), and so does this.
       const query = options.runners
-        ? sql`select exists (select 1 from cluster_runners where healthy) as ready`
+        ? sql`select exists (select 1 from cluster_runners where healthy and last_heartbeat > now() - make_interval(secs => ${runnerHeartbeatWindowSeconds})) as ready`
         : sql`select true as ready`;
       return Readiness.of({
         ready: db.execute(query).pipe(

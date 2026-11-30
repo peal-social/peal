@@ -19,20 +19,36 @@ const ours = readManifest(new URL("../package.json", import.meta.url).pathname);
 // sharp exports no `./package.json`: its manifest is two folders above its entry (`lib/index.js`).
 const sharp = readManifest(join(dirname(createRequire(import.meta.url).resolve("sharp")), "..", "package.json"));
 
-/** The packages the image installs, as `name@version`. */
+/** Every `name@version` a command names. */
+const pinned = (command: string) => command.split(/[\s\\"=;)]+/u).filter((word) => /^@?[a-z0-9][\w./-]*@\d/u.test(word));
+
+/** The packages the image names to install, the architectures' binaries included. */
 const installed = (dockerfile: string) => {
-  const start = dockerfile.indexOf("npm install --prefix /app");
-  const command = start < 0 ? "" : dockerfile.slice(start, dockerfile.indexOf("&&", start));
-  return command.split(/[\s\\]+/u).filter((word) => /^@?[a-z0-9][\w./-]*@\d/u.test(word));
+  const start = dockerfile.indexOf("RUN case");
+  return pinned(start < 0 ? "" : dockerfile.slice(start, dockerfile.indexOf("npm cache clean", start)));
 };
 
+/** The binaries the image installs on one architecture, as Docker names it (`TARGETARCH`). */
+const binariesFor = (dockerfile: string, architecture: string) =>
+  pinned(dockerfile.split("\n").find((line) => line.trim().startsWith(`${architecture})`)) ?? "");
+
 describe("the runtime image", () => {
-  it("installs sharp, pinned to the version the server depends on, with its linux-x64 binary and libvips", () => {
-    const packages = installed(runtimeDockerfileText());
+  it("installs sharp, pinned to the version the server depends on, with its binary and libvips for amd64 and arm64", () => {
+    const dockerfile = runtimeDockerfileText();
+    const packages = installed(dockerfile);
     expect(ours.dependencies?.["sharp"]).toBe(sharp.version);
     expect(packages).toContain(`sharp@${sharp.version}`);
-    expect(packages).toContain(`@img/sharp-linux-x64@${sharp.optionalDependencies?.["@img/sharp-linux-x64"]}`);
-    expect(packages).toContain(`@img/sharp-libvips-linux-x64@${sharp.optionalDependencies?.["@img/sharp-libvips-linux-x64"]}`);
+    // Peal's servers are amd64; a developer's Apple machine builds arm64.
+    expect(dockerfile).toContain("ARG TARGETARCH");
+    for (const [architecture, platform] of [
+      ["amd64", "x64"],
+      ["arm64", "arm64"],
+    ] as const) {
+      expect(binariesFor(dockerfile, architecture)).toStrictEqual([
+        `@img/sharp-linux-${platform}@${sharp.optionalDependencies?.[`@img/sharp-linux-${platform}`]}`,
+        `@img/sharp-libvips-linux-${platform}@${sharp.optionalDependencies?.[`@img/sharp-libvips-linux-${platform}`]}`,
+      ]);
+    }
     // What sharp requires, each pinned, so the image does not move with their ranges.
     for (const name of Object.keys(sharp.dependencies ?? {})) {
       expect(packages.some((pinned) => pinned.startsWith(`${name}@`))).toBe(true);

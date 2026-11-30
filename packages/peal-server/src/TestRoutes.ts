@@ -89,7 +89,12 @@ export const TestRoutes = Layer.unwrap(
         guarded(
           Effect.gen(function* () {
             const fake = yield* FakePlatform;
-            return yield* HttpServerResponse.json({ calls: yield* fake.calls, byKind: yield* fake.callsByKind, posts: yield* fake.posts });
+            return yield* HttpServerResponse.json({
+              calls: yield* fake.calls,
+              byKind: yield* fake.callsByKind,
+              posts: yield* fake.posts,
+              intervals: yield* fake.intervals,
+            });
           }).pipe(Effect.orDie),
         ),
       ),

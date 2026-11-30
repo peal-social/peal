@@ -63,21 +63,24 @@ export type JobName = keyof typeof jobs;
 export type JobServices = (typeof jobs)[JobName] extends Job<infer R> ? R : never;
 
 /**
- * A cron's Construction phase over a job: its services resolved once per
- * runner, then the job at each time it was scheduled for, with nothing left
- * to provide. A failed run is logged by name: the next one runs anyway.
+ * One run of a cron's job, at the time it was scheduled for. A failed run
+ * is logged by name: the next one runs anyway.
+ */
+export const cronRun = <R>(name: string, definition: Job<R>) =>
+  Effect.gen(function* () {
+    const time = yield* ClusterCron.CurrentScheduledTime;
+    return yield* definition.run(DateTime.makeUnsafe(time.epochMilliseconds));
+  }).pipe(
+    Effect.catchCause((cause) => Effect.logWarning(`The job ${name} failed`, cause)),
+    Effect.asVoid,
+  );
+
+/**
+ * A cron's Construction phase over a job: its services resolved once, then
+ * the job at each time it was scheduled for, with nothing left to provide.
  */
 export const cronJobOf = <R>(name: string, definition: Job<R>) =>
-  Effect.map(Effect.context<R>(), (services) =>
-    Effect.gen(function* () {
-      const time = yield* ClusterCron.CurrentScheduledTime;
-      return yield* definition.run(DateTime.makeUnsafe(time.epochMilliseconds));
-    }).pipe(
-      Effect.provide(services),
-      Effect.catchCause((cause) => Effect.logWarning(`The job ${name} failed`, cause)),
-      Effect.asVoid,
-    ),
-  );
+  Effect.map(Effect.context<R>(), (services) => cronRun(name, definition).pipe(Effect.provide(services)));
 
 /** Runs a job now, as its schedule would: what the test route calls. */
 export const runNow = (name: JobName) =>

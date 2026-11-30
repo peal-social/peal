@@ -15,10 +15,17 @@ COPY --from=mwader/static-ffmpeg:9.0.2-1@sha256:f5d100184884eb3e82b0eb14bb5ebf98
 ENV NODE_ENV=production PEAL_FFPROBE_PATH=/usr/local/bin/ffprobe
 # sharp is native, so no bundle holds it: the bundles (/app/*.mjs) import it
 # by a name the bundler does not follow (Media/FileProbe.ts), and Node finds
-# it here, in /app/node_modules. Pinned with its prebuilt linux-x64 binary,
-# libvips, and the packages it requires, at the versions sharp 0.35.5 names.
-RUN mkdir -p /app \
+# it here, in /app/node_modules. Pinned with its prebuilt binary and libvips
+# for the architecture the image is built for (amd64 on Peal's servers,
+# arm64 on a developer's Apple machine), and the packages it requires, at
+# the versions sharp 0.35.5 names.
+ARG TARGETARCH
+RUN case "${TARGETARCH}" in \
+      amd64) binary="@img/sharp-linux-x64@0.35.5 @img/sharp-libvips-linux-x64@1.3.4" ;; \
+      arm64) binary="@img/sharp-linux-arm64@0.35.5 @img/sharp-libvips-linux-arm64@1.3.4" ;; \
+      *) echo "sharp has no prebuilt binary pinned here for ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+  && mkdir -p /app \
   && npm install --prefix /app --no-save --no-package-lock --no-audit --no-fund --omit=dev \
-    sharp@0.35.5 @img/sharp-linux-x64@0.35.5 @img/sharp-libvips-linux-x64@1.3.4 \
-    @img/colour@1.1.0 detect-libc@2.1.2 semver@7.8.5 \
+    sharp@0.35.5 ${binary} @img/colour@1.1.0 detect-libc@2.1.2 semver@7.8.5 \
   && npm cache clean --force
