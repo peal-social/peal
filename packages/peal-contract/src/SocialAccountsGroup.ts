@@ -1,0 +1,251 @@
+import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
+import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
+import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
+import * as OpenApi from "effect/http-api/OpenApi";
+import * as Schema from "effect/Schema";
+import { docsLink } from "./docs-link.ts";
+import {
+  commandHeaders,
+  ConnectLinkNotFound,
+  InvalidCursor,
+  PlatformNotSupported,
+  SocialAccountNotFound,
+  TooManyConnectLinks,
+  workspaceErrors,
+  workspaceHeaders,
+} from "./Errors.ts";
+import { pageOf, pageQuery } from "./Page.ts";
+
+// The social accounts a workspace connected, `/api/v1/social-accounts`, and
+// its connect links, `/api/v1/connect-links`. Connecting through a sign-in
+// on the platform happens in the web app and on connect links' pages, not
+// here.
+
+export const maxSocialAccountPageSize = 100;
+export const defaultSocialAccountPageSize = 50;
+/** How long a connect link may be used, in hours: the social accounts model's own bounds. */
+export const minConnectLinkHours = 1;
+export const maxConnectLinkHours = 720;
+export const defaultConnectLinkHours = 168;
+
+export const SocialAccountStatusSchema = Schema.Literals(["pending", "active", "reconnectNeeded", "disabled"]).annotate({
+  identifier: "SocialAccountStatus",
+  description:
+    "`pending` while its sign-in is being admitted, `active`, `reconnectNeeded` once its token stopped working, `disabled` while turned off.",
+});
+
+const socialAccountFields = {
+  id: Schema.String,
+  /** The platform it is on: `mastodon`, `bluesky`, `linkedin`, a website's platform… */
+  platform: Schema.String,
+  /** How it signed in where a platform offers several ways (`linkedinPage`); null otherwise. */
+  login: Schema.NullOr(Schema.String),
+  handle: Schema.String,
+  displayName: Schema.NullOr(Schema.String),
+  avatarUrl: Schema.NullOr(Schema.String),
+  /** The name the workspace calls it by, never sent anywhere; null for none. */
+  label: Schema.NullOr(Schema.String),
+  status: SocialAccountStatusSchema,
+};
+
+export const SocialAccountSchema = Schema.Struct(socialAccountFields).annotate({ identifier: "SocialAccount" });
+
+export const SocialAccountDetailsSchema = Schema.Struct({
+  ...socialAccountFields,
+  /** The permissions the platform granted. */
+  scopes: Schema.Array(Schema.String),
+  /** When its token runs out unless it is renewed; null when it does not. */
+  tokenExpiresAt: Schema.NullOr(Schema.DateTimeUtc),
+  connectedAt: Schema.NullOr(Schema.DateTimeUtc),
+}).annotate({ identifier: "SocialAccountDetails" });
+
+export const SocialAccountPageSchema = pageOf(SocialAccountSchema, "SocialAccountPage");
+
+export const RenameSchema = Schema.Struct({
+  label: Schema.NullOr(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100))).annotate({
+    description: "The name the workspace calls the social account by; null takes it back.",
+  }),
+}).annotate({ identifier: "SocialAccountRename" });
+
+const socialAccountId = { socialAccountId: Schema.String };
+const accountErrors = [...workspaceErrors, SocialAccountNotFound];
+const accountsDocs = OpenApi.annotations({ externalDocs: docsLink("/guides/channels", "Social accounts") });
+
+export class SocialAccountsGroup extends HttpApiGroup.make("socialAccounts")
+  .add(
+    HttpApiEndpoint.get("list", "/", {
+      headers: workspaceHeaders,
+      query: pageQuery(maxSocialAccountPageSize),
+      success: SocialAccountPageSchema,
+      error: [...workspaceErrors, InvalidCursor],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "List the social accounts",
+        description: `Lists the workspace's social accounts, by id, ${defaultSocialAccountPageSize} a page unless \`limit\` says otherwise. Needs social-accounts:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("get", "/:socialAccountId", {
+      headers: workspaceHeaders,
+      params: socialAccountId,
+      success: SocialAccountDetailsSchema,
+      error: accountErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get a social account",
+        description:
+          "Answers one social account: its platform, handle and picture, the name the workspace gave it, where it stands, the permissions the platform granted and when its token runs out. Never a token. Needs social-accounts:read.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.patch("rename", "/:socialAccountId", {
+      headers: commandHeaders,
+      params: socialAccountId,
+      payload: RenameSchema,
+      success: SocialAccountDetailsSchema,
+      error: accountErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Rename a social account",
+        description:
+          "Gives a social account the name the workspace calls it by, shown beside the platform's handle and never sent anywhere; null takes it back. Needs social-accounts:connect.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("disable", "/:socialAccountId/disable", {
+      headers: commandHeaders,
+      params: socialAccountId,
+      success: SocialAccountDetailsSchema,
+      error: accountErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Turn a social account off",
+        description:
+          "Turns a social account off: nothing is posted, read or warned about through it until it is turned back on, and it still counts in the plan. One already off changes nothing. Needs social-accounts:connect.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("enable", "/:socialAccountId/enable", {
+      headers: commandHeaders,
+      params: socialAccountId,
+      success: SocialAccountDetailsSchema,
+      error: accountErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Turn a social account back on",
+        description:
+          "Turns a social account that was turned off back on. One whose token stopped working meanwhile then asks to be reconnected. Needs social-accounts:connect.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.delete("disconnect", "/:socialAccountId", {
+      headers: commandHeaders,
+      params: socialAccountId,
+      success: HttpApiSchema.NoContent,
+      error: accountErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Disconnect a social account",
+        description:
+          "Disconnects a social account from the workspace: its token is deleted and it leaves the plan. Connecting the same account later makes a new social account. Needs social-accounts:connect.",
+      }),
+    ),
+  )
+  .annotateMerge(accountsDocs)
+  .prefix("/api/v1/social-accounts") {}
+
+export const ConnectLinkStatusSchema = Schema.Literals(["pending", "completed", "revoked", "expired"]).annotate({
+  identifier: "ConnectLinkStatus",
+});
+
+export const ConnectLinkSchema = Schema.Struct({
+  /** The link's id: the SHA-256 of the token in its address, which Peal never keeps. */
+  id: Schema.String,
+  status: ConnectLinkStatusSchema,
+  /** The platforms it connects an account of. */
+  platforms: Schema.Array(Schema.String),
+  /** Those it connected one of already. */
+  connectedPlatforms: Schema.Array(Schema.String),
+  /** The social accounts it connected. */
+  socialAccountIds: Schema.Array(Schema.String),
+  /** The social account it connects again, for a link made to reconnect one; null otherwise. */
+  socialAccountId: Schema.NullOr(Schema.String),
+  expiresAt: Schema.DateTimeUtc,
+}).annotate({ identifier: "ConnectLink" });
+
+export const NewConnectLinkSchema = Schema.Struct({
+  /** The platforms whose accounts the link connects, one each. */
+  platforms: Schema.NonEmptyArray(Schema.String),
+  /** A social account to connect again instead, as when its token stopped working. */
+  socialAccountId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** How the platform's account signs in where it offers several ways (`linkedinPage`). */
+  login: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  hours: Schema.optionalKey(
+    Schema.Int.check(Schema.isBetween({ minimum: minConnectLinkHours, maximum: maxConnectLinkHours })).annotate({
+      description: `How long the link can be used, ${minConnectLinkHours} to ${maxConnectLinkHours} hours; ${defaultConnectLinkHours} (a week) by default.`,
+    }),
+  ),
+  /** Where the link's page sends its holder once done: an address the server trusts. */
+  returnUrl: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  locale: Schema.optionalKey(Schema.NullOr(Schema.Literals(["en", "fr"]))),
+}).annotate({ identifier: "NewConnectLink" });
+
+export const CreatedConnectLinkSchema = Schema.Struct({
+  id: Schema.String,
+  /** The address to give the account's owner. It holds the token, shown this once: keep it as a secret. */
+  url: Schema.String,
+  expiresAt: Schema.DateTimeUtc,
+}).annotate({ identifier: "CreatedConnectLink" });
+
+const linkId = { connectLinkId: Schema.String };
+
+export class ConnectLinksGroup extends HttpApiGroup.make("connectLinks")
+  .add(
+    HttpApiEndpoint.post("create", "/", {
+      headers: commandHeaders,
+      payload: NewConnectLinkSchema,
+      success: CreatedConnectLinkSchema,
+      error: [...workspaceErrors, TooManyConnectLinks, PlatformNotSupported, SocialAccountNotFound],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Create a connect link",
+        description:
+          "Makes a connect link: whoever holds its address connects an account of each platform named to the workspace, or connects one social account again, without a Peal account of their own. The address is answered once. A workspace has 100 links waiting at most. Needs social-accounts:connect.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("get", "/:connectLinkId", {
+      headers: workspaceHeaders,
+      params: linkId,
+      success: ConnectLinkSchema,
+      error: [...workspaceErrors, ConnectLinkNotFound],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get a connect link",
+        description:
+          "Answers where a connect link stands, the platforms it waits on and those done, and the social accounts it connected. Never its token. Needs social-accounts:connect.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.delete("revoke", "/:connectLinkId", {
+      headers: commandHeaders,
+      params: linkId,
+      success: HttpApiSchema.NoContent,
+      error: [...workspaceErrors, ConnectLinkNotFound],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Revoke a connect link",
+        description:
+          "Takes a connect link back, so its address connects nothing more. One used up, run out or revoked already changes nothing. Needs social-accounts:connect.",
+      }),
+    ),
+  )
+  .annotateMerge(accountsDocs)
+  .prefix("/api/v1/connect-links") {}

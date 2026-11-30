@@ -1,0 +1,26 @@
+{
+  // The SDK's own settings, not the workspace's: its code is generated for
+  // any TypeScript project that uses the Fetch API, so it is checked as one
+  // (the DOM's types, no exactOptionalPropertyTypes).
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "types": ["node"]
+  },
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts",
+    "scripts/**/*.ts",
+    "openapi-ts.config.ts",
+    "vitest.config.ts"
+  ]
+}

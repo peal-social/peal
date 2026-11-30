@@ -1,38 +1,120 @@
 import * as Schema from "effect/Schema";
 
-// The contract's errors, copied from packages/peal-contract/src
-// (error-envelope.ts, forbidden.ts, invalid-date-range.ts,
-// short-link-not-found.ts) and the workspace header (workspace-header.ts).
-
+/**
+ * What every error of the API carries beside its own fields, so a client
+ * handles any of them the same way:
+ *
+ * - `code`: the error's stable name for programs, in snake case
+ *   (`post_not_found`). It never changes once published; `_tag` names the
+ *   same error for typed clients.
+ * - `message`: one or two sentences in English for the person reading a log
+ *   or a terminal. Its wording may change: never parse it.
+ * - `requestId`: the id of the request, as its `X-Request-Id` header gives
+ *   it, to quote when asking for help.
+ *
+ * The server fills all three on every error it answers (`ErrorCatalogue.ts`
+ * says what each code means); they are optional here so that a handler
+ * builds an error with its own fields only.
+ */
 export const errorEnvelope = {
   code: Schema.optionalKey(Schema.String),
   message: Schema.optionalKey(Schema.String),
   requestId: Schema.optionalKey(Schema.String),
 };
 
+// The errors any endpoint of a workspace answers.
+
+/** No credentials, or none the server accepts. */
+export class Unauthenticated extends Schema.TaggedError<Unauthenticated>()(
+  "Unauthenticated",
+  { ...errorEnvelope },
+  {
+    httpApiStatus: 401,
+    description: "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+  },
+) {}
+
 /** The credentials are valid, but do not allow this. */
 export class Forbidden extends Schema.TaggedError<Forbidden>()(
   "Forbidden",
   {
     ...errorEnvelope,
-    // The contract types it with its PermissionSchema literals.
+    /** The permission the caller lacks (`post:schedule`), when one is the reason. */
     permission: Schema.optionalKey(Schema.String),
-    reason: Schema.optionalKey(Schema.Literals(["missingPermission", "wrongWorkspace"])),
+    reason: Schema.optionalKey(Schema.Literals(["missingPermission", "secondStepRequired", "personRequired"])),
   },
-  { httpApiStatus: 403 },
+  {
+    httpApiStatus: 403,
+    description:
+      "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+  },
 ) {}
 
-/** No credentials, or none the server accepts (the contract's Authentication middleware). */
-export class Unauthenticated extends Schema.TaggedError<Unauthenticated>()(
-  "Unauthenticated",
+/** The workspace the request names does not exist, or the caller is not one of its members. */
+export class WorkspaceNotFound extends Schema.TaggedError<WorkspaceNotFound>()(
+  "WorkspaceNotFound",
   { ...errorEnvelope },
-  { httpApiStatus: 401 },
+  {
+    httpApiStatus: 404,
+    description:
+      "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+  },
 ) {}
+
+/** How many problems an `InvalidRequest` lists at most. */
+export const maxRequestIssues = 20;
+
+/**
+ * One thing wrong with a request: where, as a path from the part of the
+ * request that holds it (`path`, `query`, `headers` or `body`) down to the
+ * value, and what was expected there.
+ */
+export const RequestIssueSchema = Schema.Struct({
+  message: Schema.String,
+  path: Schema.Array(Schema.Union([Schema.String, Schema.Number])),
+}).annotate({ identifier: "RequestIssue" });
+export type RequestIssue = typeof RequestIssueSchema.Type;
+
+/** The request does not match what the endpoint takes. Nothing was done. */
+export class InvalidRequest extends Schema.TaggedError<InvalidRequest>()(
+  "InvalidRequest",
+  {
+    ...errorEnvelope,
+    /** The first problem's place, dotted (`body.targets.0.socialAccountId`). */
+    field: Schema.optionalKey(Schema.String),
+    issues: Schema.Array(RequestIssueSchema),
+  },
+  {
+    httpApiStatus: 400,
+    description:
+      "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+  },
+) {}
+
+/** A cursor that no page of this list gave. */
+export class InvalidCursor extends Schema.TaggedError<InvalidCursor>()(
+  "InvalidCursor",
+  { ...errorEnvelope },
+  { httpApiStatus: 400, description: "The cursor is not one this list gave. Start again from the first page." },
+) {}
+
+/** The idempotency key came first with another request. */
+export class IdempotencyKeyReused extends Schema.TaggedError<IdempotencyKeyReused>()(
+  "IdempotencyKeyReused",
+  { ...errorEnvelope },
+  {
+    httpApiStatus: 409,
+    description:
+      "The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.",
+  },
+) {}
+
+// Short links and audit logs.
 
 export class InvalidDateRange extends Schema.TaggedError<InvalidDateRange>()(
   "InvalidDateRange",
   { ...errorEnvelope },
-  { httpApiStatus: 400 },
+  { httpApiStatus: 400, description: "The range of days ends before it starts, or spans more days than the endpoint counts." },
 ) {}
 
 export class ShortLinkNotFound extends Schema.TaggedError<ShortLinkNotFound>()(
@@ -41,5 +123,297 @@ export class ShortLinkNotFound extends Schema.TaggedError<ShortLinkNotFound>()(
   { httpApiStatus: 404, description: "The workspace has no short link with this code." },
 ) {}
 
-/** The workspace a request acts in, by id: optional, as a credential bound to one acts in its own. */
-export const workspaceHeaders = { "peal-workspace": Schema.optionalKey(Schema.String) };
+// Social accounts and connect links.
+
+export class SocialAccountNotFound extends Schema.TaggedError<SocialAccountNotFound>()(
+  "SocialAccountNotFound",
+  { ...errorEnvelope, socialAccountId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No social account of the workspace has this id." },
+) {}
+
+export class ConnectLinkNotFound extends Schema.TaggedError<ConnectLinkNotFound>()(
+  "ConnectLinkNotFound",
+  { ...errorEnvelope },
+  { httpApiStatus: 404, description: "No connect link of the workspace has this id." },
+) {}
+
+export class TooManyConnectLinks extends Schema.TaggedError<TooManyConnectLinks>()(
+  "TooManyConnectLinks",
+  { ...errorEnvelope, maximum: Schema.optionalKey(Schema.Int) },
+  { httpApiStatus: 409, description: "The workspace has as many connect links waiting as it may: revoke one first." },
+) {}
+
+export class PlatformNotSupported extends Schema.TaggedError<PlatformNotSupported>()(
+  "PlatformNotSupported",
+  { ...errorEnvelope, platform: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 400, description: "Connect links do not connect this platform." },
+) {}
+
+// Media.
+
+export class MediaNotFound extends Schema.TaggedError<MediaNotFound>()(
+  "MediaNotFound",
+  { ...errorEnvelope, mediaId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No file of the workspace has this id." },
+) {}
+
+export class UnsupportedMediaType extends Schema.TaggedError<UnsupportedMediaType>()(
+  "UnsupportedMediaType",
+  { ...errorEnvelope, contentType: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 415, description: "Peal does not store files of this content type." },
+) {}
+
+export class MediaTooLarge extends Schema.TaggedError<MediaTooLarge>()(
+  "MediaTooLarge",
+  {
+    ...errorEnvelope,
+    byteSize: Schema.optionalKey(Schema.Int),
+    kind: Schema.optionalKey(Schema.String),
+    maxByteSize: Schema.optionalKey(Schema.Int),
+  },
+  { httpApiStatus: 413, description: "The file is larger than Peal stores for its kind (`maxByteSize`)." },
+) {}
+
+export class AltTextTooLong extends Schema.TaggedError<AltTextTooLong>()(
+  "AltTextTooLong",
+  { ...errorEnvelope, length: Schema.optionalKey(Schema.Int), maxLength: Schema.optionalKey(Schema.Int) },
+  { httpApiStatus: 400, description: "The description is longer than Peal keeps." },
+) {}
+
+export class StorageFull extends Schema.TaggedError<StorageFull>()(
+  "StorageFull",
+  {
+    ...errorEnvelope,
+    allowance: Schema.optionalKey(Schema.Int),
+    used: Schema.optionalKey(Schema.Int),
+    requested: Schema.optionalKey(Schema.Int),
+  },
+  { httpApiStatus: 402, description: "The workspace's storage has no room for this file: delete files, or move to a larger plan." },
+) {}
+
+export class UploadExpired extends Schema.TaggedError<UploadExpired>()(
+  "UploadExpired",
+  { ...errorEnvelope },
+  { httpApiStatus: 410, description: "The upload was not finished in time. Create the file again." },
+) {}
+
+export class MediaRejected extends Schema.TaggedError<MediaRejected>()(
+  "MediaRejected",
+  { ...errorEnvelope, reason: Schema.optionalKey(Schema.Literals(["sizeMismatch", "typeMismatch"])) },
+  { httpApiStatus: 422, description: "The stored file was not the one declared (`reason`), and was deleted." },
+) {}
+
+export class UploadNotPending extends Schema.TaggedError<UploadNotPending>()(
+  "UploadNotPending",
+  { ...errorEnvelope, status: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 409, description: "The file is not waiting for its bytes (`status`)." },
+) {}
+
+export class PartsNotOpen extends Schema.TaggedError<PartsNotOpen>()(
+  "PartsNotOpen",
+  { ...errorEnvelope },
+  { httpApiStatus: 409, description: "The file's parts cannot be signed yet. Ask again in a moment." },
+) {}
+
+export class MediaInUse extends Schema.TaggedError<MediaInUse>()(
+  "MediaInUse",
+  { ...errorEnvelope },
+  { httpApiStatus: 409, description: "A post or an article on its way shows this file: it cannot be deleted until it went out or was taken off." },
+) {}
+
+// Posts.
+
+export class PostNotFound extends Schema.TaggedError<PostNotFound>()(
+  "PostNotFound",
+  { ...errorEnvelope, postId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No post of the workspace has this id." },
+) {}
+
+export class TargetNotFound extends Schema.TaggedError<TargetNotFound>()(
+  "TargetNotFound",
+  { ...errorEnvelope, targetId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "The post has no target with this id." },
+) {}
+
+export class InvalidTransition extends Schema.TaggedError<InvalidTransition>()(
+  "InvalidTransition",
+  { ...errorEnvelope, status: Schema.optionalKey(Schema.String), action: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 409, description: "Where the post stands (`status`) does not allow this (`action`)." },
+) {}
+
+export class DuplicateSocialAccount extends Schema.TaggedError<DuplicateSocialAccount>()(
+  "DuplicateSocialAccount",
+  { ...errorEnvelope },
+  { httpApiStatus: 400, description: "The post names a social account, or a target id, more than once." },
+) {}
+
+export class ContentRejected extends Schema.TaggedError<ContentRejected>()(
+  "ContentRejected",
+  { ...errorEnvelope, violations: Schema.optionalKey(Schema.Array(Schema.Record(Schema.String, Schema.Unknown))) },
+  {
+    httpApiStatus: 422,
+    description: "What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.",
+  },
+) {}
+
+export class ScheduleInPast extends Schema.TaggedError<ScheduleInPast>()(
+  "ScheduleInPast",
+  { ...errorEnvelope, at: Schema.optionalKey(Schema.DateTimeUtc), now: Schema.optionalKey(Schema.DateTimeUtc) },
+  { httpApiStatus: 422, description: "The time asked for passed more than a minute ago." },
+) {}
+
+export class SlotTaken extends Schema.TaggedError<SlotTaken>()(
+  "SlotTaken",
+  { ...errorEnvelope },
+  { httpApiStatus: 409, description: "Another post holds this time of the queue. Pick another time." },
+) {}
+
+export class SlotNeedsTime extends Schema.TaggedError<SlotNeedsTime>()(
+  "SlotNeedsTime",
+  { ...errorEnvelope },
+  { httpApiStatus: 422, description: "A queue's slot is a time: give one, not now. Only a queue has a next free time: name one." },
+) {}
+
+export class QueueNotFound extends Schema.TaggedError<QueueNotFound>()(
+  "QueueNotFound",
+  { ...errorEnvelope, queueId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No queue of the workspace has this id." },
+) {}
+
+export class QueueHasNoRoom extends Schema.TaggedError<QueueHasNoRoom>()(
+  "QueueHasNoRoom",
+  { ...errorEnvelope, reason: Schema.optionalKey(Schema.Literals(["noSlots", "full"])) },
+  { httpApiStatus: 409, description: "The queue has no free time within a year: it has no times, or every one is held." },
+) {}
+
+export class PlanLimitReached extends Schema.TaggedError<PlanLimitReached>()(
+  "PlanLimitReached",
+  { ...errorEnvelope, month: Schema.optionalKey(Schema.String), reason: Schema.optionalKey(Schema.Literals(["monthFull", "overPlan"])) },
+  {
+    httpApiStatus: 402,
+    description:
+      "The workspace's plan has no room for this post: its month's posts are used up (`monthFull`), or it holds more social accounts or members than it pays for (`overPlan`).",
+  },
+) {}
+
+export class EmptyPart extends Schema.TaggedError<EmptyPart>()(
+  "EmptyPart",
+  { ...errorEnvelope, part: Schema.optionalKey(Schema.Int) },
+  { httpApiStatus: 422, description: "A part of the post has neither text nor file." },
+) {}
+
+export class UnknownSocialAccounts extends Schema.TaggedError<UnknownSocialAccounts>()(
+  "UnknownSocialAccounts",
+  { ...errorEnvelope, socialAccountIds: Schema.optionalKey(Schema.Array(Schema.String)) },
+  { httpApiStatus: 422, description: "The post names social accounts the workspace has not connected, or that take no posts." },
+) {}
+
+export class UnknownMedia extends Schema.TaggedError<UnknownMedia>()(
+  "UnknownMedia",
+  { ...errorEnvelope, mediaIds: Schema.optionalKey(Schema.Array(Schema.String)) },
+  { httpApiStatus: 422, description: "The post shows files that are not the workspace's, or not ready yet." },
+) {}
+
+export class DuplicatePost extends Schema.TaggedError<DuplicatePost>()(
+  "DuplicatePost",
+  { ...errorEnvelope, socialAccountId: Schema.optionalKey(Schema.String), postId: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description:
+      "Another post (`postId`) sends the same content to this social account within 23 hours. Send `allowDuplicate: true` to send it anyway.",
+  },
+) {}
+
+export class CallInFlight extends Schema.TaggedError<CallInFlight>()(
+  "CallInFlight",
+  { ...errorEnvelope },
+  { httpApiStatus: 409, description: "A call to a platform is under way for this post. Try again in a moment." },
+) {}
+
+export class LastTargetLeft extends Schema.TaggedError<LastTargetLeft>()(
+  "LastTargetLeft",
+  { ...errorEnvelope },
+  { httpApiStatus: 409, description: "The post would go out nowhere: cancel it instead." },
+) {}
+
+export class ApprovalChanged extends Schema.TaggedError<ApprovalChanged>()(
+  "ApprovalChanged",
+  { ...errorEnvelope },
+  { httpApiStatus: 409, description: "The post or its approval request changed since it was read. Read it again." },
+) {}
+
+export class NotChangeable extends Schema.TaggedError<NotChangeable>()(
+  "NotChangeable",
+  { ...errorEnvelope, reason: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 409, description: "The live post cannot be changed on this social account now: `reason` says why." },
+) {}
+
+export class TooManyTags extends Schema.TaggedError<TooManyTags>()(
+  "TooManyTags",
+  { ...errorEnvelope, maximum: Schema.optionalKey(Schema.Int) },
+  { httpApiStatus: 422, description: "A post has 10 tags at most, each once." },
+) {}
+
+// Queues, tags, signatures and social account sets.
+
+export class TagNotFound extends Schema.TaggedError<TagNotFound>()(
+  "TagNotFound",
+  { ...errorEnvelope, tagId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No tag of the workspace has this id." },
+) {}
+
+export class SignatureNotFound extends Schema.TaggedError<SignatureNotFound>()(
+  "SignatureNotFound",
+  { ...errorEnvelope, signatureId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No signature of the workspace has this id." },
+) {}
+
+export class SocialAccountSetNotFound extends Schema.TaggedError<SocialAccountSetNotFound>()(
+  "SocialAccountSetNotFound",
+  { ...errorEnvelope, socialAccountSetId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No social account set of the workspace has this id." },
+) {}
+
+export class NameInUse extends Schema.TaggedError<NameInUse>()(
+  "NameInUse",
+  { ...errorEnvelope, name: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 409, description: "Another of the workspace's things of this kind has this name, whatever its case." },
+) {}
+
+export class LimitReached extends Schema.TaggedError<LimitReached>()(
+  "LimitReached",
+  { ...errorEnvelope, kind: Schema.optionalKey(Schema.String), maximum: Schema.optionalKey(Schema.Int) },
+  { httpApiStatus: 409, description: "The workspace keeps as many of these as it may (`maximum`): remove one first." },
+) {}
+
+export class OptionsWithoutSocialAccount extends Schema.TaggedError<OptionsWithoutSocialAccount>()(
+  "OptionsWithoutSocialAccount",
+  { ...errorEnvelope, socialAccountId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 422, description: "The set gives options for a social account it does not hold." },
+) {}
+
+/** The workspace a request acts in, by id: optional, as an API key acts in its own. */
+export const workspaceHeaders = {
+  "peal-workspace": Schema.optionalKey(
+    Schema.String.annotate({
+      description: "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.",
+    }),
+  ),
+};
+
+/**
+ * The headers of a request that changes something: the workspace, and the
+ * key that makes a retry apply once.
+ */
+export const commandHeaders = {
+  ...workspaceHeaders,
+  "idempotency-key": Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255)).annotate({
+      description:
+        "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.",
+    }),
+  ),
+};
+
+/** The errors every endpoint of a workspace answers, beside its own. */
+export const workspaceErrors = [Unauthenticated, Forbidden, WorkspaceNotFound] as const;

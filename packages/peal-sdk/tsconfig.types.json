@@ -1,0 +1,17 @@
+{
+  // The declarations a client of the SDK type-checks against (`types/`),
+  // written with the SDK by `nx run peal-sdk:generate` and committed: a
+  // TypeScript project that imports the SDK reads them, whatever its own
+  // settings, and runs the sources.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "allowImportingTsExtensions": false,
+    "rewriteRelativeImportExtensions": true,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "src",
+    "outDir": "types"
+  },
+  "include": ["src/**/*.ts"]
+}

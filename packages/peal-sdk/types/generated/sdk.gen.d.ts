@@ -1,0 +1,375 @@
+import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.ts';
+import type { ApprovalsGetData, ApprovalsGetErrors, ApprovalsGetResponses, ApprovalsSetData, ApprovalsSetErrors, ApprovalsSetResponses, AuditLogsListData, AuditLogsListErrors, AuditLogsListResponses, ConnectLinksCreateData, ConnectLinksCreateErrors, ConnectLinksCreateResponses, ConnectLinksGetData, ConnectLinksGetErrors, ConnectLinksGetResponses, ConnectLinksRevokeData, ConnectLinksRevokeErrors, ConnectLinksRevokeResponses, LinksGetData, LinksGetErrors, LinksGetResponses, LinksListData, LinksListErrors, LinksListResponses, LinksSetDefaultData, LinksSetDefaultErrors, LinksSetDefaultResponses, LinksStatusData, LinksStatusErrors, LinksStatusResponses, MediaCompleteData, MediaCompleteErrors, MediaCompleteResponses, MediaCreateData, MediaCreateErrors, MediaCreateResponses, MediaDeleteData, MediaDeleteErrors, MediaDeleteResponses, MediaDescribeData, MediaDescribeErrors, MediaDescribeResponses, MediaGetData, MediaGetErrors, MediaGetResponses, MediaListData, MediaListErrors, MediaListResponses, MediaUploadData, MediaUploadErrors, MediaUploadResponses, PostsApproveData, PostsApproveErrors, PostsApproveResponses, PostsCancelData, PostsCancelErrors, PostsCancelResponses, PostsConfirmTargetData, PostsConfirmTargetErrors, PostsConfirmTargetResponses, PostsCreateData, PostsCreateErrors, PostsCreateResponses, PostsDeleteData, PostsDeleteErrors, PostsDeleteResponses, PostsDropTargetData, PostsDropTargetErrors, PostsDropTargetResponses, PostsEditData, PostsEditErrors, PostsEditLiveData, PostsEditLiveErrors, PostsEditLiveResponses, PostsEditResponses, PostsGetData, PostsGetErrors, PostsGetResponses, PostsListData, PostsListErrors, PostsListResponses, PostsRejectData, PostsRejectErrors, PostsRejectResponses, PostsRetryTargetData, PostsRetryTargetErrors, PostsRetryTargetResponses, PostsScheduleData, PostsScheduleErrors, PostsScheduleResponses, PostsSendData, PostsSendErrors, PostsSendResponses, PostsTagData, PostsTagErrors, PostsTagResponses, PostsTagsData, PostsTagsErrors, PostsTagsResponses, PostsUnpublishData, PostsUnpublishErrors, PostsUnpublishResponses, PostsUnscheduleData, PostsUnscheduleErrors, PostsUnscheduleResponses, QueuesCreateData, QueuesCreateErrors, QueuesCreateResponses, QueuesGetData, QueuesGetErrors, QueuesGetResponses, QueuesRemoveData, QueuesRemoveErrors, QueuesRemoveResponses, QueuesReplaceData, QueuesReplaceErrors, QueuesReplaceResponses, SignaturesCreateData, SignaturesCreateErrors, SignaturesCreateResponses, SignaturesGetData, SignaturesGetErrors, SignaturesGetResponses, SignaturesRemoveData, SignaturesRemoveErrors, SignaturesRemoveResponses, SignaturesReplaceData, SignaturesReplaceErrors, SignaturesReplaceResponses, SocialAccountsDisableData, SocialAccountsDisableErrors, SocialAccountsDisableResponses, SocialAccountsDisconnectData, SocialAccountsDisconnectErrors, SocialAccountsDisconnectResponses, SocialAccountsEnableData, SocialAccountsEnableErrors, SocialAccountsEnableResponses, SocialAccountSetsCreateData, SocialAccountSetsCreateErrors, SocialAccountSetsCreateResponses, SocialAccountSetsGetData, SocialAccountSetsGetErrors, SocialAccountSetsGetResponses, SocialAccountSetsRemoveData, SocialAccountSetsRemoveErrors, SocialAccountSetsRemoveResponses, SocialAccountSetsReplaceData, SocialAccountSetsReplaceErrors, SocialAccountSetsReplaceResponses, SocialAccountsGetData, SocialAccountsGetErrors, SocialAccountsGetResponses, SocialAccountsListData, SocialAccountsListErrors, SocialAccountsListResponses, SocialAccountsRenameData, SocialAccountsRenameErrors, SocialAccountsRenameResponses, TagsCreateData, TagsCreateErrors, TagsCreateResponses, TagsGetData, TagsGetErrors, TagsGetResponses, TagsRemoveData, TagsRemoveErrors, TagsRemoveResponses, TagsReplaceData, TagsReplaceErrors, TagsReplaceResponses, UsageGetData, UsageGetErrors, UsageGetResponses, WorkspaceGetData, WorkspaceGetErrors, WorkspaceGetResponses, WorkspaceMembersData, WorkspaceMembersErrors, WorkspaceMembersResponses } from './types.gen.ts';
+export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
+    /**
+     * You can provide a client instance returned by `createClient()` instead of
+     * individual options. This might be also useful if you want to implement a
+     * custom client.
+     */
+    client?: Client;
+    /**
+     * You can pass arbitrary values through the `meta` object. This can be
+     * used to access values that aren't defined as part of the SDK function.
+     */
+    meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
+};
+/**
+ * Get the workspace
+ *
+ * Answers the workspace the request acts in: the one its `Peal-Workspace` header names, else the API key's own. Needs member:read, which every role holds.
+ */
+export declare const workspaceGet: <ThrowOnError extends boolean = false>(options?: Options<WorkspaceGetData, ThrowOnError>) => RequestResult<WorkspaceGetResponses, WorkspaceGetErrors, ThrowOnError>;
+/**
+ * List the members
+ *
+ * Lists the workspace's members, each user id with their role. Needs member:read, which every role holds.
+ */
+export declare const workspaceMembers: <ThrowOnError extends boolean = false>(options?: Options<WorkspaceMembersData, ThrowOnError>) => RequestResult<WorkspaceMembersResponses, WorkspaceMembersErrors, ThrowOnError>;
+/**
+ * List the social accounts
+ *
+ * Lists the workspace's social accounts, by id, 50 a page unless `limit` says otherwise. Needs social-accounts:read.
+ */
+export declare const socialAccountsList: <ThrowOnError extends boolean = false>(options?: Options<SocialAccountsListData, ThrowOnError>) => RequestResult<SocialAccountsListResponses, SocialAccountsListErrors, ThrowOnError>;
+/**
+ * Disconnect a social account
+ *
+ * Disconnects a social account from the workspace: its token is deleted and it leaves the plan. Connecting the same account later makes a new social account. Needs social-accounts:connect.
+ */
+export declare const socialAccountsDisconnect: <ThrowOnError extends boolean = false>(options: Options<SocialAccountsDisconnectData, ThrowOnError>) => RequestResult<SocialAccountsDisconnectResponses, SocialAccountsDisconnectErrors, ThrowOnError>;
+/**
+ * Get a social account
+ *
+ * Answers one social account: its platform, handle and picture, the name the workspace gave it, where it stands, the permissions the platform granted and when its token runs out. Never a token. Needs social-accounts:read.
+ */
+export declare const socialAccountsGet: <ThrowOnError extends boolean = false>(options: Options<SocialAccountsGetData, ThrowOnError>) => RequestResult<SocialAccountsGetResponses, SocialAccountsGetErrors, ThrowOnError>;
+/**
+ * Rename a social account
+ *
+ * Gives a social account the name the workspace calls it by, shown beside the platform's handle and never sent anywhere; null takes it back. Needs social-accounts:connect.
+ */
+export declare const socialAccountsRename: <ThrowOnError extends boolean = false>(options: Options<SocialAccountsRenameData, ThrowOnError>) => RequestResult<SocialAccountsRenameResponses, SocialAccountsRenameErrors, ThrowOnError>;
+/**
+ * Turn a social account off
+ *
+ * Turns a social account off: nothing is posted, read or warned about through it until it is turned back on, and it still counts in the plan. One already off changes nothing. Needs social-accounts:connect.
+ */
+export declare const socialAccountsDisable: <ThrowOnError extends boolean = false>(options: Options<SocialAccountsDisableData, ThrowOnError>) => RequestResult<SocialAccountsDisableResponses, SocialAccountsDisableErrors, ThrowOnError>;
+/**
+ * Turn a social account back on
+ *
+ * Turns a social account that was turned off back on. One whose token stopped working meanwhile then asks to be reconnected. Needs social-accounts:connect.
+ */
+export declare const socialAccountsEnable: <ThrowOnError extends boolean = false>(options: Options<SocialAccountsEnableData, ThrowOnError>) => RequestResult<SocialAccountsEnableResponses, SocialAccountsEnableErrors, ThrowOnError>;
+/**
+ * Create a connect link
+ *
+ * Makes a connect link: whoever holds its address connects an account of each platform named to the workspace, or connects one social account again, without a Peal account of their own. The address is answered once. A workspace has 100 links waiting at most. Needs social-accounts:connect.
+ */
+export declare const connectLinksCreate: <ThrowOnError extends boolean = false>(options: Options<ConnectLinksCreateData, ThrowOnError>) => RequestResult<ConnectLinksCreateResponses, ConnectLinksCreateErrors, ThrowOnError>;
+/**
+ * Revoke a connect link
+ *
+ * Takes a connect link back, so its address connects nothing more. One used up, run out or revoked already changes nothing. Needs social-accounts:connect.
+ */
+export declare const connectLinksRevoke: <ThrowOnError extends boolean = false>(options: Options<ConnectLinksRevokeData, ThrowOnError>) => RequestResult<ConnectLinksRevokeResponses, ConnectLinksRevokeErrors, ThrowOnError>;
+/**
+ * Get a connect link
+ *
+ * Answers where a connect link stands, the platforms it waits on and those done, and the social accounts it connected. Never its token. Needs social-accounts:connect.
+ */
+export declare const connectLinksGet: <ThrowOnError extends boolean = false>(options: Options<ConnectLinksGetData, ThrowOnError>) => RequestResult<ConnectLinksGetResponses, ConnectLinksGetErrors, ThrowOnError>;
+/**
+ * List the media
+ *
+ * Lists the workspace's files, newest first, 30 a page unless `limit` says otherwise, of one `status` or all. A file that expired or was deleted is not listed. Needs media:read.
+ */
+export declare const mediaList: <ThrowOnError extends boolean = false>(options?: Options<MediaListData, ThrowOnError>) => RequestResult<MediaListResponses, MediaListErrors, ThrowOnError>;
+/**
+ * Create a file
+ *
+ * Declares a file before sending it: its content type, its exact size, its name and its description. Answers the file, `pending`, and the signed requests that send its bytes straight to the bucket: send each as it is, then complete the upload. Needs media:upload.
+ */
+export declare const mediaCreate: <ThrowOnError extends boolean = false>(options: Options<MediaCreateData, ThrowOnError>) => RequestResult<MediaCreateResponses, MediaCreateErrors, ThrowOnError>;
+/**
+ * Delete a file
+ *
+ * Deletes a file and its bytes. Refused while a post scheduled or publishing shows it; drafts that show it lose it. Needs media:delete.
+ */
+export declare const mediaDelete: <ThrowOnError extends boolean = false>(options: Options<MediaDeleteData, ThrowOnError>) => RequestResult<MediaDeleteResponses, MediaDeleteErrors, ThrowOnError>;
+/**
+ * Get a file
+ *
+ * Answers one file: its status, type, size, name, description, what the probe read, and the posts on their way with it. Read it again after completing an upload until it is `ready`. Needs media:read.
+ */
+export declare const mediaGet: <ThrowOnError extends boolean = false>(options: Options<MediaGetData, ThrowOnError>) => RequestResult<MediaGetResponses, MediaGetErrors, ThrowOnError>;
+/**
+ * Describe a file
+ *
+ * Sets the text platforms attach to a file for people who cannot see it, at most 2000 characters. Empty text clears it. Needs media:upload.
+ */
+export declare const mediaDescribe: <ThrowOnError extends boolean = false>(options: Options<MediaDescribeData, ThrowOnError>) => RequestResult<MediaDescribeResponses, MediaDescribeErrors, ThrowOnError>;
+/**
+ * Sign a file's upload again
+ *
+ * Signs fresh requests that send a pending file's bytes to the bucket, when those answered at its creation ran out. Needs media:upload.
+ */
+export declare const mediaUpload: <ThrowOnError extends boolean = false>(options: Options<MediaUploadData, ThrowOnError>) => RequestResult<MediaUploadResponses, MediaUploadErrors, ThrowOnError>;
+/**
+ * Complete an upload
+ *
+ * Says the file's bytes are sent. Peal checks the bucket holds the declared size and type, then probes the file: read it until it is `ready`. Safe to send again. Needs media:upload.
+ */
+export declare const mediaComplete: <ThrowOnError extends boolean = false>(options: Options<MediaCompleteData, ThrowOnError>) => RequestResult<MediaCompleteResponses, MediaCompleteErrors, ThrowOnError>;
+/**
+ * List the posts
+ *
+ * Lists the workspace's posts, newest first, 30 a page unless `limit` says otherwise, of one `status` or all. Read a post for its content and targets. Needs post:read.
+ */
+export declare const postsList: <ThrowOnError extends boolean = false>(options?: Options<PostsListData, ThrowOnError>) => RequestResult<PostsListResponses, PostsListErrors, ThrowOnError>;
+/**
+ * Create a post
+ *
+ * Writes a post for some of the workspace's social accounts, one target each. With a `schedule` it gets its time at once (`now` sends it), or waits for an approval where the workspace holds posts; without, it is a draft. Send an `Idempotency-Key`: a retry then makes one post. Needs post:create, and post:schedule to give it a time.
+ */
+export declare const postsCreate: <ThrowOnError extends boolean = false>(options: Options<PostsCreateData, ThrowOnError>) => RequestResult<PostsCreateResponses, PostsCreateErrors, ThrowOnError>;
+/**
+ * Delete a post
+ *
+ * Deletes a post from Peal only: what is live stays on the platforms. A post with a time is cancelled first. Needs post:delete.
+ */
+export declare const postsDelete: <ThrowOnError extends boolean = false>(options: Options<PostsDeleteData, ThrowOnError>) => RequestResult<PostsDeleteResponses, PostsDeleteErrors, ThrowOnError>;
+/**
+ * Get a post
+ *
+ * Answers a post: what it says, its time, where it stands on each social account and what went live, and the approval it waits for. Needs post:read.
+ */
+export declare const postsGet: <ThrowOnError extends boolean = false>(options: Options<PostsGetData, ThrowOnError>) => RequestResult<PostsGetResponses, PostsGetErrors, ThrowOnError>;
+/**
+ * Edit a draft
+ *
+ * Replaces what a draft says and the social accounts it goes to. Only a draft changes: unschedule a post with a time first. Needs post:update.
+ */
+export declare const postsEdit: <ThrowOnError extends boolean = false>(options: Options<PostsEditData, ThrowOnError>) => RequestResult<PostsEditResponses, PostsEditErrors, ThrowOnError>;
+/**
+ * Schedule a post
+ *
+ * Gives a draft its time, or moves a post waiting for its time or for an approval: an instant, a wall-clock time, or a queue's next free time. Where the workspace holds posts, it waits for an approval instead. Needs post:schedule.
+ */
+export declare const postsSchedule: <ThrowOnError extends boolean = false>(options: Options<PostsScheduleData, ThrowOnError>) => RequestResult<PostsScheduleResponses, PostsScheduleErrors, ThrowOnError>;
+/**
+ * Send a post now
+ *
+ * Sends a draft, or a post waiting for its time, now. Needs post:schedule.
+ */
+export declare const postsSend: <ThrowOnError extends boolean = false>(options: Options<PostsSendData, ThrowOnError>) => RequestResult<PostsSendResponses, PostsSendErrors, ThrowOnError>;
+/**
+ * Unschedule a post
+ *
+ * Takes a post that waits for its time, or for an approval, back to draft: nothing sends it. Needs post:schedule.
+ */
+export declare const postsUnschedule: <ThrowOnError extends boolean = false>(options: Options<PostsUnscheduleData, ThrowOnError>) => RequestResult<PostsUnscheduleResponses, PostsUnscheduleErrors, ThrowOnError>;
+/**
+ * Cancel a post
+ *
+ * Cancels a draft, a post waiting for its time or an approval, or what of a publishing post has not gone out. A call already made to a platform still ends. Needs post:schedule.
+ */
+export declare const postsCancel: <ThrowOnError extends boolean = false>(options: Options<PostsCancelData, ThrowOnError>) => RequestResult<PostsCancelResponses, PostsCancelErrors, ThrowOnError>;
+/**
+ * Get a post's tags
+ *
+ * Answers a post's tags, by id. Needs post:read.
+ */
+export declare const postsTags: <ThrowOnError extends boolean = false>(options: Options<PostsTagsData, ThrowOnError>) => RequestResult<PostsTagsResponses, PostsTagsErrors, ThrowOnError>;
+/**
+ * Tag a post
+ *
+ * Gives a post its tags, in place of those it had: 10 at most. An empty list takes them all off. Needs post:update.
+ */
+export declare const postsTag: <ThrowOnError extends boolean = false>(options: Options<PostsTagData, ThrowOnError>) => RequestResult<PostsTagResponses, PostsTagErrors, ThrowOnError>;
+/**
+ * Retry a target
+ *
+ * Sends a failed or unconfirmed target again, now, from the part after the last one live. Check an unconfirmed one on the platform first: it may be live. Needs post:schedule.
+ */
+export declare const postsRetryTarget: <ThrowOnError extends boolean = false>(options: Options<PostsRetryTargetData, ThrowOnError>) => RequestResult<PostsRetryTargetResponses, PostsRetryTargetErrors, ThrowOnError>;
+/**
+ * Confirm a target
+ *
+ * Records what you found on the platform for an unconfirmed target: live, or not there. The post's result is revised. Needs post:schedule.
+ */
+export declare const postsConfirmTarget: <ThrowOnError extends boolean = false>(options: Options<PostsConfirmTargetData, ThrowOnError>) => RequestResult<PostsConfirmTargetResponses, PostsConfirmTargetErrors, ThrowOnError>;
+/**
+ * Take a social account off a post
+ *
+ * Takes one target off a post that waits for its time or an approval: it goes out on the others. The last one is refused: cancel the post instead. Needs post:schedule.
+ */
+export declare const postsDropTarget: <ThrowOnError extends boolean = false>(options: Options<PostsDropTargetData, ThrowOnError>) => RequestResult<PostsDropTargetResponses, PostsDropTargetErrors, ThrowOnError>;
+/**
+ * Edit a live post
+ *
+ * Replaces the text of one part of a published post on one social account's platform, checked as scheduling checks it. The change goes out in the background: read the post to follow it. Needs post:publish.
+ */
+export declare const postsEditLive: <ThrowOnError extends boolean = false>(options: Options<PostsEditLiveData, ThrowOnError>) => RequestResult<PostsEditLiveResponses, PostsEditLiveErrors, ThrowOnError>;
+/**
+ * Delete a live post from a platform
+ *
+ * Deletes a published post from one social account's platform, every part of it, the last first. A failed removal may be asked again. Needs post:publish.
+ */
+export declare const postsUnpublish: <ThrowOnError extends boolean = false>(options: Options<PostsUnpublishData, ThrowOnError>) => RequestResult<PostsUnpublishResponses, PostsUnpublishErrors, ThrowOnError>;
+/**
+ * Approve a post
+ *
+ * Approves a post that waits for an approval, naming the request and the subject hash its `approval` gave. It gets its time, or goes back to draft if its time passed meanwhile. An API key approves only what a member asked for in person. Needs post:approve.
+ */
+export declare const postsApprove: <ThrowOnError extends boolean = false>(options: Options<PostsApproveData, ThrowOnError>) => RequestResult<PostsApproveResponses, PostsApproveErrors, ThrowOnError>;
+/**
+ * Send a post back for changes
+ *
+ * Sends a post that waits for an approval back to draft, naming the request and the subject hash its `approval` gave. Needs post:approve.
+ */
+export declare const postsReject: <ThrowOnError extends boolean = false>(options: Options<PostsRejectData, ThrowOnError>) => RequestResult<PostsRejectResponses, PostsRejectErrors, ThrowOnError>;
+/**
+ * Get the approval settings
+ *
+ * Answers which of the workspace's posts wait for an approval. Needs post:read.
+ */
+export declare const approvalsGet: <ThrowOnError extends boolean = false>(options?: Options<ApprovalsGetData, ThrowOnError>) => RequestResult<ApprovalsGetResponses, ApprovalsGetErrors, ThrowOnError>;
+/**
+ * Set the approval settings
+ *
+ * Sets which of the workspace's posts wait for an approval before they get their time: `never`, those of contributors and applications, or `always`. Posts already waiting keep waiting. Needs organization:update.
+ */
+export declare const approvalsSet: <ThrowOnError extends boolean = false>(options: Options<ApprovalsSetData, ThrowOnError>) => RequestResult<ApprovalsSetResponses, ApprovalsSetErrors, ThrowOnError>;
+/**
+ * Create a queue
+ *
+ * Saves a queue: the times of the week its posts go out at, in a time zone, for some social accounts. A post scheduled at its `nextSlot` takes its next free time. A workspace keeps 20. Needs post:update.
+ */
+export declare const queuesCreate: <ThrowOnError extends boolean = false>(options: Options<QueuesCreateData, ThrowOnError>) => RequestResult<QueuesCreateResponses, QueuesCreateErrors, ThrowOnError>;
+/**
+ * Remove a queue
+ *
+ * Removes a queue. Posts it already served keep what they took. Needs post:update.
+ */
+export declare const queuesRemove: <ThrowOnError extends boolean = false>(options: Options<QueuesRemoveData, ThrowOnError>) => RequestResult<QueuesRemoveResponses, QueuesRemoveErrors, ThrowOnError>;
+/**
+ * Get a queue
+ *
+ * Answers one queue. Needs post:read.
+ */
+export declare const queuesGet: <ThrowOnError extends boolean = false>(options: Options<QueuesGetData, ThrowOnError>) => RequestResult<QueuesGetResponses, QueuesGetErrors, ThrowOnError>;
+/**
+ * Replace a queue
+ *
+ * Replaces what a queue holds. Posts it already served keep what they took. Needs post:update.
+ */
+export declare const queuesReplace: <ThrowOnError extends boolean = false>(options: Options<QueuesReplaceData, ThrowOnError>) => RequestResult<QueuesReplaceResponses, QueuesReplaceErrors, ThrowOnError>;
+/**
+ * Create a tag
+ *
+ * Saves a tag: a name and a colour to label posts with. A workspace keeps 100. Needs post:update.
+ */
+export declare const tagsCreate: <ThrowOnError extends boolean = false>(options: Options<TagsCreateData, ThrowOnError>) => RequestResult<TagsCreateResponses, TagsCreateErrors, ThrowOnError>;
+/**
+ * Remove a tag
+ *
+ * Removes a tag. Posts it already served keep what they took. Needs post:update.
+ */
+export declare const tagsRemove: <ThrowOnError extends boolean = false>(options: Options<TagsRemoveData, ThrowOnError>) => RequestResult<TagsRemoveResponses, TagsRemoveErrors, ThrowOnError>;
+/**
+ * Get a tag
+ *
+ * Answers one tag. Needs post:read.
+ */
+export declare const tagsGet: <ThrowOnError extends boolean = false>(options: Options<TagsGetData, ThrowOnError>) => RequestResult<TagsGetResponses, TagsGetErrors, ThrowOnError>;
+/**
+ * Replace a tag
+ *
+ * Replaces what a tag holds. Posts it already served keep what they took. Needs post:update.
+ */
+export declare const tagsReplace: <ThrowOnError extends boolean = false>(options: Options<TagsReplaceData, ThrowOnError>) => RequestResult<TagsReplaceResponses, TagsReplaceErrors, ThrowOnError>;
+/**
+ * Create a signature
+ *
+ * Saves a signature: text to end posts with, for the whole workspace, one platform or one social account. A workspace keeps 50. Needs post:update.
+ */
+export declare const signaturesCreate: <ThrowOnError extends boolean = false>(options: Options<SignaturesCreateData, ThrowOnError>) => RequestResult<SignaturesCreateResponses, SignaturesCreateErrors, ThrowOnError>;
+/**
+ * Remove a signature
+ *
+ * Removes a signature. Posts it already served keep what they took. Needs post:update.
+ */
+export declare const signaturesRemove: <ThrowOnError extends boolean = false>(options: Options<SignaturesRemoveData, ThrowOnError>) => RequestResult<SignaturesRemoveResponses, SignaturesRemoveErrors, ThrowOnError>;
+/**
+ * Get a signature
+ *
+ * Answers one signature. Needs post:read.
+ */
+export declare const signaturesGet: <ThrowOnError extends boolean = false>(options: Options<SignaturesGetData, ThrowOnError>) => RequestResult<SignaturesGetResponses, SignaturesGetErrors, ThrowOnError>;
+/**
+ * Replace a signature
+ *
+ * Replaces what a signature holds. Posts it already served keep what they took. Needs post:update.
+ */
+export declare const signaturesReplace: <ThrowOnError extends boolean = false>(options: Options<SignaturesReplaceData, ThrowOnError>) => RequestResult<SignaturesReplaceResponses, SignaturesReplaceErrors, ThrowOnError>;
+/**
+ * Create a social account set
+ *
+ * Saves a social account set: 1 to 50 of the workspace's social accounts under a name, with the options posts take on some of them. A workspace keeps 50. Needs post:update.
+ */
+export declare const socialAccountSetsCreate: <ThrowOnError extends boolean = false>(options: Options<SocialAccountSetsCreateData, ThrowOnError>) => RequestResult<SocialAccountSetsCreateResponses, SocialAccountSetsCreateErrors, ThrowOnError>;
+/**
+ * Remove a social account set
+ *
+ * Removes a social account set. Posts it already served keep what they took. Needs post:update.
+ */
+export declare const socialAccountSetsRemove: <ThrowOnError extends boolean = false>(options: Options<SocialAccountSetsRemoveData, ThrowOnError>) => RequestResult<SocialAccountSetsRemoveResponses, SocialAccountSetsRemoveErrors, ThrowOnError>;
+/**
+ * Get a social account set
+ *
+ * Answers one social account set. Needs post:read.
+ */
+export declare const socialAccountSetsGet: <ThrowOnError extends boolean = false>(options: Options<SocialAccountSetsGetData, ThrowOnError>) => RequestResult<SocialAccountSetsGetResponses, SocialAccountSetsGetErrors, ThrowOnError>;
+/**
+ * Replace a social account set
+ *
+ * Replaces what a social account set holds. Posts it already served keep what they took. Needs post:update.
+ */
+export declare const socialAccountSetsReplace: <ThrowOnError extends boolean = false>(options: Options<SocialAccountSetsReplaceData, ThrowOnError>) => RequestResult<SocialAccountSetsReplaceResponses, SocialAccountSetsReplaceErrors, ThrowOnError>;
+/**
+ * Get the usage and limits
+ *
+ * Answers a month's usage of the customer that pays for the workspace, meter by meter, what it costs past what is included, the bytes the workspace's files count, and the plan's limits. Needs billing:read in the workspace that pays.
+ */
+export declare const usageGet: <ThrowOnError extends boolean = false>(options?: Options<UsageGetData, ThrowOnError>) => RequestResult<UsageGetResponses, UsageGetErrors, ThrowOnError>;
+/**
+ * Get the short links' status
+ *
+ * Answers whether this server shortens links, what a short address starts with and how long it is, and whether the workspace's new posts ask for short links by default. Needs post:read.
+ */
+export declare const linksStatus: <ThrowOnError extends boolean = false>(options?: Options<LinksStatusData, ThrowOnError>) => RequestResult<LinksStatusResponses, LinksStatusErrors, ThrowOnError>;
+/**
+ * Set the short links' default
+ *
+ * Sets whether the workspace's new posts ask for short links unless they say otherwise. Needs organization:update.
+ */
+export declare const linksSetDefault: <ThrowOnError extends boolean = false>(options: Options<LinksSetDefaultData, ThrowOnError>) => RequestResult<LinksSetDefaultResponses, LinksSetDefaultErrors, ThrowOnError>;
+/**
+ * List the short links
+ *
+ * Lists the workspace's short links, newest first, 50 a page unless `limit` says otherwise, each with its clicks from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today). Pass the page's opaque `nextCursor` as `cursor` for the next one. A link is identified by its code. Needs analytics:read.
+ */
+export declare const linksList: <ThrowOnError extends boolean = false>(options?: Options<LinksListData, ThrowOnError>) => RequestResult<LinksListResponses, LinksListErrors, ThrowOnError>;
+/**
+ * Get a short link
+ *
+ * Answers one short link with its clicks each day from `from` to `to` (UTC days, both included, at most 92; by default the 30 days that end today), oldest first. Needs analytics:read.
+ */
+export declare const linksGet: <ThrowOnError extends boolean = false>(options: Options<LinksGetData, ThrowOnError>) => RequestResult<LinksGetResponses, LinksGetErrors, ThrowOnError>;
+/**
+ * List the workspace's audit logs
+ *
+ * Lists the workspace's audit logs, newest first, 30 a page unless `limit` (at most 100) says otherwise: every command a member sent through the public API, the command line or MCP, who sent it, through which surface, the action, what it acted on and how it ended. Reads are not kept. `action` keeps one action (`shortLinks.chooseDefault`), `actor` what one member or one API key did. Pass the page's `nextCursor` as `cursor` for the next one. An audit log is kept 90 days. Needs audit-logs:read, which owners hold.
+ */
+export declare const auditLogsList: <ThrowOnError extends boolean = false>(options?: Options<AuditLogsListData, ThrowOnError>) => RequestResult<AuditLogsListResponses, AuditLogsListErrors, ThrowOnError>;

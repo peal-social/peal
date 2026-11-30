@@ -1,0 +1,3572 @@
+export type ClientOptions = {
+    baseUrl: 'https://app.peal.social' | (string & {});
+};
+export type InvalidRequestEncoded = {
+    _tag: 'InvalidRequest';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    field?: string;
+    issues: Array<RequestIssue>;
+};
+export type RequestIssue = {
+    message: string;
+    path: Array<string | number | 'Infinity' | '-Infinity' | 'NaN'>;
+};
+export type InvalidCursorEncoded = {
+    _tag: 'InvalidCursor';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type WorkspaceNotFoundEncoded = {
+    _tag: 'WorkspaceNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type ForbiddenEncoded = {
+    _tag: 'Forbidden';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    permission?: string;
+    reason?: 'missingPermission' | 'secondStepRequired' | 'personRequired';
+};
+export type UnauthenticatedEncoded = {
+    _tag: 'Unauthenticated';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type AuditLogPage = {
+    items: Array<AuditLog>;
+    nextCursor: string | null;
+};
+export type AuditLog = {
+    id: string;
+    occurredAt: string;
+    action: string;
+    actor: AuditLogActor;
+    targets: Array<AuditLogTarget>;
+    result: AuditLogResult;
+    reason: string | null;
+    surface: AuditLogSurface;
+    requestId: string | null;
+};
+export type AuditLogSurface = 'api' | 'rpc' | 'mcp' | 'internal';
+export type AuditLogResult = 'success' | 'failure';
+export type AuditLogTarget = {
+    type: string;
+    id: string;
+};
+export type AuditLogActor = {
+    type: 'user' | 'apiKey';
+    id: string;
+};
+export type InvalidDateRangeEncoded = {
+    _tag: 'InvalidDateRange';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type ShortLinkNotFoundEncoded = {
+    _tag: 'ShortLinkNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type ShortLinkReport = {
+    days: Array<ShortLinkDay>;
+    link: ShortLink;
+    period: ShortLinkPeriod;
+};
+export type ShortLinkPeriod = {
+    from: string;
+    to: string;
+};
+export type ShortLink = {
+    socialAccountId: string;
+    clicks: number;
+    createdAt: string;
+    destination: string;
+    disabled: boolean;
+    code: string;
+    part: number;
+    postId: string;
+    shortUrl: string | null;
+    targetId: string;
+};
+export type ShortLinkDay = {
+    clicks: number;
+    day: string;
+};
+export type ShortLinkPage = {
+    items: Array<ShortLink>;
+    nextCursor: string | null;
+    period: ShortLinkPeriod;
+};
+export type ShortLinkStatus = {
+    available: boolean;
+    base: string | null;
+    byDefault: boolean;
+    shortLength: number | null;
+};
+export type ShortLinkSettings = {
+    byDefault: boolean;
+};
+export type Usage = {
+    month: string;
+    billing: boolean;
+    plan: string | null;
+    standing: string | null;
+    meters: {
+        posts: Meter;
+        assistantRequests: Meter;
+        assistantImages: Meter;
+        outboundMessages: Meter;
+        managedAds: Meter;
+        xApi: Meter;
+    };
+    chargeCents: number;
+    storageBytes: number;
+    limits: {
+        socialAccounts: number | null;
+        members: number | null;
+        postsPerMonth: number | null;
+        assistantRequestsPerDay: number | null;
+        storageBytes: number | null;
+    };
+};
+export type Meter = {
+    used: number;
+    billed: number;
+    chargeCents: number;
+};
+export type SocialAccountSetNotFoundEncoded = {
+    _tag: 'SocialAccountSetNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    socialAccountSetId?: string;
+};
+export type ContentRejectedEncoded = {
+    _tag: 'ContentRejected';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    violations?: Array<{
+        [key: string]: unknown;
+    }>;
+};
+export type OptionsWithoutSocialAccountEncoded = {
+    _tag: 'OptionsWithoutSocialAccount';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    socialAccountId?: string;
+};
+export type NameInUseEncoded = {
+    _tag: 'NameInUse';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    name?: string;
+};
+export type SocialAccountSet = {
+    id: string;
+    name: string;
+    socialAccountIds: Array<string>;
+    options: Array<{
+        socialAccountId: string;
+        options: TargetOptions;
+    }>;
+};
+export type TargetOptions = {
+    [key: string]: unknown;
+};
+export type WriteSocialAccountSet = {
+    /**
+     * 1 to 60 characters, without spaces around them; the workspace's only one of this name, whatever its case.
+     */
+    name: string;
+    socialAccountIds: Array<string>;
+    options?: Array<{
+        socialAccountId: string;
+        options: TargetOptions;
+    }>;
+};
+export type LimitReachedEncoded = {
+    _tag: 'LimitReached';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    kind?: string;
+    maximum?: number;
+};
+export type IdempotencyKeyReusedEncoded = {
+    _tag: 'IdempotencyKeyReused';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type SignatureNotFoundEncoded = {
+    _tag: 'SignatureNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    signatureId?: string;
+};
+export type Signature = {
+    id: string;
+    name: string;
+    text: string;
+    scope: SignatureScope;
+};
+/**
+ * What a signature is meant for.
+ */
+export type SignatureScope = {
+    type: 'workspace';
+} | {
+    type: 'platform';
+    platform: string;
+} | {
+    type: 'socialAccount';
+    socialAccountId: string;
+};
+export type WriteSignature = {
+    /**
+     * 1 to 60 characters, without spaces around them; the workspace's only one of this name, whatever its case.
+     */
+    name: string;
+    text: string;
+    scope: SignatureScope;
+    isDefault?: boolean;
+};
+export type TagNotFoundEncoded = {
+    _tag: 'TagNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    tagId?: string;
+};
+export type Tag = {
+    id: string;
+    name: string;
+    colour: TagColour;
+};
+export type TagColour = 'gray' | 'red' | 'orange' | 'amber' | 'green' | 'teal' | 'blue' | 'purple' | 'pink';
+export type WriteTag = {
+    /**
+     * 1 to 40 characters, without spaces around them; the workspace's only one of this name, whatever its case.
+     */
+    name: string;
+    colour: TagColour;
+};
+export type QueueNotFoundEncoded = {
+    _tag: 'QueueNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    queueId?: string;
+};
+export type Queue = {
+    id: string;
+    name: string;
+    week: Array<QueueTime>;
+    timeZone: string;
+    socialAccountIds: Array<string>;
+    held: Array<{
+        at: string;
+        postId: string;
+    }>;
+};
+export type QueueTime = {
+    day: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
+    time: string;
+};
+export type WriteQueue = {
+    /**
+     * 1 to 60 characters, without spaces around them; the workspace's only one of this name, whatever its case.
+     */
+    name: string;
+    week: Array<QueueTime>;
+    timeZone: string;
+    socialAccountIds: Array<string>;
+    isDefault?: boolean;
+};
+export type ApprovalSettings = {
+    /**
+     * Which posts wait for an approval before they get their time.
+     */
+    approvals: 'never' | 'contributorsAndApplications' | 'always';
+};
+export type ApprovalChangedEncoded = {
+    _tag: 'ApprovalChanged';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type PostNotFoundEncoded = {
+    _tag: 'PostNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    postId?: string;
+};
+export type Post = {
+    id: string;
+    status: PostStatus;
+    result: PostResult | null;
+    scheduledAt: string | null;
+    timeZone: string | null;
+    content: PostContent;
+    targets: Array<PostTarget>;
+    approval: ApprovalRequest | null;
+    authorId: string | null;
+    revision: number;
+};
+export type ApprovalRequest = {
+    requestId: string;
+    subjectHash: string;
+    requestedBy: string;
+};
+export type PostTarget = {
+    id: string;
+    socialAccountId: string;
+    options: TargetOptions | null;
+    status: TargetStatus;
+    publishedAt: string | null;
+    platformPostId: string | null;
+    permalink: string | null;
+    failureReason: string | null;
+    failureCode: string | null;
+    unconfirmedReason: string | null;
+    liveParts: Array<LivePart>;
+    retryable: boolean;
+    removedAt: string | null;
+    editedAt: string | null;
+};
+export type LivePart = {
+    part: number;
+    platformPostId: string | null;
+    permalink: string | null;
+    publishedAt: string;
+};
+/**
+ * `unconfirmed`: a call reached the platform and no answer came back, so the post may be live. Peal never sends it again by itself: check the platform, then confirm or retry.
+ */
+export type TargetStatus = 'pending' | 'publishing' | 'published' | 'failed' | 'unconfirmed' | 'cancelled';
+export type PostContent = {
+    parts: Array<PostPart>;
+    poll?: Poll;
+};
+export type Poll = {
+    choices: Array<string>;
+    durationMinutes: number;
+    multipleChoice: boolean;
+};
+export type PostPart = {
+    text: string;
+    media?: Array<string>;
+    delaySeconds?: number;
+    overrides?: Array<{
+        socialAccountId: string;
+        text: string;
+        media?: Array<string>;
+    }>;
+    altTexts?: Array<{
+        mediaId: string;
+        text: string;
+    }>;
+};
+/**
+ * How a finished post ended across its social accounts.
+ */
+export type PostResult = 'published' | 'partiallyPublished' | 'unconfirmed' | 'failed' | 'cancelled';
+export type PostStatus = 'draft' | 'pendingApproval' | 'scheduled' | 'publishing' | 'finished' | 'cancelled';
+export type ApprovalDecision = {
+    requestId: string;
+    subjectHash: string;
+};
+export type PlanLimitReachedEncoded = {
+    _tag: 'PlanLimitReached';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    month?: string;
+    reason?: 'monthFull' | 'overPlan';
+};
+export type NotChangeableEncoded = {
+    _tag: 'NotChangeable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: string;
+};
+export type TargetNotFoundEncoded = {
+    _tag: 'TargetNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    targetId?: string;
+};
+export type LiveEdit = {
+    part: number;
+    text: string;
+};
+export type LastTargetLeftEncoded = {
+    _tag: 'LastTargetLeft';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type InvalidTransitionEncoded = {
+    _tag: 'InvalidTransition';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    status?: string;
+    action?: string;
+};
+export type ConfirmTarget = {
+    found: boolean;
+    platformPostId?: string | null;
+    permalink?: string | null;
+};
+export type PostTags = {
+    tagIds: Array<string>;
+};
+export type TooManyTagsEncoded = {
+    _tag: 'TooManyTags';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    maximum?: number;
+};
+export type UnknownMediaEncoded = {
+    _tag: 'UnknownMedia';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    mediaIds?: Array<string>;
+};
+export type UnknownSocialAccountsEncoded = {
+    _tag: 'UnknownSocialAccounts';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    socialAccountIds?: Array<string>;
+};
+export type EmptyPartEncoded = {
+    _tag: 'EmptyPart';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    part?: number;
+};
+export type SlotNeedsTimeEncoded = {
+    _tag: 'SlotNeedsTime';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type ScheduleInPastEncoded = {
+    _tag: 'ScheduleInPast';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    at?: string;
+    now?: string;
+};
+export type QueueHasNoRoomEncoded = {
+    _tag: 'QueueHasNoRoom';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: 'noSlots' | 'full';
+};
+export type SlotTakenEncoded = {
+    _tag: 'SlotTaken';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type SchedulePost = {
+    schedule: Schedule;
+};
+/**
+ * `now`; `at` an instant; `wallClock`, a date and time on a zone's wall clock (a time the clocks skip moves to the jump, a time they repeat is the first); or `nextSlot`, the queue's next free time. A time up to a minute ago means now.
+ */
+export type Schedule = {
+    type: 'now';
+    /**
+     * An IANA time zone, such as `Europe/Paris`.
+     */
+    timeZone?: string;
+} | {
+    type: 'at';
+    at: string;
+    /**
+     * An IANA time zone, such as `Europe/Paris`.
+     */
+    timeZone?: string;
+    queueId?: string;
+} | {
+    type: 'wallClock';
+    date: string;
+    time: string;
+    /**
+     * An IANA time zone, such as `Europe/Paris`.
+     */
+    timeZone: string;
+    queueId?: string;
+} | {
+    type: 'nextSlot';
+    queueId: string;
+};
+export type CallInFlightEncoded = {
+    _tag: 'CallInFlight';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type DuplicateSocialAccountEncoded = {
+    _tag: 'DuplicateSocialAccount';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type EditPost = {
+    content: PostContent;
+    targets: Array<NewPostTarget>;
+};
+export type NewPostTarget = {
+    socialAccountId: string;
+    options?: TargetOptions;
+};
+export type DuplicatePostEncoded = {
+    _tag: 'DuplicatePost';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    socialAccountId?: string;
+    postId?: string;
+};
+export type NewPost = {
+    content: PostContent;
+    targets: Array<NewPostTarget>;
+    schedule?: Schedule;
+    allowDuplicate?: boolean;
+};
+export type PostPage = {
+    items: Array<PostItem>;
+    nextCursor: string | null;
+};
+export type PostItem = {
+    id: string;
+    status: PostStatus;
+    result: PostResult | null;
+    scheduledAt: string | null;
+    createdAt: string;
+};
+export type MediaInUseEncoded = {
+    _tag: 'MediaInUse';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type MediaNotFoundEncoded = {
+    _tag: 'MediaNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    mediaId?: string;
+};
+export type AltTextTooLongEncoded = {
+    _tag: 'AltTextTooLong';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    length?: number;
+    maxLength?: number;
+};
+export type Media = {
+    id: string;
+    status: MediaStatus;
+    contentType: string;
+    kind: MediaKind;
+    byteSize: number;
+    fileName: string | null;
+    altText: string | null;
+    createdAt: string;
+    metadata: MediaMetadata | null;
+    probeFailure: string | null;
+    rejection: 'sizeMismatch' | 'typeMismatch' | null;
+    usedBy: Array<{
+        type: 'post' | 'article';
+        id: string;
+    }>;
+};
+export type MediaMetadata = {
+    width: number | null;
+    height: number | null;
+    durationMs: number | null;
+    codec: string | null;
+    pages: number | null;
+};
+export type MediaKind = 'image' | 'video' | 'document' | 'audio';
+/**
+ * `pending` until its bytes are sent and the upload completed, `checking` while the bucket is read, `uploaded` while it is probed, then `ready`, or `rejected` when the bucket held another size or type than declared.
+ */
+export type MediaStatus = 'pending' | 'checking' | 'uploaded' | 'ready' | 'rejected';
+export type DescribeMedia = {
+    /**
+     * What the file shows, for people who cannot see it. Empty text clears it.
+     */
+    altText: string;
+};
+export type MediaRejectedEncoded = {
+    _tag: 'MediaRejected';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: 'sizeMismatch' | 'typeMismatch';
+};
+export type UploadExpiredEncoded = {
+    _tag: 'UploadExpired';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type PartsNotOpenEncoded = {
+    _tag: 'PartsNotOpen';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type UploadNotPendingEncoded = {
+    _tag: 'UploadNotPending';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    status?: string;
+};
+export type Upload = {
+    requests: Array<{
+        partNumber: number | null;
+        byteSize: number;
+        request: SignedRequest;
+    }>;
+    completeBy: string | null;
+};
+export type SignedRequest = {
+    method: 'PUT' | 'GET';
+    url: string;
+    headers: {
+        [key: string]: string;
+    };
+    expiresAt: string;
+};
+export type StorageFullEncoded = {
+    _tag: 'StorageFull';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    allowance?: number;
+    used?: number;
+    requested?: number;
+};
+export type MediaTooLargeEncoded = {
+    _tag: 'MediaTooLarge';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    byteSize?: number;
+    kind?: string;
+    maxByteSize?: number;
+};
+export type UnsupportedMediaTypeEncoded = {
+    _tag: 'UnsupportedMediaType';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    contentType?: string;
+};
+export type CreatedMedia = {
+    media: Media;
+    upload: Upload;
+};
+export type NewMedia = {
+    /**
+     * The file's content type, as browsers name it: `image/png`, `video/mp4`, `application/pdf`…
+     */
+    contentType: string;
+    /**
+     * Its exact size in bytes.
+     */
+    byteSize: number;
+    fileName?: string;
+    altText?: string;
+};
+export type MediaPage = {
+    items: Array<MediaItem>;
+    nextCursor: string | null;
+};
+export type MediaItem = {
+    id: string;
+    status: 'pending' | 'uploaded' | 'ready' | 'rejected';
+    contentType: string;
+    byteSize: number;
+    createdAt: string;
+};
+export type ConnectLinkNotFoundEncoded = {
+    _tag: 'ConnectLinkNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type ConnectLink = {
+    id: string;
+    status: ConnectLinkStatus;
+    platforms: Array<string>;
+    connectedPlatforms: Array<string>;
+    socialAccountIds: Array<string>;
+    socialAccountId: string | null;
+    expiresAt: string;
+};
+export type ConnectLinkStatus = 'pending' | 'completed' | 'revoked' | 'expired';
+export type PlatformNotSupportedEncoded = {
+    _tag: 'PlatformNotSupported';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    platform?: string;
+};
+export type TooManyConnectLinksEncoded = {
+    _tag: 'TooManyConnectLinks';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    maximum?: number;
+};
+export type SocialAccountNotFoundEncoded = {
+    _tag: 'SocialAccountNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    socialAccountId?: string;
+};
+export type CreatedConnectLink = {
+    id: string;
+    url: string;
+    expiresAt: string;
+};
+export type NewConnectLink = {
+    platforms: [
+        string,
+        string
+    ];
+    socialAccountId?: string | null;
+    login?: string | null;
+    /**
+     * How long the link can be used, 1 to 720 hours; 168 (a week) by default.
+     */
+    hours?: number;
+    returnUrl?: string | null;
+    locale?: 'en' | 'fr' | null;
+};
+export type SocialAccountDetails = {
+    id: string;
+    platform: string;
+    login: string | null;
+    handle: string;
+    displayName: string | null;
+    avatarUrl: string | null;
+    label: string | null;
+    status: SocialAccountStatus;
+    scopes: Array<string>;
+    tokenExpiresAt: string | null;
+    connectedAt: string | null;
+};
+/**
+ * `pending` while its sign-in is being admitted, `active`, `reconnectNeeded` once its token stopped working, `disabled` while turned off.
+ */
+export type SocialAccountStatus = 'pending' | 'active' | 'reconnectNeeded' | 'disabled';
+export type SocialAccountRename = {
+    /**
+     * The name the workspace calls the social account by; null takes it back.
+     */
+    label: string | null;
+};
+export type SocialAccountPage = {
+    items: Array<SocialAccount>;
+    nextCursor: string | null;
+};
+export type SocialAccount = {
+    id: string;
+    platform: string;
+    login: string | null;
+    handle: string;
+    displayName: string | null;
+    avatarUrl: string | null;
+    label: string | null;
+    status: SocialAccountStatus;
+};
+export type Members = {
+    items: Array<Member>;
+};
+export type Member = {
+    userId: string;
+    role: Role;
+};
+export type Role = 'owner' | 'admin' | 'editor' | 'contributor' | 'viewer';
+export type Workspace = {
+    id: string;
+    name: string;
+    slug: string;
+    twoStepRequired: boolean;
+};
+export type WorkspaceGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/workspace';
+};
+export type WorkspaceGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+};
+export type WorkspaceGetError = WorkspaceGetErrors[keyof WorkspaceGetErrors];
+export type WorkspaceGetResponses = {
+    /**
+     * Workspace
+     */
+    200: Workspace;
+};
+export type WorkspaceGetResponse = WorkspaceGetResponses[keyof WorkspaceGetResponses];
+export type WorkspaceMembersData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/members';
+};
+export type WorkspaceMembersErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+};
+export type WorkspaceMembersError = WorkspaceMembersErrors[keyof WorkspaceMembersErrors];
+export type WorkspaceMembersResponses = {
+    /**
+     * Members
+     */
+    200: Members;
+};
+export type WorkspaceMembersResponse = WorkspaceMembersResponses[keyof WorkspaceMembersResponses];
+export type SocialAccountsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/social-accounts';
+};
+export type SocialAccountsListErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+};
+export type SocialAccountsListError = SocialAccountsListErrors[keyof SocialAccountsListErrors];
+export type SocialAccountsListResponses = {
+    /**
+     * SocialAccountPage
+     */
+    200: SocialAccountPage;
+};
+export type SocialAccountsListResponse = SocialAccountsListResponses[keyof SocialAccountsListResponses];
+export type SocialAccountsDisconnectData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        socialAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/social-accounts/{socialAccountId}';
+};
+export type SocialAccountsDisconnectErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+};
+export type SocialAccountsDisconnectError = SocialAccountsDisconnectErrors[keyof SocialAccountsDisconnectErrors];
+export type SocialAccountsDisconnectResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+export type SocialAccountsDisconnectResponse = SocialAccountsDisconnectResponses[keyof SocialAccountsDisconnectResponses];
+export type SocialAccountsGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        socialAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/social-accounts/{socialAccountId}';
+};
+export type SocialAccountsGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+};
+export type SocialAccountsGetError = SocialAccountsGetErrors[keyof SocialAccountsGetErrors];
+export type SocialAccountsGetResponses = {
+    /**
+     * SocialAccountDetails
+     */
+    200: SocialAccountDetails;
+};
+export type SocialAccountsGetResponse = SocialAccountsGetResponses[keyof SocialAccountsGetResponses];
+export type SocialAccountsRenameData = {
+    body: SocialAccountRename;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        socialAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/social-accounts/{socialAccountId}';
+};
+export type SocialAccountsRenameErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+};
+export type SocialAccountsRenameError = SocialAccountsRenameErrors[keyof SocialAccountsRenameErrors];
+export type SocialAccountsRenameResponses = {
+    /**
+     * SocialAccountDetails
+     */
+    200: SocialAccountDetails;
+};
+export type SocialAccountsRenameResponse = SocialAccountsRenameResponses[keyof SocialAccountsRenameResponses];
+export type SocialAccountsDisableData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        socialAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/social-accounts/{socialAccountId}/disable';
+};
+export type SocialAccountsDisableErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+};
+export type SocialAccountsDisableError = SocialAccountsDisableErrors[keyof SocialAccountsDisableErrors];
+export type SocialAccountsDisableResponses = {
+    /**
+     * SocialAccountDetails
+     */
+    200: SocialAccountDetails;
+};
+export type SocialAccountsDisableResponse = SocialAccountsDisableResponses[keyof SocialAccountsDisableResponses];
+export type SocialAccountsEnableData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        socialAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/social-accounts/{socialAccountId}/enable';
+};
+export type SocialAccountsEnableErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+};
+export type SocialAccountsEnableError = SocialAccountsEnableErrors[keyof SocialAccountsEnableErrors];
+export type SocialAccountsEnableResponses = {
+    /**
+     * SocialAccountDetails
+     */
+    200: SocialAccountDetails;
+};
+export type SocialAccountsEnableResponse = SocialAccountsEnableResponses[keyof SocialAccountsEnableResponses];
+export type ConnectLinksCreateData = {
+    body: NewConnectLink;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/connect-links';
+};
+export type ConnectLinksCreateErrors = {
+    /**
+     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: PlatformNotSupportedEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The workspace has as many connect links waiting as it may: revoke one first.
+     */
+    409: TooManyConnectLinksEncoded;
+};
+export type ConnectLinksCreateError = ConnectLinksCreateErrors[keyof ConnectLinksCreateErrors];
+export type ConnectLinksCreateResponses = {
+    /**
+     * CreatedConnectLink
+     */
+    200: CreatedConnectLink;
+};
+export type ConnectLinksCreateResponse = ConnectLinksCreateResponses[keyof ConnectLinksCreateResponses];
+export type ConnectLinksRevokeData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        connectLinkId: string;
+    };
+    query?: never;
+    url: '/api/v1/connect-links/{connectLinkId}';
+};
+export type ConnectLinksRevokeErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No connect link of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ConnectLinkNotFoundEncoded;
+};
+export type ConnectLinksRevokeError = ConnectLinksRevokeErrors[keyof ConnectLinksRevokeErrors];
+export type ConnectLinksRevokeResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+export type ConnectLinksRevokeResponse = ConnectLinksRevokeResponses[keyof ConnectLinksRevokeResponses];
+export type ConnectLinksGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        connectLinkId: string;
+    };
+    query?: never;
+    url: '/api/v1/connect-links/{connectLinkId}';
+};
+export type ConnectLinksGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No connect link of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ConnectLinkNotFoundEncoded;
+};
+export type ConnectLinksGetError = ConnectLinksGetErrors[keyof ConnectLinksGetErrors];
+export type ConnectLinksGetResponses = {
+    /**
+     * ConnectLink
+     */
+    200: ConnectLink;
+};
+export type ConnectLinksGetResponse = ConnectLinksGetResponses[keyof ConnectLinksGetResponses];
+export type MediaListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+        status?: 'pending' | 'uploaded' | 'ready' | 'rejected';
+    };
+    url: '/api/v1/media';
+};
+export type MediaListErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+};
+export type MediaListError = MediaListErrors[keyof MediaListErrors];
+export type MediaListResponses = {
+    /**
+     * MediaPage
+     */
+    200: MediaPage;
+};
+export type MediaListResponse = MediaListResponses[keyof MediaListResponses];
+export type MediaCreateData = {
+    body: NewMedia;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/media';
+};
+export type MediaCreateErrors = {
+    /**
+     * The description is longer than Peal keeps. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: AltTextTooLongEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The workspace's storage has no room for this file: delete files, or move to a larger plan.
+     */
+    402: StorageFullEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: IdempotencyKeyReusedEncoded;
+    /**
+     * The file is larger than Peal stores for its kind (`maxByteSize`).
+     */
+    413: MediaTooLargeEncoded;
+    /**
+     * Peal does not store files of this content type.
+     */
+    415: UnsupportedMediaTypeEncoded;
+};
+export type MediaCreateError = MediaCreateErrors[keyof MediaCreateErrors];
+export type MediaCreateResponses = {
+    /**
+     * CreatedMedia
+     */
+    200: CreatedMedia;
+};
+export type MediaCreateResponse = MediaCreateResponses[keyof MediaCreateResponses];
+export type MediaDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        mediaId: string;
+    };
+    query?: never;
+    url: '/api/v1/media/{mediaId}';
+};
+export type MediaDeleteErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No file of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | MediaNotFoundEncoded;
+    /**
+     * A post or an article on its way shows this file: it cannot be deleted until it went out or was taken off.
+     */
+    409: MediaInUseEncoded;
+};
+export type MediaDeleteError = MediaDeleteErrors[keyof MediaDeleteErrors];
+export type MediaDeleteResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+export type MediaDeleteResponse = MediaDeleteResponses[keyof MediaDeleteResponses];
+export type MediaGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        mediaId: string;
+    };
+    query?: never;
+    url: '/api/v1/media/{mediaId}';
+};
+export type MediaGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No file of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | MediaNotFoundEncoded;
+};
+export type MediaGetError = MediaGetErrors[keyof MediaGetErrors];
+export type MediaGetResponses = {
+    /**
+     * Media
+     */
+    200: Media;
+};
+export type MediaGetResponse = MediaGetResponses[keyof MediaGetResponses];
+export type MediaDescribeData = {
+    body: DescribeMedia;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        mediaId: string;
+    };
+    query?: never;
+    url: '/api/v1/media/{mediaId}';
+};
+export type MediaDescribeErrors = {
+    /**
+     * The description is longer than Peal keeps. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: AltTextTooLongEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No file of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | MediaNotFoundEncoded;
+};
+export type MediaDescribeError = MediaDescribeErrors[keyof MediaDescribeErrors];
+export type MediaDescribeResponses = {
+    /**
+     * Media
+     */
+    200: Media;
+};
+export type MediaDescribeResponse = MediaDescribeResponses[keyof MediaDescribeResponses];
+export type MediaUploadData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        mediaId: string;
+    };
+    query?: never;
+    url: '/api/v1/media/{mediaId}/upload';
+};
+export type MediaUploadErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No file of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | MediaNotFoundEncoded;
+    /**
+     * The file is not waiting for its bytes (`status`). | The file's parts cannot be signed yet. Ask again in a moment.
+     */
+    409: UploadNotPendingEncoded | PartsNotOpenEncoded;
+    /**
+     * The upload was not finished in time. Create the file again.
+     */
+    410: UploadExpiredEncoded;
+};
+export type MediaUploadError = MediaUploadErrors[keyof MediaUploadErrors];
+export type MediaUploadResponses = {
+    /**
+     * Upload
+     */
+    200: Upload;
+};
+export type MediaUploadResponse = MediaUploadResponses[keyof MediaUploadResponses];
+export type MediaCompleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        mediaId: string;
+    };
+    query?: never;
+    url: '/api/v1/media/{mediaId}/complete';
+};
+export type MediaCompleteErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No file of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | MediaNotFoundEncoded;
+    /**
+     * The upload was not finished in time. Create the file again.
+     */
+    410: UploadExpiredEncoded;
+    /**
+     * The stored file was not the one declared (`reason`), and was deleted.
+     */
+    422: MediaRejectedEncoded;
+};
+export type MediaCompleteError = MediaCompleteErrors[keyof MediaCompleteErrors];
+export type MediaCompleteResponses = {
+    /**
+     * Media
+     */
+    200: Media;
+};
+export type MediaCompleteResponse = MediaCompleteResponses[keyof MediaCompleteResponses];
+export type PostsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+        status?: PostStatus;
+    };
+    url: '/api/v1/posts';
+};
+export type PostsListErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+};
+export type PostsListError = PostsListErrors[keyof PostsListErrors];
+export type PostsListResponses = {
+    /**
+     * PostPage
+     */
+    200: PostPage;
+};
+export type PostsListResponse = PostsListResponses[keyof PostsListResponses];
+export type PostsCreateData = {
+    body: NewPost;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/posts';
+};
+export type PostsCreateErrors = {
+    /**
+     * The post names a social account, or a target id, more than once. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: DuplicateSocialAccountEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The workspace's plan has no room for this post: its month's posts are used up (`monthFull`), or it holds more social accounts or members than it pays for (`overPlan`).
+     */
+    402: PlanLimitReachedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No queue of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | QueueNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | Another post (`postId`) sends the same content to this social account within 23 hours. Send `allowDuplicate: true` to send it anyway. | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held.
+     */
+    409: IdempotencyKeyReusedEncoded | DuplicatePostEncoded | SlotTakenEncoded | QueueHasNoRoomEncoded;
+    /**
+     * The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
+     */
+    422: ScheduleInPastEncoded | SlotNeedsTimeEncoded | EmptyPartEncoded | UnknownSocialAccountsEncoded | UnknownMediaEncoded | ContentRejectedEncoded;
+};
+export type PostsCreateError = PostsCreateErrors[keyof PostsCreateErrors];
+export type PostsCreateResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+export type PostsCreateResponse = PostsCreateResponses[keyof PostsCreateResponses];
+export type PostsDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}';
+};
+export type PostsDeleteErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded;
+    /**
+     * Where the post stands (`status`) does not allow this (`action`). | A call to a platform is under way for this post. Try again in a moment.
+     */
+    409: InvalidTransitionEncoded | CallInFlightEncoded;
+};
+export type PostsDeleteError = PostsDeleteErrors[keyof PostsDeleteErrors];
+export type PostsDeleteResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+export type PostsDeleteResponse = PostsDeleteResponses[keyof PostsDeleteResponses];
+export type PostsGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        postId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}';
+};
+export type PostsGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded;
+};
+export type PostsGetError = PostsGetErrors[keyof PostsGetErrors];
+export type PostsGetResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+export type PostsGetResponse = PostsGetResponses[keyof PostsGetResponses];
+export type PostsEditData = {
+    body: EditPost;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}';
+};
+export type PostsEditErrors = {
+    /**
+     * The post names a social account, or a target id, more than once. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: DuplicateSocialAccountEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded;
+    /**
+     * Where the post stands (`status`) does not allow this (`action`).
+     */
+    409: InvalidTransitionEncoded;
+    /**
+     * What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
+     */
+    422: ContentRejectedEncoded;
+};
+export type PostsEditError = PostsEditErrors[keyof PostsEditErrors];
+export type PostsEditResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+export type PostsEditResponse = PostsEditResponses[keyof PostsEditResponses];
+export type PostsScheduleData = {
+    body: SchedulePost;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}/schedule';
+};
+export type PostsScheduleErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The workspace's plan has no room for this post: its month's posts are used up (`monthFull`), or it holds more social accounts or members than it pays for (`overPlan`).
+     */
+    402: PlanLimitReachedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id. | No queue of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded | QueueNotFoundEncoded;
+    /**
+     * Where the post stands (`status`) does not allow this (`action`). | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held.
+     */
+    409: InvalidTransitionEncoded | SlotTakenEncoded | QueueHasNoRoomEncoded;
+    /**
+     * The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
+     */
+    422: ScheduleInPastEncoded | SlotNeedsTimeEncoded | EmptyPartEncoded | UnknownSocialAccountsEncoded | UnknownMediaEncoded | ContentRejectedEncoded;
+};
+export type PostsScheduleError = PostsScheduleErrors[keyof PostsScheduleErrors];
+export type PostsScheduleResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+export type PostsScheduleResponse = PostsScheduleResponses[keyof PostsScheduleResponses];
+export type PostsSendData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}/send';
+};
+export type PostsSendErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The workspace's plan has no room for this post: its month's posts are used up (`monthFull`), or it holds more social accounts or members than it pays for (`overPlan`).
+     */
+    402: PlanLimitReachedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id. | No queue of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded | QueueNotFoundEncoded;
+    /**
+     * Where the post stands (`status`) does not allow this (`action`). | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held.
+     */
+    409: InvalidTransitionEncoded | SlotTakenEncoded | QueueHasNoRoomEncoded;
+    /**
+     * The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
+     */
+    422: ScheduleInPastEncoded | SlotNeedsTimeEncoded | EmptyPartEncoded | UnknownSocialAccountsEncoded | UnknownMediaEncoded | ContentRejectedEncoded;
+};
+export type PostsSendError = PostsSendErrors[keyof PostsSendErrors];
+export type PostsSendResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+export type PostsSendResponse = PostsSendResponses[keyof PostsSendResponses];
+export type PostsUnscheduleData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}/unschedule';
+};
+export type PostsUnscheduleErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded;
+    /**
+     * Where the post stands (`status`) does not allow this (`action`).
+     */
+    409: InvalidTransitionEncoded;
+};
+export type PostsUnscheduleError = PostsUnscheduleErrors[keyof PostsUnscheduleErrors];
+export type PostsUnscheduleResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+export type PostsUnscheduleResponse = PostsUnscheduleResponses[keyof PostsUnscheduleResponses];
+export type PostsCancelData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}/cancel';
+};
+export type PostsCancelErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded;
+    /**
+     * Where the post stands (`status`) does not allow this (`action`).
+     */
+    409: InvalidTransitionEncoded;
+};
+export type PostsCancelError = PostsCancelErrors[keyof PostsCancelErrors];
+export type PostsCancelResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+export type PostsCancelResponse = PostsCancelResponses[keyof PostsCancelResponses];
+export type PostsTagsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        postId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}/tags';
+};
+export type PostsTagsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded;
+};
+export type PostsTagsError = PostsTagsErrors[keyof PostsTagsErrors];
+export type PostsTagsResponses = {
+    /**
+     * PostTags
+     */
+    200: PostTags;
+};
+export type PostsTagsResponse = PostsTagsResponses[keyof PostsTagsResponses];
+export type PostsTagData = {
+    body: PostTags;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}/tags';
+};
+export type PostsTagErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id. | No tag of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded | TagNotFoundEncoded;
+    /**
+     * A post has 10 tags at most, each once.
+     */
+    422: TooManyTagsEncoded;
+};
+export type PostsTagError = PostsTagErrors[keyof PostsTagErrors];
+export type PostsTagResponses = {
+    /**
+     * PostTags
+     */
+    200: PostTags;
+};
+export type PostsTagResponse = PostsTagResponses[keyof PostsTagResponses];
+export type PostsRetryTargetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+        targetId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}/targets/{targetId}/retry';
+};
+export type PostsRetryTargetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id. | The post has no target with this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded | TargetNotFoundEncoded;
+    /**
+     * Where the post stands (`status`) does not allow this (`action`).
+     */
+    409: InvalidTransitionEncoded;
+};
+export type PostsRetryTargetError = PostsRetryTargetErrors[keyof PostsRetryTargetErrors];
+export type PostsRetryTargetResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+export type PostsRetryTargetResponse = PostsRetryTargetResponses[keyof PostsRetryTargetResponses];
+export type PostsConfirmTargetData = {
+    body: ConfirmTarget;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+        targetId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}/targets/{targetId}/confirm';
+};
+export type PostsConfirmTargetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id. | The post has no target with this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded | TargetNotFoundEncoded;
+    /**
+     * Where the post stands (`status`) does not allow this (`action`).
+     */
+    409: InvalidTransitionEncoded;
+};
+export type PostsConfirmTargetError = PostsConfirmTargetErrors[keyof PostsConfirmTargetErrors];
+export type PostsConfirmTargetResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+export type PostsConfirmTargetResponse = PostsConfirmTargetResponses[keyof PostsConfirmTargetResponses];
+export type PostsDropTargetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+        targetId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}/targets/{targetId}';
+};
+export type PostsDropTargetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id. | The post has no target with this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded | TargetNotFoundEncoded;
+    /**
+     * Where the post stands (`status`) does not allow this (`action`). | The post would go out nowhere: cancel it instead.
+     */
+    409: InvalidTransitionEncoded | LastTargetLeftEncoded;
+};
+export type PostsDropTargetError = PostsDropTargetErrors[keyof PostsDropTargetErrors];
+export type PostsDropTargetResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+export type PostsDropTargetResponse = PostsDropTargetResponses[keyof PostsDropTargetResponses];
+export type PostsEditLiveData = {
+    body: LiveEdit;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+        targetId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}/targets/{targetId}/edit';
+};
+export type PostsEditLiveErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id. | The post has no target with this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded | TargetNotFoundEncoded;
+    /**
+     * The live post cannot be changed on this social account now: `reason` says why.
+     */
+    409: NotChangeableEncoded;
+    /**
+     * What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
+     */
+    422: ContentRejectedEncoded;
+};
+export type PostsEditLiveError = PostsEditLiveErrors[keyof PostsEditLiveErrors];
+export type PostsEditLiveResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+export type PostsEditLiveResponse = PostsEditLiveResponses[keyof PostsEditLiveResponses];
+export type PostsUnpublishData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+        targetId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}/targets/{targetId}/unpublish';
+};
+export type PostsUnpublishErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id. | The post has no target with this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded | TargetNotFoundEncoded;
+    /**
+     * The live post cannot be changed on this social account now: `reason` says why.
+     */
+    409: NotChangeableEncoded;
+};
+export type PostsUnpublishError = PostsUnpublishErrors[keyof PostsUnpublishErrors];
+export type PostsUnpublishResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+export type PostsUnpublishResponse = PostsUnpublishResponses[keyof PostsUnpublishResponses];
+export type PostsApproveData = {
+    body: ApprovalDecision;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}/approve';
+};
+export type PostsApproveErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The workspace's plan has no room for this post: its month's posts are used up (`monthFull`), or it holds more social accounts or members than it pays for (`overPlan`).
+     */
+    402: PlanLimitReachedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded;
+    /**
+     * The post or its approval request changed since it was read. Read it again.
+     */
+    409: ApprovalChangedEncoded;
+};
+export type PostsApproveError = PostsApproveErrors[keyof PostsApproveErrors];
+export type PostsApproveResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+export type PostsApproveResponse = PostsApproveResponses[keyof PostsApproveResponses];
+export type PostsRejectData = {
+    body: ApprovalDecision;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}/reject';
+};
+export type PostsRejectErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded;
+    /**
+     * The post or its approval request changed since it was read. Read it again.
+     */
+    409: ApprovalChangedEncoded;
+};
+export type PostsRejectError = PostsRejectErrors[keyof PostsRejectErrors];
+export type PostsRejectResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+export type PostsRejectResponse = PostsRejectResponses[keyof PostsRejectResponses];
+export type ApprovalsGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/approval-settings';
+};
+export type ApprovalsGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+};
+export type ApprovalsGetError = ApprovalsGetErrors[keyof ApprovalsGetErrors];
+export type ApprovalsGetResponses = {
+    /**
+     * ApprovalSettings
+     */
+    200: ApprovalSettings;
+};
+export type ApprovalsGetResponse = ApprovalsGetResponses[keyof ApprovalsGetResponses];
+export type ApprovalsSetData = {
+    body: ApprovalSettings;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/approval-settings';
+};
+export type ApprovalsSetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+};
+export type ApprovalsSetError = ApprovalsSetErrors[keyof ApprovalsSetErrors];
+export type ApprovalsSetResponses = {
+    /**
+     * ApprovalSettings
+     */
+    200: ApprovalSettings;
+};
+export type ApprovalsSetResponse = ApprovalsSetResponses[keyof ApprovalsSetResponses];
+export type QueuesCreateData = {
+    body: WriteQueue;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/queues';
+};
+export type QueuesCreateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
+     */
+    409: IdempotencyKeyReusedEncoded | NameInUseEncoded | LimitReachedEncoded;
+};
+export type QueuesCreateError = QueuesCreateErrors[keyof QueuesCreateErrors];
+export type QueuesCreateResponses = {
+    /**
+     * Queue
+     */
+    200: Queue;
+};
+export type QueuesCreateResponse = QueuesCreateResponses[keyof QueuesCreateResponses];
+export type QueuesRemoveData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        queueId: string;
+    };
+    query?: never;
+    url: '/api/v1/queues/{queueId}';
+};
+export type QueuesRemoveErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No queue of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | QueueNotFoundEncoded;
+};
+export type QueuesRemoveError = QueuesRemoveErrors[keyof QueuesRemoveErrors];
+export type QueuesRemoveResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+export type QueuesRemoveResponse = QueuesRemoveResponses[keyof QueuesRemoveResponses];
+export type QueuesGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        queueId: string;
+    };
+    query?: never;
+    url: '/api/v1/queues/{queueId}';
+};
+export type QueuesGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No queue of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | QueueNotFoundEncoded;
+};
+export type QueuesGetError = QueuesGetErrors[keyof QueuesGetErrors];
+export type QueuesGetResponses = {
+    /**
+     * Queue
+     */
+    200: Queue;
+};
+export type QueuesGetResponse = QueuesGetResponses[keyof QueuesGetResponses];
+export type QueuesReplaceData = {
+    body: WriteQueue;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        queueId: string;
+    };
+    query?: never;
+    url: '/api/v1/queues/{queueId}';
+};
+export type QueuesReplaceErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No queue of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | QueueNotFoundEncoded;
+    /**
+     * Another of the workspace's things of this kind has this name, whatever its case.
+     */
+    409: NameInUseEncoded;
+};
+export type QueuesReplaceError = QueuesReplaceErrors[keyof QueuesReplaceErrors];
+export type QueuesReplaceResponses = {
+    /**
+     * Queue
+     */
+    200: Queue;
+};
+export type QueuesReplaceResponse = QueuesReplaceResponses[keyof QueuesReplaceResponses];
+export type TagsCreateData = {
+    body: WriteTag;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/tags';
+};
+export type TagsCreateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
+     */
+    409: IdempotencyKeyReusedEncoded | NameInUseEncoded | LimitReachedEncoded;
+};
+export type TagsCreateError = TagsCreateErrors[keyof TagsCreateErrors];
+export type TagsCreateResponses = {
+    /**
+     * Tag
+     */
+    200: Tag;
+};
+export type TagsCreateResponse = TagsCreateResponses[keyof TagsCreateResponses];
+export type TagsRemoveData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        tagId: string;
+    };
+    query?: never;
+    url: '/api/v1/tags/{tagId}';
+};
+export type TagsRemoveErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No tag of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | TagNotFoundEncoded;
+};
+export type TagsRemoveError = TagsRemoveErrors[keyof TagsRemoveErrors];
+export type TagsRemoveResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+export type TagsRemoveResponse = TagsRemoveResponses[keyof TagsRemoveResponses];
+export type TagsGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        tagId: string;
+    };
+    query?: never;
+    url: '/api/v1/tags/{tagId}';
+};
+export type TagsGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No tag of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | TagNotFoundEncoded;
+};
+export type TagsGetError = TagsGetErrors[keyof TagsGetErrors];
+export type TagsGetResponses = {
+    /**
+     * Tag
+     */
+    200: Tag;
+};
+export type TagsGetResponse = TagsGetResponses[keyof TagsGetResponses];
+export type TagsReplaceData = {
+    body: WriteTag;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        tagId: string;
+    };
+    query?: never;
+    url: '/api/v1/tags/{tagId}';
+};
+export type TagsReplaceErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No tag of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | TagNotFoundEncoded;
+    /**
+     * Another of the workspace's things of this kind has this name, whatever its case.
+     */
+    409: NameInUseEncoded;
+};
+export type TagsReplaceError = TagsReplaceErrors[keyof TagsReplaceErrors];
+export type TagsReplaceResponses = {
+    /**
+     * Tag
+     */
+    200: Tag;
+};
+export type TagsReplaceResponse = TagsReplaceResponses[keyof TagsReplaceResponses];
+export type SignaturesCreateData = {
+    body: WriteSignature;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/signatures';
+};
+export type SignaturesCreateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
+     */
+    409: IdempotencyKeyReusedEncoded | NameInUseEncoded | LimitReachedEncoded;
+};
+export type SignaturesCreateError = SignaturesCreateErrors[keyof SignaturesCreateErrors];
+export type SignaturesCreateResponses = {
+    /**
+     * Signature
+     */
+    200: Signature;
+};
+export type SignaturesCreateResponse = SignaturesCreateResponses[keyof SignaturesCreateResponses];
+export type SignaturesRemoveData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        signatureId: string;
+    };
+    query?: never;
+    url: '/api/v1/signatures/{signatureId}';
+};
+export type SignaturesRemoveErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No signature of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SignatureNotFoundEncoded;
+};
+export type SignaturesRemoveError = SignaturesRemoveErrors[keyof SignaturesRemoveErrors];
+export type SignaturesRemoveResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+export type SignaturesRemoveResponse = SignaturesRemoveResponses[keyof SignaturesRemoveResponses];
+export type SignaturesGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        signatureId: string;
+    };
+    query?: never;
+    url: '/api/v1/signatures/{signatureId}';
+};
+export type SignaturesGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No signature of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SignatureNotFoundEncoded;
+};
+export type SignaturesGetError = SignaturesGetErrors[keyof SignaturesGetErrors];
+export type SignaturesGetResponses = {
+    /**
+     * Signature
+     */
+    200: Signature;
+};
+export type SignaturesGetResponse = SignaturesGetResponses[keyof SignaturesGetResponses];
+export type SignaturesReplaceData = {
+    body: WriteSignature;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        signatureId: string;
+    };
+    query?: never;
+    url: '/api/v1/signatures/{signatureId}';
+};
+export type SignaturesReplaceErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No signature of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SignatureNotFoundEncoded;
+    /**
+     * Another of the workspace's things of this kind has this name, whatever its case.
+     */
+    409: NameInUseEncoded;
+};
+export type SignaturesReplaceError = SignaturesReplaceErrors[keyof SignaturesReplaceErrors];
+export type SignaturesReplaceResponses = {
+    /**
+     * Signature
+     */
+    200: Signature;
+};
+export type SignaturesReplaceResponse = SignaturesReplaceResponses[keyof SignaturesReplaceResponses];
+export type SocialAccountSetsCreateData = {
+    body: WriteSocialAccountSet;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/social-account-sets';
+};
+export type SocialAccountSetsCreateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
+     */
+    409: IdempotencyKeyReusedEncoded | NameInUseEncoded | LimitReachedEncoded;
+    /**
+     * The set gives options for a social account it does not hold. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
+     */
+    422: OptionsWithoutSocialAccountEncoded | ContentRejectedEncoded;
+};
+export type SocialAccountSetsCreateError = SocialAccountSetsCreateErrors[keyof SocialAccountSetsCreateErrors];
+export type SocialAccountSetsCreateResponses = {
+    /**
+     * SocialAccountSet
+     */
+    200: SocialAccountSet;
+};
+export type SocialAccountSetsCreateResponse = SocialAccountSetsCreateResponses[keyof SocialAccountSetsCreateResponses];
+export type SocialAccountSetsRemoveData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        socialAccountSetId: string;
+    };
+    query?: never;
+    url: '/api/v1/social-account-sets/{socialAccountSetId}';
+};
+export type SocialAccountSetsRemoveErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account set of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountSetNotFoundEncoded;
+};
+export type SocialAccountSetsRemoveError = SocialAccountSetsRemoveErrors[keyof SocialAccountSetsRemoveErrors];
+export type SocialAccountSetsRemoveResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+export type SocialAccountSetsRemoveResponse = SocialAccountSetsRemoveResponses[keyof SocialAccountSetsRemoveResponses];
+export type SocialAccountSetsGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        socialAccountSetId: string;
+    };
+    query?: never;
+    url: '/api/v1/social-account-sets/{socialAccountSetId}';
+};
+export type SocialAccountSetsGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account set of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountSetNotFoundEncoded;
+};
+export type SocialAccountSetsGetError = SocialAccountSetsGetErrors[keyof SocialAccountSetsGetErrors];
+export type SocialAccountSetsGetResponses = {
+    /**
+     * SocialAccountSet
+     */
+    200: SocialAccountSet;
+};
+export type SocialAccountSetsGetResponse = SocialAccountSetsGetResponses[keyof SocialAccountSetsGetResponses];
+export type SocialAccountSetsReplaceData = {
+    body: WriteSocialAccountSet;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        socialAccountSetId: string;
+    };
+    query?: never;
+    url: '/api/v1/social-account-sets/{socialAccountSetId}';
+};
+export type SocialAccountSetsReplaceErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account set of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountSetNotFoundEncoded;
+    /**
+     * Another of the workspace's things of this kind has this name, whatever its case.
+     */
+    409: NameInUseEncoded;
+    /**
+     * The set gives options for a social account it does not hold. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
+     */
+    422: OptionsWithoutSocialAccountEncoded | ContentRejectedEncoded;
+};
+export type SocialAccountSetsReplaceError = SocialAccountSetsReplaceErrors[keyof SocialAccountSetsReplaceErrors];
+export type SocialAccountSetsReplaceResponses = {
+    /**
+     * SocialAccountSet
+     */
+    200: SocialAccountSet;
+};
+export type SocialAccountSetsReplaceResponse = SocialAccountSetsReplaceResponses[keyof SocialAccountSetsReplaceResponses];
+export type UsageGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * `2026-12`; this month by default.
+         */
+        month?: string;
+    };
+    url: '/api/v1/usage';
+};
+export type UsageGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+};
+export type UsageGetError = UsageGetErrors[keyof UsageGetErrors];
+export type UsageGetResponses = {
+    /**
+     * Usage
+     */
+    200: Usage;
+};
+export type UsageGetResponse = UsageGetResponses[keyof UsageGetResponses];
+export type LinksStatusData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/links/status';
+};
+export type LinksStatusErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+};
+export type LinksStatusError = LinksStatusErrors[keyof LinksStatusErrors];
+export type LinksStatusResponses = {
+    /**
+     * ShortLinkStatus
+     */
+    200: ShortLinkStatus;
+};
+export type LinksStatusResponse = LinksStatusResponses[keyof LinksStatusResponses];
+export type LinksSetDefaultData = {
+    body: ShortLinkSettings;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/links/settings';
+};
+export type LinksSetDefaultErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+};
+export type LinksSetDefaultError = LinksSetDefaultErrors[keyof LinksSetDefaultErrors];
+export type LinksSetDefaultResponses = {
+    /**
+     * ShortLinkStatus
+     */
+    200: ShortLinkStatus;
+};
+export type LinksSetDefaultResponse = LinksSetDefaultResponses[keyof LinksSetDefaultResponses];
+export type LinksListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        socialAccountId?: string;
+        /**
+         * The `nextCursor` of the page before, as given.
+         */
+        cursor?: string;
+        from?: string;
+        limit?: string;
+        postId?: string;
+        to?: string;
+    };
+    url: '/api/v1/links';
+};
+export type LinksListErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+};
+export type LinksListError = LinksListErrors[keyof LinksListErrors];
+export type LinksListResponses = {
+    /**
+     * ShortLinkPage
+     */
+    200: ShortLinkPage;
+};
+export type LinksListResponse = LinksListResponses[keyof LinksListResponses];
+export type LinksGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        code: string;
+    };
+    query?: {
+        from?: string;
+        to?: string;
+    };
+    url: '/api/v1/links/{code}';
+};
+export type LinksGetErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no short link with this code.
+     */
+    404: WorkspaceNotFoundEncoded | ShortLinkNotFoundEncoded;
+};
+export type LinksGetError = LinksGetErrors[keyof LinksGetErrors];
+export type LinksGetResponses = {
+    /**
+     * ShortLinkReport
+     */
+    200: ShortLinkReport;
+};
+export type LinksGetResponse = LinksGetResponses[keyof LinksGetResponses];
+export type AuditLogsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        actor?: string;
+        cursor?: string;
+        limit?: string;
+        action?: string;
+    };
+    url: '/api/v1/audit-logs';
+};
+export type AuditLogsListErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+};
+export type AuditLogsListError = AuditLogsListErrors[keyof AuditLogsListErrors];
+export type AuditLogsListResponses = {
+    /**
+     * AuditLogPage
+     */
+    200: AuditLogPage;
+};
+export type AuditLogsListResponse = AuditLogsListResponses[keyof AuditLogsListResponses];

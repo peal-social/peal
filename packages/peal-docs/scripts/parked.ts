@@ -1,15 +1,16 @@
 // The docs' checks parked during the migration to Alchemy (the root
-// AGENTS.md): the docs describe the former API, and the new contract has
-// five operations so far. Each returns once the docs are rewritten for the
-// contexts ported to the new server, which `main` keeps until then.
+// AGENTS.md): the docs' redirects point at the former API's reference
+// pages, and the new contract names its operations otherwise
+// (`/reference/posts/posts-create`). Each returns once the redirects are
+// rewritten for the new reference, which `main` keeps until then.
 
 /**
- * Tests of scripts/, by their full name as `bun test` reports it: they
- * expect the former API's reference pages and its links to the docs.
+ * Tests of scripts/, by their full name as `bun test` reports it: it
+ * expects the former API's reference pages (more than 200), which the
+ * redirects lead to.
  */
 export const parkedTests: readonly string[] = [
   "the docs' redirects send every old address to a page the docs serve, and hide none",
-  "the reference's links to the docs each name a page the docs serve",
 ];
 
 /**

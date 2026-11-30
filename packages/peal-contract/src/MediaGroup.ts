@@ -1,0 +1,230 @@
+import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
+import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
+import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
+import * as OpenApi from "effect/http-api/OpenApi";
+import * as Schema from "effect/Schema";
+import { docsLink } from "./docs-link.ts";
+import {
+  AltTextTooLong,
+  commandHeaders,
+  IdempotencyKeyReused,
+  InvalidCursor,
+  MediaInUse,
+  MediaNotFound,
+  MediaRejected,
+  MediaTooLarge,
+  PartsNotOpen,
+  StorageFull,
+  UnsupportedMediaType,
+  UploadExpired,
+  UploadNotPending,
+  workspaceErrors,
+  workspaceHeaders,
+} from "./Errors.ts";
+import { pageOf, pageQuery } from "./Page.ts";
+
+// A workspace's files, `/api/v1/media`: declared, sent straight to the
+// bucket with signed requests, completed, then probed until ready.
+
+export const maxMediaPageSize = 100;
+export const defaultMediaPageSize = 30;
+/** The longest description a file keeps, in characters. */
+export const maxAltTextLength = 2000;
+
+export const MediaStatusSchema = Schema.Literals(["pending", "checking", "uploaded", "ready", "rejected"]).annotate({
+  identifier: "MediaStatus",
+  description:
+    "`pending` until its bytes are sent and the upload completed, `checking` while the bucket is read, `uploaded` while it is probed, then `ready`, or `rejected` when the bucket held another size or type than declared.",
+});
+
+export const MediaKindSchema = Schema.Literals(["image", "video", "document", "audio"]).annotate({ identifier: "MediaKind" });
+
+/** What the probe read of a file. */
+export const MediaMetadataSchema = Schema.Struct({
+  width: Schema.NullOr(Schema.Int),
+  height: Schema.NullOr(Schema.Int),
+  durationMs: Schema.NullOr(Schema.Int),
+  codec: Schema.NullOr(Schema.String),
+  pages: Schema.NullOr(Schema.Int),
+}).annotate({ identifier: "MediaMetadata" });
+
+export const MediaSchema = Schema.Struct({
+  id: Schema.String,
+  status: MediaStatusSchema,
+  contentType: Schema.String,
+  kind: MediaKindSchema,
+  byteSize: Schema.Int,
+  fileName: Schema.NullOr(Schema.String),
+  /** What the file shows, for people who cannot see it. */
+  altText: Schema.NullOr(Schema.String),
+  createdAt: Schema.DateTimeUtc,
+  /** What the probe read; null until it did. */
+  metadata: Schema.NullOr(MediaMetadataSchema),
+  /** Why the probe could not read the file, while it could not; null otherwise. */
+  probeFailure: Schema.NullOr(Schema.String),
+  /** Why it was rejected; null otherwise. */
+  rejection: Schema.NullOr(Schema.Literals(["sizeMismatch", "typeMismatch"])),
+  /** The posts and articles on their way with it, which keep it from being deleted. */
+  usedBy: Schema.Array(Schema.Struct({ type: Schema.Literals(["post", "article"]), id: Schema.String })),
+}).annotate({ identifier: "Media" });
+
+/** One file on the list: never its name or its description. */
+export const MediaItemSchema = Schema.Struct({
+  id: Schema.String,
+  status: Schema.Literals(["pending", "uploaded", "ready", "rejected"]),
+  contentType: Schema.String,
+  byteSize: Schema.Int,
+  createdAt: Schema.DateTimeUtc,
+}).annotate({ identifier: "MediaItem" });
+
+export const MediaPageSchema = pageOf(MediaItemSchema, "MediaPage");
+
+/** A request the client sends as it is, straight to the bucket. Its URL is a credential until `expiresAt`. */
+export const SignedRequestSchema = Schema.Struct({
+  method: Schema.Literals(["PUT", "GET"]),
+  url: Schema.String,
+  headers: Schema.Record(Schema.String, Schema.String),
+  expiresAt: Schema.DateTimeUtc,
+}).annotate({ identifier: "SignedRequest" });
+
+/** How to send a file's bytes: one request, or one per part. */
+export const UploadSchema = Schema.Struct({
+  /** The requests to send: one for a single upload, one per part for a large file. */
+  requests: Schema.Array(
+    Schema.Struct({
+      /** The part's number, from 1; null for a single upload. */
+      partNumber: Schema.NullOr(Schema.Int),
+      byteSize: Schema.Int,
+      request: SignedRequestSchema,
+    }),
+  ),
+  /** When the upload must be completed by. */
+  completeBy: Schema.NullOr(Schema.DateTimeUtc),
+}).annotate({ identifier: "Upload" });
+
+export const NewMediaSchema = Schema.Struct({
+  contentType: Schema.String.check(Schema.isMaxLength(255)).annotate({
+    description: "The file's content type, as browsers name it: `image/png`, `video/mp4`, `application/pdf`…",
+  }),
+  byteSize: Schema.Int.check(Schema.isGreaterThan(0)).annotate({ description: "Its exact size in bytes." }),
+  fileName: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4096))),
+  altText: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxAltTextLength))),
+}).annotate({ identifier: "NewMedia" });
+
+export const CreatedMediaSchema = Schema.Struct({
+  media: MediaSchema,
+  upload: UploadSchema,
+}).annotate({ identifier: "CreatedMedia" });
+
+export const DescribeMediaSchema = Schema.Struct({
+  altText: Schema.String.check(Schema.isMaxLength(maxAltTextLength)).annotate({
+    description: "What the file shows, for people who cannot see it. Empty text clears it.",
+  }),
+}).annotate({ identifier: "DescribeMedia" });
+
+const mediaId = { mediaId: Schema.String };
+const mediaDocs = OpenApi.annotations({ externalDocs: docsLink("/guides/media", "Media") });
+
+export class MediaGroup extends HttpApiGroup.make("media")
+  .add(
+    HttpApiEndpoint.get("list", "/", {
+      headers: workspaceHeaders,
+      query: {
+        ...pageQuery(maxMediaPageSize),
+        status: Schema.optionalKey(Schema.Literals(["pending", "uploaded", "ready", "rejected"])),
+      },
+      success: MediaPageSchema,
+      error: [...workspaceErrors, InvalidCursor],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "List the media",
+        description: `Lists the workspace's files, newest first, ${defaultMediaPageSize} a page unless \`limit\` says otherwise, of one \`status\` or all. A file that expired or was deleted is not listed. Needs media:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("create", "/", {
+      headers: commandHeaders,
+      payload: NewMediaSchema,
+      success: CreatedMediaSchema,
+      error: [...workspaceErrors, IdempotencyKeyReused, UnsupportedMediaType, MediaTooLarge, AltTextTooLong, StorageFull],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Create a file",
+        description:
+          "Declares a file before sending it: its content type, its exact size, its name and its description. Answers the file, `pending`, and the signed requests that send its bytes straight to the bucket: send each as it is, then complete the upload. Needs media:upload.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("get", "/:mediaId", {
+      headers: workspaceHeaders,
+      params: mediaId,
+      success: MediaSchema,
+      error: [...workspaceErrors, MediaNotFound],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get a file",
+        description:
+          "Answers one file: its status, type, size, name, description, what the probe read, and the posts on their way with it. Read it again after completing an upload until it is `ready`. Needs media:read.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("upload", "/:mediaId/upload", {
+      headers: workspaceHeaders,
+      params: mediaId,
+      success: UploadSchema,
+      error: [...workspaceErrors, MediaNotFound, UploadExpired, UploadNotPending, PartsNotOpen],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Sign a file's upload again",
+        description:
+          "Signs fresh requests that send a pending file's bytes to the bucket, when those answered at its creation ran out. Needs media:upload.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("complete", "/:mediaId/complete", {
+      headers: commandHeaders,
+      params: mediaId,
+      success: MediaSchema,
+      error: [...workspaceErrors, MediaNotFound, UploadExpired, MediaRejected],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Complete an upload",
+        description:
+          "Says the file's bytes are sent. Peal checks the bucket holds the declared size and type, then probes the file: read it until it is `ready`. Safe to send again. Needs media:upload.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.patch("describe", "/:mediaId", {
+      headers: commandHeaders,
+      params: mediaId,
+      payload: DescribeMediaSchema,
+      success: MediaSchema,
+      error: [...workspaceErrors, MediaNotFound, AltTextTooLong],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Describe a file",
+        description: `Sets the text platforms attach to a file for people who cannot see it, at most ${maxAltTextLength} characters. Empty text clears it. Needs media:upload.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.delete("delete", "/:mediaId", {
+      headers: commandHeaders,
+      params: mediaId,
+      success: HttpApiSchema.NoContent,
+      error: [...workspaceErrors, MediaNotFound, MediaInUse],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Delete a file",
+        description:
+          "Deletes a file and its bytes. Refused while a post scheduled or publishing shows it; drafts that show it lose it. Needs media:delete.",
+      }),
+    ),
+  )
+  .annotateMerge(mediaDocs)
+  .prefix("/api/v1/media") {}

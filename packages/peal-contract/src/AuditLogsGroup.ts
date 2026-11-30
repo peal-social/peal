@@ -1,9 +1,9 @@
 import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
-import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { Forbidden, Unauthenticated, workspaceHeaders } from "./Errors.ts";
+import { docsLink } from "./docs-link.ts";
+import { InvalidCursor, workspaceErrors, workspaceHeaders } from "./Errors.ts";
 
 // The workspace's audit logs, `GET /api/v1/audit-logs`: the public shape of
 // the log today's contract serves, with the surface a command came through
@@ -81,7 +81,7 @@ export class AuditLogsGroup extends HttpApiGroup.make("auditLogs")
         action: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxActionFilterLength))),
       },
       success: AuditLogPageSchema,
-      error: [Forbidden, Unauthenticated, HttpApiError.BadRequest],
+      error: [...workspaceErrors, InvalidCursor],
     }).annotateMerge(
       OpenApi.annotations({
         summary: "List the workspace's audit logs",
@@ -89,4 +89,5 @@ export class AuditLogsGroup extends HttpApiGroup.make("auditLogs")
       }),
     ),
   )
+  .annotateMerge(OpenApi.annotations({ externalDocs: docsLink("/guides/workspace", "Audit logs") }))
   .prefix("/api/v1/audit-logs") {}

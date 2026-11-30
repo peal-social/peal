@@ -1,6 +1,14 @@
 import { describe, expect, it } from "bun:test";
 
-import { everything, outsideProjects, parked, plan } from "./ci-plan.ts";
+import {
+  contractDocument,
+  everything,
+  outsideProjects,
+  parked,
+  plan,
+  sdkRecord,
+  sdkStale,
+} from "./ci-plan.ts";
 
 const roots = [
   "packages/peal-blog",
@@ -191,6 +199,22 @@ describe("the CI plan", () => {
       ...none,
       ansible: true,
     });
+  });
+
+  it("fails a change that moves the public API's document without generating the SDK again", () => {
+    expect(sdkStale({ files: [contractDocument] })).toBe(true);
+    expect(
+      sdkStale({
+        files: [
+          contractDocument,
+          sdkRecord,
+          "packages/peal-sdk/src/generated/sdk.gen.ts",
+        ],
+      })
+    ).toBe(false);
+    expect(
+      sdkStale({ files: ["packages/peal-contract/src/PostsGroup.ts"] })
+    ).toBe(false);
   });
 
   it("does not take a project for another whose name it starts", () => {

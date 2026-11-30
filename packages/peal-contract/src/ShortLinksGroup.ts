@@ -1,10 +1,10 @@
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
-import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { Forbidden, InvalidDateRange, ShortLinkNotFound, Unauthenticated, workspaceHeaders } from "./Errors.ts";
+import { docsLink } from "./docs-link.ts";
+import { commandHeaders, InvalidCursor, InvalidDateRange, ShortLinkNotFound, workspaceErrors, workspaceHeaders } from "./Errors.ts";
 
 // The former contract's short-links group (src/short-links.ts on main),
 // with a link identified by its code instead of a UUID.
@@ -73,7 +73,7 @@ export class ShortLinksGroup extends HttpApiGroup.make("links")
     HttpApiEndpoint.get("status", "/status", {
       headers: workspaceHeaders,
       success: ShortLinkStatusSchema,
-      error: [Forbidden, Unauthenticated],
+      error: workspaceErrors,
     }).annotateMerge(
       OpenApi.annotations({
         summary: "Get the short links' status",
@@ -84,10 +84,10 @@ export class ShortLinksGroup extends HttpApiGroup.make("links")
   )
   .add(
     HttpApiEndpoint.put("setDefault", "/settings", {
-      headers: workspaceHeaders,
+      headers: commandHeaders,
       payload: ShortLinkSettingsSchema,
       success: ShortLinkStatusSchema,
-      error: [Forbidden, Unauthenticated],
+      error: workspaceErrors,
     }).annotateMerge(
       OpenApi.annotations({
         summary: "Set the short links' default",
@@ -112,7 +112,7 @@ export class ShortLinksGroup extends HttpApiGroup.make("links")
         to: Schema.optionalKey(CalendarDay),
       },
       success: ShortLinkPageSchema,
-      error: [Forbidden, Unauthenticated, HttpApiError.BadRequest, InvalidDateRange],
+      error: [...workspaceErrors, InvalidCursor, InvalidDateRange],
     }).annotateMerge(
       OpenApi.annotations({
         summary: "List the short links",
@@ -126,7 +126,7 @@ export class ShortLinksGroup extends HttpApiGroup.make("links")
       params: { code: Schema.String },
       query: { from: Schema.optionalKey(CalendarDay), to: Schema.optionalKey(CalendarDay) },
       success: ShortLinkReportSchema,
-      error: [Forbidden, Unauthenticated, InvalidDateRange, ShortLinkNotFound],
+      error: [...workspaceErrors, InvalidDateRange, ShortLinkNotFound],
     }).annotateMerge(
       OpenApi.annotations({
         summary: "Get a short link",
@@ -134,4 +134,5 @@ export class ShortLinksGroup extends HttpApiGroup.make("links")
       }),
     ),
   )
+  .annotateMerge(OpenApi.annotations({ externalDocs: docsLink("/guides/posts/published", "Short links") }))
   .prefix("/api/v1/links") {}

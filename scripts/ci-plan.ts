@@ -122,6 +122,19 @@ export const plan = (change: Change): Plan => {
   };
 };
 
+/** The public API's document, and the SDK's record of the document it was generated from. */
+export const contractDocument = "packages/peal-contract/out/openapi.json";
+export const sdkRecord = "packages/peal-sdk/src/generated/openapi.sha256";
+
+/**
+ * Whether the change moves the public API's document without generating
+ * the SDK again (`bun nx run peal-sdk:generate`), which writes the
+ * document's digest beside the SDK: the plan then fails, before any job.
+ * peal-sdk's own test checks the digest itself.
+ */
+export const sdkStale = (change: Pick<Change, "files">): boolean =>
+  change.files.includes(contractDocument) && !change.files.includes(sdkRecord);
+
 const decodeNames = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Array(Schema.String))
 );
@@ -188,6 +201,13 @@ const main = async (): Promise<void> => {
   const change = full
     ? undefined
     : await readChange(base, environment.CI_PLAN_HEAD ?? "HEAD");
+
+  if (change !== undefined && sdkStale(change)) {
+    process.stderr.write(
+      `${contractDocument} changed and the SDK was not generated again: run \`bun nx run peal-sdk:generate\` and commit packages/peal-sdk/src/generated.\n`
+    );
+    process.exit(1);
+  }
 
   const result = change === undefined ? everything : plan(change);
   const output = jobs.map((job) => `${job}=${result[job]}\n`).join("");

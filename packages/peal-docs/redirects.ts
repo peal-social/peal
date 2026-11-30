@@ -73,16 +73,7 @@ export const movedReferencePages: [string, string][] = [
   ["channel-sets/channel-sets-delete", "channels/channels-sets-delete"],
   ["channel-sets/channel-sets-list", "channels/channels-sets-list"],
   ["channel-sets/channel-sets-update", "channels/channels-sets-update"],
-  [
-    "connect-links/connect-links-create",
-    "channels/channels-connect-links-create",
-  ],
-  ["connect-links/connect-links-get", "channels/channels-connect-links-get"],
   ["connect-links/connect-links-list", "channels/channels-connect-links-list"],
-  [
-    "connect-links/connect-links-revoke",
-    "channels/channels-connect-links-revoke",
-  ],
   ["feeds/feeds-create", "automations/automations-feeds-create"],
   ["feeds/feeds-delete", "automations/automations-feeds-delete"],
   ["feeds/feeds-get", "automations/automations-feeds-get"],
@@ -222,11 +213,7 @@ export const movedReferencePages: [string, string][] = [
   ["posts/posts-discard", "posts/posts-drafts-delete"],
   ["posts/posts-drafts", "posts/posts-drafts-list"],
   ["posts/posts-search", "posts/posts-list"],
-  ["posts/posts-send", "posts/posts-create"],
-  ["posts/posts-tag", "posts/posts-set-tags"],
-  ["queues/queues-create", "automations/automations-queues-create"],
   ["queues/queues-delete", "automations/automations-queues-delete"],
-  ["queues/queues-get", "automations/automations-queues-get"],
   ["queues/queues-list", "automations/automations-queues-list"],
   ["queues/queues-reshuffle", "automations/automations-queues-reshuffle"],
   ["queues/queues-slots", "automations/automations-queues-slots"],
@@ -252,7 +239,6 @@ export const movedReferencePages: [string, string][] = [
   ["short-links/short-links-list", "links/links-list"],
   ["short-links/short-links-set-default", "links/links-set-default"],
   ["short-links/short-links-status", "links/links-status"],
-  ["signatures/signatures-create", "posts/posts-signatures-create"],
   ["signatures/signatures-delete", "posts/posts-signatures-delete"],
   ["signatures/signatures-list", "posts/posts-signatures-list"],
   ["signatures/signatures-update", "posts/posts-signatures-update"],
@@ -263,12 +249,10 @@ export const movedReferencePages: [string, string][] = [
   ],
   ["slideshows/slideshows-get", "media/media-slideshows-get"],
   ["slideshows/slideshows-list", "media/media-slideshows-list"],
-  ["tags/tags-create", "posts/posts-tags-create"],
   ["tags/tags-delete", "posts/posts-tags-delete"],
   ["tags/tags-list", "posts/posts-tags-list"],
   ["tags/tags-update", "posts/posts-tags-update"],
   ["tiktok/tiktok-creator", "channels/channels-tiktok-creator-get"],
-  ["usage/usage-get", "workspace/workspace-usage-get"],
   ["usage/usage-partner", "workspace/workspace-usage-partner"],
   ["video-generations/video-generations-create", "media/media-videos-create"],
   ["video-generations/video-generations-get", "media/media-videos-get"],
@@ -362,6 +346,9 @@ export const leftReferencePages: [string, string][] = [
 ];
 
 /** Every redirect the docs serve. */
+// The new public API (2026-12-01) has pages again at some former addresses
+// (`/reference/posts/posts-send`, `/reference/queues/queues-get`…): their
+// redirects are gone, since a redirect may not hide a page.
 export const redirects = [
   ...movedPages,
   ...movedReferencePages.map(([from, to]): [string, string] => [
