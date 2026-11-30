@@ -11,22 +11,15 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { ShortLinkBase, shortUrlOf } from "../ShortLinks/ShortLinkBase.ts";
-import {
-  ConsistencyTimeout,
-  InvalidClickRange,
-  InvalidCursor,
-  MissingPermission,
-  NotFound,
-  RpcClientError,
-  SecondStepRequired,
-  Unauthorized,
-  WorkspaceNotFound,
-  atSurface,
-  workspaceOf,
-} from "./Domain.ts";
-import { ShortLinkNotFound } from "peal-contract/Errors";
+import * as Layer from "effect/Layer";
+import { answer, atSurface, workspaceOf } from "./Domain.ts";
+import { PublicMiddlewareLive } from "./Middleware.ts";
+import { InvalidCursor, InvalidDateRange, ShortLinkNotFound } from "peal-contract/Errors";
 import { PublicApi } from "peal-contract/PublicApi";
 import { defaultShortLinkPageSize, type ShortLinkView } from "peal-contract/ShortLinksGroup";
+
+const invalidRange = ({ maxDays }: { readonly maxDays: number }) =>
+  new InvalidDateRange({ message: `The range of days ends before it starts, or spans more than ${maxDays} days.` });
 
 const rangeAsked = (query: { readonly from?: CalendarDay; readonly to?: CalendarDay }) =>
   DateTime.now.pipe(
@@ -41,6 +34,7 @@ const rangeAsked = (query: { readonly from?: CalendarDay; readonly to?: Calendar
         ),
       ),
     ),
+    Effect.mapError(invalidRange),
   );
 
 const periodOf = (range: ClickRange) => ({ from: calendarDayOf(range.from), to: calendarDayOf(range.to) });
@@ -51,7 +45,7 @@ const periodOf = (range: ClickRange) => ({ from: calendarDayOf(range.from), to: 
  * handler judge the caller, then maps the answer and the rejections to the
  * contract.
  */
-export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (handlers) =>
+const LinksGroup = HttpApiBuilder.group(PublicApi, "links", (handlers) =>
   Effect.gen(function* () {
     const { base } = yield* ShortLinkBase;
     const links = yield* ShortLinksApi.Client;
@@ -80,9 +74,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
         "status",
         Effect.fn(function* ({ headers, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
-          const state = yield* links.Default.get(workspaceId, { headers: atSurface("api", request.headers) }).pipe(
-            Effect.catchTags({ Unauthorized, WorkspaceNotFound, SecondStepRequired, MissingPermission, RpcClientError, ConsistencyTimeout }),
-          );
+          const state = yield* links.Default.get(workspaceId, { headers: atSurface("api", request.headers) }).pipe(answer({}));
           return statusOf(state?.byDefault ?? false);
         }),
       )
@@ -96,7 +88,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
               { workspaceId, byDefault: payload.byDefault },
               { headers: atSurface("api", request.headers), consistency: "strong" },
             )
-            .pipe(Effect.catchTags({ Unauthorized, WorkspaceNotFound, SecondStepRequired, MissingPermission, RpcClientError, ConsistencyTimeout }));
+            .pipe(answer({}));
           return statusOf(receipt.reply.byDefault);
         }),
       )
@@ -104,7 +96,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
         "list",
         Effect.fn(function* ({ query, request }) {
           // The query does not answer the days it counted: the period is worked out again here.
-          const range = yield* rangeAsked(query).pipe(Effect.catchTags({ InvalidClickRange }));
+          const range = yield* rangeAsked(query);
           const page = yield* links
             .List(
               {
@@ -119,18 +111,7 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
                 ...(query.cursor === undefined ? {} : { after: query.cursor }),
               },
             )
-            .pipe(
-              Effect.catchTags({
-                Unauthorized,
-                WorkspaceNotFound,
-                SecondStepRequired,
-                MissingPermission,
-                InvalidClickRange,
-                InvalidCursor,
-                RpcClientError,
-                ConsistencyTimeout,
-              }),
-            );
+            .pipe(answer({ InvalidClickRange: invalidRange, InvalidCursor }));
           return {
             items: page.entries.map((row) => linkView(row, row.clicks)),
             nextCursor: page.cursor,
@@ -144,9 +125,9 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
           const code = yield* Schema.decodeUnknownEffect(ShortCode)(params.code).pipe(
             Effect.mapError(() => new ShortLinkNotFound({ code: "short_link_not_found" })),
           );
-          const range = yield* rangeAsked(query).pipe(Effect.catchTags({ InvalidClickRange }));
+          const range = yield* rangeAsked(query);
           const link = yield* links.Clicks.get(code, { headers: atSurface("api", request.headers) }).pipe(
-            Effect.catchTags({ Unauthorized, WorkspaceNotFound, SecondStepRequired, MissingPermission, LinkNotFound: NotFound, RpcClientError, ConsistencyTimeout }),
+            answer({ LinkNotFound: ShortLinkNotFound }),
           );
           if (
             link === null ||
@@ -182,3 +163,10 @@ export const ShortLinksGroupLive = HttpApiBuilder.group(PublicApi, "links", (han
       );
   }),
 );
+
+/**
+ * The links group, with the middlewares the public API declares, which
+ * every group of it requires: so the frozen `Http.ts`, which provides this
+ * group beside the others in one `Layer.mergeAll`, needs nothing else.
+ */
+export const ShortLinksGroupLive = LinksGroup.pipe(Layer.provide(PublicMiddlewareLive));

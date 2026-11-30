@@ -1,0 +1,353 @@
+import * as Drizzle from "@alchemy.run/drizzle/Postgres";
+import { and, asc, count, desc, eq, gt, gte, lt, lte, notInArray, sql } from "drizzle-orm";
+import { AccountIndex, AccountRow } from "peal-domain-ads/AdAccount/AccountIndex";
+import { AdAccountId } from "peal-domain-ads/AdAccount/AdAccount.id";
+import { BoostIndex, BoostRow, cursorOf } from "peal-domain-ads/Boost/BoostIndex";
+import { Campaign, Insights } from "peal-domain-ads/Reads/Insights";
+import {
+  ListingPace,
+  listingsPerConnectionHour,
+  listingsPerWorkspaceHour,
+  operationsPerDay,
+  operationsPerWorkspaceDay,
+} from "peal-domain-ads/Reads/ListingPace";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import type * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+import { accounts, boosts, campaigns, insightDays, listings, sweeps } from "./schema.ts";
+
+/** Runs each query in the Layer's scope, which owns the pool; a failed query is a defect. */
+const runner = Effect.gen(function* () {
+  const scope = yield* Effect.scope;
+  return <A, E, R>(query: Effect.Effect<A, E, R>) => query.pipe(Scope.provide(scope), Effect.orDie);
+});
+
+type Url<E, R> = Effect.Effect<Redacted.Redacted<string>, E, R>;
+
+const decodeAccount = Schema.decodeUnknownEffect(AccountRow);
+const decodeBoost = Schema.decodeUnknownEffect(BoostRow);
+const decodeCampaign = Schema.decodeUnknownEffect(Campaign);
+const decodeAdAccountId = Schema.decodeUnknownEffect(AdAccountId);
+const toDate = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
+
+/** The ad accounts' index on Postgres (`ads.accounts`). */
+export const DrizzleAccountIndex = <E, R>(url: Url<E, R>) =>
+  Layer.effect(
+    AccountIndex,
+    Effect.gen(function* () {
+      const db = yield* Drizzle.Postgres(url);
+      const run = yield* runner;
+      const decodeAll = (rows: ReadonlyArray<unknown>) => Effect.forEach(rows, (row) => decodeAccount(row).pipe(Effect.orDie));
+      return AccountIndex.of({
+        put: (row) =>
+          run(
+            db
+              .insert(accounts)
+              .values(row)
+              .onConflictDoUpdate({
+                target: accounts.adAccountId,
+                set: {
+                  workspaceId: row.workspaceId,
+                  networkAccountId: row.networkAccountId,
+                  connectionId: row.connectionId,
+                  name: row.name,
+                  currency: row.currency,
+                  timeZone: row.timeZone,
+                  status: row.status,
+                  connected: row.connected,
+                },
+              }),
+          ).pipe(Effect.asVoid),
+        update: (adAccountId, change) => {
+          const set = {
+            ...(change.name === undefined ? {} : { name: change.name }),
+            ...(change.status === undefined ? {} : { status: change.status }),
+            ...(change.connected === undefined ? {} : { connected: change.connected }),
+          };
+          return Object.keys(set).length === 0
+            ? Effect.void
+            : run(db.update(accounts).set(set).where(eq(accounts.adAccountId, adAccountId))).pipe(Effect.asVoid);
+        },
+        page: (workspaceId, page) =>
+          Effect.gen(function* () {
+            const rows = yield* run(
+              db
+                .select()
+                .from(accounts)
+                .where(
+                  and(
+                    eq(accounts.workspaceId, workspaceId),
+                    eq(accounts.connected, true),
+                    ...(page.after === null ? [] : [gt(accounts.adAccountId, page.after)]),
+                  ),
+                )
+                .orderBy(asc(accounts.adAccountId))
+                .limit(page.take + 1),
+            );
+            const entries = yield* decodeAll(rows.slice(0, page.take));
+            return { entries, cursor: rows.length > page.take ? (entries.at(-1)?.adAccountId ?? null) : null };
+          }),
+        reaching: (networkAccountId) =>
+          Effect.flatMap(
+            run(
+              db
+                .select()
+                .from(accounts)
+                .where(and(eq(accounts.networkAccountId, networkAccountId), eq(accounts.connected, true))),
+            ),
+            decodeAll,
+          ),
+        ofWorkspace: (workspaceId) =>
+          Effect.flatMap(run(db.select().from(accounts).where(eq(accounts.workspaceId, workspaceId))), decodeAll),
+        removeWorkspace: (workspaceId) => run(db.delete(accounts).where(eq(accounts.workspaceId, workspaceId))).pipe(Effect.asVoid),
+      });
+    }),
+  );
+
+/** The boosts' index on Postgres (`ads.boosts`). */
+export const DrizzleBoostIndex = <E, R>(url: Url<E, R>) =>
+  Layer.effect(
+    BoostIndex,
+    Effect.gen(function* () {
+      const db = yield* Drizzle.Postgres(url);
+      const run = yield* runner;
+      return BoostIndex.of({
+        insert: (row) =>
+          run(
+            db
+              .insert(boosts)
+              .values({
+                ...row,
+                startsAt: toDate(row.startsAt),
+                endsAt: toDate(row.endsAt),
+                requestedAt: toDate(row.requestedAt),
+              })
+              .onConflictDoNothing({ target: boosts.boostId }),
+          ).pipe(Effect.asVoid),
+        update: (boostId, change) =>
+          run(
+            db
+              .update(boosts)
+              .set({ status: change.status, ...(change.committed === undefined ? {} : { committed: change.committed }) })
+              .where(eq(boosts.boostId, boostId)),
+          ).pipe(Effect.asVoid),
+        page: (workspaceId, adAccountId, page) =>
+          Effect.gen(function* () {
+            const rows = yield* run(
+              db
+                .select()
+                .from(boosts)
+                .where(
+                  and(
+                    eq(boosts.workspaceId, workspaceId),
+                    ...Option.match(adAccountId, { onNone: () => [], onSome: (id) => [eq(boosts.adAccountId, id)] }),
+                    ...Option.match(page.after, {
+                      onNone: () => [],
+                      onSome: (end) => [
+                        sql`(${boosts.requestedAt}, ${boosts.boostId}) < (${new Date(end.requestedAt).toISOString()}::timestamptz, ${end.id})`,
+                      ],
+                    }),
+                  ),
+                )
+                .orderBy(desc(boosts.requestedAt), desc(boosts.boostId))
+                .limit(page.take + 1),
+            );
+            const entries = yield* Effect.forEach(rows.slice(0, page.take), (row) =>
+              decodeBoost({
+                ...row,
+                startsAt: DateTime.makeUnsafe(row.startsAt),
+                endsAt: DateTime.makeUnsafe(row.endsAt),
+                requestedAt: DateTime.makeUnsafe(row.requestedAt),
+              }).pipe(Effect.orDie),
+            );
+            const last = entries.at(-1);
+            return { entries, cursor: rows.length > page.take && last !== undefined ? cursorOf(last) : null };
+          }),
+      });
+    }),
+  );
+
+/**
+ * What the sweep read from the networks, on Postgres (`ads.sweeps`,
+ * `ads.campaigns`, `ads.insight_days`). A read not `complete` archives
+ * nothing; a complete one archives the campaigns it no longer names, and
+ * never deletes one.
+ */
+export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
+  Layer.effect(
+    Insights,
+    Effect.gen(function* () {
+      const db = yield* Drizzle.Postgres(url);
+      const run = yield* runner;
+      return Insights.of({
+        save: (workspaceId, adAccountId, snapshot, nextAt) =>
+          Effect.gen(function* () {
+            const named = snapshot.campaigns.map((each) => each.campaignId);
+            if (snapshot.complete) {
+              yield* run(
+                db
+                  .update(campaigns)
+                  .set({ status: "archived" })
+                  .where(
+                    and(
+                      eq(campaigns.adAccountId, adAccountId),
+                      ...(named.length === 0 ? [] : [notInArray(campaigns.campaignId, named)]),
+                    ),
+                  ),
+              );
+            }
+            if (snapshot.campaigns.length > 0) {
+              yield* run(
+                db
+                  .insert(campaigns)
+                  .values(snapshot.campaigns.map((each) => ({ adAccountId, ...each })))
+                  .onConflictDoUpdate({
+                    target: [campaigns.adAccountId, campaigns.campaignId],
+                    set: { name: sql`excluded.name`, status: sql`excluded.status` },
+                  }),
+              );
+            }
+            if (snapshot.days.length > 0) {
+              yield* run(
+                db
+                  .insert(insightDays)
+                  .values(snapshot.days.map((each) => ({ adAccountId, ...each })))
+                  .onConflictDoUpdate({
+                    target: [insightDays.adAccountId, insightDays.objectId, insightDays.day],
+                    set: {
+                      spend: sql`excluded.spend`,
+                      impressions: sql`excluded.impressions`,
+                      reach: sql`excluded.reach`,
+                      clicks: sql`excluded.clicks`,
+                      results: sql`excluded.results`,
+                    },
+                  }),
+              );
+            }
+            yield* run(
+              db
+                .insert(sweeps)
+                .values({ adAccountId, workspaceId, nextAt })
+                .onConflictDoUpdate({ target: sweeps.adAccountId, set: { nextAt } }),
+            );
+          }),
+        schedule: (workspaceId, adAccountId, at) =>
+          run(
+            db
+              .insert(sweeps)
+              .values({ adAccountId, workspaceId, nextAt: at })
+              .onConflictDoUpdate({ target: sweeps.adAccountId, set: { nextAt: sql`least(${sweeps.nextAt}, excluded.next_at)` } }),
+          ).pipe(Effect.asVoid),
+        due: (now, take) =>
+          Effect.gen(function* () {
+            const rows = yield* run(
+              db
+                .select({ adAccountId: sweeps.adAccountId })
+                .from(sweeps)
+                .where(lte(sweeps.nextAt, now))
+                .orderBy(asc(sweeps.nextAt), asc(sweeps.adAccountId))
+                .limit(take),
+            );
+            return yield* Effect.forEach(rows, (row) => decodeAdAccountId(row.adAccountId).pipe(Effect.orDie));
+          }),
+        campaigns: (adAccountId, page) =>
+          Effect.gen(function* () {
+            const rows = yield* run(
+              db
+                .select({ campaignId: campaigns.campaignId, name: campaigns.name, status: campaigns.status })
+                .from(campaigns)
+                .where(
+                  and(
+                    eq(campaigns.adAccountId, adAccountId),
+                    ...(page.after === null ? [] : [gt(campaigns.campaignId, page.after)]),
+                  ),
+                )
+                .orderBy(asc(campaigns.campaignId))
+                .limit(page.take + 1),
+            );
+            const entries = yield* Effect.forEach(rows.slice(0, page.take), (row) => decodeCampaign(row).pipe(Effect.orDie));
+            return { entries, cursor: rows.length > page.take ? (entries.at(-1)?.campaignId ?? null) : null };
+          }),
+        forget: (adAccountId) =>
+          Effect.all(
+            [
+              run(db.delete(insightDays).where(eq(insightDays.adAccountId, adAccountId))),
+              run(db.delete(campaigns).where(eq(campaigns.adAccountId, adAccountId))),
+              run(db.delete(sweeps).where(eq(sweeps.adAccountId, adAccountId))),
+            ],
+            { discard: true },
+          ),
+        purge: (day) =>
+          Effect.map(
+            run(db.delete(insightDays).where(lt(insightDays.day, day)).returning({ day: insightDays.day })),
+            (rows) => rows.length,
+          ),
+      });
+    }),
+  );
+
+const hour = 3_600_000;
+const day = 24 * hour;
+
+/**
+ * The listings' pace on Postgres (`ads.listings`): one row per listing
+ * taken, counted over the hour and the day before `now`, and rows older
+ * than a day deleted as listings are taken. Two listings taken in the same
+ * instant may both pass the last place: the pace guards the networks'
+ * quotas from a person paging, it is not money.
+ */
+export const DrizzleListingPace = <E, R>(url: Url<E, R>) =>
+  Layer.effect(
+    ListingPace,
+    Effect.gen(function* () {
+      const db = yield* Drizzle.Postgres(url);
+      const run = yield* runner;
+      return ListingPace.of({
+        take: (workspaceId, connectionId, network, now) =>
+          Effect.gen(function* () {
+            const at = now.getTime();
+            const hourAgo = new Date(at - hour);
+            const dayAgo = new Date(at - day);
+            yield* run(db.delete(listings).where(lt(listings.takenAt, dayAgo)));
+            const counted = (where: ReturnType<typeof and>) =>
+              Effect.map(
+                run(
+                  db
+                    .select({ taken: count(), first: sql<Date | null>`min(${listings.takenAt})` })
+                    .from(listings)
+                    .where(where),
+                ),
+                (rows) => ({ taken: rows[0]?.taken ?? 0, first: rows[0]?.first ?? null }),
+              );
+            const limits = [
+              { applies: true, cap: listingsPerConnectionHour, window: hour, where: and(eq(listings.connectionId, connectionId), gte(listings.takenAt, hourAgo)) },
+              { applies: true, cap: listingsPerWorkspaceHour, window: hour, where: and(eq(listings.workspaceId, workspaceId), gte(listings.takenAt, hourAgo)) },
+              { applies: network === "google", cap: operationsPerDay, window: day, where: and(eq(listings.network, "google"), gte(listings.takenAt, dayAgo)) },
+              {
+                applies: network === "google",
+                cap: operationsPerWorkspaceDay,
+                window: day,
+                where: and(eq(listings.network, "google"), eq(listings.workspaceId, workspaceId), gte(listings.takenAt, dayAgo)),
+              },
+            ];
+            for (const limit of limits) {
+              if (!limit.applies) continue;
+              const { taken, first } = yield* counted(limit.where);
+              if (taken >= limit.cap && first !== null) {
+                return { _tag: "Limited" as const, until: new Date(new Date(first).getTime() + limit.window) };
+              }
+            }
+            yield* run(db.insert(listings).values({ workspaceId, connectionId, network, takenAt: now }));
+            return { _tag: "Taken" as const };
+          }),
+      });
+    }),
+  );
+
+/** Every ads store on Postgres. */
+export const DrizzleAdsStores = <E, R>(url: Url<E, R>) =>
+  Layer.mergeAll(DrizzleAccountIndex(url), DrizzleBoostIndex(url), DrizzleInsights(url), DrizzleListingPace(url));

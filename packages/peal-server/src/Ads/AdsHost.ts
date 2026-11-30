@@ -1,0 +1,77 @@
+import { type AccountIndex, MemoryAccountIndex } from "peal-domain-ads/AdAccount/AccountIndex";
+import { Ads, AdsHandlers } from "peal-domain-ads/Ads.model";
+import { type BoostIndex, MemoryBoostIndex } from "peal-domain-ads/Boost/BoostIndex";
+import { InternalApi as AdsInternalApi } from "peal-domain-ads/InternalApi.api";
+import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
+import type { Audited } from "peal-domain-shared/Audit.middleware";
+import type { Session } from "peal-domain-shared/Session.middleware";
+import { MemoryGate } from "peal-domain-ads/Placement/Gate";
+import { type Insights, MemoryInsights } from "peal-domain-ads/Reads/Insights";
+import { type ListingPace, MemoryListingPace } from "peal-domain-ads/Reads/ListingPace";
+import * as Layer from "effect/Layer";
+import type { TokenVault } from "../SocialAccounts/TokenVault.ts";
+import { type AdsModes, OperatorLive, SettingsLive } from "./AdsSettings.ts";
+import { ConnectionTokensLive } from "./ConnectionTokens.ts";
+import type { NetworkAdapters } from "./NetworkAdapter.ts";
+import { NetworkLive, ReachingLive } from "./NetworkLive.ts";
+
+export { grants, personOnly } from "peal-domain-ads/Permissions";
+
+/** The stores the ads model and its server keep outside the model. */
+export type AdsStores = AccountIndex | BoostIndex | Insights | ListingPace;
+
+/** Every ads store in memory, fresh each time it is built. */
+export const MemoryAdsStores = Layer.mergeAll(MemoryAccountIndex, MemoryBoostIndex, MemoryInsights, MemoryListingPace);
+
+/** The Apis the routes serve: members' only. `ads-internal` is served in process, never over the network. */
+export const adsApis = [AdsApi] as const;
+
+const adsModel = Ads.layer(AdsHandlers);
+
+/**
+ * The ads model, hosted, with every port it declares:
+ *
+ * - `Network` over the server's adapters (`adapters`), each call with the
+ *   token of the connection its own workspace reached the account through,
+ *   from the social accounts' vault (`vault`);
+ * - `Gate`, one call at a time per account at its network, in this
+ *   process (`MemoryGate`; the cluster's `AdGate` entity replaces it, see
+ *   the report), shared by the placement and the sweep;
+ * - `Posts`, given: `PostsLive` over publishing's and the social accounts'
+ *   in-process clients on the server, a fake in tests;
+ * - `Settings` and the `Operator` middleware from the operator's modes
+ *   (`AdsModesFromConfig` on the server);
+ * - `Insights`, `ListingPace` and the projections' indexes from `shared`
+ *   (`DrizzleAdsStores` or `MemoryAdsStores`, with the platform).
+ *
+ * `member` gives the `Session` and `Audited` middlewares every model's
+ * member Api runs. It answers the model's Layer (`ads`), the long-lived
+ * clients (`clients`), and what the sweep runs with (`sweeping`: the
+ * stores, the same gate, the reach and the internal client).
+ */
+export const hostAds = <S, EM, RM, ES, RS, P, EP, RP, EV, RV, EA, RA, EO, RO>(options: {
+  /** The platform (`Domain.InMemory` or the cluster's) merged with the {@link AdsStores}. */
+  readonly shared: Layer.Layer<S, ES, RS>;
+  readonly member: Layer.Layer<Session | Audited, EM, RM>;
+  /** The `Posts` external system: `PostsLive` over publishing's and the social accounts' clients. */
+  readonly posts: Layer.Layer<P, EP, RP>;
+  readonly vault: Layer.Layer<TokenVault, EV, RV>;
+  readonly adapters: Layer.Layer<NetworkAdapters, EA, RA>;
+  readonly modes: Layer.Layer<AdsModes, EO, RO>;
+}) => {
+  const { shared, member, posts, vault, adapters, modes } = options;
+  // One gate value for the whole build: the placement and the sweep queue on the same one.
+  const gate = MemoryGate;
+  const tokens = ConnectionTokensLive.pipe(Layer.provide(vault));
+  const reaching = ReachingLive.pipe(Layer.provide(Layer.mergeAll(adapters, tokens, shared)));
+  const ports = Layer.mergeAll(NetworkLive.pipe(Layer.provide(reaching)), posts, gate, SettingsLive.pipe(Layer.provide(modes)));
+  const ads = Layer.mergeAll(member, OperatorLive.pipe(Layer.provide(modes))).pipe(
+    Layer.provideMerge(adsModel),
+    Layer.provide(ports),
+    Layer.provide(shared),
+  );
+  const internal = AdsInternalApi.layerClientInProcess.pipe(Layer.provide(ads));
+  const clients = Layer.mergeAll(internal, AdsApi.layerClientInProcess.pipe(Layer.provide(ads)));
+  const sweeping = Layer.mergeAll(internal, reaching, gate, tokens, shared);
+  return { ads, clients, sweeping, tokens };
+};

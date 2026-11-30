@@ -1,0 +1,724 @@
+import * as Drizzle from "@alchemy.run/drizzle/Postgres";
+import { and, desc, eq, inArray, isNotNull, isNull, lt, lte, notInArray, sql } from "drizzle-orm";
+import { MatchIndex, type MatchRow } from "peal-domain-inbox/Automation/MatchIndex";
+import { CommentStore, type CommentFact, type CommentRow } from "peal-domain-inbox/Comment/CommentStore";
+import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
+import {
+  ConversationStore,
+  conversationsKeptFor,
+  type ConversationFact,
+  type ConversationRow,
+  type MessageRow,
+} from "peal-domain-inbox/Conversation/ConversationStore";
+import { cursorOf, type PageEnd } from "peal-domain-inbox/Page";
+import { reviewsKeptFor, ReviewStore, type ReviewFact } from "peal-domain-inbox/Review/ReviewStore";
+import { MailboxIndex, type MailboxRow } from "peal-domain-inbox/SocialAccount/MailboxIndex";
+import { type DueRow, ThreadIndex, type ThreadRow } from "peal-domain-inbox/Thread/ThreadIndex";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import type * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+import { ReviewLocations } from "./ReviewLocations.ts";
+import {
+  commentMarks,
+  comments,
+  conversations,
+  mailboxes,
+  matches,
+  messages,
+  reviewDoubts,
+  reviewLocations,
+  reviews,
+  threads,
+} from "./schema.ts";
+
+const dateOf = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
+const utcOf = (date: Date) => DateTime.makeUnsafe(date);
+const utcOrNull = (date: Date | null) => (date === null ? null : utcOf(date));
+const dateOrNull = (at: DateTime.Utc | null) => (at === null ? null : dateOf(at));
+
+/** The rows after a page's end, newest first: `(time, id) < (end)`. */
+const afterPage = (time: unknown, id: unknown, after: Option.Option<PageEnd>) =>
+  Option.match(after, {
+    onNone: () => [],
+    onSome: (end) => [sql`(${time}, ${id}) < (${new Date(end.at).toISOString()}::timestamptz, ${end.id})`],
+  });
+
+/** A page from `take + 1` rows: the first `take`, and a cursor when there is more. */
+const pageOf = <R>(rows: ReadonlyArray<R>, take: number, endOf: (row: R) => { at: DateTime.Utc; id: string }) => {
+  const entries = rows.slice(0, take);
+  const last = entries.at(-1);
+  return { entries, cursor: rows.length > take && last !== undefined ? cursorOf(endOf(last)) : null };
+};
+
+/** One pool for the inbox's stores, in this Layer's scope; a failed query is a defect, as the ports have no error. */
+const pool = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+  Effect.gen(function* () {
+    const db = yield* Drizzle.Postgres(url);
+    const scope = yield* Effect.scope;
+    const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) => query.pipe(Scope.provide(scope), Effect.orDie);
+    return { db, run };
+  });
+
+const decodeDue = Schema.decodeUnknownSync(Schema.Struct({ platform: Schema.String }));
+
+/** The `ThreadIndex` on `inbox.threads`, counting comments in `inbox.comments`. */
+export const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+  Layer.effect(
+    ThreadIndex,
+    Effect.gen(function* () {
+      const { db, run } = yield* pool(url);
+      const dueOf = (row: typeof threads.$inferSelect) =>
+        ({
+          threadId: row.threadId,
+          workspaceId: row.workspaceId,
+          socialAccountId: row.socialAccountId,
+          platform: decodeDue(row).platform,
+          postId: row.postId,
+          platformPostId: row.platformPostId,
+          publishedAt: utcOf(row.publishedAt),
+          nextReadAt: utcOrNull(row.nextReadAt),
+        }) as DueRow;
+      return {
+        follow: (row) =>
+          run(
+            db
+              .insert(threads)
+              .values({
+                threadId: row.threadId,
+                workspaceId: row.workspaceId,
+                socialAccountId: row.socialAccountId,
+                platform: row.platform,
+                postId: row.postId,
+                platformPostId: row.platformPostId,
+                publishedAt: dateOf(row.publishedAt),
+                nextReadAt: dateOrNull(row.nextReadAt),
+              })
+              .onConflictDoUpdate({ target: threads.threadId, set: { nextReadAt: dateOrNull(row.nextReadAt) } }),
+          ).pipe(Effect.asVoid),
+        reschedule: (threadId, nextReadAt) =>
+          run(db.update(threads).set({ nextReadAt: dateOrNull(nextReadAt) }).where(eq(threads.threadId, threadId))).pipe(Effect.asVoid),
+        remove: (threadId) => run(db.delete(threads).where(eq(threads.threadId, threadId))).pipe(Effect.asVoid),
+        due: (before, limit) =>
+          run(
+            db
+              .select()
+              .from(threads)
+              .where(and(isNotNull(threads.nextReadAt), lte(threads.nextReadAt, dateOf(before))))
+              .orderBy(threads.nextReadAt)
+              .limit(limit),
+          ).pipe(Effect.map((rows) => rows.map(dueOf))),
+        get: (threadId) =>
+          run(db.select().from(threads).where(eq(threads.threadId, threadId))).pipe(
+            Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), dueOf)),
+          ),
+        page: (workspaceId, status, page) =>
+          Effect.gen(function* () {
+            const waiting = sql`c.shown and c.expired_at is null and not c.from_social_account`;
+            const rows = yield* run(
+              db
+                .select({
+                  thread: threads,
+                  comments: sql<number>`(select count(*)::int from inbox.comments c where c.thread_id = "inbox"."threads"."thread_id" and ${waiting})`,
+                  unanswered: sql<number>`(select count(*)::int from inbox.comments c left join inbox.comment_marks m on m.comment_id = c.comment_id
+                    where c.thread_id = "inbox"."threads"."thread_id" and ${waiting}
+                    and not coalesce(m.answered, false) and not coalesce(m.archived, false)
+                    and not exists (select 1 from inbox.comments o where o.thread_id = c.thread_id and o.from_social_account and o.parent_id = c.platform_comment_id))`,
+                  lastCommentAt: sql<string | null>`(select max(c.written_at) from inbox.comments c where c.thread_id = "inbox"."threads"."thread_id" and ${waiting})`,
+                })
+                .from(threads)
+                .where(
+                  and(
+                    eq(threads.workspaceId, workspaceId),
+                    ...Option.match(status, {
+                      onNone: () => [],
+                      onSome: (wanted) => [wanted === "ended" ? isNull(threads.nextReadAt) : isNotNull(threads.nextReadAt)],
+                    }),
+                    ...afterPage(threads.publishedAt, threads.threadId, page.after),
+                  ),
+                )
+                .orderBy(desc(threads.publishedAt), desc(threads.threadId))
+                .limit(page.take + 1),
+            );
+            const listed = rows.map(({ thread, comments: count, unanswered, lastCommentAt }): ThreadRow => {
+              const due = dueOf(thread);
+              return {
+                threadId: due.threadId,
+                socialAccountId: due.socialAccountId,
+                platform: due.platform,
+                postId: due.postId,
+                publishedAt: due.publishedAt,
+                status: due.nextReadAt === null ? "ended" : "reading",
+                comments: count,
+                unanswered,
+                lastCommentAt: lastCommentAt === null ? null : DateTime.makeUnsafe(new Date(lastCommentAt)),
+              };
+            });
+            return pageOf(listed, page.take, (row) => ({ at: row.publishedAt, id: row.threadId }));
+          }),
+      };
+    }),
+  );
+
+const factOf = (row: typeof comments.$inferSelect) =>
+  ({
+    commentId: row.commentId,
+    threadId: row.threadId,
+    workspaceId: row.workspaceId,
+    socialAccountId: row.socialAccountId,
+    platformCommentId: row.platformCommentId,
+    parentId: row.parentId,
+    author: row.author,
+    authorKey: row.authorKey,
+    fromSocialAccount: row.fromSocialAccount,
+    text: row.text,
+    permalink: row.permalink,
+    writtenAt: utcOf(row.writtenAt),
+    receivedAt: utcOf(row.receivedAt),
+    shown: row.shown,
+    expiredAt: utcOrNull(row.expiredAt),
+  }) as CommentFact;
+
+/** What forgetting a comment leaves: that there was one, never its text or its author. */
+const forgotten = { text: "", author: null } as const;
+
+/** The `CommentStore` on `inbox.comments` and `inbox.comment_marks`. */
+export const DrizzleCommentStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+  Layer.effect(
+    CommentStore,
+    Effect.gen(function* () {
+      const { db, run } = yield* pool(url);
+      return {
+        write: (read) =>
+          Effect.gen(function* () {
+            for (const comment of read.comments) {
+              const values = {
+                commentId: comment.commentId,
+                threadId: comment.threadId,
+                workspaceId: comment.workspaceId,
+                socialAccountId: comment.socialAccountId,
+                platformCommentId: comment.platformCommentId,
+                parentId: comment.parentId,
+                author: comment.author,
+                authorKey: comment.authorKey,
+                fromSocialAccount: comment.fromSocialAccount,
+                text: comment.text,
+                permalink: comment.permalink,
+                writtenAt: dateOf(comment.writtenAt),
+                shown: true,
+                expiredAt: null,
+              };
+              yield* run(
+                db
+                  .insert(comments)
+                  .values({ ...values, receivedAt: dateOf(read.at) })
+                  .onConflictDoUpdate({ target: comments.commentId, set: values }),
+              );
+            }
+            if (!read.complete) return;
+            const seen = read.comments.map((comment) => comment.commentId as string);
+            yield* run(
+              db
+                .update(comments)
+                .set({ ...forgotten, shown: false, expiredAt: null })
+                .where(
+                  and(
+                    eq(comments.threadId, read.threadId),
+                    eq(comments.shown, true),
+                    ...(seen.length === 0 ? [] : [notInArray(comments.commentId, seen)]),
+                  ),
+                ),
+            );
+          }),
+        retract: (threadId, at) =>
+          run(db.delete(comments).where(and(eq(comments.threadId, threadId), eq(comments.receivedAt, dateOf(at))))).pipe(
+            Effect.asVoid,
+          ),
+        facts: (ids) =>
+          ids.length === 0
+            ? Effect.succeed([])
+            : run(db.select().from(comments).where(inArray(comments.commentId, [...ids]))).pipe(Effect.map((rows) => rows.map(factOf))),
+        expire: (threadId, at) =>
+          run(
+            db
+              .update(comments)
+              .set({ ...forgotten, expiredAt: dateOf(at) })
+              .where(and(eq(comments.threadId, threadId), eq(comments.shown, true), isNull(comments.expiredAt))),
+          ).pipe(Effect.asVoid),
+        forgetSocialAccount: (socialAccountId, boundsKeeping) =>
+          boundsKeeping
+            ? run(
+                db
+                  .update(comments)
+                  .set({ ...forgotten, shown: false, expiredAt: null })
+                  .where(and(eq(comments.socialAccountId, socialAccountId), eq(comments.shown, true))),
+              ).pipe(Effect.asVoid)
+            : Effect.void,
+        removeThread: (threadId) =>
+          Effect.gen(function* () {
+            yield* run(
+              db
+                .delete(commentMarks)
+                .where(inArray(commentMarks.commentId, db.select({ id: comments.commentId }).from(comments).where(eq(comments.threadId, threadId)))),
+            );
+            yield* run(db.delete(comments).where(eq(comments.threadId, threadId)));
+          }),
+        removeWorkspace: (workspaceId) =>
+          Effect.gen(function* () {
+            yield* run(
+              db
+                .delete(commentMarks)
+                .where(
+                  inArray(commentMarks.commentId, db.select({ id: comments.commentId }).from(comments).where(eq(comments.workspaceId, workspaceId))),
+                ),
+            );
+            yield* run(db.delete(comments).where(eq(comments.workspaceId, workspaceId)));
+          }),
+        mark: (commentId, mark) =>
+          run(
+            db
+              .insert(commentMarks)
+              .values({ commentId, ...mark })
+              .onConflictDoUpdate({ target: commentMarks.commentId, set: mark }),
+          ).pipe(Effect.asVoid),
+        page: (threadId, page) =>
+          Effect.gen(function* () {
+            const rows = yield* run(
+              db
+                .select({
+                  comment: comments,
+                  answered: sql<boolean>`coalesce(${commentMarks.answered}, false) or exists (select 1 from inbox.comments o
+                    where o.thread_id = "inbox"."comments"."thread_id" and o.from_social_account and o.parent_id = "inbox"."comments"."platform_comment_id")`,
+                  archived: sql<boolean>`coalesce(${commentMarks.archived}, false)`,
+                })
+                .from(comments)
+                .leftJoin(commentMarks, eq(commentMarks.commentId, comments.commentId))
+                .where(
+                  and(
+                    eq(comments.threadId, threadId),
+                    eq(comments.fromSocialAccount, false),
+                    ...afterPage(comments.writtenAt, comments.commentId, page.after),
+                  ),
+                )
+                .orderBy(desc(comments.writtenAt), desc(comments.commentId))
+                .limit(page.take + 1),
+            );
+            const listed = rows.map(({ comment, answered, archived }): CommentRow => {
+              const fact = factOf(comment);
+              return {
+                commentId: fact.commentId,
+                parentId: fact.parentId,
+                author: fact.author,
+                text: fact.text,
+                permalink: fact.permalink,
+                writtenAt: fact.writtenAt,
+                shown: fact.shown,
+                expired: fact.expiredAt !== null,
+                answered,
+                archived,
+              };
+            });
+            return pageOf(listed, page.take, (row) => ({ at: row.writtenAt, id: row.commentId }));
+          }),
+      };
+    }),
+  );
+
+const reviewOf = (row: typeof reviews.$inferSelect) =>
+  ({
+    ...row,
+    updatedAt: utcOf(row.updatedAt),
+  }) as ReviewFact;
+
+/** The `ReviewStore` on `inbox.reviews` and `inbox.review_doubts`. */
+export const DrizzleReviewStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+  Layer.effect(
+    ReviewStore,
+    Effect.gen(function* () {
+      const { db, run } = yield* pool(url);
+      return {
+        write: (read) =>
+          Effect.gen(function* () {
+            const keptSince = DateTime.toEpochMillis(read.at) - Duration.toMillis(reviewsKeptFor);
+            const kept = read.reviews.filter((review) => DateTime.toEpochMillis(review.updatedAt) >= keptSince);
+            for (const review of kept) {
+              const values = { ...review, updatedAt: dateOf(review.updatedAt) };
+              yield* run(db.insert(reviews).values(values).onConflictDoUpdate({ target: reviews.reviewId, set: values }));
+            }
+            if (!read.complete) return;
+            const seen = kept.map((review) => review.reviewId as string);
+            yield* run(
+              db
+                .delete(reviews)
+                .where(
+                  and(eq(reviews.socialAccountId, read.socialAccountId), ...(seen.length === 0 ? [] : [notInArray(reviews.reviewId, seen)])),
+                ),
+            );
+          }),
+        facts: (reviewId) =>
+          run(db.select().from(reviews).where(eq(reviews.reviewId, reviewId))).pipe(
+            Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), reviewOf)),
+          ),
+        purge: (now) =>
+          run(
+            db.delete(reviews).where(lt(reviews.updatedAt, new Date(DateTime.toEpochMillis(now) - Duration.toMillis(reviewsKeptFor)))),
+          ).pipe(Effect.asVoid),
+        forgetSocialAccount: (socialAccountId) =>
+          Effect.gen(function* () {
+            yield* run(db.delete(reviews).where(eq(reviews.socialAccountId, socialAccountId)));
+            yield* run(db.delete(reviewDoubts).where(eq(reviewDoubts.socialAccountId, socialAccountId)));
+          }),
+        removeWorkspace: (workspaceId) =>
+          Effect.gen(function* () {
+            yield* run(
+              db
+                .delete(reviewDoubts)
+                .where(inArray(reviewDoubts.reviewId, db.select({ id: reviews.reviewId }).from(reviews).where(eq(reviews.workspaceId, workspaceId)))),
+            );
+            yield* run(db.delete(reviews).where(eq(reviews.workspaceId, workspaceId)));
+          }),
+        doubt: (doubt) =>
+          run(
+            db
+              .insert(reviewDoubts)
+              .values({ ...doubt, since: dateOf(doubt.since) })
+              .onConflictDoNothing({ target: reviewDoubts.replyId }),
+          ).pipe(Effect.asVoid),
+        settle: (replyId) => run(db.delete(reviewDoubts).where(eq(reviewDoubts.replyId, replyId))).pipe(Effect.asVoid),
+        doubts: (socialAccountId) =>
+          run(db.select().from(reviewDoubts).where(eq(reviewDoubts.socialAccountId, socialAccountId))).pipe(
+            Effect.map((rows) => rows.map((row) => ({ ...row, since: utcOf(row.since) }) as never)),
+          ),
+      };
+    }),
+  );
+
+const conversationOf = (row: typeof conversations.$inferSelect) =>
+  ({
+    conversationId: row.conversationId,
+    workspaceId: row.workspaceId,
+    socialAccountId: row.socialAccountId,
+    platform: row.platform,
+    platformConversationId: row.platformConversationId,
+    participants: row.participants,
+    request: row.request,
+    revision: row.revision,
+    lastMessageAt: utcOf(row.lastMessageAt),
+    lastFromOthersAt: utcOrNull(row.lastFromOthersAt),
+    unlistedAt: utcOrNull(row.unlistedAt),
+  }) as ConversationFact;
+
+/** The `ConversationStore` on `inbox.conversations` and `inbox.messages`. */
+export const DrizzleConversationStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+  Layer.effect(
+    ConversationStore,
+    Effect.gen(function* () {
+      const { db, run } = yield* pool(url);
+      const drop = (conversationIds: ReadonlyArray<string>) =>
+        conversationIds.length === 0
+          ? Effect.void
+          : Effect.gen(function* () {
+              yield* run(db.delete(messages).where(inArray(messages.conversationId, [...conversationIds])));
+              yield* run(db.delete(conversations).where(inArray(conversations.conversationId, [...conversationIds])));
+            });
+      const latest = (conversationId: string, fromOthers: boolean) =>
+        run(
+          db
+            .select({ at: sql<string | null>`max(${messages.sentAt})` })
+            .from(messages)
+            .where(and(eq(messages.conversationId, conversationId), ...(fromOthers ? [eq(messages.fromSocialAccount, false)] : []))),
+        ).pipe(Effect.map((rows) => (rows[0]?.at == null ? null : DateTime.makeUnsafe(new Date(rows[0].at)))));
+      return {
+        write: (read) =>
+          Effect.gen(function* () {
+            const keptSince = DateTime.toEpochMillis(read.at) - Duration.toMillis(conversationsKeptFor);
+            const received: Array<ConversationId> = [];
+            const listed: Array<string> = [];
+            for (const { conversation, complete, messages: read_, deleted } of read.conversations) {
+              const id = conversation.conversationId;
+              listed.push(id);
+              const before = yield* run(db.select().from(conversations).where(eq(conversations.conversationId, id)));
+              const held = new Set(
+                (yield* run(db.select({ id: messages.platformMessageId }).from(messages).where(eq(messages.conversationId, id)))).map(
+                  (row) => row.id,
+                ),
+              );
+              const kept = read_.filter((message) => DateTime.toEpochMillis(message.sentAt) >= keptSince);
+              let fresh = false;
+              for (const message of kept) {
+                if (!held.has(message.platformMessageId) && !message.fromSocialAccount && DateTime.toEpochMillis(message.sentAt) >= DateTime.toEpochMillis(read.since)) {
+                  fresh = true;
+                }
+                const values = { ...message, conversationId: id, sentAt: dateOf(message.sentAt) };
+                yield* run(
+                  db
+                    .insert(messages)
+                    .values(values)
+                    .onConflictDoUpdate({ target: [messages.conversationId, messages.platformMessageId], set: values }),
+                );
+              }
+              if (fresh) received.push(id);
+              if (deleted.length > 0) {
+                yield* run(db.delete(messages).where(and(eq(messages.conversationId, id), inArray(messages.platformMessageId, [...deleted]))));
+              }
+              if (complete) {
+                const seen = kept.map((message) => message.platformMessageId);
+                yield* run(
+                  db
+                    .delete(messages)
+                    .where(and(eq(messages.conversationId, id), ...(seen.length === 0 ? [] : [notInArray(messages.platformMessageId, seen)]))),
+                );
+              }
+              const last = yield* latest(id, false);
+              if (last === null && before.length === 0) continue;
+              const fromOthers = yield* latest(id, true);
+              const values = {
+                ...conversation,
+                lastMessageAt: last !== null ? dateOf(last) : (before[0]?.lastMessageAt ?? dateOf(read.at)),
+                lastFromOthersAt: fromOthers !== null ? dateOf(fromOthers) : (before[0]?.lastFromOthersAt ?? null),
+                unlistedAt: null,
+              };
+              yield* run(db.insert(conversations).values(values).onConflictDoUpdate({ target: conversations.conversationId, set: values }));
+            }
+            if (read.listedWhole && read.conversations.length > 0) {
+              const missed = yield* run(
+                db
+                  .select({ id: conversations.conversationId, unlistedAt: conversations.unlistedAt })
+                  .from(conversations)
+                  .where(and(eq(conversations.socialAccountId, read.socialAccountId), notInArray(conversations.conversationId, listed))),
+              );
+              const twice = missed.filter((row) => row.unlistedAt !== null).map((row) => row.id);
+              const once = missed.filter((row) => row.unlistedAt === null).map((row) => row.id);
+              yield* drop(twice);
+              if (once.length > 0) {
+                yield* run(db.update(conversations).set({ unlistedAt: dateOf(read.at) }).where(inArray(conversations.conversationId, once)));
+              }
+            }
+            const [last] = yield* run(
+              db
+                .select({ at: sql<string | null>`max(${conversations.lastMessageAt})` })
+                .from(conversations)
+                .where(eq(conversations.socialAccountId, read.socialAccountId)),
+            );
+            return { received, lastMessageAt: last?.at == null ? null : DateTime.makeUnsafe(new Date(last.at)) };
+          }),
+        revisions: (socialAccountId) =>
+          run(
+            db
+              .select({ id: conversations.platformConversationId, revision: conversations.revision })
+              .from(conversations)
+              .where(eq(conversations.socialAccountId, socialAccountId)),
+          ).pipe(Effect.map((rows) => new Map(rows.map((row) => [row.id, row.revision])))),
+        facts: (conversationId) =>
+          run(db.select().from(conversations).where(eq(conversations.conversationId, conversationId))).pipe(
+            Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), conversationOf)),
+          ),
+        takeBack: (socialAccountId, platformMessageIds) =>
+          platformMessageIds.length === 0
+            ? Effect.void
+            : run(
+                db
+                  .delete(messages)
+                  .where(
+                    and(
+                      inArray(messages.platformMessageId, [...platformMessageIds]),
+                      inArray(
+                        messages.conversationId,
+                        db.select({ id: conversations.conversationId }).from(conversations).where(eq(conversations.socialAccountId, socialAccountId)),
+                      ),
+                    ),
+                  ),
+              ).pipe(Effect.asVoid),
+        purge: (now) =>
+          Effect.gen(function* () {
+            const keptSince = new Date(DateTime.toEpochMillis(now) - Duration.toMillis(conversationsKeptFor));
+            yield* run(db.delete(messages).where(lt(messages.sentAt, keptSince)));
+            const old = yield* run(
+              db.select({ id: conversations.conversationId }).from(conversations).where(lt(conversations.lastMessageAt, keptSince)),
+            );
+            yield* drop(old.map((row) => row.id));
+          }),
+        forgetSocialAccount: (socialAccountId) =>
+          run(db.select({ id: conversations.conversationId }).from(conversations).where(eq(conversations.socialAccountId, socialAccountId))).pipe(
+            Effect.flatMap((rows) => drop(rows.map((row) => row.id))),
+          ),
+        removeWorkspace: (workspaceId) =>
+          run(db.select({ id: conversations.conversationId }).from(conversations).where(eq(conversations.workspaceId, workspaceId))).pipe(
+            Effect.flatMap((rows) => drop(rows.map((row) => row.id))),
+          ),
+        markRead: (conversationId, at) =>
+          run(
+            db
+              .update(conversations)
+              .set({ readAt: dateOf(at) })
+              .where(
+                and(
+                  eq(conversations.conversationId, conversationId),
+                  sql`(${conversations.readAt} is null or ${conversations.readAt} < ${dateOf(at).toISOString()}::timestamptz)`,
+                ),
+              ),
+          ).pipe(Effect.asVoid),
+        page: (workspaceId, socialAccountId, page) =>
+          Effect.gen(function* () {
+            const rows = yield* run(
+              db
+                .select()
+                .from(conversations)
+                .where(
+                  and(
+                    eq(conversations.workspaceId, workspaceId),
+                    ...Option.match(socialAccountId, { onNone: () => [], onSome: (id) => [eq(conversations.socialAccountId, id)] }),
+                    ...afterPage(conversations.lastMessageAt, conversations.conversationId, page.after),
+                  ),
+                )
+                .orderBy(desc(conversations.lastMessageAt), desc(conversations.conversationId))
+                .limit(page.take + 1),
+            );
+            const listed = rows.map((row): ConversationRow => {
+              const fact = conversationOf(row);
+              const readAt = utcOrNull(row.readAt);
+              return {
+                conversationId: fact.conversationId,
+                socialAccountId: fact.socialAccountId,
+                platform: fact.platform,
+                participants: fact.participants,
+                request: fact.request,
+                lastMessageAt: fact.lastMessageAt,
+                lastFromOthersAt: fact.lastFromOthersAt,
+                readAt,
+                unread:
+                  fact.lastFromOthersAt !== null &&
+                  (readAt === null || DateTime.toEpochMillis(readAt) < DateTime.toEpochMillis(fact.lastFromOthersAt)),
+              };
+            });
+            return pageOf(listed, page.take, (row) => ({ at: row.lastMessageAt, id: row.conversationId }));
+          }),
+        messages: (conversationId, page) =>
+          Effect.gen(function* () {
+            const rows = yield* run(
+              db
+                .select()
+                .from(messages)
+                .where(and(eq(messages.conversationId, conversationId), ...afterPage(messages.sentAt, messages.platformMessageId, page.after)))
+                .orderBy(desc(messages.sentAt), desc(messages.platformMessageId))
+                .limit(page.take + 1),
+            );
+            const listed = rows.map(
+              (row): MessageRow => ({
+                platformMessageId: row.platformMessageId,
+                fromSocialAccount: row.fromSocialAccount,
+                senderId: row.senderId,
+                text: row.text,
+                sentAt: utcOf(row.sentAt),
+                files: row.files,
+              }),
+            );
+            return pageOf(listed, page.take, (row) => ({ at: row.sentAt, id: row.platformMessageId }));
+          }),
+      };
+    }),
+  );
+
+/** The `MailboxIndex` on `inbox.mailboxes`. */
+export const DrizzleMailboxIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+  Layer.effect(
+    MailboxIndex,
+    Effect.gen(function* () {
+      const { db, run } = yield* pool(url);
+      return {
+        put: (row) => {
+          const values = { ...row, since: dateOf(row.since), nextReadAt: dateOf(row.nextReadAt) };
+          return run(db.insert(mailboxes).values(values).onConflictDoUpdate({ target: mailboxes.socialAccountId, set: values })).pipe(
+            Effect.asVoid,
+          );
+        },
+        reschedule: (socialAccountId, nextReadAt) =>
+          run(db.update(mailboxes).set({ nextReadAt: dateOf(nextReadAt) }).where(eq(mailboxes.socialAccountId, socialAccountId))).pipe(
+            Effect.asVoid,
+          ),
+        remove: (socialAccountId) => run(db.delete(mailboxes).where(eq(mailboxes.socialAccountId, socialAccountId))).pipe(Effect.asVoid),
+        due: (before, limit) =>
+          run(db.select().from(mailboxes).where(lte(mailboxes.nextReadAt, dateOf(before))).orderBy(mailboxes.nextReadAt).limit(limit)).pipe(
+            Effect.map((rows) =>
+              rows.map((row) => ({ ...row, since: utcOf(row.since), nextReadAt: utcOf(row.nextReadAt) }) as MailboxRow),
+            ),
+          ),
+      };
+    }),
+  );
+
+/** The `MatchIndex` on `inbox.matches`. */
+export const DrizzleMatchIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+  Layer.effect(
+    MatchIndex,
+    Effect.gen(function* () {
+      const { db, run } = yield* pool(url);
+      return {
+        record: (row) => {
+          const values = { ...row, at: dateOf(row.at) };
+          return run(
+            db.insert(matches).values(values).onConflictDoUpdate({ target: [matches.automationId, matches.commentId], set: values }),
+          ).pipe(Effect.asVoid);
+        },
+        latest: (automationId, limit) =>
+          run(
+            db
+              .select()
+              .from(matches)
+              .where(eq(matches.automationId, automationId))
+              .orderBy(desc(matches.at), desc(matches.commentId))
+              .limit(limit),
+          ).pipe(Effect.map((rows) => rows.map((row) => ({ ...row, at: utcOf(row.at) }) as MatchRow))),
+        remove: (automationId) => run(db.delete(matches).where(eq(matches.automationId, automationId))).pipe(Effect.asVoid),
+      };
+    }),
+  );
+
+/** The reviews sweep's `ReviewLocations` on `inbox.review_locations`. */
+export const DrizzleReviewLocations = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+  Layer.effect(
+    ReviewLocations,
+    Effect.gen(function* () {
+      const { db, run } = yield* pool(url);
+      return {
+        follow: (socialAccountId, workspaceId, at) =>
+          run(
+            db
+              .insert(reviewLocations)
+              .values({ socialAccountId, workspaceId, nextReadAt: dateOf(at) })
+              .onConflictDoNothing({ target: reviewLocations.socialAccountId }),
+          ).pipe(Effect.asVoid),
+        reschedule: (socialAccountId, nextReadAt) =>
+          run(
+            db.update(reviewLocations).set({ nextReadAt: dateOf(nextReadAt) }).where(eq(reviewLocations.socialAccountId, socialAccountId)),
+          ).pipe(Effect.asVoid),
+        forget: (socialAccountId) =>
+          run(db.delete(reviewLocations).where(eq(reviewLocations.socialAccountId, socialAccountId))).pipe(Effect.asVoid),
+        due: (before, limit) =>
+          run(
+            db
+              .select()
+              .from(reviewLocations)
+              .where(lte(reviewLocations.nextReadAt, dateOf(before)))
+              .orderBy(reviewLocations.nextReadAt)
+              .limit(limit),
+          ).pipe(Effect.map((rows) => rows.map((row) => ({ ...row, nextReadAt: utcOf(row.nextReadAt) }) as never))),
+      };
+    }),
+  );
+
+/** Every store of the inbox on Postgres, once the migrations ran (the caller provides `migrate`, as `DrizzleStores` does). */
+export const DrizzleInboxStores = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+  Layer.mergeAll(
+    DrizzleThreadIndex(url),
+    DrizzleCommentStore(url),
+    DrizzleReviewStore(url),
+    DrizzleConversationStore(url),
+    DrizzleMailboxIndex(url),
+    DrizzleMatchIndex(url),
+    DrizzleReviewLocations(url),
+  );

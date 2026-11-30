@@ -11,6 +11,7 @@ import * as Redacted from "effect/Redacted";
 import { AuthHandle } from "./AuthHandle.ts";
 import { AuthMail, type AuthMessage, UnsentAuthMail } from "./AuthMail.ts";
 import { authOptions, type AuthHooks } from "./AuthOptions.ts";
+import { NewAccounts } from "../Notifications/NewAccounts.ts";
 import { type AuthSettings, authSettingsConfig } from "./AuthSettings.ts";
 import { MemoryAuthStorage } from "./AuthStorage.ts";
 import { registerCliClient } from "./CliClient.ts";
@@ -92,12 +93,19 @@ export const AuthLive = (
         mail.send(message).pipe(
           Effect.catchCause((cause) => Effect.logWarning(`A ${message._tag} email was not sent`, cause)),
         );
+      // The notifications model's hook, when the server hosts it: a new account's welcome.
+      const newAccounts = yield* Effect.serviceOption(NewAccounts);
       const hooks: AuthHooks = {
         // Never awaited: an answer must not take longer for an address that
         // has an account.
         mail: (message) => void Effect.runForkWith(context)(send(message)),
         invited: (email, invitationId) => run(memberships.invited(email, invitationId)),
         isMember: (userId, workspaceId) => run(memberships.isMember(userId, workspaceId)),
+        created: (userId) =>
+          Option.match(newAccounts, {
+            onNone: () => undefined,
+            onSome: (hook) => void Effect.runForkWith(context)(hook.created(userId)),
+          }),
       };
       const auth = { ...(yield* makeAuth(settings, hooks, secret)), settings, send };
       // Not while a deploy evaluates the service on the operator's machine

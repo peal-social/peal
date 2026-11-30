@@ -1,19 +1,22 @@
 import { Gate } from "peal-domain-social-accounts/Gate";
-import { PlatformUnavailable, Superseded, Tokens } from "peal-domain-social-accounts/Tokens.external";
+import { PlatformUnavailable, RenewalRefused, Superseded, Tokens } from "peal-domain-social-accounts/Tokens.external";
 import { Generation } from "peal-domain-social-accounts/Token/Generation";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { PlatformAdapters } from "./PlatformAdapters.ts";
+import { PlatformAdapters } from "../Platforms/Registry.ts";
+import { renewAndSave } from "../Platforms/Renewal.ts";
 import { TokenVault } from "./TokenVault.ts";
 
 /**
  * The social accounts model's `Tokens`, over the {@link TokenVault} and the
  * platform adapters, as its contract says (`Tokens.external.ts`): a renewal
- * runs in the account's gate; a set already renewed is answered without
- * asking the platform; a newer sign-in's set wins (`Superseded`); and from
- * the platform's answer to the save nothing interrupts it. An account with
- * no set (one handed over and not rebound yet), a platform without an
- * adapter, or a gate that did not take the call answers unavailable.
+ * runs in the account's gate, and renews and saves in one uninterrupted
+ * step (`renewAndSave`); a set already renewed is answered as it was saved,
+ * without asking the platform; a newer sign-in's set wins (`Superseded`).
+ * The platform's own refusal is `RenewalRefused`; no answer, an account
+ * with no set (one handed over and not rebound yet), a platform without an
+ * adapter or a renewal, or a gate that did not take the call is
+ * unavailable, and marks nothing.
  */
 export const TokensLive = Tokens.toLayer(
   Effect.gen(function* () {
@@ -32,20 +35,41 @@ export const TokensLive = Tokens.toLayer(
               const set = current.value;
               if (set.generation > generation) {
                 if (set.source === "signIn") return yield* new Superseded({ generation: Generation.make(set.generation) });
-                return { generation: Generation.make(set.generation), lifetime: { _tag: "Lasting" as const }, scopes: [] };
+                return {
+                  generation: Generation.make(set.generation),
+                  lifetime: set.secret.lifetime ?? { _tag: "Lasting" as const },
+                  scopes: set.secret.scopes ?? [],
+                };
               }
               const adapter = adapters.of(set.platform);
-              if (adapter === undefined) return yield* unavailable;
-              const renewed = yield* adapter.renew(set.secret);
-              // A rotated refresh token works once: once the platform answered, the save is not interrupted.
-              const saved = yield* Effect.uninterruptible(vault.save(accountId, set.platform, renewed.secret, "renewal"));
-              return { generation: Generation.make(saved), lifetime: renewed.lifetime, scopes: renewed.scopes };
+              if (adapter?.renew === undefined) return yield* unavailable;
+              const saved = yield* renewAndSave(adapter, accountId, set).pipe(
+                Effect.provideService(TokenVault, vault),
+                Effect.catchTag("TokenRefused", () => Effect.fail(new RenewalRefused())),
+                Effect.catchTag("Unavailable", () => Effect.fail(unavailable)),
+              );
+              return { generation: Generation.make(saved.generation), lifetime: saved.lifetime, scopes: [...saved.scopes] };
             }),
           )
           .pipe(Effect.catchTag(["NotTaken", "Lost"], () => Effect.fail(unavailable))),
       rebind: ({ from, to }) => vault.rebind(from, to).pipe(Effect.as({})),
-      // No platform revokes anything yet: no adapter is ported.
-      discard: ({ accountId }) => vault.discard(accountId).pipe(Effect.as({})),
+      // Best effort, ten seconds at most: the grant is taken back at the
+      // platform where it allows it, then every set is forgotten.
+      discard: ({ accountId }) =>
+        Effect.gen(function* () {
+          const current = yield* vault.current(accountId);
+          if (Option.isSome(current)) {
+            const revoke = adapters.of(current.value.platform)?.revoke;
+            if (revoke !== undefined) {
+              yield* revoke({ socialAccountId: accountId, secret: current.value.secret }).pipe(
+                Effect.timeout("10 seconds"),
+                Effect.ignore,
+              );
+            }
+          }
+          yield* vault.discard(accountId);
+          return {};
+        }),
     };
   }),
 );

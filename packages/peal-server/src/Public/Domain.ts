@@ -1,61 +1,103 @@
+import { createHash, randomUUID } from "node:crypto";
 import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Effect from "effect/Effect";
-import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as Headers from "effect/http/Headers";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
 import { Authenticator } from "../Auth/Authenticator.ts";
-import { Forbidden, InvalidDateRange, ShortLinkNotFound, Unauthenticated } from "peal-contract/Errors";
+import { Forbidden, InvalidRequest, Unauthenticated, WorkspaceNotFound } from "peal-contract/Errors";
+
+// What every handler of the public API shares: who is asking and in which
+// workspace, the headers a call into a model carries, the ids and command
+// ids an idempotency key gives, and how a model's rejections become the
+// contract's errors.
+
+/** The errors the session and the permission guards answer, as the contract writes them. */
+export type CommonError = Unauthenticated | Forbidden | WorkspaceNotFound;
+
+const common = (error: { readonly _tag: string }): Effect.Effect<never, CommonError> | undefined => {
+  switch (error._tag) {
+    case "Unauthorized":
+    case "NotSignedIn":
+      return Effect.fail(new Unauthenticated({}));
+    case "WorkspaceNotFound":
+      return Effect.fail(new WorkspaceNotFound({}));
+    case "SecondStepRequired":
+      return Effect.fail(
+        new Forbidden({
+          reason: "secondStepRequired",
+          message: "This workspace requires two-step verification: turn it on for your account, then sign in again.",
+        }),
+      );
+    case "MissingPermission":
+      return Effect.fail(
+        new Forbidden({ reason: "missingPermission", permission: (error as { readonly permission?: string }).permission ?? "" }),
+      );
+    case "PersonRequired":
+      return Effect.fail(
+        new Forbidden({
+          reason: "personRequired",
+          message: "Only a person in their own session may do this: not an API key, an application, or staff acting as them.",
+        }),
+      );
+    default:
+      return undefined;
+  }
+};
+
+// oxlint-disable-next-line typescript/no-explicit-any -- a contract error's constructor takes its own fields
+type ErrorClass = (new (props: any) => { readonly _tag: string }) & { readonly fields: Record<string, unknown> };
+// oxlint-disable-next-line typescript/no-explicit-any -- a mapping reads the rejection's own fields
+type Mapping = ErrorClass | ((rejection: any) => { readonly _tag: string });
+type Produced<M> = M extends new (props: never) => infer I ? I : M extends (rejection: never) => infer O ? O : never;
 
 /**
- * The models' rejections and middleware errors, as the contract writes
- * them, for `Effect.catchTags`. An RpcClientError or a ConsistencyTimeout is
- * the server's fault, as a database error is today: a defect.
+ * A model's rejections, by tag, as the contract's errors: a contract
+ * class takes the rejection's fields it shares, a function builds what it
+ * likes. The session's refusals and a missing permission are answered
+ * alike everywhere. Anything else (an RPC client's failure, a consistency
+ * timeout, a rejection the endpoint does not declare) is the server's
+ * fault: a defect, answered 500 and recorded.
  */
-export const Unauthorized = () => Effect.fail(new Unauthenticated({ code: "unauthenticated" }));
-/**
- * A workspace the request names that does not exist, or that the caller is
- * not in: the same answer for both. The contract has no 404 for it yet, so
- * it is the contract's `wrongWorkspace`.
- */
-export const WorkspaceNotFound = () => Effect.fail(new Forbidden({ code: "forbidden", reason: "wrongWorkspace" }));
-/** The workspace requires two-step verification the caller's account lacks; said in the message. */
-export const SecondStepRequired = () =>
-  Effect.fail(
-    new Forbidden({
-      code: "second_step_required",
-      message: "This workspace requires two-step verification: turn it on for your account, then sign in again.",
-    }),
-  );
-export const MissingPermission = ({ permission }: { readonly permission: string }) =>
-  Effect.fail(new Forbidden({ code: "forbidden", reason: "missingPermission", permission }));
-export const InvalidClickRange = ({ maxDays }: { readonly maxDays: number }) =>
-  Effect.fail(
-    new InvalidDateRange({
-      code: "invalid_date_range",
-      message: `The range of days ends before it starts, or spans more than ${maxDays} days.`,
-    }),
-  );
-export const InvalidCursor = () => Effect.fail(new HttpApiError.BadRequest());
-export const NotFound = () => Effect.fail(new ShortLinkNotFound({ code: "short_link_not_found" }));
-export const RpcClientError = (error: unknown) => Effect.die(error);
-export const ConsistencyTimeout = (error: unknown) => Effect.die(error);
+export const answer =
+  <const Map extends Record<string, Mapping>>(map: Map) =>
+  <A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, Produced<Map[keyof Map]> | CommonError, R> =>
+    Effect.catch(self, (error): Effect.Effect<never, Produced<Map[keyof Map]> | CommonError> => {
+      const tagged = error as { readonly _tag?: unknown };
+      if (typeof tagged._tag !== "string") return Effect.die(error);
+      const mapping = map[tagged._tag];
+      if (mapping !== undefined) {
+        if ("fields" in mapping) {
+          const props = Object.fromEntries(
+            Object.keys(mapping.fields)
+              .filter((key) => key !== "_tag" && key in (error as object))
+              .map((key) => [key, (error as Record<string, unknown>)[key]]),
+          );
+          return Effect.fail(new mapping(props) as Produced<Map[keyof Map]>);
+        }
+        return Effect.fail((mapping as (rejection: unknown) => Produced<Map[keyof Map]>)(error));
+      }
+      return common(tagged as { readonly _tag: string }) ?? Effect.die(error);
+    });
 
 /**
  * The workspace a request acts in: its `Peal-Workspace` header, else the
  * credential's own (an API key's). No credential Peal accepts is a 401
- * before anything else, as the contract's Authentication middleware
- * answers. The model's own session judges the call again.
+ * before anything else; a workspace the caller is not a member of, or none
+ * at all, is the contract's 404 `WorkspaceNotFound`. The model's own session
+ * judges the call again.
  */
 export const workspaceOf = Effect.fn(function* (headers: Headers.Headers, asked: string | undefined) {
   const authenticator = yield* Authenticator;
-  const actor = yield* authenticator
-    .authenticate(headers, { write: false })
-    .pipe(Effect.catchTags({ Unauthorized, WorkspaceNotFound, SecondStepRequired }));
+  const actor = yield* authenticator.authenticate(headers, { write: false }).pipe(answer({}));
   const workspaceId = Option.fromUndefinedOr(asked).pipe(
     Option.orElse(() => (actor._tag === "Member" ? Option.some(actor.workspaceId) : Option.none())),
   );
-  if (Option.isNone(workspaceId)) return yield* new Forbidden({ code: "forbidden", reason: "wrongWorkspace" });
+  if (Option.isNone(workspaceId)) {
+    return yield* new WorkspaceNotFound({ message: "Name the workspace the request acts in with the `Peal-Workspace` header." });
+  }
   return WorkspaceId.make(workspaceId.value);
 });
 
@@ -67,3 +109,77 @@ export const workspaceOf = Effect.fn(function* (headers: Headers.Headers, asked:
  */
 export const atSurface = (surface: "api" | "rpc" | "mcp", headers: Headers.Headers): Headers.Headers =>
   Headers.set(headers, surfaceHeader, surface);
+
+const digest = (...parts: ReadonlyArray<string>): string =>
+  createHash("sha256").update(parts.join("\u0000")).digest("hex");
+
+/** A JSON text of a value with its keys sorted, so two equal requests read the same. */
+const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_, inner: unknown) =>
+    inner !== null && typeof inner === "object" && !Array.isArray(inner)
+      ? Object.fromEntries(Object.entries(inner).toSorted(([a], [b]) => a.localeCompare(b)))
+      : inner,
+  );
+
+/**
+ * What an `Idempotency-Key` gives a request that changes something:
+ *
+ * - `commandId`, the id the model keeps the command's receipt under (30
+ *   days): the same key with the same request is the same command, which
+ *   answers the first receipt and applies once; with another request it is
+ *   another command.
+ * - `idOf(kind)`, the id of what the request creates: drawn from the key,
+ *   so the same key with another request names the same thing, which the
+ *   model refuses as existing (answered `IdempotencyKeyReused`). Without a
+ *   key, a fresh id each time.
+ */
+export const idempotency = (
+  workspaceId: string,
+  operation: string,
+  key: string | undefined,
+  request: unknown,
+): { readonly commandId: string | undefined; readonly idOf: (kind: string) => string } => ({
+  commandId: key === undefined ? undefined : `api-${digest(workspaceId, operation, key, canonical(request))}`,
+  idOf: (kind) =>
+    key === undefined ? randomUUID() : uuidOf(digest(workspaceId, operation, kind, key)),
+});
+
+/** A UUID-shaped id from a digest's first 32 hex digits. */
+const uuidOf = (hex: string): string =>
+  `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+
+/**
+ * Decodes what a request sent with a model's own schema (a time zone, a
+ * platform's options), which the contract keeps loose: a value the model
+ * refuses is the contract's `InvalidRequest`, with its place under `body`.
+ */
+export const decodeWith =
+  <S extends Schema.Top>(schema: S, path: ReadonlyArray<string | number> = ["body"]) =>
+  (value: unknown): Effect.Effect<S["Type"], InvalidRequest, S["DecodingServices"]> =>
+    Schema.decodeUnknownEffect(schema)(value).pipe(
+      Effect.mapError((error) => {
+        const issues = issuesOf(error, path);
+        const first = issues[0];
+        return new InvalidRequest({
+          issues,
+          ...(first === undefined ? {} : { field: first.path.join(".") }),
+        });
+      }),
+    );
+
+const formatter = SchemaIssue.makeFormatterStandardSchemaV1();
+
+/** A schema error's issues, each with its place from `path` down, 20 at most. */
+export const issuesOf = (error: Schema.SchemaError, path: ReadonlyArray<string | number>) =>
+  formatter(error.issue)
+    .issues.slice(0, 20)
+    .map((issue) => ({
+      message: issue.message,
+      path: [
+        ...path,
+        ...(issue.path ?? []).map((segment) => {
+          const key: PropertyKey = typeof segment === "object" && segment !== null && "key" in segment ? segment.key : segment;
+          return typeof key === "number" ? key : String(key);
+        }),
+      ],
+    }));

@@ -1,12 +1,14 @@
-import { assert, describe, it } from "@effect/vitest";
+import { afterAll, assert, describe, it } from "@effect/vitest";
 import { keyOf } from "peal-domain-media/Asset/Key";
 import { Signer } from "peal-domain-media/Systems/Signer";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { type S3Settings, s3Signer } from "../../src/Media/S3Bucket.ts";
+import { emptyPrefix, liveSettings } from "../Media/live.ts";
 import { unique } from "./support.ts";
 
 // Made-up credentials: signing computes, and calls nothing.
@@ -51,22 +53,18 @@ describe("the S3 signer", () => {
 });
 
 /**
- * The bucket against a real S3-compatible store, when `PEAL_TEST_S3_ENDPOINT`
- * names one (the development stack's SeaweedFS: `http://127.0.0.1:18333`,
- * with `PEAL_TEST_S3_ACCESS_KEY_ID` and `PEAL_TEST_S3_SECRET_ACCESS_KEY`).
- * Skipped otherwise.
+ * The signer against a real S3-compatible store, when `PEAL_TEST_S3_ENDPOINT`
+ * names one (`test/Media/live.ts`: the development stack's SeaweedFS, or a
+ * real bucket under a prefix of the run's own, emptied after). Skipped
+ * otherwise.
  */
-const endpoint = process.env["PEAL_TEST_S3_ENDPOINT"];
-const live: S3Settings = {
-  ...offline,
-  endpoint: endpoint ?? "",
-  publicEndpoint: endpoint ?? "",
-  accessKeyId: Redacted.make(process.env["PEAL_TEST_S3_ACCESS_KEY_ID"] ?? "peal"),
-  secretAccessKey: Redacted.make(process.env["PEAL_TEST_S3_SECRET_ACCESS_KEY"] ?? ""),
-  prefix: `tests/${unique()}/`,
-};
+const live = Option.getOrUndefined(liveSettings);
 
-describe.skipIf(endpoint === undefined)("the S3 bucket (PEAL_TEST_S3_ENDPOINT)", () => {
+afterAll(async () => {
+  if (live !== undefined) await Effect.runPromise(emptyPrefix(live));
+});
+
+describe.skipIf(live === undefined)("the S3 bucket (PEAL_TEST_S3_ENDPOINT)", () => {
   {
     it.live("a file sent to its signed URL is stored once, and read back from its signed GET", () =>
       Effect.gen(function* () {
@@ -82,7 +80,7 @@ describe.skipIf(endpoint === undefined)("the S3 bucket (PEAL_TEST_S3_ENDPOINT)",
         const read = yield* signer.download({ key, expiresAt: later });
         const fetched = yield* Effect.promise(() => fetch(read.url).then((response) => response.arrayBuffer()));
         assert.deepStrictEqual(new Uint8Array(fetched), bytes);
-      }).pipe(Effect.provide(s3Signer(live))),
+      }).pipe(Effect.provide(s3Signer(live ?? offline))),
     );
   }
 });

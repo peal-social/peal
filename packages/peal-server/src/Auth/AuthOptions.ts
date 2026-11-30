@@ -52,6 +52,8 @@ export interface AuthHooks {
   readonly invited: (email: string, invitationId: string) => Promise<boolean>;
   /** Whether someone is a member of a workspace now: the OAuth workspace picker's check. */
   readonly isMember: (userId: string, workspaceId: string) => Promise<boolean>;
+  /** An account was just made: told and never awaited, so nothing that follows can fail a sign-up. */
+  readonly created: (userId: string) => void;
 }
 
 /**
@@ -313,6 +315,15 @@ export const authOptions = (settings: AuthSettings, hooks: AuthHooks) => {
       updateAccountOnSignIn: false,
     },
     databaseHooks: {
+      // A new account starts its welcome (the notifications model's), told and not awaited.
+      user: {
+        create: {
+          after: async (user) => {
+            hooks.created(user.id);
+            await Promise.resolve();
+          },
+        },
+      },
       account: {
         // Peal keeps none of a provider's tokens: only who the person is there.
         create: { before: async (account) => ({ data: withoutProviderTokens(account) }) },

@@ -7,7 +7,8 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { completeSignIn } from "./SocialAccounts/Connect.ts";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { connectReached } from "./SocialAccounts/Connect.ts";
 import { FakeMode, FakePlatform } from "./SocialAccounts/FakePlatform.ts";
 import { MemoryFiles } from "./Media/MemoryBucket.ts";
 import { atSurface } from "./Public/Domain.ts";
@@ -49,9 +50,19 @@ export const TestRoutes = Layer.unwrap(
           Effect.gen(function* () {
             const request = yield* HttpServerRequest;
             const body = yield* Schema.decodeUnknownEffect(SignIn)(yield* request.json);
-            const socialAccountId = yield* completeSignIn(
-              { ...body, secret: { accessToken: `synthetic-fake-token-${body.platformAccountId}`, refreshToken: null } },
+            const socialAccountId = yield* connectReached(
+              yield* SocialAccountsInternalApi.Client,
               atSurface("api", request.headers),
+              { workspaceId: body.workspaceId, platform: body.platform, login: null, accountId: null },
+              {
+                platformAccountId: body.platformAccountId,
+                handle: body.handle,
+                displayName: null,
+                avatarUrl: null,
+                secret: { accessToken: `synthetic-fake-token-${body.platformAccountId}`, refreshToken: null },
+                lifetime: { _tag: "Lasting" },
+                scopes: [],
+              },
             );
             return yield* HttpServerResponse.json({ socialAccountId });
           }).pipe(

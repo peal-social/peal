@@ -1,0 +1,82 @@
+import * as Schema from "effect/Schema";
+
+// What the server reads of the payment provider's events, and nothing more:
+// each schema keeps the fields a command needs, so a field the provider
+// adds or drops elsewhere changes nothing here.
+
+/** An id the provider gives either alone or expanded into its object. */
+const Ref = Schema.Union([Schema.NonEmptyString, Schema.Struct({ id: Schema.NonEmptyString })]);
+
+/** The id of a {@link Ref}. */
+export const idOf = (ref: typeof Ref.Type): string => (typeof ref === "string" ? ref : ref.id);
+
+const Metadata = Schema.optionalKey(Schema.NullOr(Schema.Record(Schema.String, Schema.String)));
+
+/** A subscription, as `customer.subscription.*` carries it. */
+export const SubscriptionObject = Schema.Struct({
+  id: Schema.NonEmptyString,
+  customer: Ref,
+  status: Schema.String,
+  start_date: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+  metadata: Metadata,
+  items: Schema.Struct({
+    data: Schema.Array(Schema.Struct({ price: Schema.Struct({ lookup_key: Schema.optionalKey(Schema.NullOr(Schema.String)) }) })),
+  }),
+});
+
+/** An invoice, as `invoice.paid` carries it. */
+export const InvoiceObject = Schema.Struct({
+  id: Schema.NonEmptyString,
+  customer: Ref,
+  total: Schema.Int,
+  amount_paid: Schema.Int,
+  parent: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Struct({
+        subscription_details: Schema.optionalKey(Schema.NullOr(Schema.Struct({ metadata: Metadata }))),
+      }),
+    ),
+  ),
+});
+
+/** A refund, as `refund.failed` carries it. */
+export const RefundObject = Schema.Struct({
+  id: Schema.NonEmptyString,
+  amount: Schema.Int,
+  currency: Schema.NonEmptyString,
+  failure_reason: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
+
+/** A customer, read back for the metadata that names Peal's customer. */
+export const CustomerObject = Schema.Struct({ metadata: Metadata });
+
+/** A snapshot event: its id, type, time and object. */
+export const SnapshotEvent = Schema.Struct({
+  id: Schema.NonEmptyString,
+  type: Schema.String,
+  created: Schema.Int,
+  data: Schema.Struct({ object: Schema.Unknown }),
+});
+
+/** A thin event's notification: its id and type alone. */
+export const ThinNotification = Schema.Struct({ id: Schema.NonEmptyString, type: Schema.String });
+
+/** What a meter's error report says, fetched in full: each error's code and the identifiers it sampled. */
+export const MeterErrorReport = Schema.Struct({
+  data: Schema.Struct({
+    reason: Schema.Struct({
+      error_types: Schema.Array(
+        Schema.Struct({
+          code: Schema.String,
+          error_count: Schema.optionalKey(Schema.Int),
+          sample_errors: Schema.optionalKey(
+            Schema.Array(Schema.Struct({ request: Schema.optionalKey(Schema.Struct({ identifier: Schema.optionalKey(Schema.String) })) })),
+          ),
+        }),
+      ),
+    }),
+  }),
+});
+
+/** The metadata key, on the provider's customer and on each subscription, that names Peal's customer. */
+export const customerKey = "peal_customer";

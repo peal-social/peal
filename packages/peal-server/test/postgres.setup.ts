@@ -10,8 +10,9 @@ declare module "vitest" {
   }
 }
 
-const docker = (args: ReadonlyArray<string>) =>
-  execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+/** One Docker command, given two minutes at most: an engine that stopped answering fails it rather than hanging the run. */
+const docker = (args: ReadonlyArray<string>, timeout = 120_000) =>
+  execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout }).trim();
 
 /**
  * Gives the store suites a Postgres for the run: `PEAL_TEST_DATABASE_URL` when set (never `DATABASE_URL`, the development stack's database),
@@ -26,7 +27,7 @@ export default function setup(project: TestProject) {
     return;
   }
   try {
-    docker(["info", "--format", "{{.ServerVersion}}"]);
+    docker(["info", "--format", "{{.ServerVersion}}"], 20_000);
   } catch {
     project.provide("databaseUrl", "");
     project.provide("databaseMissing", "no PEAL_TEST_DATABASE_URL and no Docker: the Postgres store suites are skipped");

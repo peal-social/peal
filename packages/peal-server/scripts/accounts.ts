@@ -7,6 +7,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
@@ -39,6 +41,23 @@ const signUp = async (url: string, name: string) => {
   return { userId: body.user.id, cookie };
 };
 
+/**
+ * An HTTP client that sends `headers` (the session cookie and the origin)
+ * with every request, as a browser does. A session cookie given per call
+ * to a Domain client travels inside the RPC message instead, where the
+ * server does not take it as the browser's: it answers Unauthorized.
+ */
+export const asBrowser = (headers: Record<string, string>) =>
+  Layer.effect(
+    HttpClient.HttpClient,
+    Effect.map(
+      Effect.gen(function* () {
+        return yield* HttpClient.HttpClient;
+      }),
+      (client) => client.pipe(HttpClient.mapRequest(HttpClientRequest.setHeaders(headers))),
+    ),
+  ).pipe(Layer.provide(FetchHttpClient.layer));
+
 /** A workspace's slug from its id: lower case, other characters as hyphens, 48 at most. */
 const slugOf = (id: string) =>
   Slug.make(
@@ -59,13 +78,13 @@ export const openWorkspace = async (url: string, name: string, id: string): Prom
       const access = yield* AccessApi.Client;
       yield* access.CreateWorkspace(
         { workspaceId: WorkspaceId.make(id), name: `Workspace ${id}`, slug: slugOf(id) },
-        { headers, consistency: "strong" },
+        { consistency: "strong" },
       );
     }).pipe(
       Effect.provide(
         AccessApi.layerClient.pipe(
           Layer.provide(Domain.protocolHttp(`${url}/rpc/access`)),
-          Layer.provide(FetchHttpClient.layer),
+          Layer.provide(asBrowser(headers)),
         ),
       ),
     ),

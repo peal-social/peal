@@ -1,0 +1,203 @@
+import { randomUUID } from "node:crypto";
+import * as ByteSize from "effect/ByteSize";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as HttpApi from "effect/http-api/HttpApi";
+import * as Headers from "effect/http/Headers";
+import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
+import * as HttpRouter from "effect/http/HttpRouter";
+import { HttpServerRequest } from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Metric from "effect/Metric";
+import { Deprecation, type DeprecationNotice } from "peal-contract/Deprecation";
+import { errorCodeOf, errorsByTag, generalErrorOf } from "peal-contract/ErrorCatalogue";
+import { isRefusedPath } from "peal-contract/PathSpelling";
+import { PublicApi } from "peal-contract/PublicApi";
+import { apiVersion, apiVersionHeader, apiVersions } from "peal-contract/Version";
+
+// What every answer of the server carries, and what every answer of the
+// public API (`/api/v1`) carries beside it: the cross-cutting answers of
+// the former server's `answers` middleware, as one global router middleware.
+
+/** The public API's paths. */
+export const publicPrefix = "/api/v1/";
+
+/** A request id a caller may choose: 8 to 128 letters, digits, `_`, `.`, `:` or `-`. */
+const callerRequestId = /^[\w.:-]{8,128}$/u;
+
+/** The id a request is known by: the caller's `X-Request-Id` when it is one, else a new one. */
+export const requestIdOf = (headers: Headers.Headers): string => {
+  const sent = headers["x-request-id"];
+  return sent !== undefined && callerRequestId.test(sent) ? sent : randomUUID();
+};
+
+/**
+ * The most a request's body may hold: 8 MiB for posts, whose parts and
+ * options run long, 1 MiB elsewhere. A declared `Content-Length` past it is
+ * answered 413 before any route; a body sent without one stops being read
+ * there.
+ */
+export const bodyLimitOf = (path: string): number =>
+  path.startsWith("/api/v1/posts") ? 8 * 1024 * 1024 : 1024 * 1024;
+
+/** How many requests sent which version: a release's day, `none`, or `unknown`. */
+const versions = Metric.counter("peal.api.versions", {
+  description: "Public API requests by the Peal-Version they sent.",
+  incremental: true,
+});
+
+const versionSent = (headers: Headers.Headers): string => {
+  const sent = headers[apiVersionHeader];
+  return sent === undefined ? "none" : apiVersions.includes(sent) ? sent : "unknown";
+};
+
+/** The deprecated endpoints, by method and path pattern, read from the contract's annotations. */
+const deprecations = (): ReadonlyArray<{ readonly method: string; readonly path: RegExp; readonly notice: DeprecationNotice }> => {
+  const found: Array<{ readonly method: string; readonly path: RegExp; readonly notice: DeprecationNotice }> = [];
+  HttpApi.reflect(PublicApi, {
+    onGroup: () => {},
+    onEndpoint: ({ endpoint, mergedAnnotations }) => {
+      const notice = Context.getOption(mergedAnnotations, Deprecation);
+      if (notice._tag === "None") return;
+      const pattern = endpoint.path.replaceAll(/:[^/]+/gu, "[^/]+").replace(/\/$/u, "");
+      found.push({ method: endpoint.method, path: new RegExp(`^${pattern}/?$`, "u"), notice: notice.value });
+    },
+  });
+  return found;
+};
+
+const httpDate = (iso: string) => new Date(iso).toUTCString();
+
+/** The headers of a deprecated endpoint: `Deprecation` (RFC 9745), `Sunset` (RFC 8594) and its `Link`. */
+const deprecationHeaders = (notice: DeprecationNotice): Record<string, string> => ({
+  deprecation: `@${Math.floor(new Date(notice.since).getTime() / 1000)}`,
+  ...(notice.sunset === undefined ? {} : { sunset: httpDate(notice.sunset) }),
+  ...(notice.link === undefined ? {} : { link: `<${notice.link}>; rel="deprecation"` }),
+});
+
+const decoder = new TextDecoder();
+
+/** A JSON object body of an answer, when it has one. */
+const jsonBodyOf = (response: HttpServerResponse.HttpServerResponse): Record<string, unknown> | undefined => {
+  if (response.body._tag !== "Uint8Array") return undefined;
+  try {
+    const parsed: unknown = JSON.parse(decoder.decode(response.body.body));
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * An error answer in the envelope every error of the API shares: its own
+ * fields, `_tag`, `code` (its tag in snake case, from the catalogue),
+ * `message` (the catalogue's unless it has its own) and `requestId`. A body
+ * that is no error of the contract (none, Effect's own text) becomes the
+ * general error of its status.
+ */
+export const enveloped = (
+  response: HttpServerResponse.HttpServerResponse,
+  requestId: string,
+  catalogue: ReturnType<typeof errorsByTag>,
+): HttpServerResponse.HttpServerResponse => {
+  const read = jsonBodyOf(response);
+  // An error built without a message is encoded with an empty one: the catalogue's is given instead.
+  const body = read !== undefined && read["message"] === "" ? Object.fromEntries(Object.entries(read).filter(([key]) => key !== "message")) : read;
+  const tag = typeof body?.["_tag"] === "string" ? body["_tag"] : undefined;
+  const known = tag === undefined ? undefined : catalogue.get(tag);
+  const entry = known ?? (tag === undefined ? generalErrorOf(response.status) : undefined);
+  const envelope =
+    entry === undefined
+      ? { ...body, _tag: tag, code: errorCodeOf(tag ?? "HttpError"), message: body?.["message"] ?? "The request was not answered as asked.", requestId }
+      : {
+          ...(known === undefined ? {} : body),
+          _tag: entry.tag,
+          code: entry.code,
+          message: typeof body?.["message"] === "string" && known !== undefined ? body["message"] : entry.message,
+          requestId,
+        };
+  return HttpServerResponse.jsonUnsafe(envelope, {
+    status: response.status,
+    headers: Headers.remove(response.headers, "content-type"),
+  });
+};
+
+/** The router's failure for an address no route answers. */
+const isRouteNotFound = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  (error as { readonly _tag?: unknown })._tag === "HttpServerError" &&
+  (error as { readonly reason?: { readonly _tag?: unknown } }).reason?._tag === "RouteNotFound";
+
+/** What the answers read of the contract, worked out on the first request. */
+let read: { readonly catalogue: ReturnType<typeof errorsByTag>; readonly deprecated: ReturnType<typeof deprecations> } | undefined;
+const contract = () => {
+  read ??= { catalogue: errorsByTag(), deprecated: deprecations() };
+  return read;
+};
+
+const refused = (status: number, requestId: string) => {
+  const entry = generalErrorOf(status);
+  return HttpServerResponse.jsonUnsafe(
+    { _tag: entry.tag, code: entry.code, message: entry.message, requestId },
+    { status, headers: { "x-request-id": requestId, "cache-control": "no-store" } },
+  );
+};
+
+/**
+ * The answers layer, a global router middleware:
+ *
+ * - every answer carries `X-Request-Id`, the caller's when it is one, else
+ *   a new one, which every log line of the request carries as
+ *   `peal.request_id` and its span as an attribute;
+ * - a path spelled in a way Peal refuses is answered 400 before any route;
+ * - under `/api/v1`: a declared body past its limit is 413 before any
+ *   route, and a body is read up to it; every answer carries `Peal-Version`
+ *   and `Cache-Control: private, no-store` unless the route set its own; the
+ *   version a client sent is counted; a deprecated endpoint's answers carry
+ *   its deprecation; and every error answer is in the envelope.
+ *
+ * A failure no handler turned into an answer (a defect) is left to the
+ * router, so it is logged, traced and counted as the failure it is.
+ */
+export const AnswersLive = HttpRouter.middleware(
+  (httpEffect) =>
+      Effect.flatMap(HttpServerRequest, (request) => {
+        const { catalogue, deprecated } = contract();
+        const requestId = requestIdOf(request.headers);
+        const path = new URL(request.url, "http://localhost").pathname;
+        if (isRefusedPath(request.url)) return Effect.succeed(refused(400, requestId));
+        const withId = (response: HttpServerResponse.HttpServerResponse) =>
+          HttpServerResponse.setHeader(response, "x-request-id", requestId);
+        const annotated = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+          effect.pipe(
+            Effect.annotateLogs("peal.request_id", requestId),
+            Effect.tap(() => Effect.annotateCurrentSpan("peal.request_id", requestId)),
+          );
+        if (!path.startsWith(publicPrefix)) return annotated(Effect.map(httpEffect, withId));
+
+        const limit = bodyLimitOf(path);
+        const declared = Number(request.headers["content-length"] ?? "0");
+        if (Number.isFinite(declared) && declared > limit) return Effect.succeed(refused(413, requestId));
+        const notice = deprecated.find((each) => each.method === (request.method === "HEAD" ? "GET" : request.method) && each.path.test(path));
+        return annotated(
+          Metric.update(Metric.withAttributes(versions, { version: versionSent(request.headers) }), 1).pipe(
+            Effect.andThen(httpEffect),
+            // No route of the public API at this address: the general 404, in the envelope below.
+            Effect.catchIf(isRouteNotFound, () => Effect.succeed(HttpServerResponse.empty({ status: 404 }))),
+            Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.bytes(limit)),
+            Effect.map((response) => {
+              const answered = response.status >= 400 ? enveloped(response, requestId, catalogue) : response;
+              const headers: Record<string, string> = {
+                "x-request-id": requestId,
+                [apiVersionHeader]: apiVersion,
+                ...(notice === undefined ? {} : deprecationHeaders(notice.notice)),
+                ...(answered.headers["cache-control"] === undefined ? { "cache-control": "private, no-store" } : {}),
+              };
+              return HttpServerResponse.setHeaders(answered, headers);
+            }),
+          ),
+        );
+      }),
+  { global: true },
+);

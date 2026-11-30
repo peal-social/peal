@@ -28,7 +28,8 @@ export const dockerfile = fileURLToPath(new URL("../../../peal-docker/postgres.D
  * the Api service, and the telemetry collector they export to. A runner of
  * `ClusterDocker.SwarmPool` joins one network only, so everything a runner
  * reaches is on this one. Where the stage runs the development services
- * (plain containers, `DevServices.ts`), it is attachable, so they join it.
+ * (plain containers, `DevServices.ts`), or a server's mail catcher, it is
+ * attachable, so they join it.
  */
 export const Network = Effect.gen(function* () {
   const swarm = yield* Swarm;
@@ -36,7 +37,7 @@ export const Network = Effect.gen(function* () {
   return yield* Docker.Network("Network", {
     driver: "overlay",
     context: swarm,
-    ...(settings.devServices ? { attachable: true } : {}),
+    ...(settings.devServices || settings.mailCatcher ? { attachable: true } : {}),
   });
 });
 

@@ -1,6 +1,7 @@
 import * as Docker from "@alchemy.run/docker";
 import * as Effect from "effect/Effect";
 import { Swarm } from "./Engine.ts";
+import { Settings } from "./Settings.ts";
 
 /**
  * The origins the tunnel's connector reaches, each on an overlay network of
@@ -30,5 +31,12 @@ export const originUrl = (origin: keyof typeof edgeOrigins): string =>
 export const EdgeNetwork = (id: EdgeNetworkId) =>
   Effect.gen(function* () {
     const swarm = yield* Swarm;
-    return yield* Docker.Network(id, { driver: "overlay", context: swarm });
+    const settings = yield* Settings;
+    return yield* Docker.Network(id, {
+      driver: "overlay",
+      context: swarm,
+      // The operators' door, a plain container, joins the Api's and
+      // Grafana's.
+      ...(settings.operatorDoor ? { attachable: true } : {}),
+    });
   });

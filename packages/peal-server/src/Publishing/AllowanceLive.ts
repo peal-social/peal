@@ -4,8 +4,8 @@ import { CalendarMonth } from "peal-domain-billing/Period/Period.id";
 import { Allowance } from "peal-domain-publishing/Allowance/Allowance.external";
 import { AllowanceClaim } from "peal-domain-publishing/Allowance/Claim.context";
 import { MonthlyAllowance } from "peal-domain-publishing/Allowance/MonthlyAllowance.middleware";
-import { claimIdOf } from "peal-domain-publishing/Allowance/Allowance.external";
-import { instantOf, type Month, monthOf, When } from "peal-domain-publishing/Schedule/Schedule";
+import { claimIdOf, monthClaimed, stillClaims } from "peal-domain-publishing/Allowance/Allowance.external";
+import { type Month, monthOf, When } from "peal-domain-publishing/Schedule/Schedule";
 import { PostId } from "peal-domain-shared/Post.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { WorkspaceId as WorkspaceIdSchema } from "peal-domain-shared/Workspace.id";
@@ -128,6 +128,10 @@ const askedOf = Schema.decodeUnknownOption(Asked);
  *   `DecideThroughLink`): the month the post holds while it waits for its
  *   approval, and its workspace, as its `Outgoing` view reads them. A post
  *   that waits for nothing claims nothing: the decision refuses it.
+ * - A time with no month to claim (`monthClaimed`: past, or a queue with
+ *   no room) and an approval whose month is over (`stillClaims`) claim
+ *   nothing: billing takes no claim on a month gone, and the decision
+ *   refuses the time (`ScheduleInPast`) or finds the approval late.
  */
 export const MonthlyAllowanceLive = Layer.effect(
   MonthlyAllowance,
@@ -142,7 +146,7 @@ export const MonthlyAllowanceLive = Layer.effect(
         const now = yield* DateTime.now;
         const asked = yield* Effect.gen(function* () {
           if (when !== undefined && workspaceId !== undefined) {
-            let next = now;
+            let next: DateTime.Utc | undefined;
             if (when._tag === "NextSlot" && queueId !== undefined && queueId !== null) {
               const queue = yield* reader.timetable(queueId, headers);
               if (queue._tag === "Kept") {
@@ -150,10 +154,11 @@ export const MonthlyAllowanceLive = Layer.effect(
                 if (slot._tag === "Free") next = slot.at;
               }
             }
-            return Option.some({ workspaceId, month: monthOf(instantOf(when, now, next)) });
+            const month = monthClaimed(when, now, next);
+            return month === undefined ? Option.none() : Option.some({ workspaceId, month });
           }
           const post = yield* reader.read(postId);
-          return post._tag === "Created" && post.status._tag === "PendingApproval"
+          return post._tag === "Created" && post.status._tag === "PendingApproval" && stillClaims(post.status.month, now)
             ? Option.some({ workspaceId: post.workspaceId, month: post.status.month })
             : Option.none();
         });

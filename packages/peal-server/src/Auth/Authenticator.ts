@@ -15,6 +15,7 @@ import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { staffRole } from "../Legal/OfficerLive.ts";
 import { Auth } from "./Auth.ts";
 import { trustedOriginsOf } from "./AuthSettings.ts";
 import { digestOf, isApiKey } from "./Keys.ts";
@@ -81,6 +82,10 @@ const Account = Schema.Struct({
 });
 type Account = typeof Account.Type;
 const decodeAccount = Schema.decodeUnknownSync(Account);
+
+/** Whether an account's roles, as Better Auth stores them (comma-separated, `admin,legal`), make it staff. */
+const holdsStaffRole = (roles: string | null | undefined) =>
+  (roles ?? "").split(",").some((name) => name.trim() === staffRole);
 
 const banned = (account: Account, now: Date) =>
   account.banned === true &&
@@ -243,7 +248,7 @@ export const AuthenticatorLive = Layer.effect(
       if (named === undefined || named === "") {
         // Staff in their own session, when they name no workspace; with
         // PEAL_STAFF_TWO_STEP, only with their second step on.
-        if (user.role === "admin" && !impersonatedBy) {
+        if (holdsStaffRole(user.role) && !impersonatedBy) {
           if (auth.settings.staffTwoStep && !secondFactor) return yield* secondStep;
           return { _tag: "Staff", staffId: userId } satisfies Actor;
         }

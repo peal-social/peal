@@ -1,5 +1,7 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
-import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lte, ne, sql } from "drizzle-orm";
+import * as DateTime from "effect/DateTime";
+import { SignInStore } from "../Platforms/Connect/SignInStore.ts";
 import { AccountIndex as SocialAccountIndex, Held } from "peal-domain-social-accounts/Account/AccountIndex";
 import { Platform } from "peal-domain-social-accounts/Platform";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -10,7 +12,9 @@ import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { TokenRows, type TokenSource } from "./TokenRows.ts";
-import { accounts, tokens } from "./schema.ts";
+import { MastodonApps } from "../Platforms/Mastodon/MastodonApps.ts";
+import { TokenCipher } from "./TokenCipher.ts";
+import { accounts, mastodonApps, signIns, tokens } from "./schema.ts";
 
 /** Runs each query in the Layer's scope, which owns the pool; a failed query is a defect. */
 const runner = Effect.gen(function* () {
@@ -53,6 +57,88 @@ export const DrizzleSocialAccountIndex = <E, R>(url: Effect.Effect<Redacted.Reda
                   ),
               ).pipe(Effect.map((rows) => Number(rows[0]?.count ?? 0))),
       };
+    }),
+  );
+
+/** What sign-ins keep between their steps, on Postgres (`social_accounts.sign_ins`). */
+export const DrizzleSignInStore = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+  Layer.effect(
+    SignInStore,
+    Effect.gen(function* () {
+      const db = yield* Drizzle.Postgres(url);
+      const run = yield* runner;
+      return SignInStore.of({
+        put: (kept) =>
+          run(
+            db
+              .insert(signIns)
+              .values({ key: kept.key, sealed: kept.sealed, expiresAt: new Date(DateTime.toEpochMillis(kept.expiresAt)) })
+              .onConflictDoUpdate({
+                target: signIns.key,
+                set: { sealed: kept.sealed, expiresAt: new Date(DateTime.toEpochMillis(kept.expiresAt)) },
+              }),
+          ).pipe(Effect.asVoid),
+        take: (key) =>
+          Effect.gen(function* () {
+            const now = new Date(DateTime.toEpochMillis(yield* DateTime.now));
+            const rows = yield* run(db.delete(signIns).where(eq(signIns.key, key)).returning());
+            const row = rows[0];
+            return row === undefined || row.expiresAt <= now ? Option.none() : Option.some(row.sealed);
+          }),
+        purge: (now) =>
+          run(
+            db
+              .delete(signIns)
+              .where(lte(signIns.expiresAt, new Date(DateTime.toEpochMillis(now))))
+              .returning({ key: signIns.key }),
+          ).pipe(Effect.map((rows) => rows.length)),
+      });
+    }),
+  );
+
+/** The Mastodon apps on Postgres (`social_accounts.mastodon_apps`), each secret sealed. */
+export const DrizzleMastodonApps = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+  Layer.effect(
+    MastodonApps,
+    Effect.gen(function* () {
+      const db = yield* Drizzle.Postgres(url);
+      const run = yield* runner;
+      const cipher = yield* TokenCipher;
+      const contextOf = (instance: string, redirectUri: string) => `mastodon-app:${instance}\n${redirectUri}`;
+      return MastodonApps.of({
+        find: (instance, redirectUri) =>
+          Effect.gen(function* () {
+            const rows = yield* run(
+              db
+                .select()
+                .from(mastodonApps)
+                .where(and(eq(mastodonApps.instance, instance), eq(mastodonApps.redirectUri, redirectUri))),
+            );
+            const row = rows[0];
+            if (row === undefined) return Option.none();
+            const secret = yield* cipher.open(row.sealedSecret, contextOf(instance, redirectUri)).pipe(Effect.option);
+            return Option.map(secret, (clientSecret) => ({
+              instance,
+              redirectUri,
+              clientId: row.clientId,
+              clientSecret,
+              scopes: row.scopes,
+            }));
+          }),
+        save: (app) =>
+          Effect.gen(function* () {
+            const sealedSecret = yield* cipher.seal(app.clientSecret, contextOf(app.instance, app.redirectUri));
+            yield* run(
+              db
+                .insert(mastodonApps)
+                .values({ instance: app.instance, redirectUri: app.redirectUri, clientId: app.clientId, sealedSecret, scopes: app.scopes })
+                .onConflictDoUpdate({
+                  target: [mastodonApps.instance, mastodonApps.redirectUri],
+                  set: { clientId: app.clientId, sealedSecret, scopes: app.scopes },
+                }),
+            );
+          }),
+      });
     }),
   );
 
@@ -101,6 +187,10 @@ export const DrizzleTokenRows = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
             Effect.map((rows) => rows.map(rowOf)),
           ),
         remove: (accountId) => run(db.delete(tokens).where(eq(tokens.accountId, accountId))).pipe(Effect.asVoid),
+        removeOne: (accountId, generation) =>
+          run(db.delete(tokens).where(and(eq(tokens.accountId, accountId), eq(tokens.generation, generation)))).pipe(
+            Effect.asVoid,
+          ),
       };
     }),
   );

@@ -1,136 +1,169 @@
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import { Gate } from "peal-domain-social-accounts/Gate";
 import { Responder } from "peal-domain-publishing/FollowUps/Responder.external";
-import { ownRefusalCodes } from "peal-domain-publishing/Send/RefusalCodes";
+import { partsOn } from "peal-domain-publishing/Post/Content";
+import type { Live, Unknown } from "peal-domain-publishing/Post/Target";
 import { BadRequest } from "peal-domain-publishing/Send/BadRequest.rejection";
+import { MediaRejected } from "peal-domain-publishing/Send/MediaRejected.rejection";
 import { Platform } from "peal-domain-publishing/Send/Platform.external";
 import { PlatformUnavailable } from "peal-domain-publishing/Send/PlatformUnavailable.rejection";
+import { RateLimited } from "peal-domain-publishing/Send/RateLimited.rejection";
+import { ownRefusalCodes } from "peal-domain-publishing/Send/RefusalCodes";
 import { TokenExpired } from "peal-domain-publishing/Send/TokenExpired.rejection";
-import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import { type PlatformAdapter, PlatformAdapters, type Refusal } from "../SocialAccounts/PlatformAdapters.ts";
-import type { Secret } from "../SocialAccounts/TokenVault.ts";
-import { TokenVault } from "../SocialAccounts/TokenVault.ts";
+import type { Grant, Outcome, PlatformAdapter, PublishCall } from "../Platforms/Adapter.ts";
+import { type GateFailure, PlatformCalls, PlatformCallsLive } from "../Platforms/Calls.ts";
+import type { ContentRefused } from "../Platforms/Refusal/ContentRefused.ts";
+import type { MediaRefused } from "../Platforms/Refusal/MediaRefused.ts";
+import type { RateLimited as PlatformRateLimited } from "../Platforms/Refusal/RateLimited.ts";
+import type { TokenRefused } from "../Platforms/Refusal/TokenRefused.ts";
+import type { Unavailable } from "../Platforms/Refusal/Unavailable.ts";
 import { OutgoingReader } from "./OutgoingReader.ts";
 
-/** The social account's adapter and token in force, inside its gate. */
-interface Granted {
-  readonly adapter: PlatformAdapter;
-  readonly secret: Secret;
-}
+/** How publishing's ports see a refusal. */
+type Refusal = PlatformUnavailable | RateLimited | TokenExpired | MediaRejected | BadRequest;
+
+/** Every way a call through the gate can fail before or at the platform, but losing its turn. */
+type Failed = Exclude<GateFailure, { readonly _tag: "Lost" }> | Unavailable | PlatformRateLimited | TokenRefused | ContentRefused | MediaRefused;
 
 /**
- * The social accounts' gate, as the publishing model's ports call platforms: one
- * call at a time per social account. Inside it, the call reads the social account's
- * `Access` (whose it is, whether it may be used) and the token in force,
- * and hands them to the platform's adapter. Peal's own refusals come
- * first, before any platform is asked, with the codes the old server
- * stored: a social account gone or never admitted is `socialAccountDisconnected`, one
+ * A refusal, as publishing records it: the platform's kind and code as
+ * they were; Peal's own refusals with the codes the old server stored (a
+ * social account gone or never admitted is `socialAccountDisconnected`, one
  * turned off `socialAccountDisabled`, one waiting for a reconnect a refused
- * token. A platform without an adapter, a social account with no token set, or
- * a gate that did not take the call is unavailable: nothing was sent. A
- * call the gate lost after taking it is a defect, which each caller reads
- * as a call that may have reached the platform.
+ * token); a platform without an adapter, an account without a token set,
+ * or a gate that did not take the call unavailable: nothing was sent.
  */
-export class PlatformGate extends Context.Service<
-  PlatformGate,
-  {
-    readonly through: <A>(
-      socialAccountId: SocialAccountId,
-      call: (granted: Granted) => Effect.Effect<A, Refusal>,
-    ) => Effect.Effect<A, Refusal>;
+const asRefusal = (failure: Failed): Refusal => {
+  switch (failure._tag) {
+    case "ContentRefused":
+      return new BadRequest({ code: failure.code });
+    case "MediaRefused":
+      return new MediaRejected({ code: failure.code });
+    case "Unavailable":
+      return new PlatformUnavailable({ code: failure.code });
+    case "RateLimited":
+      return new RateLimited({ code: failure.code, retryAfterMillis: failure.retryAfterMillis });
+    case "TokenRefused":
+      return new TokenExpired();
+    case "NotTaken":
+      return new PlatformUnavailable({ code: "gateNotTaken" });
+    case "Unusable":
+      switch (failure.reason) {
+        case "disconnected":
+          return new BadRequest({ code: ownRefusalCodes.socialAccountDisconnected });
+        case "disabled":
+          return new BadRequest({ code: ownRefusalCodes.socialAccountDisabled });
+        case "reconnectNeeded":
+          return new TokenExpired();
+        case "noAdapter":
+        case "noToken":
+          return new PlatformUnavailable({ code: failure.reason });
+      }
   }
->()("Peal/Publishing/PlatformGate") {}
+};
 
-export const PlatformGateLive = Layer.effect(
-  PlatformGate,
-  Effect.gen(function* () {
-    const gate = yield* Gate;
-    const socialAccounts = yield* SocialAccountsInternalApi.Client;
-    const adapters = yield* PlatformAdapters;
-    const vault = yield* TokenVault;
-    return PlatformGate.of({
-      through: (socialAccountId, call) =>
-        gate
-          .serial(
-            socialAccountId,
-            Effect.gen(function* () {
-              const access = yield* socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(Effect.orDie);
-              if (access === null || access._tag !== "Connected") {
-                return yield* new BadRequest({ code: ownRefusalCodes.socialAccountDisconnected });
-              }
-              if (access.disabled) return yield* new BadRequest({ code: ownRefusalCodes.socialAccountDisabled });
-              if (access.reconnectNeeded) return yield* new TokenExpired();
-              const adapter = adapters.of(access.platform);
-              if (adapter === undefined) return yield* new PlatformUnavailable({ code: "noAdapter" });
-              const set = yield* vault.current(socialAccountId);
-              if (Option.isNone(set)) return yield* new PlatformUnavailable({ code: "noToken" });
-              return yield* call({ adapter, secret: set.value.secret });
-            }),
-          )
-          .pipe(
-            Effect.catchTag("NotTaken", () => Effect.fail(new PlatformUnavailable({ code: "gateNotTaken" }))),
-            Effect.catchTag("Lost", () => Effect.die(new Error("the gate lost the call"))),
-          ),
-    });
-  }),
-);
+/** An adapter's outcome, as publishing records it. */
+const asTarget = (outcome: Outcome): Live | Unknown =>
+  outcome._tag === "Live"
+    ? { _tag: "Live", platformPostId: outcome.platformPostId, permalink: outcome.permalink, keptPrivate: false, thumbnailNotSet: false }
+    : { _tag: "Unknown", reason: outcome.reason };
 
 /** What a call may have done but never answered: unknown, never sent again. */
-const unknown = (reason: "adapterFailure" | "interrupted") => ({ _tag: "Unknown" as const, reason });
-
-/** A call that may have gone live is never refused for what Peal checks first: it is unknown. */
-const neverRefusedOnResume = <A, R>(call: Effect.Effect<A | ReturnType<typeof unknown>, Refusal, R>) =>
-  call.pipe(Effect.catchTag(["BadRequest", "TokenExpired"], () => Effect.succeed(unknown("interrupted"))));
+const unknown = (reason: "adapterFailure" | "interrupted"): Unknown => ({ _tag: "Unknown", reason });
 
 /**
- * The publishing model's `Platform`, through the {@link PlatformGate}: a
- * part's text and files come from the post's `Outgoing` view, an edit's
- * text from the target's pending change. A gate that lost a publish call
- * answers unknown (never sent again); one that lost a change call fails
- * as a defect, which the change's run counts as an outage that may have
- * reached the platform, and tries again (deleting and editing are safe to
- * repeat).
+ * The platforms' calls, for publishing: the gate (`PlatformCalls`), under
+ * the name the server's wiring gives it.
+ */
+export const PlatformGateLive = PlatformCallsLive;
+
+/**
+ * The publishing model's `Platform`, through the platforms' gate
+ * (`PlatformCalls`): a part's text and files come from the post's
+ * `Outgoing` view, as the part goes out on this social account (its
+ * override there, if any); a later part answers the part before it and
+ * names the thread's first; the first part carries the post's poll; the
+ * target's options go with every part. A publish call whose turn was lost
+ * answers unknown (never sent again); a change call whose turn was lost
+ * fails as a defect, which the change's run counts as an outage that may
+ * have reached the platform, and tries again (deleting and editing are
+ * safe to repeat). A platform that cannot delete or edit is refused before
+ * any call (`notSupported`).
  */
 export const PlatformLive = Platform.toLayer(
   Effect.gen(function* () {
-    const gate = yield* PlatformGate;
+    const calls = yield* PlatformCalls;
     const outgoing = yield* OutgoingReader;
-    const publishing = (
-      args: Parameters<(typeof Platform)["Service"]["publish"]>[0],
-      run: (adapter: PlatformAdapter, call: Parameters<PlatformAdapter["publish"]>[0]) => ReturnType<PlatformAdapter["publish"]>,
-    ) =>
-      gate
-        .through(args.socialAccountId, ({ adapter, secret }) =>
-          Effect.gen(function* () {
-            const post = yield* outgoing.read(args.postId);
-            const part = post._tag === "Created" ? post.content.parts[args.part] : undefined;
-            if (part === undefined) return yield* new BadRequest({ code: "partNotFound" });
-            return yield* run(adapter, {
-              socialAccountId: args.socialAccountId,
-              secret,
-              part,
-              index: args.part,
-              idempotencyKey: args.idempotencyKey,
-              startedAt: args.startedAt,
-            });
-          }),
+    type Args = Parameters<(typeof Platform)["Service"]["publish"]>[0];
+    type ChangeArgs = Parameters<(typeof Platform)["Service"]["edit"]>[0];
+
+    /** The call an adapter makes for one part, from what the post holds. */
+    const callOf = (args: Args, grant: Grant) =>
+      Effect.gen(function* () {
+        const post = yield* outgoing.read(args.postId);
+        if (post._tag !== "Created") return yield* new BadRequest({ code: "partNotFound" });
+        const part = partsOn(post.content, args.socialAccountId)[args.part];
+        const target = post.targets.find((each) => each.targetId === args.targetId);
+        if (part === undefined || target === undefined) return yield* new BadRequest({ code: "partNotFound" });
+        const parent = target.liveParts.find((live) => live.index === args.part - 1)?.platformPostId ?? null;
+        const root = target.liveParts.find((live) => live.index === 0)?.platformPostId ?? null;
+        if (args.part > 0 && (parent === null || root === null)) {
+          return yield* new BadRequest({ code: ownRefusalCodes.replyTargetUnknown });
+        }
+        const call: PublishCall = {
+          grant,
+          workspaceId: post.workspaceId,
+          text: part.text,
+          media: part.media.map((assetId) => ({
+            assetId,
+            altText: part.altTexts.find((each) => each.assetId === assetId)?.text ?? "",
+          })),
+          replyTo: args.part > 0 && parent !== null && root !== null ? { parent, root } : null,
+          poll: args.part === 0 ? (post.content.poll ?? null) : null,
+          options: target.options ?? null,
+          idempotencyKey: args.idempotencyKey,
+          startedAt: args.startedAt,
+        };
+        return call;
+      });
+
+    const publishing = (args: Args, run: (adapter: PlatformAdapter, call: PublishCall) => Effect.Effect<Outcome, Failed>) =>
+      calls
+        .through(args.socialAccountId, (adapter, grant) =>
+          callOf(args, grant).pipe(Effect.flatMap((call) => run(adapter, call))),
         )
-        .pipe(Effect.catchDefect(() => Effect.succeed(unknown("adapterFailure"))));
-    const textOf = (args: Parameters<(typeof Platform)["Service"]["edit"]>[0]) =>
+        .pipe(
+          Effect.map(asTarget),
+          Effect.catchTag("Lost", () => Effect.succeed(unknown("interrupted"))),
+          Effect.mapError((failure) => (failure._tag === "BadRequest" ? failure : asRefusal(failure))),
+          Effect.catchDefect(() => Effect.succeed(unknown("adapterFailure"))),
+        );
+
+    const changing = <A>(args: ChangeArgs, run: (adapter: PlatformAdapter, grant: Grant) => Effect.Effect<A, Failed | BadRequest>) =>
+      calls.through(args.socialAccountId, run).pipe(
+        Effect.catchTag("Lost", () => Effect.die(new Error("the gate lost a change's turn"))),
+        Effect.mapError((failure) => (failure._tag === "BadRequest" ? failure : asRefusal(failure))),
+      );
+
+    const textOf = (args: ChangeArgs) =>
       Effect.map(outgoing.read(args.postId), (post) => {
         const target = post._tag === "Created" ? post.targets.find((each) => each.targetId === args.targetId) : undefined;
         return target?.change?.changeId === args.changeId ? target.change.text : null;
       });
+
+    const notSupported = new BadRequest({ code: "notSupported" });
+
     return {
       publish: (args) => publishing(args, (adapter, call) => adapter.publish(call)),
-      resume: (args) => neverRefusedOnResume(publishing(args, (adapter, call) => adapter.resume(call))),
+      // A call that may have gone live is never refused for what Peal checks first: it is unknown.
+      resume: (args) =>
+        publishing(args, (adapter, call) => adapter.resume(call)).pipe(
+          Effect.catchTag(["BadRequest", "TokenExpired"], () => Effect.succeed(unknown("interrupted"))),
+        ),
       remove: (args) =>
-        gate.through(args.socialAccountId, ({ adapter, secret }) =>
-          adapter.remove({ socialAccountId: args.socialAccountId, secret, platformPostId: args.platformPostId, text: null, resumed: args.resumed }),
+        changing(args, (adapter, grant) =>
+          adapter.remove === undefined
+            ? Effect.fail(notSupported)
+            : adapter.remove({ grant, platformPostId: args.platformPostId, resumed: args.resumed }),
         ).pipe(
           // Found gone on a call made again: it may be the first call that deleted it.
           Effect.map(({ alreadyGone }) => ({ alreadyGone: alreadyGone && !args.resumed })),
@@ -139,8 +172,10 @@ export const PlatformLive = Platform.toLayer(
         Effect.gen(function* () {
           const text = yield* textOf(args);
           if (text === null) return yield* new BadRequest({ code: "noPendingEdit" });
-          yield* gate.through(args.socialAccountId, ({ adapter, secret }) =>
-            adapter.edit({ socialAccountId: args.socialAccountId, secret, platformPostId: args.platformPostId, text, resumed: args.resumed }),
+          yield* changing(args, (adapter, grant) =>
+            adapter.edit === undefined
+              ? Effect.fail(notSupported)
+              : adapter.edit({ grant, platformPostId: args.platformPostId, resumed: args.resumed, text }),
           );
           return {};
         }),
@@ -149,27 +184,27 @@ export const PlatformLive = Platform.toLayer(
 );
 
 /**
- * The publishing model's `Responder`, through the {@link PlatformGate}: a
- * follow-up's comment comes from its rule's `RuleOutgoing` view. A
- * follow-up that may have gone out is unknown, never sent again.
+ * The publishing model's `Responder`, through the platforms' gate: a
+ * follow-up's comment comes from its rule's `RuleOutgoing` view. One that
+ * may have gone out is unknown, never sent again; a platform without
+ * replies refuses before any call (`notSupported`).
  */
 export const ResponderLive = Responder.toLayer(
   Effect.gen(function* () {
-    const gate = yield* PlatformGate;
+    const calls = yield* PlatformCalls;
     const outgoing = yield* OutgoingReader;
-    const replying = (
-      args: Parameters<(typeof Responder)["Service"]["send"]>[0],
-      run: (adapter: PlatformAdapter, call: Parameters<PlatformAdapter["reply"]>[0]) => ReturnType<PlatformAdapter["reply"]>,
-    ) =>
-      gate
-        .through(args.socialAccountId, ({ adapter, secret }) =>
+    type Args = Parameters<(typeof Responder)["Service"]["send"]>[0];
+    const replying = (args: Args, pick: (adapter: PlatformAdapter) => PlatformAdapter["reply"]) =>
+      calls
+        .through(args.socialAccountId, (adapter, grant) =>
           Effect.gen(function* () {
+            const send = pick(adapter);
+            if (send === undefined) return yield* new BadRequest({ code: "notSupported" });
             const rule = yield* outgoing.rule(args.ruleId);
             const text = rule._tag === "Kept" ? rule.comment : null;
             if (args.kind === "comment" && text === null) return yield* new BadRequest({ code: "noComment" });
-            return yield* run(adapter, {
-              socialAccountId: args.socialAccountId,
-              secret,
+            return yield* send({
+              grant,
               platformPostId: args.platformPostId,
               kind: args.kind,
               text: args.kind === "comment" ? text : null,
@@ -178,10 +213,18 @@ export const ResponderLive = Responder.toLayer(
             });
           }),
         )
-        .pipe(Effect.catchDefect(() => Effect.succeed(unknown("adapterFailure"))));
+        .pipe(
+          Effect.map(asTarget),
+          Effect.catchTag("Lost", () => Effect.succeed(unknown("interrupted"))),
+          Effect.mapError((failure) => (failure._tag === "BadRequest" ? failure : asRefusal(failure))),
+          Effect.catchDefect(() => Effect.succeed(unknown("adapterFailure"))),
+        );
     return {
-      send: (args) => replying(args, (adapter, call) => adapter.reply(call)),
-      resume: (args) => neverRefusedOnResume(replying(args, (adapter, call) => adapter.replyResume(call))),
+      send: (args) => replying(args, (adapter) => adapter.reply),
+      resume: (args) =>
+        replying(args, (adapter) => adapter.findReply).pipe(
+          Effect.catchTag(["BadRequest", "TokenExpired"], () => Effect.succeed(unknown("interrupted"))),
+        ),
     };
   }),
 );

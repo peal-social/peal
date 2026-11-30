@@ -1,0 +1,61 @@
+import { InternalApi as NotificationsInternalApi } from "peal-domain-notifications/InternalApi.api";
+import { UserId } from "peal-domain-shared/User.id";
+import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+type Internal = typeof NotificationsInternalApi.Client.Service;
+
+/**
+ * Starts a new account's welcome: `StartWelcome` on the notifications
+ * model's internal Api, as the system, with the command id
+ * `welcome:<userId>`, so an account told twice is welcomed once.
+ */
+export const startWelcome = Effect.fn("Notifications.startWelcome")(function* (userId: string) {
+  const notifications = yield* NotificationsInternalApi.Client;
+  yield* notifications
+    .StartWelcome({ userId: UserId.make(userId) }, { commandId: `welcome:${userId}` })
+    .pipe(Effect.orDie);
+});
+
+/**
+ * What sign-in calls when Better Auth makes an account, whatever the way
+ * of signing up. Better Auth is built before the notifications model,
+ * which asks it who people are, so the hook waits for the model's client,
+ * which {@link fillNewAccounts} hands it once the model is up. `created`
+ * never fails: a welcome that cannot start is logged, and the sign-up goes
+ * on.
+ */
+export class NewAccounts extends Context.Service<
+  NewAccounts,
+  {
+    readonly created: (userId: string) => Effect.Effect<void>;
+    readonly fill: (client: Internal) => Effect.Effect<void>;
+  }
+>()("Peal/Notifications/NewAccounts") {}
+
+/** An empty hook: one per build, as Layers are shared by reference. */
+export const NewAccountsSlot = Layer.effect(
+  NewAccounts,
+  Effect.map(Deferred.make<Internal>(), (client) =>
+    NewAccounts.of({
+      created: (userId) =>
+        Deferred.await(client).pipe(
+          Effect.flatMap((notifications) =>
+            startWelcome(userId).pipe(Effect.provideService(NotificationsInternalApi.Client, notifications)),
+          ),
+          Effect.catchCause((cause) => Effect.logWarning("A new account's welcome did not start", cause)),
+        ),
+      fill: (notifications) => Deferred.succeed(client, notifications).pipe(Effect.asVoid),
+    }),
+  ),
+);
+
+/** Hands the hook the notifications model's internal client. */
+export const fillNewAccounts = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const hook = yield* NewAccounts;
+    yield* hook.fill(yield* NotificationsInternalApi.Client);
+  }),
+);

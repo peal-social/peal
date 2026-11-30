@@ -246,7 +246,7 @@ describe("the command line's sign-in and OAuth discovery", () => {
       const bearer = { authorization: `Bearer ${tokens.body.access_token}` };
       assert.strictEqual((yield* call(HttpClientRequest.get("/api/v1/links/status"), { ...bearer, "peal-workspace": workspace })).status, 200);
       // Its person is not in another workspace: not found, as for anyone.
-      assert.strictEqual((yield* call(HttpClientRequest.get("/api/v1/links/status"), { ...bearer, "peal-workspace": `ws-${unique()}` })).status, 403);
+      assert.strictEqual((yield* call(HttpClientRequest.get("/api/v1/links/status"), { ...bearer, "peal-workspace": `ws-${unique()}` })).status, 404);
       // A forged token is refused.
       assert.strictEqual(
         (yield* call(HttpClientRequest.get("/api/v1/links/status"), { authorization: "Bearer synthetic.not.a-token", "peal-workspace": workspace })).status,

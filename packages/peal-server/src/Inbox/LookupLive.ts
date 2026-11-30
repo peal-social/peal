@@ -1,0 +1,219 @@
+import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
+import { CommentStore } from "peal-domain-inbox/Comment/CommentStore";
+import { Facts, type Standing } from "peal-domain-inbox/Comment/Facts.context";
+import { Lookup } from "peal-domain-inbox/Comment/Lookup.middleware";
+import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
+import { ConversationFacts } from "peal-domain-inbox/Conversation/ConversationFacts.context";
+import { ConversationLookup } from "peal-domain-inbox/Conversation/ConversationLookup.middleware";
+import { ConversationStore } from "peal-domain-inbox/Conversation/ConversationStore";
+import { messagesAllowed, Platform as InboxPlatform, privateRepliesAllowed } from "peal-domain-inbox/Platform";
+import { ReviewId } from "peal-domain-inbox/Review/Review.id";
+import { ReviewFacts } from "peal-domain-inbox/Review/ReviewFacts.context";
+import { ReviewLookup } from "peal-domain-inbox/Review/ReviewLookup.middleware";
+import { ReviewStore } from "peal-domain-inbox/Review/ReviewStore";
+import { AccountFacts } from "peal-domain-inbox/SocialAccount/AccountFacts.context";
+import { AccountLookup } from "peal-domain-inbox/SocialAccount/AccountLookup.middleware";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import { InboxReader } from "./InboxReader.ts";
+import { InboxPlatforms } from "./InboxPlatforms.ts";
+import { InboxSettings } from "./InboxSettings.ts";
+
+const isInboxPlatform = Schema.is(InboxPlatform);
+
+/**
+ * The most characters each platform takes in a public reply, or a message,
+ * as the old server's reply limits held them; null where Peal's own 5,000
+ * is the only bound. Not yet read from the publishing model's text rules.
+ */
+const replyLimits: Partial<Record<InboxPlatform, number>> = {
+  mastodon: 500,
+  bluesky: 300,
+  x: 280,
+  threads: 500,
+  instagram: 2_200,
+  linkedin: 1_250,
+  tiktok: 150,
+  youtube: 10_000,
+  facebook: 8_000,
+};
+const messageLimits: Partial<Record<InboxPlatform, number>> = { mastodon: 500, bluesky: 1_000, facebook: 2_000, instagram: 1_000 };
+
+/** What the social accounts model says of one social account, for the inbox's standing. */
+interface AccountStanding {
+  readonly workspaceId: WorkspaceId;
+  readonly platform: InboxPlatform;
+  /** Comments and reviews: read and answered on this server. */
+  readonly replying: Standing;
+  /** Messages and private replies. */
+  readonly messaging: Standing;
+}
+
+/**
+ * Whether the inbox can act for a social account now, from the social accounts
+ * model's `Access` (connected, not turned off, not waiting for a reconnect)
+ * and the operator's switches: comments and reviews where
+ * `PEAL_INBOX_PLATFORMS` names the platform and an adapter exists,
+ * messages where `PEAL_INBOX_MESSAGES` does too. The social account's scopes
+ * are not compared yet: the adapters that know them are not ported.
+ */
+export class Standings extends Context.Service<
+  Standings,
+  { readonly of: (socialAccountId: SocialAccountId) => Effect.Effect<Option.Option<AccountStanding>> }
+>()("Peal/Inbox/Standings") {}
+
+export const StandingsLive = Layer.effect(
+  Standings,
+  Effect.gen(function* () {
+    const socialAccounts = yield* SocialAccountsInternalApi.Client;
+    const settings = yield* InboxSettings;
+    const adapters = yield* InboxPlatforms;
+    return Standings.of({
+      of: (socialAccountId) =>
+        socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(
+          Effect.orDie,
+          Effect.map((access) => {
+            if (access === null || access._tag !== "Connected" || !isInboxPlatform(access.platform)) return Option.none();
+            const platform = access.platform;
+            const usable: Standing = access.disabled ? "unsupported" : access.reconnectNeeded ? "reconnect" : "available";
+            const supported = settings.platforms.has(platform) && adapters.of(platform) !== undefined;
+            return Option.some({
+              workspaceId: access.workspaceId,
+              platform,
+              replying: supported ? usable : "unsupported",
+              messaging: supported && settings.messages.has(platform) && messagesAllowed(platform) ? usable : "unsupported",
+            });
+          }),
+        ),
+    });
+  }),
+);
+
+const commentOf = Schema.decodeUnknownOption(Schema.Struct({ input: Schema.Struct({ commentId: CommentId }) }));
+const reviewOf = Schema.decodeUnknownOption(Schema.Struct({ input: Schema.Struct({ reviewId: ReviewId }) }));
+const conversationOf = Schema.decodeUnknownOption(Schema.Struct({ input: Schema.Struct({ conversationId: ConversationId }) }));
+const accountOf = Schema.decodeUnknownOption(Schema.Struct({ input: Schema.Struct({ socialAccountId: SocialAccountId }) }));
+
+/** The `Lookup` middleware: the comment from the store, the social account's standing, the two switches. */
+export const LookupLive = Layer.effect(
+  Lookup,
+  Effect.gen(function* () {
+    const store = yield* CommentStore;
+    const standings = yield* Standings;
+    const reader = yield* InboxReader;
+    return (effect, { payload }) =>
+      Effect.gen(function* () {
+        const call = commentOf(payload);
+        if (Option.isNone(call)) return yield* Effect.die(new Error("Lookup needs a commentId"));
+        const [fact] = yield* store.facts([call.value.input.commentId]);
+        const standing = fact === undefined ? Option.none() : yield* standings.of(fact.socialAccountId);
+        if (fact === undefined || Option.isNone(standing) || standing.value.workspaceId !== fact.workspaceId) {
+          return yield* Effect.provideService(effect, Facts, { _tag: "Unknown" });
+        }
+        const { platform, replying, messaging } = standing.value;
+        const on = yield* reader.messagesSwitch(fact.socialAccountId);
+        return yield* Effect.provideService(effect, Facts, {
+          _tag: "Known",
+          workspaceId: fact.workspaceId,
+          socialAccountId: fact.socialAccountId,
+          threadId: fact.threadId,
+          platform,
+          shown: fact.shown,
+          replying,
+          maxLength: replyLimits[platform] ?? null,
+          writtenAt: fact.writtenAt,
+          fromSocialAccount: fact.fromSocialAccount,
+          privateReplying: privateRepliesAllowed(platform) ? messaging : "unsupported",
+          messagesOn: on._tag === "On" && on.workspaceId === fact.workspaceId,
+          applications: yield* reader.applications(fact.workspaceId),
+        });
+      });
+  }),
+);
+
+/** The `ReviewLookup` middleware: the review from the store, and the location's standing. */
+export const ReviewLookupLive = Layer.effect(
+  ReviewLookup,
+  Effect.gen(function* () {
+    const store = yield* ReviewStore;
+    const standings = yield* Standings;
+    return (effect, { payload }) =>
+      Effect.gen(function* () {
+        const call = reviewOf(payload);
+        if (Option.isNone(call)) return yield* Effect.die(new Error("ReviewLookup needs a reviewId"));
+        const fact = yield* store.facts(call.value.input.reviewId);
+        const standing = Option.isNone(fact) ? Option.none() : yield* standings.of(fact.value.socialAccountId);
+        if (Option.isNone(fact) || Option.isNone(standing) || standing.value.workspaceId !== fact.value.workspaceId) {
+          return yield* Effect.provideService(effect, ReviewFacts, { _tag: "Unknown" });
+        }
+        return yield* Effect.provideService(effect, ReviewFacts, {
+          _tag: "Known",
+          workspaceId: fact.value.workspaceId,
+          socialAccountId: fact.value.socialAccountId,
+          // The store keeps what Google still shows: a review it no longer lists is gone from it.
+          shown: true,
+          replying: standing.value.replying,
+        });
+      });
+  }),
+);
+
+/** The `ConversationLookup` middleware: the conversation from the store, its social account's standing, the switches. */
+export const ConversationLookupLive = Layer.effect(
+  ConversationLookup,
+  Effect.gen(function* () {
+    const store = yield* ConversationStore;
+    const standings = yield* Standings;
+    const reader = yield* InboxReader;
+    return (effect, { payload }) =>
+      Effect.gen(function* () {
+        const call = conversationOf(payload);
+        if (Option.isNone(call)) return yield* Effect.die(new Error("ConversationLookup needs a conversationId"));
+        const fact = yield* store.facts(call.value.input.conversationId);
+        const standing = Option.isNone(fact) ? Option.none() : yield* standings.of(fact.value.socialAccountId);
+        if (Option.isNone(fact) || Option.isNone(standing) || standing.value.workspaceId !== fact.value.workspaceId) {
+          return yield* Effect.provideService(effect, ConversationFacts, { _tag: "Unknown" });
+        }
+        const on = yield* reader.messagesSwitch(fact.value.socialAccountId);
+        return yield* Effect.provideService(effect, ConversationFacts, {
+          _tag: "Known",
+          workspaceId: fact.value.workspaceId,
+          socialAccountId: fact.value.socialAccountId,
+          platform: standing.value.platform,
+          sending: standing.value.messaging,
+          maxLength: messageLimits[standing.value.platform] ?? null,
+          lastFromOthersAt: fact.value.lastFromOthersAt,
+          messagesOn: on._tag === "On" && on.workspaceId === fact.value.workspaceId,
+          applications: yield* reader.applications(fact.value.workspaceId),
+        });
+      });
+  }),
+);
+
+/** The `AccountLookup` middleware: the social account's workspace, platform and messages' standing. */
+export const AccountLookupLive = Layer.effect(
+  AccountLookup,
+  Effect.gen(function* () {
+    const standings = yield* Standings;
+    return (effect, { payload }) =>
+      Effect.gen(function* () {
+        const call = accountOf(payload);
+        if (Option.isNone(call)) return yield* Effect.die(new Error("AccountLookup needs a socialAccountId"));
+        const standing = yield* standings.of(call.value.input.socialAccountId);
+        return yield* Effect.provideService(
+          effect,
+          AccountFacts,
+          Option.match(standing, {
+            onNone: () => ({ _tag: "Unknown" as const }),
+            onSome: ({ workspaceId, platform, messaging }) => ({ _tag: "Known" as const, workspaceId, platform, messaging }),
+          }),
+        );
+      });
+  }),
+);

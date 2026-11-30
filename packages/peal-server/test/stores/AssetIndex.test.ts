@@ -45,6 +45,24 @@ for (const [name, store, available] of implementations) {
         }),
       );
 
+      it.effect("tells where each file it has stands, and nothing of one it has not", () =>
+        Effect.gen(function* () {
+          const index = yield* AssetIndex;
+          const ws = WorkspaceId.make(`ws-${unique()}`);
+          const ready = rowOf(ws, "2026-11-20T10:00:00Z", { status: "ready" });
+          const rejected = rowOf(ws, "2026-11-20T11:00:00Z", { status: "rejected" });
+          yield* index.insert(ready);
+          yield* index.insert(rejected);
+          const unknown = MediaAssetId.make(`asset-${unique()}`);
+          const found = yield* index.statuses([ready.assetId, rejected.assetId, unknown]);
+          assert.strictEqual(found.size, 2);
+          assert.strictEqual(found.get(ready.assetId), "ready");
+          assert.strictEqual(found.get(rejected.assetId), "rejected");
+          assert.isFalse(found.has(unknown));
+          assert.strictEqual((yield* index.statuses([])).size, 0);
+        }),
+      );
+
       it.effect("counts the bytes of the workspaces named, a rejected file not", () =>
         Effect.gen(function* () {
           const index = yield* AssetIndex;

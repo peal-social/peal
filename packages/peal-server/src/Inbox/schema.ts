@@ -1,0 +1,178 @@
+import { boolean, index, integer, jsonb, pgSchema, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+
+// The inbox's stores, in a Postgres schema of their own: what the
+// platforms gave (comments, reviews, conversations, messages), kept outside
+// the event log, and the indexes its projections write (when threads and
+// mailboxes are due, how comments were dealt with, automations' matches).
+// Other people's text lives here and nowhere else: never in a log, a
+// trace, an event or the cluster's tables.
+export const inboxSchema = pgSchema("inbox");
+
+const at = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+
+/** Each followed thread: its post, and when it is due (null once it ended). */
+export const threads = inboxSchema.table(
+  "threads",
+  {
+    threadId: text("thread_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    socialAccountId: text("social_account_id").notNull(),
+    platform: text("platform").notNull(),
+    postId: text("post_id").notNull(),
+    platformPostId: text("platform_post_id").notNull(),
+    publishedAt: at("published_at").notNull(),
+    nextReadAt: at("next_read_at"),
+  },
+  (table) => [
+    index("threads_due").on(table.nextReadAt),
+    index("threads_workspace_newest").on(table.workspaceId, table.publishedAt.desc(), table.threadId.desc()),
+  ],
+);
+
+/** Each comment as its platform gave it; its text and author erased once gone or forgotten. */
+export const comments = inboxSchema.table(
+  "comments",
+  {
+    commentId: text("comment_id").primaryKey(),
+    threadId: text("thread_id").notNull(),
+    workspaceId: text("workspace_id").notNull(),
+    socialAccountId: text("social_account_id").notNull(),
+    platformCommentId: text("platform_comment_id").notNull(),
+    parentId: text("parent_id"),
+    author: jsonb("author").$type<{ platformId: string; handle: string; displayName: string | null }>(),
+    authorKey: text("author_key"),
+    fromSocialAccount: boolean("from_social_account").notNull(),
+    text: text("text").notNull(),
+    permalink: text("permalink"),
+    writtenAt: at("written_at").notNull(),
+    receivedAt: at("received_at").notNull(),
+    shown: boolean("shown").notNull(),
+    expiredAt: at("expired_at"),
+  },
+  (table) => [
+    index("comments_thread_newest").on(table.threadId, table.writtenAt.desc(), table.commentId.desc()),
+    index("comments_workspace").on(table.workspaceId),
+    index("comments_social_account").on(table.socialAccountId),
+  ],
+);
+
+/** How the workspace dealt with each comment, as the `Marking` projection writes it. */
+export const commentMarks = inboxSchema.table("comment_marks", {
+  commentId: text("comment_id").primaryKey(),
+  answered: boolean("answered").notNull(),
+  archived: boolean("archived").notNull(),
+});
+
+/** Each review as Google gave it, kept 29 days from its `updateTime`. */
+export const reviews = inboxSchema.table(
+  "reviews",
+  {
+    reviewId: text("review_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    socialAccountId: text("social_account_id").notNull(),
+    platformReviewId: text("platform_review_id").notNull(),
+    reviewer: text("reviewer"),
+    stars: integer("stars"),
+    text: text("text").notNull(),
+    photos: integer("photos").notNull(),
+    updatedAt: at("updated_at").notNull(),
+    locationReply: text("location_reply"),
+  },
+  (table) => [index("reviews_social_account").on(table.socialAccountId), index("reviews_updated").on(table.updatedAt)],
+);
+
+/** The replies to reviews in doubt, with their text, as the `ReviewDoubts` projection writes them. */
+export const reviewDoubts = inboxSchema.table(
+  "review_doubts",
+  {
+    replyId: text("reply_id").primaryKey(),
+    reviewId: text("review_id").notNull(),
+    socialAccountId: text("social_account_id").notNull(),
+    text: text("text").notNull(),
+    since: at("since").notNull(),
+  },
+  (table) => [index("review_doubts_social_account").on(table.socialAccountId)],
+);
+
+/** The business locations whose reviews are read, and when next. */
+export const reviewLocations = inboxSchema.table(
+  "review_locations",
+  {
+    socialAccountId: text("social_account_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    nextReadAt: at("next_read_at").notNull(),
+  },
+  (table) => [index("review_locations_due").on(table.nextReadAt)],
+);
+
+/** Each conversation of a social account whose messages are on, and when a member last read it. */
+export const conversations = inboxSchema.table(
+  "conversations",
+  {
+    conversationId: text("conversation_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    socialAccountId: text("social_account_id").notNull(),
+    platform: text("platform").notNull(),
+    platformConversationId: text("platform_conversation_id").notNull(),
+    participants: jsonb("participants")
+      .$type<ReadonlyArray<{ platformId: string; handle: string; displayName: string | null }>>()
+      .notNull(),
+    request: boolean("request").notNull(),
+    revision: text("revision"),
+    lastMessageAt: at("last_message_at").notNull(),
+    lastFromOthersAt: at("last_from_others_at"),
+    unlistedAt: at("unlisted_at"),
+    readAt: at("read_at"),
+  },
+  (table) => [
+    index("conversations_workspace_latest").on(table.workspaceId, table.lastMessageAt.desc(), table.conversationId.desc()),
+    index("conversations_social_account").on(table.socialAccountId),
+  ],
+);
+
+/** Each message of a conversation, kept 30 days from when it was sent. */
+export const messages = inboxSchema.table(
+  "messages",
+  {
+    conversationId: text("conversation_id").notNull(),
+    platformMessageId: text("platform_message_id").notNull(),
+    fromSocialAccount: boolean("from_social_account").notNull(),
+    senderId: text("sender_id"),
+    text: text("text").notNull(),
+    sentAt: at("sent_at").notNull(),
+    files: integer("files").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.conversationId, table.platformMessageId] }),
+    index("messages_latest").on(table.conversationId, table.sentAt.desc(), table.platformMessageId.desc()),
+    index("messages_sent").on(table.sentAt),
+  ],
+);
+
+/** The social accounts whose messages are on, and when they are due. */
+export const mailboxes = inboxSchema.table(
+  "mailboxes",
+  {
+    socialAccountId: text("social_account_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    platform: text("platform").notNull(),
+    since: at("since").notNull(),
+    nextReadAt: at("next_read_at").notNull(),
+  },
+  (table) => [index("mailboxes_due").on(table.nextReadAt)],
+);
+
+/** What each automation did with the comments that matched it. */
+export const matches = inboxSchema.table(
+  "matches",
+  {
+    automationId: text("automation_id").notNull(),
+    commentId: text("comment_id").notNull(),
+    outcome: jsonb("outcome").$type<{ _tag: "Replied"; replyId: string } | { _tag: "Skipped"; reason: string }>().notNull(),
+    at: at("at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.automationId, table.commentId] }),
+    index("matches_latest").on(table.automationId, table.at.desc()),
+  ],
+);

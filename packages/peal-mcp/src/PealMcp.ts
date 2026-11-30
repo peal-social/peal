@@ -1,5 +1,11 @@
 import * as DomainAi from "@alchemy.run/domain/Ai";
+import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
+import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
+import { MemberApi as AssistantApi } from "peal-domain-assistant/MemberApi.api";
+import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
+import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
+import { MemberApi as WebhooksApi } from "peal-domain-webhooks/MemberApi.api";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
@@ -92,6 +98,78 @@ export const publishingTools = [
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof PublishingApi>>;
 
 /**
+ * What an agent gets of the inbox: the threads, comments, reviews and
+ * conversations, replying to a comment or a review, archiving and
+ * reopening, private replies and messages (on the accounts whose messages
+ * are on, and only for an application the workspace allowed). Automations,
+ * confirming an answer that was lost, and turning messages on are a
+ * person's.
+ */
+export const inboxTools = [
+  "ReplyToComment",
+  "ArchiveComment",
+  "OpenComment",
+  "ReplyToReview",
+  "ReplyPrivately",
+  "SendMessage",
+  "MarkConversationRead",
+  "Handling.get",
+  "Details.get",
+  "Threads",
+  "Comments",
+  "Conversations",
+  "Messages",
+] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof InboxApi>>;
+
+/** What an agent gets of analytics: every report. */
+export const analyticsTools = [
+  "PostSnapshots",
+  "SocialAccountSnapshots",
+  "Summary",
+  "Comparison",
+  "BestTimes",
+  "Posts",
+  "Days",
+] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof AnalyticsApi>>;
+
+/**
+ * What an agent gets of ads: the ad accounts, their spending, the boosts
+ * and their campaigns, and stopping a boost. Spending (a boost, allowing an
+ * account to spend) and disconnecting are a person's.
+ */
+export const adsTools = [
+  "StopBoost",
+  "Account.get",
+  "Spending.get",
+  "Details.get",
+  "Campaigns",
+  "Accounts",
+  "Boosts",
+] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof AdsApi>>;
+
+/** What an agent gets of blogs: writing, scheduling and updating articles, and the reads. Deleting and taking one off its site are a person's. */
+export const blogsTools = [
+  "CreateArticle",
+  "EditArticle",
+  "ScheduleArticle",
+  "RetryArticle",
+  "UnscheduleArticle",
+  "UpdateArticle",
+  "Details.get",
+  "List",
+] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof BlogsApi>>;
+
+/** What an agent gets of webhooks: the endpoints, the delivery log, a test event and resending. Secrets, changes and deletions are a person's. */
+export const webhooksTools = ["SendTest", "ResendDelivery", "Endpoints.get", "List"] as const satisfies ReadonlyArray<
+  DomainAi.Exposable<typeof WebhooksApi>
+>;
+
+/** What an agent gets of the assistant: the providers and a generation's progress. Starting one spends; choosing a model is configuration. */
+export const assistantTools = ["Providers.get", "Progress.get"] as const satisfies ReadonlyArray<
+  DomainAi.Exposable<typeof AssistantApi>
+>;
+
+/**
  * The headers each tool call carries to the model: the MCP request's, so an
  * agent signs in as any other client does, with the `mcp` surface set
  * whatever the client sent, so the audit log says where the call came from.
@@ -115,6 +193,12 @@ export const BillingTools = DomainAi.toMcp(BillingApi, { expose: billingTools, h
 export const SocialAccountsTools = DomainAi.toMcp(SocialAccountsApi, { expose: socialAccountsTools, headers });
 export const MediaTools = DomainAi.toMcp(MediaApi, { expose: mediaTools, headers });
 export const PublishingTools = DomainAi.toMcp(PublishingApi, { expose: publishingTools, headers });
+export const InboxTools = DomainAi.toMcp(InboxApi, { expose: inboxTools, headers });
+export const AnalyticsTools = DomainAi.toMcp(AnalyticsApi, { expose: analyticsTools, headers });
+export const AdsTools = DomainAi.toMcp(AdsApi, { expose: adsTools, headers });
+export const BlogsTools = DomainAi.toMcp(BlogsApi, { expose: blogsTools, headers });
+export const WebhooksTools = DomainAi.toMcp(WebhooksApi, { expose: webhooksTools, headers });
+export const AssistantTools = DomainAi.toMcp(AssistantApi, { expose: assistantTools, headers });
 
 /** What `tools/list` shows of every tool: name, description, hints and schemas. */
 export const listing = () =>
@@ -125,6 +209,12 @@ export const listing = () =>
     DomainAi.toToolkit(SocialAccountsApi, { expose: socialAccountsTools }).toolkit,
     DomainAi.toToolkit(MediaApi, { expose: mediaTools }).toolkit,
     DomainAi.toToolkit(PublishingApi, { expose: publishingTools }).toolkit,
+    DomainAi.toToolkit(InboxApi, { expose: inboxTools }).toolkit,
+    DomainAi.toToolkit(AnalyticsApi, { expose: analyticsTools }).toolkit,
+    DomainAi.toToolkit(AdsApi, { expose: adsTools }).toolkit,
+    DomainAi.toToolkit(BlogsApi, { expose: blogsTools }).toolkit,
+    DomainAi.toToolkit(WebhooksApi, { expose: webhooksTools }).toolkit,
+    DomainAi.toToolkit(AssistantApi, { expose: assistantTools }).toolkit,
   ].flatMap((toolkit) =>
     Object.values(toolkit.tools).map((tool) => ({
       name: tool.name,
@@ -153,8 +243,10 @@ const whenHosted = <A, E, R>(host: Host | undefined, tools: Layer.Layer<A, E, R>
 
 /**
  * Every domain's tools on one MCP server, each over the Layer that hosts
- * its model. The models added this wave are optional: a server that hosts
- * only the first ones still serves theirs.
+ * its model. All but the first two are optional: a server that hosts only
+ * those still serves theirs. A person's own notifications and legal
+ * connections, and the agent's sessions, are never tools: an agent is an
+ * application, and those are a person's in their own session.
  */
 export const layerHttp = <S, ES, RS, A, EA, RA>(
   hosts: {
@@ -164,6 +256,12 @@ export const layerHttp = <S, ES, RS, A, EA, RA>(
     readonly socialAccounts?: Host;
     readonly media?: Host;
     readonly publishing?: Host;
+    readonly inbox?: Host;
+    readonly analytics?: Host;
+    readonly ads?: Host;
+    readonly blogs?: Host;
+    readonly webhooks?: Host;
+    readonly assistant?: Host;
   },
   path: `/${string}` = "/mcp",
 ) =>
@@ -174,4 +272,10 @@ export const layerHttp = <S, ES, RS, A, EA, RA>(
     whenHosted(hosts.socialAccounts, SocialAccountsTools),
     whenHosted(hosts.media, MediaTools),
     whenHosted(hosts.publishing, PublishingTools),
+    whenHosted(hosts.inbox, InboxTools),
+    whenHosted(hosts.analytics, AnalyticsTools),
+    whenHosted(hosts.ads, AdsTools),
+    whenHosted(hosts.blogs, BlogsTools),
+    whenHosted(hosts.webhooks, WebhooksTools),
+    whenHosted(hosts.assistant, AssistantTools),
   ).pipe(Layer.provide(transport(path)));

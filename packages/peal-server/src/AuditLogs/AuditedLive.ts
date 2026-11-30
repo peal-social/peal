@@ -11,6 +11,13 @@ import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/Memb
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
+import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
+import { MemberApi as AssistantApi } from "peal-domain-assistant/MemberApi.api";
+import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
+import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
+import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberApi.api";
+import { MemberApi as WebhooksApi } from "peal-domain-webhooks/MemberApi.api";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -40,6 +47,13 @@ const audited: ReadonlyArray<readonly [Domain.Api.Any, string]> = [
   [SocialAccountsInternalApi, SocialAccountsApi.apiName],
   [MediaApi, MediaApi.apiName],
   [PublishingApi, PublishingApi.apiName],
+  [InboxApi, InboxApi.apiName],
+  [AdsApi, AdsApi.apiName],
+  [BlogsApi, BlogsApi.apiName],
+  [WebhooksApi, WebhooksApi.apiName],
+  [NotificationsApi, NotificationsApi.apiName],
+  [AssistantApi, AssistantApi.apiName],
+  [AgentApi, AgentApi.apiName],
 ];
 
 const actions = new Map<unknown, string>(

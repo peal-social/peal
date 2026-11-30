@@ -93,3 +93,20 @@ export const eventually = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) =
 
 export const human = { method: "GET", purpose: undefined, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X)" };
 export const crawler = { method: "GET", purpose: undefined, userAgent: "Mozilla/5.0 (compatible; Googlebot/2.1)" };
+
+/**
+ * A Layer built in a build of its own, with its own memo map, and handed on
+ * as the context it made. Within one build a Layer value is built once, so
+ * a test that hosts its own copy of a model beside the server's (another
+ * platform, a test clock, other ports) would otherwise share every piece
+ * the two have in common, the model's own policies included: the server
+ * goes apart, and the test's copy stays its own.
+ */
+export const apart = <A, E, R>(layer: Layer.Layer<A, E, R>) =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const memo = yield* Layer.makeMemoMap;
+      const scope = yield* Effect.scope;
+      return Layer.succeedContext(yield* Layer.buildWithMemoMap(layer, memo, scope));
+    }),
+  );

@@ -4,17 +4,30 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Platform } from "peal-domain-social-accounts/Platform";
+import { TokenLifetime } from "peal-domain-social-accounts/Token/TokenLifetime";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { TokenCipher } from "./TokenCipher.ts";
 import { TokenRows, type TokenSource } from "./TokenRows.ts";
 
-/** What a token set holds, in clear only inside the process, and only for a platform call. */
+/**
+ * What a token set holds, in clear only inside the process, and only for a
+ * platform call. Beside the tokens, sealed with them, what the calls made
+ * with them need and the model does not keep: the account they reach (its
+ * id at the platform, and its server where a platform has many: a
+ * Mastodon instance, a Bluesky PDS), how long the set lasts and what it
+ * allows, as its sign-in or renewal said. Sets saved before these existed
+ * have none of them.
+ */
 export const Secret = Schema.Struct({
   accessToken: Schema.String,
   refreshToken: Schema.NullOr(Schema.String),
+  account: Schema.optionalKey(Schema.Struct({ id: Schema.String, server: Schema.NullOr(Schema.String) })),
+  lifetime: Schema.optionalKey(TokenLifetime),
+  scopes: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type Secret = typeof Secret.Type;
-const SecretJson = Schema.fromJsonString(Secret);
+// The lifetime's times as JSON text: a set must open as it was sealed.
+const SecretJson = Schema.fromJsonString(Schema.toCodecJson(Secret));
 
 /** An account's set in force, opened. */
 export interface OpenSet {
@@ -42,6 +55,8 @@ export class TokenVault extends Context.Service<
     readonly rebind: (from: SocialAccountId, to: SocialAccountId) => Effect.Effect<void>;
     /** Forgets every set of the account. */
     readonly discard: (accountId: SocialAccountId) => Effect.Effect<void>;
+    /** Forgets one set the account never recorded (a sign-in whose command was refused). */
+    readonly drop: (accountId: SocialAccountId, generation: number) => Effect.Effect<void>;
   }
 >()("Peal/SocialAccounts/TokenVault") {}
 
@@ -87,6 +102,7 @@ export const TokenVaultLive = Layer.effect(
           yield* rows.remove(from);
         }),
       discard: (accountId) => rows.remove(accountId),
+      drop: (accountId, generation) => rows.removeOne(accountId, generation),
     });
   }),
 );

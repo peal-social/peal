@@ -1,0 +1,134 @@
+import * as Context from "effect/Context";
+import type * as DateTime from "effect/DateTime";
+import type * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import type { Author } from "peal-domain-inbox/Comment/CommentStore";
+import { FailureReason } from "peal-domain-inbox/Comment/Reply";
+import type { Participant } from "peal-domain-inbox/Conversation/ConversationStore";
+import type { Platform } from "peal-domain-inbox/Platform";
+import type { Secret } from "../SocialAccounts/TokenVault.ts";
+
+/**
+ * The platform refused a call, nothing having gone out: the reason the
+ * inbox records (`windowClosed`, `commentGone`, `rateLimited`, ...).
+ */
+export class InboxRefused extends Schema.TaggedError<InboxRefused>()("InboxRefused", { reason: FailureReason }) {}
+
+/** How a call that may have sent something ended. */
+export type Sending =
+  | { readonly _tag: "Sent"; readonly platformReplyId: string; readonly permalink: string | null }
+  | { readonly _tag: "Unconfirmed"; readonly reason: "noResponse" | "interrupted" | "adapterFailure" };
+
+/** A read the platform put off (down, or slowing the social account), until `until` if it said. */
+export interface PutOff {
+  readonly _tag: "PutOff";
+  readonly until: DateTime.Utc | null;
+}
+
+/** A comment as an adapter read it, cleaned and bounded. */
+export interface ReadComment {
+  readonly platformCommentId: string;
+  readonly parentId: string | null;
+  readonly author: Author | null;
+  readonly fromSocialAccount: boolean;
+  readonly text: string;
+  readonly permalink: string | null;
+  readonly writtenAt: DateTime.Utc;
+}
+
+export type CommentsRead =
+  | {
+      readonly _tag: "Read";
+      readonly complete: boolean;
+      readonly comments: ReadonlyArray<ReadComment>;
+      /** The platform's bound on keeping what it gave without reading it again. */
+      readonly refreshBy: DateTime.Utc | null;
+    }
+  | { readonly _tag: "Missing" }
+  | PutOff;
+
+export interface ReadReview {
+  readonly platformReviewId: string;
+  readonly reviewer: string | null;
+  readonly stars: number | null;
+  readonly text: string;
+  readonly photos: number;
+  readonly updatedAt: DateTime.Utc;
+  readonly locationReply: string | null;
+}
+
+export type ReviewsRead = { readonly _tag: "Read"; readonly complete: boolean; readonly reviews: ReadonlyArray<ReadReview> } | PutOff;
+
+export interface ReadConversation {
+  readonly platformConversationId: string;
+  readonly participants: ReadonlyArray<Participant>;
+  readonly request: boolean;
+  readonly revision: string | null;
+  readonly complete: boolean;
+  readonly messages: ReadonlyArray<{
+    readonly platformMessageId: string;
+    readonly fromSocialAccount: boolean;
+    readonly senderId: string | null;
+    readonly text: string;
+    readonly sentAt: DateTime.Utc;
+    readonly files: number;
+  }>;
+  readonly deleted: ReadonlyArray<string>;
+}
+
+export type MessagesRead =
+  | { readonly _tag: "Read"; readonly listedWhole: boolean; readonly conversations: ReadonlyArray<ReadConversation> }
+  | PutOff
+  | { readonly _tag: "Ungranted" };
+
+/** What every call is given: the token in force, inside the social account's gate. */
+interface Granted {
+  readonly secret: Secret;
+}
+
+/** A call that sends, shared by every run of it: what the adapter derives anything it sends from. */
+interface Keyed extends Granted {
+  readonly text: string;
+  readonly idempotencyKey: string;
+  readonly startedAt: DateTime.Utc;
+}
+
+/**
+ * One platform as the inbox speaks to it, each call inside the social
+ * account's gate. Every `find…` call is asked for a call a run began and
+ * never saw end: it must never send blindly, and answers `InboxRefused`
+ * only on proof nothing was made. None of the real adapters is ported yet
+ * (the old server's Mastodon, Bluesky, Meta, YouTube, LinkedIn and Google
+ * Business ones): a platform without one is unavailable.
+ */
+export interface InboxAdapter {
+  readonly readComments: (call: Granted & { readonly platformPostId: string }) => Effect.Effect<CommentsRead, InboxRefused>;
+  readonly reply: (call: Keyed & { readonly platformCommentId: string }) => Effect.Effect<Sending, InboxRefused>;
+  readonly findReply: (call: Keyed & { readonly platformCommentId: string }) => Effect.Effect<Sending, InboxRefused>;
+  readonly readReviews: (call: Granted) => Effect.Effect<ReviewsRead, InboxRefused>;
+  readonly replyToReview: (call: Keyed & { readonly platformReviewId: string }) => Effect.Effect<Sending, InboxRefused>;
+  readonly findReviewReply: (
+    call: Granted & { readonly platformReviewId: string; readonly text: string },
+  ) => Effect.Effect<"Shown" | "NotShown" | "Unknown">;
+  readonly readMessages: (
+    call: Granted & { readonly revisions: ReadonlyMap<string, string | null> },
+  ) => Effect.Effect<MessagesRead, InboxRefused>;
+  readonly sendMessage: (call: Keyed & { readonly platformConversationId: string }) => Effect.Effect<Sending, InboxRefused>;
+  readonly findMessage: (call: Keyed & { readonly platformConversationId: string }) => Effect.Effect<Sending, InboxRefused>;
+  readonly replyPrivately: (call: Keyed & { readonly platformCommentId: string }) => Effect.Effect<Sending, InboxRefused>;
+  readonly findPrivateReply: (call: Keyed & { readonly platformCommentId: string }) => Effect.Effect<Sending, InboxRefused>;
+}
+
+/** The inbox's adapters, by platform. */
+export class InboxPlatforms extends Context.Service<
+  InboxPlatforms,
+  { readonly of: (platform: Platform) => InboxAdapter | undefined }
+>()("Peal/Inbox/InboxPlatforms") {}
+
+/** The registry with these adapters. */
+export const inboxAdaptersOf = (adapters: Partial<Record<Platform, InboxAdapter>>) =>
+  Layer.succeed(InboxPlatforms, { of: (platform) => adapters[platform] });
+
+/** No adapter at all: what a server runs until the platforms are ported. */
+export const NoInboxPlatforms = inboxAdaptersOf({});

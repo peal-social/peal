@@ -1,0 +1,97 @@
+import { boolean, index, integer, pgSchema, primaryKey, serial, text, timestamp } from "drizzle-orm/pg-core";
+
+// The ads model's stores, in a Postgres schema of their own: the indexes
+// its projections write and its lists read, what the sweep read from the
+// networks, and the listings' pace. Never a token (the social accounts'
+// vault keeps them), never a targeting, a beneficiary or a payer.
+export const adsSchema = pgSchema("ads");
+
+/** Each ad account a workspace connected (`AccountLedger`). */
+export const accounts = adsSchema.table(
+  "accounts",
+  {
+    adAccountId: text("ad_account_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    networkAccountId: text("network_account_id").notNull(),
+    connectionId: text("connection_id").notNull(),
+    name: text("name").notNull(),
+    currency: text("currency").notNull(),
+    timeZone: text("time_zone").notNull(),
+    status: text("status").notNull(),
+    connected: boolean("connected").notNull(),
+  },
+  (table) => [
+    index("accounts_workspace").on(table.workspaceId, table.adAccountId),
+    index("accounts_network_account").on(table.networkAccountId),
+  ],
+);
+
+/** Each boost, where it stands and what it still commits (`BoostLedger`). */
+export const boosts = adsSchema.table(
+  "boosts",
+  {
+    boostId: text("boost_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    adAccountId: text("ad_account_id").notNull(),
+    postId: text("post_id").notNull(),
+    status: text("status").notNull(),
+    committed: integer("committed").notNull(),
+    currency: text("currency").notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true, mode: "date" }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true, mode: "date" }).notNull(),
+    requestedAt: timestamp("requested_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [index("boosts_workspace_newest").on(table.workspaceId, table.requestedAt.desc(), table.boostId.desc())],
+);
+
+/** When each account is next read by the sweep: where a sweep stopped. */
+export const sweeps = adsSchema.table(
+  "sweeps",
+  {
+    adAccountId: text("ad_account_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    nextAt: timestamp("next_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [index("sweeps_due").on(table.nextAt)],
+);
+
+/** Each campaign of an account, as last read. */
+export const campaigns = adsSchema.table(
+  "campaigns",
+  {
+    adAccountId: text("ad_account_id").notNull(),
+    campaignId: text("campaign_id").notNull(),
+    name: text("name").notNull(),
+    status: text("status").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.adAccountId, table.campaignId] })],
+);
+
+/** One day's numbers of one ad or campaign, kept `retentionDays` days. */
+export const insightDays = adsSchema.table(
+  "insight_days",
+  {
+    adAccountId: text("ad_account_id").notNull(),
+    objectId: text("object_id").notNull(),
+    day: text("day").notNull(),
+    spend: integer("spend").notNull(),
+    impressions: integer("impressions").notNull(),
+    reach: integer("reach"),
+    clicks: integer("clicks").notNull(),
+    results: integer("results"),
+  },
+  (table) => [primaryKey({ columns: [table.adAccountId, table.objectId, table.day] }), index("insight_days_day").on(table.day)],
+);
+
+/** Each listing a member took of what a connection reaches, kept a day. */
+export const listings = adsSchema.table(
+  "listings",
+  {
+    id: serial("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    connectionId: text("connection_id").notNull(),
+    network: text("network").notNull(),
+    takenAt: timestamp("taken_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [index("listings_taken").on(table.takenAt)],
+);

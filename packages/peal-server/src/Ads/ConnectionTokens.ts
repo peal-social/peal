@@ -1,0 +1,55 @@
+import type { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
+import type { Network } from "peal-domain-ads/Network";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import { TokenVault } from "../SocialAccounts/TokenVault.ts";
+
+/**
+ * Where a connection's token is kept in the social accounts' vault: its own
+ * key, which no social account id can take (theirs never start so). The
+ * vault seals it for that key, so a sealed token copied under another key
+ * does not open.
+ */
+export const vaultKeyOf = (connectionId: ConnectionId): SocialAccountId =>
+  SocialAccountId.make(`ads-connection:${connectionId}`);
+
+// The vault records the platform a set is for, to find its renewal adapter;
+// an ad connection's token is renewed by signing in again, so this only
+// names the company that issued it.
+const platformOf = (network: Network) => (network === "meta" ? "facebook" : "youtube");
+
+/**
+ * The tokens of ad connections, sealed in the encrypted vault the social
+ * accounts use (`PEAL_TOKEN_KEYS`), never in an event, a log or a span.
+ * The sign-in saves one, the network adapters read it, and a workspace's
+ * erasure discards it.
+ */
+export class ConnectionTokens extends Context.Service<
+  ConnectionTokens,
+  {
+    readonly save: (connectionId: ConnectionId, network: Network, token: Redacted.Redacted<string>) => Effect.Effect<void>;
+    /** The token in force; none when there is none, or none this keyring opens. */
+    readonly current: (connectionId: ConnectionId) => Effect.Effect<Option.Option<Redacted.Redacted<string>>>;
+    readonly discard: (connectionId: ConnectionId) => Effect.Effect<void>;
+  }
+>()("Peal/Ads/ConnectionTokens") {}
+
+export const ConnectionTokensLive = Layer.effect(
+  ConnectionTokens,
+  Effect.gen(function* () {
+    const vault = yield* TokenVault;
+    return ConnectionTokens.of({
+      save: (connectionId, network, token) =>
+        vault
+          .save(vaultKeyOf(connectionId), platformOf(network), { accessToken: Redacted.value(token), refreshToken: null }, "signIn")
+          .pipe(Effect.asVoid),
+      current: (connectionId) =>
+        Effect.map(vault.current(vaultKeyOf(connectionId)), Option.map((set) => Redacted.make(set.secret.accessToken))),
+      discard: (connectionId) => vault.discard(vaultKeyOf(connectionId)),
+    });
+  }),
+);

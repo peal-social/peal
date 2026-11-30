@@ -1,0 +1,251 @@
+import { createHash, randomBytes } from "node:crypto";
+import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
+import { ConnectLinkId } from "peal-domain-social-accounts/ConnectLink/ConnectLink.id";
+import { Locale } from "peal-domain-social-accounts/ConnectLink/CreateLink.command";
+import { Login, SocialPlatform } from "peal-domain-social-accounts/Platform";
+import { defaultHours } from "peal-domain-social-accounts/ConnectLink/Rules";
+import { Label } from "peal-domain-social-accounts/Account/Profile";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import * as Config from "effect/Config";
+import * as Effect from "effect/Effect";
+import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as Schema from "effect/Schema";
+import {
+  ConnectLinkNotFound,
+  InvalidCursor,
+  PlatformNotSupported,
+  SocialAccountNotFound,
+  TooManyConnectLinks,
+} from "peal-contract/Errors";
+import { PublicApi } from "peal-contract/PublicApi";
+import { defaultSocialAccountPageSize } from "peal-contract/SocialAccountsGroup";
+import { answer, atSurface, decodeWith, idempotency, workspaceOf } from "./Domain.ts";
+
+const notFound = (rejection: { readonly accountId: string }) =>
+  new SocialAccountNotFound({ socialAccountId: rejection.accountId });
+
+// A page of the roster ends at an id; the next starts after it.
+const Cursor = Schema.StringFromBase64Url;
+const encodeCursor = Schema.encodeSync(Cursor);
+const decodeCursor = Schema.decodeUnknownOption(Cursor);
+
+/**
+ * The social accounts and connect links groups: the social accounts Api,
+ * in process, as the request's caller, in the contract's shapes.
+ */
+export const SocialAccountsGroupLive = HttpApiBuilder.group(PublicApi, "socialAccounts", (handlers) =>
+  Effect.gen(function* () {
+    const socialAccounts = yield* SocialAccountsApi.Client;
+
+    const details = Effect.fn(function* (id: string, headers: Parameters<typeof atSurface>[1]) {
+      const state = yield* socialAccounts.Details.get(SocialAccountId.make(id), { headers: atSurface("api", headers) }).pipe(
+        answer({ AccountNotFound: notFound }),
+      );
+      if (state === null || state._tag !== "Present") return yield* new SocialAccountNotFound({ socialAccountId: id });
+      return {
+        id,
+        platform: state.platform,
+        login: state.login,
+        handle: state.handle,
+        displayName: state.displayName,
+        avatarUrl: state.avatarUrl,
+        label: state.label,
+        status: state.status,
+        scopes: [...state.scopes],
+        tokenExpiresAt: state.tokenExpiresAt,
+        connectedAt: state.connectedAt,
+      };
+    });
+
+    const commandOptions = (
+      workspaceId: string,
+      operation: string,
+      headers: { readonly "idempotency-key"?: string },
+      requestHeaders: Parameters<typeof atSurface>[1],
+      body: unknown,
+    ) => {
+      const { commandId } = idempotency(workspaceId, operation, headers["idempotency-key"], body);
+      return {
+        headers: atSurface("api", requestHeaders),
+        consistency: "strong" as const,
+        ...(commandId === undefined ? {} : { commandId }),
+      };
+    };
+
+    return handlers
+      .handle(
+        "list",
+        Effect.fn(function* ({ headers, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const decoded = query.cursor === undefined ? undefined : decodeCursor(query.cursor);
+          if (decoded !== undefined && decoded._tag === "None") return yield* new InvalidCursor({});
+          const after = decoded?._tag === "Some" ? decoded.value : undefined;
+          const roster = yield* socialAccounts.Roster.get(workspaceId, { headers: atSurface("api", request.headers) }).pipe(answer({}));
+          const take = query.limit ?? defaultSocialAccountPageSize;
+          const all = Object.entries(roster?.accounts ?? {})
+            .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+            .filter(([id]) => after === undefined || id > after);
+          const page = all.slice(0, take);
+          const last = page.at(-1);
+          return {
+            items: page.map(([id, entry]) => ({ id, ...entry })),
+            nextCursor: all.length > take && last !== undefined ? encodeCursor(last[0]) : null,
+          };
+        }),
+      )
+      .handle(
+        "get",
+        Effect.fn(function* ({ headers, params, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          return yield* details(params.socialAccountId, request.headers);
+        }),
+      )
+      .handle(
+        "rename",
+        Effect.fn(function* ({ headers, params, payload, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const label = payload.label === null ? null : yield* decodeWith(Label, ["body", "label"])(payload.label);
+          yield* socialAccounts
+            .RenameAccount(
+              { accountId: SocialAccountId.make(params.socialAccountId), label },
+              commandOptions(workspaceId, "socialAccounts.rename", headers, request.headers, { params, payload }),
+            )
+            .pipe(answer({ AccountNotFound: notFound }));
+          return yield* details(params.socialAccountId, request.headers);
+        }),
+      )
+      .handle(
+        "disable",
+        Effect.fn(function* ({ headers, params, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          yield* socialAccounts
+            .DisableAccount(
+              { accountId: SocialAccountId.make(params.socialAccountId) },
+              commandOptions(workspaceId, "socialAccounts.disable", headers, request.headers, params),
+            )
+            .pipe(answer({ AccountNotFound: notFound }));
+          return yield* details(params.socialAccountId, request.headers);
+        }),
+      )
+      .handle(
+        "enable",
+        Effect.fn(function* ({ headers, params, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          yield* socialAccounts
+            .EnableAccount(
+              { accountId: SocialAccountId.make(params.socialAccountId) },
+              commandOptions(workspaceId, "socialAccounts.enable", headers, request.headers, params),
+            )
+            .pipe(answer({ AccountNotFound: notFound }));
+          return yield* details(params.socialAccountId, request.headers);
+        }),
+      )
+      .handle(
+        "disconnect",
+        Effect.fn(function* ({ headers, params, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          yield* socialAccounts
+            .DisconnectAccount(
+              { accountId: SocialAccountId.make(params.socialAccountId) },
+              commandOptions(workspaceId, "socialAccounts.disconnect", headers, request.headers, params),
+            )
+            .pipe(answer({ AccountNotFound: notFound }));
+        }),
+      );
+  }),
+);
+
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+
+export const ConnectLinksGroupLive = HttpApiBuilder.group(PublicApi, "connectLinks", (handlers) =>
+  Effect.gen(function* () {
+    const socialAccounts = yield* SocialAccountsApi.Client;
+    const publicUrl = (yield* Config.String("PUBLIC_URL").pipe(Config.withDefault("http://localhost:8787"))).replace(/\/+$/u, "");
+
+    return handlers
+      .handle(
+        "create",
+        Effect.fn(function* ({ headers, payload, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const key = headers["idempotency-key"];
+          const { commandId } = idempotency(workspaceId, "connectLinks.create", key, payload);
+          // The token is the link's credential, shown once and never kept: only its digest names the link. Sent
+          // again under the same key with the same request, the same token comes back, so a retry answers the
+          // same address.
+          const token =
+            commandId === undefined ? randomBytes(32).toString("base64url") : Buffer.from(sha256(`connect-link\u0000${commandId}`), "hex").toString("base64url");
+          const linkId = ConnectLinkId.make(sha256(token));
+          // The model's own schemas check the platforms, the login and the locale.
+          const input = yield* decodeWith(CreateLinkInput)({
+            platforms: payload.platforms,
+            accountId: payload.socialAccountId ?? null,
+            login: payload.login ?? null,
+            returnUrl: payload.returnUrl ?? null,
+            locale: payload.locale ?? null,
+          });
+          const receipt = yield* socialAccounts
+            .CreateLink(
+              { ...input, linkId, workspaceId, hours: payload.hours ?? defaultHours },
+              {
+                headers: atSurface("api", request.headers),
+                consistency: "strong",
+                ...(commandId === undefined ? {} : { commandId }),
+              },
+            )
+            .pipe(
+              answer({
+                TooManyLinks: (rejection: { readonly max: number }) => new TooManyConnectLinks({ maximum: rejection.max }),
+                NotSupported: PlatformNotSupported,
+                AccountNotFound: notFound,
+              }),
+            );
+          return { id: linkId, url: `${publicUrl}/connect/${token}`, expiresAt: receipt.reply.expiresAt };
+        }),
+      )
+      .handle(
+        "get",
+        Effect.fn(function* ({ headers, params, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const id = Schema.decodeUnknownOption(ConnectLinkId)(params.connectLinkId);
+          if (id._tag === "None") return yield* new ConnectLinkNotFound({});
+          const state = yield* socialAccounts.LinkStatus.get(id.value, { headers: atSurface("api", request.headers) }).pipe(
+            answer({ LinkNotFound: ConnectLinkNotFound }),
+          );
+          if (state === null || state._tag !== "Known") return yield* new ConnectLinkNotFound({});
+          return {
+            id: id.value,
+            status: state.status,
+            platforms: [...state.platforms],
+            connectedPlatforms: [...state.connectedPlatforms],
+            socialAccountIds: [...state.accountIds],
+            socialAccountId: state.accountId,
+            expiresAt: state.expiresAt,
+          };
+        }),
+      )
+      .handle(
+        "revoke",
+        Effect.fn(function* ({ headers, params, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const id = Schema.decodeUnknownOption(ConnectLinkId)(params.connectLinkId);
+          if (id._tag === "None") return yield* new ConnectLinkNotFound({});
+          const { commandId } = idempotency(workspaceId, "connectLinks.revoke", headers["idempotency-key"], params);
+          yield* socialAccounts
+            .RevokeLink(
+              { linkId: id.value },
+              { headers: atSurface("api", request.headers), consistency: "strong", ...(commandId === undefined ? {} : { commandId }) },
+            )
+            .pipe(answer({ LinkNotFound: ConnectLinkNotFound }));
+        }),
+      );
+  }),
+);
+
+/** What of CreateLink's input a request says, checked by the model's schemas. */
+const CreateLinkInput = Schema.Struct({
+  platforms: Schema.NonEmptyArray(SocialPlatform),
+  accountId: Schema.NullOr(SocialAccountId),
+  login: Schema.NullOr(Login),
+  returnUrl: Schema.NullOr(Schema.String),
+  locale: Schema.NullOr(Locale),
+});

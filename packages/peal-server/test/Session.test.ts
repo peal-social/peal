@@ -11,7 +11,11 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import { StaffApi as LegalStaffApi } from "peal-domain-legal/StaffApi.api";
 import { Auth, AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
+import { Authenticator, AuthenticatorLive } from "../src/Auth/Authenticator.ts";
+import { hostLegal } from "../src/Legal/LegalLive.ts";
+import { LegalMemoryStores } from "../src/Legal/Stores.ts";
 import { MemoryAuthDatabase, PostgresAuthDatabase } from "../src/Auth/AuthDatabase.ts";
 import type { Memberships } from "../src/Auth/Memberships.ts";
 import { servePeal } from "../src/Http.ts";
@@ -19,7 +23,7 @@ import { hostPeal, MemoryStores } from "../src/PealLive.ts";
 import { outsideInMemory } from "../src/Outside.ts";
 import { browser, join, keyOf, openWorkspace, origin, type Person, signUp } from "./accounts.ts";
 import { databaseMissing, databaseUrl, unique } from "./stores/support.ts";
-import { ports } from "./support.ts";
+import { actingAs, ports } from "./support.ts";
 
 // The session's rules, on a real HTTP server, with Better Auth's records in
 // memory and on Postgres: the same suite against both, so they cannot part.
@@ -144,17 +148,18 @@ for (const [name, auth, available] of auths) {
         const stranger = yield* signUp(`stranger-${unique()}`);
         const notMember = yield* choose(browser(stranger, workspace));
         const missing = yield* choose(browser(stranger, ws()));
-        assert.strictEqual(notMember.status, 403);
-        assert.deepStrictEqual(notMember.body, missing.body);
-        assert.strictEqual(missing.status, 403);
+        assert.strictEqual(notMember.status, 404);
+        // The same answer but for the request's own id.
+        assert.deepStrictEqual({ ...notMember.body, requestId: null }, { ...missing.body, requestId: null });
+        assert.strictEqual(missing.status, 404);
         // On the Domain protocol, both are WorkspaceNotFound (404).
         const rpc = yield* AccessApi.Client;
         const asked = (id: string) =>
           rpc.Members.get(WorkspaceId.make(id), { headers: Headers.fromInput(browser(stranger, id)) }).pipe(Effect.flip);
         assert.strictEqual((yield* asked(workspace))._tag, "WorkspaceNotFound");
         assert.strictEqual((yield* asked(ws()))._tag, "WorkspaceNotFound");
-        // Without the header a browser names no workspace at all.
-        assert.strictEqual((yield* choose(browser(owner))).status, 403);
+        // Without the header a browser names no workspace at all: none is found.
+        assert.strictEqual((yield* choose(browser(owner))).status, 404);
       }).pipe(Effect.provide(served(auth()))),
     );
 
@@ -188,7 +193,7 @@ for (const [name, auth, available] of auths) {
           { workspaceId: WorkspaceId.make(workspace), userId: admin.userId },
           { headers, consistency: "strong" },
         );
-        assert.strictEqual((yield* choose(browser(admin, workspace))).status, 403);
+        assert.strictEqual((yield* choose(browser(admin, workspace))).status, 404);
       }).pipe(Effect.provide(served(auth()))),
     );
 
@@ -199,8 +204,8 @@ for (const [name, auth, available] of auths) {
         const admin = yield* join(workspace, "admin", `admin-${unique()}`);
         const key = yield* keyOf(admin, workspace, ["post:read", "organization:update"]);
         assert.strictEqual((yield* choose(key)).status, 200);
-        // Another workspace named beside it: refused, never another's.
-        assert.strictEqual((yield* status({ ...key, "peal-workspace": ws() })).status, 403);
+        // Another workspace named beside it: not found, never another's.
+        assert.strictEqual((yield* status({ ...key, "peal-workspace": ws() })).status, 404);
         // Its maker becomes a viewer: the key no longer holds organization:update.
         const { client, headers } = yield* access(owner, workspace);
         yield* client.ChangeRole(
@@ -258,7 +263,7 @@ for (const [name, auth, available] of auths) {
         );
         const refused = yield* status(browser(viewer, workspace));
         assert.strictEqual(refused.status, 403);
-        assert.strictEqual(refused.body.code, "second_step_required");
+        assert.deepInclude(refused.body, { code: "forbidden", reason: "secondStepRequired" });
         assert.strictEqual((yield* status(browser(owner, workspace))).status, 200);
         assert.strictEqual((yield* status(key)).status, 200);
       }).pipe(Effect.provide(served(auth()))),
@@ -282,6 +287,35 @@ for (const [name, auth, available] of auths) {
         );
         assert.strictEqual(refused.status, 403);
         assert.strictEqual(UserId.make(desk.userId), desk.userId);
+      }).pipe(Effect.provide(served(auth()))),
+    );
+
+    it.live("staff holding several roles are staff, and the legal role among them makes them an officer", () =>
+      Effect.gen(function* () {
+        const officer = yield* signUp(`officer-${unique()}`);
+        // Better Auth's admin plugin keeps several roles comma-separated.
+        yield* updateUser(officer.userId, { role: "admin,legal" });
+        const disabled = yield* call(
+          HttpClientRequest.post("/staff/short-links/DisableLink").pipe(HttpClientRequest.bodyJsonUnsafe({ input: { code: "Abc1234" } })),
+          browser(officer),
+        );
+        assert.notStrictEqual(disabled.status, 401);
+        assert.notStrictEqual(disabled.status, 403);
+        const actor = yield* Effect.gen(function* () {
+          const authenticator = yield* Authenticator;
+          return yield* authenticator.authenticate(Headers.fromInput(browser(officer)), { write: false });
+        }).pipe(Effect.provide(AuthenticatorLive));
+        assert.deepStrictEqual(actor, { _tag: "Staff", staffId: UserId.make(officer.userId) });
+        // The legal model's Officer, over the same Better Auth, answers them.
+        const auth = yield* Auth;
+        const legal = hostLegal(Layer.succeed(Auth, auth), Layer.mergeAll(Domain.InMemory, LegalMemoryStores));
+        const standing = yield* Effect.gen(function* () {
+          const client = yield* Effect.flatMap(Layer.build(Domain.protocolInProcess(LegalStaffApi)), (protocol) =>
+            Effect.provide(LegalStaffApi.client, protocol),
+          ).pipe(Effect.provide(actingAs(actor)));
+          return yield* client.Standing({});
+        }).pipe(Effect.scoped, Effect.provide(legal));
+        assert.deepStrictEqual(standing, { staffId: officer.userId });
       }).pipe(Effect.provide(served(auth()))),
     );
 

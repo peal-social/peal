@@ -2,14 +2,51 @@ import { assert, describe, it } from "@effect/vitest";
 import { listing } from "../src/PealMcp.ts";
 
 describe("the MCP tools", () => {
-  it("are what an agent needs of each domain, and nothing of the staff's or the server's", () => {
+  it("are what an agent needs of each domain, and nothing of the staff's, the server's, a person's own or the agent's", () => {
     const tools = listing();
     assert.deepStrictEqual(
       tools.map((tool) => tool.name).sort(),
       [
+        "ads_Account_get",
+        "ads_Accounts_ask",
+        "ads_Boosts_ask",
+        "ads_Campaigns_ask",
+        "ads_Details_get",
+        "ads_Spending_get",
+        "ads_StopBoost_send",
+        "analytics_BestTimes_ask",
+        "analytics_Comparison_ask",
+        "analytics_Days_ask",
+        "analytics_PostSnapshots_ask",
+        "analytics_Posts_ask",
+        "analytics_SocialAccountSnapshots_ask",
+        "analytics_Summary_ask",
+        "assistant_Progress_get",
+        "assistant_Providers_get",
         "audit-logs_List_ask",
         "billing_Standing_get",
         "billing_Usage_get",
+        "blogs_CreateArticle_send",
+        "blogs_Details_get",
+        "blogs_EditArticle_send",
+        "blogs_List_ask",
+        "blogs_RetryArticle_send",
+        "blogs_ScheduleArticle_send",
+        "blogs_UnscheduleArticle_send",
+        "blogs_UpdateArticle_send",
+        "inbox_ArchiveComment_send",
+        "inbox_Comments_ask",
+        "inbox_Conversations_ask",
+        "inbox_Details_get",
+        "inbox_Handling_get",
+        "inbox_MarkConversationRead_send",
+        "inbox_Messages_ask",
+        "inbox_OpenComment_send",
+        "inbox_ReplyPrivately_send",
+        "inbox_ReplyToComment_send",
+        "inbox_ReplyToReview_send",
+        "inbox_SendMessage_send",
+        "inbox_Threads_ask",
         "media_DescribeAsset_send",
         "media_Details_get",
         "media_List_ask",
@@ -43,6 +80,10 @@ describe("the MCP tools", () => {
         "short-links_List_ask",
         "social-accounts_Details_get",
         "social-accounts_Roster_get",
+        "webhooks_Endpoints_get",
+        "webhooks_List_ask",
+        "webhooks_ResendDelivery_send",
+        "webhooks_SendTest_send",
       ],
     );
   });

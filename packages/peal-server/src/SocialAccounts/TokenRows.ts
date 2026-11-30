@@ -37,6 +37,8 @@ export class TokenRows extends Context.Service<
     readonly all: (accountId: SocialAccountId) => Effect.Effect<ReadonlyArray<TokenRow>>;
     /** Deletes every set of the account. */
     readonly remove: (accountId: SocialAccountId) => Effect.Effect<void>;
+    /** Deletes one set of the account, by its generation. */
+    readonly removeOne: (accountId: SocialAccountId, generation: number) => Effect.Effect<void>;
   }
 >()("Peal/SocialAccounts/TokenRows") {}
 
@@ -55,5 +57,7 @@ export const MemoryTokenRows = Layer.sync(TokenRows, () => {
     latest: (accountId) => Effect.sync(() => Option.fromUndefinedOr(of(accountId).at(-1))),
     all: (accountId) => Effect.sync(() => of(accountId)),
     remove: (accountId) => Effect.sync(() => void rows.delete(accountId)),
+    removeOne: (accountId, generation) =>
+      Effect.sync(() => void rows.set(accountId, of(accountId).filter((set) => set.generation !== generation))),
   };
 });

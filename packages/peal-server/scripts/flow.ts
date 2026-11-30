@@ -4,7 +4,13 @@
  * social account on the fake platform, upload an image to its signed address,
  * schedule a post with it, see it published once, read the month's usage
  * and the audit log; then the same with the fake platform losing its
- * answer, which must leave the target unconfirmed and send nothing twice.
+ * answer, which must leave the target unconfirmed and send nothing twice;
+ * then what the third wave hosted: a published post told once to a webhook
+ * (signed), followed by the inbox (a comment the sweep collects answered
+ * once), tracked by analytics; an article sent once to the fake site; a
+ * boost over its ad account's ceiling refused. A call that runs as the
+ * owner's browser runs in an Effect of its own: the Domain protocol takes
+ * its HTTP client from where it is called.
  *
  *   PEAL_TEST_ROUTES=on STRIPE_SECRET_KEY=sk_test_synthetic AUTH_REQUIRE_EMAIL_VERIFICATION=false \
  *     bun nx run peal-server:dev
@@ -14,7 +20,18 @@
  * (a made-up `STRIPE_SECRET_KEY`) for the usage to count. Exits 1 if a
  * check failed. Synthetic ids and made-up accounts only.
  */
+import { createHmac } from "node:crypto";
 import * as Domain from "@alchemy.run/domain";
+import { AdAccountId } from "peal-domain-ads/AdAccount/AdAccount.id";
+import { BoostId } from "peal-domain-ads/Boost/Boost.id";
+import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
+import { Currency } from "peal-domain-ads/Money";
+import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
+import { ArticleId } from "peal-domain-blogs/Article/Article.id";
+import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
+import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
+import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
+import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
 import { CalendarMonth, periodId } from "peal-domain-billing/Period/Period.id";
@@ -33,7 +50,7 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
-import { issueKey, openWorkspace } from "./accounts.ts";
+import { asBrowser, issueKey, openWorkspace } from "./accounts.ts";
 
 declare const process: {
   readonly argv: ReadonlyArray<string>;
@@ -258,6 +275,214 @@ check("loses: the target ends unconfirmed", resultOf(lost.finished) === "unconfi
 check("loses: nothing is sent twice", lost.sent === 1 && lost.calls === 1, lost);
 
 await json("POST", "/test/platform", {}, { _tag: "answer" });
+
+// What the third wave hosted: a published post told to a webhook once, signed;
+// followed by the inbox, whose comment is answered once; tracked by analytics;
+// an article sent once to the fake site; a boost over its ceiling refused.
+const wave = async () => {
+  const run = `flow-wave-${Date.now()}`;
+  const workspaceId = WorkspaceId.make(`ws-${run}`);
+  const owner = await openWorkspace(url, `owner-${run}`, workspaceId);
+  const key = await issueKey(url, owner, "Wave", [
+    "social-accounts:read",
+    "social-accounts:connect",
+    "post:read",
+    "post:create",
+    "post:schedule",
+    "post:update",
+    "post:publish",
+    "webhooks:read",
+    "webhooks:manage",
+    "inbox:read",
+    "inbox:reply",
+    "analytics:read",
+    "ads:read",
+    "ads:spend",
+  ]);
+  const headers = { authorization: `Bearer ${key}`, "peal-workspace": workspaceId };
+
+  const endpoint = await json("POST", "/api/webhooks/endpoints", headers, {
+    url: "https://receiver.fake.invalid/hooks",
+    eventTypes: ["post.published"],
+  });
+  check("wave: a webhook endpoint is created, its secret shown once", endpoint.status === 201, endpoint.status);
+  const secret = String(endpoint.body?.secret ?? "");
+
+  const connected = await json("POST", "/test/connect", headers, {
+    workspaceId,
+    platform: "mastodon",
+    platformAccountId: run,
+    handle: `@${run}@fake.invalid`,
+  });
+  const socialAccountId = SocialAccountId.make(connected.body.socialAccountId);
+  const site = await json("POST", "/test/connect", headers, {
+    workspaceId,
+    platform: "wordpress",
+    platformAccountId: `site-${run}`,
+    handle: `site-${run}.fake.invalid`,
+  });
+  check("wave: a website connects on the fake site", site.status === 200, site);
+  const siteId = SocialAccountId.make(site.body.socialAccountId);
+
+  const waveClients = Layer.mergeAll(
+    PublishingApi.layerClient.pipe(Layer.provide(Domain.protocolHttp(`${url}/rpc/publishing`))),
+    InboxApi.layerClient.pipe(Layer.provide(Domain.protocolHttp(`${url}/rpc/inbox`))),
+    AnalyticsApi.layerClient.pipe(Layer.provide(Domain.protocolHttp(`${url}/rpc/analytics`))),
+    BlogsApi.layerClient.pipe(Layer.provide(Domain.protocolHttp(`${url}/rpc/blogs`))),
+    AdsApi.layerClient.pipe(Layer.provide(Domain.protocolHttp(`${url}/rpc/ads`))),
+  ).pipe(Layer.provide(FetchHttpClient.layer));
+  // The owner's own browser, for what only a person in their session does (allowing an ad account to spend).
+  const ownerAds = AdsApi.layerClient.pipe(Layer.provide(Domain.protocolHttp(`${url}/rpc/ads`)), Layer.provide(asBrowser(owner.headers)));
+
+  const postId = PostId.make(`post-${run}`);
+  const targetId = PostTargetId.make(`target-${run}`);
+  const platformPostId = await Effect.runPromise(
+    Effect.gen(function* () {
+      const publishing = yield* PublishingApi.Client;
+      yield* publishing.SendPost(
+        {
+          postId,
+          workspaceId,
+          content: { parts: [{ text: "Hello from the third wave", media: [], delaySeconds: 0 }] },
+          targets: [{ targetId, socialAccountId }],
+          when: { _tag: "Instant", at: DateTime.add(yield* DateTime.now, { seconds: 1 }), timeZone: TimeZone.make("UTC") },
+          queueId: null,
+          allowDuplicate: false,
+        },
+        { headers, consistency: "strong" },
+      );
+      const finished = yield* waitFor(
+        publishing.Details.get(postId, { headers }),
+        (state) => state?._tag === "Created" && state.status._tag === "Finished",
+      );
+      const target = finished?._tag === "Created" ? finished.targets[0] : undefined;
+      check("wave: the post is published", target?.status._tag === "Published", target?.status);
+      return target?.status._tag === "Published" ? (target.status.platformPostId ?? "") : "";
+    }).pipe(Effect.provide(waveClients)),
+  );
+
+  // The endpoint got `post.published` once, signed with its secret.
+  const receivedOf = async () =>
+    ((await json("GET", "/test/receivers", {})).body as { received: Array<{ headers: Record<string, string>; body: string }> }).received.filter(
+      (each) => each.body.includes(postId),
+    );
+  for (let attempt = 0; attempt < 100 && (await receivedOf()).length === 0; attempt++) await new Promise((done) => setTimeout(done, 100));
+  await new Promise((done) => setTimeout(done, 1000));
+  const delivered = await receivedOf();
+  check("wave: the webhook received post.published once", delivered.length === 1 && delivered[0]!.body.includes("post.published"), delivered.length);
+  const signature = delivered[0];
+  const mac =
+    signature === undefined
+      ? ""
+      : createHmac("sha256", Buffer.from(secret.replace(/^whsec_/u, ""), "base64"))
+          .update(`${signature.headers["webhook-id"]}.${signature.headers["webhook-timestamp"]}.${signature.body}`)
+          .digest("base64");
+  check("wave: the delivery is signed with the endpoint's secret", (signature?.headers["webhook-signature"] ?? "").split(" ").includes(`v1,${mac}`));
+
+  const checks = await Effect.runPromise(
+    Effect.gen(function* () {
+      const inbox = yield* InboxApi.Client;
+      const threadId = ThreadId.make(targetId);
+      const followed = yield* waitFor(inbox.Threads({}, { headers }), (page) => page.entries.some((row) => row.threadId === threadId));
+      yield* Effect.promise(() =>
+        json("POST", "/test/inbox/comments", {}, { platformPostId, platformCommentId: `comment-${run}`, text: "A synthetic question" }),
+      );
+      yield* Effect.promise(() => json("POST", "/test/jobs/inboxComments", {}));
+      const comments = yield* waitFor(inbox.Comments({ threadId }, { headers }), (page) => page.entries.length === 1);
+      const commentId = comments.entries[0]?.commentId;
+      if (commentId !== undefined) yield* inbox.ReplyToComment({ commentId, text: `A synthetic answer ${run}` }, { headers });
+      const replies = Effect.promise(async () =>
+        ((await json("GET", "/test/inbox", {})).body as { sent: Array<{ kind: string; text: string }> }).sent.filter(
+          (each) => each.kind === "reply" && each.text === `A synthetic answer ${run}`,
+        ).length,
+      );
+      yield* waitFor(replies, (n) => n >= 1);
+      yield* Effect.sleep("1 second");
+      const answered = yield* replies;
+
+      const analytics = yield* AnalyticsApi.Client;
+      const today = calendarDayOf(yield* DateTime.now);
+      const tracked = yield* waitFor(analytics.Posts({ from: today, to: today }, { headers }), (page) =>
+        page.posts.some((row) => row.targetId === targetId),
+      );
+
+      const blogs = yield* BlogsApi.Client;
+      const articleId = ArticleId.make(`article-${run}`);
+      yield* blogs.CreateArticle(
+        {
+          articleId,
+          workspaceId,
+          socialAccountId: siteId,
+          content: {
+            title: `A synthetic article ${run}`,
+            body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "A synthetic body." }] }] },
+            excerpt: null,
+            tags: [],
+            categories: [],
+            coverId: null,
+            siteStatus: "publish",
+          },
+        },
+        { headers, consistency: "strong" },
+      );
+      yield* blogs.ScheduleArticle({ articleId, when: { _tag: "Now", timeZone: TimeZone.make("UTC") } }, { headers, consistency: "strong" });
+      yield* waitFor(blogs.Details.get(articleId, { headers }), (state) => state?._tag === "Created" && state.status._tag === "Published");
+      const onSite = (
+        (yield* Effect.promise(() => json("GET", "/test/site", {}))).body as { posts: Array<{ title: string }> }
+      ).posts.filter((each) => each.title === `A synthetic article ${run}`).length;
+
+      const signedIn = yield* Effect.promise(() =>
+        json("POST", "/test/ads/connect", headers, { workspaceId, userId: owner.userId, account: String(Date.now()).slice(-9) }),
+      );
+      const adAccountId = AdAccountId.make(String(signedIn.body?.adAccountId ?? ""));
+      const eur = Currency.make("EUR");
+      // Allowed by the owner in their own browser, apart from the key's clients.
+      const allowed = yield* Effect.promise(() =>
+        Effect.runPromise(
+          Effect.flatMap(AdsApi.Client, (owned) =>
+            owned.AllowSpending({ adAccountId, ceiling: { amount: 1_000, currency: eur } }, { consistency: "strong" }),
+          ).pipe(
+            Effect.map(() => "allowed"),
+            Effect.catch((error) => Effect.succeed(String((error as { readonly _tag?: string })._tag))),
+            Effect.provide(ownerAds),
+          ),
+        ),
+      );
+      check("wave: the owner allows the ad account to spend, in person", allowed === "allowed", allowed);
+      const ads = yield* AdsApi.Client;
+      const refused = yield* ads
+        .RequestBoost(
+          {
+            boostId: BoostId.make(`boost-${run}`),
+            adAccountId,
+            postId,
+            targetId,
+            budget: { _tag: "Lifetime", amount: 2_000 },
+            currency: eur,
+            startsAt: null,
+            endsAt: DateTime.add(yield* DateTime.now, { days: 3 }),
+            targeting: { countries: ["CA"], ageMin: 18, ageMax: 65 },
+            specialAdCategory: "none",
+            beneficiary: null,
+            payer: null,
+          },
+          { headers },
+        )
+        .pipe(
+          Effect.map(() => "accepted"),
+          Effect.catch((error) => Effect.succeed(String((error as { readonly _tag?: string })._tag))),
+        );
+      return { followed: followed.entries.length > 0, answered, tracked: tracked.posts.length > 0, onSite, refused };
+    }).pipe(Effect.provide(waveClients)),
+  );
+  check("wave: the inbox follows the published post", checks.followed);
+  check("wave: the comment the sweep collected is answered once", checks.answered === 1, checks.answered);
+  check("wave: analytics tracks the post", checks.tracked);
+  check("wave: the article reached the fake site once", checks.onSite === 1, checks.onSite);
+  check("wave: a boost over its ad account's ceiling is refused", checks.refused === "CeilingExceeded", checks.refused);
+};
+
+await wave();
 
 console.log(failures === 0 ? "all checks passed" : `${failures} check(s) failed`);
 process.exit(failures === 0 ? 0 : 1);

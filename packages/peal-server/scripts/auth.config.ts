@@ -30,7 +30,7 @@ export const auth = betterAuth({
       google: Option.none(),
       oidc: Option.none(),
     },
-    { mail: () => undefined, invited: never, isMember: never },
+    { mail: () => undefined, invited: never, isMember: never, created: () => undefined },
   ),
   secret: "synthetic-schema-generator-secret-0123456789",
   // As Alchemy's Drizzle layer passes it: the adapter is typed for the plain options.

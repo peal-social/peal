@@ -1,0 +1,89 @@
+import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
+import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
+import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
+import { ReviewId } from "peal-domain-inbox/Review/Review.id";
+import type { SwitchState } from "peal-domain-inbox/SocialAccount/Switch.view";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+type Internal = typeof InboxInternalApi.Client.Service;
+
+interface OutgoingText {
+  readonly socialAccountId: SocialAccountId | null;
+  readonly workspaceId: WorkspaceId | null;
+  readonly items: ReadonlyArray<{ readonly id: string; readonly text: string; readonly pending: boolean }>;
+}
+
+/**
+ * What the server's ports read of the inbox while they serve it: the texts
+ * the gate sends (`Outgoing`, `MessageOutgoing`, `ReviewOutgoing`), and the
+ * two switches the middlewares and the gate check (`Switch`, `Consents`).
+ * The ports are part of what hosts the model, so its client cannot be
+ * built before them: the reader waits for it, which {@link fillInboxReader}
+ * hands over once the model is up, in the same build.
+ */
+export class InboxReader extends Context.Service<
+  InboxReader,
+  {
+    readonly comment: (commentId: string) => Effect.Effect<OutgoingText>;
+    readonly conversation: (conversationId: string) => Effect.Effect<OutgoingText>;
+    readonly review: (reviewId: string) => Effect.Effect<OutgoingText>;
+    readonly messagesSwitch: (socialAccountId: SocialAccountId) => Effect.Effect<SwitchState>;
+    readonly applications: (workspaceId: WorkspaceId) => Effect.Effect<ReadonlyArray<string>>;
+    readonly fill: (internal: Internal) => Effect.Effect<void>;
+  }
+>()("Peal/Inbox/InboxReader") {}
+
+/** An empty reader: one per build. */
+export const InboxReaderSlot = Layer.effect(
+  InboxReader,
+  Effect.map(Deferred.make<Internal>(), (client) => {
+    const read = <A>(f: (internal: Internal) => Effect.Effect<A, unknown>) =>
+      Deferred.await(client).pipe(Effect.flatMap((internal) => Effect.orDie(f(internal))));
+    return InboxReader.of({
+      comment: (commentId) =>
+        read((internal) => internal.Outgoing.get(CommentId.make(commentId), { atLeast: [] })).pipe(
+          Effect.map((v) => ({
+            socialAccountId: v?.socialAccountId ?? null,
+            workspaceId: null,
+            items: (v?.replies ?? []).map((r) => ({ id: r.replyId, text: r.text, pending: r.pending })),
+          })),
+        ),
+      conversation: (conversationId) =>
+        read((internal) => internal.MessageOutgoing.get(ConversationId.make(conversationId), { atLeast: [] })).pipe(
+          Effect.map((v) => ({
+            socialAccountId: v?.socialAccountId ?? null,
+            workspaceId: v?.workspaceId ?? null,
+            items: (v?.messages ?? []).map((m) => ({ id: m.messageId, text: m.text, pending: m.pending })),
+          })),
+        ),
+      review: (reviewId) =>
+        read((internal) => internal.ReviewOutgoing.get(ReviewId.make(reviewId), { atLeast: [] })).pipe(
+          Effect.map((v) => ({
+            socialAccountId: null,
+            workspaceId: null,
+            items: (v?.replies ?? []).map((r) => ({ id: r.replyId, text: r.text, pending: true })),
+          })),
+        ),
+      messagesSwitch: (socialAccountId) =>
+        read((internal) => internal.Switch.get(socialAccountId, { atLeast: [] })).pipe(
+          Effect.map((v): SwitchState => v ?? { _tag: "Off" }),
+        ),
+      applications: (workspaceId) =>
+        read((internal) => internal.Consents.get(workspaceId, { atLeast: [] })).pipe(Effect.map((v) => v?.applications ?? [])),
+      fill: (internal) => Deferred.succeed(client, internal).pipe(Effect.asVoid),
+    });
+  }),
+);
+
+/** Hands the reader the inbox's internal client. */
+export const fillInboxReader = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const reader = yield* InboxReader;
+    yield* reader.fill(yield* InboxInternalApi.Client);
+  }),
+);

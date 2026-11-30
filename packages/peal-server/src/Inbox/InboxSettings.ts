@@ -1,0 +1,81 @@
+import * as Config from "effect/Config";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import { Platform } from "peal-domain-inbox/Platform";
+
+const isPlatform = Schema.is(Platform);
+
+/**
+ * The operator's switches for the inbox, read once when the server starts:
+ *
+ * - `PEAL_INBOX_PLATFORMS`: the platforms whose comments and reviews are
+ *   read, comma-separated (none by default: a thread of another platform
+ *   ends `unsupported`).
+ * - `PEAL_INBOX_MESSAGES`: the platforms whose direct messages are read
+ *   (`mastodon`, `bluesky`, `facebook`, `instagram`; none by default).
+ * - `PEAL_INBOX_DIGEST_KEY`: the key of the digest that stands for a
+ *   comment's author (`authorKey`), so automations answer a person once
+ *   without keeping who they are. Generated with the stack's other secrets.
+ * - `META_APP_SECRET` and `META_WEBHOOK_VERIFY_TOKEN`: what Meta's events
+ *   route checks; unset, the route answers 404.
+ *
+ * An unknown platform's name stops the server.
+ */
+export class InboxSettings extends Context.Service<
+  InboxSettings,
+  {
+    readonly platforms: ReadonlySet<Platform>;
+    readonly messages: ReadonlySet<Platform>;
+    readonly digestKey: Redacted.Redacted<string>;
+    readonly meta: { readonly appSecret: Redacted.Redacted<string>; readonly verifyToken: Redacted.Redacted<string> } | null;
+  }
+>()("Peal/Inbox/InboxSettings") {}
+
+/** A comma-separated list of platforms; a name that is no platform stops the server. */
+const platformsOf = Effect.fn(function* (name: string) {
+  const value = yield* Config.String(name).pipe(Config.withDefault(""));
+  const names = value
+    .split(",")
+    .map((each) => each.trim())
+    .filter((each) => each !== "");
+  const unknown = names.filter((each) => !isPlatform(each));
+  if (unknown.length > 0) return yield* Effect.die(new Error(`${name} names no such platform: ${unknown.join(", ")}`));
+  return new Set(names.filter(isPlatform));
+});
+
+export const InboxSettingsLive = Layer.effect(
+  InboxSettings,
+  Effect.gen(function* () {
+    const platforms = yield* platformsOf("PEAL_INBOX_PLATFORMS");
+    const messages = yield* platformsOf("PEAL_INBOX_MESSAGES");
+    const digestKey = yield* Config.Redacted("PEAL_INBOX_DIGEST_KEY").pipe(
+      Config.withDefault(Redacted.make("synthetic-inbox-digest-key-for-development")),
+    );
+    const appSecret = yield* Config.option(Config.Redacted("META_APP_SECRET"));
+    const verifyToken = yield* Config.option(Config.Redacted("META_WEBHOOK_VERIFY_TOKEN"));
+    return InboxSettings.of({
+      platforms,
+      messages,
+      digestKey,
+      meta:
+        appSecret._tag === "Some" && verifyToken._tag === "Some"
+          ? { appSecret: appSecret.value, verifyToken: verifyToken.value }
+          : null,
+    });
+  }),
+).pipe(Layer.orDie);
+
+/** Settings a test gives: every platform read, a made-up digest key, Meta's route on with made-up secrets. */
+export const inboxSettingsFor = (options: { readonly platforms?: ReadonlyArray<Platform>; readonly messages?: ReadonlyArray<Platform> } = {}) =>
+  Layer.succeed(
+    InboxSettings,
+    InboxSettings.of({
+      platforms: new Set(options.platforms ?? Platform.literals),
+      messages: new Set(options.messages ?? ["mastodon", "bluesky", "facebook", "instagram"]),
+      digestKey: Redacted.make("synthetic-inbox-digest-key"),
+      meta: { appSecret: Redacted.make("synthetic-meta-app-secret"), verifyToken: Redacted.make("synthetic-verify-token") },
+    }),
+  );

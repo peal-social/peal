@@ -1,4 +1,15 @@
+import { createHmac } from "node:crypto";
 import * as Domain from "@alchemy.run/domain";
+import { AdAccountId } from "peal-domain-ads/AdAccount/AdAccount.id";
+import { BoostId } from "peal-domain-ads/Boost/Boost.id";
+import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
+import { Currency } from "peal-domain-ads/Money";
+import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
+import { ArticleId } from "peal-domain-blogs/Article/Article.id";
+import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
+import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
+import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
+import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { Memory } from "@alchemy.run/better-auth/Memory";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
@@ -29,6 +40,9 @@ import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { type FakeMode, FakePlatform } from "../src/SocialAccounts/FakePlatform.ts";
+import { FakeSite } from "../src/Blogs/FakeSite.ts";
+import { FakeInbox } from "../src/Inbox/FakeInbox.ts";
+import { FakeReceivers, type Received } from "../src/Outbound/FakeReceivers.ts";
 import { AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { DrizzleStores } from "../src/DrizzleStores.ts";
 import { servePeal } from "../src/Http.ts";
@@ -92,7 +106,7 @@ const post = (path: string, headers: Record<string, string>, body: unknown) =>
   ).pipe(Effect.orDie);
 
 /** A person, their workspace, and an API key that does what the flow needs, sent as a script would. */
-const opened = (name: string) =>
+const opened = (name: string, more: ReadonlyArray<string> = []) =>
   Effect.gen(function* () {
     const owner = yield* signUp(name);
     const workspaceId = WorkspaceId.make(`ws-${name}`);
@@ -115,8 +129,9 @@ const opened = (name: string) =>
       "post:publish",
       "billing:read",
       "audit-logs:read",
+      ...more,
     ]);
-    return { workspaceId, headers: { authorization: `Bearer ${key}`, "peal-workspace": workspaceId, origin } };
+    return { workspaceId, owner, headers: { authorization: `Bearer ${key}`, "peal-workspace": workspaceId, origin } };
   });
 
 /**
@@ -460,3 +475,184 @@ describe("queues and live changes", () => {
     60_000,
   );
 });
+
+/** Whether a webhook's body was signed with `secret`, as the Standard Webhooks specification says. */
+const signedWith = (secret: string, received: Received) => {
+  const key = Buffer.from(secret.replace(/^whsec_/u, ""), "base64");
+  const content = `${received.headers["webhook-id"]}.${received.headers["webhook-timestamp"]}.${received.body}`;
+  const mac = createHmac("sha256", key).update(content).digest("base64");
+  return (received.headers["webhook-signature"] ?? "").split(" ").includes(`v1,${mac}`);
+};
+
+const EndpointCreated = Schema.Struct({ secret: Schema.String });
+const AdAccountConnected = Schema.Struct({ adAccountId: Schema.String });
+
+for (const where of ["memory", "postgres"] as const) {
+  const available = where === "memory" || databaseUrl !== "";
+  describe.skipIf(!available)(`what the third wave hosted: ${where}${available ? "" : ` (${databaseMissing})`}`, () => {
+    it.live(
+      "a published post is told to a webhook once, signed, followed by the inbox, tracked by analytics; an article goes out once; a boost over its ceiling is refused",
+      () =>
+        Effect.gen(function* () {
+          const name = `wave-${where}`;
+          const { workspaceId, owner, headers } = yield* opened(name, [
+            "webhooks:read",
+            "webhooks:manage",
+            "inbox:read",
+            "inbox:reply",
+            "analytics:read",
+            "post:delete",
+            "ads:read",
+            "ads:spend",
+          ]);
+
+          // A webhook endpoint for published posts, at the fake receiver: its secret is shown once.
+          const created = yield* post("/api/webhooks/endpoints", headers, {
+            url: "https://receiver.fake.invalid/hooks",
+            eventTypes: ["post.published"],
+          });
+          assert.strictEqual(created.status, 201);
+          const { secret } = yield* Schema.decodeUnknownEffect(EndpointCreated)(yield* created.json).pipe(Effect.orDie);
+
+          // A post sent at once on the fake Mastodon.
+          const connected = yield* post("/test/connect", headers, {
+            workspaceId,
+            platform: "mastodon",
+            platformAccountId: `fake-${name}`,
+            handle: `@${name}@fake.invalid`,
+          });
+          const { socialAccountId } = yield* Schema.decodeUnknownEffect(Connected)(yield* connected.json).pipe(Effect.orDie);
+          const socialAccounts = yield* SocialAccountsInternalApi.Client;
+          yield* waitFor(socialAccounts.Access.get(socialAccountId), (access) => access?._tag === "Connected");
+          const publishing = yield* PublishingApi.Client;
+          const postId = PostId.make(`post-${name}`);
+          const targetId = PostTargetId.make(`target-${name}`);
+          yield* publishing.SendPost(
+            {
+              postId,
+              workspaceId,
+              content: { parts: [{ text: "Hello from the third wave", media: [], delaySeconds: 0 }] },
+              targets: [{ targetId, socialAccountId }],
+              when: { _tag: "Instant", at: DateTime.add(yield* DateTime.now, { seconds: 1 }), timeZone: TimeZone.make("UTC") },
+              queueId: null,
+              allowDuplicate: false,
+            },
+            { headers, consistency: "strong" },
+          );
+          const finished = yield* waitFor(
+            publishing.Details.get(postId, { headers }),
+            (state) => state?._tag === "Created" && state.status._tag === "Finished",
+          );
+          const target = finished?._tag === "Created" ? finished.targets[0] : undefined;
+          assert.strictEqual(target?.status._tag, "Published");
+          const platformPostId = target?.status._tag === "Published" ? (target.status.platformPostId ?? "") : "";
+
+          // The endpoint got `post.published` once, signed with its secret.
+          const receivers = yield* FakeReceivers;
+          yield* waitFor(receivers.received, (all) => all.some((each) => each.body.includes(postId)));
+          yield* Effect.sleep("1 second");
+          const mine = (yield* receivers.received).filter((each) => each.body.includes(postId));
+          assert.strictEqual(mine.length, 1);
+          assert.include(mine[0]?.body ?? "", "post.published");
+          assert.isTrue(mine[0] !== undefined && signedWith(secret, mine[0]));
+
+          // The inbox follows the post; a comment the sweep collects is answered once.
+          const inbox = yield* InboxApi.Client;
+          yield* waitFor(inbox.Threads({}, { headers }), (page) => page.entries.some((row) => row.threadId === ThreadId.make(targetId)));
+          const fakeInbox = yield* FakeInbox;
+          fakeInbox.state.comments.set(platformPostId, [
+            {
+              platformCommentId: `comment-${name}`,
+              parentId: null,
+              author: { platformId: "synthetic-reader", handle: "@reader@fake.invalid", displayName: null },
+              fromSocialAccount: false,
+              text: "A synthetic question",
+              permalink: null,
+              writtenAt: yield* DateTime.now,
+            },
+          ]);
+          assert.strictEqual((yield* post("/test/jobs/inboxComments", {}, {})).status, 204);
+          const comments = yield* waitFor(inbox.Comments({ threadId: ThreadId.make(targetId) }, { headers }), (page) => page.entries.length === 1);
+          const commentId = comments.entries[0]?.commentId;
+          assert.isDefined(commentId);
+          if (commentId !== undefined) yield* inbox.ReplyToComment({ commentId, text: "A synthetic answer" }, { headers });
+          const answers = Effect.sync(() => fakeInbox.state.sent.filter((each) => each.kind === "reply" && each.text === "A synthetic answer").length);
+          yield* waitFor(answers, (n) => n >= 1);
+          yield* Effect.sleep("1 second");
+          assert.strictEqual(yield* answers, 1);
+
+          // Analytics tracks it.
+          const analytics = yield* AnalyticsApi.Client;
+          const today = calendarDayOf(yield* DateTime.now);
+          yield* waitFor(analytics.Posts({ from: today, to: today }, { headers }), (page) =>
+            page.posts.some((row) => row.targetId === targetId),
+          );
+
+          // An article goes out once to the fake site.
+          const site = yield* post("/test/connect", headers, {
+            workspaceId,
+            platform: "wordpress",
+            platformAccountId: `site-${name}`,
+            handle: `site-${name}.fake.invalid`,
+          });
+          const { socialAccountId: siteId } = yield* Schema.decodeUnknownEffect(Connected)(yield* site.json).pipe(Effect.orDie);
+          yield* waitFor(socialAccounts.Access.get(siteId), (access) => access?._tag === "Connected");
+          const blogs = yield* BlogsApi.Client;
+          const articleId = ArticleId.make(`article-${name}`);
+          yield* blogs.CreateArticle(
+            {
+              articleId,
+              workspaceId,
+              socialAccountId: siteId,
+              content: {
+                title: "A synthetic article",
+                body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "A synthetic body." }] }] },
+                excerpt: null,
+                tags: [],
+                categories: [],
+                coverId: null,
+                siteStatus: "publish",
+              },
+            },
+            { headers, consistency: "strong" },
+          );
+          yield* blogs.ScheduleArticle({ articleId, when: { _tag: "Now", timeZone: TimeZone.make("UTC") } }, { headers, consistency: "strong" });
+          yield* waitFor(blogs.Details.get(articleId, { headers }), (state) => state?._tag === "Created" && state.status._tag === "Published");
+          const fakeSite = yield* FakeSite;
+          assert.strictEqual((yield* fakeSite.posts).filter((each) => each.title === "A synthetic article").length, 1);
+
+          // An ad account allowed 10.00 a month, by its owner in person: a boost of 20.00 is refused.
+          const signedIn = yield* post("/test/ads/connect", headers, { workspaceId, userId: owner.userId, account: "4242" });
+          const { adAccountId } = yield* Schema.decodeUnknownEffect(AdAccountConnected)(yield* signedIn.json).pipe(Effect.orDie);
+          const ads = yield* AdsApi.Client;
+          const eur = Currency.make("EUR");
+          const account = AdAccountId.make(adAccountId);
+          yield* ads.AllowSpending(
+            { adAccountId: account, ceiling: { amount: 1_000, currency: eur } },
+            { headers: browser(owner, workspaceId), consistency: "strong" },
+          );
+          const refused = yield* ads
+            .RequestBoost(
+              {
+                boostId: BoostId.make(`boost-${name}`),
+                adAccountId: account,
+                postId,
+                targetId,
+                budget: { _tag: "Lifetime", amount: 2_000 },
+                currency: eur,
+                startsAt: null,
+                endsAt: DateTime.add(yield* DateTime.now, { days: 3 }),
+                targeting: { countries: ["CA"], ageMin: 18, ageMax: 65 },
+                specialAdCategory: "none",
+                beneficiary: null,
+                payer: null,
+              },
+              { headers },
+            )
+            .pipe(Effect.flip);
+          assert.strictEqual(refused._tag, "CeilingExceeded");
+        }).pipe(Effect.provide(served(where))),
+      120_000,
+    );
+  });
+}

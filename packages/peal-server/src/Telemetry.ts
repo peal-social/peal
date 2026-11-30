@@ -93,8 +93,20 @@ export const RunnerExporters: Layer.Layer<never> = globalThis.__ALCHEMY_RUNTIME_
  * browser and address (`user_agent.original`, `client.address`), which the
  * short links never keep. Its visit is counted by the model, in its
  * `RecordClick` spans and metrics, which hold nothing of the visitor.
+ * The health and readiness probes (`Health.ts`), asked every few seconds
+ * by the swarm and every minute by the uptime monitor, are left out too:
+ * they would drown the requests that matter.
  */
-export const isUntraced = (url: string): boolean => url.startsWith("/l/");
+export const isUntraced = (url: string): boolean => {
+  const path = url.split("?")[0] ?? "";
+  return (
+    path.startsWith("/l/") ||
+    path === "/api/health" ||
+    path === "/api/ready" ||
+    // The path holds a capability: the digest's unsubscribe token.
+    path.startsWith("/api/notifications/weekly-digest/unsubscribe/")
+  );
+};
 
 /** The tracer's exception, for whatever serves the routes. */
 export const UntracedRedirect = Layer.succeed(HttpMiddleware.TracerDisabledWhen)((request) => isUntraced(request.url));

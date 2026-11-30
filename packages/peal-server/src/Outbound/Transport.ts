@@ -1,0 +1,127 @@
+import * as http from "node:http";
+import * as https from "node:https";
+import * as Context from "effect/Context";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import type { Destination } from "./OutboundGuard.ts";
+
+/** The methods sent to the hosts people chose and to the platforms. */
+export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+/** One request to a checked destination. */
+export interface Exchange {
+  readonly destination: Destination;
+  readonly method: Method;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: Uint8Array | null;
+  /** The most of the answer's body read: past it, reading stops and `overflowed` says so. */
+  readonly maxBytes: number;
+}
+
+/** What the host answered: its status, its headers (names in lower case) and its body, up to the limit. */
+export interface Answer {
+  readonly status: number;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: Uint8Array;
+  /** The host sent more than `maxBytes`: the body holds its first `maxBytes` only. */
+  readonly overflowed: boolean;
+}
+
+/** The connection could not be made, or broke before the answer was read. Never says more: the error may name the address. */
+export class TransportFailed extends Data.TaggedError("TransportFailed")<{}> {}
+
+/**
+ * Sends one request to the address the guard checked, never another: it
+ * connects to `destination.address`, and gives the URL's host name as the
+ * `Host` header and the TLS server name, so the certificate is checked
+ * against the name. It follows no redirect (a 3xx is an answer), sends no
+ * header it was not given (no trace context), reads at most `maxBytes` of
+ * the answer, and drops the connection when interrupted.
+ */
+export class Transport extends Context.Service<
+  Transport,
+  { readonly exchange: (exchange: Exchange) => Effect.Effect<Answer, TransportFailed> }
+>()("Peal/Outbound/Transport") {}
+
+/** How the node transport connects: HTTPS on 443 in the server; plain HTTP on a local port only in tests. */
+export interface TransportOptions {
+  readonly secure: boolean;
+  readonly port?: number;
+  /** Certificates trusted besides the system's, for a test server. */
+  readonly ca?: string;
+}
+
+const headersOf = (incoming: http.IncomingHttpHeaders): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(incoming).flatMap(([name, value]) =>
+      value === undefined ? [] : [[name.toLowerCase(), Array.isArray(value) ? value.join(", ") : value]],
+    ),
+  );
+
+/** The transport over `node:https` (or `node:http` in tests), which Bun implements too. */
+export const nodeTransport = (options: TransportOptions) =>
+  Layer.succeed(
+    Transport,
+    Transport.of({
+      exchange: ({ destination, method, headers, body, maxBytes }) =>
+        Effect.callback<Answer, TransportFailed>((resume) => {
+          const { url } = destination;
+          const hostname = url.hostname.replace(/^\[|\]$/gu, "");
+          const request = (options.secure ? https.request : http.request)({
+            host: destination.address,
+            family: destination.family,
+            port: options.port ?? (options.secure ? 443 : 80),
+            method,
+            path: `${url.pathname}${url.search}`,
+            headers: { ...headers, host: url.host, ...(body === null ? {} : { "content-length": String(body.byteLength) }) },
+            ...(options.secure ? { servername: hostname, ...(options.ca === undefined ? {} : { ca: options.ca }) } : {}),
+            agent: false,
+          });
+          let settled = false;
+          const fail = () => {
+            if (settled) return;
+            settled = true;
+            request.destroy();
+            resume(Effect.fail(new TransportFailed()));
+          };
+          request.on("error", fail);
+          request.on("response", (response) => {
+            const chunks: Array<Uint8Array> = [];
+            let received = 0;
+            const finish = (overflowed: boolean) => {
+              if (settled) return;
+              settled = true;
+              const bytes = Buffer.concat(chunks);
+              resume(
+                Effect.succeed({
+                  status: response.statusCode ?? 0,
+                  headers: headersOf(response.headers),
+                  body: new Uint8Array(bytes.subarray(0, maxBytes)),
+                  overflowed,
+                }),
+              );
+            };
+            response.on("data", (chunk: Buffer) => {
+              chunks.push(chunk);
+              received += chunk.byteLength;
+              if (received > maxBytes) {
+                finish(true);
+                request.destroy();
+              }
+            });
+            response.on("end", () => finish(false));
+            response.on("error", fail);
+            response.on("aborted", fail);
+          });
+          request.end(body === null ? undefined : Buffer.from(body));
+          return Effect.sync(() => {
+            settled = true;
+            request.destroy();
+          });
+        }),
+    }),
+  );
+
+/** The transport the server runs: HTTPS on the default port. */
+export const NodeTransport = nodeTransport({ secure: true });

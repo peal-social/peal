@@ -2,10 +2,9 @@ import * as Domain from "@alchemy.run/domain";
 import { Access, AccessHandlers } from "peal-domain-access/Access.model";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
-import { type AccountIndex as SocialAccountIndex, MemoryAccountIndex as MemorySocialAccountIndex } from "peal-domain-social-accounts/Account/AccountIndex";
-import { SocialAccounts, SocialAccountsHandlers } from "peal-domain-social-accounts/SocialAccounts.model";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
+import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
+import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
+import type { Snapshots } from "peal-domain-analytics/Snapshots";
 import { type EntryIndex, MemoryEntryIndex } from "peal-domain-audit-logs/EntryIndex";
 import { AuditLogs, AuditLogsHandlers } from "peal-domain-audit-logs/AuditLogs.model";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
@@ -13,10 +12,19 @@ import { InternalApi as AuditLogsInternalApi } from "peal-domain-audit-logs/Inte
 import { Billing, BillingHandlers } from "peal-domain-billing/Billing.model";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
+import { type ArticleIndex, MemoryArticleIndex } from "peal-domain-blogs/Article/ArticleIndex";
+import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
+import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
+import { InternalApi as LegalInternalApi } from "peal-domain-legal/InternalApi.api";
+import { MemberApi as LegalApi } from "peal-domain-legal/MemberApi.api";
+import { StaffApi as LegalStaffApi } from "peal-domain-legal/StaffApi.api";
 import { type AssetIndex, MemoryAssetIndex } from "peal-domain-media/Asset/AssetIndex";
 import { InternalApi as MediaInternalApi } from "peal-domain-media/InternalApi.api";
 import { Media, MediaHandlers } from "peal-domain-media/Media.model";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
+import { MemoryNoticeIndex, type NoticeIndex } from "peal-domain-notifications/Inbox/NoticeIndex";
+import { InternalApi as NotificationsInternalApi } from "peal-domain-notifications/InternalApi.api";
+import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberApi.api";
 import { InternalApi as PublishingInternalApi } from "peal-domain-publishing/InternalApi.api";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import { MemoryPostIndex, type PostIndex } from "peal-domain-publishing/Post/PostIndex";
@@ -26,38 +34,78 @@ import { ShortLinks, ShortLinksHandlers } from "peal-domain-short-links/ShortLin
 import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import { InternalApi as ShortLinksInternalApi } from "peal-domain-short-links/InternalApi.api";
 import { StaffApi as ShortLinksStaffApi } from "peal-domain-short-links/StaffApi.api";
+import {
+  type AccountIndex as SocialAccountIndex,
+  MemoryAccountIndex as MemorySocialAccountIndex,
+} from "peal-domain-social-accounts/Account/AccountIndex";
+import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
+import { SocialAccounts, SocialAccountsHandlers } from "peal-domain-social-accounts/SocialAccounts.model";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { type AuthMail, MemoryAuthMail } from "./Auth/AuthMail.ts";
-import { AuthMailLive } from "./Mail/AuthMailLive.ts";
-import { MailerLive } from "./Mail/MailerLive.ts";
-import { SocialAccountsAllowanceLive } from "./SocialAccounts/AllowanceLive.ts";
-import { MemoryTokenRows, type TokenRows } from "./SocialAccounts/TokenRows.ts";
-import { TokensLive } from "./SocialAccounts/TokensLive.ts";
-import { TokenVaultLive } from "./SocialAccounts/TokenVault.ts";
+import { type AdsStores, hostAds, MemoryAdsStores } from "./Ads/AdsHost.ts";
+import { PostsLive as AdsPostsLive } from "./Ads/PostsLive.ts";
+import { agentApis, hostAgent, ServerHarness } from "./Agent/Host.ts";
+import { hostAnalytics, MemoryAnalyticsStores } from "./Analytics/AnalyticsHost.ts";
+import type { ReadClaims } from "./Analytics/ReadClaims.ts";
+import { assistantApis, hostAssistant } from "./Assistant/Host.ts";
+import { NoticesLive as AssistantNoticesLive } from "./Assistant/NoticesLive.ts";
+import { type KeyRows, MemoryKeyRows } from "./Assistant/ProviderKeys.ts";
+import { OwnersLive } from "./Assistant/Rounds.ts";
 import { AuditedLive } from "./AuditLogs/AuditedLive.ts";
 import { type Auth, AuthLive, inMemorySecret } from "./Auth/Auth.ts";
+import { type AuthMail, MemoryAuthMail } from "./Auth/AuthMail.ts";
+import { MemoryAuthDatabase } from "./Auth/AuthDatabase.ts";
 import { AuthenticatorLive } from "./Auth/Authenticator.ts";
 import { AuthHandleLive } from "./Auth/AuthHandle.ts";
-import { MemoryAuthDatabase } from "./Auth/AuthDatabase.ts";
 import { InvitationMailLive } from "./Auth/InvitationMailLive.ts";
 import { type Memberships, MembershipsLive } from "./Auth/Memberships.ts";
 import { BillingForRoomSlot, fillBillingForRoom, RoomLive } from "./Auth/RoomLive.ts";
 import { SessionLive } from "./Auth/SessionLive.ts";
 import { PricingLive } from "./Billing/PricingLive.ts";
+import { hostBlogs } from "./Blogs/Host.ts";
+import { MemorySiteFiles, type SiteFiles } from "./Blogs/SiteFiles.ts";
+import { hostInbox, inboxClients, MemoryInboxStores } from "./Inbox/Host.ts";
+import { JournalDaysLive } from "./Legal/JournalDays.ts";
+import { journaling, publishingContent } from "./Legal/Journaling.ts";
+import { hostLegal } from "./Legal/LegalLive.ts";
+import { LegalMemoryStores, type LegalStores } from "./Legal/Stores.ts";
+import { AuthMailLive } from "./Mail/AuthMailLive.ts";
+import type { Mailer } from "./Mail/Mailer.ts";
+import { MailerLive } from "./Mail/MailerLive.ts";
+import { MemoryMailer } from "./Mail/MemoryMailer.ts";
 import { MediaAllowanceLive } from "./Media/AllowanceLive.ts";
 import { AttachmentsLive } from "./Media/AttachmentsLive.ts";
+import { NewAccountsSlot } from "./Notifications/NewAccounts.ts";
+import { hostNotifications } from "./Notifications/NotificationsHost.ts";
+import { PeopleLive } from "./Notifications/People.ts";
 import { OutsideFromConfig, outsideInMemory, type OutsideServices } from "./Outside.ts";
+import { ConnectFlowLive } from "./Platforms/Connect/ConnectFlow.ts";
+import { LinkClientsLive } from "./Platforms/Connect/LinkClients.ts";
+import { MemorySignInStore, type SignInStore } from "./Platforms/Connect/SignInStore.ts";
+import { fillMediaFiles } from "./Platforms/MediaFiles.ts";
 import { MonthlyAllowanceLive, PostClaimsLive, PublishingAllowanceLive } from "./Publishing/AllowanceLive.ts";
 import { type ClaimLedger, MemoryClaimLedger } from "./Publishing/ClaimLedger.ts";
 import { DirectoryLive, LookUpLive, PostFactsLive } from "./Publishing/DirectoryLive.ts";
+import { FeedReaderLive } from "./Publishing/Feeds/FeedReaderLive.ts";
 import { FilesLive } from "./Publishing/FilesLive.ts";
 import { fillOutgoing, OutgoingReaderSlot } from "./Publishing/OutgoingReader.ts";
-import { PlatformGateLive, PlatformLive, ResponderLive } from "./Publishing/PlatformLive.ts";
-import { MembersLive, NoLikes, RefusingReader } from "./Publishing/RulePorts.ts";
+import { PlatformLive, ResponderLive } from "./Publishing/PlatformLive.ts";
+import { NoticesLive, WatchingLive, WebhooksLive } from "./Publishing/Reactions.ts";
+import { MembersLive } from "./Publishing/RulePorts.ts";
 import { VisitorCheckLive } from "./Publishing/VisitorCheckLive.ts";
+import { PlatformCallsLive } from "./Platforms/Calls.ts";
+import { SocialAccountsAllowanceLive } from "./SocialAccounts/AllowanceLive.ts";
+import { MemoryTokenRows, type TokenRows } from "./SocialAccounts/TokenRows.ts";
+import { TokensLive } from "./SocialAccounts/TokensLive.ts";
+import { TokenVaultLive } from "./SocialAccounts/TokenVault.ts";
+import { WebhooksMemoryStores, type WebhooksStores } from "./Webhooks/Stores.ts";
+import { WebhookVault } from "./Webhooks/WebhookVault.ts";
+import { hostWebhooks, webhooksApis } from "./Webhooks/WebhooksLive.ts";
+import { InboxGate } from "./Inbox/GateLive.ts";
+import type * as Context from "effect/Context";
 
 const shortLinksModel = ShortLinks.layer(ShortLinksHandlers);
 const auditLogsModel = AuditLogs.layer(AuditLogsHandlers);
@@ -69,7 +117,9 @@ const publishingModel = Publishing.layer(PublishingHandlers);
 
 /**
  * Every Api the session judges: their views and queries are reads, anything
- * else a change. A new model's Apis join it.
+ * else a change. A new model's Apis join it. No `-internal` Api is served,
+ * but the social accounts' own, which the sign-in routes call with a
+ * member's headers.
  */
 export const servedApis = [
   ShortLinksApi,
@@ -81,10 +131,54 @@ export const servedApis = [
   SocialAccountsInternalApi,
   MediaApi,
   PublishingApi,
+  InboxApi,
+  AnalyticsApi,
+  AdsApi,
+  BlogsApi,
+  webhooksApis.member,
+  webhooksApis.staff,
+  NotificationsApi,
+  LegalApi,
+  LegalStaffApi,
+  assistantApis.member,
+  agentApis.member,
 ] as const;
 
+/**
+ * One service out of a Layer that gives more, a model's host among them:
+ * merged whole, a host's `Model.Internals` would be every other model's too.
+ */
+const onlyThe = <I, S, E, R>(tag: Context.Key<I, S>, layer: Layer.Layer<I, E, R>) =>
+  Layer.effect(tag, Effect.gen(function* () {
+    return yield* tag;
+  })).pipe(Layer.provide(layer));
+
+/** What a platform gives every model: `Domain.InMemory`'s, or the cluster's. */
+export type PlatformServices = Layer.Success<typeof Domain.InMemory>;
+
+/** What every model's host is built over: the platform, the stores and what the models reach outside. */
+type Shared = PlatformServices | Stores | OutsideServices;
+
 /** Every store the models' projections write and the server's adapters keep. */
-export type Stores = LinkIndex | EntryIndex | SocialAccountIndex | AssetIndex | PostIndex | TokenRows | ClaimLedger;
+export type Stores =
+  | LinkIndex
+  | EntryIndex
+  | SocialAccountIndex
+  | AssetIndex
+  | PostIndex
+  | TokenRows
+  | ClaimLedger
+  | SignInStore
+  | Layer.Success<typeof MemoryInboxStores>
+  | Snapshots
+  | ReadClaims
+  | AdsStores
+  | ArticleIndex
+  | SiteFiles
+  | WebhooksStores
+  | NoticeIndex
+  | LegalStores
+  | KeyRows;
 
 /**
  * Every model on one platform, kept apart. A model's Layer provides
@@ -96,27 +190,53 @@ export type Stores = LinkIndex | EntryIndex | SocialAccountIndex | AssetIndex | 
  * model. Every model's member-facing Apis get the `Session` middleware,
  * over Better Auth and the access model's own internal client, and the
  * `Audited` middleware, which records through the audit logs' own internal
- * client. `clients` are the long-lived in-process clients the server's own
- * code calls.
+ * client (and, with `PEAL_LEGAL_RETENTION`, keeps the legal journal's line
+ * of a content command). `clients` are the long-lived in-process clients
+ * the server's own code calls.
  *
  * What one model asks of another is a port the server implements with the
  * other model's in-process internal client, so the hosts are built in the
- * order they need each other: billing, then social accounts and media (over
- * billing), then publishing (over billing, social accounts and media). Billing's
- * internal commands carry no session: the ports act as the system.
+ * order they need each other:
+ *
+ * 1. access (over billing's room, handed later), then the session, then
+ *    legal (its journal is under `Audited`), then the audit logs;
+ * 2. billing; social accounts and media over billing;
+ * 3. webhooks and notifications, which ask nothing of the rest; analytics
+ *    over billing and the social accounts; the inbox over billing, access
+ *    and the social accounts;
+ * 4. publishing over all of them: its policies tell webhooks,
+ *    notifications, the inbox and analytics what became of a post, and
+ *    analytics counts the likes its follow-ups read;
+ * 5. what reads publishing: blogs, ads, the assistant and the agent.
+ *
+ * Internal commands carry no session: the ports act as the system.
  *
  * `auth` is Better Auth over where it keeps accounts and sessions:
  * `AuthLive(PostgresAuthDatabase(url))` on the cluster, memory otherwise.
  * `outside` is what the models reach beyond the server (`Outside.ts`).
  */
-export const hostPeal = <P, EP, RP, ES, RS, EA>(
-  platform: Layer.Layer<P, EP, RP>,
-  stores: Layer.Layer<Stores, ES, RS>,
-  auth: Layer.Layer<Auth, EA, Memberships>,
+export const hostPeal = <RP = never, RS = never>(
+  platform: Layer.Layer<PlatformServices, unknown, RP>,
+  stores: Layer.Layer<Stores, unknown, RS>,
+  authLayer: Layer.Layer<Auth, unknown, Memberships>,
   outside: Layer.Layer<OutsideServices> = OutsideFromConfig,
+  /**
+   * The harness the AI processes' sessions run on: Pi on the server's
+   * models (`ServerHarness`), unless a test gives one on a scripted model.
+   */
+  harness: typeof ServerHarness = ServerHarness,
 ) => {
   // One Layer value for every model: built once, so they share one platform.
-  const shared = Layer.mergeAll(platform, stores, outside);
+  // What the platform and the stores require (the cluster's pool, its
+  // providers) is the caller's: inside, `shared` needs nothing, so every
+  // host's requirements are worked out on concrete services, and what is
+  // returned asks the caller for it again (`outward`), checking that each
+  // host was given everything else.
+  const shared = Layer.mergeAll(platform, stores, outside) as unknown as Layer.Layer<Shared, unknown>;
+  const auth = authLayer;
+  const outward = <A>(layer: Layer.Layer<A, unknown>): Layer.Layer<A, unknown, RP | RS> => layer;
+  // Sign-in's hook for a new account, handed the notifications model's client once it is up.
+  const newAccounts = NewAccountsSlot;
   // The access model alone, for the session's own reads of it.
   // Its invitations are emailed through sign-in's mail, which is built
   // after it (AuthHandle), and it asks billing for the plan's room (Room).
@@ -126,13 +246,22 @@ export const hostPeal = <P, EP, RP, ES, RS, EA>(
   );
   const accessReads = AccessInternalApi.layerClientInProcess.pipe(Layer.provide(accessHost));
   // Better Auth asks the access model who is a member and who was invited.
-  const signIn = auth.pipe(Layer.provide(MembershipsLive.pipe(Layer.provide(accessReads))), Layer.provide(AuthHandleLive));
+  const signIn = auth.pipe(
+    Layer.provide(MembershipsLive.pipe(Layer.provide(accessReads))),
+    Layer.provide(AuthHandleLive),
+    Layer.provide(newAccounts),
+  );
   const authenticator = AuthenticatorLive.pipe(Layer.provide(accessReads), Layer.provideMerge(signIn));
   const session = SessionLive(servedApis).pipe(Layer.provideMerge(authenticator));
+
+  // The legal model: before `Audited`, whose journal lines it keeps.
+  const legal = hostLegal(session, shared);
+  const legalClient = LegalInternalApi.layerClientInProcess.pipe(Layer.provide(legal));
+
   const auditLogs = session.pipe(Layer.provideMerge(auditLogsModel), Layer.provide(shared));
-  const recording = AuditedLive.pipe(
-    Layer.provide(AuditLogsInternalApi.layerClientInProcess.pipe(Layer.provide(auditLogs))),
-  );
+  const recording = journaling([[PublishingApi, publishingContent], MediaApi, InboxApi])(
+    AuditedLive.pipe(Layer.provide(AuditLogsInternalApi.layerClientInProcess.pipe(Layer.provide(auditLogs)))),
+  ).pipe(Layer.provide(Layer.mergeAll(shared, session, JournalDaysLive.pipe(Layer.provide(legalClient)))));
   const member = Layer.mergeAll(session, recording);
   const shortLinks = member.pipe(Layer.provideMerge(shortLinksModel), Layer.provide(shared));
   const access = member.pipe(Layer.provideMerge(accessHost));
@@ -142,11 +271,13 @@ export const hostPeal = <P, EP, RP, ES, RS, EA>(
   // The access model's room asks billing, which is hosted after it: handed its client once billing is up.
   const roomFill = fillBillingForRoom.pipe(Layer.provide(billingClient), Layer.provide(BillingForRoomSlot));
 
-  // The social accounts' tokens, one vault for their renewals and publishing's gate.
+  // The social accounts' tokens, one vault for their renewals, the gate's calls and the ads' connections.
   const vault = TokenVaultLive.pipe(Layer.provide(shared));
   const socialAccounts = member.pipe(
     Layer.provideMerge(socialAccountsModel),
-    Layer.provide(Layer.mergeAll(SocialAccountsAllowanceLive.pipe(Layer.provide(billingClient)), TokensLive.pipe(Layer.provide(vault)))),
+    Layer.provide(
+      Layer.mergeAll(SocialAccountsAllowanceLive.pipe(Layer.provide(billingClient)), TokensLive.pipe(Layer.provide(vault))),
+    ),
     Layer.provide(shared),
   );
   const socialAccountsClient = SocialAccountsInternalApi.layerClientInProcess.pipe(Layer.provide(socialAccounts));
@@ -158,12 +289,48 @@ export const hostPeal = <P, EP, RP, ES, RS, EA>(
   );
   const mediaClient = MediaInternalApi.layerClientInProcess.pipe(Layer.provide(media));
 
+  // Webhooks: their endpoints, secrets and deliveries, over the guarded public client in `outside`.
+  const webhooks = hostWebhooks(member, shared, shared);
+  const webhooksClient = webhooksApis.internal.layerClientInProcess.pipe(Layer.provide(webhooks));
+
+  // Notifications: told by the other models; reads people from Better Auth, mails through the outside's mailer.
+  const notificationsHost = hostNotifications({
+    shared,
+    member,
+    access: accessReads,
+    socialAccounts: socialAccountsClient,
+    people: PeopleLive.pipe(Layer.provide(AuthHandleLive)),
+    mail: shared,
+    newAccounts,
+    secret: inMemorySecret,
+  });
+  const notificationsClient = NotificationsInternalApi.layerClientInProcess.pipe(
+    Layer.provide(notificationsHost.notifications),
+  );
+
+  // Analytics: members only read it; it reads platforms through the social accounts' gate, X's reads metered by billing.
+  const analyticsHost = hostAnalytics(shared, session, Layer.mergeAll(billingClient, socialAccountsClient, vault, shared));
+
+  // The inbox: comments, reviews and messages, through the social accounts' gate.
+  const inbox = hostInbox(member).pipe(
+    Layer.provide(Layer.mergeAll(shared, billingClient, socialAccountsClient, accessReads, vault)),
+  );
+  const inboxClient = inboxClients(inbox);
+
   const claims = PostClaimsLive.pipe(Layer.provide(billingClient), Layer.provide(shared));
   const allowance = PublishingAllowanceLive.pipe(Layer.provide(claims));
   // What the social accounts and media models know of what a post names, for the platforms' rules.
   const facts = PostFactsLive.pipe(Layer.provide(Layer.mergeAll(socialAccountsClient, mediaClient)));
   // The platforms, through the social accounts' gate, for posts, their changes and their follow-ups.
-  const platformGate = PlatformGateLive.pipe(Layer.provide(Layer.mergeAll(socialAccountsClient, vault)), Layer.provide(shared));
+  const platformCalls = PlatformCallsLive.pipe(Layer.provide(Layer.mergeAll(socialAccountsClient, vault)), Layer.provide(shared));
+  // What publishing tells the other models of a post's rounds.
+  const told = Layer.mergeAll(
+    WebhooksLive.pipe(Layer.provide(Layer.mergeAll(webhooksClient, socialAccountsClient))),
+    NoticesLive.pipe(Layer.provide(notificationsClient)),
+    WatchingLive.pipe(
+      Layer.provide(Layer.mergeAll(inboxClient, analyticsHost.clients, socialAccountsClient)),
+    ),
+  );
   const publishingCore = Layer.mergeAll(
     member,
     MonthlyAllowanceLive.pipe(Layer.provide(claims)),
@@ -174,13 +341,14 @@ export const hostPeal = <P, EP, RP, ES, RS, EA>(
     Layer.provide(
       Layer.mergeAll(
         allowance,
-        PlatformLive.pipe(Layer.provide(platformGate)),
-        ResponderLive.pipe(Layer.provide(platformGate)),
+        PlatformLive.pipe(Layer.provide(platformCalls)),
+        ResponderLive.pipe(Layer.provide(platformCalls)),
         FilesLive.pipe(Layer.provide(mediaClient)),
         DirectoryLive.pipe(Layer.provide(facts)),
         MembersLive.pipe(Layer.provide(accessReads)),
-        NoLikes,
-        RefusingReader,
+        analyticsHost.likes,
+        FeedReaderLive,
+        told,
       ),
     ),
     Layer.provide(OutgoingReaderSlot),
@@ -198,6 +366,40 @@ export const hostPeal = <P, EP, RP, ES, RS, EA>(
       Layer.provide(OutgoingReaderSlot),
     ),
   );
+  const publishingInternal = PublishingInternalApi.layerClientInProcess.pipe(Layer.provide(publishing));
+
+  // Blogs: articles on the workspace's sites, through the same gate, read as publishing reads approvals.
+  const blogsHost = hostBlogs({
+    platform: shared,
+    services: Layer.mergeAll(billingClient, socialAccountsClient, mediaClient, accessReads, vault),
+    member,
+    publishing,
+  });
+
+  // Ads: a post boosted through publishing's hold, at the operator's networks.
+  const adsHost = hostAds({
+    shared,
+    member,
+    posts: AdsPostsLive.pipe(Layer.provide(Layer.mergeAll(publishingInternal, socialAccountsClient))),
+    vault,
+    adapters: shared,
+    modes: shared,
+  });
+
+  // The writing assistant, metered by billing, telling a generation's end through notifications.
+  const assistant = hostAssistant(member, shared, billingClient, {
+    notices: AssistantNoticesLive.pipe(Layer.provide(notificationsClient)),
+  });
+  const aiNeeds = <A, E, R>(layer: Layer.Layer<A, E, R>) =>
+    layer.pipe(
+      Layer.provide(assistant.keys),
+      Layer.provide(assistant.host),
+      Layer.provide(OwnersLive),
+      Layer.provide(accessReads),
+    );
+  // The agent: its sessions draft and ask, and a person approves, through publishing as them.
+  const agentHost = hostAgent(member, shared, accessReads, publishing, aiNeeds(harness));
+  const agent = aiNeeds(agentHost.agent);
 
   const clients = Layer.mergeAll(
     Layer.mergeAll(ShortLinksInternalApi.layerClientInProcess, ShortLinksApi.layerClientInProcess).pipe(
@@ -213,16 +415,92 @@ export const hostPeal = <P, EP, RP, ES, RS, EA>(
     Layer.mergeAll(PublishingInternalApi.layerClientInProcess, PublishingApi.layerClientInProcess).pipe(
       Layer.provide(publishing),
     ),
+    Layer.mergeAll(
+      webhooksClient,
+      webhooksApis.member.layerClientInProcess,
+      webhooksApis.staff.layerClientInProcess,
+    ).pipe(Layer.provide(webhooks)),
+    // The webhooks' vault, which the routes that issue an endpoint's secret use (the vault alone: a
+    // model's host merged here would leave every client reading its model).
+    onlyThe(WebhookVault, webhooks),
+    notificationsHost.clients,
+    analyticsHost.clients,
+    inboxClient,
+    blogsHost.clients,
+    adsHost.clients,
+    legalClient,
+    LegalApi.layerClientInProcess.pipe(Layer.provide(legal)),
+    LegalStaffApi.layerClientInProcess.pipe(Layer.provide(legal)),
+    aiNeeds(assistant.clients),
+    aiNeeds(agentHost.clients),
+    OwnersLive,
+    // The social accounts' adapters read files through media's client, handed it once media is up.
+    fillMediaFiles.pipe(Layer.provide(Layer.mergeAll(mediaClient, shared))),
     session,
     vault,
     outside,
     roomFill,
   );
+  /**
+   * What the routes beside the Domain protocol run with: the platforms'
+   * sign-in (its sealed state, the vault, the adapters), a connect link's
+   * client acting as the link, the inbox's events (its stores and
+   * settings), the unsubscribe link's signer.
+   */
+  /**
+   * What the scheduled jobs (`Jobs.ts`) run with: the stores, the inbox's
+   * client and the gate its sweeps read through, the ads' sweep's reach.
+   */
+  const jobs = Layer.mergeAll(shared, inboxClient, onlyThe(InboxGate, inbox), adsHost.sweeping);
+  const serving = Layer.mergeAll(
+    ConnectFlowLive.pipe(Layer.provide(Layer.mergeAll(shared, vault))),
+    LinkClientsLive.pipe(Layer.provide(socialAccounts)),
+    notificationsHost.routes,
+    jobs,
+  );
   /** The access model's host, with billing's client handed to its room. */
   const accessWithRoom = Layer.merge(access, roomFill);
   /** Every model, hosted: what a runner of the pool loads. */
-  const models = Layer.mergeAll(shortLinks, auditLogs, accessWithRoom, billing, socialAccounts, media, publishing);
-  return { shortLinks, auditLogs, access: accessWithRoom, billing, socialAccounts, media, publishing, clients, models };
+  const models = Layer.mergeAll(
+    shortLinks,
+    auditLogs,
+    accessWithRoom,
+    billing,
+    socialAccounts,
+    media,
+    publishing,
+    webhooks,
+    notificationsHost.notifications,
+    analyticsHost.analytics,
+    inbox,
+    blogsHost.blogs,
+    adsHost.ads,
+    legal,
+    assistant.assistant,
+    agent,
+  );
+  return {
+    shortLinks: outward(shortLinks),
+    auditLogs: outward(auditLogs),
+    access: outward(accessWithRoom),
+    billing: outward(billing),
+    socialAccounts: outward(socialAccounts),
+    media: outward(media),
+    publishing: outward(publishing),
+    webhooks: outward(webhooks),
+    notifications: outward(notificationsHost.notifications),
+    analytics: outward(analyticsHost.analytics),
+    inbox: outward(inbox),
+    blogs: outward(blogsHost.blogs),
+    ads: outward(adsHost.ads),
+    legal: outward(legal),
+    assistant: outward(assistant.assistant),
+    agent: outward(agent),
+    clients: outward(clients),
+    models: outward(models),
+    serving: outward(serving),
+    jobs: outward(jobs),
+  };
 };
 
 /** Every store in memory. */
@@ -234,13 +512,27 @@ export const MemoryStores = Layer.mergeAll(
   MemoryPostIndex,
   MemoryTokenRows,
   MemoryClaimLedger,
+  MemorySignInStore,
+  MemoryInboxStores,
+  MemoryAnalyticsStores,
+  MemoryAdsStores,
+  MemoryArticleIndex,
+  MemorySiteFiles,
+  WebhooksMemoryStores,
+  MemoryNoticeIndex,
+  LegalMemoryStores,
+  MemoryKeyRows,
 );
 
 /**
  * Everything in memory: what the tests and `bun run dev` run. A fresh set of
- * models, and a fresh Better Auth store, each time it is called.
+ * models, and a fresh Better Auth store, each time it is called. `mail` is
+ * sign-in's mail, `mailer` the notifications' (both kept in memory unless
+ * given).
  */
-export const pealInMemory = (options: { readonly mail?: Layer.Layer<AuthMail> } = {}) =>
+export const pealInMemory = (
+  options: { readonly mail?: Layer.Layer<AuthMail>; readonly mailer?: Layer.Layer<Mailer> } = {},
+) =>
   hostPeal(
     Domain.InMemory,
     MemoryStores,
@@ -250,21 +542,29 @@ export const pealInMemory = (options: { readonly mail?: Layer.Layer<AuthMail> } 
       rateLimit: false,
       mail: options.mail ?? MemoryAuthMail,
     }),
-    outsideInMemory(),
+    outsideInMemory(options.mailer === undefined ? {} : { mailer: options.mailer }),
   );
 
+/** Whether the local entry has a mail server to send through: `RESEND_API_KEY` or `SMTP_URL`. */
+const mailConfigured = Effect.gen(function* () {
+  const resend = yield* Config.option(Config.String("RESEND_API_KEY"));
+  const smtp = yield* Config.option(Config.String("SMTP_URL"));
+  return Option.isSome(resend) || Option.isSome(smtp);
+});
+
 /**
- * The local entry's mail: through the mailer the settings name (Resend
- * with `RESEND_API_KEY`, else the SMTP server `SMTP_URL` names, such as the
- * development stack's Mailpit) when either is set, and kept in memory
- * otherwise, so `bun run dev` runs with nothing else started.
+ * The local entry's sign-in mail: through the mailer the settings name
+ * (Resend with `RESEND_API_KEY`, else the SMTP server `SMTP_URL` names,
+ * such as the development stack's Mailpit) when either is set, and kept in
+ * memory otherwise, so `bun run dev` runs with nothing else started.
  */
 export const LocalMail = Layer.unwrap(
-  Effect.gen(function* () {
-    const resend = yield* Config.option(Config.String("RESEND_API_KEY"));
-    const smtp = yield* Config.option(Config.String("SMTP_URL"));
-    return Option.isSome(resend) || Option.isSome(smtp)
-      ? AuthMailLive.pipe(Layer.provide(MailerLive), Layer.orDie)
-      : MemoryAuthMail;
-  }),
+  Effect.map(mailConfigured, (configured) =>
+    configured ? AuthMailLive.pipe(Layer.provide(MailerLive), Layer.orDie) : MemoryAuthMail,
+  ),
+).pipe(Layer.orDie);
+
+/** The local entry's notifications mail: the same choice as {@link LocalMail}, the in-memory one otherwise. */
+export const LocalMailer: Layer.Layer<Mailer> = Layer.unwrap(
+  Effect.map(mailConfigured, (configured) => (configured ? MailerLive.pipe(Layer.orDie) : MemoryMailer)),
 ).pipe(Layer.orDie);

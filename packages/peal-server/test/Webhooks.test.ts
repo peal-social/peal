@@ -1,0 +1,419 @@
+import { createHmac } from "node:crypto";
+import * as Domain from "@alchemy.run/domain";
+import { assert, describe, it } from "@effect/vitest";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Headers from "effect/http/Headers";
+import * as Layer from "effect/Layer";
+import * as Dns from "effect/net/Dns";
+import * as NetAddress from "effect/net/NetAddress";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Schedule from "effect/Schedule";
+import { type Actor, member, staff } from "peal-domain-shared/Actor";
+import { Audited } from "peal-domain-shared/Audit.middleware";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { EndpointId } from "peal-domain-webhooks/Endpoint/Endpoint.id";
+import type { Told } from "peal-domain-webhooks/Event/Catalogue";
+import { EventId } from "peal-domain-webhooks/Event/Event.id";
+import { InternalApi } from "peal-domain-webhooks/InternalApi.api";
+import { MemberApi } from "peal-domain-webhooks/MemberApi.api";
+import { StaffApi } from "peal-domain-webhooks/StaffApi.api";
+import { outboundGuard } from "../src/Outbound/OutboundGuard.ts";
+import { PublicHttpOver } from "../src/Outbound/PublicHttp.ts";
+import { type Exchange, Transport, TransportFailed } from "../src/Outbound/Transport.ts";
+import { tokenCipherOf } from "../src/SocialAccounts/TokenCipher.ts";
+import { createEndpoint, rotateSecret, updateEndpoint } from "../src/Webhooks/Issue.ts";
+import { SecretRows } from "../src/Webhooks/SecretRows.ts";
+import { WebhooksMemoryStores } from "../src/Webhooks/Stores.ts";
+import { hostWebhooks } from "../src/Webhooks/WebhooksLive.ts";
+import { actingAs } from "./support.ts";
+
+// The webhooks model hosted as the server hosts it, over Domain.InMemory
+// with its stores in memory, its secrets sealed on a keyring drawn for the
+// run, and its receivers reached through the guarded client, whose
+// resolver and transport are fakes: nothing leaves the process. Synthetic
+// workspaces, addresses and values only.
+
+/** What the fake receivers were sent, and how they answer. */
+class Receiver extends Context.Service<
+  Receiver,
+  {
+    readonly sent: Array<Exchange>;
+    answer: (exchange: Exchange) => { readonly status: number; readonly body: string } | "fail";
+  }
+>()("Test/Webhooks/Receiver") {}
+
+/** The names the resolver answers, which a test may change. */
+class Names extends Context.Service<Names, Map<string, ReadonlyArray<string>>>()("Test/Webhooks/Names") {}
+
+const receiverLayer = Layer.sync(Receiver, () => ({ sent: [], answer: () => ({ status: 200, body: "" }) }));
+const namesLayer = Layer.sync(
+  Names,
+  () =>
+    new Map<string, ReadonlyArray<string>>([
+      ["receiver.example", ["34.120.0.10"]],
+      ["other.example", ["34.120.0.20"]],
+      ["inside.example", ["10.0.0.5"]],
+    ]),
+);
+
+const fakes = Layer.mergeAll(
+  Layer.effect(
+    Transport,
+    Effect.map(Effect.gen(function* () { return yield* Receiver; }), (receiver) =>
+      Transport.of({
+        exchange: (exchange) =>
+          Effect.suspend(() => {
+            receiver.sent.push(exchange);
+            const answer = receiver.answer(exchange);
+            return answer === "fail"
+              ? Effect.fail(new TransportFailed())
+              : Effect.succeed({ status: answer.status, headers: {}, body: new TextEncoder().encode(answer.body), overflowed: false });
+          }),
+      }),
+    ),
+  ),
+  Layer.effect(
+    Dns.Dns,
+    Effect.map(Effect.gen(function* () { return yield* Names; }), (names) =>
+      Dns.make({
+        lookup: (host) => {
+          const addresses = names.get(String(host));
+          return addresses === undefined
+            ? Effect.fail(new Dns.DnsError({ reason: "NotFound", method: "lookup", hostname: String(host) }))
+            : Effect.succeed(addresses.map((address: string) => NetAddress.ipFromStringUnsafe(address)));
+        },
+      }),
+    ),
+  ),
+).pipe(Layer.provideMerge(Layer.merge(receiverLayer, namesLayer)));
+
+const keyring = () => `run:${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64")}`;
+
+/** The model hosted over fresh stores and fakes, with its internal client. */
+const world = () => {
+  const outbound = PublicHttpOver.pipe(
+    Layer.provideMerge(outboundGuard({ allowedHosts: new Set(), ownOrigin: new URL("https://app.peal.test") })),
+    Layer.provideMerge(fakes),
+  );
+  const shared = Layer.mergeAll(Domain.InMemory, WebhooksMemoryStores, tokenCipherOf(keyring()).pipe(Layer.orDie));
+  // Every command passes `Audited` as recorded: the audit log is the audit logs' own tests' to prove.
+  const recorded = Layer.succeed(Audited, (effect) => effect);
+  const host = hostWebhooks(recorded, shared, outbound);
+  return Layer.mergeAll(host, InternalApi.layerClientInProcess.pipe(Layer.provide(host))).pipe(
+    Layer.provideMerge(Layer.mergeAll(shared, outbound)),
+  );
+};
+
+const run = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(Effect.scoped, Effect.provide(world()));
+
+// Each Api's client acting as `actor`, over the model the world hosts, as the session would make it.
+const membersAs = (actor: Actor) =>
+  Effect.flatMap(Layer.build(Domain.protocolInProcess(MemberApi)), (protocol) => Effect.provide(MemberApi.client, protocol)).pipe(
+    Effect.provide(actingAs(actor)),
+  );
+const staffAs = (actor: Actor) =>
+  Effect.flatMap(Layer.build(Domain.protocolInProcess(StaffApi)), (protocol) => Effect.provide(StaffApi.client, protocol)).pipe(
+    Effect.provide(actingAs(actor)),
+  );
+/** What the routes give the issuer: the member client acting as `actor`. */
+const asMember = (actor: Actor) => Layer.effect(MemberApi.Client, membersAs(actor));
+
+const ws = WorkspaceId.make("ws-webhooks-synthetic");
+const manager = member(ws, ["webhooks:read", "webhooks:manage"]);
+const reader = member(ws, ["webhooks:read"]);
+const mastodon = SocialAccountId.make("social-account-synthetic");
+const t0 = DateTime.makeUnsafe("2026-11-30T09:00:00.000Z");
+
+const tagOf = <A, E>(exit: Exit.Exit<A, E>) =>
+  Exit.isFailure(exit)
+    ? Option.match(Exit.findErrorOption(exit), {
+        onNone: () => "defect",
+        onSome: (error) => (error as { readonly _tag?: string })._tag ?? "unknown",
+      })
+    : "success";
+
+/** Reads until `done` holds: views, projections and sagas catch up just after a command. */
+const eventually = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =>
+  read.pipe(Effect.repeat({ schedule: Schedule.spaced("10 millis"), until: done, times: 200 }));
+
+const create = (url: string, headers: ReadonlyArray<{ name: string; value: string }> = []) =>
+  createEndpoint(
+    {
+      workspaceId: ws,
+      url,
+      description: "Synthetic receiver",
+      eventTypes: ["post.published"],
+      socialAccountIds: [],
+      enabled: true,
+      headers: headers.map(({ name, value }) => ({ name, value: Redacted.make(value) })),
+    },
+    Headers.empty,
+  ).pipe(Effect.provide(asMember(manager)));
+
+const published = (n: number): Told => ({
+  type: "post.published",
+  data: {
+    postId: PostId.make(`post-${n}`),
+    socialAccountId: mastodon,
+    platform: "mastodon",
+    targetId: PostTargetId.make(`target-${n}`),
+    parts: { count: 1, live: 1 },
+    round: 1,
+    permalink: `https://social.example/@peal/${n}`,
+    publishedAt: t0,
+  },
+});
+
+/** Publishing's webhook policy telling a post published, as the system. */
+const publish = (n: number) =>
+  Effect.gen(function* () {
+    const webhooks = yield* InternalApi.Client;
+    const eventId = EventId.make(`Post/post-${n}:1`);
+    const told = published(n);
+    yield* webhooks.PublishEvent(
+      {
+        eventId,
+        workspaceId: ws,
+        occurredAt: t0,
+        resourceId: `post-${n}`,
+        socialAccountIds: [mastodon],
+        payload: told,
+      },
+      { commandId: `webhook:${eventId}`, consistency: "strong" },
+    );
+    return eventId;
+  });
+
+const headerOf = (exchange: Exchange, name: string) => exchange.headers[name];
+
+/** Whether `signature` holds a valid `v1` signature of the exchange under `secret`. */
+const signedWith = (exchange: Exchange, secret: string): boolean => {
+  const id = headerOf(exchange, "webhook-id") ?? "";
+  const timestamp = headerOf(exchange, "webhook-timestamp") ?? "";
+  const body = new TextDecoder().decode(exchange.body ?? new Uint8Array());
+  const expected = createHmac("sha256", Buffer.from(secret.slice("whsec_".length), "base64"))
+    .update(`${id}.${timestamp}.${body}`)
+    .digest("base64");
+  return (headerOf(exchange, "webhook-signature") ?? "").split(" ").includes(`v1,${expected}`);
+};
+
+describe("the webhooks model, hosted", () => {
+  it.live("an endpoint is created with a secret shown once, and each delivery is signed and sent to the address checked", () =>
+    run(
+      Effect.gen(function* () {
+        const receiver = yield* Receiver;
+        const { endpoint, secret } = yield* create("https://receiver.example/hooks?token=synthetic", [
+          { name: "X-Token", value: "synthetic-header-value" },
+        ]);
+        assert.isNotNull(endpoint);
+        assert.match(Redacted.value(secret), /^whsec_[A-Za-z0-9+/]{43}=$/u);
+        const members = yield* membersAs(reader);
+        const view = yield* eventually(members.Endpoints.get(ws), (state) => state !== null && Object.keys(state.endpoints).length === 1);
+        assert.deepStrictEqual(Object.values(view?.endpoints ?? {})[0]?.headerNames, ["X-Token"]);
+
+        const eventId = yield* publish(1);
+        yield* eventually(Effect.sync(() => receiver.sent.length), (n) => n === 1);
+        const [exchange] = receiver.sent;
+        if (exchange === undefined) return assert.fail("nothing was sent");
+        // Pinned to the address the guard checked, the name kept for the Host and TLS.
+        assert.strictEqual(exchange.destination.address, "34.120.0.10");
+        assert.strictEqual(exchange.destination.url.href, "https://receiver.example/hooks?token=synthetic");
+        assert.strictEqual(exchange.method, "POST");
+        assert.strictEqual(headerOf(exchange, "webhook-id"), eventId);
+        assert.strictEqual(headerOf(exchange, "x-token"), "synthetic-header-value");
+        assert.strictEqual(headerOf(exchange, "content-type"), "application/json");
+        assert.strictEqual(headerOf(exchange, "user-agent"), "Peal-Webhooks");
+        assert.isTrue(signedWith(exchange, Redacted.value(secret)));
+        assert.strictEqual(exchange.maxBytes, 1_048_576);
+
+        const log = yield* eventually(members.List({}), (page) => page.entries[0]?.status === "succeeded");
+        assert.strictEqual(log.entries[0]?.eventId, eventId);
+        assert.deepStrictEqual(log.entries[0]?.attempts.map((attempt) => attempt.outcome), [
+          { _tag: "Answered", status: 200, excerpt: null },
+        ]);
+      }),
+    ),
+  );
+
+  it.live("an address inside the network, unknown or Peal's own is refused before the model, and what was drawn is forgotten", () =>
+    run(
+      Effect.gen(function* () {
+        const rows = yield* SecretRows;
+        assert.strictEqual(tagOf(yield* Effect.exit(create("https://inside.example/hooks"))), "UrlNotDeliverable");
+        assert.strictEqual(tagOf(yield* Effect.exit(create("https://nowhere.example/hooks"))), "UrlNotDeliverable");
+        assert.strictEqual(tagOf(yield* Effect.exit(create("https://app.peal.test/api/hooks"))), "UrlNotDeliverable");
+        assert.strictEqual(tagOf(yield* Effect.exit(create("http://receiver.example/hooks"))), "InvalidUrl");
+        // A reader may not create one: refused by the model, and nothing kept.
+        const byReader = yield* Effect.exit(
+          createEndpoint(
+            {
+              workspaceId: ws,
+              url: "https://receiver.example/hooks",
+              description: "",
+              eventTypes: ["post.published"],
+              socialAccountIds: [],
+              enabled: true,
+              headers: [],
+            },
+            Headers.empty,
+          ).pipe(Effect.provide(asMember(reader))),
+        );
+        assert.strictEqual(tagOf(byReader), "MissingPermission");
+        // Every secret drawn for a refused command was abandoned at once.
+        yield* rows.sweep(new Date(Date.now() + 3_600_000));
+        const members = yield* membersAs(reader);
+        assert.deepStrictEqual((yield* members.Endpoints.get(ws))?.endpoints ?? {}, {});
+      }),
+    ),
+  );
+
+  it.live("a name that moves inside the network after the check is refused at the next attempt, nothing sent", () =>
+    run(
+      Effect.gen(function* () {
+        const receiver = yield* Receiver;
+        const names = yield* Names;
+        yield* create("https://receiver.example/hooks");
+        names.set("receiver.example", ["127.0.0.1"]);
+        yield* publish(2);
+        const members = yield* membersAs(reader);
+        const log = yield* eventually(members.List({}), (page) => (page.entries[0]?.attempts.length ?? 0) > 0);
+        assert.deepStrictEqual(log.entries[0]?.attempts[0]?.outcome, { _tag: "Unanswered", reason: "refused" });
+        assert.strictEqual(log.entries[0]?.status, "pending");
+        assert.strictEqual(receiver.sent.length, 0);
+      }),
+    ),
+  );
+
+  it.live("a refusal keeps an excerpt of the answer; 410 Gone disables the endpoint", () =>
+    run(
+      Effect.gen(function* () {
+        const receiver = yield* Receiver;
+        yield* create("https://receiver.example/hooks");
+        receiver.answer = () => ({ status: 500, body: `  Synthetic\u0000 failure\n${"x".repeat(2000)}` });
+        yield* publish(3);
+        const members = yield* membersAs(reader);
+        const failing = yield* eventually(members.List({}), (page) => (page.entries[0]?.attempts.length ?? 0) > 0);
+        const outcome = failing.entries[0]?.attempts[0]?.outcome;
+        assert.strictEqual(outcome?._tag, "Answered");
+        if (outcome?._tag === "Answered") {
+          assert.strictEqual(outcome.status, 500);
+          assert.isTrue(outcome.excerpt?.startsWith("Synthetic failure xxx"));
+          assert.strictEqual([...(outcome.excerpt ?? "")].length, 256);
+        }
+
+        receiver.answer = () => ({ status: 410, body: "" });
+        yield* publish(4);
+        const view = yield* eventually(
+          members.Endpoints.get(ws),
+          (state) => Object.values(state?.endpoints ?? {})[0]?.status._tag === "Disabled",
+        );
+        const status = Object.values(view?.endpoints ?? {})[0]?.status;
+        assert.deepStrictEqual(status?._tag === "Disabled" ? status.reason : null, "gone");
+      }),
+    ),
+  );
+
+  it.live("a rotated secret signs beside the new one, and both are verified", () =>
+    run(
+      Effect.gen(function* () {
+        const receiver = yield* Receiver;
+        const created = yield* create("https://receiver.example/hooks");
+        const endpointId = EndpointId.make(created.endpoint?.endpointId ?? "");
+        const rotated = yield* rotateSecret({ workspaceId: ws, endpointId }, Headers.empty).pipe(Effect.provide(asMember(manager)));
+        assert.notStrictEqual(Redacted.value(rotated.secret), Redacted.value(created.secret));
+        yield* publish(5);
+        yield* eventually(Effect.sync(() => receiver.sent.length), (n) => n === 1);
+        const [exchange] = receiver.sent;
+        if (exchange === undefined) return assert.fail("nothing was sent");
+        assert.strictEqual((headerOf(exchange, "webhook-signature") ?? "").split(" ").length, 2);
+        assert.isTrue(signedWith(exchange, Redacted.value(rotated.secret)));
+        assert.isTrue(signedWith(exchange, Redacted.value(created.secret)));
+        // A reader cannot rotate it, and nothing it drew is kept.
+        const refused = yield* Effect.exit(
+          rotateSecret({ workspaceId: ws, endpointId }, Headers.empty).pipe(Effect.provide(asMember(reader))),
+        );
+        assert.strictEqual(tagOf(refused), "MissingPermission");
+        const rows = yield* SecretRows;
+        assert.strictEqual((yield* rows.secretsOf(endpointId)).length, 2);
+      }),
+    ),
+  );
+
+  it.live("a header value goes only to the origin it was sealed for", () =>
+    run(
+      Effect.gen(function* () {
+        const receiver = yield* Receiver;
+        const created = yield* create("https://receiver.example/hooks", [{ name: "X-Token", value: "synthetic-header-value" }]);
+        const endpointId = EndpointId.make(created.endpoint?.endpointId ?? "");
+        const update = (request: Omit<Parameters<typeof updateEndpoint>[0], "workspaceId" | "endpointId">) =>
+          updateEndpoint({ workspaceId: ws, endpointId, ...request }, Headers.empty).pipe(Effect.provide(asMember(manager)));
+        // Another origin, the value not given again: refused.
+        const moved = yield* Effect.exit(
+          update({ url: "https://other.example/hooks", headers: [{ name: "X-Token", value: null }] }),
+        );
+        assert.strictEqual(tagOf(moved), "HeaderValuesRequired");
+        // The same origin, another path: the value is copied.
+        yield* update({ url: "https://receiver.example/v2", headers: [{ name: "X-Token", value: null }] });
+        yield* publish(6);
+        yield* eventually(Effect.sync(() => receiver.sent.length), (n) => n === 1);
+        assert.strictEqual(headerOf(receiver.sent[0] as Exchange, "x-token"), "synthetic-header-value");
+        assert.strictEqual(receiver.sent[0]?.destination.url.pathname, "/v2");
+        // Another origin with the value given again.
+        yield* update({ url: "https://other.example/hooks", headers: [{ name: "X-Token", value: Redacted.make("synthetic-other") }] });
+        yield* publish(7);
+        yield* eventually(Effect.sync(() => receiver.sent.length), (n) => n === 2);
+        assert.strictEqual(headerOf(receiver.sent[1] as Exchange, "x-token"), "synthetic-other");
+        assert.strictEqual(receiver.sent[1]?.destination.address, "34.120.0.20");
+        // Deleted: its secrets and header values go with it.
+        const members = yield* membersAs(manager);
+        yield* members.DeleteEndpoint({ workspaceId: ws, endpointId }, { consistency: "strong" });
+        const rows = yield* SecretRows;
+        yield* eventually(rows.secretsOf(endpointId), (secrets) => secrets.length === 0);
+        assert.deepStrictEqual(yield* rows.currentSet(endpointId), []);
+      }),
+    ),
+  );
+
+  it.live("tests and single resends count 30 an hour, a refused one given back", () =>
+    run(
+      Effect.gen(function* () {
+        const created = yield* create("https://receiver.example/hooks");
+        const endpointId = EndpointId.make(created.endpoint?.endpointId ?? "");
+        const members = yield* membersAs(manager);
+        const test = (n: number, id = endpointId) =>
+          Effect.exit(members.SendTest({ workspaceId: ws, endpointId: id, eventId: EventId.make(`test-${n}`) }));
+        assert.strictEqual(tagOf(yield* test(0, EndpointId.make("ep-missing"))), "EndpointNotFound");
+        for (let n = 1; n <= 30; n++) assert.strictEqual(tagOf(yield* test(n)), "success");
+        assert.strictEqual(tagOf(yield* test(31)), "TooManySends");
+      }),
+    ),
+  );
+
+  it.live("staff read endpoints by host and deliveries without answers; members do not", () =>
+    run(
+      Effect.gen(function* () {
+        const receiver = yield* Receiver;
+        receiver.answer = () => ({ status: 500, body: "Synthetic words of the receiver" });
+        yield* create("https://receiver.example/hooks?token=synthetic");
+        yield* publish(8);
+        const desk = yield* staffAs(staff("staff-synthetic"));
+        const oversight = yield* eventually(desk.Oversight.get(ws), (state) => Object.keys(state?.endpoints ?? {}).length === 1);
+        const seen = Object.values(oversight?.endpoints ?? {})[0];
+        assert.strictEqual(seen?.host, "receiver.example");
+        assert.notInclude(JSON.stringify(oversight), "token=synthetic");
+        const deliveries = yield* eventually(desk.Deliveries({ workspaceId: ws }), (page) => (page.entries[0]?.attempts.length ?? 0) > 0);
+        assert.deepStrictEqual(deliveries.entries[0]?.attempts[0]?.outcome, { _tag: "Answered", status: 500, excerpt: null });
+        const asMemberOfStaff = yield* staffAs(manager);
+        assert.strictEqual(tagOf(yield* Effect.exit(asMemberOfStaff.Oversight.get(ws))), "StaffOnly");
+        assert.strictEqual(tagOf(yield* Effect.exit(asMemberOfStaff.Deliveries({ workspaceId: ws }))), "StaffOnly");
+      }),
+    ),
+  );
+});

@@ -12,6 +12,7 @@ export const MemoryPayments = Payments.toLayer(
     const reported = new Set<string>();
     return {
       reportUsage: ({ identifier }) => Effect.sync(() => void reported.add(identifier)).pipe(Effect.as({})),
+      reportAccountDays: ({ identifier }) => Effect.sync(() => void reported.add(identifier)).pipe(Effect.as({})),
       endSubscription: () => Effect.succeed({}),
     };
   }),

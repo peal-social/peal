@@ -61,8 +61,24 @@ export interface AppSettings {
   readonly telemetry: "development" | "production";
   /** Mailpit, the S3 store with its bucket, and the payment provider's mock, beside the stack. */
   readonly devServices: boolean;
-  /** cloudflared, fed by the Environment stack's tunnel token. */
+  /**
+   * Behind the Environment stack's tunnel: the origins join their edge
+   * networks, and the reader's address is the edge's header. The
+   * connector itself runs unless `PEAL_TUNNEL_CONNECTOR=off` at deploy.
+   */
   readonly tunnel: boolean;
+  /**
+   * Mailpit on a server's stage, the server's SMTP server while it has no
+   * `RESEND_API_KEY`: every mail it sends stays in the catcher, read
+   * through an SSH port forward, and none reaches anyone.
+   */
+  readonly mailCatcher: boolean;
+  /**
+   * The operators' door on a server: the Api, Grafana and the mail catcher
+   * on the server's loopback alone, for an SSH port forward
+   * (`app/src/Door.ts`). The Api answers there as at its public name.
+   */
+  readonly operatorDoor: boolean;
   /** The marketing site, as static files. */
   readonly site: boolean;
   readonly docs: DocsMode;
@@ -110,6 +126,8 @@ const local = (stage: string): AppSettings => {
     telemetry: "development",
     devServices: true,
     tunnel: false,
+    mailCatcher: false,
+    operatorDoor: false,
     site: false,
     docs: "off",
     blog: false,
@@ -141,10 +159,17 @@ const server: Readonly<Record<"sandbox" | "production", AppSettings>> = {
     telemetry: "production",
     devServices: false,
     tunnel: true,
-    site: true,
-    docs: "static",
-    blog: true,
-    web: true,
+    // No mail credential for the sandbox yet: its mail stays on the server.
+    mailCatcher: true,
+    operatorDoor: true,
+    // Off until their images build in this workspace again: the site's,
+    // the docs', the blog's and the web app's Dockerfiles install the
+    // workspace without the `peal-domain` packages their dependencies now
+    // name (`packages/peal-docker`).
+    site: false,
+    docs: "off",
+    blog: false,
+    web: false,
     keepData: true,
     emailVerification: true,
     testRoutes: false,
@@ -163,6 +188,8 @@ const server: Readonly<Record<"sandbox" | "production", AppSettings>> = {
     telemetry: "production",
     devServices: false,
     tunnel: true,
+    mailCatcher: false,
+    operatorDoor: false,
     site: true,
     docs: "server",
     blog: true,
@@ -221,6 +248,7 @@ export const serverEnvironment = (settings: AppSettings): Readonly<Record<string
   SHORT_LINKS_TEST_ROUTES: settings.testRoutes ? "on" : "off",
   PEAL_TEST_ROUTES: settings.testRoutes ? "on" : "off",
   PEAL_FAKE_PLATFORM: settings.testRoutes ? "on" : "off",
+  ...(settings.mailCatcher ? { SMTP_URL: devServices.smtpUrl } : {}),
   ...(settings.devServices
     ? {
         SMTP_URL: devServices.smtpUrl,

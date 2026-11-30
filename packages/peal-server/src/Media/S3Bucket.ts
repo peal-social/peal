@@ -2,7 +2,7 @@ import * as S3 from "@distilled.cloud/s3";
 import { Credentials } from "@distilled.cloud/s3/Credentials";
 import { Endpoint } from "@distilled.cloud/s3/Endpoint";
 import { presignRequest } from "@distilled.cloud/s3/Presign";
-import { Bucket } from "peal-domain-media/Systems/Bucket.external";
+import { Bucket, FolderNotOwned } from "peal-domain-media/Systems/Bucket.external";
 import { Signer } from "peal-domain-media/Systems/Signer";
 import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
@@ -12,6 +12,9 @@ import type * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
+import { memoryFolderRecord, postgresFolderRecord } from "./FolderRecord.ts";
+import { s3MarkerStore } from "./OwnerMarker.ts";
+import { Ownership, OwnershipLive } from "./Ownership.ts";
 
 /** Where the media bucket is, from the old server's settings (`PEAL_S3_*`). */
 export interface S3Settings {
@@ -52,7 +55,7 @@ export const s3Settings = Effect.gen(function* () {
 });
 
 /** The S3 SDK's services for these settings. */
-const clientOf = (settings: S3Settings) =>
+export const clientOf = (settings: S3Settings) =>
   Layer.mergeAll(
     FetchHttpClient.layer,
     Layer.succeed(Endpoint, Effect.succeed(settings.endpoint)),
@@ -68,7 +71,7 @@ const clientOf = (settings: S3Settings) =>
   );
 
 /** What the SDK's calls need. */
-type S3Services = Credentials | Endpoint | HttpClient.HttpClient;
+export type S3Services = Credentials | Endpoint | HttpClient.HttpClient;
 
 /** How many objects one `deleteObjects` call takes, at most. */
 const batch = 1000;
@@ -79,16 +82,21 @@ const batch = 1000;
  * An outage or an answer it cannot read is a defect, so the policy that
  * made the call runs again.
  *
- * Not built yet: the owner marker. The old server refused every delete
- * while the folder's marker did not match this database (its id, its
- * Postgres system id, its timeline and its epoch); this adapter deletes
- * whatever key the model names, and never fails with `FolderNotOwned`. Two
- * databases must not share one prefix until the marker is ported.
+ * Every call that deletes (`remove`, `abort`, `empty`, each batch of it)
+ * asks {@link Ownership} first, and deletes nothing, failing with
+ * `FolderNotOwned`, unless the folder's owner marker names this database
+ * on the cluster and timeline it runs on.
  */
-export const s3Bucket = (settings: S3Settings) =>
+export const s3BucketOwnedBy = (settings: S3Settings) =>
   Bucket.toLayer(
     Effect.gen(function* () {
       const services = yield* Effect.context<S3Services>();
+      const ownership = yield* Ownership;
+      // Runs a delete only while the folder is this database's.
+      const owned = <A>(call: Effect.Effect<A>) =>
+        Effect.flatMap(ownership.check, (verdict) =>
+          verdict._tag === "Owned" ? call : Effect.fail(new FolderNotOwned({ reason: verdict.reason })),
+        );
       const Bucket = settings.bucket;
       const at = (key: string) => `${settings.prefix}${key}`;
       const run = <A, E, R>(call: Effect.Effect<A, E, R>) =>
@@ -140,25 +148,52 @@ export const s3Bucket = (settings: S3Settings) =>
               ),
             );
           }),
-        remove: ({ key }) => run(S3.deleteObject({ Bucket, Key: at(key) })).pipe(Effect.asVoid),
+        remove: ({ key }) => owned(run(S3.deleteObject({ Bucket, Key: at(key) })).pipe(Effect.asVoid)),
         abort: ({ key, uploadId }) =>
-          run(
+          owned(
+            run(
             S3.abortMultipartUpload({ Bucket, Key: at(key), UploadId: uploadId }).pipe(
-              Effect.catchTag(["NoSuchUpload", "NotFound"], () => Effect.void),
-            ),
-          ).pipe(Effect.asVoid),
+                Effect.catchTag(["NoSuchUpload", "NotFound"], () => Effect.void),
+              ),
+            ).pipe(Effect.asVoid),
+          ),
         empty: ({ workspaceId }) =>
           Effect.gen(function* () {
             for (;;) {
               const page = yield* run(S3.listObjectsV2({ Bucket, Prefix: at(`media/${workspaceId}/`), MaxKeys: batch }));
               const keys = (page.Contents ?? []).flatMap((object) => (object.Key === undefined ? [] : [{ Key: object.Key }]));
               if (keys.length === 0) return;
-              yield* run(S3.deleteObjects({ Bucket, Delete: { Objects: keys, Quiet: true } }));
+              yield* owned(run(S3.deleteObjects({ Bucket, Delete: { Objects: keys, Quiet: true } })));
             }
           }),
       };
     }),
   ).pipe(Layer.provide(clientOf(settings)));
+
+/**
+ * Where this database keeps its claim on the folder: the index's Postgres
+ * (`INDEX_DATABASE_URL`, else `CLUSTER_DATABASE_URL`), or memory on a
+ * server that has none, as a database that lives as long as the process
+ * (so after a restart it finds the marker `foreign`, and deletes nothing).
+ */
+export const FolderRecordFromConfig = Layer.unwrap(
+  Effect.gen(function* () {
+    const url = yield* Config.option(
+      Config.Redacted("INDEX_DATABASE_URL").pipe(Config.orElse(() => Config.Redacted("CLUSTER_DATABASE_URL"))),
+    );
+    return Option.match(url, {
+      onNone: () => memoryFolderRecord().layer,
+      onSome: (found) => postgresFolderRecord(Effect.succeed(found)),
+    });
+  }),
+);
+
+/** Whether the bucket's folder is this database's, from the marker in the bucket and the record in the database. */
+export const s3Ownership = (settings: S3Settings) =>
+  OwnershipLive.pipe(Layer.provide(Layer.mergeAll(s3MarkerStore(settings), FolderRecordFromConfig)));
+
+/** The bucket, its ownership read from the settings: what the server runs. */
+export const s3Bucket = (settings: S3Settings) => s3BucketOwnedBy(settings).pipe(Layer.provide(s3Ownership(settings)), Layer.orDie);
 
 const secondsUntil = (expiresAt: DateTime.Utc, now: DateTime.Utc) =>
   Math.max(1, Math.floor((DateTime.toEpochMillis(expiresAt) - DateTime.toEpochMillis(now)) / 1000));

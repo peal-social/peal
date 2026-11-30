@@ -93,7 +93,7 @@ export default class PealApi extends Docker.Service<PealApi>()(
           "CMD",
           "node",
           "-e",
-          `fetch("http://127.0.0.1:${port}/api/v1/openapi.json").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))`,
+          `fetch("http://127.0.0.1:${port}/api/health").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))`,
         ],
         interval: "10s",
         timeout: "5s",
@@ -119,29 +119,41 @@ export default class PealApi extends Docker.Service<PealApi>()(
     // Product analytics first, so that it is released after everything
     // that captures into it (it is off unless `PEAL_POSTHOG_KEY` is set).
     yield* build(ProductAnalyticsLive);
-    const shortLinks = yield* build(ApiHost.shortLinks);
-    const auditLogs = yield* build(ApiHost.auditLogs);
-    const access = yield* build(ApiHost.access);
-    const billing = yield* build(ApiHost.billing);
-    const socialAccounts = yield* build(ApiHost.socialAccounts);
-    const media = yield* build(ApiHost.media);
-    const publishing = yield* build(ApiHost.publishing);
+    // Each model's host on its own, as the routes serve each Api over its own model.
+    const hosted = <A, E, R>(layer: Layer.Layer<A, E, R>) => Effect.map(build(layer), (context) => Layer.succeedContext(context));
+    const serving = yield* build(ApiHost.serving);
+    const hosts = {
+      shortLinks: yield* hosted(ApiHost.shortLinks),
+      auditLogs: yield* hosted(ApiHost.auditLogs),
+      access: yield* hosted(ApiHost.access),
+      billing: yield* hosted(ApiHost.billing),
+      socialAccounts: yield* hosted(ApiHost.socialAccounts),
+      media: yield* hosted(ApiHost.media),
+      publishing: yield* hosted(ApiHost.publishing),
+      inbox: yield* hosted(ApiHost.inbox),
+      analytics: yield* hosted(ApiHost.analytics),
+      ads: yield* hosted(ApiHost.ads),
+      blogs: yield* hosted(ApiHost.blogs),
+      webhooks: yield* hosted(ApiHost.webhooks),
+      notifications: yield* hosted(ApiHost.notifications),
+      legal: yield* hosted(ApiHost.legal),
+      assistant: yield* hosted(ApiHost.assistant),
+      agent: yield* hosted(ApiHost.agent),
+      serving: Layer.succeedContext(serving),
+    };
     const clients = yield* build(Layer.mergeAll(ApiHost.clients, Ports(base)));
     const fetch = yield* HttpRouter.toHttpEffect(
-      routesOf({
-        shortLinks: Layer.succeedContext(shortLinks),
-        auditLogs: Layer.succeedContext(auditLogs),
-        access: Layer.succeedContext(access),
-        billing: Layer.succeedContext(billing),
-        socialAccounts: Layer.succeedContext(socialAccounts),
-        media: Layer.succeedContext(media),
-        publishing: Layer.succeedContext(publishing),
-        clients: Layer.succeedContext(clients),
-      }).pipe(Layer.provide(Http.Platform)),
+      routesOf({ ...hosts, clients: Layer.succeedContext(clients) }).pipe(Layer.provide(Http.Platform)),
     ).pipe(Effect.catchTag("IllegalArgumentError", Effect.die));
     yield* Effect.logInfo("PealApi: serving");
     return {
-      fetch: fetch.pipe(Effect.tap(logAnswer), Effect.provide(clients), Effect.provide(UntracedRedirect)),
+      fetch: fetch.pipe(
+        Effect.tap(logAnswer),
+        // Each request's handler reads the clients and what the routes beside the protocol run with.
+        Effect.provide(serving),
+        Effect.provide(clients),
+        Effect.provide(UntracedRedirect),
+      ),
     };
   }).pipe(Effect.provide(ExportToCollector("peal-api"))),
 ) {}

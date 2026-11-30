@@ -11,6 +11,9 @@ import * as Scope from "effect/Scope";
 import { assets } from "./schema.ts";
 
 const decodeRow = Schema.decodeUnknownEffect(AssetRow);
+const decodeStatus = Schema.decodeUnknownEffect(
+  Schema.Struct({ assetId: AssetRow.fields.assetId, status: AssetRow.fields.status }),
+);
 
 /**
  * The AssetIndex on Postgres (`media.assets`), with Drizzle. The pool
@@ -51,6 +54,25 @@ export const DrizzleAssetIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                   .from(assets)
                   .where(and(inArray(assets.workspaceId, [...workspaces]), ne(assets.status, "rejected"))),
               ).pipe(Effect.map((rows) => Number(rows[0]?.bytes ?? 0))),
+        statuses: (assetIds) =>
+          assetIds.length === 0
+            ? Effect.succeed(new Map())
+            : run(
+                db
+                  .select({ assetId: assets.assetId, status: assets.status })
+                  .from(assets)
+                  .where(inArray(assets.assetId, [...assetIds])),
+              ).pipe(
+                Effect.flatMap((rows) =>
+                  Effect.forEach(rows, (row) =>
+                    decodeStatus(row).pipe(
+                      Effect.map((known) => [known.assetId, known.status] as const),
+                      Effect.orDie,
+                    ),
+                  ),
+                ),
+                Effect.map((pairs) => new Map(pairs)),
+              ),
         page: (workspaceId, status, page) =>
           Effect.gen(function* () {
             const rows = yield* run(

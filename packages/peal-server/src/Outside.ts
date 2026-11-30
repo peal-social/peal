@@ -1,53 +1,164 @@
 import { MemoryGate } from "peal-domain-social-accounts/Gate";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import { AdsModesFromConfig, fixedModes } from "./Ads/AdsSettings.ts";
+import { FakeNetwork, FakeNetworkLive } from "./Ads/FakeNetwork.ts";
+import { NetworkAdapters } from "./Ads/NetworkAdapter.ts";
+import { fakeMetrics } from "./Analytics/FakeMetrics.ts";
+import { ServerModelsFromConfig } from "./Assistant/ServerModels.ts";
+import { MemoryPayments } from "./Billing/MemoryPayments.ts";
+import { PaymentsLive } from "./Billing/PaymentsLive.ts";
+import { fakeSite } from "./Blogs/FakeSite.ts";
+import { indexDatabaseUrl } from "./DrizzleStores.ts";
+import { MemoryReadiness, PostgresReadiness } from "./Health.ts";
+import { FakeInbox, FakeInboxLive } from "./Inbox/FakeInbox.ts";
+import { InboxPlatforms, NoInboxPlatforms } from "./Inbox/InboxPlatforms.ts";
+import { inboxSettingsFor, InboxSettingsLive } from "./Inbox/InboxSettings.ts";
+import { mediaOutside } from "./Media/MediaOutside.ts";
+import { s3Settings } from "./Media/S3Bucket.ts";
+import { NoFakeReceivers, PublicHttpWithFakeReceivers } from "./Outbound/FakeReceivers.ts";
+import type { Mailer } from "./Mail/Mailer.ts";
+import { MailerLive } from "./Mail/MailerLive.ts";
+import { MemoryMailer, SentMail } from "./Mail/MemoryMailer.ts";
+import { PublicHttpLive } from "./Outbound/PublicHttp.ts";
+import { RealPlatforms } from "./Platforms/Adapters.ts";
+import { SocialAccountGateLive } from "./Platforms/Gate/SocialAccountGate.ts";
+import { MemoryMastodonApps } from "./Platforms/Mastodon/MastodonApps.ts";
+import { BucketBytes, MediaFilesSlot, MemoryBytes } from "./Platforms/MediaFiles.ts";
+import { PlatformHttpLive } from "./Platforms/PlatformHttp.ts";
+import { DrizzleMastodonApps } from "./SocialAccounts/DrizzleStores.ts";
 import { fakePlatform } from "./SocialAccounts/FakePlatform.ts";
 import { TokenCipherLive } from "./SocialAccounts/TokenCipher.ts";
-import { MemoryPayments } from "./Billing/MemoryPayments.ts";
-import { LocalSigner } from "./Media/LocalSigner.ts";
-import { MemoryBucket, MemoryFilesLive } from "./Media/MemoryBucket.ts";
-import { MemoryProbe } from "./Media/MemoryProbe.ts";
-import { s3Bucket, s3Settings, s3Signer } from "./Media/S3Bucket.ts";
+
+/** The inbox's adapters: the fake inbox's for every platform, with the fake itself for the test routes. */
+const fakeInbox = Layer.effect(
+  InboxPlatforms,
+  Effect.map(FakeInbox, (fake) => InboxPlatforms.of({ of: () => fake.adapter })),
+).pipe(Layer.provideMerge(FakeInboxLive));
+
+/** The ads networks' adapters: the fake network's for each network, with the fake itself for the test routes. */
+const fakeNetwork = Layer.effect(
+  NetworkAdapters,
+  Effect.map(FakeNetwork, (fake) => NetworkAdapters.of({ of: fake.adapter })),
+).pipe(Layer.provideMerge(FakeNetworkLive));
+
+/** No ads network reachable: every placement is refused until the real adapters are ported. */
+const noNetworks = Layer.succeed(NetworkAdapters, NetworkAdapters.of({ of: () => undefined }));
 
 /**
  * What the models reach outside the server, besides its stores, in one
- * process:
+ * process. In memory (`outsideInMemory`, the tests and the local entry):
  *
- * - billing's payment provider: in memory (the adapter over Stripe is the
- *   next wave's);
- * - social accounts' gate: one call at a time per social account, in this process (the
- *   `SocialAccountGate` cluster entity is not built yet), and the token cipher;
- * - the platform adapters: none of the real ones is ported, so the fake
- *   platform is registered for every platform only when `fake` says so,
- *   and otherwise a platform is unavailable;
- * - media's bucket and signer: memory with the test route as its upload
- *   address, or S3 when `s3` is given; its probe reads PNG headers only.
+ * - billing's payment provider in memory;
+ * - the social accounts' gate in this process (`MemoryGate`) and the token
+ *   cipher;
+ * - the fake platform for every platform, the fake inbox, the fake site,
+ *   the fake metrics reader and the fake ads network, and the ads modes on
+ *   (Meta spends, Google reads);
+ * - media's bucket in memory, its real probe, and the bytes the adapters
+ *   read from it;
+ * - the guarded public client, with the made-up receiver host kept in
+ *   memory (`FakeReceivers`).
+ *
+ * From the settings (`OutsideFromConfig`, the cluster and the Api's
+ * container): the payment provider when `STRIPE_SECRET_KEY` is set, the
+ * `SocialAccountGate` cluster entity, the real platforms (Bluesky and
+ * Mastodon so far) over the guarded client, media on S3 when
+ * `PEAL_S3_ENDPOINT` is set, the ads modes from `PEAL_ADS`, the inbox's
+ * settings from theirs, and the fakes only when `PEAL_FAKE_PLATFORM=on`
+ * (never on a server that reaches people's accounts).
  */
-const outsideWith = (options: { readonly fake: boolean; readonly s3: Option.Option<Parameters<typeof s3Bucket>[0]> }) => {
-  const files = Option.match(options.s3, {
-    onNone: () => Layer.mergeAll(MemoryBucket, LocalSigner, MemoryProbe).pipe(Layer.provideMerge(MemoryFilesLive)),
-    onSome: (settings) =>
-      Layer.mergeAll(s3Bucket(settings), s3Signer(settings), MemoryProbe).pipe(Layer.provideMerge(MemoryFilesLive)),
-  });
-  return Layer.mergeAll(MemoryPayments, MemoryGate, TokenCipherLive, fakePlatform(options.fake), files);
+const inMemory = () => {
+  const files = mediaOutside(Option.none());
+  const bytes = MediaFilesSlot.pipe(Layer.provide(MemoryBytes), Layer.provide(files));
+  return Layer.mergeAll(
+    MemoryPayments,
+    MemoryGate,
+    TokenCipherLive,
+    fakePlatform(true),
+    files,
+    bytes,
+    fakeSite(true),
+    fakeInbox,
+    inboxSettingsFor(),
+    fakeMetrics(true),
+    fakeNetwork,
+    fixedModes({ meta: "spend", google: "read" }),
+    PublicHttpWithFakeReceivers,
+    MemoryMastodonApps,
+    MemoryMailer,
+    ServerModelsFromConfig,
+    MemoryReadiness,
+  );
 };
 
 /** What the models reach outside the server. */
-export type OutsideServices = Layer.Success<ReturnType<typeof outsideWith>>;
+export type OutsideServices = Layer.Success<ReturnType<typeof inMemory>>;
 
-/** Everything in memory, with the fake platform: what the tests and the local entry run. */
-export const outsideInMemory = (): Layer.Layer<OutsideServices> => outsideWith({ fake: true, s3: Option.none() }).pipe(Layer.orDie);
+/** Everything in memory, with the fakes: what the tests and the local entry run. */
+export const outsideInMemory = (options: { readonly mailer?: Layer.Layer<Mailer> } = {}): Layer.Layer<OutsideServices> =>
+  Layer.merge(inMemory(), options.mailer ?? Layer.empty).pipe(Layer.orDie);
 
 /**
- * From the server's settings: S3 when `PEAL_S3_ENDPOINT` is set, the fake
- * platform when `PEAL_FAKE_PLATFORM=on` (never on a server that reaches
- * people's accounts).
+ * The Mastodon apps the real adapter registers: on the index's Postgres
+ * where the server has one (each secret sealed with the token cipher),
+ * in memory otherwise.
  */
+const mastodonApps = Layer.unwrap(
+  Effect.map(Config.option(indexDatabaseUrl), (url) =>
+    Option.isSome(url) ? DrizzleMastodonApps(Effect.succeed(url.value)).pipe(Layer.provide(TokenCipherLive)) : MemoryMastodonApps,
+  ),
+);
+
+/**
+ * Whether the server is ready (`GET /api/ready`): its index database
+ * answers and a runner of the cluster is registered, where it has an index
+ * database; always, in memory.
+ */
+const readiness = Layer.unwrap(
+  Effect.map(Config.option(indexDatabaseUrl), (url) =>
+    Option.isSome(url) ? PostgresReadiness(Effect.succeed(url.value), { runners: true }) : MemoryReadiness,
+  ),
+);
+
+/** From the server's settings: see {@link inMemory}. */
 export const OutsideFromConfig: Layer.Layer<OutsideServices> = Layer.unwrap(
   Effect.gen(function* () {
     const fake = (yield* Config.String("PEAL_FAKE_PLATFORM").pipe(Config.withDefault("off"))) === "on";
-    return outsideWith({ fake, s3: yield* s3Settings });
+    const s3 = yield* s3Settings;
+    const files = mediaOutside(s3);
+    const bytes = MediaFilesSlot.pipe(
+      Layer.provide(Option.isSome(s3) ? BucketBytes.pipe(Layer.provide(FetchHttpClient.layer)) : MemoryBytes),
+      Layer.provide(files),
+    );
+    const outbound = PublicHttpLive;
+    // The real adapters take the registry's place after the fake's (which registers none unless `fake`).
+    const real = RealPlatforms.pipe(
+      Layer.provide(Layer.mergeAll(bytes, mastodonApps, PlatformHttpLive.pipe(Layer.provide(outbound)))),
+    );
+    return Layer.mergeAll(
+      PaymentsLive,
+      SocialAccountGateLive,
+      TokenCipherLive,
+      fake ? fakePlatform(true) : Layer.mergeAll(fakePlatform(false), real),
+      files,
+      bytes,
+      fakeSite(fake),
+      fake ? fakeInbox : Layer.merge(NoInboxPlatforms, FakeInboxLive),
+      InboxSettingsLive,
+      fakeMetrics(fake),
+      fake ? fakeNetwork : Layer.merge(noNetworks, FakeNetworkLive),
+      AdsModesFromConfig,
+      outbound,
+      NoFakeReceivers,
+      mastodonApps,
+      MailerLive.pipe(Layer.orDie),
+      Layer.succeed(SentMail, SentMail.of({ sent: Effect.succeed([]) })),
+      ServerModelsFromConfig,
+      readiness,
+    );
   }),
 ).pipe(Layer.orDie);

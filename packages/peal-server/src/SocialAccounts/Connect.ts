@@ -1,23 +1,17 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { ClaimKey } from "peal-domain-social-accounts/Account/Claim.id";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import type { Platform } from "peal-domain-social-accounts/Platform";
+import type { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import type { Login, Platform } from "peal-domain-social-accounts/Platform";
 import { Generation } from "peal-domain-social-accounts/Token/Generation";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
-import { TokenVault, type Secret } from "./TokenVault.ts";
+import type { Reached } from "../Platforms/Adapter.ts";
+import { TokenVault } from "./TokenVault.ts";
 
-/** What a platform's sign-in answered: the account it reached and its token set. */
-export interface SignedIn {
-  readonly workspaceId: WorkspaceId;
-  readonly platform: Platform;
-  /** The platform's own id of the account. */
-  readonly platformAccountId: string;
-  readonly handle: string;
-  readonly secret: Secret;
-}
+/** The social accounts model's in-process internal client. */
+export type SocialAccountsClient = typeof SocialAccountsInternalApi.Client.Service;
 
 /**
  * What makes an account one of a kind in a workspace, as the model asks
@@ -27,35 +21,83 @@ export interface SignedIn {
 export const claimOf = (workspaceId: string, platform: string, platformAccountId: string): ClaimKey =>
   ClaimKey.make(createHash("sha256").update(`${workspaceId}\n${platform}\n${platformAccountId}`).digest("hex"));
 
+/** A new account id: `acc_` and 32 random hex digits. */
+export const newSocialAccountId = () => SocialAccountId.make(`acc_${crypto.randomUUID().replaceAll("-", "")}`);
+
+/** Where a sign-in connects what it reached: the workspace, the platform and way in, and the account it connects again, if any. */
+export interface Destination {
+  readonly workspaceId: WorkspaceId;
+  readonly platform: Platform;
+  readonly login: Login | null;
+  readonly accountId: SocialAccountId | null;
+}
+
+/** The platform's answer as the model takes it: the profile, without empty names. */
+const profileOf = (reached: Reached) => ({
+  handle: reached.handle,
+  displayName: reached.displayName === null || reached.displayName.trim() === "" ? null : reached.displayName,
+  avatarUrl: reached.avatarUrl,
+});
+
+/** The token set as the vault keeps it: the tokens, with how long they last and what they allow. */
+const secretOf = (reached: Reached) => ({ ...reached.secret, lifetime: reached.lifetime, scopes: [...reached.scopes] });
+
 /**
  * The end of a sign-in, once the platform answered: the token set goes to
- * the vault first, under a new account id, then `ConnectAccount` is sent
- * with the member's own headers, so the session judges them and the audit
- * log records them. An account the workspace has already keeps its id: the
- * set just stored is deleted, and that id answered. The account counts as
- * connected once billing found it a place (`Admission`). The real
- * platforms' sign-in routes are not built: the test routes call this with
- * the fake platform.
+ * the vault first, then the command is sent with the caller's own headers
+ * (or a client that already acts for someone), so the session judges them
+ * and the audit log records them.
+ *
+ * - Connecting again (`accountId`): the set is saved under that account
+ *   and `ReconnectAccount` sent; refused (another platform account, the
+ *   account gone), the set just saved is dropped.
+ * - Connecting: under a new account id, `ConnectAccount`; an account the
+ *   workspace has already keeps its id, and is connected again there with
+ *   this set. The account counts as connected once billing found it a place.
+ *
+ * Answers the id of the account that holds the platform account now.
  */
-export const completeSignIn = Effect.fn("Peal.completeSignIn")(function* (signedIn: SignedIn, headers: Headers.Headers) {
-  const accounts = yield* SocialAccountsInternalApi.Client;
+export const connectReached = Effect.fn("Peal.connectReached")(function* (
+  client: SocialAccountsClient,
+  headers: Headers.Headers,
+  destination: Destination,
+  reached: Reached,
+) {
   const vault = yield* TokenVault;
-  const accountId = SocialAccountId.make(`acc_${randomUUID().replaceAll("-", "")}`);
-  const generation = yield* vault.save(accountId, signedIn.platform, signedIn.secret, "signIn");
-  return yield* accounts
+  const reconnect = (accountId: SocialAccountId) =>
+    Effect.gen(function* () {
+      const generation = yield* vault.save(accountId, destination.platform, secretOf(reached), "signIn");
+      yield* client
+        .ReconnectAccount(
+          {
+            accountId,
+            platformAccountId: reached.platformAccountId,
+            login: destination.login,
+            ...profileOf(reached),
+            scopes: [...reached.scopes],
+            lifetime: reached.lifetime,
+            generation: Generation.make(generation),
+          },
+          { headers, consistency: "strong" },
+        )
+        .pipe(Effect.tapError(() => vault.drop(accountId, generation)));
+      return accountId;
+    });
+  if (destination.accountId !== null) return yield* reconnect(destination.accountId);
+  const accountId = newSocialAccountId();
+  const generation = yield* vault.save(accountId, destination.platform, secretOf(reached), "signIn");
+  return yield* client
     .ConnectAccount(
       {
         accountId,
-        claim: claimOf(signedIn.workspaceId, signedIn.platform, signedIn.platformAccountId),
-        workspaceId: signedIn.workspaceId,
-        platform: signedIn.platform,
-        login: null,
-        platformAccountId: signedIn.platformAccountId,
-        handle: signedIn.handle,
-        displayName: null,
-        avatarUrl: null,
-        scopes: [],
-        lifetime: { _tag: "Lasting" },
+        claim: claimOf(destination.workspaceId, destination.platform, reached.platformAccountId),
+        workspaceId: destination.workspaceId,
+        platform: destination.platform,
+        login: destination.login,
+        platformAccountId: reached.platformAccountId,
+        ...profileOf(reached),
+        scopes: [...reached.scopes],
+        lifetime: reached.lifetime,
         generation: Generation.make(generation),
       },
       { headers, consistency: "strong" },
@@ -63,6 +105,6 @@ export const completeSignIn = Effect.fn("Peal.completeSignIn")(function* (signed
     .pipe(
       Effect.map((receipt) => receipt.reply.accountId),
       Effect.tapError(() => vault.discard(accountId)),
-      Effect.catchTag("AlreadyConnected", ({ accountId: held }) => Effect.succeed(held)),
+      Effect.catchTag("AlreadyConnected", ({ accountId: held }) => reconnect(held)),
     );
 });

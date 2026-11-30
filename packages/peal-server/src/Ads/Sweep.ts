@@ -1,0 +1,108 @@
+import { AccountIndex } from "peal-domain-ads/AdAccount/AccountIndex";
+import { networkAccountOf, workspaceOf } from "peal-domain-ads/AdAccount/AdAccount.id";
+import { InternalApi } from "peal-domain-ads/InternalApi.api";
+import { Gate } from "peal-domain-ads/Placement/Gate";
+import { Insights, retentionDays } from "peal-domain-ads/Reads/Insights";
+import * as Effect from "effect/Effect";
+import * as Metric from "effect/Metric";
+import { Reaching } from "./NetworkLive.ts";
+
+/** How often an account is read, and how many accounts one run reads at most. */
+export const sweepEvery = 6 * 3_600_000;
+export const sweepTake = 50;
+/** How far back a read asks for days: the network may still correct them. */
+export const readDays = 30;
+/** When an account not in the index yet is looked at again. */
+const notIndexedYet = 5 * 60_000;
+
+const day = 86_400_000;
+const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
+const empty = { campaigns: [], days: [], complete: false } as const;
+
+const sweepRead = Metric.counter("peal.ads.sweep.read", { description: "Ad accounts the sweep read whole." });
+const sweepFailed = Metric.counter("peal.ads.sweep.failed", {
+  description: "Ad accounts the sweep could not read: put off to their next turn.",
+});
+const sweepLeft = Metric.gauge("peal.ads.sweep.left", {
+  description: "Ad accounts still due when a sweep ended: more than one run takes.",
+});
+
+/**
+ * One run of the sweep that reads what the networks hold of each connected
+ * ad account (the old `ads.sync` cron): the accounts due from the
+ * `Insights` store, earliest first, at most {@link sweepTake}; each read
+ * inside its account's `Gate`, so it never overlaps a placement's call,
+ * with the token of the connection its own workspace reached it through.
+ * What was read is saved with when the account is next due, so where a
+ * sweep stopped lives in the store, and the next run takes over. The
+ * account's status goes to the model (`RecordAccountFacts`); a refused
+ * token marks the connection for its person (`RejectToken`); a network out
+ * for now puts the account off to its next turn. Every command carries an
+ * id made of the account and the run's time, so a run sent twice records
+ * once. Answers how many were read, failed, and are still due.
+ */
+export const sweep = (now: Date) =>
+  Effect.gen(function* () {
+    const insights = yield* Insights;
+    const index = yield* AccountIndex;
+    const reaching = yield* Reaching;
+    const gate = yield* Gate;
+    const ads = yield* InternalApi.Client;
+    const at = now.getTime();
+    const due = yield* insights.due(now, sweepTake);
+    let read = 0;
+    let failed = 0;
+    for (const adAccountId of due) {
+      const workspaceId = workspaceOf(adAccountId);
+      const networkAccountId = networkAccountOf(adAccountId);
+      const row = (yield* index.reaching(networkAccountId)).find((each) => each.adAccountId === adAccountId);
+      if (row === undefined) {
+        // Connected a moment ago, and its row not written yet.
+        yield* insights.save(workspaceId, adAccountId, empty, new Date(at + notIndexedYet));
+        continue;
+      }
+      const run = `${adAccountId}@${now.toISOString()}`;
+      const outcome = yield* gate
+        .serial(
+          networkAccountId,
+          Effect.gen(function* () {
+            const { adapter, reach } = yield* reaching.reach(networkAccountId, adAccountId);
+            const facts = yield* adapter.describe(reach);
+            const snapshot = yield* adapter.read({ ...reach, adAccountId, since: dayOf(at - readDays * day) });
+            return { facts, snapshot };
+          }),
+        )
+        .pipe(Effect.result);
+      if (outcome._tag === "Success") {
+        yield* insights.save(workspaceId, adAccountId, outcome.success.snapshot, new Date(at + sweepEvery));
+        yield* ads
+          .RecordAccountFacts({ adAccountId, name: row.name, status: outcome.success.facts.status }, { commandId: `sweep-facts:${run}` })
+          .pipe(Effect.orDie);
+        read += 1;
+        continue;
+      }
+      failed += 1;
+      if (outcome.failure._tag === "TokenRejected") {
+        yield* ads.RejectToken({ connectionId: row.connectionId }, { commandId: `sweep-token:${run}` }).pipe(Effect.orDie);
+      }
+      // Put off to its next turn: a reconnection puts it back at once (`Syncing`).
+      yield* insights.save(workspaceId, adAccountId, empty, new Date(at + sweepEvery));
+    }
+    const left = (yield* insights.due(now, sweepTake)).length;
+    yield* Metric.update(sweepRead, read);
+    yield* Metric.update(sweepFailed, failed);
+    yield* Metric.update(sweepLeft, left);
+    return { read, failed, left };
+  }).pipe(Effect.withSpan("Peal.ads.sweep"));
+
+/**
+ * The retention sweep (the old `ads.retention` cron): a day's numbers go
+ * {@link retentionDays} days after it. Campaigns stay while their account is
+ * connected (`Forgetting` takes them with it); boosts and the ceiling's
+ * commitments are records of money spent, and stay.
+ */
+export const purge = (now: Date) =>
+  Effect.gen(function* () {
+    const insights = yield* Insights;
+    return yield* insights.purge(dayOf(now.getTime() - retentionDays * day));
+  }).pipe(Effect.withSpan("Peal.ads.purge"));

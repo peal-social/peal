@@ -1,0 +1,284 @@
+import type * as Domain from "@alchemy.run/domain";
+import * as Cluster from "@alchemy.run/effect-cluster";
+import { createHmac } from "node:crypto";
+import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
+import { CommentStore } from "peal-domain-inbox/Comment/CommentStore";
+import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
+import { ConversationStore } from "peal-domain-inbox/Conversation/ConversationStore";
+import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
+import { ReviewId } from "peal-domain-inbox/Review/Review.id";
+import { ReviewStore } from "peal-domain-inbox/Review/ReviewStore";
+import type { MailboxRow } from "peal-domain-inbox/SocialAccount/MailboxIndex";
+import type { DueRow } from "peal-domain-inbox/Thread/ThreadIndex";
+import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { ClusterCron } from "effect/cluster";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
+import { InboxGate } from "./GateLive.ts";
+import { InboxSettings } from "./InboxSettings.ts";
+import { type LocationRow, ReviewLocations } from "./ReviewLocations.ts";
+
+// From packages/peal-server/src/engagement/application/collect-*.ts and
+// infrastructure/crons.ts on main: the limits and minutes of the old crons.
+
+/** The most threads read for one social account in a run, and the most social accounts read at once. */
+export const threadsPerAccount = 30;
+export const accountsAtOnce = 8;
+/** The most rows a run asks for. */
+const batch = 1_000;
+
+const iso = (at: DateTime.Utc) => DateTime.formatIso(at);
+
+/** Groups rows by social account, keeping each account's first `max`, in the order given (longest waiting first). */
+const byAccount = <R extends { readonly socialAccountId: SocialAccountId }>(rows: ReadonlyArray<R>, max: number) => {
+  const groups = new Map<SocialAccountId, Array<R>>();
+  for (const row of rows) {
+    const group = groups.get(row.socialAccountId) ?? [];
+    if (group.length < max) group.push(row);
+    groups.set(row.socialAccountId, group);
+  }
+  return [...groups.entries()];
+};
+
+/**
+ * One social account's turn, never holding the others back: each social account's
+ * reads run one after the other inside its gate, eight social accounts at once,
+ * and a social account whose turn fails is logged by its id alone (never a
+ * comment, a message or a cause that could hold one) and read again at the
+ * next run, its rows still due.
+ */
+const eachAccount = <R extends { readonly socialAccountId: SocialAccountId }, X>(
+  rows: ReadonlyArray<R>,
+  max: number,
+  turn: (socialAccountId: SocialAccountId, rows: ReadonlyArray<R>) => Effect.Effect<void, unknown, X>,
+) =>
+  Effect.forEach(
+    byAccount(rows, max),
+    ([socialAccountId, own]) =>
+      turn(socialAccountId, own).pipe(
+        Effect.catchCause(() => Effect.logWarning("inbox sweep: a social account's turn failed").pipe(Effect.annotateLogs({ socialAccountId }))),
+      ),
+    { concurrency: accountsAtOnce, discard: true },
+  );
+
+/** A keyed digest of who wrote a comment, stable per social account: what lets an automation answer a person once. */
+const digestOf = (key: Redacted.Redacted<string>, socialAccountId: SocialAccountId, authorId: string) =>
+  createHmac("sha256", Redacted.value(key)).update(`${socialAccountId}\u0000${authorId}`).digest("base64url");
+
+/**
+ * The comments sweep: the threads due (`Due`), each read through the gate,
+ * written to the comments' store first, then recorded (`RecordRead`, its
+ * command id named after the thread and the run's instant). A read the
+ * thread did not keep (it ended meanwhile) is taken back from the store.
+ * A platform this server does not read ends its threads `unsupported`; a
+ * refusal or an outage puts the read off.
+ */
+export const sweepComments = Effect.fn("Peal.Inbox.sweepComments")(function* (now: DateTime.Utc) {
+  const inbox = yield* InboxInternalApi.Client;
+  const context = yield* Effect.context<Domain.Api.ClientKey<"inbox-internal">>();
+  const gate = yield* InboxGate;
+  const store = yield* CommentStore;
+  const settings = yield* InboxSettings;
+  const due = yield* inbox.Due({ before: now, limit: batch }).pipe(Effect.orDie);
+  const record = (row: DueRow, result: Parameters<typeof inbox.RecordRead>[0]["result"]) =>
+    inbox.RecordRead({ threadId: row.threadId, result }, { commandId: `read:${row.threadId}:${iso(now)}` }).pipe(
+      Effect.orDie,
+      Effect.provide(context),
+    );
+  yield* eachAccount(due, threadsPerAccount, (socialAccountId, rows) =>
+    Effect.forEach(
+      rows,
+      (row) =>
+        Effect.gen(function* () {
+          if (!settings.platforms.has(row.platform)) {
+            yield* record(row, { _tag: "Unsupported" });
+            return;
+          }
+          const read = yield* gate
+            .through(socialAccountId, ({ adapter, secret }) => adapter.readComments({ secret, platformPostId: row.platformPostId }))
+            .pipe(Effect.catchTag("InboxRefused", () => Effect.succeed({ _tag: "PutOff" as const, until: null })));
+          if (read._tag !== "Read") {
+            yield* record(row, read._tag === "Missing" ? { _tag: "Missing" } : { _tag: "PutOff" });
+            return;
+          }
+          const comments = read.comments.map((comment) => ({
+            commentId: CommentId.make(`${row.threadId}/${comment.platformCommentId}`),
+            threadId: row.threadId,
+            workspaceId: row.workspaceId,
+            socialAccountId,
+            platformCommentId: comment.platformCommentId,
+            parentId: comment.parentId,
+            author: comment.author,
+            authorKey: comment.author === null ? null : digestOf(settings.digestKey, socialAccountId, comment.author.platformId),
+            fromSocialAccount: comment.fromSocialAccount,
+            text: comment.text,
+            permalink: comment.permalink,
+            writtenAt: comment.writtenAt,
+          }));
+          yield* store.write({ threadId: row.threadId, at: now, complete: read.complete, comments });
+          const { reply: { kept } } = yield* record(row, {
+            _tag: "Read",
+            complete: read.complete,
+            seen: comments.map((comment) => comment.commentId),
+            refreshBy: read.refreshBy,
+          });
+          if (!kept) yield* store.retract(row.threadId, now);
+        }),
+      { discard: true },
+    ),
+  );
+});
+
+/** How long before a location is read again: hourly while a review changed in the last week, six-hourly otherwise. */
+const locationIntervalOf = (latest: DateTime.Utc | null, now: DateTime.Utc) =>
+  latest !== null && DateTime.toEpochMillis(now) - DateTime.toEpochMillis(latest) < Duration.toMillis(Duration.days(7))
+    ? Duration.hours(1)
+    : Duration.hours(6);
+
+/**
+ * The reviews sweep: the locations due, each read through the gate and
+ * written to the reviews' store, then each reply of the location left in
+ * doubt before the read began settled by what Google shows
+ * (`SettleReviewReply`): the location's reply is its text, trimmed, or is
+ * not; a review a complete read no longer finds is not. A hold of Google's
+ * puts the location off as long as it says, an hour at least.
+ */
+export const sweepReviews = Effect.fn("Peal.Inbox.sweepReviews")(function* (now: DateTime.Utc) {
+  const inbox = yield* InboxInternalApi.Client;
+  const context = yield* Effect.context<Domain.Api.ClientKey<"inbox-internal">>();
+  const gate = yield* InboxGate;
+  const store = yield* ReviewStore;
+  const locations = yield* ReviewLocations;
+  const due = yield* locations.due(now, batch);
+  yield* eachAccount(due, 1, (socialAccountId, [location]) =>
+    Effect.gen(function* () {
+      const row = location as LocationRow;
+      const read = yield* gate
+        .through(socialAccountId, ({ adapter, secret }) => adapter.readReviews({ secret }))
+        .pipe(Effect.catchTag("InboxRefused", () => Effect.succeed({ _tag: "PutOff" as const, until: null })));
+      if (read._tag === "PutOff") {
+        const hour = DateTime.addDuration(now, Duration.hours(1));
+        const until = read.until !== null && DateTime.toEpochMillis(read.until) > DateTime.toEpochMillis(hour) ? read.until : hour;
+        yield* locations.reschedule(socialAccountId, until);
+        return;
+      }
+      const reviews = read.reviews.map((review) => ({
+        ...review,
+        reviewId: ReviewId.make(`${socialAccountId}/${review.platformReviewId}`),
+        workspaceId: row.workspaceId,
+        socialAccountId,
+      }));
+      yield* store.write({ socialAccountId, at: now, complete: read.complete, reviews });
+      for (const doubt of yield* store.doubts(socialAccountId)) {
+        if (DateTime.toEpochMillis(doubt.since) > DateTime.toEpochMillis(now)) continue;
+        const fact = yield* store.facts(doubt.reviewId);
+        if (fact._tag === "None" && !read.complete) continue;
+        const shown = fact._tag === "Some" && fact.value.locationReply?.trim() === doubt.text.trim();
+        yield* inbox
+          .SettleReviewReply(
+            { reviewId: doubt.reviewId, replyId: doubt.replyId, shown, readStartedAt: now },
+            { commandId: `settle:${doubt.replyId}:${iso(now)}` },
+          )
+          .pipe(Effect.orDie, Effect.provide(context));
+      }
+      let latest: DateTime.Utc | null = null;
+      for (const review of reviews) {
+        if (latest === null || DateTime.toEpochMillis(review.updatedAt) > DateTime.toEpochMillis(latest)) latest = review.updatedAt;
+      }
+      yield* locations.reschedule(socialAccountId, DateTime.addDuration(now, locationIntervalOf(latest, now)));
+    }),
+  );
+});
+
+/**
+ * The messages sweep: the social accounts whose messages are due
+ * (`DueMailboxes`), each read through the gate with the revisions Peal
+ * holds, written to the conversations' store, then recorded
+ * (`RecordMessagesRead`). Messages turned off meanwhile: what the read
+ * wrote is forgotten. A sign-in that no longer grants them turns them off.
+ */
+export const sweepMessages = Effect.fn("Peal.Inbox.sweepMessages")(function* (now: DateTime.Utc) {
+  const inbox = yield* InboxInternalApi.Client;
+  const context = yield* Effect.context<Domain.Api.ClientKey<"inbox-internal">>();
+  const gate = yield* InboxGate;
+  const store = yield* ConversationStore;
+  const due = yield* inbox.DueMailboxes({ before: now, limit: batch }).pipe(Effect.orDie);
+  yield* eachAccount(due, 1, (socialAccountId, [mailbox]) =>
+    Effect.gen(function* () {
+      const row = mailbox as MailboxRow;
+      const revisions = yield* store.revisions(socialAccountId);
+      const read = yield* gate
+        .through(socialAccountId, ({ adapter, secret }) => adapter.readMessages({ secret, revisions }))
+        .pipe(Effect.catchTag("InboxRefused", () => Effect.succeed({ _tag: "PutOff" as const, until: null })));
+      const record = (result: Parameters<typeof inbox.RecordMessagesRead>[0]["result"]) =>
+        inbox
+          .RecordMessagesRead({ socialAccountId, result }, { commandId: `messages:${socialAccountId}:${iso(now)}` })
+          .pipe(Effect.orDie, Effect.provide(context));
+      if (read._tag !== "Read") {
+        yield* record(read._tag === "Ungranted" ? { _tag: "Ungranted" } : { _tag: "PutOff", until: read.until });
+        return;
+      }
+      const written = yield* store.write({
+        socialAccountId,
+        at: now,
+        since: row.since,
+        listedWhole: read.listedWhole,
+        conversations: read.conversations.map((conversation) => ({
+          conversation: {
+            conversationId: ConversationId.make(`${socialAccountId}/${conversation.platformConversationId}`),
+            workspaceId: row.workspaceId,
+            socialAccountId,
+            platform: row.platform,
+            platformConversationId: conversation.platformConversationId,
+            participants: conversation.participants,
+            request: conversation.request,
+            revision: conversation.revision,
+          },
+          complete: conversation.complete,
+          messages: conversation.messages,
+          deleted: conversation.deleted,
+        })),
+      });
+      const { reply: { kept } } = yield* record({ _tag: "Read", received: written.received, lastMessageAt: written.lastMessageAt });
+      if (!kept) yield* store.forgetSocialAccount(socialAccountId);
+    }),
+  );
+});
+
+/** The hourly retention of what platforms gave: reviews 29 days from Google's time, messages 30 days. */
+export const purgeInbox = Effect.fn("Peal.Inbox.purge")(function* (now: DateTime.Utc) {
+  yield* (yield* ReviewStore).purge(now);
+  yield* (yield* ConversationStore).purge(now);
+});
+
+/** The scheduled time, as the cron gives it. */
+const scheduled = Effect.map(ClusterCron.CurrentScheduledTime, (time) => DateTime.makeUnsafe(time.epochMilliseconds));
+
+/** Every ten minutes from minute 2, as the old `engagement.collect-comments`, skipped once eight minutes late. */
+export class CommentsSweep extends Cluster.Cron<CommentsSweep>()("InboxCommentsSweep") {}
+/** At minute 27, as the old `engagement.collect-reviews`. */
+export class ReviewsSweep extends Cluster.Cron<ReviewsSweep>()("InboxReviewsSweep") {}
+/** Every minute, so a platform's event is read within a minute of its nudge. */
+export class MessagesSweep extends Cluster.Cron<MessagesSweep>()("InboxMessagesSweep") {}
+/** At minute 47, as the old reviews' and messages' retention. */
+export class InboxRetention extends Cluster.Cron<InboxRetention>()("InboxRetention") {}
+
+/**
+ * The four crons' Layers, each running its job at the scheduled time.
+ * `main` is the module the runners load; the jobs need the inbox's
+ * internal client, the gate, the stores, the locations and the settings,
+ * which the wiring provides.
+ */
+export const inboxCrons = (main: string) => ({
+  comments: CommentsSweep.make({ main, cron: "2-59/10 * * * *", skipIfOlderThan: "8 minutes" }, jobOf(sweepComments)),
+  reviews: ReviewsSweep.make({ main, cron: "27 * * * *", skipIfOlderThan: "40 minutes" }, jobOf(sweepReviews)),
+  messages: MessagesSweep.make({ main, cron: "* * * * *", skipIfOlderThan: "1 minute" }, jobOf(sweepMessages)),
+  retention: InboxRetention.make({ main, cron: "47 * * * *", skipIfOlderThan: "1 hour" }, jobOf(purgeInbox)),
+});
+
+/** A cron's init: its services resolved once, then the job at each scheduled time with nothing left to provide. */
+function jobOf<R>(run: (now: DateTime.Utc) => Effect.Effect<void, never, R>) {
+  return Effect.map(Effect.context<R>(), (services) => Effect.flatMap(scheduled, run).pipe(Effect.provide(services)));
+}

@@ -1,0 +1,35 @@
+import * as Effect from "effect/Effect";
+import MediaOrphanSweepLive from "../Media/OrphanSweepCron.ts";
+import AdsPurgeLive from "./Crons/AdsPurge.ts";
+import AdsSweepLive from "./Crons/AdsSweep.ts";
+import AnalyticsPurgeLive from "./Crons/AnalyticsPurge.ts";
+import InboxCommentsSweepLive from "./Crons/InboxCommentsSweep.ts";
+import InboxMessagesSweepLive from "./Crons/InboxMessagesSweep.ts";
+import InboxRetentionLive from "./Crons/InboxRetention.ts";
+import InboxReviewsSweepLive from "./Crons/InboxReviewsSweep.ts";
+import SignInsPurgeLive from "./Crons/SignInsPurge.ts";
+
+/**
+ * Every cron of the server, each its own module (a cron's `main` is the
+ * module whose default export it is), on the runners' pool: the inbox's
+ * three sweeps and its retention, analytics' and the ads' retention, the
+ * ads' sweep, the connect flow's sign-ins and the media folder's orphans.
+ * The App stack yields `deployCrons`.
+ */
+export const crons = [
+  InboxCommentsSweepLive,
+  InboxReviewsSweepLive,
+  InboxMessagesSweepLive,
+  InboxRetentionLive,
+  AnalyticsPurgeLive,
+  AdsSweepLive,
+  AdsPurgeLive,
+  SignInsPurgeLive,
+  MediaOrphanSweepLive,
+] as const;
+
+/**
+ * Deploys every cron: a cron declared with `.make` is a resource of the
+ * Layer it returns, declared when that Layer is built in the stack.
+ */
+export const deployCrons = Effect.forEach(crons, (cron) => Effect.void.pipe(Effect.provide(cron)), { discard: true });
