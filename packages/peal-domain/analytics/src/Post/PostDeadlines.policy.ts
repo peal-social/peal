@@ -1,7 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { PostMoved } from "./MovePost.command.ts";
+import { ledgerWait } from "../Schedule.ts";
 import { Post } from "./Post.aggregate.ts";
+import { PostLedger } from "./PostLedger.projection.ts";
 import { PostRefreshed } from "./RecordRefresh.command.ts";
 import { RefreshPost } from "./RefreshPost.command.ts";
 import { SettlePost } from "./SettlePost.command.ts";
@@ -26,6 +28,12 @@ export const settleAfterOf = (reason: UntrackReason): "1 day" | "8 days" =>
  * in the `Snapshots` store, which purges them itself, so what waits in the
  * cluster grows with the posts refreshed this month, never with the posts
  * kept.
+ *
+ * A post's first refresh is armed once `PostLedger` has written the post's
+ * row, which the refresh saves its reading into: its first slot can be the
+ * instant it went live, before the projection has written anything, and a
+ * reading with no row to go into is not kept, though the platform was
+ * asked (and, on a platform that bills reads, paid).
  */
 export class PostDeadlines extends Domain.Policy(
   "PostDeadlines",
@@ -36,8 +44,18 @@ export class PostDeadlines extends Domain.Policy(
 export const PostDeadlinesLive = PostDeadlines.toLayer(
   Effect.gen(function* () {
     const posts = yield* Post;
-    return Effect.fn(function* ({ source, event }) {
+    const ledger = yield* PostLedger.Progress;
+    return Effect.fn(function* ({ source, event, envelope }) {
       const targetId = source.id;
+      if (event._tag === "PostTracked") {
+        yield* ledger
+          .caughtUp({ stream: envelope.stream, version: envelope.seq, events: [event] }, { timeout: ledgerWait })
+          .pipe(
+            Effect.catchTag("ConsistencyTimeout", () =>
+              Effect.logWarning("A post's first refresh is armed before its ledger row was written", { targetId }),
+            ),
+          );
+      }
       if (event._tag === "PostUntracked") {
         yield* posts.schedule(new SettlePost({ targetId }), {
           after: settleAfterOf(event.reason),

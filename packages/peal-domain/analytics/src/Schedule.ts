@@ -23,6 +23,13 @@ export const overdueAfter = day;
 /** How long a refresh the platform put off (rate limit, outage, gate busy) waits. */
 export const putOffFor = hour;
 
+/**
+ * How long a first refresh waits, before it is armed, for its ledger to
+ * write the row it saves into; past it, it is armed anyway, and a reading
+ * that finds no row is kept at the next turn.
+ */
+export const ledgerWait = "1 minute";
+
 /** How often a social account is refreshed, and how long one turned off or unreadable for now waits. */
 export const socialAccountEvery = day;
 

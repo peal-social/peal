@@ -4,7 +4,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
 import type { PostMetrics } from "peal-domain-analytics/Metrics";
 import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
-import { firstPostRefresh, firstSocialAccountRefresh } from "peal-domain-analytics/Schedule";
+import { firstPostRefresh, firstSocialAccountRefresh, postMinuteOf } from "peal-domain-analytics/Schedule";
 import { Usage } from "peal-domain-analytics/Usage.external";
 import { Likes } from "peal-domain-publishing/FollowUps/Likes.external";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
@@ -71,9 +71,9 @@ class Connector extends Context.Service<
 >()("test/Analytics/Connector") {}
 
 /** Everything for one test: the other models in memory, and analytics on a platform whose clock the test moves. */
-const worldOf = (stores: Layer.Layer<AnalyticsStores>, ws: WorkspaceId) => {
+const worldOf = (stores: Layer.Layer<AnalyticsStores>, ws: WorkspaceId, start: string) => {
   const server = pealInMemory();
-  const clock = { now: Date.parse("2026-11-20T10:15:00Z") };
+  const clock = { now: Date.parse(start) };
   const platform = InMemory.make({ now: () => clock.now });
   const connector = Layer.effect(
     Connector,
@@ -149,6 +149,29 @@ const until = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =
     Effect.flatMap((exit) => exit),
   );
 
+/**
+ * A name whose social account's posts are refreshed on `minute` past each
+ * hour (its own refresh half an hour later): a post published, or an
+ * account tracked, on that minute is due the instant it is announced.
+ */
+const nameOnMinute = (minute: number) => {
+  for (;;) {
+    const name = unique();
+    if (postMinuteOf(`acc_${name}`) === minute) return name;
+  }
+};
+
+/**
+ * When the post goes live and the account is tracked, and the account's
+ * name: anywhere in the hour, or on the slot itself, where the first
+ * refresh is due before the ledgers have written the rows it saves into.
+ */
+const cases = [
+  { title: "a connected account and its post are refreshed through the gate, reported, liked and erased", start: "2026-11-20T10:15:00Z", name: unique },
+  { title: "a post published on its account's slot keeps its first reading", start: "2026-11-20T10:15:00Z", name: () => nameOnMinute(15) },
+  { title: "an account tracked on its slot keeps its first reading", start: "2026-11-20T10:45:00Z", name: () => nameOnMinute(15) },
+];
+
 const stores = {
   memory: [MemoryAnalyticsStores, true] as const,
   postgres: [DrizzleAnalyticsStores(url).pipe(Layer.provide(Migrated), Layer.orDie), databaseUrl !== ""] as const,
@@ -156,18 +179,18 @@ const stores = {
 
 for (const [where, [store, available]] of Object.entries(stores)) {
   describe.skipIf(!available)(`analytics hosted: ${where}${available ? "" : ` (${databaseMissing})`}`, () => {
-    it.live(
-      "a connected account and its post are refreshed through the gate, reported, liked and erased",
+    for (const { title, start, name: nameOf } of cases) it.live(
+      title,
       () => {
         const ws = WorkspaceId.make(`ws-analytics-${unique()}`);
-        const world = worldOf(store, ws);
+        const world = worldOf(store, ws, start);
         const moveTo = (iso: string | DateTime.Utc) =>
           Effect.gen(function* () {
             world.clock.now = typeof iso === "string" ? Date.parse(iso) : DateTime.toEpochMillis(iso);
             yield* world.control.drain;
           });
         return Effect.gen(function* () {
-          const name = unique();
+          const name = nameOf();
           const { accountId, claim } = yield* connect(ws, name);
           const fake = yield* FakeMetrics;
           yield* fake.setPost(`status-${name}`, metrics(7));
@@ -217,20 +240,17 @@ for (const [where, [store, available]] of Object.entries(stores)) {
             story: false,
           });
 
-          // The ledgers write the rows a refresh saves into: wait for them before the first slot, a
-          // few minutes away on a server, an instant here.
+          // The first slots, the post's, the account's and the stray post's, in the order they come:
+          // the clock never goes back, so a refresh armed after the clock passed its slot is due at once.
+          // Nothing waits for the ledgers: a refresh is armed only once they hold the row it saves into.
           const analytics = yield* AnalyticsApi.Client;
           const today = calendarDayOf(publishedAt);
-          yield* until(analytics.PostSnapshots({ targetId }), () => true);
-          yield* until(analytics.PostSnapshots({ targetId: stray }), () => true);
-          yield* until(analytics.Summary({ from: today, to: today }), (s) => s.socialAccounts.length === 1);
-
-          // The post's slot and the account's, half an hour apart: both fire.
-          const postSlot = firstPostRefresh(publishedAt, accountId);
-          const accountSlot = firstSocialAccountRefresh(publishedAt, accountId);
-          yield* moveTo(DateTime.isLessThan(postSlot, accountSlot) ? postSlot : accountSlot);
-          yield* moveTo(DateTime.isLessThan(postSlot, accountSlot) ? accountSlot : postSlot);
-          yield* moveTo(firstPostRefresh(publishedAt, SocialAccountId.make(`acc_unknown_${name}`)));
+          const slots = [
+            firstPostRefresh(publishedAt, accountId),
+            firstSocialAccountRefresh(publishedAt, accountId),
+            firstPostRefresh(publishedAt, SocialAccountId.make(`acc_unknown_${name}`)),
+          ].sort((a, b) => DateTime.toEpochMillis(a) - DateTime.toEpochMillis(b));
+          for (const slot of slots) yield* moveTo(slot);
 
           const post = yield* until(analytics.PostSnapshots({ targetId }), (p) => p.latest !== null);
           assert.deepStrictEqual(post.latest, metrics(7));
